@@ -306,13 +306,13 @@ describe('SettingsPage', () => {
     expect(text).toContain('Paper');
     expect(text).toContain('EODHD');
     expect(text).toContain('install the yahoo extra');
-    // REQ-DATA-SRC-11: what each source's licence allows, and whom a personal plan serves (S4).
+    // REQ-DATA-SRC-11: what each source's licence allows, and whom a personal plan covers (LEAD25).
     const sources = el.querySelector('[aria-labelledby="sources-title"]')!;
     const rows = [...sources.querySelectorAll('li')].map((li) => li.textContent);
     expect(rows[0]).toContain('Personal plan');
     expect(rows[1]).toContain('Commercial plan');
     expect(sources.textContent).toContain(
-      'A personal plan serves only the family on this install.',
+      'A personal plan covers one person, the holder of the data key.',
     );
     expect(text).toContain('Realistic');
     expect(text).toContain('Crypto');

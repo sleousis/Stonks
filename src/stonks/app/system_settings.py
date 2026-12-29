@@ -108,7 +108,8 @@ class SystemSettingsView(BaseModel):
     licence_warning: list[str] = Field(
         default_factory=list,
         description="REQ-DATA-GOV-4: the data sources, in words, recorded as a personal "
-        "licence while sign-up is not closed and people reach the install from the internet. "
+        "licence, which covers one person, while more than one person has an account or "
+        "sign-up is not closed and people reach the install from the internet. "
         "Empty: no warning.",
     )
 
@@ -157,9 +158,10 @@ class SystemSettingsService:
         )
 
     def _licence_warning(self, effective: Any) -> list[str]:
-        """REQ-DATA-GOV-4 (Owner S4): a personal data plan serves the family
-        install only. Never fails the page."""
+        """REQ-DATA-GOV-4 (LEAD25): a personal data plan covers one person.
+        Never fails the page."""
         from stonks.ingest.data_plan import (
+            active_people,
             licence_warning,
             plan_licences,
             reachable_from_internet,
@@ -168,11 +170,15 @@ class SystemSettingsService:
         try:
             with self._ctx.state() as state:
                 reachable = reachable_from_internet(state, SYSTEM_CLOCK.now())
+                people = active_people(state)
         except Exception as exc:
             _log.warning("system_settings.reach_unknown", error=str(exc))
             return []
         return licence_warning(
-            effective.accounts.signup.mode, plan_licences(effective), reachable=reachable
+            effective.accounts.signup.mode,
+            plan_licences(effective),
+            reachable=reachable,
+            people=people,
         )
 
     def _universe_ids(self) -> list[str]:

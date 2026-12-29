@@ -3838,6 +3838,12 @@ from stonks.cli_cash_flows import app as cash_flows_app  # noqa: E402
 
 app.add_typer(cash_flows_app, name="cash-flows")
 
+# ---- paper futures (REQ-LEAD-FUT-4) ----------------------------------------------
+
+from stonks.cli_futures import app as futures_app  # noqa: E402
+
+app.add_typer(futures_app, name="futures")
+
 # ---- CSV statement imports (roadmap 23.17) --------------------------------------
 
 from stonks.cli_statement_imports import app as statement_imports_app  # noqa: E402

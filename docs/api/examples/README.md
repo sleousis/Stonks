@@ -31,6 +31,7 @@ Every tag:
 - [execution](execution.md)
 - [exports](exports.md)
 - [factors](factors.md)
+- [futures](futures.md)
 - [fx](fx.md)
 - [halts](halts.md)
 - [health](health.md)

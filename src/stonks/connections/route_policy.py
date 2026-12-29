@@ -10,6 +10,11 @@ risk. Each entry says why, and what to do instead.
 DEGIRO: SnapTrade marks its DEGIRO link ``UNOFFICIAL_API``. DEGIRO's
 client agreement forbids automated tools (art. 5.6) and any use of the
 login by a third party (art. 3.2 and 7.2.1). See ``docs/design/degiro.md``.
+
+Bitvavo: its developer agreement bars an app that also supports a competing
+service, and Stonks supports other exchanges. There is no direct Bitvavo
+route, and an aggregator's is refused too, until Bitvavo agrees in writing
+(LEAD26 in ``docs/requirements/decisions.md``).
 """
 
 from __future__ import annotations
@@ -39,6 +44,16 @@ REFUSED: tuple[RefusedRoute, ...] = (
             "client agreement forbids automated tools and sharing your login."
         ),
         instead="Import your DEGIRO CSV exports instead (Broker connections, Import a CSV).",
+    ),
+    RefusedRoute(
+        provider="snaptrade",
+        broker="Bitvavo",
+        institutions=("bitvavo",),
+        reason=(
+            "Bitvavo's developer agreement does not allow an app that also supports other "
+            "exchanges, and Stonks does."
+        ),
+        instead="Import a CSV file you exported at Bitvavo (Broker connections, Import a CSV).",
     ),
 )
 

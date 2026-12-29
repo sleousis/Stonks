@@ -11049,6 +11049,371 @@ export type FundListView = {
 };
 
 /**
+ * FuturesAlertView
+ */
+export type FuturesAlertView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
+ * FuturesBookOpen
+ */
+export type FuturesBookOpen = {
+    /**
+     * Cash
+     *
+     * Paper money.
+     */
+    cash: number;
+};
+
+/**
+ * FuturesBookView
+ */
+export type FuturesBookView = {
+    /**
+     * Alerts
+     *
+     * Rolls that did not finish, newest first.
+     */
+    alerts: Array<FuturesAlertView>;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Fills
+     *
+     * Newest first, at most 50.
+     */
+    fills: Array<FuturesFillView>;
+    /**
+     * Last Day
+     */
+    last_day: string | null;
+    /**
+     * Notes
+     *
+     * What the sizing changed.
+     */
+    notes?: Array<string>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Positions
+     */
+    positions: Array<FuturesPositionView>;
+    /**
+     * Roll Cost
+     */
+    roll_cost: number;
+    /**
+     * Start Cash
+     */
+    start_cash: number;
+    /**
+     * Trade Cost
+     */
+    trade_cost: number;
+    /**
+     * Value
+     *
+     * Paper money after the last mark, apart from the portfolio.
+     */
+    value: number;
+};
+
+/**
+ * FuturesContractBody
+ *
+ * One dated contract. What is left out stays as stored, and a contract
+ * with a missing field other than the margin gets no price.
+ */
+export type FuturesContractBody = {
+    /**
+     * Asset Class
+     */
+    asset_class?: 'equity' | 'crypto' | 'commodity' | 'bond';
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Exchange
+     */
+    exchange?: string | null;
+    /**
+     * First Notice
+     */
+    first_notice?: string | null;
+    /**
+     * Initial Margin
+     */
+    initial_margin?: number | null;
+    /**
+     * Last Trade
+     */
+    last_trade?: string | null;
+    /**
+     * Multiplier
+     */
+    multiplier?: number | null;
+    /**
+     * Root
+     */
+    root: string;
+    /**
+     * Session
+     *
+     * Its exchange calendar, for example CMES.
+     */
+    session?: string | null;
+    /**
+     * Settlement
+     */
+    settlement?: 'cash' | 'physical' | null;
+    /**
+     * Symbol
+     */
+    symbol: string;
+    /**
+     * Tick Size
+     */
+    tick_size?: number | null;
+};
+
+/**
+ * FuturesContractView
+ */
+export type FuturesContractView = {
+    /**
+     * Asset Class
+     */
+    asset_class?: 'equity' | 'crypto' | 'commodity' | 'bond';
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Exchange
+     */
+    exchange?: string | null;
+    /**
+     * First Notice
+     */
+    first_notice?: string | null;
+    /**
+     * Initial Margin
+     */
+    initial_margin?: number | null;
+    /**
+     * Last Trade
+     */
+    last_trade?: string | null;
+    /**
+     * Missing
+     *
+     * What must be known before it gets a price.
+     */
+    missing: Array<string>;
+    /**
+     * Multiplier
+     */
+    multiplier?: number | null;
+    /**
+     * Root
+     */
+    root: string;
+    /**
+     * Session
+     *
+     * Its exchange calendar, for example CMES.
+     */
+    session?: string | null;
+    /**
+     * Settlement
+     */
+    settlement?: 'cash' | 'physical' | null;
+    /**
+     * Symbol
+     */
+    symbol: string;
+    /**
+     * Tick Size
+     */
+    tick_size?: number | null;
+};
+
+/**
+ * FuturesContractsImport
+ */
+export type FuturesContractsImport = {
+    /**
+     * Contracts
+     */
+    contracts: Array<FuturesContractBody>;
+};
+
+/**
+ * FuturesFillView
+ */
+export type FuturesFillView = {
+    /**
+     * Cost
+     */
+    cost: number;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Kind
+     */
+    kind: 'trade' | 'roll';
+    /**
+     * Price
+     */
+    price: number;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
+ * FuturesHold
+ */
+export type FuturesHold = {
+    /**
+     * Symbol
+     */
+    symbol: string;
+    /**
+     * Weight
+     *
+     * Share of the book as full contract value. 0 closes, below 0 is short.
+     */
+    weight: number;
+};
+
+/**
+ * FuturesPositionView
+ */
+export type FuturesPositionView = {
+    /**
+     * Last Price
+     */
+    last_price: number;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
+ * FuturesPrice
+ */
+export type FuturesPrice = {
+    /**
+     * Close
+     */
+    close: number;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
+ * FuturesPricesImport
+ */
+export type FuturesPricesImport = {
+    /**
+     * Prices
+     */
+    prices: Array<FuturesPrice>;
+};
+
+/**
+ * FuturesRunRequest
+ */
+export type FuturesRunRequest = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+};
+
+/**
+ * FuturesRunView
+ */
+export type FuturesRunView = {
+    /**
+     * Alerts Sent
+     */
+    alerts_sent: number;
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Books
+     */
+    books: number;
+    /**
+     * Broken
+     */
+    broken: number;
+    /**
+     * Closed
+     */
+    closed: number;
+    /**
+     * Failed
+     */
+    failed: number;
+    /**
+     * Rolled
+     */
+    rolled: number;
+};
+
+/**
+ * FuturesStored
+ */
+export type FuturesStored = {
+    /**
+     * Stored
+     */
+    stored: number;
+};
+
+/**
  * FxConversionSettings
  *
  * How a conversion before a buy is sized and costed.
@@ -20743,6 +21108,28 @@ export type PageFailedDeliveryView = {
      * Items
      */
     items: Array<FailedDeliveryView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[FuturesContractView]
+ */
+export type PageFuturesContractView = {
+    /**
+     * Items
+     */
+    items: Array<FuturesContractView>;
     /**
      * Limit
      */
@@ -35033,7 +35420,7 @@ export type SystemSettingsView = {
     /**
      * Licence Warning
      *
-     * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.
+     * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence, which covers one person, while more than one person has an account or sign-up is not closed and people reach the install from the internet. Empty: no warning.
      */
     licence_warning?: Array<string>;
 };
@@ -54029,6 +54416,322 @@ export type GetFactorResponses = {
 };
 
 export type GetFactorResponse = GetFactorResponses[keyof GetFactorResponses];
+
+export type GetFuturesBookData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/futures/books/{portfolio_id}';
+};
+
+export type GetFuturesBookErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFuturesBookError = GetFuturesBookErrors[keyof GetFuturesBookErrors];
+
+export type GetFuturesBookResponses = {
+    /**
+     * Successful Response
+     */
+    200: FuturesBookView;
+};
+
+export type GetFuturesBookResponse = GetFuturesBookResponses[keyof GetFuturesBookResponses];
+
+export type OpenFuturesBookData = {
+    body: FuturesBookOpen;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/futures/books/{portfolio_id}';
+};
+
+export type OpenFuturesBookErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type OpenFuturesBookError = OpenFuturesBookErrors[keyof OpenFuturesBookErrors];
+
+export type OpenFuturesBookResponses = {
+    /**
+     * Successful Response
+     */
+    201: FuturesBookView;
+};
+
+export type OpenFuturesBookResponse = OpenFuturesBookResponses[keyof OpenFuturesBookResponses];
+
+export type HoldFutureData = {
+    body: FuturesHold;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/futures/books/{portfolio_id}/position';
+};
+
+export type HoldFutureErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type HoldFutureError = HoldFutureErrors[keyof HoldFutureErrors];
+
+export type HoldFutureResponses = {
+    /**
+     * Successful Response
+     */
+    200: FuturesBookView;
+};
+
+export type HoldFutureResponse = HoldFutureResponses[keyof HoldFutureResponses];
+
+export type ListFuturesContractsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/futures/contracts';
+};
+
+export type ListFuturesContractsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListFuturesContractsError = ListFuturesContractsErrors[keyof ListFuturesContractsErrors];
+
+export type ListFuturesContractsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageFuturesContractView;
+};
+
+export type ListFuturesContractsResponse = ListFuturesContractsResponses[keyof ListFuturesContractsResponses];
+
+export type StoreFuturesContractsData = {
+    body: FuturesContractsImport;
+    path?: never;
+    query?: never;
+    url: '/api/futures/contracts';
+};
+
+export type StoreFuturesContractsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StoreFuturesContractsError = StoreFuturesContractsErrors[keyof StoreFuturesContractsErrors];
+
+export type StoreFuturesContractsResponses = {
+    /**
+     * Successful Response
+     */
+    200: FuturesStored;
+};
+
+export type StoreFuturesContractsResponse = StoreFuturesContractsResponses[keyof StoreFuturesContractsResponses];
+
+export type StoreFuturesPricesData = {
+    body: FuturesPricesImport;
+    path?: never;
+    query?: never;
+    url: '/api/futures/prices';
+};
+
+export type StoreFuturesPricesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StoreFuturesPricesError = StoreFuturesPricesErrors[keyof StoreFuturesPricesErrors];
+
+export type StoreFuturesPricesResponses = {
+    /**
+     * Successful Response
+     */
+    200: FuturesStored;
+};
+
+export type StoreFuturesPricesResponse = StoreFuturesPricesResponses[keyof StoreFuturesPricesResponses];
+
+export type RunFuturesBooksData = {
+    /**
+     * Body
+     */
+    body?: FuturesRunRequest | null;
+    path?: never;
+    query?: never;
+    url: '/api/futures/run';
+};
+
+export type RunFuturesBooksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunFuturesBooksError = RunFuturesBooksErrors[keyof RunFuturesBooksErrors];
+
+export type RunFuturesBooksResponses = {
+    /**
+     * Successful Response
+     */
+    200: FuturesRunView;
+};
+
+export type RunFuturesBooksResponse = RunFuturesBooksResponses[keyof RunFuturesBooksResponses];
 
 export type GetFxRateData = {
     body?: never;

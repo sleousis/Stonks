@@ -29,8 +29,32 @@ flowchart LR
 
 A weight is a share of the book held as full contract value, never as margin (`stonks.futures.sizing`). By default the total stays at or below the book's value. A 20% move against every position at once must leave cash above the exchange's margin, or contracts come off the largest position until it does. A contract whose margin is not known is not opened. While an old contract cannot be closed (no price, or a failed fill), the new one may shrink but not grow, so the two together never pass the book's value.
 
+## A paper book in a portfolio
+
+A simulated portfolio can have one paper futures book. Its paper money is apart from the portfolio's cash and value, and it holds one contract at a time. A real-money portfolio cannot have one.
+
+```bash
+uv run stonks futures import-contracts contracts.csv   # symbol, root, multiplier, tick_size, currency, session, first_notice, last_trade, settlement, initial_margin
+uv run stonks futures import-prices prices.csv         # symbol, day, close
+uv run stonks futures open --portfolio ID --cash 100000
+uv run stonks futures hold MESH27 --weight 0.5 --portfolio ID   # a share of the book, 0 closes
+uv run stonks futures show --portfolio ID
+```
+
+The same steps are under `/api/futures`. Contracts and prices are an operator's job, a book belongs to the owner of its portfolio. No data vendor loads futures prices, so they come from a file. The console has no page for futures yet.
+
 ## Rolls on paper
 
-`stonks.futures.paper.FuturesPaperBook` rolls or closes each held contract 3 sessions before the earlier of its first notice day and last trade day (`FuturesSettings.roll_sessions`, never fewer than 3). With no next contract it closes. A roll that does not finish (no price, a failed fill, nothing opened after the close) raises an alert the same day, and `roll_alert_event` turns it into a high urgency notice for the portfolio's owner.
+```mermaid
+flowchart LR
+  J[futures_roll, 50 minutes after the close] --> M[Mark on the day's closes]
+  M --> Q{3 sessions or fewer left?}
+  Q -- no --> S[Keep]
+  Q -- yes --> N[Close, open the next contract]
+  N -- not finished or late --> A[Notice to the owner the same day]
+```
 
-No vendor fills futures prices yet, and no portfolio in the app can hold a future yet. Both wait for a futures data source.
+- A held contract rolls or closes 3 sessions before the earlier of its first notice day and last trade day (`FuturesSettings.roll_sessions`, never fewer than 3). With no next contract it closes.
+- A roll that does not finish (no price that day, a failed fill, nothing opened after the close) or that comes late, for example because the computer was off, tells the portfolio's owner the same day. The next run tries the roll again, and sends a notice that could not go out.
+- A stop of new positions closes what is due and opens nothing. A full stop leaves the contract held and sends the notice.
+- Running the same day twice changes nothing, and a late run of an older day never touches a newer book.

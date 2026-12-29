@@ -104,6 +104,7 @@ uv run stonks tca summary|quality|journal|order|note|edit-note|note-history|refr
 uv run stonks journal trades|show|review|calendar|breakdown|mistakes|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
 uv run stonks tca intraday [--by order|sleeve|...] | calibrate --interval 1m --end YYYY-MM-DD [--out F]   # intraday TCA, proposed cost block (never applied)
 uv run stonks options ingest|chain|iv-history|strategies|backtest [--validate]   # options research (Phase 17), nothing trades
+uv run stonks futures import-contracts|import-prices FILE | contracts | open|hold|show --portfolio ID | run   # paper futures only (docs/futures.md)
 uv run stonks orders place|preview|change|cancel|list [--user E]   # manual orders through every check
 uv run stonks algos list|show|set|clear|parents | plan preview|confirm   # execution algos and the rebalancing planner (docs/execution-algos.md)
 uv run stonks tickets list|show|approve|reject [--user E]   # order tickets; approve asks you to type APPROVE TICKETS

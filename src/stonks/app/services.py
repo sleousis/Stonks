@@ -35,6 +35,7 @@ from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
+from stonks.app.futures import FuturesService
 from stonks.app.http_metrics import HttpMetrics
 from stonks.app.ideas_recheck import IdeasRecheckService
 from stonks.app.indices import IndexService
@@ -316,6 +317,7 @@ class Services:
     execution: ExecutionService
     price_alerts: PriceAlertService
     plans: PlanService
+    futures: FuturesService
     retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
@@ -518,6 +520,7 @@ class Services:
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context, runner=runner),
             plans=PlanService(context),
+            futures=FuturesService(context, runner),
             retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),

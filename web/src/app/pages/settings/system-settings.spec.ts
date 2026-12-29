@@ -637,13 +637,13 @@ describe('SystemSettings', () => {
       await settle();
       const warnings = [...el.querySelectorAll('.licence-warning')];
       expect(warnings.length).toBe(2);
-      expect(warnings[0].textContent).toContain('your EODHD plan is a personal plan');
+      expect(warnings[0].textContent).toContain('Your EODHD plan is a personal plan');
       const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
       expect(titles).toContain('Data plan and disk');
       const options = [...input('sources.eodhd.licence').querySelectorAll('option')].map((o) =>
         o.textContent?.trim(),
       );
-      expect(options).toEqual(['Personal: your family only', 'Commercial: may serve other people']);
+      expect(options).toEqual(['Personal: one person only', 'Commercial: may serve other people']);
     });
   });
 

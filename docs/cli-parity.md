@@ -23,6 +23,11 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks data quarantine release` | `POST /api/data/quarantine/{bar_id}/release` |
 | `stonks factors ranking delete` | `DELETE /api/factors/rankings/{ranking_id}` |
 | `stonks factors ranking save` | `POST /api/factors/rankings` |
+| `stonks futures hold` | `PUT /api/futures/books/{portfolio_id}/position` |
+| `stonks futures import-contracts` | `POST /api/futures/contracts` |
+| `stonks futures import-prices` | `POST /api/futures/prices` |
+| `stonks futures open` | `POST /api/futures/books/{portfolio_id}` |
+| `stonks futures run` | `POST /api/futures/run` |
 | `stonks halts clear` | `POST /api/halts/{halt_id}/clear` |
 | `stonks halts kill` | `POST /api/halts/kill` |
 | `stonks halts resume` | `POST /api/halts/{halt_id}/resume` |
@@ -297,6 +302,11 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/factors/tearsheets` | - |
 | `POST /api/factors/values` | - |
 | `POST /api/factors/values/jobs` | - |
+| `POST /api/futures/books/{portfolio_id}` | `stonks futures open` |
+| `PUT /api/futures/books/{portfolio_id}/position` | `stonks futures hold` |
+| `POST /api/futures/contracts` | `stonks futures import-contracts` |
+| `POST /api/futures/prices` | `stonks futures import-prices` |
+| `POST /api/futures/run` | `stonks futures run` |
 | `POST /api/halts/kill` | `stonks halts kill` |
 | `POST /api/halts/strategy-stops` | - |
 | `POST /api/halts/strategy-stops/{stop_id}/resume` | - |

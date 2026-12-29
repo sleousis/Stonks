@@ -108,6 +108,21 @@ def test_mark_settles_the_days_change_into_cash() -> None:
     assert b.cash == pytest.approx(100_000.0 + 2 * 10.0 * 5.0)
 
 
+def test_a_roll_later_than_three_sessions_before_the_deadline_alerts() -> None:
+    """The computer was off on the last safe day, so the roll is late."""
+    b = book()
+    out = b.roll_due(date(2025, 3, 19), {"ESH25": 5_000.0, "ESM25": 5_020.0})
+    assert [o.status for o in out] == ["rolled"]
+    assert [a.symbol for a in b.alerts] == ["ESH25"]
+
+
+def test_a_stop_of_new_positions_closes_and_opens_nothing() -> None:
+    b = book(may_open=False)
+    out = b.roll_due(date(2025, 3, 18), {"ESH25": 5_000.0, "ESM25": 5_020.0})
+    assert [o.status for o in out] == ["closed"]
+    assert b.positions == {} and "stopped" in out[0].text
+
+
 def test_an_alert_needs_a_portfolio() -> None:
     with pytest.raises(ValueError):
         roll_alert_event(RollAlert(date(2025, 3, 18), "ESH25", "x"))

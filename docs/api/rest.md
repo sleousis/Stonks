@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [futures](#futures-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## Conventions
 
@@ -460,6 +460,20 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/factors/values/jobs` | Start Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [Job](#job) |
 | GET | `/api/factors/values/jobs/{job_id}/result` | Get Factor Values Result | `data.read` |  | [FactorValuesView](#factorvaluesview) |
 | GET | `/api/factors/{factor_id}` | Get Factor | sign-in |  | [FactorView](#factorview) |
+
+## futures endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#futures)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/futures/books/{portfolio_id}` | Get Book | sign-in |  | [FuturesBookView](#futuresbookview) |
+| POST | `/api/futures/books/{portfolio_id}` | Open Book | `portfolio.manage` | [FuturesBookOpen](#futuresbookopen) | [FuturesBookView](#futuresbookview) |
+| PUT | `/api/futures/books/{portfolio_id}/position` | Hold Future | `portfolio.manage` | [FuturesHold](#futureshold) | [FuturesBookView](#futuresbookview) |
+| GET | `/api/futures/contracts` | List Contracts | sign-in |  | [Page_FuturesContractView_](#page_futurescontractview_) |
+| POST | `/api/futures/contracts` | Store Contracts | `operations.run` | [FuturesContractsImport](#futurescontractsimport) | [FuturesStored](#futuresstored) |
+| POST | `/api/futures/prices` | Store Prices | `operations.run` | [FuturesPricesImport](#futurespricesimport) | [FuturesStored](#futuresstored) |
+| POST | `/api/futures/run` | Run Books | `operations.run` | [FuturesRunRequest](#futuresrunrequest) \| null | [FuturesRunView](#futuresrunview) |
 
 ## fx endpoints
 
@@ -5384,6 +5398,143 @@ A held fund that was split into what it holds.
 | `measured` | number | yes | Share of the fund in companies with prices here. |
 | `stale` | boolean | yes | The list is more than 120 days old. |
 
+### FuturesAlertView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `detail` | string | yes |  |
+| `symbol` | string | yes |  |
+
+### FuturesBookOpen
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cash` | number | yes | Paper money. |
+
+### FuturesBookView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alerts` | list[[FuturesAlertView](#futuresalertview)] | yes | Rolls that did not finish, newest first. |
+| `currency` | string | yes |  |
+| `fills` | list[[FuturesFillView](#futuresfillview)] | yes | Newest first, at most 50. |
+| `last_day` | date \| null | yes |  |
+| `notes` | list[string] | no | What the sizing changed. |
+| `portfolio_id` | string | yes |  |
+| `positions` | list[[FuturesPositionView](#futurespositionview)] | yes |  |
+| `roll_cost` | number | yes |  |
+| `start_cash` | number | yes |  |
+| `trade_cost` | number | yes |  |
+| `value` | number | yes | Paper money after the last mark, apart from the portfolio. |
+
+### FuturesContractBody
+
+One dated contract. What is left out stays as stored, and a contract with a missing field other than the margin gets no price.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" | no |  |
+| `currency` | string \| null | no |  |
+| `exchange` | string \| null | no |  |
+| `first_notice` | date \| null | no |  |
+| `initial_margin` | number \| null | no |  |
+| `last_trade` | date \| null | no |  |
+| `multiplier` | number \| null | no |  |
+| `root` | string | yes |  |
+| `session` | string \| null | no | Its exchange calendar, for example CMES. |
+| `settlement` | "cash" \| "physical" \| null | no |  |
+| `symbol` | string | yes |  |
+| `tick_size` | number \| null | no |  |
+
+### FuturesContractView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" | no |  |
+| `currency` | string \| null | no |  |
+| `exchange` | string \| null | no |  |
+| `first_notice` | date \| null | no |  |
+| `initial_margin` | number \| null | no |  |
+| `last_trade` | date \| null | no |  |
+| `missing` | list[string] | yes | What must be known before it gets a price. |
+| `multiplier` | number \| null | no |  |
+| `root` | string | yes |  |
+| `session` | string \| null | no | Its exchange calendar, for example CMES. |
+| `settlement` | "cash" \| "physical" \| null | no |  |
+| `symbol` | string | yes |  |
+| `tick_size` | number \| null | no |  |
+
+### FuturesContractsImport
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `contracts` | list[[FuturesContractBody](#futurescontractbody)] | yes |  |
+
+### FuturesFillView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cost` | number | yes |  |
+| `day` | date | yes |  |
+| `kind` | "trade" \| "roll" | yes |  |
+| `price` | number | yes |  |
+| `quantity` | integer | yes |  |
+| `symbol` | string | yes |  |
+
+### FuturesHold
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `symbol` | string | yes |  |
+| `weight` | number | yes | Share of the book as full contract value. 0 closes, below 0 is short. |
+
+### FuturesPositionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `last_price` | number | yes |  |
+| `quantity` | integer | yes |  |
+| `symbol` | string | yes |  |
+
+### FuturesPrice
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `close` | number | yes |  |
+| `day` | date | yes |  |
+| `symbol` | string | yes |  |
+
+### FuturesPricesImport
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `prices` | list[[FuturesPrice](#futuresprice)] | yes |  |
+
+### FuturesRunRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+
+### FuturesRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alerts_sent` | integer | yes |  |
+| `as_of` | date | yes |  |
+| `books` | integer | yes |  |
+| `broken` | integer | yes |  |
+| `closed` | integer | yes |  |
+| `failed` | integer | yes |  |
+| `rolled` | integer | yes |  |
+
+### FuturesStored
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `stored` | integer | yes |  |
+
 ### FxConversionSettings
 
 How a conversion before a buy is sized and costed.
@@ -8735,6 +8886,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[FailedDeliveryView](#faileddeliveryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_FuturesContractView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[FuturesContractView](#futurescontractview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -13944,7 +14104,7 @@ Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds eac
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
-| `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning. |
+| `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence, which covers one person, while more than one person has an account or sign-up is not closed and people reach the install from the internet. Empty: no warning. |
 
 ### TaxActionView
 

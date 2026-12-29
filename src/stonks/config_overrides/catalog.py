@@ -550,8 +550,8 @@ _DATA: tuple[EditableSetting, ...] = (
         "sources.eodhd.licence",
         "data",
         "EODHD licence",
-        "A personal plan serves your family only. A commercial plan may serve other people. "
-        "Settings warn you when sign-up is open on a personal plan.",
+        "A personal plan covers one person, the holder of the data key. A commercial plan may "
+        "serve other people. Settings warn you when others have an account on a personal plan.",
     ),
     EditableSetting(
         "production.health.min_free_disk_pct",

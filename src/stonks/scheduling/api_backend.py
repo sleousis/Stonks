@@ -468,6 +468,18 @@ def api_plans(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
 
 
+@API_ACTIONS.register("futures_roll")
+def api_futures_roll(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it works the books (``POST /api/futures/run``)."""
+    from stonks.scheduling.local import futures_outcome
+
+    view = _executor(ctx).client.post("/api/futures/run", {"as_of": ctx.fire.as_of.isoformat()})
+    if not view.get("books") and not view.get("alerts_sent"):
+        return JobOutcome("skipped", {"reason": "no paper futures book"})
+    keys = ("books", "rolled", "closed", "failed", "broken", "alerts_sent")
+    return futures_outcome({k: view.get(k) for k in keys})
+
+
 @API_ACTIONS.register("record_timestamps")
 def api_record_timestamps(ctx: RunContext) -> JobOutcome:
     """Outside timestamps of sealed records (REQ-LEAD-SEAL-4). State only,

@@ -102,7 +102,7 @@ class JobConfig(BaseModel):
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
     #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
-    #: ``data_plan_reminders``, ``plans``).
+    #: ``data_plan_reminders``, ``plans``, ``futures_roll``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -208,7 +208,9 @@ def default_jobs() -> list[JobConfig]:
     warnings and a stale-backup warning to the admins once per episode, and
     skips while no monitor token is set.
     ``data_plan_reminders`` (08:20 UTC) tells the admins 30, 7 and 1 days
-    before a data plan's recorded end date, once per mark."""
+    before a data plan's recorded end date, once per mark.
+    ``futures_roll`` (close plus 50 minutes) marks each paper futures book
+    and rolls what is due, and skips while there is none."""
     return [
         JobConfig(
             name="universes_refresh",
@@ -289,6 +291,14 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=45),
             deadline_minutes=60,
             ping_url_env="HC_PING_TICK",
+        ),
+        # REQ-LEAD-FUT-4: paper futures are marked on the day's closes and
+        # rolled before their last safe day. A failed roll tells the owner
+        # the same day. Skips while no portfolio has a futures book.
+        JobConfig(
+            name="futures_roll",
+            action="futures_roll",
+            trigger=SessionTriggerConfig(offset_minutes=50),
         ),
         JobConfig(
             name="report",

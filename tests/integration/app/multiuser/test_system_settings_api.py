@@ -191,12 +191,16 @@ def test_the_engine_stays_off_for_a_day_trading_margin_book(app, client, setting
 
 
 def test_settings_warn_on_open_signup_with_a_personal_data_plan(app, client, settings, people):
-    """REQ-DATA-GOV-4: a personal plan serves the family install only (Owner S4)."""
+    """REQ-DATA-GOV-4: a personal plan covers one person (LEAD25)."""
     from datetime import UTC, datetime, timedelta
 
     allow_step_up(app)
     ada = people["ada"]["headers"]
-    assert client.get(URL, headers=ada).json()["licence_warning"] == []  # nobody from outside
+    # four people have an account, though nobody comes from outside
+    assert client.get(URL, headers=ada).json()["licence_warning"] == ["EODHD"]
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE users SET status = 'disabled' WHERE id != ?", [people["ada"]["id"]])
+    assert client.get(URL, headers=ada).json()["licence_warning"] == []  # one person only
     now = datetime.now(UTC)
     with SqliteState(settings.state.path) as state:
         user = state.sql("SELECT id FROM users WHERE role = 'admin' LIMIT 1")[0]["id"]

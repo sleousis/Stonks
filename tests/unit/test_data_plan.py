@@ -15,6 +15,7 @@ import pytest
 from stonks.config import DEFAULT_CONFIG_PATH, Settings, load_settings
 from stonks.config_overrides import apply_override, find_setting
 from stonks.ingest.data_plan import (
+    active_people,
     licence_warning,
     plan_licences,
     plan_reminders,
@@ -164,6 +165,29 @@ def test_the_warning_needs_open_signup_a_personal_licence_and_outside_reach():
     assert licence_warning("open", {"eodhd": "commercial"}, reachable=True) == []
     assert licence_warning("open", {"eodhd": None}, reachable=True) == []
     assert licence_warning("open", personal, reachable=False) == []
+
+
+def test_a_personal_plan_covers_one_person_so_a_second_account_warns(state):
+    """LEAD25: it does not matter that sign-up is closed and nobody comes from outside."""
+    personal = {"eodhd": "personal"}
+    assert licence_warning("closed", personal, reachable=False, people=1) == []
+    assert licence_warning("closed", personal, reachable=False, people=2) == ["EODHD"]
+    assert licence_warning("closed", {"eodhd": "commercial"}, reachable=False, people=2) == []
+    before = active_people(state)
+    for uid, status in (("u8", "active"), ("u9", "disabled")):
+        state.execute(
+            "INSERT INTO users (id, email, display_name, role, status, created_at)"
+            " VALUES (?, ?, 'B', 'trader', ?, ?)",
+            [uid, f"{uid}@example.test", status, NOW.isoformat()],
+        )
+    assert active_people(state) == before + 1
+
+
+def test_the_reminder_says_who_may_use_stored_data_after_the_plan(state):
+    """REQ-DATA-LOSS-8."""
+    sent = []
+    send_plan_reminders(state, {"eodhd": END}, END - timedelta(days=30), publish=sent.append)
+    assert sent[0].body.endswith("only its holder may use the stored data, privately.")
 
 
 # ---- the scheduled job ----------------------------------------------------------------

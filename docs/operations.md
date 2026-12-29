@@ -218,6 +218,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `plans`: the regular investing plans of the day: the deposit and the buys on a simulated portfolio, or the list to buy by hand. A date that has to wait for a running trading run stays open for the next one | close + 43 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
 | `tick` | close + 45 min | 60 min |
+| `futures_roll`: marks each paper futures book on the day's closes and rolls or closes what is due (see [Futures](futures.md)). It skips while no portfolio has one | close + 50 min | none |
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |
 | `health`: checks, and opens or clears the operational halt | every 4 hours | none |
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
@@ -827,7 +828,7 @@ min_systematic_tickers = 3
 An admin records two things about each data plan under System, Settings, Data plan and disk (REQ-DATA-LOSS-5, REQ-DATA-GOV-4):
 
 - **The day the plan ends** (`[ensure.plan_ends] eodhd = 2027-03-31`). The `data_plan_reminders` job tells every admin 30, 7 and 1 days before. A day missed while the PC was off still sends the reminder it falls under. Blank means the plan does not end.
-- **The licence class**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). The owner's personal EODHD plan serves the family install only (decision S4). The Settings page warns an admin, in the sign-up and data plan groups, while sign-up is not Closed, a source with a data plan is recorded as personal and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
+- **The licence class**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). A personal EODHD plan covers one person, the holder of the data key (decision LEAD25). Its data is not for other people until the vendor agrees in writing, and after the plan ends its holder may keep the stored data for their own private use only. The Settings page warns an admin, in the sign-up and data plan groups, while a source with a data plan is recorded as personal and more than one person has an active account, or sign-up is not Closed and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
 
 ### Data that stops updating
 

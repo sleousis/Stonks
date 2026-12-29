@@ -159,7 +159,7 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
   },
   'accounts.signup.default_role': { viewer: msg('Viewer'), trader: msg('Trader') },
   'sources.eodhd.licence': {
-    personal: msg('Personal: your family only'),
+    personal: msg('Personal: one person only'),
     commercial: msg('Commercial: may serve other people'),
   },
   'assistant.thinking_default': { off: msg('Off: answer at once'), on: msg('On: think first') },
@@ -979,14 +979,14 @@ export class SystemSettings {
   protected readonly accountsGroup = 'accounts' as SystemSettingView['group'];
   protected readonly dataGroup: SystemSettingView['group'] = 'data';
   /**
-   * Sign-up is not closed, people reach Stonks from the internet and a data
-   * plan is recorded as personal (REQ-DATA-GOV-4, Owner S4).
+   * A data plan is recorded as personal, so it covers one person, and other
+   * people have an account or can make one (REQ-DATA-GOV-4, LEAD25).
    */
   protected readonly licenceWarning = computed(() => {
     const names = this.state.hasValue() ? (this.state.value().licence_warning ?? []) : [];
     if (!names.length) return null;
     return t(
-      'Sign-up is open and people reach Stonks from the internet, but your {names} plan is a personal plan. A personal plan serves your family only. Set Sign-up to Closed, keep Stonks on your private network, or move to a commercial plan.',
+      'Your {names} plan is a personal plan. It covers one person, the holder of the data key, and other people have an account here or can make one. Its data is not for them until the provider agrees in writing. Set Sign-up to Closed and keep one account, or move to a commercial plan.',
       { names: names.join(', ') },
     );
   });

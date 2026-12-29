@@ -5,11 +5,11 @@
   setting). The ``data_plan_reminders`` job tells every admin 30, 7 and 1
   days before, once per mark (the notification's dedupe key). A day missed
   while the PC was off still sends the mark it is in.
-- :func:`licence_warning`: the sources the Settings page warns an admin about while
-  sign-up is not closed, a source is recorded as a personal licence
-  (``[sources.<id>] licence``, REQ-DATA-SRC-11) and the install is reachable from the internet
-  (:func:`reachable_from_internet`). A personal plan serves the family
-  install only (Owner S4).
+- :func:`licence_warning`: the sources the Settings page warns an admin about.
+  A personal plan (``[sources.<id>] licence``, REQ-DATA-SRC-11) covers one
+  person (LEAD25), so it warns while more than one person has an active
+  account (:func:`active_people`), or while sign-up is not closed and the
+  install is reachable from the internet (:func:`reachable_from_internet`).
 """
 
 from __future__ import annotations
@@ -94,9 +94,9 @@ def send_plan_reminders(
             level="warning" if r.mark > 1 else "error",
             title=title,
             body=(
-                f"The {name} plan ends on {r.ends.isoformat()} ({counted(r.days_left, 'day')} left). "
-                "Renew it, or plan which data Stonks keeps after it ends. Prices and fundamentals "
-                f"from {name} stop updating when it ends."
+                f"The {name} plan ends on {r.ends.isoformat()} ({counted(r.days_left, 'day')} left) "
+                "and its data stops updating then. Renew it, or plan which data Stonks keeps. After "
+                "a personal plan ends, only its holder may use the stored data, privately."
             ),
             audience=Audience.admins(),
             dedupe_key=r.dedupe_key,
@@ -141,13 +141,24 @@ def plan_licences(settings: Any) -> dict[str, str | None]:
     }
 
 
+def active_people(state: SqliteState) -> int:
+    """How many people have an active account."""
+    rows = state.sql("SELECT COUNT(*) AS n FROM users WHERE status = 'active'")
+    return int(rows[0]["n"])
+
+
 def licence_warning(
-    signup_mode: str | None, licences: Mapping[str, str | None], *, reachable: bool
+    signup_mode: str | None,
+    licences: Mapping[str, str | None],
+    *,
+    reachable: bool,
+    people: int = 1,
 ) -> list[str]:
-    """The sources (in words) the Settings page warns about, or ``[]``: sign-up
-    is not closed, the install is reachable from the internet and the source
-    is recorded as a personal licence. Unset sign-up is not closed. The
-    console says the sentence, so it can be translated."""
-    if signup_mode == "closed" or not reachable:
+    """The sources (in words) the Settings page warns about, or ``[]``: the
+    source is recorded as a personal licence, and more than one person has an
+    account or a stranger could make one (sign-up is not closed and the
+    install is reachable from the internet). Unset sign-up is not closed.
+    The console says the sentence, so it can be translated."""
+    if people <= 1 and (signup_mode == "closed" or not reachable):
         return []
     return sorted(_name(s) for s, kind in licences.items() if kind == "personal")
