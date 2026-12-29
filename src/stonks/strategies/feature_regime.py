@@ -17,8 +17,11 @@ only bars with ``timestamp <= as_of``:
 Risk off when the feature is above (``direction="risk_off_above"``) or
 below (``"risk_off_below"``) ``threshold``. In risk off
 ``estimate_return`` is ``None`` for that ticker and ``decide`` sells the
-whole position in it (and drops any inner order on it). A feature that
-can't be computed (too little history, degenerate window) counts as risk on.
+whole position in it (and drops any inner order on it). The inner strategy
+is asked about a blocked ticker all the same: one that splits a risk budget
+over every name it was asked about then keeps that ticker's share flat
+instead of handing it to the others. A feature that can't be computed (too
+little history, degenerate window) counts as risk on.
 
 Source: neurotrader888's MIT licensed ``PermutationEntropy``,
 ``TimeSeriesReversibility`` and ``TradeDependenceRunsTest`` repos, which
@@ -264,11 +267,12 @@ class FeatureRegimeFilter(InnerStrategyWrapper):
         return Features(values=values)
 
     def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
-        if lake is not None:
-            self._remember_lake(lake)
-            if self.is_risk_off(ticker, as_of, lake):
-                return None
-        return self._inner.estimate_return(ticker, as_of, lake)
+        # asked first, so the inner strategy counts a blocked name too
+        estimate = self._inner.estimate_return(ticker, as_of, lake)
+        if lake is None:
+            return estimate
+        self._remember_lake(lake)
+        return None if self.is_risk_off(ticker, as_of, lake) else estimate
 
     def decide(
         self,
