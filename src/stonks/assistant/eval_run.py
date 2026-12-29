@@ -20,8 +20,6 @@ from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 
-import httpx2
-
 from stonks.assistant.evals import EvalOutcome, suite_names
 from stonks.assistant.model import (
     ChatMessage,
@@ -31,7 +29,7 @@ from stonks.assistant.model import (
     OpenAICompatibleModel,
     ToolSpec,
 )
-from stonks.assistant.ollama import OllamaChatModel, OllamaProbe
+from stonks.assistant.ollama import OllamaChatModel, OllamaProbe, Transport
 from stonks.assistant.settings import AssistantConfig
 
 
@@ -72,12 +70,10 @@ class Endpoint:
     base_url: str
     #: The server is Ollama, so the native API is used.
     native: bool
-    transport: httpx2.AsyncBaseTransport | None = None
+    transport: Transport | None = None
 
     @classmethod
-    async def find(
-        cls, base_url: str, transport: httpx2.AsyncBaseTransport | None = None
-    ) -> Endpoint:
+    async def find(cls, base_url: str, transport: Transport | None = None) -> Endpoint:
         version = await OllamaProbe(base_url, transport=transport).version()
         return cls(base_url, version is not None, transport)
 

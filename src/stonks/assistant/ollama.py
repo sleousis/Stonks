@@ -40,6 +40,8 @@ from stonks.assistant.model import (
 )
 from stonks.assistant.model_load import LOADS, ModelLoads
 
+#: The HTTP seam tests replace. Named here so other modules need no HTTP client.
+Transport = httpx2.AsyncBaseTransport
 _MAX_ERROR = 300
 
 
