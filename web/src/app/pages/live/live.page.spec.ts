@@ -112,6 +112,22 @@ describe('LivePage', () => {
     expect(el.querySelector('app-admin-detail code')!.textContent).toBe('OSError: gone');
   });
 
+  it('names the price feed that went silent and counts the gaps still open', async () => {
+    const stream = { ...engine().stream!, silent_feeds: ['us'], gaps: 3, gaps_open: 2 };
+    const el = await render(status({ engines: [engine({ stream })] }));
+    const note = el.querySelector('.problem[role="note"]')!;
+    expect(note.textContent).toContain('No prices right now: US shares.');
+    const open = [...el.querySelectorAll('.fact-list > div')].find(
+      (row) => row.querySelector('dt')!.textContent === 'Gaps still open',
+    )!;
+    expect(open.querySelector('dd')!.textContent).toBe('2');
+  });
+
+  it('says nothing about silent feeds while all of them send prices', async () => {
+    const el = await render(status());
+    expect(el.textContent).not.toContain('No prices right now');
+  });
+
   it('says when the stream sends only delayed prices', async () => {
     const base = engine();
     const el = await render(

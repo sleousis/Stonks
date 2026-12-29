@@ -10,6 +10,7 @@ from fastapi import APIRouter, Path, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.ranking import (
@@ -109,3 +110,7 @@ def ranking_scores(
     each name lacked. Once it takes longer than a request may, a 409
     ``needs_job``."""
     return services.ranking.scores(principal, ranking_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

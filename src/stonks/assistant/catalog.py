@@ -310,6 +310,7 @@ NEVER: frozenset[str] = frozenset(
         "enable_draft",
         "disable_draft",
         "sync_connection",
+        "sync_all_connections",
         "confirm_rebalance",
         "set_execution_algo",
         "run_ingest",

@@ -70,6 +70,25 @@ def test_connect_sync_list_disconnect(env, capsys, monkeypatch, tmp_path):
         assert s.sql("SELECT COUNT(*) FROM broker_connections")[0][0] == 0
 
 
+def test_sync_all_syncs_every_connection_and_names_the_pending_one(env, capsys, monkeypatch):
+    monkeypatch.setenv("STONKS_CONNECT_TOKEN", "cli-token-123456")
+    code, out, err = _run(capsys, *env, "connect", "fake")
+    assert code == 0, err
+    active = out.split()[1]
+    code, _, err = _run(capsys, *env, "sync", "--all")
+    assert code == 0, err
+
+    code, out, err = _run(
+        capsys, *env, "connect", "fake_portal", "--redirect", "https://stonks.example/cb"
+    )
+    assert code == 0, err
+    pending = out.split()[1]
+    code, out, _ = _run(capsys, *env, "sync", "--all")
+    assert code == 1
+    assert f"{active}\tok" in out
+    assert f"{pending}\tpending\tfinish connecting before syncing" in out
+
+
 def test_connect_without_credentials_explains(env, capsys):
     code, _, err = _run(capsys, *env, "connect", "fake")
     assert code == 2
