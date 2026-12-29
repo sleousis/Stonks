@@ -30,10 +30,9 @@ describe('UniversesService', () => {
     await created;
 
     const deleted = universes.delete('big');
-    (await nextRequest(controller, '/api/universes/big', 'DELETE')).flush({
-      id: 'big',
-      kind: 'list',
-      spec: {},
+    (await nextRequest(controller, '/api/universes/big', 'DELETE')).flush(null, {
+      status: 204,
+      statusText: 'No Content',
     });
     await deleted;
   });

@@ -21,6 +21,8 @@ from typing import ClassVar
 
 import requests
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.ingest.sources.base import DataSource, DataSourceError
 from stonks.universes.base import IndexChange, IndexHistory
 from stonks.universes.index_sources.base import IndexSource, IndexSourceError
@@ -31,6 +33,10 @@ def _default_source() -> DataSource:
     from stonks.ingest.sources.registry import build_eodhd
 
     return build_eodhd(load_settings().sources)
+
+
+def _utc_day() -> date:
+    return utc_today(SYSTEM_CLOCK)
 
 
 class EodhdIndexSource(IndexSource):
@@ -57,7 +63,7 @@ class EodhdIndexSource(IndexSource):
     def __init__(
         self,
         source: DataSource | None = None,
-        today: Callable[[], date] = date.today,
+        today: Callable[[], date] = _utc_day,
     ) -> None:
         self._source = source
         self._today = today

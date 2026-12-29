@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.data_holds import DataHoldsService, DataHoldsView
 from stonks.app.data_rules import (
@@ -166,3 +167,7 @@ def release_quarantined_bar(
     """Write a quarantined bar into the bar store (admins only, with a
     reason; audited as ``quarantine.released``)."""
     return quarantine.release(principal, bar_id, body, ip=client_ip(request))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -52,7 +52,8 @@ from stonks.lab.parallel import LakeSnapshot, ParallelSettings, planned_workers,
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.production.universe import window_tickers
-from stonks.stats.sharpe import dsr
+from stonks.stats.sharpe import ReturnMoments, expected_max_sharpe
+from stonks.stats.track_record import MIN_BARS, psr_of
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.base import strategy_data_tickers
@@ -217,12 +218,6 @@ def _moments(moments: Any) -> dict[str, float]:
     }
 
 
-#: Fewest validation returns a deflated Sharpe needs (as the survival test).
-_MIN_BARS = 3
-#: The lag-1 autocorrelation is clipped to this, as the survival test does.
-_RHO_CLIP = 0.95
-
-
 def rank_rows(rows: Sequence[SweepRow], direction: str = "maximize") -> list[SweepRow]:
     """``rows`` (in their order) with the deflated Sharpe across the sweep,
     its rank, and the raw rank by ``best_score`` in the objective's
@@ -236,27 +231,23 @@ def rank_rows(rows: Sequence[SweepRow], direction: str = "maximize") -> list[Swe
     scored = {
         i: row.validation
         for i, row in enumerate(rows)
-        if row.validation.get("n_bars", 0.0) >= _MIN_BARS
+        if row.validation.get("n_bars", 0.0) >= MIN_BARS
         and math.isfinite(row.validation.get("sharpe_per_bar", math.nan))
     }
     sharpes = np.array([v["sharpe_per_bar"] for v in scored.values()], dtype=float)
     var_sr = float(sharpes.var(ddof=1)) if sharpes.size > 1 else 0.0
+    sr0 = expected_max_sharpe(len(scored), var_sr)
     adjusted: dict[int, float] = {}
     for i, v in scored.items():
-        rho = float(np.clip(v.get("rho", 0.0), -_RHO_CLIP, _RHO_CLIP))
-        try:
-            value = dsr(
-                v["sharpe_per_bar"],
-                len(scored),
-                var_sr,
-                v["n_bars"],
-                v.get("skew", 0.0),
-                v.get("kurtosis", 3.0),
-                rho,
-            )
-        except ValueError:  # a variance the moments cannot give
-            continue
-        if math.isfinite(value):
+        moments = ReturnMoments(
+            n=int(v["n_bars"]),
+            sharpe=v["sharpe_per_bar"],
+            skew=v.get("skew", 0.0),
+            kurt=v.get("kurtosis", 3.0),
+            rho=v.get("rho", 0.0),
+        )
+        value = psr_of(moments, sr0)
+        if math.isfinite(value):  # NaN: a record too uneven to judge
             adjusted[i] = value
     rank = _ranks(adjusted, descending=True)
     raw = {i: r.best_score for i, r in enumerate(rows) if r.best_score is not None}

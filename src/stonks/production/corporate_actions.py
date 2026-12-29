@@ -84,6 +84,10 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.corporate_actions")
 
+#: Reads the splits and dividends of some tickers, ``None`` while the lake
+#: cannot be read.
+ActionsFor = Callable[[Sequence[str]], CorporateActions | None]
+
 
 def load_corporate_actions(lake: object, tickers: Iterable[str]) -> CorporateActions:
     """Every known event for ``tickers``, dividends in the major currency
@@ -119,12 +123,11 @@ def _in_major_units(lake: Any, actions: CorporateActions) -> CorporateActions:
     )
 
 
-def actions_reader(
-    open_lake: Callable[[], AbstractContextManager[Any]],
-) -> Callable[[Sequence[str]], CorporateActions | None]:
+def actions_reader(open_lake: Callable[[], AbstractContextManager[Any]]) -> ActionsFor:
     """The splits and dividends a reconciliation check applies before it
     compares (REQ-EXEC-REC-13), read through ``open_lake``. ``None`` while
-    the lake cannot be read: ownership then counts raw fills."""
+    the lake cannot be read: ownership then knows only the splits the daily
+    run recorded."""
 
     def actions_for(tickers: Sequence[str]) -> CorporateActions | None:
         if not tickers:

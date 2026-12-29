@@ -7,10 +7,12 @@ from __future__ import annotations
 import dataclasses
 import pickle
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from stonks.core.interval import Interval
+from stonks.lab.cv import purge_days, trading_dates
 from stonks.lab.dataset import LabDataset, bars_to_sessions, session_dates
 from stonks.lab.survival.walk_forward import WalkForwardConfig, session_walk_forward_folds
 from stonks.lab.universe_data import prepare_dataset
@@ -277,3 +279,30 @@ def test_matrix_cells_count_sessions_on_a_session_dataset():
         test = [s for s in sessions if fold.test_start <= s <= fold.test_end]
         train = [s for s in sessions if fold.train_start <= s <= fold.train_end]
         assert (len(train), len(test)) == (10, 5)
+
+
+def test_sessions_and_cv_folds_read_the_same_days_without_loading_the_bars(monkeypatch):
+    lake = _lake()
+    try:
+        ds = LabDataset(
+            lake=lake,
+            universe=["A.US", "B.US"],
+            start=date(2024, 3, 4),
+            end=date(2024, 3, 6),
+            interval=Interval.MIN_1,
+        )
+        monkeypatch.setattr(lake, "get_bars", lambda *a, **k: pytest.fail("read whole bars"))
+        days = session_dates(lake, ds.universe, ds.interval, ds.start, ds.end)
+        assert days == (date(2024, 3, 4), date(2024, 3, 5), date(2024, 3, 6))
+        assert tuple(trading_dates(ds, ds.full_window)) == days
+        assert session_dates(lake, [], Interval.MIN_1, ds.start, ds.end) == ()
+    finally:
+        lake.close()
+
+
+@pytest.mark.parametrize("interval", [Interval.MIN_1, Interval.MIN_5, Interval.HOUR_1])
+@pytest.mark.parametrize("bars", [0, 1, 7, 390, 391])
+def test_a_purge_counts_sessions_like_an_embargo(bars, interval):
+    ds = _ds(interval=interval)
+    strategy = SimpleNamespace(label_horizon_bars=bars)
+    assert purge_days(ds, strategy) == bars_to_sessions(bars, interval)

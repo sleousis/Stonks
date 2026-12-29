@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.halts import (
     ClearHaltRequest,
@@ -172,3 +173,7 @@ def clear_halt(
     book that trades real money it needs a second factor from the last few
     minutes (step-up), so API tokens get 403."""
     return halts.clear(principal, halt_id, body, ip=client_ip(request))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -4,7 +4,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeChart } from '../../../testing/fake-chart';
@@ -253,6 +253,20 @@ describe('OptionsPage', () => {
     const headers = [...chain.querySelectorAll('th')].map((th) => th.textContent!.trim());
     expect(headers).toContain('Delta');
     expect(headers.some((h) => h.startsWith('Call bid'))).toBe(false);
+  });
+
+  it('keeps the chain side in the address, so Back and a shared link return to it (REQ-UX-NAV-12)', async () => {
+    await open();
+    const chain = panel('Chain');
+    [...chain.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+      .find((b) => b.textContent!.trim() === 'Call options')!
+      .click();
+    fixture.detectChanges();
+    await settle();
+    expect(TestBed.inject(Router).url).toContain('chain_side=calls');
+    await TestBed.inject(Router).navigateByUrl('/?chain_side=puts');
+    await settle();
+    expect(chain.querySelector('#op-chain')!.getAttribute('data-side')).toBe('puts');
   });
 
   it('draws a payoff with the structure parameters', async () => {

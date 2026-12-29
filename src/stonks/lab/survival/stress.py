@@ -65,6 +65,7 @@ from stonks.lab.parallel import PortableLake, PortableStrategy, run_tasks
 from stonks.lab.scratch_lake import ScratchLake
 from stonks.lab.survival.permutation import _coarser_intervals, _history_bars
 from stonks.logging import get_logger
+from stonks.stats.bootstrap import chain_blocks
 
 _log = get_logger("stonks.lab.survival.stress")
 
@@ -74,20 +75,16 @@ def stationary_bootstrap(
 ) -> np.ndarray:
     """``length`` indices into ``range(n_source)``: runs of consecutive
     indices (wrapping at the end) whose lengths are geometric with mean
-    ``block``."""
+    ``block``. The chain is :func:`~stonks.stats.bootstrap.chain_blocks`. The
+    draws stay in this order (restarts, then starts), so a seed gives the
+    paths it always gave."""
     if n_source < 1 or length < 0:
         raise ValueError("need at least one source row and a non-negative length")
     if block < 1:
         raise ValueError(f"block must be >= 1, got {block}")
-    out = np.empty(length, dtype=int)
-    restart = rng.random(length) < 1.0 / block
-    starts = rng.integers(0, n_source, length)
-    current = int(starts[0]) if length else 0
-    for t in range(length):
-        if t > 0:
-            current = int(starts[t]) if restart[t] else (current + 1) % n_source
-        out[t] = current
-    return out
+    restart = rng.random((1, length)) < 1.0 / block
+    starts = rng.integers(0, n_source, (1, length))
+    return chain_blocks(starts, restart, n_source)[0]
 
 
 def _relatives(bars: pd.DataFrame) -> dict[str, np.ndarray]:

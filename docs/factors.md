@@ -117,9 +117,10 @@ A panel is keyed by the factor, universe, window and interval plus a fingerprint
 [factors]
 cache = "parquet"                  # or "memory", or "off"
 # cache_dir = "data/factor_panels" # default: factor_panels next to the lake
+cache_max_gb = 5.0                 # disk space for the Parquet panels
 ```
 
-The folder is safe to delete at any time.
+A write over `cache_max_gb` deletes the panels nobody used for the longest time. The folder is safe to delete at any time.
 
 ## Tear sheets
 

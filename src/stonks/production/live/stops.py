@@ -38,6 +38,12 @@ as working orders and :func:`sweep_paper_stops` fills them from the bar
 ranges since they were placed, through the simulated broker's resting
 stops.
 
+A stock split changes what a share is, so everything here is compared in
+the shares of the run's day (``production.share_basis``): a stop for 100
+shares at 180 is, after a 4 for 1 split, the stop for 400 shares at 45. When
+the splits cannot be read, a stop of a position the ledger does not explain
+stays as it is and no new one is placed for it.
+
 Stops only reduce risk. A stop fills at the market after a gap, so it
 limits how long a loss can run while nobody watches, not the size of an
 overnight gap.
@@ -57,7 +63,8 @@ from typing import TYPE_CHECKING, Any, cast
 import pandas as pd
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
-from stonks.core.timeutil import day_start
+from stonks.core.corporate_actions import CorporateActions
+from stonks.core.timeutil import as_datetime, day_start
 from stonks.core.types import Fill, Order, OrderSide, Portfolio
 from stonks.execution.brokers.base import (
     OrderCanceller,
@@ -75,8 +82,10 @@ from stonks.execution.order_state import (
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order
 from stonks.execution.send import send_one
 from stonks.logging import get_logger
+from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.ledger import ledger_columns
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
+from stonks.production.share_basis import order_in_new_shares, share_basis
 from stonks.store.bars import bars_relation
 
 if TYPE_CHECKING:
@@ -99,6 +108,9 @@ CANCEL_WORDS: Mapping[str, str] = {
     "stops turned off": "protective stops were turned off",
     "duplicate": "another stop already protects the position",
 }
+
+#: Why a position gets no stop while the splits cannot be read.
+SPLITS_UNREAD = "a split may have changed it and the data was not readable"
 
 #: The settings of one strategy (``None``: the whole book).
 SettingsFor = Callable[[str | None], ProtectiveStopSettings]
@@ -415,59 +427,75 @@ def stops_recorded(state: SqliteState) -> bool:
 
 
 def load_ledger_fills(
-    state: SqliteState, portfolio_id: str, *, by_hand: bool = False
+    state: SqliteState,
+    portfolio_id: str,
+    actions: CorporateActions | None,
+    *,
+    on: date,
+    by_hand: bool = False,
 ) -> list[LedgerFill]:
-    """The book's own fills (manual orders are the person's), oldest first.
-    ``by_hand``: the person's instead."""
+    """The book's own fills (manual orders are the person's) in the shares
+    of day ``on``, oldest first. ``by_hand``: the person's instead."""
     cols = ledger_columns(state, "orders")
     if "origin" not in cols:
         manual = " AND 1 = 0" if by_hand else ""
     else:
         manual = f" AND o.origin {'=' if by_hand else '<>'} 'manual'"
     rows = state.sql(
-        "SELECT f.order_client_id, o.strategy_id, f.ticker, o.side, f.quantity, f.price"
+        "SELECT f.order_client_id, o.strategy_id, f.ticker, o.side, f.quantity, f.price,"
+        " f.split_factor, f.filled_at"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE f.portfolio_id = ?{manual} ORDER BY f.filled_at, f.id",
         [portfolio_id],
     )
-    return [
-        LedgerFill(
-            client_id=r["order_client_id"],
-            strategy_id=r["strategy_id"],
-            ticker=r["ticker"],
-            side=r["side"],
-            quantity=float(r["quantity"]),
-            price=float(r["price"]),
+    basis = share_basis(state, portfolio_id, actions, on=on)
+    out: list[LedgerFill] = []
+    for r in rows:
+        factor = basis.fill_factor(r["ticker"], _day(r["filled_at"]), moved=r["split_factor"])
+        out.append(
+            LedgerFill(
+                client_id=r["order_client_id"],
+                strategy_id=r["strategy_id"],
+                ticker=r["ticker"],
+                side=r["side"],
+                quantity=float(r["quantity"]) * factor,
+                price=float(r["price"]) / factor,
+            )
         )
-        for r in rows
-    ]
+    return out
 
 
-def load_working_stops(state: SqliteState, portfolio_id: str) -> list[WorkingStop]:
-    """The book's protective stops that are not finished, oldest first. A
-    stop a person attached to a manual entry is theirs and left out
-    (``production.manual_stops``, roadmap 23.4)."""
+def load_working_stops(
+    state: SqliteState, portfolio_id: str, actions: CorporateActions | None, *, on: date
+) -> list[WorkingStop]:
+    """The book's protective stops that are not finished, in the shares of
+    day ``on``, oldest first. A stop a person attached to a manual entry is
+    theirs and left out (``production.manual_stops``, roadmap 23.4)."""
     if not stops_recorded(state):
         return []
     marks = ",".join("?" for _ in NON_TERMINAL_STATUSES)
     manual = " AND origin <> 'manual'" if "origin" in ledger_columns(state, "orders") else ""
     rows = state.sql(
         "SELECT client_id, ticker, side, quantity, stop_price, strategy_id, oca_group, state,"
-        " status, decision_context_json FROM orders"
+        " status, decision_context_json, decided_at, created_at, updated_at FROM orders"
         f" WHERE portfolio_id = ? AND protective = 1 AND status IN ({marks}){manual}"
         " ORDER BY created_at, rowid",
         [portfolio_id, *NON_TERMINAL_STATUSES],
     )
+    basis = share_basis(state, portfolio_id, actions, on=on)
     out: list[WorkingStop] = []
     for r in rows:
         context = _context(r["decision_context_json"])
+        factor = basis.order_factor(
+            r["ticker"], placed_day(r), status=r["status"], updated_at=r["updated_at"]
+        )
         out.append(
             WorkingStop(
                 client_id=r["client_id"],
                 ticker=r["ticker"],
                 side=r["side"],
-                quantity=float(r["quantity"]),
-                stop_price=float(r["stop_price"] or 0.0),
+                quantity=float(r["quantity"]) * factor,
+                stop_price=float(r["stop_price"] or 0.0) / factor,
                 strategy_id=r["strategy_id"],
                 oca_group=r["oca_group"],
                 entry_client_id=context.get("entry_client_id"),
@@ -498,11 +526,16 @@ def _context(raw: object) -> dict[str, Any]:
 
 
 def load_atr(
-    lake: DuckDBLake | None, tickers: Sequence[str], as_of: date, window: int
+    lake: DuckDBLake | None,
+    tickers: Sequence[str],
+    as_of: date,
+    window: int,
+    actions: CorporateActions,
 ) -> tuple[dict[str, float], dict[str, float]]:
-    """``(ATR, last close)`` per ticker from the traded (unadjusted) daily
-    bars up to ``as_of``, in the major currency unit (pounds, not pence).
-    A ticker with too few bars has no ATR."""
+    """``(ATR, last close)`` per ticker from the traded daily bars up to
+    ``as_of``, in the major currency unit (pounds, not pence) and in the
+    shares of ``as_of``: a bar from before a split of ``actions`` is not a
+    price jump. A ticker with too few bars has no ATR."""
     from stonks.features.indicators import atr as wilder_atr
     from stonks.fx.units import price_scales
 
@@ -524,7 +557,13 @@ def load_atr(
     scales = price_scales(lake, tickers)
     for ticker, group in df.groupby("ticker", sort=True):
         name = str(ticker)
-        scale = scales.get(name, 1.0)
+        scale = scales.get(name, 1.0) / pd.Series(
+            [
+                actions.split_factor(name, after=as_datetime(t).date(), through=as_of)
+                for t in group["timestamp"]
+            ],
+            index=group.index,
+        )
         high = pd.Series(group["high"], dtype=float) * scale
         low = pd.Series(group["low"], dtype=float) * scale
         close = pd.Series(group["close"], dtype=float) * scale
@@ -567,17 +606,53 @@ def plan_book(
     positions: Mapping[str, float],
     settings_for: SettingsFor,
     as_of: date,
+    actions: CorporateActions | None,
     tick_id: str | None = None,
-    extra_fills: Sequence[LedgerFill] = (),
-    working: Sequence[WorkingStop] | None = None,
+    unsure: AbstractSet[str] = frozenset(),
 ) -> StopPlan:
-    """The stop plan of one book: its own ``positions`` (after this run's
-    fills), its ledger fills plus ``extra_fills`` (a simulated run's fills,
-    not recorded yet) and its working stops."""
-    working = list(working) if working is not None else load_working_stops(state, portfolio_id)
-    holdings = holdings_from_fills([*load_ledger_fills(state, portfolio_id), *extra_fills],
-                                   positions)  # fmt: skip
-    protected = [t for t, h in holdings.items() if settings_for(h.strategy_id).enabled]
+    """The stop plan of one book: its own ``positions`` in the shares of
+    ``as_of``, its recorded fills and its working stops, both carried over
+    the splits of ``actions``. A position in ``unsure`` keeps the stop it has
+    and gets no new one."""
+    working = load_working_stops(state, portfolio_id, actions, on=as_of)
+    fills = load_ledger_fills(state, portfolio_id, actions, on=as_of)
+    holdings = holdings_from_fills(fills, positions)
+    enabled = {t for t, h in holdings.items() if settings_for(h.strategy_id).enabled}
+    waiting = enabled & unsure
+    kept = [s for s in working if s.ticker in waiting]
+    bare = waiting - {s.ticker for s in kept}
+    plan = _plan_sure(
+        state,
+        lake,
+        {t: h for t, h in holdings.items() if t not in waiting},
+        [s for s in working if s.ticker not in waiting],
+        sorted(enabled - waiting),
+        portfolio_id=portfolio_id,
+        settings_for=settings_for,
+        as_of=as_of,
+        actions=share_basis(state, portfolio_id, actions, on=as_of).actions,
+        tick_id=tick_id,
+    )
+    return replace(
+        plan,
+        keep=(*plan.keep, *kept),
+        unprotected=(*plan.unprotected, *((t, SPLITS_UNREAD) for t in sorted(bare))),
+    )
+
+
+def _plan_sure(
+    state: SqliteState,
+    lake: DuckDBLake | None,
+    holdings: Mapping[str, Holding],
+    working: Sequence[WorkingStop],
+    protected: Sequence[str],
+    *,
+    portfolio_id: str,
+    settings_for: SettingsFor,
+    as_of: date,
+    actions: CorporateActions,
+    tick_id: str | None,
+) -> StopPlan:
     if not protected and not working:
         return StopPlan()
     windows = {settings_for(holdings[t].strategy_id).atr_window for t in protected}
@@ -585,7 +660,7 @@ def plan_book(
     closes: dict[str, float] = {}
     for window in sorted(windows):
         names = [t for t in protected if settings_for(holdings[t].strategy_id).atr_window == window]
-        got_atr, got_close = load_atr(lake, names, as_of, window)
+        got_atr, got_close = load_atr(lake, names, as_of, window, actions)
         atr.update(got_atr)
         closes.update(got_close)
     return plan_stops(
@@ -706,18 +781,22 @@ def sync_live_books(
     waiting for the evening tick. Per book: open the broker, reconcile every
     open order (the startup gate: nothing is sent while one is unknown),
     read the book's own positions, then send the plan. A halt of new orders
-    pauses it. One book's failure never stops the others."""
+    pauses it. One book's failure never stops the others.
+
+    The account counts in today's shares and the ledger in those of each
+    fill, so the splits come from ``lake``. While it cannot be read, only the
+    splits the daily run recorded are known: a position whose size the ledger
+    does not explain keeps its stop, whatever its size, and gets no new one."""
     from stonks.execution.reconcile import startup_reconcile
     from stonks.production.halts import active_halts
     from stonks.production.manual_stops import awaiting_manual_stops, sync_manual_stops
-    from stonks.production.ownership import managed_view, owned_positions
+    from stonks.production.ownership import managed_view, manual_positions, owned_positions
 
     out: dict[str, dict[str, Any]] = {}
     for book in books:
         pid = book.portfolio_id
-        working = load_working_stops(state, pid)
         manual = awaiting_manual_stops(state, pid)
-        if not book.enabled and not working and not manual:
+        if not book.enabled and not manual and not load_working_stops(state, pid, None, on=as_of):
             continue
         broker: Any = None
         try:
@@ -739,7 +818,15 @@ def sync_live_books(
                 out[pid] = {"paused": "a halt holds new orders"}
                 continue
             account = broker.fetch_portfolio()  # type: ignore[attr-defined]
-            view, _ = managed_view(account, owned_positions(state, pid))
+            actions = _book_actions(state, lake, pid)
+            owned = owned_positions(state, pid, actions, on=as_of)
+            unsure: frozenset[str] = frozenset()
+            if actions is None:
+                by_hand = manual_positions(state, pid, None, on=as_of)
+                unsure = _unexplained(account.positions, owned, by_hand)
+                if unsure:
+                    _log.warning("stops.splits_unread", portfolio_id=pid, tickers=sorted(unsure))
+            view, _ = managed_view(account, owned)
             plan = plan_book(
                 state,
                 lake,
@@ -747,12 +834,16 @@ def sync_live_books(
                 positions=view.positions,
                 settings_for=book.settings_for,
                 as_of=as_of,
-                working=working,
+                actions=actions,
+                unsure=unsure,
             )
             out[pid] = send_stop_plan(state, broker, plan, portfolio_id=pid, clock=clock).as_dict()
             if manual:
                 # the stops people attached to their own manual entries (23.4)
-                out[pid]["manual_placed"] = len(sync_manual_stops(state, broker, pid, clock=clock))
+                placed = sync_manual_stops(
+                    state, broker, pid, actions, on=as_of, unsure=unsure, clock=clock
+                )
+                out[pid]["manual_placed"] = len(placed)
         except Exception as exc:
             _log.warning("stops.book_failed", portfolio_id=pid, error=str(exc))
             out[pid] = {"error": f"{type(exc).__name__}: {exc}"}
@@ -760,6 +851,37 @@ def sync_live_books(
             # one gateway session per book and run
             close_broker(broker)
     return out
+
+
+def _book_actions(
+    state: SqliteState, lake: DuckDBLake | None, portfolio_id: str
+) -> CorporateActions | None:
+    """The splits the portfolio's ledger is read with, ``None`` when the
+    lake cannot be read."""
+    from stonks.production.ownership import traded_tickers
+
+    if lake is None:
+        return None
+    try:
+        return load_corporate_actions(lake, traded_tickers(state, [portfolio_id]))
+    except Exception as exc:
+        _log.warning("stops.no_corporate_actions", portfolio_id=portfolio_id, error=str(exc))
+        return None
+
+
+def _unexplained(account: Mapping[str, float], *ledger: Mapping[str, float]) -> frozenset[str]:
+    """The tickers of ``ledger`` the account holds another quantity of: a
+    split nobody could read, or shares that did not come through Stonks."""
+    ours: dict[str, float] = {}
+    for part in ledger:
+        for ticker, quantity in part.items():
+            ours[ticker] = ours.get(ticker, 0.0) + quantity
+    out: set[str] = set()
+    for ticker, quantity in ours.items():
+        held = float(account.get(ticker, 0.0))
+        if abs(held) > _EPS and abs(held - quantity) > _EPS * max(1.0, abs(held)):
+            out.add(ticker)
+    return frozenset(out)
 
 
 def _cancel_at_broker(state: SqliteState, broker: object, c: StopCancel, clock: Clock) -> bool:
@@ -858,89 +980,92 @@ def sweep_paper_stops(
     *,
     portfolio_id: str,
     as_of: date,
+    actions: CorporateActions | None,
     make_broker: Callable[[Portfolio], SimulatedBroker] | None = None,
 ) -> list[tuple[Order, Fill]]:
     """Fill a simulated book's working stops from the daily bars after the
     day each was placed, up to ``as_of``, through the simulated broker's
-    resting stops. ``portfolio`` changes in place. Returns each stop that
-    filled (as filled) with its fill, for the caller to record with the
-    run's snapshot."""
+    resting stops. The bars and the stops are read in the shares of
+    ``portfolio``, those of ``as_of``: a split is not a fall, and a quote in
+    pence is read in pounds. ``portfolio`` changes in place. Returns each
+    stop that filled (as filled) with its fill, in the shares of the day it
+    filled, for the caller to record with the run's snapshot
+    (:func:`write_as_filled`)."""
     from stonks.backtest.simulated_broker import SimulatedBroker
+    from stonks.production.paper_fills import load_open_bars
 
     if lake is None or not stops_recorded(state):
         return []
     marks = ",".join("?" for _ in NON_TERMINAL_STATUSES)
     rows = state.sql(
         "SELECT client_id, ticker, side, quantity, order_type, stop_price, limit_price,"
-        " strategy_id, tick_id, oca_group, decided_at, decision_context_json, created_at"
+        " strategy_id, tick_id, oca_group, decided_at, decision_context_json, created_at,"
+        " status, updated_at"
         f" FROM orders WHERE portfolio_id = ? AND protective = 1 AND status IN ({marks})"
         " AND stop_price IS NOT NULL ORDER BY created_at, rowid",
         [portfolio_id, *NON_TERMINAL_STATUSES],
     )
     if not rows:
         return []
-    stops = [(_stop_order(r, portfolio_id), _placed_day(r)) for r in rows]
-    first = min(day for _, day in stops) + timedelta(days=1)
-    if first > as_of:
-        return []
+    basis = share_basis(state, portfolio_id, actions, on=as_of)
+    stops: list[tuple[Order, date]] = []
+    for r in rows:
+        placed = placed_day(r)
+        factor = basis.order_factor(
+            r["ticker"], placed, status=r["status"], updated_at=r["updated_at"]
+        )
+        stops.append((order_in_new_shares(_stop_order(r, portfolio_id), factor), placed))
     stopped = sorted({o.ticker for o, _ in stops})
-    bars = lake.sql(
-        "SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low"
-        f" FROM {bars_relation(lake, stopped, '1d')}"
-        " WHERE interval = '1d' AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?"
-        " ORDER BY timestamp, ticker",
-        [
-            stopped,
-            day_start(first),
-            day_start(as_of + timedelta(days=1)),
-        ],
-    )
+    bars = load_open_bars(lake, stopped, min(day for _, day in stops), as_of)
     broker = make_broker(portfolio) if make_broker is not None else SimulatedBroker(portfolio)
     by_id = {o.client_id: o for o, _ in stops}
-    fills: list[Fill] = []
-    by_day: dict[date, list[dict[str, Any]]] = {}
-    for record in bars.to_dict("records"):
-        raw_day = record["date"]
-        bar_day: date = raw_day.date() if isinstance(raw_day, datetime) else raw_day
-        by_day.setdefault(bar_day, []).append(record)
-    for bar_day in sorted(by_day):
-        rows_of_day = by_day[bar_day]
+    out: list[tuple[Order, Fill]] = []
+    for bar_day in sorted(bars):
+        row = bars[bar_day]
+        factors = {t: basis.factor(t, bar_day) for t in row}
         for order, placed in stops:
             if placed < bar_day:
                 broker.place_order(order)  # rests; a no-op once resting or filled
         broker.set_prices(
-            _column(rows_of_day, "open"),
+            {t: b.open / factors[t] for t, b in row.items()},
             bar_day,
-            highs=_column(rows_of_day, "high"),
-            lows=_column(rows_of_day, "low"),
+            highs={t: b.high / factors[t] for t, b in row.items() if b.high is not None},
+            lows={t: b.low / factors[t] for t, b in row.items() if b.low is not None},
         )
-        fills.extend(broker.trigger_resting())
-    out: list[tuple[Order, Fill]] = []
-    for f in fills:
-        order = by_id[f.order_client_id]
-        out.append((replace(order, quantity=f.quantity), f))
-        _log.info(
-            "stops.paper_filled",
-            portfolio_id=portfolio_id,
-            client_id=f.order_client_id,
-            price=f.price,
-            quantity=f.quantity,
-        )
+        for f in broker.trigger_resting():
+            factor = factors[f.ticker]
+            fill = replace(f, quantity=f.quantity / factor, price=f.price * factor)
+            order = replace(by_id[f.order_client_id], quantity=f.quantity)
+            out.append((order_in_new_shares(order, 1.0 / factor), fill))
+            _log.info(
+                "stops.paper_filled",
+                portfolio_id=portfolio_id,
+                client_id=fill.order_client_id,
+                price=fill.price,
+                quantity=fill.quantity,
+            )
     # a stop the bars could not fill but whose position is gone is cancelled
     # by the run's plan, not here
     return out
 
 
-def _column(rows: Sequence[Mapping[str, Any]], name: str) -> dict[str, float]:
-    """``ticker -> value`` of one bar column, missing values left out."""
-    out: dict[str, float] = {}
-    for row in rows:
-        value = row.get(name)
-        if value is not None and value == value:  # not NaN
-            out[str(row["ticker"])] = float(value)
-    return out
+def write_as_filled(state: SqliteState, swept: Iterable[tuple[Order, Fill]]) -> None:
+    """The row of each stop :func:`sweep_paper_stops` filled says what
+    traded (TO-11): its quantity and its price in the shares of the day it
+    filled. Call inside the transaction that records the fills."""
+    for order, _ in swept:
+        state.execute(
+            "UPDATE orders SET quantity = ?, stop_price = ?, limit_price = ? WHERE client_id = ?",
+            [order.quantity, order.stop_price, order.limit_price, order.client_id],
+        )
 
 
-def _placed_day(row: Any) -> date:
+def placed_day(row: Any) -> date:
+    """The day an order row was decided on: its quantity and its prices
+    count in the shares of that day until the daily run rewrites them."""
     raw = row["decided_at"] or row["created_at"]
     return datetime.fromisoformat(str(raw)).date()
+
+
+def _day(raw: object) -> date:
+    return date.fromisoformat(str(raw)[:10])

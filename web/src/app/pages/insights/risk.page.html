@@ -105,6 +105,12 @@
               (retry)="insights.reload()"
             />
           }
+          @for (text of partial(); track text) {
+            <app-left-out-note class="section-body" [text]="text" />
+          }
+          @if (insights.hasValue() && insights.value().fx_stale_day; as day) {
+            <app-stale-note class="section-body" [day]="day" [text]="staleRate | t" />
+          }
           @if (insights.hasValue() && insights.value().stale_day; as day) {
             <app-stale-note class="section-body" [day]="day" [text]="staleText | t" />
           }

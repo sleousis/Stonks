@@ -27,10 +27,12 @@ def trend_lake(
     start: str = "2024-01-02",
     seed: int = 7,
     asset_classes: Mapping[str, str] | None = None,
+    volumes: Mapping[str, float] | None = None,
 ) -> DuckDBLake:
     """A migrated lake with daily bars per ticker: ``trends[ticker] =
     (daily drift, daily vol)`` of a log random walk from 50. Every ticker
-    gets an instrument row (``asset_classes`` overrides ``equity``)."""
+    gets an instrument row (``asset_classes`` overrides ``equity``) and
+    trades 1,000,000 shares a day (``volumes`` overrides it)."""
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range(start, periods=periods)
     lake = DuckDBLake(Path(path))
@@ -48,7 +50,7 @@ def trend_lake(
                     "low": close * 0.995,
                     "close": close,
                     "adj_close": close,
-                    "volume": 1_000_000,
+                    "volume": (volumes or {}).get(ticker, 1_000_000),
                 }
             )
         )
