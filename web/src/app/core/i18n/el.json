@@ -5986,7 +5986,6 @@
   "Starter questions": "Ερωτήσεις για αρχή",
   "Starting": "Εκκίνηση",
   "Starting cash": "Αρχικά μετρητά",
-  "Starting cash ($)": "Αρχικά μετρητά ($)",
   "Starting cash (optional)": "Αρχικά μετρητά (προαιρετικό)",
   "Starting cash must be a positive amount.": "Τα αρχικά μετρητά πρέπει να είναι θετικό ποσό.",
   "Starting cash must be above zero.": "Τα αρχικά μετρητά πρέπει να είναι πάνω από μηδέν.",
@@ -11907,5 +11906,11 @@
   "Each coin held with real money has a recent daily price. Coins trade every day, so this counts weekends too.": "Κάθε κρυπτονόμισμα που κρατιέται με πραγματικά χρήματα έχει πρόσφατη ημερήσια τιμή. Τα κρυπτονομίσματα διαπραγματεύονται κάθε μέρα, οπότε μετρούν και τα σαββατοκύριακα.",
   "Latest price at most {n} day old": "Τελευταία τιμή το πολύ {n} ημέρας",
   "Latest price at most {n} days old": "Τελευταία τιμή το πολύ {n} ημερών",
-  "On {n} of {total} dates there were too few different values to fill every bucket. Names with the same value are shared evenly between buckets, so read the gaps between buckets with care.": "Σε {n} από τις {total} ημερομηνίες δεν υπήρχαν αρκετές διαφορετικές τιμές για να γεμίσουν όλα τα τμήματα. Οι τίτλοι με την ίδια τιμή μοιράζονται εξίσου στα τμήματα, γι’ αυτό διαβάστε με προσοχή τις διαφορές ανάμεσά τους."
+  "On {n} of {total} dates there were too few different values to fill every bucket. Names with the same value are shared evenly between buckets, so read the gaps between buckets with care.": "Σε {n} από τις {total} ημερομηνίες δεν υπήρχαν αρκετές διαφορετικές τιμές για να γεμίσουν όλα τα τμήματα. Οι τίτλοι με την ίδια τιμή μοιράζονται εξίσου στα τμήματα, γι’ αυτό διαβάστε με προσοχή τις διαφορές ανάμεσά τους.",
+  "Test currency": "Νόμισμα δοκιμής",
+  "The one most tickers trade in": "Αυτό των περισσότερων τίτλων",
+  "Cash and results are in this currency. Other shares are converted at the rate known on each day.": "Τα μετρητά και τα αποτελέσματα είναι σε αυτό το νόμισμα. Οι άλλες μετοχές μετατρέπονται με την ισοτιμία που ήταν γνωστή κάθε ημέρα.",
+  "Currency conversion": "Μετατροπή νομίσματος",
+  "to trade shares in another currency": "για μετοχές σε άλλο νόμισμα",
+  "Money is in {currency}. Shares in {others} were converted at the rate known each day.": "Τα ποσά είναι σε {currency}. Οι μετοχές σε {others} μετατράπηκαν με την ισοτιμία που ήταν γνωστή κάθε ημέρα."
 }

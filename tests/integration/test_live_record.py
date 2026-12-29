@@ -158,14 +158,16 @@ def test_the_backtest_replay_runs_the_frozen_versions_from_the_first_live_book(s
         seen["loaded"] = (s.strategy_id, s.version)
         return object()
 
-    def run(strategies, weights, book, first, day):
-        seen["book"], seen["window"] = book, (first, day)
+    def run(strategies, weights, book, first, day, currency):
+        seen["book"], seen["window"], seen["currency"] = book, (first, day), currency
         return [D1, D2, D3], [1000.0, 1010.0, 999.9]
 
     got = BacktestReplay(load, run).returns(state, PF, D1, D3)
     assert seen["loaded"] == ("mom", 3)
     assert seen["book"] == Book(cash=500.0, positions={"SPY.US": 2.0})
     assert seen["window"] == (D1, D3)
+    base = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [PF])[0]
+    assert seen["currency"] == base["base_currency"]
     assert got[D2] == pytest.approx(0.01) and got[D3] == pytest.approx(999.9 / 1010 - 1)
 
 

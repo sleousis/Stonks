@@ -87,6 +87,15 @@ export function costFigures(c: BacktestCostsView, currency: string | null | unde
       help: 'slippage',
       unit: msg('paid through a worse price'),
     },
+    ...(c.conversion
+      ? [
+          {
+            label: msg('Currency conversion'),
+            value: money(c.conversion),
+            unit: msg('to trade shares in another currency'),
+          },
+        ]
+      : []),
   ];
 }
 

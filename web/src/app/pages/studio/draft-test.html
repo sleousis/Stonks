@@ -116,7 +116,7 @@
         }
       </div>
       <div class="field">
-        <label for="t-cash">{{ 'Starting cash ($)' | t }}</label>
+        <label for="t-cash">{{ 'Starting cash' | t }}</label>
         <input
           id="t-cash"
           class="input"
@@ -128,6 +128,11 @@
           (change)="initialCash.set(numberValue($any($event.target).value, 10000))"
         />
       </div>
+      <app-account-currency-field
+        idPrefix="t"
+        [value]="accountCurrency()"
+        (picked)="accountCurrency.set($event)"
+      />
       @if (checks(); as c) {
         <app-practice-note
           class="span-all"

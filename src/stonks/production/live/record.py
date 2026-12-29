@@ -245,10 +245,11 @@ def start_book(state: SqliteState, portfolio_id: str, first_day: date) -> Book |
 
 #: Loads one strategy at its frozen version.
 StrategyLoader = Callable[[ExpectedStrategy], Any]
-#: Runs a backtest: ``(strategies, weights, start book, first day, day)``
-#: to ``(equity dates, equity curve)``.
+#: Runs a backtest: ``(strategies, weights, start book, first day, day,
+#: the book's currency)`` to ``(equity dates, equity curve)``.
 BacktestRunner = Callable[
-    [Sequence[Any], Sequence[float], Book, date, date], tuple[Sequence[date], Sequence[float]]
+    [Sequence[Any], Sequence[float], Book, date, date, str | None],
+    tuple[Sequence[date], Sequence[float]],
 ]
 
 
@@ -275,7 +276,10 @@ class BacktestReplay:
             return NO_START_BOOK
         frozen = expectations[0].strategies
         strategies = [self._load(s) for s in frozen]
-        dates, curve = self._run(strategies, [s.weight for s in frozen], book, first_day, day)
+        rows = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
+        currency = str(rows[0]["base_currency"]) if rows and rows[0]["base_currency"] else None
+        weights = [s.weight for s in frozen]
+        dates, curve = self._run(strategies, weights, book, first_day, day, currency)
         return session_returns(dates, curve)
 
 
@@ -292,7 +296,8 @@ def session_returns(dates: Sequence[date], curve: Sequence[float]) -> dict[date,
 
 def lake_backtest_runner(lake: Any, universe: Sequence[str]) -> BacktestRunner:
     """The production :class:`BacktestRunner`: the lab's ``Backtester``
-    with a simulated broker that starts from the portfolio's own book."""
+    with a simulated broker that starts from the portfolio's own book, in
+    the portfolio's currency."""
 
     def run(
         strategies: Sequence[Any],
@@ -300,6 +305,7 @@ def lake_backtest_runner(lake: Any, universe: Sequence[str]) -> BacktestRunner:
         book: Book,
         first_day: date,
         day: date,
+        currency: str | None,
     ) -> tuple[Sequence[date], Sequence[float]]:
         from stonks.backtest.engine import BacktestConfig, Backtester
         from stonks.backtest.simulated_broker import SimulatedBroker
@@ -310,6 +316,7 @@ def lake_backtest_runner(lake: Any, universe: Sequence[str]) -> BacktestRunner:
             end=datetime.combine(day, time.max),
             universe=names,
             strategy_weights=list(weights) if len(strategies) > 1 else None,
+            account_currency=currency,
         )
         broker = SimulatedBroker(Book(cash=book.cash, positions=dict(book.positions)))
         report = Backtester(list(strategies), broker, lake, config).run()

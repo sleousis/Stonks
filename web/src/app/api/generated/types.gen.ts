@@ -1715,9 +1715,15 @@ export type BackfillTopupView = {
  */
 export type BacktestCostsView = {
     /**
+     * Conversion
+     *
+     * What changing currency took, for shares that trade in another one than the test's money. It is in the total and not in the fees.
+     */
+    conversion?: number | null;
+    /**
      * Currency
      *
-     * The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown.
+     * The currency of every amount here, the same as the result's. Null when a ticker's currency is unknown.
      */
     currency?: string | null;
     /**
@@ -1783,6 +1789,10 @@ export type BacktestCostsView = {
  * every member at some point in the window, delisted names included.
  */
 export type BacktestRequest = {
+    /**
+     * Account Currency
+     */
+    account_currency?: string | null;
     /**
      * Benchmark
      */
@@ -1852,6 +1862,10 @@ export type BacktestResult = {
      */
     calmar?: number | null;
     checks?: TestCheck | null;
+    /**
+     * Converted From
+     */
+    converted_from?: Array<string>;
     costs?: BacktestCostsView | null;
     /**
      * Currency
@@ -5635,6 +5649,7 @@ export type CostModelSettings = {
         [key: string]: AssetClassCosts;
     };
     commissions?: CommissionSettings;
+    conversion?: CurrencyConversionCosts;
     default?: AssetClassCosts;
     exec_algo?: ExecAlgoAssumption | null;
     /**
@@ -5902,6 +5917,33 @@ export type CryptoExchangeChoice = {
      * Liquidity
      */
     liquidity?: 'taker' | 'maker';
+};
+
+/**
+ * CurrencyConversionCosts
+ *
+ * ``[backtest.costs.conversion]``: what a trade in another currency than
+ * the book's pays to convert the money, on the way in and on the way out.
+ * Free by default. The typical figures are the ones a live book plans with
+ * (``stonks.execution.fx_conversion``).
+ */
+export type CurrencyConversionCosts = {
+    /**
+     * Commission Bps
+     */
+    commission_bps?: number;
+    /**
+     * Commission Min
+     */
+    commission_min?: number;
+    /**
+     * Commission Min Share
+     */
+    commission_min_share?: number;
+    /**
+     * Spread Bps
+     */
+    spread_bps?: number;
 };
 
 /**
@@ -7404,6 +7446,10 @@ export type Draft = {
  */
 export type DraftBacktestRequest = {
     /**
+     * Account Currency
+     */
+    account_currency?: string | null;
+    /**
      * Benchmark
      */
     benchmark?: string | null;
@@ -7682,6 +7728,10 @@ export type DraftJobs = {
  * links the new strategy to the draft.
  */
 export type DraftLabRunRequest = {
+    /**
+     * Account Currency
+     */
+    account_currency?: string | null;
     /**
      * Benchmark
      */
@@ -10325,7 +10375,7 @@ export type FlowComparison = {
     /**
      * Currency
      *
-     * The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.
+     * The currency of the curves: the one the test kept its money in, such as USD, or GBP for London shares. Results kept from before 2026-12-29 may say GBX (pence). Null when a stock's currency is not known.
      */
     currency?: string | null;
     /**
@@ -10538,7 +10588,7 @@ export type FlowResultView = {
     /**
      * Currency
      *
-     * The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.
+     * The currency of the curves: the one the test kept its money in, such as USD, or GBP for London shares. Results kept from before 2026-12-29 may say GBX (pence). Null when a stock's currency is not known.
      */
     currency?: string | null;
     /**
@@ -14615,7 +14665,7 @@ export type LabRunOutcome = {
     /**
      * Currency
      *
-     * The unit of both curves: the currency the run's tickers are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.
+     * The currency of both curves: the one the run kept its money in, such as USD, or GBP for London shares. Runs kept from before 2026-12-29 may say GBX (pence). Null when a ticker's currency is not known.
      */
     currency?: string | null;
     /**
@@ -14721,6 +14771,10 @@ export type LabRunPartial = {
  * (the preflight then reports members missing from the list).
  */
 export type LabRunRequest = {
+    /**
+     * Account Currency
+     */
+    account_currency?: string | null;
     /**
      * Benchmark
      */
@@ -34458,6 +34512,10 @@ export type SwapReportView = {
  */
 export type SweepRequest = {
     /**
+     * Account Currency
+     */
+    account_currency?: string | null;
+    /**
      * Benchmark
      */
     benchmark?: string | null;
@@ -40260,6 +40318,10 @@ export type BacktestResultWritable = {
      */
     calmar?: number | null;
     checks?: TestCheck | null;
+    /**
+     * Converted From
+     */
+    converted_from?: Array<string>;
     costs?: BacktestCostsView | null;
     /**
      * Currency

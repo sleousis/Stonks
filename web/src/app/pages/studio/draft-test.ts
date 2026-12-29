@@ -49,6 +49,7 @@ import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { AccountCurrencyField } from '../lab/account-currency-field';
 import { CostField } from '../lab/cost-field';
 import { dayAfter, labWindow } from '../lab/lockbox';
 import { LockboxNote } from '../lab/lockbox-note';
@@ -157,6 +158,7 @@ class DraftRun<T, B> {
     BacktestResultView,
     LabRunResultView,
     PermissionNote,
+    AccountCurrencyField,
     CostField,
     HelpTip,
     JobProgress,
@@ -256,6 +258,8 @@ export class DraftTest {
   protected readonly lockboxReason = signal('');
   protected readonly interval = linkedSignal(() => this.specInterval());
   protected readonly initialCash = signal(10_000);
+  /** '' = the server picks the one most of the tickers trade in. */
+  protected readonly accountCurrency = signal('');
   protected readonly rebalanceEvery = signal(1);
   /** Realistic by default: the costs the admin configured (P18), as in the Lab. */
   protected readonly costForm = signal<CostForm>({
@@ -412,7 +416,9 @@ export class DraftTest {
   }
 
   private window() {
+    const currency = this.accountCurrency();
     return {
+      ...(currency ? { account_currency: currency } : {}),
       universe: this.tickers(),
       start: this.start(),
       end: this.end(),

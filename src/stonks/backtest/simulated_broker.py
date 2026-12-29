@@ -155,6 +155,9 @@ class SimulatedBroker:
         self._fills_order: list[Fill] = []
         self._reference_prices: dict[str, float] = {}
         self._taxes: dict[str, float] = {}
+        self._conversions: dict[str, float] = {}
+        #: Book currency per unit of the instrument's (``set_prices(rates=)``).
+        self._rates: dict[str, float] = {}
         self._unfilled: dict[str, float] = {}
         #: Good till cancelled stops waiting for a bar that reaches them.
         self._resting: dict[str, Order] = {}
@@ -203,10 +206,17 @@ class SimulatedBroker:
         highs: Mapping[str, float] | None = None,
         lows: Mapping[str, float] | None = None,
         stats: Mapping[str, MarketStats] | None = None,
+        rates: Mapping[str, float] | None = None,
     ) -> None:
         """Prices orders fill at, and (optionally) the volume, high and low
         of the bar they fill in plus the lagged statistics for pricing the
-        fill. Each call replaces all of them; omitted values are unknown."""
+        fill. Each call replaces all of them; omitted values are unknown.
+
+        Every price is in the book's currency. ``rates`` names the tickers
+        that trade in another one, with the book's currency per unit of it:
+        their fees are worked out in the market's own money (a least fee of
+        one dollar stays one dollar) and the conversion is charged."""
+        self._rates = dict(rates or {})
         self._prices = dict(prices)
         self._volumes = dict(volumes or {})
         self._highs = dict(highs or {})
@@ -393,6 +403,8 @@ class SimulatedBroker:
         self._reference_prices[order.client_id] = price
         if cost.tax:
             self._taxes[order.client_id] = cost.tax
+        if cost.conversion:
+            self._conversions[order.client_id] = cost.conversion
         return fill
 
     # ---- resting stops (roadmap 19.10) -------------------------------------------
@@ -545,6 +557,10 @@ class SimulatedBroker:
         """The part of ``Fill.fee`` that went to a market tax."""
         return self._taxes.get(client_id, 0.0)
 
+    def conversion_paid(self, client_id: str) -> float:
+        """The part of ``Fill.fee`` that paid for changing currency."""
+        return self._conversions.get(client_id, 0.0)
+
     # ---- internals ----------------------------------------------------------
 
     def _quote(self, ticker: str, open_: float, decided_at: datetime | None) -> BarQuote:
@@ -563,12 +579,13 @@ class SimulatedBroker:
 
     def _cost(self, order: Order, price: float, quantity: float) -> TradeCost:
         stats = self._stats.get(order.ticker, _NO_STATS)
-        return self._costs.cost(
+        rate = self._rates.get(order.ticker)
+        cost = self._costs.cost(
             Trade(
                 ticker=order.ticker,
                 side=order.side,
                 quantity=quantity,
-                price=price,
+                price=price if rate is None else price / rate,
                 asset_class=self._asset_classes.get(order.ticker, "equity"),
                 bar_volume=self._volumes.get(order.ticker),
                 adv=stats.adv,
@@ -576,7 +593,16 @@ class SimulatedBroker:
                 half_spread_bps=stats.half_spread_bps,
                 periods_per_year=self._periods_per_year(order.ticker),
                 day=self._trade_day(),
+                fx_rate=rate,
             )
+        )
+        if rate is None:
+            return cost
+        return TradeCost(
+            fill_price=cost.fill_price * rate,
+            fee=cost.fee * rate,
+            tax=cost.tax * rate,
+            conversion=cost.conversion * rate,
         )
 
     def _trade_day(self) -> date | None:

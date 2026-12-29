@@ -109,6 +109,7 @@ from stonks.execution.reconcile import (
 )
 from stonks.factors.style import safe_style_exposures, uses_style_model
 from stonks.fx import FxRates, load_fx_rates
+from stonks.fx.units import price_scales
 from stonks.ingest.data_dependencies import (
     DataAgeSettings,
     DataKind,
@@ -1922,6 +1923,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         bar_dates=book_prices.bar_dates,
         actions=actions,
     )
+    portfolio.price_units = price_scales(lake, list(prices))
     no_entry = unknown_entries(portfolio.entries)
     owners: dict[str, dict[str, float]] = {}
     if run.scoped:
