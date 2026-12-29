@@ -45,7 +45,7 @@ const TOP_HOLDINGS = 8;
             <app-empty-state
               compact
               [title]="'No holdings yet' | t"
-              [message]="'Holdings show here after your first paper or auto trade.' | t"
+              [message]="'Holdings show here after your first paper or automatic trade.' | t"
             />
           </div>
         } @else {

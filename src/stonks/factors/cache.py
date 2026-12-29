@@ -10,7 +10,10 @@ so a cache hit is always the panel today's data would give.
 
 Stores behind :class:`PanelCache`: :class:`MemoryPanelCache` (a bounded
 LRU for one process) and :class:`ParquetPanelCache` (one Parquet file per
-slot under a folder, safe to delete at any time).
+slot under a folder, safe to delete at any time). A slot carries its window
+and the code's hash, so a new end date or a new release starts new files and
+nothing reads the old ones again. Both stores therefore have a limit and
+drop the least recently used panels over it.
 """
 
 from __future__ import annotations
@@ -19,7 +22,9 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import threading
+import time
 import uuid
 from abc import ABC, abstractmethod
 from collections import OrderedDict
@@ -46,6 +51,14 @@ __all__ = [
 ]
 
 _log = get_logger("stonks.factors.cache")
+
+#: The only files :class:`ParquetPanelCache` deletes by itself: the names it
+#: writes (two digests, or a random one for a write in progress). Anything
+#: else in the folder is somebody else's.
+_PANEL_FILE = re.compile(r"[0-9a-f]{32}\.[0-9a-f]{32}\.parquet")
+_TMP_FILE = re.compile(r"\.[0-9a-f]{32}\.tmp")
+#: A write in progress takes seconds, so an older one was cut off by a crash.
+_TMP_MAX_AGE_SECONDS = 86_400.0
 
 #: Bumped when the factor SQL changes what a panel holds (2: a NaN
 #: correlation and the R-squared of a flat window are empty).
@@ -188,11 +201,14 @@ class MemoryPanelCache(PanelCache):
 
 
 class ParquetPanelCache(PanelCache):
-    """Panels as ``<root>/<slot>.<fingerprint>.parquet``, one per slot."""
+    """Panels as ``<root>/<slot>.<fingerprint>.parquet``, one per slot, in
+    at most ``max_bytes`` (``None``: no limit). A file's modification time is
+    when it was last used."""
 
-    def __init__(self, root: str | Path) -> None:
+    def __init__(self, root: str | Path, max_bytes: int | None = None) -> None:
         super().__init__()
         self.root = Path(root)
+        self.max_bytes = max_bytes
 
     def _files(self, slot: str) -> list[Path]:
         if not self.root.exists():
@@ -212,6 +228,8 @@ class ParquetPanelCache(PanelCache):
             _log.warning("factor.cache.read_failed", path=str(wanted), error=str(exc))
             _unlink(wanted)
             return None
+        with contextlib.suppress(OSError):  # another process removed it since
+            os.utime(wanted)
         return frame
 
     def _put(self, key: PanelKey, panel: pd.DataFrame) -> None:
@@ -223,6 +241,40 @@ class ParquetPanelCache(PanelCache):
         for path in self._files(key.slot):
             if path != target:
                 _unlink(path)
+        self._prune(keep=target.name)
+
+    def _prune(self, *, keep: str) -> None:
+        """Delete writes a crash cut off, then the least recently used panels
+        until the rest fit in ``max_bytes``. ``keep``, the panel just
+        written, always stays."""
+        panels: list[tuple[float, int, str]] = []
+        cut_off = time.time() - _TMP_MAX_AGE_SECONDS
+        # one listing with sizes and times: this runs after every write
+        with os.scandir(self.root) as entries:
+            for entry in entries:
+                panel = _PANEL_FILE.fullmatch(entry.name) is not None
+                if not panel and _TMP_FILE.fullmatch(entry.name) is None:
+                    continue
+                try:
+                    stat = entry.stat()
+                except OSError:  # another process removed it first
+                    continue
+                if panel:
+                    panels.append((stat.st_mtime, stat.st_size, entry.name))
+                elif stat.st_mtime < cut_off:
+                    _unlink(self.root / entry.name)
+        if self.max_bytes is None:
+            return
+        total = sum(size for _, size, _ in panels)
+        dropped = freed = 0
+        for _, size, name in sorted(panels):
+            if total - freed <= self.max_bytes:
+                break
+            if name != keep and _unlink(self.root / name):
+                dropped += 1
+                freed += size
+        if dropped:
+            _log.info("factor.cache.pruned", panels=dropped, freed_bytes=freed)
 
     def __len__(self) -> int:
         return len(list(self.root.glob("*.parquet"))) if self.root.exists() else 0
@@ -257,6 +309,11 @@ def _read_parquet(path: Path) -> pd.DataFrame:
     return frame.astype(float)
 
 
-def _unlink(path: Path) -> None:
-    with contextlib.suppress(OSError):  # another process removed it first
+def _unlink(path: Path) -> bool:
+    """Delete ``path``. ``False`` when it cannot be (another process has it
+    open or removed it first)."""
+    try:
         path.unlink()
+    except OSError:
+        return False
+    return True

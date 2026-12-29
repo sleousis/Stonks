@@ -25,28 +25,25 @@ Deviations and limits:
   ``replay_bars`` well above a typical holding period.
 - The ATR is Wilder's (``rma``) over the window; the first ``atr_period``
   bars carry no stop.
-- Inner signals are memoised per lake and bar, so stepping bar by bar costs
-  one new inner call per bar.
+- Inner signals are memoised per lake and bar and forgotten on a refit
+  (:mod:`stonks.strategies._replay`).
 """
 
 from __future__ import annotations
 
-import weakref
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-import pandas as pd
-
-from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
 from stonks.features.indicators import atr
 from stonks.features.trailing_stop import Trade, open_trade, replay_trades
-from stonks.strategies._common import LakeBarCaches, iso, memo_scope
-from stonks.strategies._wrapping import INTERVALS, InnerStrategyWrapper, inner_param_specs
+from stonks.strategies._common import iso
+from stonks.strategies._replay import SignalReplayWrapper
+from stonks.strategies._wrapping import INTERVALS, inner_param_specs
 
 
-class TrailingStopWrapper(InnerStrategyWrapper):
+class TrailingStopWrapper(SignalReplayWrapper):
     id = "trailing_stop"
     title = "Trailing stop"
     summary = (
@@ -54,8 +51,6 @@ class TrailingStopWrapper(InnerStrategyWrapper):
         "best close."
     )
     id_suffix = "trailing_stop"
-    #: The replayed trade log is long-only (see the module doc).
-    long_only = True
     hypothesis = (
         "Cutting a position once it falls k ATRs below its best close since "
         "entry keeps the trend's gains and caps the loss when it breaks, at "
@@ -106,44 +101,18 @@ class TrailingStopWrapper(InnerStrategyWrapper):
             ),
         ]
 
-    def __init__(self, params: Any) -> None:
-        super().__init__(params)
-        self._bar_caches = LakeBarCaches()
-        # per lake: (ticker, bar timestamp) -> inner strategy "in" on that bar
-        self._signals: weakref.WeakKeyDictionary[Any, dict] = weakref.WeakKeyDictionary()
-
     def clause_words(self) -> str:
         k = float(self.params["k_atr"])
         return f"with a trailing stop {k:g} average bar ranges below the highest price"
 
     # ---- replay ---------------------------------------------------------------------
 
-    def _inner_on(self, ticker: str, ts: Any, lake: Any, memo: dict | None) -> bool:
-        key = (ticker, ts)
-        if memo is not None and key in memo:
-            return memo[key]
-        on = self._inner.estimate_return(ticker, pd.Timestamp(ts).to_pydatetime(), lake) is not None
-        if memo is not None:
-            memo[key] = on
-        return on
-
-    def _memo(self, lake: Any) -> dict | None:
-        try:
-            return self._signals.setdefault(memo_scope(lake), {})
-        except TypeError:
-            return None
-
     def trade_log(self, ticker: str, as_of: Any, lake: Any) -> list[Trade]:
         """The wrapper's trades over the replay window (bar indices into the
         window), from bars dated on or before ``as_of``."""
-        interval = Interval.parse(self.params["interval"])
-        bars = self._bar_caches.for_lake(lake).last_n_bars(
-            ticker, interval, as_of, int(self.params["replay_bars"])
-        )
+        bars, on = self.replay(ticker, as_of, lake)
         if bars.empty:
             return []
-        memo = self._memo(lake)
-        on = [self._inner_on(ticker, ts, lake, memo) for ts in bars["timestamp"]]
         atrs = atr(
             bars["high"].astype(float),
             bars["low"].astype(float),
@@ -176,9 +145,11 @@ class TrailingStopWrapper(InnerStrategyWrapper):
         if lake is None:
             return self._inner.estimate_return(ticker, as_of, lake)
         self._remember_lake(lake)
-        if self.is_stopped(ticker, as_of, lake):
-            return None
-        return self._inner.estimate_return(ticker, as_of, lake)
+        stopped = self.is_stopped(ticker, as_of, lake)
+        # asked either way, so the inner strategy counts a stopped name too
+        # and does not hand its share to the others
+        estimate = self._inner.estimate_return(ticker, as_of, lake)
+        return None if stopped else estimate
 
     def decide(
         self,

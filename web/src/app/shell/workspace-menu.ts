@@ -39,6 +39,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       aria-haspopup="dialog"
       [attr.aria-expanded]="open()"
       aria-controls="workspace-menu"
+      [attr.title]="state.label() | t"
       (click)="toggle()"
     >
       <span class="ws-glyph"><app-workspace-icon /></span>
@@ -98,7 +99,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       display: contents;
     }
     /* The narrowest phones, and a zoomed page: the name gives way, never the
-       page (WCAG 1.4.10). */
+       page (WCAG 1.4.10). The button's title and the open menu hold it in full. */
     @include bp.phone {
       .ws-button {
         flex: 0 1 auto;

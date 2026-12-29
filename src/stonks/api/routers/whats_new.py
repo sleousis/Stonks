@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.whats_new import (
     WhatsNewSeen,
@@ -51,3 +52,7 @@ def mark_whats_new_seen(
 ) -> WhatsNewUnseenView:
     """Mark the notes that were on your screen as seen, on every device."""
     return _service(services).mark_seen(principal, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

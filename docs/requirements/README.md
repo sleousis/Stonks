@@ -48,6 +48,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 ## Keeping it current
 
 - A PR that changes behaviour updates the rows it touches in the same PR: a new row for new behaviour, `new` or `partial` to `existing` with the code and test as evidence, a changed sentence when the behaviour changes. Docs are always current.
+- A PR that adds an open route, an outside data source, a secret or a way to place an order also updates [the threat model](../threat-model.md) in the same PR (REQ-QUAL-THR-5). `uv run python -m tools.threat_check --changed origin/main` checks it, and CI runs it on each PR.
 - Never renumber or reuse an ID. A dropped requirement keeps its row with priority `goal` or a note that it was retired.
 - An answered open question is applied to its rows, deleted from [open-questions.md](open-questions.md) and recorded in [decisions.md](decisions.md).
 - `uv run python -m tools.requirements_check` checks the folder: IDs well formed, unique and in the right file, valid priorities and statuses, every `existing` row citing a path that exists, and no totals stored in this file. It prints the totals. Add `--warnings` to list cited paths that no longer exist. The unit test `tests/unit/test_requirements_check.py` runs the same check in CI, so a moved file or a bad row fails the build.

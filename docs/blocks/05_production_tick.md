@@ -71,7 +71,7 @@ flowchart LR
 
 - **Shared knobs.** `top_n` (20), `max_weight` (1.0), `estimator` (`ledoit_wolf`), `lookback` (252 bars), `min_observations` (60). All three are long-only by default and never go above `max_gross`.
 - **Covariance.** `portfolio/covariance.py` has four estimators: `sample`, `ledoit_wolf`, `ewma` (lambda 0.94) and `denoised` (Marchenko-Pastur). Every estimate is made positive definite, so duplicate or near-duplicate names don't break the maths.
-- **Short or missing history.** Only rows up to the decision date are used. A name with fewer than `min_observations` rows falls back to its own volatility with no correlation. A name with neither is left out.
+- **Short or missing history.** Only rows up to the decision date are used. A name with fewer than `min_observations` rows falls back to its own volatility with no correlation. When gaps leave the names fewer than `min_observations` days in common, the ones with the most missing days fall back the same way, one at a time, and the others keep their correlations. The log and `meta["uncorrelated"]` name them. A name with no history and no volatility is left out.
 - **Costs.** `spread_cost` is paid on every trade. Square-root impact is added when the input carries daily volumes. If the turnover cap can't be met (the book already breaks a limit), that one decision drops the cap and says so in the target book's `meta`.
 - **Effective number of bets.** `portfolio/diversification.py` counts independent bets over principal components (principle P33). Ten names that move together count as about one. Each of the three constructors puts it in `meta["enb"]`.
 
