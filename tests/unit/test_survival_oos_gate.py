@@ -211,3 +211,18 @@ def test_lot_figures_ride_on_the_report_without_changing_the_verdict():
     assert out.metrics["min_capital"] == 5_000.0
     assert out.metrics["lot_skipped_orders"] == 2.0
     assert out.passed == test.evaluate(base).passed
+
+
+@pytest.mark.parametrize("mode", ["psr", "sharpe"])
+def test_too_few_uneven_returns_are_reported_as_too_little_data(mode):
+    """Five returns whose skew and autocorrelation leave the Sharpe without a
+    variance: the report keeps its figures and says why it fails."""
+    out = OutOfSampleTest(mode=mode, min_trades=0).evaluate(
+        _report([0.0036, 0.0015, 0.0003, 0.0133, 0.0004])
+    )
+    assert out.metrics["n_bars"] == 5
+    assert out.metrics["sr_per_bar"] == pytest.approx(0.7, abs=0.01)
+    for key in ("sharpe_se", "psr0", "min_trl_bars"):
+        assert math.isnan(out.metrics[key]), key
+    assert out.passed is False
+    assert "insufficient data" in out.notes and "nan" not in out.notes

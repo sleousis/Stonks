@@ -21,8 +21,15 @@ def stationary_bootstrap_indices(
         raise ValueError(f"mean_block must be >= 1, got {mean_block}")
     starts = rng.integers(0, t, size=(n, t))
     new_block = rng.random((n, t)) < 1.0 / mean_block
-    new_block[:, 0] = True
-    pos = np.arange(t)
+    return chain_blocks(starts, new_block, t)
+
+
+def chain_blocks(starts: np.ndarray, new_block: np.ndarray, t: int) -> np.ndarray:
+    """The block chain of the stationary bootstrap: along each row, take
+    consecutive indices into ``range(t)`` (wrapping at the end) from
+    ``starts`` where ``new_block`` is set, and always at the first column.
+    Both arrays are ``(resamples, length)``. The caller draws them."""
+    pos = np.arange(starts.shape[1])
     # Column where the current block began, carried forward.
     block_start = np.maximum.accumulate(np.where(new_block, pos, 0), axis=1)
     first = np.take_along_axis(starts, block_start, axis=1)

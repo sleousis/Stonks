@@ -240,6 +240,13 @@ def backfill_run(
     app.done(f"backfill {view.get('state')} (stonks ingest backfill status shows it)")
 
 
+def backfill_preview(app: RunningApp, *, phase: str, as_json: bool) -> None:
+    from stonks.cli_backfill import print_preview
+
+    view = app.get(f"/api/ingest/backfill/preview?phase={_seg(phase)}", what="backfill preview")
+    print_preview(view, as_json=as_json)
+
+
 def calendars_refresh(
     app: RunningApp,
     *,
