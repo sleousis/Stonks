@@ -19,6 +19,10 @@ The contract:
   a blocked :meth:`stream` return soon.
 - A finite source (a replay) ends on its own. The runner then stops instead
   of reconnecting.
+- A source that keeps several connections names them in
+  :meth:`StreamingSource.by_feed` and says in :meth:`StreamingSource.feed_of`
+  which one an event came from, so one silent feed is noticed while the
+  others go on. A source with one connection needs neither.
 
 Vendor libraries are imported only inside their source module.
 """
@@ -31,11 +35,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Self
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
-from stonks.core.stream import StreamEvent
+from stonks.core.stream import DataEvent, StreamEvent
 
 if TYPE_CHECKING:
     from stonks.config import Settings
     from stonks.store.state import SqliteState
+
+
+#: The one feed of a source that keeps a single connection.
+ONE_FEED = "all"
 
 
 class StreamError(RuntimeError):
@@ -48,6 +56,19 @@ class StreamDisconnectedError(StreamError):
 
 class StreamAuthError(StreamError):
     """The vendor refused the login. Retrying would not help."""
+
+
+class BackfillError(StreamError):
+    """A gap's refill came back without some tickers: ``failed`` names those
+    with an error, ``empty`` those the vendor answered no bars for. With
+    neither, none came back."""
+
+    def __init__(
+        self, message: str, *, failed: Sequence[str] = (), empty: Sequence[str] = ()
+    ) -> None:
+        super().__init__(message)
+        self.failed = tuple(failed)
+        self.empty = tuple(empty)
 
 
 class StreamConfigError(StreamError, ValueError):
@@ -80,6 +101,15 @@ class StreamingSource(ABC):
 
     def close(self) -> None:  # noqa: B027  # optional hook, most sources need none
         """End a running :meth:`stream` soon. Safe from another thread."""
+
+    def by_feed(self, tickers: Sequence[str]) -> dict[str, list[str]]:
+        """The tickers of each feed that can go silent on its own."""
+        return {ONE_FEED: list(tickers)}
+
+    def feed_of(self, event: DataEvent) -> str:
+        """The feed ``event`` came from, a key of :meth:`by_feed`."""
+        del event
+        return ONE_FEED
 
     def supports(self, ticker: str) -> bool:
         """Whether this source can stream ``ticker``."""
