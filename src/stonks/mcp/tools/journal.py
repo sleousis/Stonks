@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from stonks.mcp.tools.common import READ, ToolContext, drop_none
+from stonks.mcp.tools.common import READ, Offset, PortfolioId, ShortLimit, ToolContext, drop_none
 
 Day = Annotated[str | None, Field(description="YYYY-MM-DD")]
 Origin = Annotated[
@@ -40,18 +40,22 @@ def register(t: ToolContext) -> None:
         ] = "all",
         sleeve: Annotated[str | None, Field(description="one strategy id, or manual")] = None,
         origin: Origin = None,
-        ticker: str | None = None,
+        ticker: Annotated[
+            str | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
         since: Day = None,
         until: Day = None,
-        tag: str | None = None,
-        mistake: str | None = None,
+        tag: Annotated[str | None, Field(description="only trades you gave this tag")] = None,
+        mistake: Annotated[
+            str | None, Field(description="only trades you tagged with this mistake")
+        ] = None,
         plan: Annotated[
             Literal["followed", "broke", "not_said"] | None,
             Field(description="whether the plan was followed"),
         ] = None,
-        portfolio_id: str | None = None,
-        limit: Annotated[int, Field(ge=1, le=200)] = 50,
-        offset: Annotated[int, Field(ge=0)] = 0,
+        portfolio_id: PortfolioId = None,
+        limit: ShortLimit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Your round trips built from fills, open first then newest exit
         first: entry and exit, holding days, P&L, adverse and favourable
@@ -78,7 +82,7 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def get_round_trip(
         trade_id: Annotated[int, Field(ge=1, description="the id of the opening fill")],
-        portfolio_id: str | None = None,
+        portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """One trade with every leg (each partial exit) and its review."""
         return await t.get(
@@ -89,9 +93,9 @@ def register(t: ToolContext) -> None:
     async def get_pnl_calendar(
         since: Day = None,
         until: Day = None,
-        sleeve: str | None = None,
+        sleeve: Annotated[str | None, Field(description="one strategy id, or manual")] = None,
         origin: Origin = None,
-        portfolio_id: str | None = None,
+        portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """Realised P&L of closed trades by exit day, with weekly and
         monthly totals, in the portfolio's base currency."""
@@ -111,9 +115,9 @@ def register(t: ToolContext) -> None:
         by: By = "all",
         since: Day = None,
         until: Day = None,
-        sleeve: str | None = None,
+        sleeve: Annotated[str | None, Field(description="one strategy id, or manual")] = None,
         origin: Origin = None,
-        portfolio_id: str | None = None,
+        portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """Win rate, P&L, profit factor, average R and exit efficiency per
         group: by sleeve, tag, mistake, playbook, or followed versus broke
@@ -131,6 +135,10 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/journal/breakdown", params=query)
 
     @server.tool(annotations=READ)
-    async def list_playbooks(include_archived: bool = False) -> dict[str, Any]:
+    async def list_playbooks(
+        include_archived: Annotated[
+            bool, Field(description="also list the playbooks you archived")
+        ] = False,
+    ) -> dict[str, Any]:
         """Your playbooks: the setups you trade, with their rules."""
         return await t.get("/api/journal/playbooks", params={"include_archived": include_archived})

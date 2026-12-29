@@ -15,7 +15,7 @@ whose asset class (when known) the strategy applies to.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from datetime import date, datetime
 from typing import Any
 
@@ -95,15 +95,18 @@ def orders_from_constructor(
     strategy_id: str,
     buffer_fraction: float = 0.0,
     allow_short: bool = False,
+    only: Collection[str] | None = None,
 ) -> list[Order]:
     """Size ``inp`` with ``constructor`` and diff the target book into
     orders (sells first; buys never spend more than cash plus proceeds).
-    ``allow_short`` diffs signed targets (roadmap 16.3)."""
+    ``allow_short`` diffs signed targets (roadmap 16.3). ``only`` are the
+    names that may be held (default: all of them): the others are sized with
+    the rest and then left out, so their share stays in cash."""
     book = constructor.target_weights(inp)
     if book.meta.get("unfunded"):
         _log.info("strategy.unfunded", strategy_id=strategy_id, tickers=book.meta["unfunded"])
     return orders_from_targets(
-        book.weights,
+        {t: w for t, w in book.weights.items() if only is None or t in only},
         inp.portfolio,
         inp.prices,
         buffer_fraction=buffer_fraction,

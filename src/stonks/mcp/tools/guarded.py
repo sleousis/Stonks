@@ -20,6 +20,7 @@ from stonks.mcp.tools.common import (
     Confirm,
     Override,
     Reason,
+    StrategyId,
     ToolContext,
     drop_none,
     iso,
@@ -57,7 +58,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=STATUS_CHANGE)
     async def promote_strategy(
-        strategy_id: str,
+        strategy_id: StrategyId,
         confirm: Confirm = False,
         reason: Reason = None,
         override: Override = False,
@@ -73,7 +74,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=STATUS_CHANGE)
     async def shadow_strategy(
-        strategy_id: str, confirm: Confirm = False, reason: Reason = None
+        strategy_id: StrategyId, confirm: Confirm = False, reason: Reason = None
     ) -> dict[str, Any]:
         """Put a strategy on trial: it runs on a test book and is never traded.
         Needs a reason. Without confirm=true returns a preview and changes nothing."""
@@ -81,7 +82,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=STATUS_CHANGE)
     async def retire_strategy(
-        strategy_id: str, confirm: Confirm = False, reason: Reason = None
+        strategy_id: StrategyId, confirm: Confirm = False, reason: Reason = None
     ) -> dict[str, Any]:
         """Retire a strategy: it stops being ranked or evaluated.
         Needs a reason. Without confirm=true returns a preview and changes nothing."""
@@ -97,7 +98,9 @@ def register(t: ToolContext) -> None:
         tickers: Annotated[
             list[str] | None, Field(description="override [production].universe")
         ] = None,
-        asset_class: AssetClass | None = None,
+        asset_class: Annotated[
+            AssetClass | None, Field(description="trade this asset class only; default all")
+        ] = None,
         reason: Reason = None,
     ) -> dict[str, Any]:
         """Queue one trading run (rank active strategies, then trade the winner).

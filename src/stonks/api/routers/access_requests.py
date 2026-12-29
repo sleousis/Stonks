@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from stonks.accounts.access_requests import AccessRequest, RequestStatus
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.access_requests import AccessRequestService
 from stonks.app.pagination import Page, page_of
@@ -130,3 +131,7 @@ def decline_access_request(
     return access_request_view(
         service.decline(principal, request_id, reason=body.reason, ip=client_ip(request))
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router, "token"),)

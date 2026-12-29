@@ -1,0 +1,10 @@
+kind = "new"
+link = "/help/glossary"
+
+[title]
+en = "Step-by-step help"
+el = "Βοήθεια βήμα προς βήμα"
+
+[body]
+en = "Help now walks you through five jobs one step at a time: stop trading, approve a trade, test an idea, get signals without a broker and trade with real money. Each step links to the words it uses."
+el = "Η Βοήθεια σας δείχνει πλέον πέντε εργασίες βήμα προς βήμα: διακοπή συναλλαγών, έγκριση συναλλαγής, δοκιμή μιας ιδέας, σήματα χωρίς χρηματιστή και συναλλαγές με πραγματικά χρήματα. Κάθε βήμα σας στέλνει στις λέξεις που χρησιμοποιεί."

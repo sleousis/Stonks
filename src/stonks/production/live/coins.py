@@ -37,7 +37,8 @@ def live_coin_holdings(
     classes = asset_classes or {}
     found: dict[str, list[str]] = {}
     for portfolio_id in real_money_portfolios(state, settings):
-        held = ledger_positions_at(state, portfolio_id, now)
+        # a coin does not split, and only which ones are held matters here
+        held = ledger_positions_at(state, portfolio_id, now, None)
         coins = sorted(t for t in held if is_crypto_ticker(t, classes.get(t)))
         if coins:
             found[portfolio_id] = coins

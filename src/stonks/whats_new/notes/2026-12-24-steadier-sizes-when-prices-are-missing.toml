@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "Steadier sizes when prices are missing"
+el = "Πιο σταθερά ποσά όταν λείπουν τιμές"
+
+[body]
+en = "Some strategies split your money so that no group of similar stocks takes over. A few stocks with missing prices could switch that off for all the others. Now only the stocks with the gaps are left out of the comparison."
+el = "Κάποιες στρατηγικές μοιράζουν τα χρήματά σας ώστε να μην κυριαρχεί καμία ομάδα από παρόμοιες μετοχές. Λίγες μετοχές με τιμές που έλειπαν μπορούσαν να το ακυρώσουν για όλες τις άλλες. Πλέον μένουν έξω από τη σύγκριση μόνο οι μετοχές με τα κενά."

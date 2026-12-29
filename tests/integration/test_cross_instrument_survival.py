@@ -13,9 +13,16 @@ _UP = (0.002, 0.003)
 _DOWN = (-0.002, 0.003)
 
 
-def _run(trends, universe, strategy=None, lake_path=":memory:", **kw):
-    lake = trend_lake(lake_path, trends, asset_classes=kw.pop("asset_classes", None))
+def _run(trends, universe, strategy=None, lake_path=":memory:", prepare=None, **kw):
+    lake = trend_lake(
+        lake_path,
+        trends,
+        asset_classes=kw.pop("asset_classes", None),
+        volumes=kw.pop("volumes", None),
+    )
     try:
+        if prepare is not None:
+            prepare(lake)
         test = CrossInstrumentTest(**{"max_workers": 1, **kw})
         return test.run(strategy or LongAll({}), dataset_for(lake, universe))
     finally:
@@ -105,12 +112,66 @@ def test_held_out_tickers_of_the_same_asset_class_join_the_check():
     assert not report.passed  # the held-out tickers lose
 
 
-def test_auto_held_out_picks_same_class_tickers_in_id_order():
-    trends = {"A.US": _UP, "B.US": _UP, "C.US": _UP, "D.US": _UP, "Z.US": _UP, "BTC.CC": _UP}
-    report = _run(trends, ["A.US", "B.US"], held_out_auto=2, asset_classes={"BTC.CC": "crypto"})
+# ---- held-out names picked from the lake ------------------------------------------------
+
+
+def _held_out(report) -> list[str]:
+    note = next(n for n in report.notes.split("; ") if n.startswith("held out"))
+    return note.split(": ", 1)[1].split(", ")
+
+
+def _drop(ticker: str, where: str):
+    return lambda lake: lake.con.execute(f"DELETE FROM bars WHERE ticker = '{ticker}' AND {where}")
+
+
+def test_auto_held_out_picks_the_names_that_trade_like_the_universe():
+    trends = dict.fromkeys(("M.US", "N.US", "AA.US", "AB.US", "ZY.US", "ZZ.US", "BTC.CC"), _UP)
+    report = _run(
+        trends,
+        ["M.US", "N.US"],
+        held_out_auto=2,
+        asset_classes={"BTC.CC": "crypto"},
+        volumes={"AA.US": 300, "AB.US": 900_000_000},  # far thinner, far larger
+    )
     assert report.metrics["n_held_out"] == 2
-    assert "C.US" in report.notes and "D.US" in report.notes
-    assert "Z.US" not in report.notes
+    assert sorted(_held_out(report)) == ["ZY.US", "ZZ.US"]
+
+
+def test_auto_held_out_stays_on_the_exchanges_of_the_universe():
+    trends = dict.fromkeys(("M.US", "N.US", "AA.LSE", "Z.US"), _UP)
+    report = _run(trends, ["M.US", "N.US"], held_out_auto=2)
+    assert _held_out(report) == ["Z.US"]
+    assert "1 of 2" in report.notes  # the shortfall is said, not hidden
+
+
+def test_auto_held_out_needs_the_warm_up_before_the_validation_window():
+    trends = dict.fromkeys(("M.US", "N.US", "A.US", "Z.US"), _UP)
+    strategy = LongAll({})
+    strategy.required_history_bars = 60
+    # A.US listed a month before the validation window opens (13 September 2024)
+    recent = _drop("A.US", "timestamp < TIMESTAMP '2024-08-15'")
+    report = _run(trends, ["M.US", "N.US"], strategy, prepare=recent, held_out_auto=1)
+    assert _held_out(report) == ["Z.US"]
+
+
+def test_auto_held_out_does_not_look_past_the_start_of_the_window():
+    """A name that is delisted inside the validation window stays a candidate
+    (leaving it out would keep survivors only), and what trades inside the
+    window does not steer the pick."""
+    trends = dict.fromkeys(("M.US", "N.US", "A.US", "Z.US"), _UP)
+    universe, volumes = ["M.US", "N.US"], {"A.US": 5_000_000}
+    before = _run(trends, universe, held_out_auto=1, volumes=volumes)
+    assert _held_out(before) == ["Z.US"]
+
+    def later(lake):
+        _drop("Z.US", "timestamp > TIMESTAMP '2024-11-15'")(lake)
+        lake.con.execute(
+            "UPDATE bars SET volume = 1000000 WHERE ticker = 'A.US' "
+            "AND timestamp > TIMESTAMP '2024-11-15'"
+        )
+
+    after = _run(trends, universe, held_out_auto=1, volumes=volumes, prepare=later)
+    assert _held_out(after) == ["Z.US"]
 
 
 def test_result_does_not_depend_on_worker_count(tmp_path):

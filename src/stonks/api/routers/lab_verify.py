@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, Query, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
@@ -70,3 +71,7 @@ def list_verify_checks(
     code changed. Shared like the trial ledger; the tickers a check names
     show only to the person who ran it and to admins."""
     return services.lab_verify.checks(principal, target=target, limit=limit)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

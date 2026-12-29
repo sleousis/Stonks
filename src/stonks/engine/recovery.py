@@ -9,6 +9,7 @@ process holds in memory is needed to resume after a crash:
   ``crashed``, since the process lock says no other engine is up.
 - :func:`ledger_portfolio` rebuilds a simulated book from its starting cash
   and the ledger's fills, so a restarted paper book holds what it held.
+  Fills from before a stock split count in the shares it made of them.
 - :func:`end_lost_orders` closes the open orders of a simulated book: its
   working orders lived in the dead process, so they can never fill. A real
   broker keeps its orders, and the router's startup reconciliation syncs
@@ -33,12 +34,14 @@ from datetime import date, datetime
 from typing import Any, Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.types import Portfolio
 from stonks.execution.brokers.base import QTY_EPSILON
 from stonks.execution.order_state import current_state, write_state
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
+from stonks.production.share_basis import share_basis
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.engine.recovery")
@@ -241,10 +244,18 @@ def record_owner(state: SqliteState, client_id: str, owner: str | None) -> None:
     )
 
 
-def ledger_fills(state: SqliteState, portfolio_id: str, *, after_id: int = 0) -> list[LedgerFill]:
+def ledger_fills(
+    state: SqliteState,
+    portfolio_id: str,
+    actions: CorporateActions | None,
+    *,
+    on: date,
+    after_id: int = 0,
+) -> list[LedgerFill]:
     """Fills of ``portfolio_id`` with ``fills.id > after_id``, in booking
-    order. ``strategy_id`` is the order's owner: the registered strategy,
-    else ``orders.strategy_owner``."""
+    order and in the shares of day ``on``. ``actions`` as in
+    ``ownership.owned_positions``. ``strategy_id`` is the order's owner: the
+    registered strategy, else ``orders.strategy_owner``."""
     where, params = ledger_filter(state, "orders", portfolio_id, alias="o")
     owner = (
         f"COALESCE(o.strategy_id, o.{OWNER_COLUMN})"
@@ -253,30 +264,46 @@ def ledger_fills(state: SqliteState, portfolio_id: str, *, after_id: int = 0) ->
     )
     rows = state.sql(
         "SELECT f.id, f.order_client_id, f.ticker, o.side, f.quantity, f.price, f.fee,"
-        f" {owner} AS strategy_id FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
+        f" f.split_factor, f.filled_at, {owner} AS strategy_id"
+        " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE f.id > ? AND {where} ORDER BY f.id",
         [after_id, *params],
     )
-    return [
-        LedgerFill(
-            id=int(r["id"]),
-            client_id=r["order_client_id"],
-            ticker=r["ticker"],
-            side=r["side"],
-            quantity=float(r["quantity"]),
-            price=float(r["price"]),
-            fee=float(r["fee"] or 0.0),
-            strategy_id=r["strategy_id"],
+    if not rows:
+        return []
+    basis = share_basis(state, portfolio_id, actions, on=on)
+    out: list[LedgerFill] = []
+    for r in rows:
+        filled = date.fromisoformat(str(r["filled_at"])[:10])
+        factor = basis.fill_factor(r["ticker"], filled, moved=r["split_factor"])
+        out.append(
+            LedgerFill(
+                id=int(r["id"]),
+                client_id=r["order_client_id"],
+                ticker=r["ticker"],
+                side=r["side"],
+                quantity=float(r["quantity"]) * factor,
+                price=float(r["price"]) / factor,
+                fee=float(r["fee"] or 0.0),
+                strategy_id=r["strategy_id"],
+            )
         )
-        for r in rows
-    ]
+    return out
 
 
-def ledger_portfolio(state: SqliteState, portfolio_id: str, initial_cash: float) -> Portfolio:
-    """A simulated book rebuilt from its starting cash and every fill."""
+def ledger_portfolio(
+    state: SqliteState,
+    portfolio_id: str,
+    initial_cash: float,
+    actions: CorporateActions | None,
+    *,
+    on: date,
+) -> Portfolio:
+    """A simulated book rebuilt from its starting cash and every fill, in
+    the shares of day ``on``."""
     cash = float(initial_cash)
     positions: dict[str, float] = {}
-    for fill in ledger_fills(state, portfolio_id):
+    for fill in ledger_fills(state, portfolio_id, actions, on=on):
         sign = 1.0 if fill.side == "buy" else -1.0
         cash -= sign * fill.quantity * fill.price + fill.fee
         held = positions.get(fill.ticker, 0.0) + sign * fill.quantity
