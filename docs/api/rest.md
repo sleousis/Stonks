@@ -535,6 +535,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/insights/strategy-returns` | Get Strategy Returns | `data.read` |  | [StrategyReturnsView](#strategyreturnsview) |
 | POST | `/api/insights/together` | Get Together | `data.read` | [TogetherRequest](#togetherrequest) | [TogetherView](#togetherview) |
 | GET | `/api/insights/totals` | Get Totals | `portfolio.totals` |  | [InsightsTotalsView](#insightstotalsview) |
+| GET | `/api/insights/value-change` | Get Value Change | `data.read` |  | [ValueChangeView](#valuechangeview) |
 
 ## jobs endpoints
 
@@ -5833,6 +5834,16 @@ One of the reader's portfolios, PAPER or LIVE.
 | `side` | "long" \| "short" | yes |  |
 | `symbol` | string | yes |  |
 | `ticker` | string \| null | yes |  |
+
+### HoldingChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes | The base currency every amount is in. |
+| `end_value` | number \| null | yes | Null when it had no price or rate. |
+| `parts` | [ValuePartsView](#valuepartsview) | yes |  |
+| `start_value` | number \| null | yes | Null when it had no price or rate. |
+| `symbol` | string | yes |  |
 
 ### HoldingRisk
 
@@ -15294,6 +15305,41 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `message` | string | yes |  |
 | `path` | string | yes |  |
 
+### ValueChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `account` | [ValuePartsView](#valuepartsview) \| null | yes | What belongs to no holding. The holdings and this row add up to the change. |
+| `change` | number \| null | yes | end_value less start_value: the sum of the parts. |
+| `costs` | [ValueCostsView](#valuecostsview) \| null | yes |  |
+| `currency` | string | yes | The base currency every amount is in. |
+| `currency_not_counted` | boolean | no | True when a paper portfolio holds shares in another currency: it counts them one for one, so currency moves are not in its value. |
+| `end_day` | date \| null | yes |  |
+| `end_value` | number \| null | yes |  |
+| `fx_missing` | list[string] | no | Currencies with no rate. |
+| `gain` | number \| null | yes | The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved. |
+| `holdings` | list[[HoldingChangeView](#holdingchangeview)] | no | One row per holding, the largest effect first. |
+| `notes` | list[string] | no |  |
+| `parts` | [ValuePartsView](#valuepartsview) \| null | yes |  |
+| `period` | "1d" \| "1w" \| "1m" \| "3m" \| "ytd" \| "1y" \| "inception" | yes |  |
+| `portfolio_id` | string | yes |  |
+| `series` | "paper" \| "live" | yes | paper, or live (real money). |
+| `start_day` | date \| null | yes | Null when the history does not reach back so far. |
+| `start_value` | number \| null | yes |  |
+| `unexplained` | [ValueUnexplainedView](#valueunexplainedview) \| null | yes |  |
+| `unpriced` | list[string] | no | Holdings with no price or rate, left out of the split. |
+
+### ValueCostsView
+
+The costs part by kind, negative when paid.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes | The base currency every amount is in. |
+| `fees` | number | yes | Fees of the trades. |
+| `other` | number | yes | Borrow fees, debit interest and fees of no trade. |
+| `slippage` | number | yes | Fill price against the market price when the order arrived. 0 when no arrival price was recorded. |
+
 ### ValueCount
 
 | Field | Type | Required | Description |
@@ -15310,6 +15356,23 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `has_bars` | boolean | yes |  |
 | `ticker` | string | yes |  |
 
+### ValuePartsView
+
+What each cause added to the value, or took from it when negative.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cash` | number | yes | Interest and other cash entries. |
+| `costs` | number | yes | Fees, slippage and financing, negative when paid. |
+| `currency` | string | yes | The base currency every amount is in. |
+| `deposits` | number | yes | Deposits less withdrawals. Money moved, never a gain. |
+| `dividends` | number | yes | Dividends received, net of withholding. |
+| `exchange_rates` | number | yes | What moves of exchange rates added. |
+| `price` | number | yes | Price moves of the shares held at the start, up to the end or their sale. |
+| `total` | number | yes | The sum of the parts. |
+| `trades` | number | yes | What the shares bought (or sold short) in the period made since. The money a purchase cost is not a loss and is not in here. |
+| `unexplained` | number | yes | What is left over, never folded into another part. |
+
 ### ValueSourceView
 
 One statement value a decision reads and where it came from.
@@ -15324,6 +15387,17 @@ One statement value a decision reads and where it came from.
 | `period_end` | date | yes |  |
 | `source` | "sec" \| "vendor" | yes |  |
 | `statement` | string | yes |  |
+
+### ValueUnexplainedView
+
+Where the left over amount was found. The three can cancel.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cash` | number | yes | Cash that moved with no entry behind it. |
+| `currency` | string | yes | The base currency every amount is in. |
+| `prices` | number | yes | The snapshots' own values against the prices known now: a price corrected later, a holding with no price, or a split booked late. |
+| `shares` | number | yes | Shares held at the end that no trade or split accounts for, at the end price. |
 
 ### ValuesSummary
 

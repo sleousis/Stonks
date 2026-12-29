@@ -25,7 +25,9 @@ from stonks.app.insights import (
 from stonks.app.period_report import PeriodReportService, PeriodReportView
 from stonks.app.strategy_returns import StrategyReturnsService, StrategyReturnsView
 from stonks.app.together import TogetherRequest, TogetherView
+from stonks.app.value_change import ValueChangeService, ValueChangeView
 from stonks.auth import Permission
+from stonks.insights.models import Period
 
 router = APIRouter(
     route_class=SafeJSONRoute,
@@ -83,6 +85,25 @@ def get_period_report(
     with their dates, the benchmark over the same dates, net flows, realised
     and unrealised P&L, fees, dividends and the largest drawdown."""
     return PeriodReportService(services.context).report(portfolio_id, period, benchmark=benchmark)
+
+
+@router.get(
+    "/value-change",
+    response_model=ValueChangeView,
+    operation_id="getValueChange",
+    dependencies=needs(Permission.READ),
+)
+def get_value_change(
+    services: ServicesDep,
+    portfolio_id: PortfolioIdDep,
+    period: Annotated[
+        Period, Query(description="The same periods as pnl in GET /api/insights.")
+    ] = "inception",
+) -> ValueChangeView:
+    """Why the value of one of your portfolios changed over a period: price
+    moves, currency, trades, dividends, costs, other cash, deposits and what
+    is left over, in total and per holding. The parts add up to the change."""
+    return ValueChangeService(services.context).explain(portfolio_id, period)
 
 
 @router.get(

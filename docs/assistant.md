@@ -205,6 +205,12 @@ failed, a suggested order that expired or was approved or rejected
 elsewhere, a lab run the chat started that ended, and a trading halt that
 covers you. The chat counts as seen while it is open in a visible tab.
 
+A job a chat started (a lab run, a backtest, a research session) shows its end in
+that chat by itself, under the last answer: what ran, the verdict or the
+reason it failed, and a link to the result. No model writes it, so it also
+comes while the model is off. A job you cancelled adds nothing, and neither
+does one whose result the assistant already read to you.
+
 ## Languages
 
 - The console, the chat included, is in English and Greek. Each person

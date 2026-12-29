@@ -1286,6 +1286,61 @@ class ChatStore:
             for r in rows
         ]
 
+    def ended_jobs(self, *, limit: int = 50) -> list[CreatedObjectRow]:
+        """Jobs a chat started that ended and are not reported in it yet,
+        oldest first (CHAT-FAIL-37). A chat with a turn running waits for the
+        turn to end, and a chat in Recently deleted waits for a restore."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT o.kind, o.object_id, o.conversation_id, o.tool_call_id,"
+                " o.created_at, c.title FROM assistant_created_objects o"
+                " JOIN jobs j ON j.id = o.object_id"
+                " JOIN assistant_conversations c ON c.id = o.conversation_id"
+                " WHERE o.kind = 'job' AND o.reported_at IS NULL"
+                " AND j.finished_at IS NOT NULL AND j.owner_id = o.user_id"
+                " AND c.owner_id = o.user_id AND c.deleted_at IS NULL"
+                " AND NOT EXISTS (SELECT 1 FROM assistant_turns t"
+                " WHERE t.conversation_id = c.id AND t.status IN ('running', 'paused'))"
+                " ORDER BY j.finished_at, o.object_id LIMIT ?",
+                [limit],
+            )
+        return [
+            CreatedObjectRow(
+                kind=r["kind"],
+                object_id=r["object_id"],
+                conversation_id=r["conversation_id"],
+                tool_call_id=r["tool_call_id"],
+                title=r["title"] or "",
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
+
+    def report_job(self, job_id: str, message_id: int | None, notice: dict[str, Any]) -> bool:
+        """Mark the job's end as dealt with and keep ``notice`` on
+        ``message_id`` (None: nothing to add), in one step. False when it was
+        reported before, so a job never gets two lines."""
+        with self._open() as state, state.transaction():
+            claimed = state.execute(
+                "UPDATE assistant_created_objects SET reported_at = ?"
+                " WHERE kind = 'job' AND object_id = ? AND reported_at IS NULL",
+                [now_iso(), job_id],
+            ).rowcount
+            if not claimed:
+                return False
+            if message_id is None:
+                return True
+            row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
+            if row:
+                meta = dict(json.loads(row[0]["meta_json"] or "{}"))
+                kept = meta.get("notices")
+                meta["notices"] = [*(kept if isinstance(kept, list) else []), notice]
+                state.execute(
+                    "UPDATE assistant_messages SET meta_json = ? WHERE id = ?",
+                    [_j(meta), message_id],
+                )
+        return True
+
     def audit_rows(
         self, *, turn_ids: Iterable[str] | None = None, user_id: str | None = None
     ) -> list[dict[str, Any]]:

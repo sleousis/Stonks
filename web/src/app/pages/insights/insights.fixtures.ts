@@ -8,6 +8,7 @@ import type {
   RiskSnapshotView,
   RiskSummaryView,
   SnapshotView,
+  ValueChangeView,
 } from '../../api/models';
 
 export const INSIGHTS: InsightsView = {
@@ -325,4 +326,66 @@ export const LOOK_THROUGH: LookThroughView = {
     ],
     country: [{ key: 'US', value: 2_500, weight: 0.25, direct_value: 2_000, fund_value: 500 }],
   },
+};
+
+const NO_PARTS = {
+  price: 0,
+  exchange_rates: 0,
+  trades: 0,
+  dividends: 0,
+  costs: 0,
+  cash: 0,
+  deposits: 0,
+  unexplained: 0,
+  total: 0,
+  currency: 'USD',
+};
+
+/** 100,000 to 106,000: 5,000 of it was paid in, so the gain is 1,000. */
+export const VALUE_CHANGE: ValueChangeView = {
+  portfolio_id: 'pf_default',
+  period: 'inception',
+  currency: 'USD',
+  series: 'paper',
+  start_day: '2026-11-02',
+  end_day: '2026-12-04',
+  start_value: 100_000,
+  end_value: 106_000,
+  change: 6_000,
+  gain: 1_000,
+  parts: {
+    price: 900,
+    exchange_rates: -40,
+    trades: 120,
+    dividends: 30,
+    costs: -20,
+    cash: 5,
+    deposits: 5_000,
+    unexplained: 5,
+    total: 6_000,
+    currency: 'USD',
+  },
+  costs: { fees: -12, slippage: -5, other: -3, currency: 'USD' },
+  unexplained: { shares: 0, cash: 5, prices: 0, currency: 'USD' },
+  holdings: [
+    {
+      symbol: 'AAPL.US',
+      start_value: 40_000,
+      end_value: 40_890,
+      currency: 'USD',
+      parts: { ...NO_PARTS, price: 900, exchange_rates: -40, dividends: 30, total: 890 },
+    },
+    {
+      symbol: 'MSFT.US',
+      start_value: 0,
+      end_value: 30_120,
+      currency: 'USD',
+      parts: { ...NO_PARTS, trades: 120, costs: -17, total: 103 },
+    },
+  ],
+  account: { ...NO_PARTS, costs: -3, cash: 5, unexplained: 5, deposits: 5_000, total: 5_007 },
+  unpriced: [],
+  fx_missing: [],
+  currency_not_counted: false,
+  notes: [],
 };

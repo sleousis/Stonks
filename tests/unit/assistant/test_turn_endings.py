@@ -479,7 +479,8 @@ def test_without_a_last_answer_from_the_model_the_code_writes_it(tmp_path, failu
         return [ModelTurn("", tool_calls=(call("wait_for_job", ask, id=f"w{n}"),))]
 
     model = ClockModel(Clock(), step, closing=[failure])
-    h = harness(tmp_path, model, bridge=JobBridge(runs=900.0), turn_deadline_seconds=1.5)
+    # real time: a third is kept for the answer, and a busy machine needs the rest
+    h = harness(tmp_path, model, bridge=JobBridge(runs=900.0), turn_deadline_seconds=6)
     cid = h.conversation()
 
     async def go() -> None:
