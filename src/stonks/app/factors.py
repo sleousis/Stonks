@@ -423,6 +423,9 @@ class FactorTearSheetView(BaseModel):
     monthly_ic: list[MonthlyICView] = Field(default_factory=list)
     score_turnover: float | None = None
     top_quantile_turnover: float | None = None
+    #: Sampled dates on which too few distinct values filled every bucket.
+    #: Names with the same value then share the buckets between them.
+    tied_dates: int = 0
     #: The IC per period against the factor's paper (in sample, after the
     #: sample, after publication); empty for a factor without one.
     periods: list[PeriodICView] = Field(default_factory=list)
@@ -519,7 +522,11 @@ class FactorService:
         self.cache = make_panel_cache(settings.factors, settings.lake.path)
         if runner is not None:
             runner.register(
-                FACTOR_TEARSHEET_JOB, self._handle_tearsheet, restart="wait", fair_share=True
+                FACTOR_TEARSHEET_JOB,
+                self._handle_tearsheet,
+                cancellable=True,
+                restart="wait",
+                fair_share=True,
             )
             # a read-only research job, stoppable by its owner
             runner.register(
@@ -674,7 +681,11 @@ class FactorService:
             FACTOR_TEARSHEET_JOB, request.model_dump(mode="json"), owner_id=owner_id
         )
 
-    def compute_tearsheet(self, request: FactorTearSheetRequest) -> FactorTearSheet:
+    def compute_tearsheet(
+        self, request: FactorTearSheetRequest, *, job: JobContext | None = None
+    ) -> FactorTearSheet:
+        """The tear sheet. A cancel or the time limit of ``job`` stops the
+        query that is running, and never leaves a half-read sheet."""
         factor = _resolve(request.factor)
         interval = _interval(request.interval)
         options = TearSheetOptions(
@@ -686,8 +697,12 @@ class FactorService:
         with self._ctx.lake() as lake:
             with step("panel", "Finding the names", weight=1):
                 panel_request = self._panel_request(lake, request, interval)
-            with step("tearsheet", "Building the tearsheet", weight=9, detail=request.factor):
-                return factor_tearsheet(
+            stop = job.interrupting(lake.interrupt) if job is not None else nullcontext()
+            with (
+                stop,
+                step("tearsheet", "Building the tearsheet", weight=9, detail=request.factor),
+            ):
+                sheet = factor_tearsheet(
                     factor,
                     lake,
                     panel_request,
@@ -695,15 +710,18 @@ class FactorService:
                     engine=FactorEngine(lake, self.cache),
                     costs=self._ctx.settings.backtest.costs,
                 )
+        if job is not None:
+            job.check_cancelled()  # an interrupted read may look like missing data
+        return sheet
 
     def run_tearsheet(
-        self, request: FactorTearSheetRequest, *, job_id: str | None = None
+        self, request: FactorTearSheetRequest, *, job: JobContext | None = None
     ) -> FactorTearSheetView:
         """Build the tear sheet and count it as a trial (REQ-UNIV-FAC-12),
         under the job's owner when it runs as a job."""
-        sheet = self.compute_tearsheet(request)
+        sheet = self.compute_tearsheet(request, job=job)
         payload = sheet.to_dict()
-        self._record_tearsheet(payload, job_id)
+        self._record_tearsheet(payload, job.job_id if job is not None else None)
         payload["factor"] = factor_view(_resolve(request.factor), _set_of().get(sheet.factor["id"]))
         return FactorTearSheetView.model_validate(payload)
 
@@ -718,7 +736,7 @@ class FactorService:
             _log.warning("factor.tearsheet_trial_failed", error=str(exc), job_id=job_id)
 
     def _handle_tearsheet(self, params: dict[str, Any], ctx: JobContext) -> FactorTearSheetView:
-        return self.run_tearsheet(FactorTearSheetRequest.model_validate(params), job_id=ctx.job_id)
+        return self.run_tearsheet(FactorTearSheetRequest.model_validate(params), job=ctx)
 
     # ---- rank tests ----------------------------------------------------------------
 

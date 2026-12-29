@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/calendar"
+
+[title]
+en = "Your old calendar is cleaned up when you switch"
+el = "Το παλιό ημερολόγιο καθαρίζεται όταν αλλάζετε"
+
+[body]
+en = "When you pick another Google calendar for your earnings and dividend dates, Stonks now removes them from the one you used before. If Google is busy, Stonks tries again on its own instead of asking you to connect again."
+el = "Όταν επιλέγετε άλλο ημερολόγιο Google για τις ημερομηνίες αποτελεσμάτων και μερισμάτων, το Stonks τις αφαιρεί πλέον από το προηγούμενο. Αν η Google είναι απασχολημένη, το Stonks ξαναδοκιμάζει μόνο του αντί να σας ζητά να συνδεθείτε ξανά."

@@ -64,6 +64,8 @@ __all__ = [
     "evaluate_long",
     "group_fallbacks",
     "latest_values",
+    "member_grid",
+    "members_on",
     "membership_frame",
     "membership_spans",
     "panel_from_lake",
@@ -146,23 +148,39 @@ def read_bars(
     )
 
 
-def _membership_mask(
-    bars: pd.DataFrame, membership: pd.DataFrame | None, tickers: Sequence[str]
-) -> np.ndarray:
-    """True where the row's ticker was a member on the row's date: from
-    ``start_date`` up to the day before ``end_date`` (docs/universes.md)."""
+def members_on(membership: pd.DataFrame | None, tickers: Any, stamps: Any) -> np.ndarray:
+    """One flag per pair of ``tickers`` and ``stamps``: the ticker was a
+    member on the stamp's day, from ``start_date`` up to the day before
+    ``end_date`` (docs/universes.md). Everyone is without ``membership``.
+    Each span looks only at its own ticker's rows, so the work grows with
+    the rows and not with members times rows."""
+    days = pd.DatetimeIndex(pd.to_datetime(stamps)).normalize()
     if membership is None:
-        return np.ones(len(bars), dtype=bool)
-    days = pd.to_datetime(bars["timestamp"]).dt.normalize()
-    mask = np.zeros(len(bars), dtype=bool)
-    wanted = set(tickers)
+        return np.ones(len(days), dtype=bool)
+    mask = np.zeros(len(days), dtype=bool)
+    codes, names = pd.factorize(np.asarray(tickers, dtype=object), use_na_sentinel=False)
+    order = np.argsort(codes, kind="stable")
+    ends = np.cumsum(np.bincount(codes, minlength=len(names)))
+    rows_of = {str(name): order[ends[i - 1] if i else 0 : ends[i]] for i, name in enumerate(names)}
     for ticker, lo, hi in membership_spans(membership):
-        if ticker not in wanted:
-            continue
-        rows = (bars["ticker"] == ticker).to_numpy() & (days >= lo).to_numpy()
-        rows &= (days < hi).to_numpy()
-        mask |= rows
+        rows = rows_of.get(ticker)
+        if rows is not None:
+            mine = days[rows]
+            mask[rows] |= np.asarray((mine >= lo.floor("D")) & (mine < hi))
     return mask
+
+
+def member_grid(
+    membership: pd.DataFrame | None, names: Sequence[str], stamps: pd.DatetimeIndex
+) -> np.ndarray:
+    """:func:`members_on` for every one of ``stamps`` (rows) and ``names``
+    (columns)."""
+    flat = members_on(
+        membership,
+        np.tile(np.asarray(names, dtype=object), len(stamps)),
+        np.repeat(np.asarray(stamps), len(names)),
+    )
+    return flat.reshape(len(stamps), len(names))
 
 
 def membership_spans(membership: pd.DataFrame) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
@@ -213,7 +231,7 @@ def prepare_bars(
         frame["vf"] = np.asarray(vf, dtype=float)
         frames.append(frame)
     out = pd.concat(frames, ignore_index=True)
-    out["member"] = _membership_mask(out, membership, list(out["ticker"].unique()))
+    out["member"] = members_on(membership, out["ticker"], out["timestamp"])
     out["grp_sector"] = _sector_column(out, sectors)
     return out
 
