@@ -225,9 +225,10 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every 5 minutes | none |
 | `sample_check`: a random sample of stored prices, splits, dividends and statement values against a second source, both match rates stored, an alert to the admins under 99% or 97% (see [EDGAR](edgar.md#sample-check-against-a-second-source)). It runs when the last run is 28 days old and skips while `[production.sample_check]` is off | Sunday 07:30 UTC | none |
-| `trial_reruns`: every strategy on trial runs again over its days on trial with today's data. It counts no look, and a past day that revised data moved is kept with its old and new value (see [Strategies](strategies/README.md#checked-again-every-week)) | Saturday 09:00 UTC | none |
+| `trial_reruns`: every strategy on trial, and each approved one somebody follows on paper, runs again over its days since it went on trial with today's data. It counts no look, and a past day that revised data moved is kept with its old and new value (see [Strategies](strategies/README.md#checked-again-every-week)) | Saturday 09:00 UTC | none |
 | `record_timestamps`: an outside timestamp for the newest sealed entry of each record whose owner turned them on (see Declared and sealed records); skips while none has | every hour | none |
 | `exchange_checks`: ask each crypto exchange what its connected keys may do and read the EU register of crypto firms again, stop orders where needed and alert the owner ([crypto exchanges](design/crypto-exchanges.md)); skips with no exchange connection | every 6 hours | none |
+| `record_updates`: writes each public record again once after each month end, whatever its result (see [Public records](public-records.md)); skips while none is public | 06:00 UTC daily | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
 | `live_sod_check`: reconcile each live portfolio with its broker (see Live trading) | open - 60 min | none |
@@ -1640,6 +1641,10 @@ uv run stonks record progress ID [--json] | reports ID   # the way to a full yea
 **Reports.** Declaring a record also seals when its reports come (after sessions 20, 60, 120 and 252), its quit rule and what its tests expect. The quit rule is `--stop-at-drop`, or the tightest limit its strategies' tests give. Each report compares the result with that expectation once, says keep, watch or stop, and is never changed. The trading run writes it, and the Going live page shows all four.
 
 **A full year.** `progress` counts the real-money sessions towards 252, names every session that was not sealed, and gives the share the broker check matched (99% needed) and the months checked against a statement. Paper sessions do not count.
+
+**After a restore.** A backup can be a day old, so a restore can lose sealed sessions. Each restore is noted once per record. The lost sessions count as missing, the next entry names them, and a lost session sealed again later carries "Rebuilt on" with the date for good.
+
+**Each month against the broker.** `stonks reconcile months --portfolio ID` and the Going live page say for each ended month: Checked against the broker, how many items differ, or that it waits for a statement. A deposit or withdrawal the portfolio never recorded differs too. If the money is the portfolio's, record it with `stonks cash-flows record`. If it is not, say so on the page or with `stonks reconcile not-mine MONTH KEY --portfolio ID`. That answer is kept for good.
 
 `verify` works out both layers of every entry again from the ledger and names the first session that was changed, removed, added or reordered. It cannot catch a chain the PC's owner rebuilt in full from an edited ledger. Outside timestamps close that gap.
 

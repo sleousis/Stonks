@@ -267,7 +267,7 @@ class Page(HTMLParser):
         if found.get("data-line") == "own":
             self.line = found.get("d")
         if tag == "svg" and "aria-label" in found:
-            self.spoken = re.findall(r"[+-]?\d+[.,]\d+%", found["aria-label"])
+            self.spoken = re.findall(r"[+-]?\d+[.,]\d+%", found["aria-label"] or "")
 
     def handle_endtag(self, tag):
         if tag == self._skip:
@@ -620,6 +620,7 @@ def main(argv=None, get=fetch):
 
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())
