@@ -3,10 +3,11 @@
 
 The filter refuses what a strategy never needs and what the file rules of
 :mod:`stonks.sandbox.kernel` do not cover: sockets, starting or replacing a
-process, signals and debugging calls to other processes, new namespaces,
-shared memory of the older kind, the key store, and changes to a file's mode,
-owner, times or extended attributes. It is a list of refusals, so a call the
-kernel gains later is answered with "no such call" until someone looks at it.
+process, signals and debugging calls to other processes, reading or changing
+their limits, new namespaces, shared memory of the older kind, the key store,
+and changes to a file's mode, owner, times or extended attributes. It is a
+list of refusals, so a call the kernel gains later is answered with "no such
+call" until someone looks at it.
 
 Ported from ``agent/src/paper/sandbox/_seccomp.py`` of Vibe-Trading
 (https://github.com/HKUDS/Vibe-Trading), MIT licence, Copyright (c) 2026
@@ -78,11 +79,11 @@ def program(machine: str, landlock_abi: int) -> list[Instruction]:
     in force, 0 for none: before version 3 it does not cover truncation, so
     the filter refuses the ways to empty a file without write access."""
     if machine == "x86_64":
-        arch, clone, ioctl, truncate = 0xC000003E, 56, 16, 76
+        arch, clone, ioctl, prlimit, truncate = 0xC000003E, 56, 16, 302, 76
         opens = ((2, _ARG1), (257, _ARG2))  # open, openat
         denied = _X86_64_DENIED
     elif machine == "aarch64":
-        arch, clone, ioctl, truncate = 0xC00000B7, 220, 29, 45
+        arch, clone, ioctl, prlimit, truncate = 0xC00000B7, 220, 29, 261, 45
         opens = ((56, _ARG2),)  # openat
         denied = _AARCH64_DENIED
     else:
@@ -120,6 +121,8 @@ def program(machine: str, landlock_abi: int) -> list[Instruction]:
     for request in _DENIED_IOCTLS:
         requests += [(_EQUAL, 0, 1, request), (_RETURN, 0, 0, _DENY)]
     code += _when(ioctl, requests)
+    # The first argument is the process, and 0 is the caller itself.
+    code += _when(prlimit, [(_LOAD, 0, 0, _ARG0), (_EQUAL, 1, 0, 0), (_RETURN, 0, 0, _DENY)])
     if landlock_abi < 3:
         code += [(_EQUAL, 0, 1, truncate), (_RETURN, 0, 0, _DENY)]
         for call, flags in opens:

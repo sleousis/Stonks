@@ -139,16 +139,14 @@ def _restrict_files(libc: ctypes.CDLL, read: Iterable[str], write: str) -> int:
 
 
 def _grant(libc: ctypes.CDLL, handle: int, path: str, rights: int) -> bool:
-    """Allow ``rights`` at ``path`` and below. A path that is not there needs
-    no rule."""
+    """Allow ``rights`` at ``path`` and below. A path that is not there or
+    cannot be opened needs no rule: without one it stays refused."""
     if sys.platform != "linux":  # pragma: no cover - narrows for type checkers
         return False
     try:
         fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
-    except FileNotFoundError:
-        return True
     except OSError:
-        return False
+        return True
     try:
         if not stat.S_ISDIR(os.fstat(fd).st_mode):
             rights &= _FILE_RIGHTS

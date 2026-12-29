@@ -144,6 +144,18 @@ def test_threads_may_start_but_processes_and_namespaces_may_not(machine: str, ar
     assert _run(program, arch, 435) == ENOSYS
 
 
+@pytest.mark.parametrize(
+    ("machine", "arch", "prlimit"), [("x86_64", X86, 302), ("aarch64", ARM, 261)]
+)
+def test_the_worker_may_set_its_own_limits_but_not_the_servers(
+    machine: str, arch: int, prlimit: int
+):
+    """prlimit64 takes the process first, and 0 is the caller."""
+    program = seccomp.program(machine, 6)
+    assert _run(program, arch, prlimit, 0) == ALLOW
+    assert _run(program, arch, prlimit, 4242) == EPERM
+
+
 @pytest.mark.parametrize(("machine", "arch"), ARCHES)
 def test_unknown_calls_and_other_calling_conventions_are_refused(machine: str, arch: int):
     program = seccomp.program(machine, 6)

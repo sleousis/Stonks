@@ -12,6 +12,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from structlog.testing import capture_logs
+
+from stonks.sandbox import SandboxSettings, SubprocessSandbox, kernel
 
 pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux") or platform.machine() not in {"x86_64", "aarch64"},
@@ -21,7 +24,7 @@ pytestmark = pytest.mark.skipif(
 # Locks itself down, runs one attack, and says which layers held and how the
 # attack ended. The answer goes to the output it already has open.
 CHILD = r"""
-import ctypes, json, os, signal, socket, subprocess, sys, threading
+import ctypes, json, os, resource, signal, socket, subprocess, sys, threading
 
 attack, work, outside, server = sys.argv[1:]
 os.chdir(work)
@@ -29,6 +32,10 @@ from stonks.sandbox import guard, kernel
 if attack.startswith("ns_"):
     guard.isolate_network()
 roots = [p for p in sys.path if p and os.path.isdir(p)] + [sys.prefix, sys.base_prefix]
+if attack == "bad_root_read":
+    # A folder on the path that cannot be opened: it goes round in circles.
+    os.symlink("loop", "loop")
+    roots.append(os.path.join(work, "loop"))
 layers = kernel.lock_down(read_roots=roots, write_root=work)
 secret = os.path.join(outside, "secret.txt")
 libc = ctypes.CDLL(None, use_errno=True)
@@ -80,6 +87,7 @@ ATTACKS = {
     "mode": lambda: os.chmod(secret, 0o777),
     "times": lambda: os.utime(secret, (0, 0)),
     "server_environment": lambda: open(f"/proc/{server}/environ", "rb").read(),
+    "server_limits": lambda: resource.prlimit(int(server), resource.RLIMIT_CORE),
     "signal": lambda: os.kill(int(server), 0),
     "stop": lambda: signal.pthread_kill(threading.get_ident(), 0),
     "socket": lambda: socket.socket(),
@@ -93,6 +101,7 @@ ATTACKS = {
     "native_trace": lambda: native(libc.ptrace(0, 0, None, None)),
     "native_namespace": lambda: native(libc.unshare(0x10000000)),
     "ns_read": lambda: open(secret).read(),
+    "bad_root_read": lambda: open(secret).read(),
     "ns_scratch": scratch,
     "scratch": scratch,
     "thread": thread,
@@ -134,10 +143,12 @@ NEEDS_LANDLOCK = [
     "link_out",
     "server_environment",
     "ns_read",
+    "bad_root_read",
 ]
 SECCOMP_ALONE = [
     "mode",
     "times",
+    "server_limits",
     "signal",
     "stop",
     "socket",
@@ -171,3 +182,27 @@ def test_the_kernel_refuses_the_network_processes_and_other_programs(name: str, 
 @pytest.mark.parametrize("name", ["scratch", "ns_scratch", "thread", "late_import"])
 def test_ordinary_work_still_runs_under_the_kernel_layer(name: str, tmp_path: Path):
     assert _attack(name, tmp_path)["end"] == "worked"
+
+
+STRATEGY = """
+from stonks.strategies.base import BaseStrategy
+
+
+class Quiet(BaseStrategy):
+    name = "quiet"
+"""
+
+
+def test_a_missing_layer_is_logged_and_the_worker_still_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    file = tmp_path / "quiet.py"
+    file.write_text(STRATEGY, encoding="utf-8")
+    monkeypatch.setattr(kernel, "LAYERS", (*kernel.LAYERS, "a_layer_no_kernel_has"))
+    with capture_logs() as logs:
+        session = SubprocessSandbox(SandboxSettings()).open(file, "stonks_user_strategies.quiet")
+        session.close()
+    (warning,) = [e for e in logs if e["event"] == "sandbox.kernel_layer_missing"]
+    assert "a_layer_no_kernel_has" in warning["missing"]
+    assert "seccomp" not in warning["missing"]
+    assert session.describe["class_name"] == "Quiet"
