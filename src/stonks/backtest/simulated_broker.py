@@ -225,6 +225,10 @@ class SimulatedBroker:
         """Ticker -> asset class for the cost model; unmapped tickers are equity."""
         self._asset_classes = dict(asset_classes)
 
+    def asset_class(self, ticker: str) -> AssetClass:
+        """The asset class ``ticker``'s costs are charged at."""
+        return self._asset_classes.get(ticker, "equity")
+
     @property
     def market_stats_spec(self) -> MarketStatsSpec | None:
         """Lagged statistics the fill and cost models need, or ``None``."""
