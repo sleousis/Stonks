@@ -34,7 +34,8 @@ FactorRef = Annotated[
         min_length=1,
         max_length=2000,
         description="a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula "
-        "such as '$close / Ref($close, 20) - 1'",
+        "such as '$close / Ref($close, 20) - 1', or one of your ranking systems (rks_..., "
+        "or one version of it, rks_...@3)",
     ),
 ]
 Universe = Annotated[
@@ -64,10 +65,15 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def list_factors(
         family: Annotated[str | None, Field(description="e.g. momentum, value, kbar")] = None,
-        set: Annotated[str | None, Field(description="alpha158, classic or fundamentals")] = None,
+        set: Annotated[
+            str | None, Field(description="alpha158, classic, fundamentals, screen, ...")
+        ] = None,
         kind: Annotated[
-            Literal["expression", "fundamental"] | None,
-            Field(description="only formulas (expression) or only fundamentals scores"),
+            Literal["expression", "fundamental", "screen"] | None,
+            Field(
+                description="only formulas (expression), only factors on statements "
+                "(fundamental) or only the screener's price metrics (screen)"
+            ),
         ] = None,
     ) -> dict[str, Any]:
         """The factor library: every factor with its family, direction,
@@ -268,9 +274,21 @@ def register(t: ToolContext) -> None:
             ),
         ] = None,
     ) -> dict[str, Any]:
-        """Rename one of your ranking systems, replace its tree, or both."""
+        """Rename one of your ranking systems, replace its tree, or both. A
+        changed tree becomes the next version. Strategies keep the version
+        they were tested with."""
         body = drop_none({"name": name, "spec": spec})
         return await t.patch(f"{_RANKINGS}/{seg(ranking_id)}", body)
+
+    @server.tool(annotations=READ)
+    async def list_ranking_versions(
+        ranking_id: Annotated[
+            str, Field(description="a ranking system id from list_ranking_systems")
+        ],
+    ) -> dict[str, Any]:
+        """Every version of one of your ranking systems with its tree, newest
+        first, and the strategies that hold one."""
+        return await t.get(f"{_RANKINGS}/{seg(ranking_id)}/versions")
 
     @server.tool(annotations=RANKING_DELETE)
     async def delete_ranking_system(
@@ -287,7 +305,7 @@ def register(t: ToolContext) -> None:
             return preview(
                 action="delete_ranking_system",
                 target=current,
-                warnings=["the ranking system is removed for good"],
+                warnings=["the ranking system and its versions are removed for good"],
             )
         await t.delete(f"{_RANKINGS}/{rid}")
         return applied(deleted=ranking_id)

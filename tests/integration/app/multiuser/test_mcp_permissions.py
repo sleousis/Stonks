@@ -699,6 +699,11 @@ CASES: dict[str, Case] = {
         "/api/factors/rankings/{ranking_id}",
         lambda i: {"ranking_id": i["ranking"], "name": "Renamed"},
     ),
+    "list_ranking_versions": _c(
+        "GET",
+        "/api/factors/rankings/{ranking_id}/versions",
+        lambda i: {"ranking_id": i["ranking"]},
+    ),
     "delete_ranking_system": _c(
         "DELETE",
         "/api/factors/rankings/{ranking_id}",

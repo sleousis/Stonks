@@ -230,6 +230,7 @@ READ_TOOLS = {
     "list_screens",
     "list_ranking_systems",
     "get_ranking_system",
+    "list_ranking_versions",
     "get_ranking_scores",
     "explain_ranking_score",
     "list_ranking_models",

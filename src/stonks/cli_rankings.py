@@ -26,7 +26,7 @@ from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_calendars import call, cli_principal
+from stonks.cli_calendars import call, cli_principal, own_rankings
 from stonks.cli_common import JSON_FLAG, check_tickers, console, print_json, require_day
 from stonks.cli_forward import through_app
 
@@ -100,6 +100,33 @@ def show(
         return
     console.print(f"{saved.id}  {saved.name}  ({saved.factor_count} factors)")
     print_json(saved.spec)
+
+
+@app.command("versions")
+def versions(
+    ranking_id: str = typer.Argument(...),
+    user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
+) -> None:
+    """Every version of a ranking system and the strategies that hold one.
+    Name a version as rks_...@3 wherever a factor id goes."""
+    with _service() as (context, service):
+        found = call(lambda: service.history(cli_principal(context, user), ranking_id))
+    if as_json:
+        print_json(found)
+        return
+    table = Table(title=f"versions of {ranking_id}")
+    for col in ("version", "saved", "factors", "held by"):
+        table.add_column(col)
+    for v in found.versions:
+        held = ", ".join(u.strategy_id for u in found.used_by if u.version == v.version)
+        table.add_row(
+            f"{v.version}{' (current)' if v.version == found.current else ''}",
+            v.created_at.isoformat()[:16],
+            str(v.factor_count),
+            held or "-",
+        )
+    console.print(table)
 
 
 @app.command("save")
@@ -232,7 +259,9 @@ def explain(
 
 
 def rank_gap(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or a ranking system (rks_...)"
+    ),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     tickers: str | None = typer.Option(
@@ -247,6 +276,7 @@ def rank_gap(
     no_record: bool = typer.Option(
         False, "--no-record", help="do not count the two runs in the trial ledger"
     ),
+    user: str | None = _USER,
 ) -> None:
     """Trade a factor monthly with a separate sell rank and without one, and
     show turnover, cost and return for each (REQ-LEAD-RANK-12). Both runs
@@ -255,7 +285,7 @@ def rank_gap(
     from stonks.cli import _parse_tickers
 
     body = {
-        "factor": factor,
+        "factor": call(lambda: own_rankings(factor, user)),
         "start": require_day(start, "--start"),
         "end": require_day(end, "--end"),
         "universe": _parse_tickers(tickers) or None,

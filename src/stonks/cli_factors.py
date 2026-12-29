@@ -16,7 +16,7 @@ from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_calendars import cli_principal
+from stonks.cli_calendars import cli_principal, own_rankings
 from stonks.cli_common import (
     JSON_FLAG,
     call,
@@ -51,6 +51,11 @@ def _service() -> Any:
     from stonks.app.factors import FactorService
 
     return cli_common.service(FactorService, migrate_state=False)[1]
+
+
+_USER = typer.Option(
+    None, "--user", help="whose ranking system it is (email or id); default: the owner"
+)
 
 
 def _universe(tickers: str | None, universe_id: str | None) -> dict[str, Any]:
@@ -144,10 +149,13 @@ def check(
 
 @app.command("values")
 def values(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or a ranking system (rks_...)"
+    ),
     as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD"),
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
+    user: str | None = _USER,
     top: int = typer.Option(20, "--top", min=1, help="rows to print"),
     as_json: bool = JSON_FLAG,
 ) -> None:
@@ -156,7 +164,9 @@ def values(
 
     def run() -> Any:
         request = FactorValuesRequest(
-            factor=factor, as_of=require_day(as_of, "--as-of"), **_universe(tickers, universe_id)
+            factor=own_rankings(factor, user),
+            as_of=require_day(as_of, "--as-of"),
+            **_universe(tickers, universe_id),
         )
         return _service().values(request)
 
@@ -176,9 +186,12 @@ def values(
 
 @app.command("sources")
 def sources(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or a ranking system (rks_...)"
+    ),
     ticker: str = typer.Option(..., "--ticker", help="one ticker, e.g. AAPL.US"),
     as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD"),
+    user: str | None = _USER,
     periods: int = typer.Option(2, "--periods", min=1, max=12, help="newest periods per frequency"),
     as_json: bool = JSON_FLAG,
 ) -> None:
@@ -188,7 +201,7 @@ def sources(
 
     def run() -> Any:
         request = FactorSourcesRequest(
-            factor=factor,
+            factor=own_rankings(factor, user),
             ticker=ticker,
             as_of=require_day(as_of, "--as-of"),
             periods=periods,
@@ -223,11 +236,14 @@ def sources(
 
 @app.command("tearsheet")
 def tearsheet(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or a ranking system (rks_...)"
+    ),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
+    user: str | None = _USER,
     interval: str = typer.Option("1d", "--interval"),
     horizons: str = typer.Option("1,5,21", "--horizons", help="forward-return horizons in bars"),
     every_bars: int = typer.Option(5, "--every-bars", min=1, help="sample every N bars"),
@@ -242,7 +258,7 @@ def tearsheet(
 
     def run() -> Any:
         request = FactorTearSheetRequest(
-            factor=factor,
+            factor=own_rankings(factor, user),
             start=require_day(start, "--start"),
             end=require_day(end, "--end"),
             interval=interval,
@@ -356,9 +372,7 @@ def ranktest(
         "--compare-universe",
         help="run the same test on this stored universe too and show both side by side",
     ),
-    user: str | None = typer.Option(
-        None, "--user", help="whose ranking system it is (email or id); default: the owner"
-    ),
+    user: str | None = _USER,
 ) -> None:
     """A rank test: the names in buckets by the factor on each decision
     bar, each bucket a book with the backtest's costs. Yearly return,
@@ -554,6 +568,7 @@ def bench(
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
+    user: str | None = _USER,
     interval: str = typer.Option("1d", "--interval"),
     horizon: int = typer.Option(21, "--horizon", min=1, help="forward-return horizon in bars"),
     every_bars: int = typer.Option(5, "--every-bars", min=1, help="sample every N bars"),
@@ -569,7 +584,7 @@ def bench(
 
     def run() -> Any:
         request = FactorBenchRequest(
-            factors=factors,
+            factors=own_rankings(factors, user),
             start=require_day(start, "--start"),
             end=require_day(end, "--end"),
             interval=interval,
@@ -629,12 +644,15 @@ def bench(
 
 @app.command("dataset")
 def dataset(
-    factors: str = typer.Argument(..., help="sets, ids and formulas, e.g. 'alpha158,mom_12_1'"),
+    factors: str = typer.Argument(
+        ..., help="sets, ids, formulas and ranking systems, e.g. 'alpha158,mom_12_1'"
+    ),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     out: str = typer.Option(..., "--out", help="a .parquet or .csv file"),
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
+    user: str | None = _USER,
     interval: str = typer.Option("1d", "--interval"),
     label_horizon: int = typer.Option(1, "--label-horizon", min=1, help="bars of the label"),
     no_label: bool = typer.Option(False, "--no-label", help="leave the label out"),
@@ -655,7 +673,7 @@ def dataset(
 
     def run() -> Any:
         request = FactorDatasetRequest(
-            factors=factors,
+            factors=own_rankings(factors, user),
             start=require_day(start, "--start"),
             end=require_day(end, "--end"),
             interval=interval,

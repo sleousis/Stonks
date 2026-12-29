@@ -619,16 +619,29 @@ routes = [
   "PATCH /api/factors/rankings/{ranking_id}",
   "DELETE /api/factors/rankings/{ranking_id}",
 ]
-console = { limited = "the ranked list page is REQ-LEAD-RANK-17, a later row, so ranking systems are kept from the shell, the API and MCP until then" }
+console = ["listRankingSystems", "createRankingSystem", "getRankingSystem", "updateRankingSystem", "deleteRankingSystem"]
 cli = ["stonks factors ranking list", "stonks factors ranking show", "stonks factors ranking save", "stonks factors ranking delete"]
 mcp = ["list_ranking_systems", "get_ranking_system", "create_ranking_system", "update_ranking_system", "delete_ranking_system"]
+
+[[capability]]
+id = "factors.ranking_versions"
+domain = "lab"
+title = "Every version of a ranking system and the strategies that hold one (REQ-LEAD-RANK-6)"
+routes = ["GET /api/factors/rankings/{ranking_id}/versions"]
+console = "getRankingVersions"
+cli = "stonks factors ranking versions"
+mcp = "list_ranking_versions"
 
 [[capability]]
 id = "factors.ranking_scores"
 domain = "lab"
 title = "Score a universe from 0 to 100 with one of your ranking systems on a day"
-routes = ["POST /api/factors/rankings/{ranking_id}/scores"]
-console = { limited = "the ranked list page is REQ-LEAD-RANK-17, a later row" }
+routes = [
+  "POST /api/factors/rankings/{ranking_id}/scores",
+  "POST /api/factors/rankings/{ranking_id}/scores/jobs",
+  "GET /api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result",
+]
+console = ["getRankingScores", "startRankingScores", "getRankingScoresResult"]
 cli = "stonks factors ranking scores"
 mcp = "get_ranking_scores"
 
@@ -637,7 +650,7 @@ id = "factors.ranking_explain"
 domain = "lab"
 title = "Why a name has its score: each factor's value, rank, weight, evidence grade and filing date, with parts that add up to the score (REQ-LEAD-RANK-5)"
 routes = ["POST /api/factors/rankings/{ranking_id}/explain"]
-console = { limited = "it opens from the ranked list page, REQ-LEAD-RANK-17, a later row" }
+console = "explainRankingScore"
 cli = "stonks factors ranking explain"
 mcp = "explain_ranking_score"
 
@@ -652,7 +665,7 @@ routes = [
   "DELETE /api/factors/ranking-models/{model_id}",
   "POST /api/factors/ranking-models/{model_id}/train",
 ]
-console = { limited = "a model is one factor of a ranking system, and those pages are REQ-LEAD-RANK-17, a later row" }
+console = { limited = "a model is trained from the shell, then typed as a factor (rkm_...) in a ranking on the page" }
 cli = ["stonks factors ranking-model list", "stonks factors ranking-model show", "stonks factors ranking-model save", "stonks factors ranking-model train", "stonks factors ranking-model delete"]
 mcp = ["list_ranking_models", "create_ranking_model", "train_ranking_model", "delete_ranking_model"]
 
@@ -661,9 +674,9 @@ id = "factors.rank_gap"
 domain = "lab"
 title = "Trade a factor with and without a separate sell rank, compare turnover, cost and return, and count both as trials (REQ-LEAD-RANK-12)"
 routes = []
-console = { limited = "a research comparison run from the shell until the rank test page (REQ-LEAD-RANK-17)" }
+console = { limited = "a research comparison, run from the shell. A lab run of a strategy with a sell rank shows the same figures" }
 cli = "stonks factors rank-gap"
-mcp = { limited = "a research comparison run from the shell until the rank test page (REQ-LEAD-RANK-17)" }
+mcp = { limited = "a research comparison, run from the shell. A lab run of a strategy with a sell rank shows the same figures" }
 
 [[capability]]
 id = "factors.dataset"
@@ -688,7 +701,7 @@ id = "factors.rank_test"
 domain = "lab"
 title = "Rank test: a factor's buckets as books after costs, against the universe and a benchmark, counted in the trial ledger"
 routes = ["POST /api/factors/rank-tests", "GET /api/factors/rank-tests/{job_id}/result"]
-console = { limited = "a queued job without its own page until the rank test page lands (REQ-LEAD-RANK-17)" }
+console = ["startRankTest", "getRankTestResult"]
 cli = "stonks factors ranktest"
 mcp = "run_rank_test"
 
@@ -697,9 +710,9 @@ id = "factors.ranktest_verify"
 domain = "lab"
 title = "Run a stored rank test again: the same numbers, or the tickers whose data changed and the size of the drift (REQ-LEAD-RANK-10)"
 routes = []
-console = { limited = "a research check run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+console = { limited = "a research check, run from the shell" }
 cli = "stonks factors ranktest-verify"
-mcp = { limited = "a research check run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+mcp = { limited = "a research check, run from the shell" }
 
 [[capability]]
 id = "lab.survival_tests"

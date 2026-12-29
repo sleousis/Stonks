@@ -2509,7 +2509,21 @@ def lab_ic(ctx: typer.Context) -> None:
     --events --json F --html F]; ``stonks lab ic --help`` for all options."""
     from stonks.lab import signal_eval
 
-    raise typer.Exit(code=signal_eval.main(list(ctx.args), prog="stonks lab ic"))
+    args = [_own_params_text(a) if a.lstrip().startswith("{") else a for a in ctx.args]
+    raise typer.Exit(code=signal_eval.main(args, prog="stonks lab ic"))
+
+
+def _own_params_text(raw: str) -> str:
+    """``--params`` JSON with the owner's ranking systems written out whole."""
+    import json
+
+    from stonks.cli_calendars import call, own_params
+
+    try:
+        params = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw  # the command says what is wrong with it
+    return json.dumps(call(lambda: own_params(params))) if isinstance(params, dict) else raw
 
 
 @lab_app.command(
@@ -2723,9 +2737,10 @@ def _print_check(check: Any) -> None:
     console.print(f"checks of this strategy so far: {check.n_checks}")
 
 
-def _validated_strategy(strategy: str, params: str) -> tuple[type, dict]:
+def _validated_strategy(strategy: str, params: str, user: str | None = None) -> tuple[type, dict]:
     import json
 
+    from stonks.cli_calendars import call, own_params
     from stonks.lab.catalog import resolve_strategy
 
     try:
@@ -2738,6 +2753,7 @@ def _validated_strategy(strategy: str, params: str) -> tuple[type, dict]:
         raise typer.BadParameter(f"not valid JSON ({exc})", param_hint="--params") from None
     if not isinstance(pinned, dict):
         raise typer.BadParameter("must be a JSON object", param_hint="--params")
+    pinned = call(lambda: own_params(pinned, user))
     try:
         strategy_cls(pinned)  # validates names, types and bounds
     except (ValueError, TypeError) as exc:
@@ -2959,6 +2975,11 @@ def lab_run(
     no_preflight: bool = typer.Option(
         False, "--no-preflight", help="skip the data preflight (\\[lab] preflight)"
     ),
+    user: str | None = typer.Option(
+        None,
+        "--user",
+        help="whose ranking system --params names (email or id); default: the owner",
+    ),
     json_out: str | None = typer.Option(None, "--json-out", help="write the result as JSON"),
 ) -> None:
     """Tune a strategy on the train window, then run the survival suite.
@@ -2985,7 +3006,7 @@ def lab_run(
     from stonks.strategies.rules.meaning import rule_inside
 
     # -- validate everything before touching the lake ------------------------
-    strategy_cls, pinned = _validated_strategy(strategy, params)
+    strategy_cls, pinned = _validated_strategy(strategy, params, user)
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
         raise typer.BadParameter("--start must be before --end")
