@@ -196,11 +196,9 @@ def test_an_unexpected_error_at_the_start_is_told_in_plain_words(
     alice = people["alice"]["headers"]
     with monkeypatch.context() as patch:
         patch.setattr(research._runner, "submit", refuse)
-        with pytest.raises(sqlite3.OperationalError):
-            _start(client, alice)
+        assert _start(client, alice).status_code == 503
         patch.setattr(research._store, "close_session", refuse)
-        with pytest.raises(sqlite3.OperationalError):
-            _start(client, alice)
+        assert _start(client, alice).status_code == 503
     rows = client.get("/api/assistant/research", headers=alice).json()["items"]
     assert sorted(r["status"] for r in rows) == ["failed", "queued"]
     reason = next(r["stop_reason"] for r in rows if r["status"] == "failed")
