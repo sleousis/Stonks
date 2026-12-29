@@ -477,8 +477,9 @@ class ModelSlot:
         reason: SwitchReason = "pick",
     ) -> SwitchRecord:
         """Ask for ``model`` to be loaded. A person's newer pick replaces
-        their waiting or running one, and a pick of the loaded model ends
-        a waiting one with no unload (CHAT-MODEL-10)."""
+        their waiting or running one and ends the retries of a failed one,
+        and a pick of the loaded model ends a waiting one with no unload
+        (CHAT-MODEL-10)."""
         cfg = self._cfg()
         if cfg.lock_to_default and reason in ("pick", "warm") and model != cfg.model_name:
             raise SwitchRefused(
@@ -496,6 +497,10 @@ class ModelSlot:
         with self._lock:
             mine = requester_id is not None and reason == "pick"
             if mine:
+                for switch_id in list(self._retries):
+                    failed = self._switches.get(switch_id)
+                    if failed is not None and failed.requester_id == requester_id:
+                        self._drop_retry(switch_id)
                 for entry in list(self._queue):
                     sw = entry.switch
                     if (
@@ -580,9 +585,7 @@ class ModelSlot:
             running = self._running
             if running is not None and running.entry.switch is rec:
                 running.task.cancel()
-            self._retries.pop(switch_id, None)
-            if rec.status == "failed":
-                rec.retry_at = None
+            self._drop_retry(switch_id)
         self._wake()
         return rec
 
@@ -1697,14 +1700,37 @@ class ModelSlot:
             loop.call_later(wait, lambda: self._auto_retry(rec))
         return wait
 
+    def _drop_retry(self, switch_id: str) -> None:
+        """Under the lock: a failed switch is not tried again by itself."""
+        self._retries.pop(switch_id, None)
+        rec = self._switches.get(switch_id)
+        if rec is not None and rec.status == "failed":
+            rec.retry_at = None
+
+    def _chose_another_since(self, rec: SwitchRecord) -> bool:
+        """The person picked, or sent a message on, another model after
+        ``rec``, whether that switch still waits or is done."""
+        if rec.requester_id is None:
+            return False
+        later = False
+        for other in self._switches.values():  # in the order they were asked for
+            if other is rec:
+                later = True
+            elif (
+                later
+                and other.requester_id == rec.requester_id
+                and other.reason in ("pick", "turn", "admin")
+                and other.to_model != rec.to_model
+            ):
+                return True
+        return False
+
     def _auto_retry(self, rec: SwitchRecord) -> None:
         with self._lock:
             if rec.id not in self._retries or rec.retry_at is None:
-                return  # cancelled, or retried by hand
-            newer = any(
-                e.switch is not None and e.requester_id == rec.requester_id for e in self._queue
-            )
-            if newer:
+                return  # cancelled, or a newer pick took its place
+            if self._chose_another_since(rec):
+                self._drop_retry(rec.id)
                 return
             rec.retry_at = None
             rec.status = "waiting"

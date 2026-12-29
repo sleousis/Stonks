@@ -413,6 +413,48 @@ def test_an_unreachable_server_fails_before_any_unload_and_retries(rig: Rig) -> 
     assert slot.snapshot()["loaded"] == QWEN
 
 
+def test_a_newer_pick_ends_the_retries_of_an_older_one(rig: Rig) -> None:
+    """CHAT-MODEL-10 with CHAT-MODEL-12: the last pick wins, also over a
+    failed pick that still waits for its automatic retry."""
+    slot = rig.start(GEMMA)
+    rig.server.down = True
+    old = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+    assert old.status == "failed" and old.retry_at is not None
+    rig.server.down = False
+    new = rig.ended(slot.request_switch(GEMMA, requester_id="u1"))
+    assert new.status == "ready"
+    time.sleep(0.5)  # past the retry
+    assert old.status == "failed" and old.retry_at is None
+    assert slot.snapshot()["loaded"] == GEMMA and rig.server.did("load") == []
+
+
+def test_a_message_on_another_model_ends_the_retries_of_a_pick(tmp_path: Path) -> None:
+    """A turn that loaded another model is a newer choice of the person."""
+    rig = Rig(tmp_path, retry_seconds=[0.6])
+    try:
+        slot = rig.start()
+        rig.server.down = True
+        old = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+        rig.server.down = False
+        ticket = granted(slot.request_turn(GEMMA, requester_id="u1"))
+        assert ticket.status == "granted"
+        ticket.release()
+        time.sleep(1.0)
+        assert old.status == "failed" and old.retry_at is None
+        assert rig.server.did("load") == [GEMMA]
+    finally:
+        rig.slot.stop()
+
+
+def test_another_persons_pick_keeps_the_retries(rig: Rig) -> None:
+    slot = rig.start(GEMMA)
+    rig.server.down = True
+    mine = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+    rig.server.down = False
+    slot.request_switch(GEMMA, requester_id="u2")
+    until(lambda: mine.status == "ready")
+
+
 def test_a_turn_fails_with_the_switch_and_says_when_to_retry(rig: Rig) -> None:
     slot = rig.start(GEMMA)
     rig.server.down = True
