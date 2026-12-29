@@ -1,4 +1,4 @@
-"""Which stored insider trade lines stand (DuckDB 042).
+"""Which stored insider trade lines stand (DuckDB 043).
 
 An ownership report lists one line per lot, and every line is stored. An
 amendment is a report of its own that names no lines: SEC Form 4, general

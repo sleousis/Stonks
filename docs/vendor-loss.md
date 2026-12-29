@@ -47,6 +47,7 @@ Where to see it: `stonks health` (`vendor_prices` and `price_fallback`), the hal
 | Dataset | Backfill phase | Source call | What uses it | Replacement | Without it |
 |---|---|---|---|---|---|
 | Daily bars | `daily`, `daily_topup` | `fetch_prices`, `fetch_bulk_eod` | Daily tick, portfolio values, charts, lab, backtests, screens, factors | Yahoo, through `[ingest.fallback]`. Not for new real-money positions | Real money opens nothing new. Without the fallback, paper stops opening too once prices are too old |
+| Volume before splits | `daily_volume` | `fetch_prices` | Corrects volume stored before lake migration 042, only when a person asks | None. Yahoo volume is stored right from the start | Series not corrected yet keep too much volume before a split |
 | Intraday bars | `intraday_1m`, `intraday_5m`, `intraday_1h` | `fetch_intraday_bars` | Intraday charts, lab and backtests | Yahoo, recent weeks only | Intraday research stops at the last stored bar |
 | Live prices (websocket) | none | none | Intraday engine, live marks | Interactive Brokers stream, with an account and its market data | The engine and live marks stop |
 | Company profiles | `fundamentals` | `fetch_metadata`, `fetch_metadata_parts`, `fetch_company_data` | Names, sectors, screens, sector limits | Yahoo, fewer fields | New tickers have no sector |

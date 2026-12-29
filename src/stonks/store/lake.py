@@ -21,6 +21,7 @@ import duckdb
 import pandas as pd
 
 from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.corporate_actions import VolumeBasis
 from stonks.core.interval import Interval
 from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.frames import columns
@@ -285,7 +286,7 @@ _CASH_FLOW_STATEMENT_COLS: tuple[str, ...] = (
 )
 _STATEMENT_PK: tuple[str, ...] = ("ticker", "period_end", "frequency")
 
-# The two natural keys of insider_transactions (DuckDB 042). A line whose
+# The two natural keys of insider_transactions (DuckDB 043). A line whose
 # report gives its number is known by the report and that number.
 _INSIDER_LINE_KEY_SQL = """md5(concat_ws(chr(31),
     'line', ticker, accession_number, CAST(CAST(line AS INTEGER) AS VARCHAR)
@@ -293,7 +294,7 @@ _INSIDER_LINE_KEY_SQL = """md5(concat_ws(chr(31),
 # Any other line is known by what it says. NULL-safe: each part renders as
 # 'v' || value (or 'n' for NULL) so NULL and '' differ, and DATE / DOUBLE
 # normalization makes 100 and 100.0 hash alike. Rows stored before DuckDB
-# 042 carry the key of migration 010, which has no price and no holding, so
+# 043 carry the key of migration 010, which has no price and no holding, so
 # it never equals this one.
 _INSIDER_CONTENT_KEY_SQL = """md5(concat_ws(chr(31),
     COALESCE('v' || ticker, 'n'),
@@ -1170,6 +1171,8 @@ class DuckDBLake:
         *,
         run_id: int | None = None,
         source: str | None = None,
+        volume_basis: VolumeBasis | None = None,
+        log_revisions: bool = True,
     ) -> int:
         """Upsert OHLCV bars at the given Interval.
 
@@ -1181,7 +1184,9 @@ class DuckDBLake:
         uses. A stored bar whose OHLCV the batch changes keeps its old
         values in ``bar_revisions`` with ``run_id`` and ``source``
         (REQ-DATA-PIT-7, ``store/bar_revisions.py``), and the series
-        records both as its last writer (``store/bar_writes.py``).
+        records both as its last writer (``store/bar_writes.py``), with the
+        ``volume_basis`` the caller vouches for. ``log_revisions=False`` is
+        for a repair that keeps the old values itself.
         """
         if df.empty:
             return 0
@@ -1192,11 +1197,11 @@ class DuckDBLake:
         run_id = run_id if run_id is not None else tag_run
         source = source if source is not None else tag_source
         revised: list[pd.DataFrame] = []
-        track = not self.read_only and self._tracks_bar_revisions()
+        track = log_revisions and not self.read_only and self._tracks_bar_revisions()
         store = self._bars
         store.revision_sink = revised.append if track else None
         try:
-            with _writes.write_tag(store, source, run_id):
+            with _writes.write_tag(store, source, run_id, volume_basis):
                 count = store.upsert(columns(frame, _BAR_COLS))
         finally:
             store.revision_sink = None
@@ -1232,7 +1237,54 @@ class DuckDBLake:
     def _record_bar_write(self, frame: pd.DataFrame, tag: _writes.WriteTag) -> None:
         if self.read_only or not self._has_table(_writes.TABLE):
             return
-        _writes.record(self.con, frame, tag, own_transaction=self.bar_backend == "parquet")
+        _writes.record(
+            self.con,
+            frame,
+            tag,
+            own_transaction=self.bar_backend == "parquet",
+            stored_span=lambda ticker, interval: self.bar_spans([ticker], interval).get(ticker),
+        )
+
+    def bar_spans(
+        self, tickers: list[str], interval: Interval | str
+    ) -> dict[str, tuple[datetime, datetime]]:
+        """First and last stored bar of each of ``tickers`` that has any."""
+        code = interval if isinstance(interval, str) else interval.code
+        if self.bar_series_ready():
+            sql = (
+                "SELECT ticker, first_bar, last_bar FROM bar_series"
+                " WHERE interval = ? AND ticker = ANY(?)"
+            )
+        else:
+            sql = (
+                "SELECT ticker, MIN(timestamp), MAX(timestamp)"
+                f" FROM {self.bars_for(tickers, code)}"
+                " WHERE interval = ? AND ticker = ANY(?) GROUP BY ticker"
+            )
+        rows = self.con.execute(sql, [code, tickers]).fetchall()
+        return {str(t): (first, last) for t, first, last in rows if first is not None}
+
+    def unknown_volume(self, tickers: list[str], interval: Interval) -> list[str]:
+        """Those of ``tickers`` whose stored series holds bars nobody vouched
+        for, so in whose shares their volume is counted is not on record."""
+        spans = self.bar_spans(tickers, interval)
+        known = (
+            _writes.known_from(self.con, tickers, interval.code)
+            if self._has_table(_writes.TABLE)
+            else {}
+        )
+        return [t for t in tickers if t in spans and (t not in known or known[t] > spans[t][0])]
+
+    def label_volume_basis(
+        self, ticker: str, interval: Interval, basis: VolumeBasis | None
+    ) -> None:
+        """Say in whose shares the volume of a whole stored series is, once
+        its bars were checked (``None``: not known any more)."""
+        if self.read_only or not self._has_table(_writes.TABLE):
+            return
+        span = self.bar_spans([ticker], interval).get(ticker)
+        if span is not None:
+            _writes.label_series(self.con, ticker, interval.code, *span, basis)
 
     def bar_writes(self, tickers: Iterable[str]) -> pd.DataFrame:
         """Every source that wrote a series of ``tickers``, newest write
@@ -1358,20 +1410,20 @@ class DuckDBLake:
         if read and built and read[0] is not None and built[0] is not None:
             self._record_bar_write(
                 pd.DataFrame({"ticker": ticker, "interval": target.code, "timestamp": list(built)}),
-                (f"aggregate:{source.code}", None),
+                _writes.WriteTag(f"aggregate:{source.code}"),
             )
         return added
 
     # ---- prices (back-compat shim over daily bars) -------------------------
 
-    def upsert_prices(self, df: pd.DataFrame) -> int:
+    def upsert_prices(self, df: pd.DataFrame, *, volume_basis: VolumeBasis | None = None) -> int:
         if df.empty:
             return 0
         frame = columns(df, _PRICE_COLS).copy()
         # Map the daily ``date`` column onto the ``timestamp`` column in bars.
         frame["timestamp"] = pd.to_datetime(frame["date"])
         frame = frame.drop(columns=["date"])
-        return self.upsert_bars(frame, interval=Interval.DAY_1)
+        return self.upsert_bars(frame, interval=Interval.DAY_1, volume_basis=volume_basis)
 
     def get_prices(self, ticker: str, start: Any, end: Any) -> pd.DataFrame:
         # widen ``date``-typed args to timestamp bounds so daily bars stored
@@ -2776,7 +2828,7 @@ class DuckDBLake:
 
     def insider_reports_without_lines(self, tickers: list[str] | None = None) -> pd.DataFrame:
         """SEC ownership reports held only as rows without a line number
-        (stored before DuckDB 042, or from a source without them), per
+        (stored before DuckDB 043, or from a source without them), per
         ticker (``tickers``: only these): ``reports``, their ``rows``, and
         ``to_read``, the reports the ticker's stored filings list when that
         is more."""

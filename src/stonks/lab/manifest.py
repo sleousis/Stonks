@@ -454,7 +454,7 @@ DATA_TABLES: dict[str, _TableSpec] = {
     "dividend_calendar": _TableSpec("ex_date", "ticker"),
     "economic_events": _TableSpec("event_time"),
     "corporate_filings": _TableSpec("filing_date", "ticker"),
-    # DuckDB 042: a line's report, number and form also show in its natural key
+    # DuckDB 043: a line's report, number and form also show in its natural key
     "insider_transactions": _TableSpec(
         "transaction_date", "ticker", added=frozenset({"accession_number", "line", "form"})
     ),

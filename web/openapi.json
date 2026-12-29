@@ -1520,6 +1520,19 @@
             "title": "Fee Flat",
             "type": "number"
           },
+          "fee_min": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Fee Min",
+            "type": "number"
+          },
+          "fee_min_share": {
+            "default": 0.01,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Fee Min Share",
+            "type": "number"
+          },
           "half_spread_bps": {
             "default": 0.0,
             "minimum": 0.0,
@@ -2888,6 +2901,112 @@
         "title": "BackfillTopupView",
         "type": "object"
       },
+      "BacktestCostsView": {
+        "description": "What a backtest's trades cost and which fee rules priced them.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown.",
+            "title": "Currency"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commissions, percentage fees and regulatory fees.",
+            "title": "Fees"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The preset's name, such as ibkr_tiered, when one was picked.",
+            "title": "Preset"
+          },
+          "schedules": {
+            "default": [],
+            "description": "Broker fee schedules that priced at least one trade, such as ibkr_tiered. Empty when the trades paid a percentage or a flat fee.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Schedules",
+            "type": "array"
+          },
+          "share_of_start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The total as a share of the starting cash (0.01 is 1%).",
+            "title": "Share Of Start"
+          },
+          "source": {
+            "description": "Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request).",
+            "enum": [
+              "configured",
+              "preset",
+              "flat",
+              "custom"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "spread_and_impact": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the spread and the price impact of the orders took.",
+            "title": "Spread And Impact"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Everything the trades cost.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "source",
+          "total",
+          "fees",
+          "spread_and_impact",
+          "share_of_start"
+        ],
+        "title": "BacktestCostsView",
+        "type": "object"
+      },
       "BacktestRequest": {
         "description": "Give ``universe`` (tickers) or ``universe_id``: a stored universe,\nevery member at some point in the window, delisted names included.",
         "properties": {
@@ -3044,6 +3163,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/TestCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BacktestCostsView"
               },
               {
                 "type": "null"
@@ -3456,7 +3585,7 @@
         "properties": {
           "adjusted": {
             "default": false,
-            "description": "True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.",
+            "description": "True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted.",
             "title": "Adjusted",
             "type": "boolean"
           },
@@ -9790,6 +9919,8 @@
               "commission": "none",
               "fee_bps": 0.0,
               "fee_flat": 0.0,
+              "fee_min": 0.0,
+              "fee_min_share": 0.01,
               "half_spread_bps": 0.0,
               "us_sell_fees": false
             }

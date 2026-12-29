@@ -82,7 +82,7 @@ Enforced: the `pool_correlation` survival test (`lab/survival/pool_correlation.p
 
 **P18. Costs are on by default in the lab, the tick and the API.**
 Why: a strategy that dies once costs are counted was never a strategy (Chan; Bogle; Carver).
-Enforced: BL-13. `[backtest.costs]` in `config/default.toml` holds realistic costs by default, and the lab, backtests and the simulated tick broker all use that cost model. A run with all-zero costs logs a `zero_costs` warning and has to ask for it (`--cost-model zero`).
+Enforced: BL-13. `[backtest.costs]` in `config/default.toml` holds realistic costs by default, with a least fee per order on shares and bonds (`fee_min`), and the lab, backtests and the simulated tick broker all use that cost model. A run with all-zero costs logs a `zero_costs` warning and has to ask for it (`--cost-model zero`).
 
 **P19. A strategy must survive twice the modelled costs, and costs may eat at most a third of the pre-cost Sharpe.**
 Why: cost estimates are uncertain, and Carver's "speed limit" caps turnover (Chan; Carver; Wilmott).

@@ -1,5 +1,5 @@
 """Read the insider reports again whose trades were stored without a line
-number (DuckDB 042). Free: SEC EDGAR, at its own pace.
+number (DuckDB 043). Free: SEC EDGAR, at its own pace.
 
 Lots of one size in one report used to be stored as one row, so the others
 are missing and only the report itself can bring them back. Once a report is

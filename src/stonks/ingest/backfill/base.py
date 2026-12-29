@@ -111,8 +111,8 @@ class BackfillPhase(ABC):
     #: the metered vendor. It spends no budget, so it also runs while the
     #: day's budget is used up (until the reset).
     metered: ClassVar[bool] = True
-    #: ``True``: a one-time repair of stored rows. It runs only when someone
-    #: names it in ``--phases``, never as part of the whole backfill.
+    #: ``True``: the phase changes data already stored, so it runs only when
+    #: a person names it. A run of every phase leaves it out.
     on_request: ClassVar[bool] = False
 
     @abstractmethod
@@ -148,8 +148,8 @@ class BackfillPhase(ABC):
         return self.relist_after
 
     def preview(self, lake: DuckDBLake) -> PhasePreview | None:
-        """What the phase would do now (reads the lake only). An
-        ``on_request`` phase has one."""
+        """What the phase would do now (reads the lake only).
+        ``None``: it has no preview."""
         del lake
         return None
 

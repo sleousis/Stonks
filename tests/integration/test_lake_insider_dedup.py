@@ -111,7 +111,7 @@ def test_migration_010_removes_existing_null_duplicates(tmp_path, monkeypatch):
     lk = DuckDBLake(tmp_path / "lake.duckdb")
     try:
         lk.migrate()
-        # columns of later migrations (DuckDB 024 and 042)
+        # columns of later migrations (DuckDB 024 and 043)
         later = {"known_at", "accession_number", "line", "form"}
         cols = [c for c in DuckDBLake._INSIDER_COLS if c not in later]
         dupes = pd.DataFrame([_row(value=1.0), _row(value=2.0), _row(value=3.0), _row(shares=7.0)])[

@@ -226,7 +226,11 @@ def phase_preview(lake: DuckDBLake, phase_id: str) -> PhasePreview:
     [phase] = select_phases([phase_id])
     found = phase.preview(lake)
     if found is None:
-        raise ValueError(f"{phase_id} is part of the whole backfill: its status says what is left")
+        raise ValueError(
+            f"{phase_id} has no preview: docs/backfill.md says how to check it first"
+            if phase.on_request
+            else f"{phase_id} is part of the whole backfill: its status says what is left"
+        )
     return found
 
 
@@ -300,9 +304,12 @@ def backfill_status(
     summary = state.summary()
     now = today or datetime.now(UTC)
     rows: list[PhaseStatus] = []
-    shown = select_phases(phases)
-    if not phases:
-        shown = [p for p in all_phases() if not p.on_request or p.phase_id in summary]
+    # a phase that runs on request only shows once someone asked for it
+    shown = (
+        select_phases(phases)
+        if phases
+        else [p for p in all_phases() if not p.on_request or p.phase_id in summary]
+    )
     for phase in shown:
         s = summary.get(phase.phase_id)
         if s is None or s.listed_at is None:

@@ -260,7 +260,7 @@ def test_one_report_from_two_sources_counts_once(lake):
     assert shown(lake, "price") == [(10.00,), (10.01,), (10.02,), (10.03,)]
 
 
-#: The key of migration 010, as rows stored before migration 042 carry it.
+#: The key of migration 010, as rows stored before migration 043 carry it.
 _OLD_KEY = """md5(concat_ws(chr(31),
     COALESCE('v' || ticker, 'n'),
     COALESCE('v' || CAST(CAST(transaction_date AS DATE) AS VARCHAR), 'n'),
@@ -353,7 +353,7 @@ def test_a_lake_from_before_the_line_numbers_moves_up_with_its_rows(tmp_path, mo
     old_dir = tmp_path / "old_migrations"
     old_dir.mkdir()
     for path in lake_mod.MIGRATIONS_DIR.glob("*.sql"):
-        if int(path.stem.split("_", 1)[0]) < 42:
+        if int(path.stem.split("_", 1)[0]) < 43:
             shutil.copy(path, old_dir / path.name)
     with monkeypatch.context() as before:
         before.setattr(lake_mod, "MIGRATIONS_DIR", old_dir)

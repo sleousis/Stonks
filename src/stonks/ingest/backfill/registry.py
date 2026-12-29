@@ -22,8 +22,8 @@ def all_phases() -> list[BackfillPhase]:
 
 
 def select_phases(ids: Collection[str] | None) -> list[BackfillPhase]:
-    """The phases named in ``ids``, in run order. ``None`` or empty: every
-    phase but those that run on request only."""
+    """The phases named in ``ids``, in run order. ``None`` or empty: all but
+    the ones that run on request only."""
     phases = all_phases()
     if not ids:
         return [p for p in phases if not p.on_request]

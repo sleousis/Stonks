@@ -75,6 +75,8 @@ def test_the_preview_says_how_much_and_changes_nothing(old_lake):
     assert _count(old_lake, "SELECT COUNT(*) FROM insider_transactions") == 3
     with pytest.raises(ValueError, match="part of the whole backfill"):
         phase_preview(old_lake, "edgar")
+    with pytest.raises(ValueError, match="has no preview"):
+        phase_preview(old_lake, "daily_volume")
 
 
 def test_it_brings_the_lots_back_keeps_the_old_rows_and_shows_in_the_status(

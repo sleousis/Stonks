@@ -161,7 +161,7 @@ def run(
     try:
         with DuckDBLake(settings.lake.path) as lake:
             # instruments (007), the reference tables (026) and the insider
-            # trade lines (042) the phases write
+            # trade lines (043) the phases write
             wanted = {"instruments", "treasury_rates", "insider_transactions_replaced"}
             if not wanted <= set(lake.tables()):
                 err_console.print("[red]the lake is not migrated:[/red] run `stonks db init`")

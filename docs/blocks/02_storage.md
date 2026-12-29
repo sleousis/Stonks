@@ -102,7 +102,25 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 037 | `analyst_forecasts_versions`, `estimate_refreshes`, `evidence_grade` on the statement versions (P12) |
 | 038 | `earnings_calendar_versions`, `dividend_calendar_versions`, `earnings_calendar.date_status` (P12) |
 | 039 | `statement_flag_reviews` (statement flags an admin reviewed, REQ-DATA-QUAL-17) |
-| 042 | `accession_number`, `line` and `form` on `insider_transactions`, `insider_transactions_replaced` (rows that gave way to the lines of their report) |
+| 042 | `bar_series_writes.volume_basis` (in whose shares the volume of a series is) |
+| 043 | `accession_number`, `line` and `form` on `insider_transactions`, `insider_transactions_replaced` (rows that gave way to the lines of their report) |
+
+### Share volume
+
+A bar's volume is the number of shares that traded that day, in that day's shares (**as traded**). It goes with the close as traded, so close times volume is the money that traded, and a later split never changes a stored bar (P12). It is the only basis the lake stores.
+
+| Source | What it sends | What happens |
+|---|---|---|
+| EODHD, daily and bulk | The close as traded, the volume [restated](https://eodhd.com/help/methodology) for every split up to the moment of the fetch | The adapter divides the volume by the later splits the answer already holds (`ingest/share_volume.py`) |
+| EODHD, intraday | Prices and volume as traded, never restated | Stored as sent |
+| Yahoo, daily and intraday | Prices and volume both restated | The adapter turns both back |
+| Live streams | The trades themselves | Stored as sent |
+| Weekly and longer bars | Built from the stored daily bars | The sum of the daily volumes. A bucket with a split inside it mixes both share units, as its prices do |
+
+- Each row says its basis (`RawPriceBar.volume_basis`), and the ingest pipeline refuses a row that is not as traded. The ticker then fails with the reason, or the fallback source answers.
+- `bar_series_writes.volume_basis` (migration 042) keeps `as_traded` for a series all of whose bars came in that way. NULL means that the series holds bars nobody vouched for, such as bars from before the rule. A writer that does not name a basis takes the label off, and a rescale after a dividend passes on only what was known.
+- `features/price_adjustment.py` is the only place that restates volume when bars are read, for signals, factors, risk rules, fills and the adjusted chart.
+- Older bars are found and corrected on request: see [Volume before splits](../backfill.md#volume-before-splits).
 
 ### Statement versions
 

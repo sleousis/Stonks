@@ -908,6 +908,14 @@ export type AssetClassCosts = {
      */
     fee_flat?: number;
     /**
+     * Fee Min
+     */
+    fee_min?: number;
+    /**
+     * Fee Min Share
+     */
+    fee_min_share?: number;
+    /**
      * Half Spread Bps
      */
     half_spread_bps?: number;
@@ -1689,6 +1697,62 @@ export type BackfillTopupView = {
 };
 
 /**
+ * BacktestCostsView
+ *
+ * What a backtest's trades cost and which fee rules priced them.
+ */
+export type BacktestCostsView = {
+    /**
+     * Currency
+     *
+     * The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown.
+     */
+    currency?: string | null;
+    /**
+     * Fees
+     *
+     * Commissions, percentage fees and regulatory fees.
+     */
+    fees: number | null;
+    /**
+     * Preset
+     *
+     * The preset's name, such as ibkr_tiered, when one was picked.
+     */
+    preset?: string | null;
+    /**
+     * Schedules
+     *
+     * Broker fee schedules that priced at least one trade, such as ibkr_tiered. Empty when the trades paid a percentage or a flat fee.
+     */
+    schedules?: Array<string>;
+    /**
+     * Share Of Start
+     *
+     * The total as a share of the starting cash (0.01 is 1%).
+     */
+    share_of_start: number | null;
+    /**
+     * Source
+     *
+     * Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request).
+     */
+    source: 'configured' | 'preset' | 'flat' | 'custom';
+    /**
+     * Spread And Impact
+     *
+     * What the spread and the price impact of the orders took.
+     */
+    spread_and_impact: number | null;
+    /**
+     * Total
+     *
+     * Everything the trades cost.
+     */
+    total: number | null;
+};
+
+/**
  * BacktestRequest
  *
  * Give ``universe`` (tickers) or ``universe_id``: a stored universe,
@@ -1764,6 +1828,7 @@ export type BacktestResult = {
      */
     calmar?: number | null;
     checks?: TestCheck | null;
+    costs?: BacktestCostsView | null;
     /**
      * Currency
      */
@@ -1961,7 +2026,7 @@ export type BarSeries = {
     /**
      * Adjusted
      *
-     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.
+     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted.
      */
     adjusted?: boolean;
     /**
@@ -39092,6 +39157,7 @@ export type BacktestResultWritable = {
      */
     calmar?: number | null;
     checks?: TestCheck | null;
+    costs?: BacktestCostsView | null;
     /**
      * Currency
      */
@@ -39195,7 +39261,7 @@ export type BarSeriesWritable = {
     /**
      * Adjusted
      *
-     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.
+     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted.
      */
     adjusted?: boolean;
     /**

@@ -128,7 +128,7 @@ An amendment that only takes a line out does not say which one, so that line sta
 
 ### Bring back trades stored before the lines had numbers
 
-A lake filled before lake migration 042 kept only one of several lots of one size in a report. The migration changes no stored trade. The missing lots come back when the reports are read again, which you start yourself:
+A lake filled before lake migration 043 kept only one of several lots of one size in a report. The migration changes no stored trade. The missing lots come back when the reports are read again, which you start yourself:
 
 ```bash
 uv run stonks ingest backfill preview                       # how much there is and about how long it takes

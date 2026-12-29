@@ -1682,6 +1682,8 @@ Fee and spread for one asset class.
 | `commission` | string | no |  |
 | `fee_bps` | number | no |  |
 | `fee_flat` | number | no |  |
+| `fee_min` | number | no |  |
+| `fee_min_share` | number | no |  |
 | `half_spread_bps` | number | no |  |
 | `us_sell_fees` | boolean | no |  |
 
@@ -1967,6 +1969,21 @@ What ``stonks ingest backfill status --json`` prints, plus the job.
 | `units_failed` | integer | yes |  |
 | `units_retry` | integer | yes |  |
 
+### BacktestCostsView
+
+What a backtest's trades cost and which fee rules priced them.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no | The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown. |
+| `fees` | number \| null | yes | Commissions, percentage fees and regulatory fees. |
+| `preset` | string \| null | no | The preset's name, such as ibkr_tiered, when one was picked. |
+| `schedules` | list[string] | no | Broker fee schedules that priced at least one trade, such as ibkr_tiered. Empty when the trades paid a percentage or a flat fee. |
+| `share_of_start` | number \| null | yes | The total as a share of the starting cash (0.01 is 1%). |
+| `source` | "configured" \| "preset" \| "flat" \| "custom" | yes | Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request). |
+| `spread_and_impact` | number \| null | yes | What the spread and the price impact of the orders took. |
+| `total` | number \| null | yes | Everything the trades cost. |
+
 ### BacktestRequest
 
 Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member at some point in the window, delisted names included.
@@ -1996,6 +2013,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `cagr` | number \| null | yes |  |
 | `calmar` | number \| null | no |  |
 | `checks` | [TestCheck](#testcheck) \| null | no |  |
+| `costs` | [BacktestCostsView](#backtestcostsview) \| null | no |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar the test read (REQ-DATA-LOSS-3). |
 | `drawdown` | list[[EquityPoint](#equitypoint)] | no |  |
@@ -2073,7 +2091,7 @@ A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The co
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `adjusted` | boolean | no | True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded. |
+| `adjusted` | boolean | no | True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted. |
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar; null with no bars (REQ-API-CORE-18). |
