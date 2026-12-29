@@ -25,6 +25,7 @@ from stonks.cli_common import ExitCode
 from stonks.logging import RotatingLogFile
 from stonks.terminal.api import ChatApi
 from stonks.terminal.chat import Chat
+from stonks.terminal.layout import plain
 from stonks.terminal.prompt import ChatPrompt
 from tests.unit.assistant.chat_support import FakeBridge
 from tests.unit.terminal.fake_app import until
@@ -185,12 +186,13 @@ def test_a_conversation_from_the_first_line_to_the_last(url, token, model) -> No
                     keys.send_text("Take your time\r")
                     await until(lambda: chat.running)
                     keys.send_text("queued one\r")
-                    await until(lambda: len(chat.rows()) > 1)
+                    await until(lambda: any("1 message waits" in plain(r) for r in chat.rows()))
                     keys.send_text("\x03")
                     await shown("Stopped. Nothing changed.")
                     slow.set()
-                    await until(lambda: not chat.running)
-                    keys.send_text("\r")  # the message that waited is back in the line
+                    # the turn is over a moment before the message that waited is back
+                    await until(lambda: prompt._text() == "queued one")
+                    keys.send_text("\r")
                     await shown("Back again.")
                     await until(lambda: not chat.running)
                     keys.send_text("/quit\r")
