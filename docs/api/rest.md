@@ -745,7 +745,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/orders/broker-sync` | Get Order Sync | sign-in |  | [OrderSyncView](#ordersyncview) |
 | GET | `/api/orders/drafts` | List Order Drafts | sign-in |  | [Page_OrderDraftView_](#page_orderdraftview_) |
 | POST | `/api/orders/drafts` | Create Order Draft | `portfolio.trade` | [OrderDraftCreate](#orderdraftcreate) | [OrderDraftView](#orderdraftview) |
-| POST | `/api/orders/drafts/{draft_id}/approve` | Approve Order Draft | `orders.approve` |  | [OrderDraftApproval](#orderdraftapproval) |
+| POST | `/api/orders/drafts/{draft_id}/approve` | Approve Order Draft | `orders.approve` | [OrderDraftApprove](#orderdraftapprove) \| null | [OrderDraftApproval](#orderdraftapproval) |
 | POST | `/api/orders/drafts/{draft_id}/recheck` | Recheck Order Draft | `portfolio.trade` |  | [OrderDraftView](#orderdraftview) |
 | POST | `/api/orders/drafts/{draft_id}/reject` | Reject Order Draft | `portfolio.trade` | [OrderDraftDecision](#orderdraftdecision) | [OrderDraftView](#orderdraftview) |
 | GET | `/api/orders/fills` | List Fills | sign-in |  | [CursorPage_FillView_](#cursorpage_fillview_) |
@@ -8157,6 +8157,14 @@ What one order should cost, in the portfolio's currency.
 |-------|------|----------|-------------|
 | `draft` | [OrderDraftView](#orderdraftview) | yes |  |
 | `order` | [ManualOrderResult](#manualorderresult) | yes |  |
+
+### OrderDraftApprove
+
+What an approval may carry.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `confirm_amount` | number \| null | no | A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the approval answers large_order_unconfirmed. |
 
 ### OrderDraftCreate
 

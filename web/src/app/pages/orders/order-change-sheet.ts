@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderResult, OrderView } from '../../api/models';
+import { LargeOrderService } from '../../core/confirm/large-order.service';
 import { formatQuantity } from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { msg } from '../../core/i18n/translate';
@@ -135,6 +136,7 @@ interface Open {
 })
 export class OrderChangeSheet {
   private readonly api = inject(ManualOrdersService);
+  private readonly largeOrders = inject(LargeOrderService);
 
   protected readonly current = signal<Open | null>(null);
   protected readonly quantity = signal('');
@@ -186,12 +188,21 @@ export class OrderChangeSheet {
     this.busy.set(true);
     this.failure.set(null);
     try {
-      const result = await this.api.change(c.order.client_id, {
+      const body = {
         quantity: Number(this.quantity()),
         limit_price: c.order.order_type === 'limit' ? Number(this.limit()) : null,
         reason: this.reason().trim(),
         allow_reduce: this.allowReduce(),
-      });
+      };
+      // A large new order is asked about before the working one is cancelled,
+      // so stopping there keeps the order and everything typed here.
+      const result = await this.largeOrders.send((confirmAmount) =>
+        this.api.change(
+          c.order.client_id,
+          confirmAmount === null ? body : { ...body, confirm_amount: confirmAmount },
+        ),
+      );
+      if (!result) return;
       // Resolve the order this change was for, even if the sheet moved on.
       if (this.current() === c) this.current.set(null);
       c.resolve(result);

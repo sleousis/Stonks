@@ -205,6 +205,61 @@ describe('SuggestedOrders', () => {
     expect(el.querySelector('.failure')?.textContent).toContain('Not placed');
   });
 
+  /** Approve a suggestion the server finds large. The confirm answers with `amountTyped`. */
+  async function approveLarge(amountTyped: boolean) {
+    setup();
+    confirm.mockImplementation(async (o) =>
+      o.confirmLabel === 'Place this large order' ? amountTyped : true,
+    );
+    const el = await render([draft()]);
+    button(el, 'Approve').click();
+    const first = await nextRequest(http, '/api/orders/drafts/od_1/approve', 'POST');
+    expect(first.request.body?.confirm_amount).toBeUndefined();
+    first.flush(
+      {
+        title: 'Conflict',
+        status: 409,
+        code: 'large_order_unconfirmed',
+        detail: 'type the amount',
+        large_order: {
+          notional: 2500.4,
+          quantity: 100,
+          currency: 'USD',
+          equity: 10000,
+          median: null,
+          reasons: ['it is 25% of the portfolio, above 10% of its value'],
+        },
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    return el;
+  }
+
+  it('asks for the amount of a large suggestion and approves it with that (REQ-PORT-PRE-14)', async () => {
+    const el = await approveLarge(true);
+    expect(confirm.mock.lastCall![0]).toMatchObject({
+      title: 'This order is for 100 shares, worth $2,500.40',
+      typedConfirmation: '2500',
+      tone: 'danger',
+    });
+    const again = await nextRequest(http, '/api/orders/drafts/od_1/approve', 'POST');
+    expect(again.request.body).toEqual({ confirm_amount: 2500 });
+    again.flush({
+      draft: draft({ status: 'placed' }),
+      order: { ticker: 'AAA.US', side: 'buy', quantity: 100, status: 'filled', live: false },
+    });
+    await settle();
+    expect(el.querySelector('.failure')).toBeNull();
+  });
+
+  it('leaves a large suggestion waiting when the trader stops at the amount', async () => {
+    const el = await approveLarge(false);
+    http.expectNone('/api/orders/drafts/od_1/approve');
+    expect(el.querySelector('.failure')).toBeNull();
+    expect(button(el, 'Approve').disabled).toBe(false);
+  });
+
   it('asks as for real money when the portfolio is not in the list', async () => {
     // The list failed to load, or the draft's portfolio is missing from it:
     // the order says itself that it is real money.

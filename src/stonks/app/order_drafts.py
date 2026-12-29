@@ -36,9 +36,11 @@ from stonks.app.draft_no_short import short_refusal
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import (
+    LargeOrderUnconfirmedError,
     ManualOrderRequest,
     ManualOrderResult,
     ManualOrdersService,
+    OrderBusyError,
     OrderRefusedError,
 )
 from stonks.app.price_currency import Priced, price_views
@@ -71,6 +73,7 @@ from stonks.production.order_drafts import (
     mark_placed,
     record_currencies,
     set_moments,
+    unclaim_draft,
     void_draft,
 )
 from stonks.store.state import SqliteState
@@ -127,6 +130,19 @@ class OrderDraftDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     note: str | None = Field(default=None, max_length=500)
+
+
+class OrderDraftApprove(BaseModel):
+    """What an approval may carry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_amount: float | None = Field(
+        default=None,
+        gt=0,
+        description="A large order's amount typed back, in the portfolio currency "
+        "(REQ-PORT-PRE-14). Needed when the approval answers large_order_unconfirmed.",
+    )
 
 
 class OrderDraftView(BookStamped, Priced):
@@ -708,7 +724,10 @@ class OrderDraftService:
             checks.append({"name": "pre_trade", "ok": False, "reason": result.reason or "refused"})
         if all(c["ok"] for c in checks):  # notes only: every rule passed
             checks.append({"name": "risk_rules", "ok": True})
-        return {"passed": all(c["ok"] for c in checks), "checks": checks}
+        out: dict[str, Any] = {"passed": all(c["ok"] for c in checks), "checks": checks}
+        if result.large_order is not None:  # approving asks for its amount (REQ-PORT-PRE-14)
+            out["largeOrder"] = result.large_order.model_dump()
+        return out
 
     def _record_moments(self, state: Any, draft: Draft, now: datetime) -> None:
         """When the draft can first execute, the session phase and the halt
@@ -790,8 +809,12 @@ class OrderDraftService:
                 changed = True
         return changed
 
-    def approve(self, principal: Principal, draft_id: str) -> OrderDraftApproval:
-        """Place a pending draft as a manual order (a fresh second factor)."""
+    def approve(
+        self, principal: Principal, draft_id: str, body: OrderDraftApprove | None = None
+    ) -> OrderDraftApproval:
+        """Place a pending draft as a manual order (a fresh second factor).
+        A large order needs its amount typed back: without it the approval
+        is refused, nothing is placed and the draft keeps waiting."""
         require(principal, Permission.ORDER_APPROVE)
         # The app prepares to restart: the draft keeps waiting (CD-51).
         self._manual.order_gate.check_open(APPROVAL_HELD_MESSAGE)
@@ -821,9 +844,16 @@ class OrderDraftService:
             limit_price=draft.limit_price,
             reason=f"draft {draft.id}: {draft.reason}"[:500],
             client_id=draft.id,
+            confirm_amount=body.confirm_amount if body is not None else None,
         )
         try:
             order = self._manual.place(principal, request)
+        except (LargeOrderUnconfirmedError, OrderBusyError):
+            # asked before anything was written or sent: the owner answers
+            # and approves the same draft again
+            with self._ctx.state() as state:
+                unclaim_draft(state, draft.id)
+            raise
         except Exception as exc:
             with self._ctx.state() as state:
                 state.execute(

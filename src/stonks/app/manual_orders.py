@@ -60,6 +60,7 @@ from stonks.production.manual import (
     LargeOrderUnconfirmed,
     ManualBook,
     ManualOrder,
+    ManualOrderBusy,
     ManualOrderNotFound,
     ManualOrderRefused,
     ManualOrderType,
@@ -963,6 +964,11 @@ class OrderRefusedError(ConflictError):
         return out
 
 
+class OrderBusyError(OrderRefusedError):
+    """Another send of the same portfolio was still running. Nothing was
+    written or sent, so the same order can be sent again in a moment."""
+
+
 class LargeOrderUnconfirmedError(ConflictError):
     """A large opening order without its amount typed back (409
     ``large_order_unconfirmed``, REQ-PORT-PRE-14). The problem body carries
@@ -998,4 +1004,5 @@ def _large(exc: LargeOrderUnconfirmed, currency: str) -> LargeOrderUnconfirmedEr
 
 
 def _conflict(exc: ManualOrderRefused) -> OrderRefusedError:
-    return OrderRefusedError(str(exc), exc.adjustments, exc.halt, exc.field)
+    kind = OrderBusyError if isinstance(exc, ManualOrderBusy) else OrderRefusedError
+    return kind(str(exc), exc.adjustments, exc.halt, exc.field)

@@ -19163,6 +19163,20 @@ export type OrderDraftApproval = {
 };
 
 /**
+ * OrderDraftApprove
+ *
+ * What an approval may carry.
+ */
+export type OrderDraftApprove = {
+    /**
+     * Confirm Amount
+     *
+     * A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the approval answers large_order_unconfirmed.
+     */
+    confirm_amount?: number | null;
+};
+
+/**
  * OrderDraftCreate
  *
  * An order to propose. The server prices it and checks it; a person
@@ -60753,7 +60767,10 @@ export type CreateOrderDraftResponses = {
 export type CreateOrderDraftResponse = CreateOrderDraftResponses[keyof CreateOrderDraftResponses];
 
 export type ApproveOrderDraftData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: OrderDraftApprove | null;
     path: {
         /**
          * Draft Id
