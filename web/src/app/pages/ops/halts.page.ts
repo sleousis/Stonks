@@ -11,13 +11,13 @@ import {
 
 import { HaltsService } from '../../api/halts.service';
 import { UsersService } from '../../api/users.service';
-import type { HaltView, KillSwitchRequest } from '../../api/models';
+import type { HaltView } from '../../api/models';
 import type { Permission } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDateTime, parseInstant } from '../../core/format/format';
 import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
 import { HaltStateService } from '../../core/halts/halt-state.service';
-import { startedText } from '../../core/halts/halt-view';
+import { haltIsLive, startedText } from '../../core/halts/halt-view';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { msg, t } from '../../core/i18n/translate';
@@ -42,8 +42,6 @@ import { LinkedHalt } from './linked-halt';
 import { ResumeSheet } from './resume-sheet';
 import { ControlsReviewCard } from './controls-review-card';
 import { StrategyStopsPanel } from './strategy-stops-panel';
-
-type KillScope = KillSwitchRequest['scope'];
 
 export { endedText } from './halt-people';
 
@@ -339,17 +337,9 @@ export class HaltsPage {
     return haltAction(h) === 'resume' ? 'killswitch.resume' : 'risk.reset';
   }
 
-  /** Real money under this scope: the halt's portfolio, or any of the caller's. */
   /** A halt on real money: the LIVE stamp in the list, brass on its sheet (OPS-XC-7). */
   protected isLive(h: HaltView): boolean {
-    return h.real_money === true || this.liveFor(h.scope, h.portfolio_id);
-  }
-
-  private liveFor(scope: KillScope, portfolioId: string | null): boolean {
-    if (scope === 'portfolio') {
-      return this.portfolioOptions().some((p) => p.id === portfolioId && p.trading === 'live');
-    }
-    return this.anyLive();
+    return haltIsLive(h, this.portfolioOptions());
   }
 
   private async reload(): Promise<void> {
