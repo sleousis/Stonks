@@ -161,6 +161,7 @@ class Harness:
         parent_id: int | None = -1,
         extra: dict[str, Any] | None = None,
         refs: Sequence[dict[str, Any]] = (),
+        attachments: Sequence[str] = (),
     ) -> tuple[str, int]:
         conv = self.store.conversation(conversation_id)
         assert conv is not None
@@ -175,7 +176,13 @@ class Harness:
             thinking=False,
         )
         mid = self.store.add_message(
-            conversation_id, "user", text, parent_id=parent, turn_id=turn_id, context_refs=refs
+            conversation_id,
+            "user",
+            text,
+            parent_id=parent,
+            turn_id=turn_id,
+            context_refs=refs,
+            attachments=attachments,
         )
         self.runtime.launch(
             TurnPlan(conversation_id, owner, turn_id, kind, mid, mid, extra=dict(extra or {}))
