@@ -26449,6 +26449,10 @@ export type PnlSeries = {
     costs?: PnlCostSplitView | null;
     day_change?: DayChangeView | null;
     /**
+     * First Day
+     */
+    first_day?: string | null;
+    /**
      * Fx As Of
      */
     fx_as_of?: string | null;
@@ -26464,6 +26468,10 @@ export type PnlSeries = {
      * Live
      */
     live?: boolean | null;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown?: number | null;
     /**
      * Mwr
      */
@@ -67430,6 +67438,12 @@ export type GetPnlData = {
          * Since
          */
         since?: string | null;
+        /**
+         * View
+         *
+         * ``overview``: the same figures with the last three months of ``rows`` only, and without ``base_rows``.
+         */
+        view?: 'full' | 'overview';
         /**
          * Portfolio Id
          *

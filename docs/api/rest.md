@@ -10814,10 +10814,12 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `corrections` | list[[PnlCorrectionView](#pnlcorrectionview)] | no |  |
 | `costs` | [PnlCostSplitView](#pnlcostsplitview) \| null | no |  |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
+| `first_day` | date \| null | no |  |
 | `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `fx_stale_day` | date \| null | no |  |
 | `live` | boolean \| null | no |  |
+| `max_drawdown` | number \| null | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |

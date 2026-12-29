@@ -12,7 +12,8 @@ stolen password can't buy fresh code guesses by logging in again. The third
 counter is the address the tries came from, whoever made them, so one person
 can lock another out at a shared address. Failed bearer tokens have a
 counter of their own per address (:func:`token_locked_for`) and never lock
-a sign-in. A refused try is no failed try, so
+a sign-in. An address counts under its :func:`~stonks.auth.client_key.rate_key`,
+in every row and every lookup here. A refused try is no failed try, so
 :func:`record_refusal` keeps who was refused where, for the portal.
 """
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from stonks.auth.client_key import rate_key
 from stonks.auth.settings import AuthSettings
 from stonks.store.state import SqliteState
 
@@ -76,8 +78,8 @@ def locked_for(
     when it is allowed now."""
     since = _since(settings, now)
     checks: list[tuple[str, list[str]]] = [(q, [email, since, email]) for q in _ACCOUNT]
-    if ip:
-        checks.append((_ADDRESS, [ip, since]))
+    if key := rate_key(ip):
+        checks.append((_ADDRESS, [key, since]))
     for query, params in checks:
         wait = _wait(state, settings, now, query, params)
         if wait is not None:
@@ -90,7 +92,7 @@ def token_locked_for(
 ) -> int | None:
     """Seconds until another failed bearer token from ``ip`` is answered as
     such, or None. Same limit and window as a sign-in (REQ-API-AUTH-19)."""
-    return _wait(state, settings, now, _TOKEN, [ip, _since(settings, now)])
+    return _wait(state, settings, now, _TOKEN, [rate_key(ip) or ip, _since(settings, now)])
 
 
 def _since(settings: AuthSettings, now: datetime) -> str:
@@ -114,20 +116,21 @@ def record_refusal(
 ) -> None:
     """Remember that ``email`` was refused at ``ip``. Every email is kept the
     same way, known or not, so the answer tells nothing about accounts."""
-    if not ip:
+    key = rate_key(ip)
+    if key is None:
         return
     since = _iso(now - timedelta(minutes=settings.failure_window_minutes))
     state.execute("DELETE FROM login_refusals WHERE refused_at <= ?", [since])
     state.execute(
         "INSERT INTO login_refusals (email, ip, refused_at) VALUES (?, ?, ?)"
         " ON CONFLICT(email, ip) DO UPDATE SET refused_at = excluded.refused_at",
-        [email, ip, _iso(now)],
+        [email, key, _iso(now)],
     )
     state.execute(
         "DELETE FROM login_refusals WHERE ip = ? AND rowid NOT IN"
         " (SELECT rowid FROM login_refusals WHERE ip = ?"
         " ORDER BY refused_at DESC, rowid DESC LIMIT ?)",
-        [ip, ip, REFUSALS_PER_ADDRESS],
+        [key, key, REFUSALS_PER_ADDRESS],
     )
 
 

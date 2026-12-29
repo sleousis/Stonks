@@ -68,7 +68,8 @@ _SECRET = re.compile(
     r"(hash|_enc$|secret|password|token$|^token|p256dh|^auth$|endpoint|keys_json|credential|body_sealed)",
     re.IGNORECASE,
 )
-#: Tables never exported (only hashes or link tokens in them).
+#: Tables never exported: only hashes or link tokens in them, or an email
+#: anyone can type at the sign-in page.
 _SKIP = frozenset(
     {
         "sessions",
