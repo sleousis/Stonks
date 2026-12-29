@@ -2246,6 +2246,7 @@ def audit_filed_facts_cmd(
 
 _SAMPLE_JSON_OPT = typer.Option(None, "--json", help="write the result as JSON")
 
+_CANDIDATE_ARG = typer.Argument(..., help="the source's sample export (CSV)")
 _REVIEW_OUT_OPT = typer.Option(..., "--out", help="the review sheet to write (CSV)")
 _REVIEW_SHEET_ARG = typer.Argument(..., help="the filled review sheet (CSV)")
 filing_review_app = typer.Typer(
@@ -2299,7 +2300,7 @@ def audit_filing_review_score_cmd(
     required: int = typer.Option(150, "--required", min=1, help="figures that must be read"),
     allowed_misses: int = typer.Option(2, "--allowed-misses", min=0, help="misses allowed"),
     tickers: str | None = typer.Option(
-        None, "--tickers", help="companies for the vendor share, default every company filed"
+        None, "--tickers", help="companies for the vendor share, default the fixed 200"
     ),
     lake_path: Path | None = _LAKE_COPY_OPT,
     json_path: Path | None = _SAMPLE_JSON_OPT,
@@ -2313,10 +2314,10 @@ def audit_filing_review_score_cmd(
     import pandas as pd
 
     from stonks.production.filing_review import (
+        sample_vendor_difference,
         score_review,
-        vendor_difference,
-        vendor_statement_values,
     )
+    from stonks.store.filed_facts_sample import choose_sample
     from stonks.store.lake import DuckDBLake
 
     names = _parse_tickers(tickers) if tickers is not None else None
@@ -2331,9 +2332,8 @@ def audit_filing_review_score_cmd(
     settings = _settings()
     lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
     try:
-        versions = lake.get_filed_facts(names)
-        covered = sorted({str(t) for t in versions["ticker"]})
-        vendor = vendor_difference(versions, vendor_statement_values(lake, covered))
+        chosen = names or choose_sample(lake).tickers
+        vendor = sample_vendor_difference(lake, lake.get_filed_facts(chosen))
     finally:
         lake.close()
     if json_path is not None:
@@ -2362,6 +2362,76 @@ def audit_filing_review_score_cmd(
         if vendor.share < 0.01:
             console.print("vendor: the share is small, so figures as filed change little here")
     if not score.passed:
+        raise typer.Exit(code=1)
+
+
+@audit_app.command("source-compare")
+def audit_source_compare_cmd(
+    candidate: Path = _CANDIDATE_ARG,
+    source_id: str = typer.Option(..., "--source-id", help="a short id for it, e.g. acme"),
+    price: float = typer.Option(..., "--price", min=0.0, help="what it costs"),
+    currency: str = typer.Option(..., "--currency", help="of the price, e.g. EUR"),
+    per: str = typer.Option("year", "--per", help="month, year or once"),
+    family_install: str = typer.Option(
+        ..., "--family-install", help="what the licence says: allowed, not_allowed or unclear"
+    ),
+    licence: str = typer.Option(..., "--licence", help="the licence in one or two sentences"),
+    read_in: str = typer.Option(..., "--read-in", help="the page or letter you read it in"),
+    years: int = typer.Option(10, "--years", min=1, help="years up to the last full one"),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    json_path: Path | None = _SAMPLE_JSON_OPT,
+) -> None:
+    """Compare a paid statement source's sample export with what is stored,
+    before anyone buys it (REQ-LEAD-HIST-15). The export is a CSV with
+    ticker, frequency (Q or A), period_end, line_item, value and known_on.
+    Prints the gain, the price and what the licence allows, and exits 1 when
+    the record is not enough to add the source. Reads the lake only."""
+    from pydantic import ValidationError
+
+    from stonks.core.clock import SYSTEM_CLOCK
+    from stonks.production import source_comparison as sc
+    from stonks.production.filing_review import vendor_statement_values
+    from stonks.store.lake import DuckDBLake
+
+    today = SYSTEM_CLOCK.now().date()
+    try:
+        terms = sc.SourceTerms.model_validate(
+            {
+                "price": price,
+                "currency": currency.upper(),
+                "per": per,
+                "family_install": family_install,
+                "licence": licence,
+                "read_in": read_in,
+                "read_on": today,
+            }
+        )
+        frame = sc.candidate_frame(candidate)
+        names = sorted({t for t in frame.get("ticker", []) if isinstance(t, str)})
+        lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
+        try:
+            counts = sc.compare_candidate(
+                frame,
+                vendor_statement_values(lake, names),
+                lake.get_filed_facts(names),
+                tickers=names,
+                first_year=today.year - years,
+                last_year=today.year - 1,
+            )
+        finally:
+            lake.close()
+        record = sc.SourceComparison(
+            source_id=source_id, compared_on=today, counts=counts, terms=terms
+        )
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        raise typer.BadParameter(f"{first['loc'][0]}: {first['msg']}") from None
+    except (ValueError, OSError) as exc:
+        raise typer.BadParameter(str(exc)) from None
+    if json_path is not None:
+        json_path.write_text(record.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    console.print(sc.render_comparison(record))
+    if sc.comparison_gaps(record):
         raise typer.Exit(code=1)
 
 

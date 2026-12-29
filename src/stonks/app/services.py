@@ -35,6 +35,7 @@ from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
+from stonks.app.filing_reviews import FilingReviewService
 from stonks.app.http_metrics import HttpMetrics
 from stonks.app.ideas_recheck import IdeasRecheckService
 from stonks.app.indices import IndexService
@@ -324,6 +325,7 @@ class Services:
     operations: OperationsService
     price_checks: PriceCheckService
     sample_checks: SampleCheckService
+    filing_reviews: FilingReviewService
     brokers: BrokerService
     studio: StudioService
     alerts: AlertService
@@ -525,6 +527,7 @@ class Services:
             ),
             price_checks=PriceCheckService(context),
             sample_checks=SampleCheckService(context),
+            filing_reviews=FilingReviewService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
             ),

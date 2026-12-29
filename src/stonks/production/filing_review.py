@@ -32,6 +32,7 @@ __all__ = [
     "VendorDifference",
     "draw_filings",
     "filing_url",
+    "sample_vendor_difference",
     "score_review",
     "vendor_difference",
 ]
@@ -87,7 +88,9 @@ def draw_filings(
 ) -> pd.DataFrame:
     """A review sheet: ``filings`` filings at random, ``corrected`` of them
     with a figure a later filing changed, and up to ``figures`` figures of
-    each as that filing reported them. ``document_value`` is left empty for
+    each as that filing reported them. Filings with fewer figures than that
+    are drawn only when too few have them all, so a draw of 30 filings gives
+    the 150 figures the tally needs. ``document_value`` is left empty for
     the person. Raises ``ValueError`` when the lake holds too few."""
     if corrected > filings:
         raise ValueError("corrected filings cannot outnumber the filings drawn")
@@ -96,13 +99,18 @@ def draw_filings(
         str(acc): bool(flag)
         for acc, flag in marked.groupby("accession_number")["corrected"].any().items()
     }
+    sizes = marked.groupby("accession_number").size()
     fixed = sorted(acc for acc, flag in by_filing.items() if flag)
     clean = sorted(acc for acc, flag in by_filing.items() if not flag)
+    whole_fixed = [acc for acc in fixed if sizes[acc] >= figures]
+    whole_clean = [acc for acc in clean if sizes[acc] >= figures]
     if len(fixed) < corrected:
         raise ValueError(f"only {len(fixed)} corrected filings are stored, {corrected} asked")
     if len(clean) < filings - corrected:
         raise ValueError(f"only {len(clean)} filings without a correction are stored")
-    picked = rng.sample(fixed, corrected) + rng.sample(clean, filings - corrected)
+    picked = rng.sample(whole_fixed if len(whole_fixed) >= corrected else fixed, corrected)
+    rest = filings - corrected
+    picked += rng.sample(whole_clean if len(whole_clean) >= rest else clean, rest)
     rows: list[pd.DataFrame] = []
     for accession in picked:
         own = marked[marked["accession_number"] == accession]
@@ -223,6 +231,12 @@ def vendor_difference(
     half = compare_statement_values(vendor_values, first, tolerance=tolerance)
     companies = len(set(vendor_values["ticker"]))
     return VendorDifference(half.compared, half.compared - half.matched, companies)
+
+
+def sample_vendor_difference(lake: Any, versions: pd.DataFrame) -> VendorDifference:
+    """:func:`vendor_difference` for the companies ``versions`` covers."""
+    covered = sorted({str(t) for t in versions["ticker"]}) if len(versions) else []
+    return vendor_difference(versions, vendor_statement_values(lake, covered))
 
 
 def vendor_statement_values(lake: Any, tickers: list[str]) -> pd.DataFrame:
