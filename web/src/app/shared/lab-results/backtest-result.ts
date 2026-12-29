@@ -309,8 +309,8 @@ export class BacktestResultView {
     return why ? noTradesText(why) : null;
   });
 
-  /** What the trades cost. A run that traded nothing paid nothing to explain. */
   protected readonly converted = computed(() => convertedText(this.result()));
+  /** What the trades cost. A run that traded nothing paid nothing to explain. */
   protected readonly costs = computed(() => {
     const r = this.result();
     return r.no_trades ? null : (r.costs ?? null);
