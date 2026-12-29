@@ -1,5 +1,5 @@
 import { activeFormat, browserFormat } from '../../core/format/format';
-import { costsLine, totalCosts } from './order-costs';
+import { costsLine, totalCosts, totalTaxes } from './order-costs';
 
 const est = (total: number) => ({
   spread_and_impact: total / 2,
@@ -21,5 +21,7 @@ describe('order costs (REQ-UX-MONEY-8)', () => {
   it('reads as an estimate, and never as free when unknown', () => {
     expect(costsLine(1.234, 'USD')).toEqual({ label: 'Costs and fees', value: 'about $1.23' });
     expect(costsLine(null, 'USD')).toEqual({ label: 'Costs and fees', value: 'Not known' });
+    expect(costsLine(6.2, 'GBP', 5).value).toBe('about £6.20, of which £5.00 is tax');
+    expect(totalTaxes([{ ...est(6), taxes: 5 }, est(1), null])).toBe(5);
   });
 });
