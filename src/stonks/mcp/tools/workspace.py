@@ -15,7 +15,9 @@ from stonks.mcp.tools.common import (
     EDIT,
     READ,
     WRITE,
+    BarInterval,
     PortfolioId,
+    StrategyId,
     Ticker,
     ToolContext,
     drop_none,
@@ -40,10 +42,12 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def get_chart(
         ticker: Ticker,
-        interval: str = "1d",
+        interval: BarInterval = "1d",
         start: Day = None,
         end: Day = None,
-        limit: Annotated[int, Field(ge=1, le=5000)] = 750,
+        limit: Annotated[
+            int, Field(ge=1, le=5000, description="the most bars per ticker, the latest ones")
+        ] = 750,
         portfolio_id: PortfolioId = None,
         strategy_id: Annotated[
             str | None, Field(description="only this strategy's signals")
@@ -73,7 +77,9 @@ def register(t: ToolContext) -> None:
         ],
         start: Day = None,
         end: Day = None,
-        limit: Annotated[int, Field(ge=1, le=5000)] = 750,
+        limit: Annotated[
+            int, Field(ge=1, le=5000, description="the most bars per ticker, the latest ones")
+        ] = 750,
         window: Annotated[
             int, Field(ge=5, le=252, description="bars behind each rolling Sharpe point")
         ] = 63,
@@ -95,7 +101,8 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_leaderboard(
-        sort: SortKey = "verdict", include_retired: bool = False
+        sort: SortKey = "verdict",
+        include_retired: Annotated[bool, Field(description="also rank retired strategies")] = False,
     ) -> dict[str, Any]:
         """Every strategy ranked by its verdict, with its paper result: total
         return, CAGR, Sharpe, Sortino, worst drawdown, trades in the test
@@ -109,7 +116,7 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def get_tear_sheet(strategy_id: str) -> dict[str, Any]:
+    async def get_tear_sheet(strategy_id: StrategyId) -> dict[str, Any]:
         """One strategy on one page: paper figures (with ``figures``: their
         source, period and whether it is too early) and value curve, monthly
         returns, recent test book trades, survival verdicts, the approval
@@ -122,13 +129,19 @@ def register(t: ToolContext) -> None:
         return items(await t.get("/api/watchlists", params={"limit": 500}))
 
     @server.tool(annotations=READ)
-    async def get_watchlist(watchlist_id: str) -> dict[str, Any]:
+    async def get_watchlist(
+        watchlist_id: Annotated[str, Field(description="a watchlist id from list_watchlists")],
+    ) -> dict[str, Any]:
         """One of your watchlists with its tickers."""
         return await t.get(f"/api/watchlists/{seg(watchlist_id)}")
 
     @server.tool(annotations=WRITE)
     async def create_watchlist(
-        name: WatchlistName, tickers: WatchlistTickers | None = None
+        name: WatchlistName,
+        tickers: Annotated[
+            WatchlistTickers | None,
+            Field(description="instrument ids, kept once and in order; default none"),
+        ] = None,
     ) -> dict[str, Any]:
         """Start a watchlist of yours. Names are unique per person. Needs a
         trading token."""
@@ -136,9 +149,17 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=EDIT)
     async def update_watchlist(
-        watchlist_id: str,
-        name: Annotated[str | None, Field(min_length=1, max_length=80)] = None,
-        tickers: WatchlistTickers | None = None,
+        watchlist_id: Annotated[str, Field(description="a watchlist id from list_watchlists")],
+        name: Annotated[
+            str | None,
+            Field(min_length=1, max_length=80, description="the new name; left out: unchanged"),
+        ] = None,
+        tickers: Annotated[
+            WatchlistTickers | None,
+            Field(
+                description="the new list of instrument ids, replacing the old; left out: unchanged"
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Rename one of your watchlists, replace its tickers, or both."""
         body = drop_none({"name": name, "tickers": tickers})

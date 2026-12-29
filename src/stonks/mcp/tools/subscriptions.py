@@ -13,7 +13,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, ToolContext, drop_none, items, seg
+from stonks.mcp.tools.common import READ, Confirm, StrategyId, ToolContext, drop_none, items, seg
 
 #: Changes which strategies trade or signal for your portfolios.
 SUBSCRIPTION_WRITE = ToolAnnotations(
@@ -58,7 +58,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=SUBSCRIPTION_WRITE)
     async def subscribe(
-        strategy_id: str,
+        strategy_id: StrategyId,
         mode: StartMode = "notify",
         portfolio_id: Annotated[
             str | None, Field(description="one of your portfolios (needed for paper)")
@@ -79,8 +79,13 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=SUBSCRIPTION_WRITE)
     async def update_subscription(
-        subscription_id: str,
-        enabled: bool | None = None,
+        subscription_id: Annotated[
+            str, Field(description="a subscription id from list_subscriptions")
+        ],
+        enabled: Annotated[
+            bool | None,
+            Field(description="true switches the follow on, false off; left out: unchanged"),
+        ] = None,
         mode: NewMode = None,
         reason: Annotated[str | None, Field(max_length=500, description="audited")] = None,
         confirm: Confirm = False,

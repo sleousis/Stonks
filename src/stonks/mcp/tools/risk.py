@@ -7,7 +7,15 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from stonks.mcp.tools.common import READ, ToolContext, add_alias, drop_none
+from stonks.mcp.tools.common import (
+    READ,
+    Offset,
+    PortfolioId,
+    ShortLimit,
+    ToolContext,
+    add_alias,
+    drop_none,
+)
 
 Day = Annotated[str | None, Field(description="YYYY-MM-DD")]
 
@@ -16,7 +24,7 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def get_live_risk(portfolio_id: str | None = None) -> dict[str, Any]:
+    async def get_live_risk(portfolio_id: PortfolioId = None) -> dict[str, Any]:
         """One of your portfolios on its latest trading day: one-day 95% and
         99% VaR and expected shortfall (fractions of value, loss positive),
         the rolling VaR violation ratio (1.0 is right, outside 0.5 to 1.5
@@ -26,7 +34,7 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/risk/live", params=drop_none({"portfolio_id": portfolio_id}))
 
     @server.tool(annotations=READ)
-    async def get_portfolio_greeks(portfolio_id: str | None = None) -> dict[str, Any]:
+    async def get_portfolio_greeks(portfolio_id: PortfolioId = None) -> dict[str, Any]:
         """The summed option Greeks of one of your portfolios in its base
         currency, in total and per underlying: dollar delta (shares
         included), dollar gamma per 1% move, vega per vol point and theta
@@ -36,13 +44,13 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_risk_snapshots(
-        portfolio_id: str | None = None,
+        portfolio_id: PortfolioId = None,
         strategy_id: Annotated[
             str | None, Field(description="one strategy's sleeve; default the whole portfolio")
         ] = None,
         since: Day = None,
-        limit: Annotated[int, Field(ge=1, le=200)] = 50,
-        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: ShortLimit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Daily risk snapshots of one of your portfolios, newest first:
         VaR, ES, the day's hypothetical return, violations and decay."""
@@ -59,7 +67,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_intraday_snapshots(
-        portfolio_id: str | None = None,
+        portfolio_id: PortfolioId = None,
         day: Annotated[
             str | None, Field(description="YYYY-MM-DD; default the latest day with rows")
         ] = None,
@@ -69,8 +77,8 @@ def register(t: ToolContext) -> None:
         all_books: Annotated[
             bool, Field(description="every book: the whole portfolio and each sleeve")
         ] = False,
-        limit: Annotated[int, Field(ge=1, le=200)] = 50,
-        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: ShortLimit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Intraday P&L and risk snapshots of one of your portfolios for one
         day, newest first, one every few minutes of the session: realised

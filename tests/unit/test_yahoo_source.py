@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from stonks.core.interval import Interval
-from stonks.ingest.sources.base import DataSourceError
+from stonks.ingest.sources.base import DataSourceError, UnsupportedCapabilityError
 from stonks.ingest.sources.yahoo import (
     YahooDataSource,
     YahooDataSourceError,
@@ -404,8 +404,10 @@ def test_intraday_interval_mapping(interval, yahoo):
 
 
 def test_intraday_unsupported_interval_raises_value_error():
-    with pytest.raises(ValueError, match="4h"):
+    with pytest.raises(ValueError, match="4h") as info:
         make_source(FakeYF()).fetch_intraday_bars("AAPL.US", Interval.HOUR_4)
+    # a run records it as a failed ticker and goes on
+    assert isinstance(info.value, UnsupportedCapabilityError)
 
 
 def test_intraday_since_beyond_lookback_raises_clear_error():
@@ -596,7 +598,7 @@ def test_a_london_dividend_is_in_the_unit_the_price_is_quoted_in():
             dividends=pd.Series([served], index=days[2:3]),
         )
         [paid] = make_source(fake).fetch_metadata("VOD.LSE").dividends
-        assert (paid.ex_date, paid.currency) == (days[2].date(), "GBp")
+        assert (paid.ex_date, paid.currency) == (days[2].date(), "GBX")
         assert paid.amount == pytest.approx(21.5)
 
 

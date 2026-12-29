@@ -24,6 +24,8 @@ PLAN_WRITE = ToolAnnotations(
 PlanId = Annotated[str, Field(description="a plan id from list_plans")]
 Amount = Annotated[float, Field(gt=0, description="the money of each due date")]
 Cadence = Literal["weekly", "monthly", "quarterly"]
+CADENCE = "how often the plan buys"
+Name = Annotated[str | None, Field(max_length=80, description="your name for the plan")]
 Mix = Annotated[
     dict[str, float] | None,
     Field(description="ticker to its share, 0.6 is 60%, adding up to 1"),
@@ -109,14 +111,14 @@ def register(t: ToolContext) -> None:
         portfolio_id: Annotated[str, Field(description="one of your portfolios")],
         amount: Amount,
         currency: Annotated[str, Field(description="like EUR")],
-        cadence: Cadence,
+        cadence: Annotated[Cadence, Field(description=CADENCE)],
         first_date: Annotated[str, Field(description="YYYY-MM-DD, later dates keep its day")],
         mix: Mix = None,
         strategy_id: Annotated[
             str | None, Field(description="or a strategy the portfolio follows")
         ] = None,
         acts: Annotated[Acts, Field(description=ACTS)] = "remind",
-        name: Annotated[str | None, Field(max_length=80)] = None,
+        name: Name = None,
         drift_band: Band = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
@@ -148,12 +150,14 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=PLAN_WRITE)
     async def change_plan(
         plan_id: PlanId,
-        amount: Annotated[float | None, Field(gt=0)] = None,
-        cadence: Cadence | None = None,
+        amount: Annotated[
+            float | None, Field(gt=0, description="the new money of each due date")
+        ] = None,
+        cadence: Annotated[Cadence | None, Field(description=CADENCE)] = None,
         first_date: Annotated[str | None, Field(description="YYYY-MM-DD")] = None,
         mix: Mix = None,
         acts: Annotated[Acts | None, Field(description=ACTS)] = None,
-        name: Annotated[str | None, Field(max_length=80)] = None,
+        name: Name = None,
         drift_band: Band = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
