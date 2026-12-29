@@ -365,7 +365,7 @@ class OptionsBacktester:
             spot = spots.get(contract.underlying)
             quote = quotes.get(cid)
             if quote is not None:
-                a = analyze(quote, spot, market=self._market)
+                a = analyze(quote, spot, market=self._market, with_greeks=False)
                 if a.iv is not None:
                     last_iv[cid] = a.iv
                 if a.mark is not None:
