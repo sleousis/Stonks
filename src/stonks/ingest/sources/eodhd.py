@@ -2734,6 +2734,8 @@ class EodhdDataSource(DataSource):
             raise
         said = _error_in(payload)
         if said is not None:
+            if any(marker in said.lower() for marker in _FREE_TIER_MARKERS):
+                raise EodhdFreeTierError(said)
             raise EodhdErrorAnswer(f"{_endpoint_of(url)} answered with an error: {said}")
         return payload
 

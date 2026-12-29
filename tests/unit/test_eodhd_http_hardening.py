@@ -248,3 +248,11 @@ def test_an_error_object_with_status_200_is_not_no_data(no_sleep, body):
 @pytest.mark.parametrize("body", [{}, [], {"error": None}, {"data": [], "message": "ok"}])
 def test_an_answer_with_no_error_in_it_is_no_data(no_sleep, body):
     assert _source(_ScriptedSession([_Response(200, body)])).fetch_prices("AAPL.US") == []
+
+
+def test_an_error_object_about_the_plan_is_the_free_tier_answer(no_sleep):
+    """The same words as plain text already mean the plan lacks the data, so
+    the metadata fetch does not count them as a vendor it cannot reach."""
+    body = {"message": "Only EOD data allowed for free users"}
+    with pytest.raises(eodhd.EodhdFreeTierError, match="free users"):
+        _source(_ScriptedSession([_Response(200, body)])).fetch_prices("AAPL.US")
