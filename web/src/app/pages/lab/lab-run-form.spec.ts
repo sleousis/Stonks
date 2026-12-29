@@ -106,10 +106,10 @@ describe('LabRunFormView', () => {
     expect(hint.textContent).toContain('Guards against settings that only fit the past');
     expect(chips[0].getAttribute('aria-controls')).toBe(hint.id);
     // A second tap closes it; another chip swaps it.
-    chips[1].click();
+    chips[2].click();
     fixture.detectChanges();
     expect(el.querySelector('.chip-hint')!.textContent).toContain('one lucky stretch');
-    chips[1].click();
+    chips[2].click();
     fixture.detectChanges();
     expect(el.querySelector('.chip-hint')).toBeNull();
   });
