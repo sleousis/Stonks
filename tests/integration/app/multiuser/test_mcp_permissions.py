@@ -624,6 +624,9 @@ CASES: dict[str, Case] = {
     "get_strategy_returns": _c(
         "GET", "/api/insights/strategy-returns", lambda i: {"portfolio_id": i["portfolio"]}
     ),
+    "get_value_change": _c(
+        "GET", "/api/insights/value-change", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
     "get_period_report": _c(
         "GET",
         "/api/insights/period-report",

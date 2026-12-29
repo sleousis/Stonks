@@ -6,7 +6,7 @@ from typing import Any
 
 from stonks.assistant import catalog
 from stonks.assistant.model import ModelTurn, ToolCall
-from stonks.assistant.tools import ToolInfo
+from stonks.assistant.tools import SERVER_ARGUMENTS, ToolInfo
 from stonks.assistant.turn.arguments import call_key
 from stonks.assistant.turn.cards import Cards
 from stonks.assistant.turn.closing import Closing
@@ -85,7 +85,7 @@ class ToolSteps:
         """Run or refuse one call; True when it waits for the person."""
         s = self.ctx.state
         name = call.name
-        arguments = {k: v for k, v in call.arguments.items() if k != "confirm"}
+        arguments = {k: v for k, v in call.arguments.items() if k not in SERVER_ARGUMENTS}
         arguments = self._fill.pinned_portfolio(infos.get(name), arguments)
         if name == catalog.UPDATE_PLAN:
             self._own.plan(call, arguments, parent)
@@ -137,6 +137,7 @@ class ToolSteps:
         badge = "changes" if writes else "reads"
         if not writes and self._cards.portfolio_unclear(info, arguments):
             return self._cards.ask_portfolio(call, info, arguments)
+        arguments = self._fill.retry_key(call, info, arguments)
         refusal = self._rules.refusal(info, arguments)
         if refusal is not None:
             self._results.refuse(call, refusal, badge=badge)

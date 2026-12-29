@@ -38,7 +38,9 @@ def _wait(app, turn_id: str, timeout: float = 20.0) -> None:
     raise AssertionError(f"turn {turn_id} still running")
 
 
-def _turn(client, app, headers, model, scripts: list[Script], **patch: Any) -> dict[str, Any]:
+def _turn(
+    client, app, headers, model, scripts: list[Script], text: str = "go", **patch: Any
+) -> dict[str, Any]:
     cid = client.post(API, json={}, headers=headers).json()["id"]
     if patch:
         resp = client.patch(f"{API}/{cid}", json=patch, headers=headers)
@@ -46,7 +48,7 @@ def _turn(client, app, headers, model, scripts: list[Script], **patch: Any) -> d
     model.turns = scripts
     sent = client.post(
         f"{API}/{cid}/messages",
-        json={"clientMessageId": "c-00000001", "text": "go"},
+        json={"clientMessageId": "c-00000001", "text": text},
         headers=headers,
     )
     assert sent.status_code == 202, sent.text

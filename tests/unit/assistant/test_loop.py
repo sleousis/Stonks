@@ -144,7 +144,7 @@ def test_reject_records_the_refusal(store):
     loop, model, bridge = _loop(
         store, [Script(calls=(call("delete_price_alert", {"ticker": "UP.US"}),)), Script(text="OK")]
     )
-    events = _run(loop.send(conv.id, "note it"))
+    events = _run(loop.send(conv.id, "drop the UP.US alert"))
     action_id = events[1].data["action_id"]
     # no preview for a tool without confirm; nothing ran
     assert events[1].data["preview"] is None and bridge.calls == []

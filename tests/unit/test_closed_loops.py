@@ -30,18 +30,18 @@ def _run_like_the_plugin() -> tuple[weakref.ref, weakref.ref]:
     return weakref.ref(testargs["app"]), loop
 
 
-def _join_workers() -> None:
-    """anyio tells its worker threads to stop and does not wait. Until one
-    has ended it holds its loop, which on a busy machine takes a moment."""
+def _join_worker_threads(loop: weakref.ref) -> None:
+    """anyio tells its worker thread to stop but does not wait for it, and
+    the thread holds the loop until it ends. On a busy machine that is later."""
     for thread in threading.enumerate():
-        loop = getattr(thread, "loop", None)
-        if thread.name == "AnyIO worker thread" and loop is not None and loop.is_closed():
-            thread.join(timeout=10)
+        held = getattr(thread, "loop", None)
+        if held is not None and held is loop():
+            thread.join(10)
 
 
 def test_an_async_test_leaves_neither_its_fixtures_nor_its_loop():
     app, loop = _run_like_the_plugin()
-    _join_workers()
+    _join_worker_threads(loop)
     closed_loops.forget_closed_loops()
     gc.collect()
     assert app() is None

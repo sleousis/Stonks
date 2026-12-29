@@ -1294,7 +1294,7 @@ flowchart LR
 
 | Page | Route | What it does |
 |---|---|---|
-| Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
+| Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, why the value changed over a period, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
 | Behaviour | `/insights/behaviour` | How you trade by hand: manual and synced broker trades as round trips, P&L by holding time and weekday, win rate, the disposition effect, busy days, revenge trades after a loss, and what trading against the active strategies cost. It says how many trades it is based on, and a group of fewer than 5 trades shows no win rate |
 | What moves together | `/insights/together` | Which holdings move alike and which carry the risk: share of the money against share of the risk, how many independent bets that is, how alike each two are, the companies inside funds, and a basket to try before you buy it. For a portfolio, a watchlist or typed names ([moves-together](moves-together.md)) |
 | Risk | `/insights/risk` | Each measure against the limit it trades under (your own limits where they are stricter), today's VaR and ES with how often the model missed, each strategy's part with its alpha-decay check, and the daily history as a chart and a table |
@@ -1318,6 +1318,12 @@ flowchart LR
   The Returns panel works one example through change, the time-weighted
   and the money-weighted return. Asset classes read as words ("Equity").
   Strategies are named with `strategyDisplayName()`.
+- **Why the value changed** (`value-change.ts`, `GET /api/insights/value-change`)
+  reads as a statement: the value at the start, one line per cause with a bar
+  that starts where the line above ended, the gain or loss, then deposits and
+  withdrawals on their own neutral line, and the value at the end. What is
+  left over always has a line, and a list under it says where it was found.
+  The table under it has the same causes per holding and adds up to the gain.
 - **Portfolio history** leads with the trading day a snapshot is for
   (`SnapshotView.as_of`) and links it to its trading run. When it was
   saved is a second column, hidden on phones.

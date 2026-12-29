@@ -2114,6 +2114,21 @@ uv run stonks pnl --strategy <id>      # a model book
 
 Columns: `date`, `value` (cash plus marked positions), `change`, `daily`, `cumulative` (since the first snapshot) and `drawdown` (below the running peak). `--since` only trims rows; `cumulative` and `drawdown` still count from inception.
 
+**Why the value changed.** `GET /api/insights/value-change?period=1m` (also the `get_value_change` MCP tool and a block on Portfolio overview) splits the change between two daily snapshots into parts, in total and per holding:
+
+| Part | What is in it |
+|---|---|
+| `price` | Price moves of the shares held at the start |
+| `trades` | What shares bought or sold short in the period have made since |
+| `exchange_rates` | Exchange rate moves of a book at a broker. A paper book counts foreign shares one for one, so it has none |
+| `dividends` | Dividends, after tax withheld |
+| `costs` | Fees, slippage and financing, negative when paid |
+| `cash` | Interest and other cash entries |
+| `deposits` | Deposits less withdrawals. Never part of `gain` |
+| `unexplained` | What is left over |
+
+The parts add up to `change`, and `gain` is `change` less `deposits`. `gain` is empty when a deposit or withdrawal in the period has no exchange rate, since that money would be inside it. `unexplained` says where the rest was found: `shares` with no trade or split behind them, `cash` with no entry, or saved values that differ from the `prices` known now. A large amount there means a record is missing, so look for a transfer, a trade that was not synced or a split booked late.
+
 ## Returns and cash flows
 
 `cumulative` is the plain change in value, so a deposit would look like profit. The P&L views, Insights and `stonks pnl` also show returns with the money a person moved taken out:

@@ -225,7 +225,7 @@ def test_a_failure_before_a_question_still_opens_the_answer(tmp_path):
     bridge.fail_with["get_bars"] = "the tool failed (RuntimeError)"
     h = harness(tmp_path, model, bridge=bridge)
     cid = h.conversation()
-    _play(h, cid, ["pf_a"], portfolios=TWO_BOOKS)
+    _play(h, cid, ["pf_a"], text="look at AAA.US", portfolios=TWO_BOOKS)
     assert _grounding(h, cid)["notChecked"] == [{"what": "Read prices", "reason": "failed"}]
 
 
@@ -250,7 +250,7 @@ def test_another_ticker_that_worked_never_hides_the_one_that_failed(tmp_path):
         )
         h = harness(tmp_path / str(len(second)), model, bridge=FirstFails())
         cid = h.conversation()
-        _play(h, cid, [])
+        _play(h, cid, [], text="look at BBB.US AAA.US")
         assert _grounding(h, cid)["notChecked"] == left
 
 
