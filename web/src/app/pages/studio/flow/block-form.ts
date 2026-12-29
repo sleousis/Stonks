@@ -223,7 +223,7 @@ export class BlockForm {
    * left, never on the page body (REQ-FLOW-A11Y-1).
    */
   private restoreFocus(key: string | null): void {
-    if (!key) return;
+    if (!key || this.gone) return;
     afterNextRender(
       () => {
         const host = this.host.nativeElement;

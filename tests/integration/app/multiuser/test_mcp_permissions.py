@@ -596,6 +596,9 @@ CASES: dict[str, Case] = {
     "get_look_through": _c(
         "GET", "/api/insights/look-through", lambda i: {"portfolio_id": i["portfolio"]}
     ),
+    "get_moves_together": _c(
+        "POST", "/api/insights/together", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
     "get_strategy_returns": _c(
         "GET", "/api/insights/strategy-returns", lambda i: {"portfolio_id": i["portfolio"]}
     ),

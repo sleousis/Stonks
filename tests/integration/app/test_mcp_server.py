@@ -153,6 +153,7 @@ READ_TOOLS = {
     "get_insights",
     "get_strategy_agreement",
     "get_look_through",
+    "get_moves_together",
     "get_strategy_returns",
     "get_period_report",
     "get_value_change",
@@ -405,6 +406,17 @@ async def test_insight_tools(mcp):
     for tool in ("get_insights", "get_strategy_agreement"):
         text = await call_error(mcp, tool, {"portfolio_id": "pf_someone_else"})
         assert "not found" in text.lower(), (tool, text)
+
+
+@pytest.mark.anyio
+async def test_a_basket_is_never_dropped_in_silence(mcp):
+    basket = [{"ticker": "UP.US", "amount": 500}]
+    tried = await call(mcp, "get_moves_together", {"basket": basket})
+    assert tried["source"] == "portfolio" and tried["basket"]["cost"] == 500
+    text = await call_error(
+        mcp, "get_moves_together", {"tickers": ["UP.US", "DOWN.US"], "basket": basket}
+    )
+    assert "a basket is tried on a portfolio" in text
 
 
 @pytest.mark.anyio
