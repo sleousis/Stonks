@@ -474,7 +474,8 @@ class StudioLockbox:
         if view.waits_for:
             first = view.waits_for[0].text
             raise SaidError(first.en, first.el)
-        assert rules is not None and tested is not None and view.window_start is not None
+        assert rules is not None and tested is not None
+        assert view.window_start is not None and view.window_end is not None
         run = _Run(
             strategy=StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": rules}),
             universe=tested.get("universe") or [],
@@ -547,7 +548,7 @@ class StudioLockbox:
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> LockboxAnswer:
         run = _Run.model_validate(params["request"])
         first_kept = date.fromisoformat(params["first_kept"])
-        strategy = RuleStrategy(run.strategy.params)
+        strategy: Any = RuleStrategy(run.strategy.params)
         with self._ctx.lake() as lake, self._ctx.state() as state:
             with ctx.interrupting(lake.interrupt):
                 ran = counted_backtest(

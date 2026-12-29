@@ -195,7 +195,8 @@ class LineageStore:
         self.state.execute(
             "UPDATE flow_lineages SET lockbox_opened_at = ?"
             " WHERE id = ? AND lockbox_opened_at IS NULL",
-            [at or self._stamp(), lineage_id],
+            # to the microsecond, like a version's own time: they are compared
+            [at or self._now().isoformat(timespec="microseconds"), lineage_id],
         )
 
     # ---- what a lineage means ------------------------------------------------

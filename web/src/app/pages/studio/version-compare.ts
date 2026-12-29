@@ -176,6 +176,7 @@ import { say } from './flow/flow-model';
     .num {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
+      white-space: normal;
       overflow-wrap: anywhere;
     }
     .mark {

@@ -245,7 +245,8 @@ class StudioFiles:
         for b in blocks if isinstance(blocks, list) else []:
             if not isinstance(b, dict) or b.get("kind") != NamesStored.kind:
                 continue
-            settings = b.get("set") if isinstance(b.get("set"), dict) else {}
+            held = b.get("set")
+            settings = held if isinstance(held, dict) else {}
             named = settings.get("universe")
             if isinstance(named, str) and named:
                 try:

@@ -1414,7 +1414,7 @@ class StudioService:
             _, flow = self.flow.document(draft_id, principal)
             off = off_names(b.kind for b in flow.blocks if b.off)
             slower = Text.of(SLOWER) if slower_than_tested(flow.decides.interval) else None
-        said = {
+        said: dict[str, Any] = {
             "notes": str(draft.spec.get("description") or "") if draft.kind == "rule" else "",
             "hypothesis": str(draft.spec.get("hypothesis") or "") if draft.kind == "rule" else "",
         }
