@@ -367,7 +367,7 @@ def run_restore_drill(
             raise OffsiteError(f"the bucket holds no backup {chosen}")
         age_hours = max(0.0, (started - ref.created_at).total_seconds() / 3600)
         t = clock()
-        folder = remote.fetch(chosen, drill_dir / "download")
+        folder = remote.fetch(chosen, drill_dir / "dl")
         steps["download"] = clock() - t
         t = clock()
         report = verify_backup(folder)

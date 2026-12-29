@@ -315,7 +315,7 @@ def test_a_push_removes_what_a_cut_off_push_left_behind(tmp_path, monkeypatch, e
 
     old = [
         folder(_work(settings), "stonks-offsite-aa", 30),
-        folder(_work(settings), "stonks-drill-run-bb", 30),
+        folder(_work(settings), "stonks-dr-bb", 30),
         folder(temp, "stonks-offsite-cc", 30),  # where older versions sealed
     ]
     stay = [

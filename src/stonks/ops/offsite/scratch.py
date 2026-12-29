@@ -24,10 +24,11 @@ _log = get_logger("stonks.ops.offsite")
 
 #: Folder name prefixes: a sealed copy on its way up, a restore drill, and
 #: a drill whose data somebody asked to keep (never swept). Older versions
-#: named every drill ``stonks-drill-`` and eight characters, kept ones too, so
-#: the prefix swept here is a longer one.
+#: named every drill ``stonks-drill-``, kept ones too, so that name is left
+#: alone. Short, because Windows limits a path to 260 characters and a backup
+#: unpacks into deep folders.
 SEALED = "stonks-offsite-"
-DRILL = "stonks-drill-run-"
+DRILL = "stonks-dr-"
 DRILL_KEPT = "stonks-kept-"
 
 #: A folder nothing wrote to for this long belongs to a run that died.
