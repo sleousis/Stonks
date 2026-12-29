@@ -19,7 +19,8 @@ What keeps a worked-out quarter honest:
 - a correction of only one input says nothing about the other: the two no
   longer stand on the same basis (a sold business taken out of the year, not
   yet out of the nine months). The quarter then has no value until the other
-  is corrected too. The added row says so with an empty value.
+  is corrected too, so it has one only while both were corrected equally
+  often. The added row says so with an empty value.
 
 :func:`worked_out_sql` is the same rule as a query for many names at once.
 Nothing is stored: a quarter is worked out from the versions a reader has.
@@ -123,7 +124,7 @@ def _versions(
     met = max(long[0]["known_at"], short[0]["known_at"])
     start = (pd.Timestamp(short[0]["period_end"]) + pd.Timedelta(days=1)).date()
     if printed:  # the same figure, so that the printed one takes its place
-        start = min(r["period_start"] for r in printed)
+        start = min(printed, key=lambda r: r["known_at"])["period_start"]
     out: list[dict[str, Any]] = []
     for at in sorted({r["known_at"] for r in (*long, *short)}):
         if at < met:
@@ -132,7 +133,7 @@ def _versions(
             break
         whole = [r for r in long if r["known_at"] <= at][-1]
         part = [r for r in short if r["known_at"] <= at][-1]
-        same_basis = (whole["known_at"] > met) == (part["known_at"] > met)
+        same_basis = _corrections(long, met, at) == _corrections(short, met, at)
         value = float(whole["value"]) - float(part["value"]) if same_basis else np.nan
         last, other = (whole, part) if _known(whole) >= _known(part) else (part, whole)
         out.append(
@@ -151,6 +152,11 @@ def _versions(
             }
         )
     return out
+
+
+def _corrections(versions: list[dict[str, Any]], met: Any, at: Any) -> int:
+    """How many corrections came after both inputs had ``met``, up to ``at``."""
+    return sum(met < r["known_at"] <= at for r in versions)
 
 
 def _known(row: dict[str, Any]) -> tuple[Any, bool]:
@@ -175,7 +181,7 @@ def worked_out_sql(versions: str) -> str:
         spans AS (
             SELECT {series}, period_start, period_end, any_value(days) AS days,
                    any_value(line_item) AS line_item, min(known_at) AS first_known,
-                   max(known_at) AS last_known,
+                   max(known_at) AS last_known, list(known_at) AS every_known,
                    last(value ORDER BY known_at, accession_number) AS value,
                    last(accession_number ORDER BY known_at, accession_number) AS accession_number,
                    last(filing_date ORDER BY known_at, accession_number) AS filing_date,
@@ -192,8 +198,10 @@ def worked_out_sql(versions: str) -> str:
           FROM spans l JOIN spans s USING ({series}, period_start)
          WHERE l.days <= {_YEAR_DAYS} AND s.days >= {low}
            AND date_diff('day', s.period_end, l.period_end) BETWEEN {low} AND {high}
-           AND (l.last_known > greatest(l.first_known, s.first_known))
-               = (s.last_known > greatest(l.first_known, s.first_known))
+           AND len(list_filter(l.every_known,
+                               lambda k: k > greatest(l.first_known, s.first_known)))
+               = len(list_filter(s.every_known,
+                                 lambda k: k > greatest(l.first_known, s.first_known)))
            AND NOT EXISTS (SELECT 1 FROM spans p
                             WHERE p.ticker = l.ticker AND p.issuer_cik = l.issuer_cik
                               AND p.concept = l.concept AND p.unit = l.unit

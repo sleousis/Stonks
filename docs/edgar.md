@@ -72,7 +72,7 @@ A quarterly report prints cash flows from the start of the year, and nobody file
 - Both inputs are the same element, in the same currency, from the same start. Figures per share are never subtracted.
 - The quarter counts from the day the last of its two inputs was known, and names that filing.
 - A quarter the company printed itself wins.
-- When only one of the two inputs was corrected, the quarter is empty until the other is corrected too. The two would not stand on the same basis.
+- When only one of the two inputs was corrected, the quarter is empty until the other is corrected too. This also holds for a second correction of one input. The two would not stand on the same basis.
 
 Nothing new is stored. The quarters are worked out when they are read.
 

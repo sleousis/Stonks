@@ -155,6 +155,31 @@ def test_one_corrected_input_leaves_the_quarter_empty_until_both_are(lake):
     assert _quarters(lake, date(2024, 3, 1), "income_statement", "revenue") == {q4: 25.0}
 
 
+def test_a_second_correction_of_the_year_alone_empties_the_quarter_again(lake):
+    """The next annual report still prints the year, no report prints its
+    nine months again, so a second correction stands on a basis of its own."""
+    nine = _fact(9, 60.0, filing_date=date(2023, 11, 1), accession_number="0000000001-23-000099")
+    year = _fact(12, 85.0, filing_date=date(2024, 2, 20), accession_number="0000000001-24-000012")
+    again = _fact(12, 65.0, filing_date=date(2025, 2, 20), accession_number="0000000001-25-000012")
+    _load(lake, _fact(9, 70.0), _fact(12, 100.0), nine, year, again)
+    q4 = date(2022, 12, 31)
+    assert _quarters(lake, date(2025, 2, 1), "income_statement", "revenue") == {q4: 25.0}
+    assert _quarters(lake, date(2025, 3, 1), "income_statement", "revenue") == {}
+    query = sec_figures_sql("income_statement", ["revenue"])
+    found = lake.con.execute(query, {"tickers": ["A.US"]}).df()
+    assert list(found["frequency"]) == ["A"]
+
+
+def test_the_quarter_printed_first_wins_when_two_starts_are_printed(lake):
+    """A later filing may print the quarter from another day. The worked-out
+    figure still gives way to the first one."""
+    first = _fact(12, 29.5, period_start=date(2022, 10, 1), filing_date=date(2023, 4, 3))
+    later = _fact(12, 29.0, period_start=date(2022, 9, 30), filing_date=date(2024, 4, 3))
+    _load(lake, _fact(9, 70.0), _fact(12, 100.0), first, later)
+    q4 = date(2022, 12, 31)
+    assert _quarters(lake, date(2023, 5, 1), "income_statement", "revenue") == {q4: 29.5}
+
+
 def test_a_correction_before_the_year_was_filed_counts(lake):
     _load(lake, _fact(9, 70.0), _fact(9, 66.0, filing_date=date(2023, 1, 5)), _fact(12, 100.0))
     got = _quarters(lake, date(2023, 3, 1), "income_statement", "revenue")
