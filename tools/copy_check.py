@@ -46,6 +46,7 @@ GUIDES: tuple[str, ...] = (
     "docs/journal.md",
     "docs/calendars.md",
     "docs/look-through.md",
+    "docs/moves-together.md",
     "docs/breadth.md",
     "docs/tax.md",
     "docs/assistant.md",

@@ -313,6 +313,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ingest/backfill/topup` | - |
 | `POST /api/ingest/jobs/{job_id}/cancel` | - |
 | `POST /api/ingest/runs` | `stonks ingest prices`, `stonks ingest fundamentals`, `stonks ingest metadata`, `stonks ingest intraday`, `stonks ingest macro`, `stonks ingest tvl`, `stonks ingest fx`, `stonks ingest borrow`, `stonks ingest funds`, `stonks ingest edgar`, `stonks ingest aggregate`, `stonks ingest all-intervals`, `stonks audit statements`, `stonks options ingest` |
+| `POST /api/insights/together` | - |
 | `POST /api/jobs/{job_id}/cancel` | - |
 | `POST /api/jobs/{job_id}/stream-token` | - |
 | `PUT /api/journal/days/{day}` | - |

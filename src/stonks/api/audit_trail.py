@@ -49,6 +49,7 @@ _POLL = "a lab worker calls it every few seconds, and its claim and result are o
 NOT_WRITES: dict[tuple[str, str], str] = {
     ("POST", "/api/factors/check"): _COMPUTES,
     ("POST", "/api/factors/values"): _COMPUTES,
+    ("POST", "/api/insights/together"): _COMPUTES,
     ("POST", "/api/options/payoff"): _COMPUTES,
     ("POST", "/api/orders/manual/plan"): _COMPUTES,
     ("POST", "/api/orders/manual/preview"): _COMPUTES,
