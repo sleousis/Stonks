@@ -201,7 +201,6 @@ interface Row {
                 [columns]="columns()"
                 [rowKey]="rowKey"
                 [hoist]="false"
-                phone="scroll"
               />
             }
           } @else {
