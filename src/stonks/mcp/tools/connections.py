@@ -4,9 +4,10 @@ credentials, and later need a fresh second factor)."""
 
 # No ``from __future__ import annotations`` (see common.py).
 
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import READ, Confirm, ToolContext, items, seg
@@ -28,13 +29,22 @@ def register(t: ToolContext) -> None:
         return items(await t.get("/api/connections"))
 
     @server.tool(annotations=READ)
-    async def get_connection_accounts(connection_id: str) -> dict[str, Any]:
+    async def get_connection_accounts(
+        connection_id: Annotated[
+            str, Field(description="a broker connection id from list_connections")
+        ],
+    ) -> dict[str, Any]:
         """External accounts on one of your connections, each with the
         portfolio that mirrors it (null when not linked)."""
         return items(await t.get(f"/api/connections/{seg(connection_id)}/accounts"))
 
     @server.tool(annotations=SYNC)
-    async def sync_connection(connection_id: str, confirm: Confirm = False) -> dict[str, Any]:
+    async def sync_connection(
+        connection_id: Annotated[
+            str, Field(description="a broker connection id from list_connections")
+        ],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
         """Sync one of your connections now: read balances, positions and
         activity from the provider (read-only there) into the linked broker
         portfolios. Without confirm=true returns a preview and syncs nothing."""
@@ -49,4 +59,22 @@ def register(t: ToolContext) -> None:
                 ],
             )
         result = await t.post(f"/api/connections/{cid}/sync")
+        return applied(result=result)
+
+    @server.tool(annotations=SYNC)
+    async def sync_all_connections(confirm: Confirm = False) -> dict[str, Any]:
+        """Sync every one of your connections now (read-only at the
+        providers). The answer lists the syncs that worked under ok and the
+        connections that could not sync under failed, each with a reason.
+        Without confirm=true returns a preview and syncs nothing."""
+        connections = items(await t.get("/api/connections"))["items"]
+        if not confirm:
+            return preview(
+                connections=connections,
+                warnings=[
+                    "reads from every connected provider (read-only there) and replaces "
+                    "today's synced snapshot of every linked portfolio"
+                ],
+            )
+        result = await t.post("/api/connections/sync")
         return applied(result=result)

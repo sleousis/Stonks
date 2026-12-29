@@ -25,8 +25,10 @@ from stonks.mcp.tools.common import (
     READ,
     STATUS_CHANGE,
     STATUS_HINTS,
+    BarInterval,
     Benchmark,
     Confirm,
+    DraftId,
     EmbargoBars,
     Hypothesis,
     IsoDate,
@@ -41,6 +43,7 @@ from stonks.mcp.tools.common import (
     RegisterIfPasses,
     RegisterStrategy,
     RouteRead,
+    StrategyId,
     SurvivalPreset,
     SurvivalTestName,
     TestOptions,
@@ -173,14 +176,20 @@ def register(t: ToolContext) -> None:
         return await t.post("/api/studio/flow/check", {"document": document})
 
     @server.tool(annotations=READ)
-    async def get_draft_flow(draft_id: str) -> dict[str, Any]:
+    async def get_draft_flow(draft_id: DraftId) -> dict[str, Any]:
         """One rule draft as blocks, with its layout, its check and the
         revision edit_draft_flow needs. Say its notes with every result: they
         mark names chosen knowing what happened later."""
         return await t.get(draft_path(draft_id, "flow"))
 
     @server.tool(annotations=EDIT)
-    async def edit_draft_flow(draft_id: str, revision: str, edits: FlowEdits) -> dict[str, Any]:
+    async def edit_draft_flow(
+        draft_id: DraftId,
+        revision: Annotated[
+            str, Field(description="the revision get_draft_flow or your last change returned")
+        ],
+        edits: FlowEdits,
+    ) -> dict[str, Any]:
         """Change a rule draft as blocks: all edits or none. Give the revision
         of get_draft_flow (or of the last change). A 409 means somebody else
         changed the draft: read it again. The answer has the new revision and
@@ -190,15 +199,33 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_flow_values(
-        draft_id: str,
-        ticker: Annotated[str | None, Field(max_length=32)] = None,
-        day: IsoDate | None = None,
-        own: Annotated[list[str] | None, Field(max_length=5)] = None,
-        test: Annotated[str | None, Field(max_length=64)] = None,
+        draft_id: DraftId,
+        ticker: Annotated[
+            str | None,
+            Field(
+                max_length=32,
+                description="the stock to explain, e.g. AAPL.US; default one of the names shown",
+            ),
+        ] = None,
+        day: Annotated[
+            IsoDate | None, Field(description="YYYY-MM-DD; default the practice end")
+        ] = None,
+        own: Annotated[
+            list[str] | None, Field(max_length=5, description="up to 5 tickers of your own to add")
+        ] = None,
+        test: Annotated[
+            str | None,
+            Field(
+                max_length=64,
+                description="the job id of a finished test of this draft, to explain one of its trades",
+            ),
+        ] = None,
         bought: Annotated[
             datetime | None, Field(description="when the trade filled, or its day alone")
         ] = None,
-        later: bool = False,
+        later: Annotated[
+            bool, Field(description="also give the prices after the day, up to the practice end")
+        ] = False,
     ) -> dict[str, Any]:
         """What every block of a rule draft says for one stock up to one day
         (default: the practice end), and how many of about 20 names say yes.
@@ -231,7 +258,10 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=JOB)
     async def quick_test_draft(
-        draft_id: str, own: Annotated[list[str] | None, Field(max_length=5)] = None
+        draft_id: DraftId,
+        own: Annotated[
+            list[str] | None, Field(max_length=5, description="up to 5 tickers of your own to add")
+        ] = None,
     ) -> dict[str, Any]:
         """Queue a quick test of a rule draft: the real backtest over up to
         20 names Stonks picks from the strategy's lineage and 5 years up to
@@ -242,7 +272,12 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=JOB)
     async def fetch_flow_value_names(
-        draft_id: str, tickers: Tickers, day: IsoDate | None = None
+        draft_id: DraftId,
+        tickers: Tickers,
+        day: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; the day the values are for; default the practice end"),
+        ] = None,
     ) -> dict[str, Any]:
         """Fetch the bars a rule draft's block values lack (the `missing`
         names of get_flow_values) as the lab's data job. Returns the job:
@@ -252,11 +287,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def estimate_draft_test(
-        draft_id: str,
+        draft_id: DraftId,
         universe: Tickers,
         start: IsoDate,
         end: IsoDate,
-        interval: str = "1d",
+        interval: BarInterval = "1d",
     ) -> dict[str, Any]:
         """What a backtest of a rule draft would cost before it starts. Over
         the limit it would be refused: offer fewer names (names_that_fit) or
@@ -265,7 +300,7 @@ def register(t: ToolContext) -> None:
         return await t.post(draft_path(draft_id, "estimate"), body)
 
     @server.tool(annotations=READ)
-    async def get_strategy_flow(strategy_id: str) -> dict[str, Any]:
+    async def get_strategy_flow(strategy_id: StrategyId) -> dict[str, Any]:
         """A registered rule strategy as blocks, to read only. Copy its
         document into create_draft (flow) to change it."""
         return await t.get(f"/api/studio/strategies/{seg(strategy_id)}/flow")
@@ -277,14 +312,14 @@ def register(t: ToolContext) -> None:
         return {**page, "items": [_shown(d) for d in page.get("items") or []]}
 
     @server.tool(annotations=READ)
-    async def get_draft(draft_id: str) -> dict[str, Any]:
+    async def get_draft(draft_id: DraftId) -> dict[str, Any]:
         """One Studio draft: spec, kind, status and its registered strategy's
         status. A code draft's Python is never returned: read it in the Studio."""
         return _shown(await t.get(draft_path(draft_id), hints=HINTS))
 
     @server.tool(annotations=READ)
     async def list_draft_backtests(
-        draft_id: str, limit: Limit = 20, offset: Offset = 0
+        draft_id: DraftId, limit: Limit = 20, offset: Offset = 0
     ) -> dict[str, Any]:
         """A draft's finished backtests, newest first (return, Sharpe, worst
         drop, trades), and n_tries: how often the draft was tried. Use it to
@@ -294,7 +329,7 @@ def register(t: ToolContext) -> None:
         return await t.get(path, {"limit": limit, "offset": offset}, hints=HINTS)
 
     @server.tool(annotations=READ)
-    async def get_draft_checks(draft_id: str) -> dict[str, Any]:
+    async def get_draft_checks(draft_id: DraftId) -> dict[str, Any]:
         """How often a rule draft's strategy was checked, with its copies, and
         its practice end: the last day a backtest or lab run of it reads.
         Later months are kept back for a final check, so a window past it is
@@ -306,10 +341,23 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=JOB)
     async def create_draft(
         name: DraftName,
-        spec: Spec | None = None,
-        kind: Literal["rule", "code"] = "rule",
+        spec: Annotated[
+            Spec | None,
+            Field(
+                description="rule spec (see get_rule_schema); constructor params for code drafts"
+            ),
+        ] = None,
+        kind: Annotated[
+            Literal["rule", "code"],
+            Field(description="rule (blocks or a spec) or code (Python in the sandbox)"),
+        ] = "rule",
         source_code: SourceCode = None,
-        flow: StrategyBlocks | None = None,
+        flow: Annotated[
+            StrategyBlocks | None,
+            Field(
+                description="a rule draft as blocks (see get_flow_schema): blocks, and for each the blocks it reads under in. Instead of spec"
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Create a Studio draft (saved, not registered, never traded). Rule
         drafts take a spec, or a flow (the strategy as blocks); code drafts (kind code) take source_code, run only
@@ -322,8 +370,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=EDIT)
     async def update_draft(
-        draft_id: str,
-        name: Annotated[str | None, Field(min_length=1, max_length=100)] = None,
+        draft_id: DraftId,
+        name: Annotated[
+            str | None,
+            Field(min_length=1, max_length=100, description="the new name; left out: unchanged"),
+        ] = None,
         spec: Annotated[dict[str, Any] | None, Field(description="replaces the spec")] = None,
         source_code: SourceCode = None,
         base_revision: Annotated[
@@ -342,12 +393,15 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=JOB)
     async def validate_draft(
-        draft_id: str,
+        draft_id: DraftId,
         tickers: Annotated[
             list[str] | None,
             Field(max_length=20, description="lake tickers to smoke-run on; default sample data"),
         ] = None,
-        as_of: IsoDate | None = None,
+        as_of: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; the day the smoke run decides on; default the latest"),
+        ] = None,
         bars: Annotated[int | None, Field(ge=1, le=250, description="bars to evaluate")] = None,
     ) -> dict[str, Any]:
         """Validate a draft and smoke-run it (on lake tickers or synthetic data).
@@ -357,16 +411,29 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=JOB)
     async def run_draft_backtest(
-        draft_id: str,
+        draft_id: DraftId,
         universe: Tickers,
         start: IsoDate,
         end: IsoDate,
-        interval: str = "1d",
-        initial_cash: Annotated[float, Field(gt=0)] = 10_000.0,
-        threshold: float = 0.0,
-        rebalance_every_bars: Annotated[int, Field(ge=1)] = 1,
-        slippage_bps: Annotated[float, Field(ge=0)] = 0.0,
-        fee_per_trade: Annotated[float, Field(ge=0)] = 0.0,
+        interval: BarInterval = "1d",
+        initial_cash: Annotated[
+            float, Field(gt=0, description="starting cash of the test")
+        ] = 10_000.0,
+        threshold: Annotated[
+            float,
+            Field(
+                description="buy only when the expected return is above this fraction (0.01 is 1%)"
+            ),
+        ] = 0.0,
+        rebalance_every_bars: Annotated[
+            int, Field(ge=1, description="decide every this many bars (1: every bar)")
+        ] = 1,
+        slippage_bps: Annotated[
+            float, Field(ge=0, description="price lost on every fill, in basis points (100 is 1%)")
+        ] = 0.0,
+        fee_per_trade: Annotated[
+            float, Field(ge=0, description="money taken off per trade, in the test's currency")
+        ] = 0.0,
         cost_model: LabCostModel = None,
         benchmark: Benchmark = None,
     ) -> dict[str, Any]:
@@ -391,7 +458,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=JOB)
     async def run_draft_lab(
-        draft_id: str,
+        draft_id: DraftId,
         universe: Tickers,
         start: IsoDate,
         end: IsoDate,
@@ -402,9 +469,18 @@ def register(t: ToolContext) -> None:
         tuner: TunerName = "random",
         objective: ObjectiveName = "sharpe",
         budget: Annotated[int, Field(ge=1, le=1000, description="tuner trials")] = 20,
-        train_ratio: Annotated[float, Field(gt=0, lt=1)] = 0.7,
-        interval: str = "1d",
-        seed: int = 0,
+        train_ratio: Annotated[
+            float,
+            Field(
+                gt=0,
+                lt=1,
+                description="share of the window used for tuning (0.7: the last 30% is held back)",
+            ),
+        ] = 0.7,
+        interval: BarInterval = "1d",
+        seed: Annotated[
+            int, Field(description="random seed: the same seed gives the same run")
+        ] = 0,
         register_strategy: RegisterStrategy = False,
         register_if_passes: RegisterIfPasses = False,
         confirm: RegisterConfirm = False,
@@ -452,7 +528,7 @@ def register(t: ToolContext) -> None:
     add_alias(t, run_draft_lab, JOB)
 
     @server.tool(annotations=STATUS_CHANGE)
-    async def delete_draft(draft_id: str, confirm: Confirm = False) -> dict[str, Any]:
+    async def delete_draft(draft_id: DraftId, confirm: Confirm = False) -> dict[str, Any]:
         """Delete one of your Studio drafts. A strategy already registered
         from it stays registered. Without confirm=true returns a preview
         (the draft's name, kind and status) and deletes nothing."""
@@ -497,7 +573,7 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=GUARDED_CREATE)
-    async def register_draft(draft_id: str, confirm: Confirm = False) -> dict[str, Any]:
+    async def register_draft(draft_id: DraftId, confirm: Confirm = False) -> dict[str, Any]:
         """Put a draft's strategy on trial (a test book, never traded until
         enabled). Without confirm=true returns a preview and changes nothing:
         its daily_run says which of its names the daily run does not trade."""
@@ -505,7 +581,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=STATUS_CHANGE)
     async def enable_draft(
-        draft_id: str,
+        draft_id: DraftId,
         confirm: Confirm = False,
         reason: Reason = None,
         override: Override = False,
@@ -520,7 +596,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=STATUS_CHANGE)
     async def disable_draft(
-        draft_id: str, confirm: Confirm = False, reason: Reason = None
+        draft_id: DraftId, confirm: Confirm = False, reason: Reason = None
     ) -> dict[str, Any]:
         """Move a registered draft's strategy back on trial (stops trading it).
         Needs a reason. Without confirm=true returns a preview and changes nothing."""

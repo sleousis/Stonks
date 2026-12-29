@@ -81,9 +81,10 @@ app-data-table td a,
   text-decoration: none;
 
   // A mouse needs 24px (WCAG 2.5.8): padding with a matching negative margin
-  // grows the target without changing the row.
-  padding-block: var(--space-1);
-  margin-block: calc(-1 * var(--space-1));
+  // grows the target without changing the row. The small ticker face needs
+  // 2px more than the 4px step on each side, or it stops at 22px.
+  padding-block: calc(var(--space-1) + 2px);
+  margin-block: calc(-1 * var(--space-1) - 2px);
 
   &:hover,
   &:focus-visible {

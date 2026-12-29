@@ -111,6 +111,11 @@ class StreamHealthView(BaseModel):
     bars_quarantined: int = 0
     #: The recorder: ``off``, ``on`` or ``stopped`` (a full disk).
     recording: str = "off"
+    #: Gaps no backfill has filled so far.
+    gaps_open: int = 0
+    #: Feeds of the source (``us``, ``crypto``) that send nothing while their
+    #: market is open. Empty once the engine stops.
+    silent_feeds: list[str] = []
 
 
 class EngineView(BaseModel):
@@ -334,6 +339,8 @@ def stream_health_view(
         future_ticks=h.future_ticks,
         bars_quarantined=h.bars_quarantined,
         recording=h.recording,
+        gaps_open=h.gaps_open,
+        silent_feeds=list(h.silent_feeds) if live else [],
     )
 
 
