@@ -11085,7 +11085,7 @@
   "Trading costs": "Κόστη συναλλαγών",
   "Market taxes": "Φόροι αγορών",
   "charged by the country of the company": "τους επιβάλλει η χώρα της εταιρείας",
-  "Official rate": "Επίσημος συντελεστής",
+  "{rate} since {day}, official page": "{rate} από {day}, επίσημη σελίδα",
   "UK stamp duty": "Τέλος χαρτοσήμου Ηνωμένου Βασιλείου",
   "Irish stamp duty": "Τέλος χαρτοσήμου Ιρλανδίας",
   "French transaction tax": "Γαλλικός φόρος συναλλαγών",

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from stonks.backtest.costs import CostModelSettings
-from stonks.backtest.market_taxes import MarketTax, TaxGap, market_taxes
+from stonks.backtest.market_taxes import MarketTax, TaxGap, TaxRate, market_taxes
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.trades import fill_slippage
 from stonks.core.types import AssetClass
@@ -43,8 +43,8 @@ class TaxPaid:
 
     tax: MarketTax
     amount: float
-    #: The official pages of the rates that were charged, oldest first.
-    sources: tuple[str, ...]
+    #: The rates that were charged, oldest first.
+    rates: tuple[TaxRate, ...]
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ def _taxes_paid(
         return (), ()
     rules = settings.market_taxes
     amounts: dict[str, float] = {}
-    pages: dict[str, dict[str, None]] = {}
+    rates: dict[str, set[TaxRate]] = {}
     gaps: dict[tuple[str, TaxGap], None] = {}
     for fill in broker.fills:
         day = fill.filled_at.date()
@@ -115,9 +115,10 @@ def _taxes_paid(
         rate = tax.rate_on(day) if tax is not None else None
         if paid and tax is not None and rate is not None:
             amounts[tax.country] = amounts.get(tax.country, 0.0) + paid
-            pages.setdefault(tax.country, {})[rate.source] = None
+            rates.setdefault(tax.country, set()).add(rate)
     known = market_taxes()
     paid_by_market = [
-        TaxPaid(tax=known[c], amount=a, sources=tuple(pages[c])) for c, a in amounts.items()
+        TaxPaid(tax=known[c], amount=a, rates=tuple(sorted(rates[c], key=lambda r: r.since)))
+        for c, a in amounts.items()
     ]
     return tuple(sorted(paid_by_market, key=lambda t: -t.amount)), tuple(sorted(gaps))

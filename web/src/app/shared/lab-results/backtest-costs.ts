@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { BacktestCostsView, MarketTaxGapView } from '../../api/models';
-import { formatMoney, formatPercent } from '../../core/format/format';
+import { formatDate, formatMoney, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { NA } from '../metrics';
@@ -138,9 +138,9 @@ export function taxNotes(c: BacktestCostsView): string[] {
           <li>
             <span>{{ tax.word }}</span>
             <span class="num">{{ tax.amount }}</span>
-            @for (source of tax.sources; track source) {
-              <a [href]="source" target="_blank" rel="noopener noreferrer"
-                >{{ 'Official rate' | t
+            @for (rate of tax.rates; track rate.source) {
+              <a [href]="rate.source" target="_blank" rel="noopener noreferrer"
+                >{{ rate.text
                 }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
               >
             }
@@ -200,7 +200,13 @@ export class BacktestCosts {
       name: tax.name,
       word: taxWord(tax.name, tax.label),
       amount: tax.amount === null ? NA : formatMoney(tax.amount, { currency: this.currency() }),
-      sources: tax.sources,
+      rates: tax.rates.map((r) => ({
+        source: r.source,
+        text: t('{rate} since {day}, official page', {
+          rate: formatPercent(r.bps / 10_000),
+          day: formatDate(r.since),
+        }),
+      })),
     })),
   );
   protected readonly notes = computed(() => taxNotes(this.costs()));

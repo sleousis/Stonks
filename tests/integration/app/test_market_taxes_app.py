@@ -16,8 +16,8 @@ from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.market_taxes import TaxFacts
 from stonks.config import RiskPolicy
 from stonks.core.protocols import SurvivalReport
+from stonks.lab.dataset import LabDataset
 from stonks.lab.survival.cross_instrument import _with_market_taxes
-from stonks.lab.types import LabDataset
 from stonks.production.live.amount_costs import PaperFill, amount_costs
 from stonks.production.manual import ManualBook, ManualOrder, place_manual_order
 from stonks.production.settings_builder import build_tick_settings
@@ -34,7 +34,7 @@ TAX = 0.004  # the French rate since 2025-04-01
 def french(services):
     """UP.US is the New York line of a French company."""
     with services.context.lake() as lake:
-        lake.connection.execute(
+        lake.con.execute(
             "UPDATE instruments SET isin = 'FR0000121014', security_type = 'common_stock'"
             " WHERE id = 'UP.US'"
         )

@@ -72,9 +72,17 @@ describe('what a backtest cost', () => {
           label: 'UK stamp duty',
           country: 'GB',
           amount: 4,
-          sources: [source],
+          currency: 'USD',
+          rates: [{ since: '1996-07-01', bps: 50, source }],
         },
-        { name: 'new_tax', label: 'A new tax', country: 'XX', amount: 1, sources: [] },
+        {
+          name: 'new_tax',
+          label: 'A new tax',
+          country: 'XX',
+          amount: 1,
+          currency: 'USD',
+          rates: [],
+        },
       ],
       tax_gaps: [{ ticker: 'X.LSE', reason: 'company_unknown' }],
     };
@@ -92,6 +100,7 @@ describe('what a backtest cost', () => {
     const rows = [...el.querySelectorAll('li')].map((li) => li.textContent?.trim());
     expect(rows[0]).toContain('UK stamp duty');
     expect(rows[0]).toContain('$4.00');
+    expect(rows[0]).toContain('0.50% since');
     expect(rows[1]).toContain('A new tax');
     expect(el.querySelector('li a')?.getAttribute('href')).toBe(source);
     expect(el.textContent).toContain('no market tax was charged: X.LSE.');

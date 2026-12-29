@@ -91,7 +91,9 @@ def test_taxes_are_apart_from_the_fees():
     (tax,) = paid.taxes
     assert tax.tax.name == "uk_stamp_duty"
     assert tax.amount == pytest.approx(1_000.0 * 0.005, rel=1e-3)
-    assert tax.sources == ("https://www.legislation.gov.uk/ukpga/1996/8/section/194",)
+    assert [(r.bps, r.source) for r in tax.rates] == [
+        (50.0, "https://www.legislation.gov.uk/ukpga/1996/8/section/194")
+    ]
     assert paid.tax_gaps == (("B.LSE", "company_unknown"),)
     charged = sum(f.fee for f in broker.fills)
     assert paid.fees + paid.tax == pytest.approx(charged)
@@ -111,6 +113,7 @@ def test_the_view_carries_the_taxes_and_reads_an_old_result():
     paid = costs_paid(_broker(rules, {"A.PA": 10.0}), rules, start=10_000.0)
     view = BacktestCostsView.of(paid, "EUR").model_dump(mode="json")
     assert [(t["name"], t["country"]) for t in view["taxes"]] == [("france_transaction_tax", "FR")]
+    assert view["taxes"][0]["rates"][0]["since"] == "2025-04-01"
     assert view["tax_gaps"] == [{"ticker": "A.PA", "reason": "kind_unknown"}]
     del view["taxes"], view["tax_gaps"]
     assert BacktestCostsView.model_validate(view).taxes == []

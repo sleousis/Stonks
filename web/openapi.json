@@ -31557,6 +31557,18 @@
             "title": "Country",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of amount, null when it is not known.",
+            "title": "Currency"
+          },
           "label": {
             "description": "Its name in English.",
             "title": "Label",
@@ -31567,12 +31579,12 @@
             "title": "Name",
             "type": "string"
           },
-          "sources": {
-            "description": "The official pages of the rates that were charged.",
+          "rates": {
+            "description": "The rates that were charged, oldest first.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/MarketTaxRateView"
             },
-            "title": "Sources",
+            "title": "Rates",
             "type": "array"
           }
         },
@@ -31581,9 +31593,37 @@
           "label",
           "country",
           "amount",
-          "sources"
+          "currency",
+          "rates"
         ],
         "title": "MarketTaxPaidView",
+        "type": "object"
+      },
+      "MarketTaxRateView": {
+        "description": "A market tax's rate from the day it started.",
+        "properties": {
+          "bps": {
+            "description": "The rate in basis points of the trade, 50 for 0.5%.",
+            "title": "Bps",
+            "type": "number"
+          },
+          "since": {
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          },
+          "source": {
+            "description": "The official page the rate was read from.",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "bps",
+          "source"
+        ],
+        "title": "MarketTaxRateView",
         "type": "object"
       },
       "MarketTaxSettings": {

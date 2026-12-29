@@ -25,20 +25,20 @@ ISINS = {
 def _add(lake, ticker: str, **values: Any) -> None:
     row = {"id": ticker, "asset_class": "equity", "security_type": "common_stock", **values}
     marks = ", ".join("?" for _ in row)
-    lake.connection.execute(
+    lake.con.execute(
         f"INSERT INTO instruments ({', '.join(row)}) VALUES ({marks})", list(row.values())
     )
 
 
 def _shares(lake, ticker: str, day: date, shares: float) -> None:
-    lake.connection.execute(
+    lake.con.execute(
         "INSERT INTO shares_outstanding (ticker, date, shares) VALUES (?, ?, ?)",
         [ticker, day, shares],
     )
 
 
 def _close(lake, ticker: str, day: date, close: float) -> None:
-    lake.connection.execute(
+    lake.con.execute(
         "INSERT INTO bars (ticker, timestamp, interval, open, high, low, close, adj_close, volume)"
         " VALUES (?, ?, '1d', ?, ?, ?, ?, ?, 1)",
         [ticker, day, close, close, close, close, close],
@@ -113,7 +113,7 @@ def test_a_price_in_another_currency_gives_no_value(lake):
 def test_facts_already_there_are_kept(lake):
     _add(lake, "VOD.LSE", isin=ISINS["GB"])
     once = with_tax_facts(COSTS, lake, ["VOD.LSE"], end=END)
-    lake.connection.execute("UPDATE instruments SET isin = NULL")
+    lake.con.execute("UPDATE instruments SET isin = NULL")
     again = with_tax_facts(once, lake, ["VOD.LSE"], end=END)
     assert again == once
 

@@ -17121,6 +17121,12 @@ export type MarketTaxPaidView = {
      */
     country: string;
     /**
+     * Currency
+     *
+     * Of amount, null when it is not known.
+     */
+    currency: string | null;
+    /**
      * Label
      *
      * Its name in English.
@@ -17133,11 +17139,35 @@ export type MarketTaxPaidView = {
      */
     name: string;
     /**
-     * Sources
+     * Rates
      *
-     * The official pages of the rates that were charged.
+     * The rates that were charged, oldest first.
      */
-    sources: Array<string>;
+    rates: Array<MarketTaxRateView>;
+};
+
+/**
+ * MarketTaxRateView
+ *
+ * A market tax's rate from the day it started.
+ */
+export type MarketTaxRateView = {
+    /**
+     * Bps
+     *
+     * The rate in basis points of the trade, 50 for 0.5%.
+     */
+    bps: number;
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Source
+     *
+     * The official page the rate was read from.
+     */
+    source: string;
 };
 
 /**

@@ -121,7 +121,8 @@ def _values(
     if shares.empty:
         return {}
     prices = lake.sql(
-        "SELECT ticker, CAST(year(date) AS INTEGER) + 1 AS tax_year, avg(close) AS mean,"
+        "SELECT ticker, CAST(year(date) AS INTEGER) + 1 AS tax_year,"
+        " avg(close) FILTER (month(date) = 11) AS mean,"
         f" arg_max(close, date) AS last FROM {prices_relation(lake, names)}"
         " WHERE ticker = ANY(?) AND date BETWEEN ? AND ? AND close > 0"
         " AND (month(date) = 11 OR (month(date) = 12 AND day(date) = 1))"
@@ -137,10 +138,10 @@ def _values(
     for r in prices.itertuples(index=False):
         ticker, year = str(r.ticker), int(r.tax_year)
         known = [n for day, n in held.get(ticker, ()) if day <= date(year - 1, 12, 1)]
-        if known:
-            averaged = sized[ticker].measured == "november_average"
-            price = float(r.mean if averaged else r.last)
-            out.setdefault(ticker, {})[year] = known[-1] * price
+        averaged = sized[ticker].measured == "november_average"
+        price = r.mean if averaged else r.last
+        if known and not pd.isna(price):
+            out.setdefault(ticker, {})[year] = known[-1] * float(price)
     return out
 
 

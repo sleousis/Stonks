@@ -7438,9 +7438,20 @@ What one market took as tax from a backtest's trades.
 |-------|------|----------|-------------|
 | `amount` | number \| null | yes | The money it took. |
 | `country` | string | yes | The country of the companies it covers, as an ISO code. |
+| `currency` | string \| null | yes | Of amount, null when it is not known. |
 | `label` | string | yes | Its name in English. |
 | `name` | string | yes | The tax, such as uk_stamp_duty. |
-| `sources` | list[string] | yes | The official pages of the rates that were charged. |
+| `rates` | list[[MarketTaxRateView](#markettaxrateview)] | yes | The rates that were charged, oldest first. |
+
+### MarketTaxRateView
+
+A market tax's rate from the day it started.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bps` | number | yes | The rate in basis points of the trade, 50 for 0.5%. |
+| `since` | date | yes |  |
+| `source` | string | yes | The official page the rate was read from. |
 
 ### MarketTaxSettings
 

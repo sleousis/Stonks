@@ -3,6 +3,8 @@ results (``app.lab_outcome``)."""
 
 from __future__ import annotations
 
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 from stonks.app.serialize import FiniteFloat, UtcDatetime
@@ -60,6 +62,14 @@ class BenchmarkStatsView(BaseModel):
         )
 
 
+class MarketTaxRateView(BaseModel):
+    """A market tax's rate from the day it started."""
+
+    since: date
+    bps: float = Field(description="The rate in basis points of the trade, 50 for 0.5%.")
+    source: str = Field(description="The official page the rate was read from.")
+
+
 class MarketTaxPaidView(BaseModel):
     """What one market took as tax from a backtest's trades."""
 
@@ -67,7 +77,8 @@ class MarketTaxPaidView(BaseModel):
     label: str = Field(description="Its name in English.")
     country: str = Field(description="The country of the companies it covers, as an ISO code.")
     amount: FiniteFloat = Field(description="The money it took.")
-    sources: list[str] = Field(description="The official pages of the rates that were charged.")
+    currency: str | None = Field(description="Of amount, null when it is not known.")
+    rates: list[MarketTaxRateView] = Field(description="The rates that were charged, oldest first.")
 
 
 class MarketTaxGapView(BaseModel):
@@ -133,7 +144,8 @@ class BacktestCostsView(BaseModel):
                     label=t.tax.label,
                     country=t.tax.country,
                     amount=t.amount,
-                    sources=list(t.sources),
+                    currency=currency,
+                    rates=[MarketTaxRateView(**r.model_dump()) for r in t.rates],
                 )
                 for t in paid.taxes
             ],
