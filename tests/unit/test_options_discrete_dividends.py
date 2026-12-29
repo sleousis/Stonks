@@ -16,9 +16,12 @@ from datetime import date, timedelta
 import pytest
 
 from stonks.core.options import OptionContract
+from stonks.options.analytics import analyze
+from stonks.options.chain import OptionQuote
 from stonks.options.dividends import DividendRecord, KnownDividendForecast
 from stonks.options.market import PricingMarket
 from stonks.options.pricing import PricingInputs, pricing_model
+from stonks.options.pricing.quantlib_models import _QuantLibAmerican
 from stonks.options.rates import FlatRateCurve
 
 S, K, T, R, VOL = 100.0, 80.0, 1.0, 0.05, 0.2
@@ -149,3 +152,86 @@ def test_moved_keeps_the_yield_beyond_the_cash_dividends():
     assert moved.dividend_yield - moved.cash_dividend_yield() == pytest.approx(0.01)
     plain = replace(base, cash_dividends=(), dividend_yield=0.02)
     assert plain.moved(spot=50.0) == replace(plain, spot=50.0)
+
+
+# ---- how many prices one quote takes (each is a full grid) ------------------------------
+
+
+@pytest.fixture
+def grid_prices(monkeypatch):
+    """Counts the finite-difference prices the American models make."""
+    count = [0]
+    real = _QuantLibAmerican.price
+
+    def price(self, inputs):
+        count[0] += bool(inputs.cash_dividends)
+        return real(self, inputs)
+
+    monkeypatch.setattr(_QuantLibAmerican, "price", price)
+    return count
+
+
+CASES = [
+    (right, strike, vol)
+    for right in ("call", "put")
+    for strike in (85.0, 100.0, 115.0)
+    for vol in (0.15, 0.3, 0.9)
+]
+
+
+def _case(right: str, strike: float, vol: float) -> PricingInputs:
+    pv = 0.6 * math.exp(-0.04 * 0.08)
+    return PricingInputs(
+        right=right,  # type: ignore[arg-type]
+        spot=100.0,
+        strike=strike,
+        time=0.25,
+        rate=0.04,
+        dividend_yield=-math.log1p(-pv / 100.0) / 0.25,
+        vol=vol,
+        cash_dividends=((0.08, 0.6),),
+    )
+
+
+@pytest.mark.parametrize(("right", "strike", "vol"), CASES)
+def test_implied_vol_with_a_dividend_takes_few_prices(grid_prices, right, strike, vol):
+    baw = pricing_model("american_baw")
+    inputs = _case(right, strike, vol)
+    price = baw.price(inputs)
+    grid_prices[0] = 0
+    solved = baw.implied_vol(inputs.with_vol(0.2), price)
+    assert solved == pytest.approx(vol, abs=1e-5)
+    # far in the money a price hardly moves with the vol, so the search takes longer
+    assert grid_prices[0] <= (8 if price - inputs.intrinsic < 0.5 else 4)
+
+
+def test_implied_vol_with_a_dividend_is_none_outside_the_bounds():
+    baw = pricing_model("american_baw")
+    call, put = _case("call", 85.0, 0.2), _case("put", 115.0, 0.2)
+    assert baw.implied_vol(call, call.intrinsic - 0.5) is None
+    assert baw.implied_vol(call, 0.0) is None
+    assert baw.implied_vol(call, 100.5) is None
+    assert baw.implied_vol(put, put.intrinsic - 0.5) is None
+
+
+def test_the_delta_alone_is_the_delta_of_the_greeks(grid_prices):
+    baw = pricing_model("american_baw")
+    inputs = _case("put", 100.0, 0.3)
+    want = baw.greeks(inputs).delta
+    grid_prices[0] = 0
+    assert baw.delta(inputs) == want
+    assert grid_prices[0] <= 2
+
+
+def test_a_mark_and_a_vol_need_no_greeks(grid_prices):
+    as_of = date(2025, 6, 2)
+    contract = OptionContract("X.US", as_of + timedelta(days=45), 100.0, "call")
+    forecast = KnownDividendForecast(
+        {"X.US": [DividendRecord(as_of + timedelta(days=20), 0.5, as_of)]}, trailing_days=0
+    )
+    market = PricingMarket(FlatRateCurve(0.04), forecast)
+    quote = OptionQuote(contract, as_of, bid=4.0, ask=4.2, iv=0.3)
+    light = analyze(quote, 100.0, market=market, with_greeks=False)
+    assert (light.iv, light.mark, light.greeks) == (0.3, pytest.approx(4.1), None)
+    assert grid_prices[0] == 0
+    assert analyze(quote, 100.0, market=market).greeks is not None
