@@ -1,0 +1,32 @@
+event {"input": {"kind": "message", "userMessageId": 1}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_STARTED"}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 2, "elapsedMs": 0, "estimated": true, "runId": "trn#1", "tokensPerSecond": null}}
+event {"messageId": 2, "role": "assistant", "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "writing", "startedAt": "*", "step": 1}}
+event {"delta": "A long", "messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_END"}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"outcome": "success", "result": {"assistantMessageId": 2, "ending": "length"}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED", "usage": {"completionTokens": null, "elapsedMs": 0, "loadMs": null, "modelCalls": 1, "promptTokens": null, "tokensPerSecond": null, "toolMs": 0, "toolSteps": 0}}
+event {"outcome": "success", "result": {"assistantMessageId": 3, "ending": "interrupted"}, "runId": "trn#3", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED"}
+event {"input": {"kind": "continue", "parentRunId": "trn#1", "userMessageId": 0}, "runId": "trn#3", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_STARTED"}
+event {"runId": "trn#3", "stepName": "step:1", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#3", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"name": "stonks.usage", "runId": "trn#3", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 2, "elapsedMs": 0, "estimated": true, "runId": "trn#3", "tokensPerSecond": null}}
+event {"messageId": 4, "role": "assistant", "runId": "trn#3", "timestamp": "*", "type": "TEXT_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#3", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "writing", "startedAt": "*", "step": 1}}
+event {"delta": " answer.", "messageId": 4, "runId": "trn#3", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"messageId": 4, "runId": "trn#3", "timestamp": "*", "type": "TEXT_MESSAGE_END"}
+event {"messageId": 4, "name": "stonks.grounding", "notChecked": [], "status": null, "type": "CUSTOM"}
+event {"runId": "trn#3", "stepName": "step:1", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"outcome": "success", "result": {"assistantMessageId": 4, "ending": "answered"}, "runId": "trn#3", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED", "usage": {"completionTokens": null, "elapsedMs": 0, "loadMs": null, "modelCalls": 1, "promptTokens": null, "tokensPerSecond": null, "toolMs": 0, "toolSteps": 0}}
+message {"answers": null, "calls": [], "content": "look", "id": 1, "meta": {}, "parent": null, "reasoning": null, "reasoning_ms": null, "role": "user", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [], "content": "A long", "id": 2, "meta": {}, "parent": 1, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "cut_off", "turn": "trn#1"}
+message {"answers": null, "calls": [], "content": "", "id": 3, "meta": {"ending": "interrupted"}, "parent": null, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "interrupted", "turn": "trn#3"}
+message {"answers": null, "calls": [], "content": " answer.", "id": 4, "meta": {"grounding": ["asOf", "brokerSync", "claims", "cutoff", "figures", "memoryClaims", "messageId", "mostlyUnverified", "notChecked", "stale", "state"]}, "parent": 2, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "complete", "turn": "trn#3"}
+turn {"flags": {"attachment_hashes": [], "carried": {"external_seen": false, "listings": [], "not_checked": [], "pit": [], "portfolio_id": null, "tools": []}, "context_dropped": 0, "context_truncated": false, "edit": false, "regenerate": false, "stopped": false}, "id": "trn#1", "outcome": "length", "status": "done", "trace": []}
+turn {"flags": {"attachment_hashes": [], "context_dropped": 0, "context_truncated": false, "edit": false, "regenerate": false, "stopped": false}, "id": "trn#3", "outcome": "answered", "status": "done", "trace": []}
+chat {"hold": null, "leaf": 4, "tools": []}
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "look", "role": "user"}]
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "look", "role": "user"}, {"content": "A long", "role": "assistant"}, {"content": "Continue exactly where you stopped.", "role": "user"}]
+logged "assistant.recovered_turns"

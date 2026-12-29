@@ -57,6 +57,7 @@ address in the table: `web/src/app/page-states.spec.ts`.
 | `/insights/report` | `insights/period-report.page` | **No test yet** | "marks a partial report and an old rate, each said once (REQ-BOOKS-ST-2, ST-3)" | "names the periods of each length, the running one first" |
 | `/insights/risk` | `insights/risk.page` | "shows no empty list when no limit is set, only the one line (PB-02)" | "dates old readings and retries one failed panel (REQ-BOOKS-ST-3, REQ-BOOKS-X-5)" | "leaves \"why did a ticker trade\" to trading runs and orders (F68)" |
 | `/insights/tax` | `insights/tax.page` | **No test yet** | "marks partial and stale tax figures (REQ-BOOKS-ST-2, REQ-BOOKS-ST-3)" | "shows the settings and saves only what changed" |
+| `/insights/together` | `insights/together/together.page` | "explains an empty portfolio and still offers a basket" | "gives no figure when too much is unmeasured, and says so" | "reads the picked portfolio over a year and opens with the verdict" |
 | `/journal/trades/:tradeId` | `journal/journal-trade.page` | "treats a link with no trade number as not found, without asking the API" | "says why the moves are empty and where an outside trade came from" | "shows the screenshots kept with the review" |
 | `/journal` | `journal/journal.page` | **No test yet** | **No test yet** | "names the P&L calendar apart from the market calendar, and has a Costs tab (F29, F16)" |
 | `/lab/factors/:factorId` | `lab/factors/factor-detail.page` | **No test yet** | **No test yet** | "shows what the factor measures and links its formula to the editor" |

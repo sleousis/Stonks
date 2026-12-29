@@ -15,7 +15,6 @@ import pytest
 from pydantic import ValidationError
 
 from stonks.assistant import catalog, honesty, skills
-from stonks.assistant.chat_loop import EXTERNAL_WRITE, UNRESOLVED
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.prompt import SYSTEM_PROMPT, chat_system_prompt
 from stonks.assistant.tools import (
@@ -27,6 +26,7 @@ from stonks.assistant.tools import (
     _AsPrincipal,
     assistant_principal,
 )
+from stonks.assistant.turn.words import EXTERNAL_WRITE, UNRESOLVED
 
 from .chat_support import FakeBridge, harness, run
 

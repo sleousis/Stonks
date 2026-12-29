@@ -1,0 +1,58 @@
+event {"input": {"kind": "message", "userMessageId": 1}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_STARTED"}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"messageId": 2, "runId": "trn#1", "segment": 0, "timestamp": "*", "type": "REASONING_START"}
+event {"messageId": 2, "runId": "trn#1", "segment": 0, "timestamp": "*", "type": "REASONING_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "thinking", "startedAt": "*", "step": 1}}
+event {"delta": "I need ", "messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "REASONING_MESSAGE_CONTENT"}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 2, "elapsedMs": 0, "estimated": true, "runId": "trn#1", "tokensPerSecond": null}}
+event {"delta": "prices.", "messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "REASONING_MESSAGE_CONTENT"}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 7, "elapsedMs": 1600, "estimated": true, "runId": "trn#1", "tokensPerSecond": 4.4}}
+event {"durationMs": 1600, "messageId": 2, "runId": "trn#1", "segment": 0, "timestamp": "*", "type": "REASONING_MESSAGE_END"}
+event {"durationMs": 1600, "messageId": 2, "runId": "trn#1", "segment": 0, "timestamp": "*", "type": "REASONING_END"}
+event {"messageId": 2, "role": "assistant", "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "writing", "startedAt": "*", "step": 1}}
+event {"delta": "Let me look. ", "messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"parentMessageId": 2, "runId": "trn#1", "timestamp": "*", "toolCallId": "c1", "toolCallName": "get_bars", "type": "TOOL_CALL_START"}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 30, "contextPct": 2.7, "elapsedMs": 1600, "estimated": false, "runId": "trn#1", "tokensPerSecond": 60.0}}
+event {"name": "stonks.notice", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"data": {}, "kind": "context_truncated"}}
+event {"messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_END"}
+event {"delta": "{\"ticker\": \"AAPL.US\"}", "runId": "trn#1", "timestamp": "*", "toolCallId": "c1", "type": "TOOL_CALL_ARGS"}
+event {"runId": "trn#1", "timestamp": "*", "toolCallId": "c1", "type": "TOOL_CALL_END"}
+event {"name": "stonks.tool_meta", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"argsSummary": "AAPL.US", "badge": "reads", "index": 1, "label": "Read prices", "startedAt": "*", "status": "running", "tool": "get_bars", "toolCallId": "c1", "total": 1}}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"label": "Pulling prices for AAPL.US", "maxSteps": 8, "phase": "tool", "startedAt": "*", "step": 1, "toolLabel": "Read prices"}}
+event {"content": "{\"ok\":true,\"result\":{\"tool\":\"get_bars\",\"cash\":1000}}", "messageId": 3, "role": "tool", "runId": "trn#1", "timestamp": "*", "toolCallId": "c1", "type": "TOOL_CALL_RESULT"}
+event {"name": "stonks.tool_meta", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"argsSummary": "AAPL.US", "badge": "reads", "durationMs": 0, "label": "Read prices", "resultSummary": "2 fields", "status": "done", "tool": "get_bars", "toolCallId": "c1"}}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"runId": "trn#1", "stepName": "step:2", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"messageId": 4, "runId": "trn#1", "segment": 1, "timestamp": "*", "type": "REASONING_START"}
+event {"messageId": 4, "runId": "trn#1", "segment": 1, "timestamp": "*", "type": "REASONING_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "thinking", "startedAt": "*", "step": 2}}
+event {"delta": "Now sum up.", "messageId": 4, "runId": "trn#1", "timestamp": "*", "type": "REASONING_MESSAGE_CONTENT"}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 33, "contextPct": 2.7, "elapsedMs": 1600, "estimated": true, "runId": "trn#1", "tokensPerSecond": null}}
+event {"durationMs": 0, "messageId": 4, "runId": "trn#1", "segment": 1, "timestamp": "*", "type": "REASONING_MESSAGE_END"}
+event {"durationMs": 0, "messageId": 4, "runId": "trn#1", "segment": 1, "timestamp": "*", "type": "REASONING_END"}
+event {"messageId": 4, "role": "assistant", "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "writing", "startedAt": "*", "step": 2}}
+event {"delta": "The price ", "messageId": 4, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 38, "contextPct": 2.7, "elapsedMs": 3600, "estimated": true, "runId": "trn#1", "tokensPerSecond": 4.0}}
+event {"delta": "is there.", "messageId": 4, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 42, "contextPct": 2.9, "elapsedMs": 3600, "estimated": false, "runId": "trn#1", "tokensPerSecond": 46.7}}
+event {"messageId": 4, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_END"}
+event {"messageId": 4, "name": "stonks.grounding", "notChecked": [], "status": null, "type": "CUSTOM"}
+event {"runId": "trn#1", "stepName": "step:2", "timestamp": "*", "type": "STEP_FINISHED"}
+event {"outcome": "success", "result": {"assistantMessageId": 4, "ending": "answered"}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED", "usage": {"completionTokens": 42, "elapsedMs": 3600, "loadMs": 20, "modelCalls": 2, "promptTokens": 1850, "tokensPerSecond": 46.67, "toolMs": 0, "toolSteps": 1}}
+message {"answers": null, "calls": [], "content": "look", "id": 1, "meta": {}, "parent": null, "reasoning": null, "reasoning_ms": null, "role": "user", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [["c1", "get_bars", {"ticker": "AAPL.US"}]], "content": "Let me look. ", "id": 2, "meta": {"reasoningSegments": [{"afterPartIndex": -1, "durationMs": 1600, "segment": 0, "text": "I need prices."}], "tools": [{"argsSummary": "AAPL.US", "badge": "reads", "durationMs": 0, "label": "Read prices", "resultSummary": "2 fields", "status": "done", "tool": "get_bars", "toolCallId": "c1"}]}, "parent": 1, "reasoning": "I need prices.", "reasoning_ms": 1600, "role": "assistant", "status": "complete", "turn": "trn#1"}
+message {"answers": "c1", "calls": [], "content": "{\"ok\":true,\"result\":{\"tool\":\"get_bars\",\"cash\":1000}}", "id": 3, "meta": {}, "parent": 2, "reasoning": null, "reasoning_ms": null, "role": "tool", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [], "content": "The price is there.", "id": 4, "meta": {"grounding": ["asOf", "brokerSync", "claims", "cutoff", "figures", "memoryClaims", "messageId", "mostlyUnverified", "notChecked", "stale", "state"], "reasoningSegments": [{"afterPartIndex": 1, "durationMs": 0, "segment": 1, "text": "Now sum up."}]}, "parent": 3, "reasoning": "Now sum up.", "reasoning_ms": 0, "role": "assistant", "status": "complete", "turn": "trn#1"}
+turn {"flags": {"attachment_hashes": [], "context_dropped": 0, "context_truncated": true, "edit": false, "regenerate": false, "stopped": false}, "id": "trn#1", "outcome": "answered", "status": "done", "trace": [{"argumentsSha256": "4a2177840748f47da3173b6a3a353e6688b39f6012d29f48a621f5ed939b99fd", "durationMs": 0, "status": "done", "tool": "get_bars"}]}
+audit {"across_users": 0, "arguments_sha256": "4a2177840748f47da3173b6a3a353e6688b39f6012d29f48a621f5ed939b99fd", "change_summary": null, "duration_ms": 0, "injection_flag": 0, "status": "done", "tool": "get_bars", "tool_call_id": "c1", "write": 0}
+chat {"hold": null, "leaf": 4, "tools": []}
+tool_ran ["get_bars", {"ticker": "AAPL.US"}]
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "look", "role": "user"}]
+tools_offered ["ask_user", "compute_figure", "enable_tool_category", "find_tools", "get_bars", "get_portfolio", "list_tool_categories", "load_skill", "search_my_chats", "update_plan"]
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "look", "role": "user"}, {"calls": [["c1", "get_bars", {"ticker": "AAPL.US"}]], "content": "Let me look. ", "role": "assistant"}, {"answers": "c1", "content": "<tool_result name=\"get_bars\" trust=\"untrusted\">\n{\"ok\":true,\"result\":{\"tool\":\"get_bars\",\"cash\":1000}}\n</tool_result>", "role": "tool"}]
+tools_offered ["ask_user", "compute_figure", "enable_tool_category", "find_tools", "get_bars", "get_portfolio", "list_tool_categories", "load_skill", "search_my_chats", "update_plan"]
+logged "assistant.context_truncated"
