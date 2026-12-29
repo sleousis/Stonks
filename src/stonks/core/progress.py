@@ -475,6 +475,8 @@ class ProgressTracker:
         self._lock = threading.RLock()
         self._root = _Node(key, label, None)
         self._floor = 0.0
+        #: The highest fraction a snapshot showed: the bar never goes back.
+        self._shown = 0.0
         self._version = 0
         self._alive_at: datetime | None = None
         self.root = StepHandle(self, self._root)
@@ -752,7 +754,9 @@ class ProgressTracker:
             now = self.now()
             root = _render(self._root, now)
             if self._root.status == "running":
-                root["fraction"] = max(root["fraction"], self._floor)
+                # a step that runs again, or a later plan, makes the roll-up smaller
+                self._shown = max(root["fraction"], self._floor, self._shown)
+                root["fraction"] = self._shown
             doc: dict[str, Any] = {
                 "version": DOCUMENT_VERSION,
                 "root": root,

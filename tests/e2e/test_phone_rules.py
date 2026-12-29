@@ -169,6 +169,32 @@ def test_the_phone_checks_find_planted_faults(page):
     assert sideways_scroll(page)
 
 
+@pytest.mark.parametrize("shift", [0, 0.25, 0.5, 0.75])
+def test_a_target_two_pixels_short_is_found_wherever_it_sits(page: Page, shift: float):
+    """As in test_accessibility_gates.py: a layer's edges are rounded to pixels."""
+    page.set_viewport_size({"width": 400, "height": 400})
+    page.set_content(
+        f'<!doctype html><body style="margin:0"><div style="height:{400 + shift}px"></div>'
+        '<div style="will-change:transform">'
+        '<a href="#a" style="font:12px/18px monospace;padding:14px 0">BTC-USD.CC</a></div>'
+        '<div style="height:400px"></div>'
+    )
+    assert len(small_targets(page)) == 1
+
+
+@pytest.mark.parametrize(("height", "found"), [(48, 0), (22, 1)])
+def test_a_link_over_its_whole_row_counts_the_whole_row(page: Page, height: int, found: int):
+    """As in test_accessibility_gates.py: the press area need not be centred."""
+    page.set_viewport_size({"width": 400, "height": 400})
+    page.set_content(
+        "<!doctype html><style>.over::after{content:'';position:absolute;inset:0}</style>"
+        f'<div style="height:400px"></div><div style="position:relative;height:{height}px">'
+        '<a href="#a" class="over" style="font:12px/18px monospace">Scheduler stopped</a></div>'
+        '<div style="height:400px"></div>'
+    )
+    assert len(small_targets(page)) == found
+
+
 # ---- every page ---------------------------------------------------------------
 
 

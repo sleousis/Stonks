@@ -458,3 +458,23 @@ def test_a_job_added_while_the_writer_drains_still_gets_a_thread(store):
     writer.remove(ctx.job_id)
     second.join(timeout=5)
     assert not second.is_alive()
+
+
+def test_a_read_as_the_job_ends_never_shows_older_progress(store):
+    """REQ-LAB-PROG-3: the end of a job stores its last progress and then
+    drops the live tree. A read in that moment shows the stored one."""
+    job_id = _running(store)
+    ctx = _ctx(store, job_id)
+    writer = ProgressWriter(store)
+    writer.add(ctx)
+    with step("tuning", "Tuning", total=10, unit="trial", tracker=ctx.tracker) as tuning:
+        tuning.advance()
+        writer.flush(job_id)
+        tuning.advance(8)
+
+        def ended_just_now(_job_id: str) -> None:
+            writer.flush(job_id)
+            writer.remove(job_id)
+
+        store.live_progress = ended_just_now
+        assert store.get(job_id).progress == pytest.approx(0.9)
