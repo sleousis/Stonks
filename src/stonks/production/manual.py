@@ -814,14 +814,20 @@ def book_risk_context(
     *,
     universe: Sequence[str],
     volumes: Mapping[str, float] | None,
+    outside: Mapping[str, float] | None = None,
 ) -> RiskContext | None:
     """The risk context for orders a person places in ``book`` (a manual
     order or a confirmed rebalance plan): the policy's context when a rule
     needs one, and at a real broker the live context the live safeguards
     and the account rules read, as the tick builds them (19.8), with the
     book's FX rates when a ticker is in another currency (REQ-EXEC-SAFE-14).
-    A simulated book gets the paper order controls (REQ-PORT-PRE-9)."""
+    A simulated book gets the paper order controls (REQ-PORT-PRE-9).
+    ``outside``: the part of the account ``portfolio`` leaves out because the
+    book does not own it. The equity curve is the whole account's, so the
+    drawdown rules add it back, as they do in the tick. A caller that passes
+    the whole account has none."""
     context = None
+    outside = dict(outside or {})
     if needs_risk_context(book.risk):
         context = build_risk_context(
             lake,
@@ -846,14 +852,16 @@ def book_risk_context(
         as_of=as_of,
         allow_short=book.allow_short,
     )
+    context = replace(context, outside_positions=outside)
     if book.broker is None:
         return replace(context, paper=paper_controls(state, book.portfolio_id, as_of))
     held = [t for t, q in portfolio.positions.items() if abs(q) > _QTY_EPS]
     tickers = sorted({*universe, *held})
+    valued = sorted({*tickers, *outside})
     return replace(
         context,
-        live=_live_context(state, lake, book, as_of, tickers),
-        fx=load_book_fx(lake, tickers, book.currency, as_of) if book.currency else None,
+        live=_live_context(state, lake, book, as_of, tickers, outside),
+        fx=load_book_fx(lake, valued, book.currency, as_of) if book.currency else None,
     )
 
 
@@ -1025,7 +1033,12 @@ def _place_at_broker(
 
 
 def _live_context(
-    state: SqliteState, lake: Any, book: ManualBook, as_of: date, tickers: list[str]
+    state: SqliteState,
+    lake: Any,
+    book: ManualBook,
+    as_of: date,
+    tickers: list[str],
+    outside: Mapping[str, float],
 ) -> LiveContext:
     """What the live safeguards see of ``book`` (never raises: a context that
     cannot be built is empty, and the rules then refuse to open)."""
@@ -1041,6 +1054,7 @@ def _live_context(
             tickers=tickers,
             lake=lake,
             account_settings=settings_of(book.risk, "account_rules"),
+            external_positions=outside,
             currency=book.currency,
         )
     except Exception as exc:
