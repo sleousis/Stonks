@@ -300,7 +300,7 @@ class IntradaySetupService:
         )
         rules = self._ctx.settings.production.risk.rules.account_rules
         try:
-            check_day_trading(state, [paper], rules, on=self._now().date())
+            check_day_trading(state, [paper], rules, None, on=self._now().date())
         except EngineBookError:
             return True
         return False

@@ -112,33 +112,37 @@ def test_a_rule_needs_the_day_the_broker_confirmed_it(state):
 def test_the_old_rule_refuses_a_small_book_and_names_itself(state):
     set_profile(state, margin(), actor="u")
     with pytest.raises(EngineBookError, match=r"pattern day trader rule .*25,000"):
-        check_day_trading(state, [paper()], RULES, on=TODAY)
+        check_day_trading(state, [paper()], RULES, None, on=TODAY)
 
 
 def test_an_unconfirmed_account_is_told_how_to_change_the_rule(state):
     set_profile(state, margin(), actor="u")
     with pytest.raises(EngineBookError, match="Ask your broker which rule it applies"):
-        check_day_trading(state, [paper()], RULES, on=TODAY)
+        check_day_trading(state, [paper()], RULES, None, on=TODAY)
 
 
 def test_no_count_and_the_new_standard_allow_a_small_paper_book(state):
     for rule in ("none", "intraday_margin"):
         set_profile(state, margin(rule), actor="u")
-        check_day_trading(state, [paper()], RULES, on=TODAY)
+        check_day_trading(state, [paper()], RULES, None, on=TODAY)
 
 
 def test_the_new_standard_refuses_an_account_in_an_intraday_margin_deficit(state):
     set_profile(state, margin("intraday_margin"), actor="u")
     book = [paper(broker="ibkr")]
-    check_day_trading(state, book, RULES, equity={"b1": 5_000.0}, spare={"b1": 10.0}, on=TODAY)
+    check_day_trading(
+        state, book, RULES, None, equity={"b1": 5_000.0}, spare={"b1": 10.0}, on=TODAY
+    )
     with pytest.raises(EngineBookError, match=r"intraday margin standard.*250"):
         check_day_trading(
-            state, book, RULES, equity={"b1": 5_000.0}, spare={"b1": -250.0}, on=TODAY
+            state, book, RULES, None, equity={"b1": 5_000.0}, spare={"b1": -250.0}, on=TODAY
         )
     with pytest.raises(EngineBookError, match=r"intraday margin standard.*did not report"):
-        check_day_trading(state, book, RULES, equity={"b1": None}, spare={"b1": None}, on=TODAY)
+        check_day_trading(
+            state, book, RULES, None, equity={"b1": None}, spare={"b1": None}, on=TODAY
+        )
     # before the broker is asked there is nothing to judge
-    check_day_trading(state, book, RULES, on=TODAY)
+    check_day_trading(state, book, RULES, None, on=TODAY)
 
 
 # ---- the rule on each order ----------------------------------------------------------------

@@ -30,6 +30,7 @@ from stonks.accounts.rules import (
     Verdict,
     register_account_rule,
 )
+from stonks.portfolio.pipeline import scale_order
 
 _MARGIN = frozenset({"margin"})
 
@@ -90,12 +91,15 @@ class MarginWhatIf(AccountRule):
         if preview_of is None:
             return self.verdict(view, "drop", 0.0, "no what-if margin preview from the broker")
         # the preview prices a market order at the run's reference price
-        # (the decision price is set only after the risk rules)
-        order = replace(view.order, quantity=qty)
+        # (the decision price is set only after the risk rules), and the
+        # broker reads every price in the security's own currency
+        if view.problem is not None:
+            return self.verdict(view, "drop", 0.0, view.problem)
+        order = scale_order(replace(view.order, quantity=qty), 1.0 / view.rate)
         if order.limit_price is None and order.decision_price is None:
-            if view.price is None:
+            if view.native_price is None:
                 return self.verdict(view, "drop", 0.0, "no price to ask the what-if margin for")
-            order = replace(order, decision_price=view.price)
+            order = replace(order, decision_price=view.native_price)
         try:
             preview = preview_of(order)
         except Exception as exc:  # a failed what-if never lets an order through

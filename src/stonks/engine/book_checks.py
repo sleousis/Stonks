@@ -40,7 +40,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import SYSTEM_CLOCK, today
+from stonks.core.corporate_actions import CorporateActions
 from stonks.logging import get_logger
 from stonks.production.rules._account_settings import AccountRulesSettings
 from stonks.store.state import SqliteState
@@ -141,13 +142,21 @@ def reported_account(broker: Any) -> tuple[float | None, float | None]:
     return equity, None if spare is None else float(spare)
 
 
-def simulated_equity(state: SqliteState, portfolio_id: str, initial_cash: float) -> float:
-    """What a simulated book is worth: its starting cash and its fills, each
-    holding at its last fill price."""
+def simulated_equity(
+    state: SqliteState,
+    portfolio_id: str,
+    initial_cash: float,
+    actions: CorporateActions | None,
+    *,
+    on: date,
+) -> float:
+    """What a simulated book is worth on day ``on``: its starting cash and
+    its fills, each holding at its last fill price. ``actions`` as in
+    ``ownership.owned_positions``."""
     from stonks.engine.recovery import ledger_fills, ledger_portfolio
 
-    book = ledger_portfolio(state, portfolio_id, initial_cash)
-    last = {f.ticker: f.price for f in ledger_fills(state, portfolio_id)}
+    book = ledger_portfolio(state, portfolio_id, initial_cash, actions, on=on)
+    last = {f.ticker: f.price for f in ledger_fills(state, portfolio_id, actions, on=on)}
     return book.cash + sum(qty * last.get(t, 0.0) for t, qty in book.positions.items())
 
 
@@ -155,13 +164,16 @@ def check_day_trading(
     state: SqliteState,
     books: Sequence[Any],
     rules: AccountRulesSettings,
+    actions: CorporateActions | None,
     *,
+    on: date,
     equity: Mapping[str, float | None] | None = None,
     spare: Mapping[str, float | None] | None = None,
-    on: date | None = None,
 ) -> None:
     """Refuse a book whose margin account does not fit the day trading rule
-    its broker applies on ``on`` (default today), and name the rule.
+    its broker applies on day ``on``, and name the rule. ``actions``: the
+    lake's splits for a simulated book's fills, ``None`` when the lake was
+    not read.
     ``equity`` and ``spare`` (margin): what the broker reports per book id
     (``None``: it did not say, which refuses, since the rule then may
     apply). A broker book missing from them is not judged yet: its broker
@@ -169,13 +181,14 @@ def check_day_trading(
     from stonks.accounts.rules.day_trading import day_trading_rule, rule_confirmed
     from stonks.accounts.rules.profiles import get_profile
 
-    day = on or SYSTEM_CLOCK.now().date()
     for book in books:
         profile = get_profile(state, book.portfolio_id)
-        rule = day_trading_rule(profile, day)
+        rule = day_trading_rule(profile, on)
         if rule == "pattern_day_trader":
             if book.broker == "simulated":
-                value: float | None = simulated_equity(state, book.portfolio_id, book.initial_cash)
+                value: float | None = simulated_equity(
+                    state, book.portfolio_id, book.initial_cash, actions, on=on
+                )
             elif equity is not None and book.id in equity:
                 value = equity[book.id]
             else:
@@ -243,7 +256,8 @@ def config_problem(settings: Any, state: SqliteState) -> str | None:
     books = settings.engine.books
     try:
         check_sleeves(state, books)
-        check_day_trading(state, books, settings.production.risk.rules.account_rules)
+        rules = settings.production.risk.rules.account_rules
+        check_day_trading(state, books, rules, None, on=today(SYSTEM_CLOCK))
         check_delayed_quotes(settings.streaming.accept_delayed_quotes, state, books)
         check_real_money_gate(state, books)
     except EngineBookError as exc:

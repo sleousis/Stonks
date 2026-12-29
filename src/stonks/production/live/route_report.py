@@ -255,8 +255,10 @@ def _protection(
     from stonks.production.live.unprotected import unprotected_positions
     from stonks.production.ownership import manual_positions, owned_positions
 
-    held = _count(owned_positions(state, portfolio_id).values()) + _count(
-        manual_positions(state, portfolio_id).values()
+    # The report never opens the lake, which the server may hold: the splits
+    # the daily run recorded are the ones it knows.
+    held = _count(owned_positions(state, portfolio_id, None, on=today).values()) + _count(
+        manual_positions(state, portfolio_id, None, on=today).values()
     )
     if held == 0 or stop_risk_acceptance(state, portfolio_id) is not None:
         return held, held
@@ -265,7 +267,7 @@ def _protection(
         if settings_for is not None
         else stop_settings_for(state, settings.production.risk, portfolio_id)
     )
-    gaps = unprotected_positions(state, portfolio_id, settings_for=lookup, on=today)
+    gaps = unprotected_positions(state, portfolio_id, settings_for=lookup, on=today, actions=None)
     open_gaps = sum(1 for g in gaps if g.holder != "outside")
     return held, max(held - open_gaps, 0)
 

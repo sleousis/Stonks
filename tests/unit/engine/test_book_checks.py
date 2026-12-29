@@ -156,37 +156,37 @@ def cash_book(cash=10_000.0, broker="simulated"):
 def test_a_margin_book_under_the_threshold_is_refused(state):
     account(state)
     with pytest.raises(EngineBookError, match=r"b1 .*10,000.* 25,000"):
-        check_day_trading(state, [cash_book()], RULES)
+        check_day_trading(state, [cash_book()], RULES, None, on=DAYS[0])
 
 
 def test_a_margin_book_at_the_threshold_is_allowed(state):
     account(state)
-    check_day_trading(state, [cash_book(25_000.0)], RULES)
+    check_day_trading(state, [cash_book(25_000.0)], RULES, None, on=DAYS[0])
 
 
 def test_cash_accounts_and_no_profile_are_not_subject(state):
-    check_day_trading(state, [cash_book()], RULES)
+    check_day_trading(state, [cash_book()], RULES, None, on=DAYS[0])
     account(state, kind="cash")
-    check_day_trading(state, [cash_book()], RULES)
+    check_day_trading(state, [cash_book()], RULES, None, on=DAYS[0])
 
 
 def test_another_country_keeps_the_old_rule_until_the_broker_confirms(state):
     """REQ-LEAD-INTRA-6: the stricter rule stays until the broker's word."""
     account(state, jurisdiction="eu")
     with pytest.raises(EngineBookError, match="pattern day trader"):
-        check_day_trading(state, [cash_book()], RULES)
+        check_day_trading(state, [cash_book()], RULES, None, on=DAYS[0])
 
 
 def test_the_brokers_equity_decides_for_a_broker_book(state):
     account(state)
     broker_book = [cash_book(broker="ibkr")]
-    check_day_trading(state, broker_book, RULES, equity={"b1": 30_000.0})
+    check_day_trading(state, broker_book, RULES, None, on=DAYS[0], equity={"b1": 30_000.0})
     with pytest.raises(EngineBookError):
-        check_day_trading(state, broker_book, RULES, equity={"b1": 24_999.0})
+        check_day_trading(state, broker_book, RULES, None, on=DAYS[0], equity={"b1": 24_999.0})
     with pytest.raises(EngineBookError, match="did not report"):
-        check_day_trading(state, broker_book, RULES, equity={"b1": None})
+        check_day_trading(state, broker_book, RULES, None, on=DAYS[0], equity={"b1": None})
     # before the broker is asked there is nothing to judge
-    check_day_trading(state, broker_book, RULES)
+    check_day_trading(state, broker_book, RULES, None, on=DAYS[0])
 
 
 def test_losses_in_the_ledger_count_for_a_simulated_book(state):
@@ -199,7 +199,7 @@ def test_losses_in_the_ledger_count_for_a_simulated_book(state):
         [PF],
     )
     with pytest.raises(EngineBookError, match="24,950"):
-        check_day_trading(state, [cash_book(25_000.0)], RULES)
+        check_day_trading(state, [cash_book(25_000.0)], RULES, None, on=DAYS[0])
 
 
 def test_config_problem_is_one_sentence_or_none(state):

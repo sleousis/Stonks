@@ -83,7 +83,7 @@ def test_a_replay_decides_every_close_and_records_its_run(lake, state, recording
     assert datetime.fromisoformat(row["last_close_at"]) == stats.last_close_at
     # the book at the end is exactly what the ledger says
     assert process.broker(book(PF).id).fetch_portfolio().cash == pytest.approx(
-        ledger_portfolio(state, PF, 100_000.0).cash
+        ledger_portfolio(state, PF, 100_000.0, None, on=DAY).cash
     )
 
 
@@ -151,7 +151,7 @@ def test_a_simulated_book_ends_the_orders_of_a_dead_process(lake, state, recordi
 def _held_at_close(state, portfolio_id: str) -> dict[str, float]:
     return {
         t: q
-        for t, q in ledger_portfolio(state, portfolio_id, 100_000.0).positions.items()
+        for t, q in ledger_portfolio(state, portfolio_id, 100_000.0, None, on=DAY).positions.items()
         if abs(q) > 1e-9
     }
 
@@ -271,7 +271,9 @@ def test_restart_resumes_from_the_ledger_without_resending(lake, state, recordin
     assert report.resume_after == first.stats.last_close_at
     # the rebuilt book holds what the dead one had booked
     rebuilt = second.broker(book(PF).id).fetch_portfolio()
-    assert rebuilt.positions == pytest.approx(ledger_portfolio(state, PF, 100_000.0).positions)
+    assert rebuilt.positions == pytest.approx(
+        ledger_portfolio(state, PF, 100_000.0, None, on=DAY).positions
+    )
     assert set(rebuilt.positions) <= set(held.positions) | set(rebuilt.positions)
     stats = second.run()
     assert stats.skipped_closes == 120

@@ -9,8 +9,8 @@ portfolio that isn't yours, admins included). Admins get
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
@@ -73,7 +73,10 @@ class PositionView(BaseModel):
     price: float | None
     price_date: date | None
     market_value: float | None
-    weight: float | None
+    weight: float | None = Field(
+        description="market_value_base over the book's value in its base currency (cash plus "
+        "every holding with a price and an FX rate); null for a holding without either."
+    )
     multiplier: float = Field(
         default=1.0,
         description="Units per contract: 1 for a stock, 100 for a standard option. price and "
@@ -844,20 +847,19 @@ class PortfolioService:
                 fx = RatesUsed(load_fx_rates(lake, {*currencies, target}))
         today = datetime.now(UTC).date()
         sums: dict[str, list[float]] = {"paper": [0, 0.0, 0.0], "live": [0, 0.0, 0.0]}
-        missing: set[str] = set()
+        rates = {target: 1.0}
+        for code in currencies:
+            rate = fx.convert(1.0, code, target, today) if fx else None
+            if rate is not None:
+                rates[code] = rate
         for b in books:
-            if b.currency == target:
-                cash, value = b.cash, b.total_value
-            else:
-                cash = fx.convert(b.cash, b.currency, target, today) if fx else None
-                value = fx.convert(b.total_value, b.currency, target, today) if fx else None
-                if cash is None or value is None:
-                    missing.add(b.currency)
-                    continue
+            rate = rates.get(b.currency)
+            if rate is None:
+                continue
             group = sums[b.trading]
             group[0] += 1
-            group[1] += cash
-            group[2] += value
+            group[1] += b.cash * rate
+            group[2] += b.total_value * rate
 
         def view(g: list[float]) -> TotalsSplitView:
             return TotalsSplitView(portfolios=int(g[0]), cash=g[1], total_value=g[2])
@@ -866,9 +868,10 @@ class PortfolioService:
             currency=target,
             paper=view(sums["paper"]),
             live=view(sums["live"]),
-            fx_missing=sorted(missing),
+            fx_missing=sorted(currencies - set(rates)),
             fx_date=today,
             fx_stale_day=fx.stale if fx else None,
+            rates=rates,
         )
 
     def current(self, portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> PortfolioView:
@@ -927,9 +930,6 @@ class PortfolioService:
             )
         positions_value = sum(p.market_value or 0.0 for p in positions)
         total = cash + positions_value
-        for p in positions:
-            if p.market_value is not None and total:
-                p.weight = p.market_value / total
         held_currencies = {currencies.get(t) for t in holdings}
         view = PortfolioView(
             currency=_single(held_currencies) or DEFAULT_CURRENCY,
@@ -965,7 +965,8 @@ class PortfolioService:
         already in the base currency. An instrument with no currency in the
         lake is taken to trade in the base currency. Each position converts
         at the FX rate of its price date; a currency with no rate is listed
-        in ``fx_missing`` and leaves the base totals null (never guessed)."""
+        in ``fx_missing`` and leaves the base totals null (never guessed).
+        Weights are shares of the value that could be converted."""
         from stonks.fx import RatesUsed, load_fx_rates
 
         base = self.base_currency(portfolio_id)
@@ -997,9 +998,13 @@ class PortfolioService:
             total += value
         view.fx_missing = sorted(missing)
         view.fx_stale_day = fx.stale if fx else None
+        worth = view.cash + total
+        for p in view.positions:
+            if p.market_value_base is not None and worth:
+                p.weight = p.market_value_base / worth
         if not missing:
             view.positions_value_base = total
-            view.total_value_base = view.cash + total
+            view.total_value_base = worth
         return view
 
     def snapshots(
@@ -1255,6 +1260,9 @@ class SplitTotals:
     fx_date: date | None = None
     #: The oldest rate day past its limit (REQ-BOOKS-FX-9).
     fx_stale_day: date | None = None
+    #: What one unit of each book currency is worth in :attr:`currency`. A
+    #: currency with no rate is left out.
+    rates: Mapping[str, float] = field(default_factory=dict)
 
 
 def trading_of(

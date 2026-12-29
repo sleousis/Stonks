@@ -100,7 +100,7 @@ from stonks.production.live.unprotected import (
     UnprotectedPosition,
     unprotected_positions,
 )
-from stonks.production.ownership import ledger_positions_at, managed_view
+from stonks.production.ownership import ledger_positions_at, managed_view, traded_tickers
 from stonks.production.portfolio_broker import is_system_book
 from stonks.production.rules import RiskAdjustment
 from stonks.store.state import SqliteState
@@ -977,22 +977,21 @@ class LiveService:
 
         book = PortfolioService(self._ctx).current(portfolio_id)
         snapshot = {p.ticker: p.quantity for p in book.positions}
+        # another portfolio on the same account is Stonks' too
+        siblings = {
+            pid
+            for gw in self._ctx.settings.brokers.ibkr.gateways.values()
+            if portfolio_id in gw.portfolios
+            for pid in gw.portfolios
+        } - {portfolio_id}
         with self._ctx.state() as state, self._ctx.lake() as lake:
-            traded = state.sql(
-                "SELECT DISTINCT ticker FROM fills WHERE portfolio_id = ?", [portfolio_id]
-            )
-            actions = load_corporate_actions(lake, sorted({r["ticker"] for r in traded}))
+            actions = load_corporate_actions(lake, traded_tickers(state, {portfolio_id, *siblings}))
             outside: dict[str, float] = {}
             if book.taken_at is not None:
                 ours = ledger_positions_at(state, portfolio_id, book.taken_at, actions)
-                # another portfolio on the same account is Stonks' too
-                siblings = {
-                    pid
-                    for gw in self._ctx.settings.brokers.ibkr.gateways.values()
-                    if portfolio_id in gw.portfolios
-                    for pid in gw.portfolios
-                } - {portfolio_id}
-                held = without_siblings(state, snapshot, sorted(siblings), actions)
+                held = without_siblings(
+                    state, snapshot, sorted(siblings), actions, on=book.taken_at.date()
+                )
                 _, outside = managed_view(Book(cash=0.0, positions=dict(held)), ours)
             found = unprotected_positions(
                 state,

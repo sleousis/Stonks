@@ -62,6 +62,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.entries import PositionEntry
 from stonks.core.interval import Interval
 from stonks.core.protocols import Broker, Strategy
@@ -101,6 +102,8 @@ from stonks.engine.step import DecisionStep, StepBook, StepDecision
 from stonks.execution.reconcile import reconcile_orders
 from stonks.lab.dataset import listed_tickers
 from stonks.logging import get_logger
+from stonks.production.corporate_actions import load_corporate_actions
+from stonks.production.ownership import managed_view, owned_positions, traded_tickers
 from stonks.store.state import SqliteState
 from stonks.streaming.bars import BarBuilder
 from stonks.streaming.base import StreamingSource
@@ -333,6 +336,8 @@ class EngineProcess:
         #: Per book, what its positions cost and the fills, marks and
         #: positions that was read for.
         self._entries: dict[str, tuple[Any, dict[str, PositionEntry]]] = {}
+        #: The splits the books' ledgers are read with, loaded at the start.
+        self._splits: CorporateActions | None = None
         #: The strategy behind each routed client id (the ledger keeps only
         #: registered strategy ids).
         self._owner: dict[str, str | None] = {}
@@ -412,14 +417,13 @@ class EngineProcess:
         """What ``book_id`` holds. A simulated broker holds the book alone.
         A real broker account can hold the owner's own shares and other
         books' too, so the book sees only what its own fills bought
-        (``production.ownership.managed_view``): it never decides on,
-        exits or flattens a holding that is not its own."""
+        (``production.ownership.managed_view``), in the session's shares: it
+        never decides on, exits or flattens a holding that is not its own."""
         account = self._brokers[book_id].fetch_portfolio()
         book = next(b for b in self.books if b.id == book_id)
         if not book.simulated:
-            from stonks.production.ownership import managed_view, owned_positions
-
-            account, _ = managed_view(account, owned_positions(self.state, book.portfolio_id))
+            owned = owned_positions(self.state, book.portfolio_id, self._splits, on=self.session)
+            account, _ = managed_view(account, owned)
         sleeve = book.spec.tickers
         if sleeve is None:
             return account
@@ -449,7 +453,7 @@ class EngineProcess:
                 portfolio.positions,
                 self.session,
                 bar_dates=days,
-                split_shares=not book.simulated,  # its shares do not follow a split
+                actions=self._splits,
             )
             cached = self._entries[book_id] = (
                 key,
@@ -501,6 +505,11 @@ class EngineProcess:
             resume_after=self.resume_after,
         )
         self._registered = frozenset(r["id"] for r in self.state.sql("SELECT id FROM strategies"))
+        # an unreadable split ends the start: a book that miscounts its own
+        # shares would buy them again
+        self._splits = load_corporate_actions(
+            self.lake, traded_tickers(self.state, [b.portfolio_id for b in self.books])
+        )
         stamp = f"{self.session.isoformat()}.{os.getpid()}.{int(self.clock.now().timestamp())}"
         for book in self.books:
             if book.broker is None:
@@ -508,7 +517,13 @@ class EngineProcess:
                     self.state, book.portfolio_id, clock=self.clock
                 )
                 broker: Broker = IntradaySimBroker(
-                    ledger_portfolio(self.state, book.portfolio_id, book.initial_cash),
+                    ledger_portfolio(
+                        self.state,
+                        book.portfolio_id,
+                        book.initial_cash,
+                        self._splits,
+                        on=self.session,
+                    ),
                     fill=book.fill,
                     cost_model=book.cost_model,
                     interval=self.interval,
@@ -532,7 +547,7 @@ class EngineProcess:
                 on_reject=self._on_reject(book),
                 collar=self._collar(book),
             )
-            for fill in ledger_fills(self.state, book.portfolio_id):
+            for fill in ledger_fills(self.state, book.portfolio_id, self._splits, on=self.session):
                 self.step.record_fill(
                     book.id, fill.ticker, self._entry(fill.strategy_id, fill.ticker)
                 )
@@ -743,7 +758,13 @@ class EngineProcess:
         return entry if entry in self.step.strategies else owner
 
     def _learn_fills(self, book: EngineBook) -> None:
-        for fill in ledger_fills(self.state, book.portfolio_id, after_id=self._last_fill[book.id]):
+        for fill in ledger_fills(
+            self.state,
+            book.portfolio_id,
+            self._splits,
+            on=self.session,
+            after_id=self._last_fill[book.id],
+        ):
             owner = self._owner.get(fill.client_id, fill.strategy_id)
             self.step.record_fill(book.id, fill.ticker, self._entry(owner, fill.ticker))
             self._last_fill[book.id] = fill.id
@@ -1329,6 +1350,9 @@ def build_engine(
     universe = engine_universe(settings)
     if not universe:
         raise ValueError("[engine] has no universe and [streaming] no tickers")
+    splits = load_corporate_actions(
+        lake, traded_tickers(state, [b.portfolio_id for b in cfg.books])
+    )
     factories: dict[str, BrokerFactory] = {"ibkr": ibkr_intraday_broker, **(brokers or {})}
     names = engine_strategies(settings)
     pool = (
@@ -1373,9 +1397,10 @@ def build_engine(
         state,
         cfg.books,
         settings.production.risk.rules.account_rules,
+        splits,
+        on=session,
         equity={k: v[0] for k, v in reported.items()},
         spare={k: v[1] for k, v in reported.items()},
-        on=session,
     )
     # delayed quotes never reach a real-money book (ADV5)
     delayed = check_delayed_quotes(
@@ -1401,6 +1426,7 @@ def build_engine(
         pnl = IntradayPnlTracker(
             state,
             [b.portfolio_id for b in books],
+            actions_for=lambda tickers: load_corporate_actions(lake, tickers),
             reference_prices=lake_reference_prices(lake),
             settings=settings.production.intraday_pnl,
             clock=clock,
