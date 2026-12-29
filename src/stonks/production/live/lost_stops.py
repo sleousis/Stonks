@@ -24,7 +24,7 @@ from datetime import datetime
 from typing import Any
 
 from stonks.accounts.audit import AuditLog
-from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.execution.order_state import TERMINAL, current_state, write_state
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns
@@ -67,13 +67,19 @@ def filled_without_fills(state: SqliteState, portfolio_id: str) -> list[str]:
 
 
 def lost_stops(
-    state: SqliteState, portfolio_id: str, unknown: Sequence[str] = ()
+    state: SqliteState,
+    portfolio_id: str,
+    unknown: Sequence[str] = (),
+    *,
+    clock: Clock = SYSTEM_CLOCK,
 ) -> tuple[str, ...]:
     """The book's protective stops with an open outcome: of ``unknown`` (the
     orders the broker no longer knows) those that were working, plus those
     filled with no fill booked. Only while the book still holds the position
     the stop closes: with nothing held there is no fill left to book. A stop
-    a person attached to their own entry is theirs and never holds a book."""
+    a person attached to their own entry is theirs and never holds a book.
+    Whether the position is still held is read from the state store alone,
+    with the splits the daily run recorded."""
     if not _recorded(state):
         return ()
     filled = filled_without_fills(state, portfolio_id)
@@ -89,7 +95,7 @@ def lost_stops(
     )
     if not rows:
         return ()
-    owned = owned_positions(state, portfolio_id)
+    owned = owned_positions(state, portfolio_id, None, on=today(clock))
     out: list[str] = []
     for r in rows:
         if r["client_id"] not in filled and r["state"] in _SKIP:

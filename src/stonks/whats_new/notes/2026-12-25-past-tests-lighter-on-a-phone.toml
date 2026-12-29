@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Your past tests load faster on a phone"
+el = "Οι προηγούμενες δοκιμές φορτώνουν πιο γρήγορα στο κινητό"
+
+[body]
+en = "The Lab's list of past tests and the Jobs page now load only what they show. They use far less mobile data, most of all after large tests."
+el = "Η λίστα με τις προηγούμενες δοκιμές στο Εργαστήριο και η σελίδα Εργασίες φορτώνουν πλέον μόνο όσα δείχνουν. Ξοδεύουν πολύ λιγότερα δεδομένα κινητής, ιδίως μετά από μεγάλες δοκιμές."

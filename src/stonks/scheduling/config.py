@@ -49,6 +49,10 @@ DEFAULT_TRADING_ACTIONS: tuple[str, ...] = (
     "tick",
     "live_submit",
 )
+#: Jobs whose run can send, change or cancel orders of a book that trades
+#: real money: the trading run, ticket submission, protective stops, algo
+#: slices and live options.
+LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
 ResolvedBackend = Literal["api", "in_process", "local"]
 
 
@@ -513,7 +517,7 @@ def default_jobs() -> list[JobConfig]:
         ),
         # A filled real-money entry with no confirmed stop an hour after its
         # fill alerts its owner once (REQ-EXEC-DOWN-4). Reads the ledger
-        # only. Skips while no portfolio trades real money.
+        # and the stock splits. Skips while no portfolio trades real money.
         JobConfig(
             name="stop_watch",
             action="stop_watch",
