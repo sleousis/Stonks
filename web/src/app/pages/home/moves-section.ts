@@ -149,7 +149,11 @@ interface MoveGroup {
               </p>
             }
             @if (unread('calendars')) {
-              <p>{{ 'Could not read the dates around these moves. Reload the page to try again.' | t }}</p>
+              <p>
+                {{
+                  'Could not read the dates around these moves. Reload the page to try again.' | t
+                }}
+              </p>
             } @else if (noDates()) {
               <p>
                 {{

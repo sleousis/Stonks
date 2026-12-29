@@ -410,10 +410,11 @@ const MARKETS_REFRESH_MS = 5 * 60_000;
         grid-template: 'indices exchanges' auto 'news exchanges' 1fr / minmax(0, 1fr) 380px;
       }
       .start.with-moves {
-        grid-template: 'moves exchanges' auto 'indices exchanges' auto 'news exchanges' 1fr / minmax(
-            0,
-            1fr
-          ) 380px;
+        grid-template-areas:
+          'moves exchanges'
+          'indices exchanges'
+          'news exchanges';
+        grid-template-rows: auto auto 1fr;
       }
       .start > .moves {
         grid-area: moves;
