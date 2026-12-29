@@ -40,6 +40,7 @@ from stonks.scheduling.jobs import (
     RunContext,
     borrow_markets,
     briefing_outcome,
+    cleanup_outcome,
     closed_day_outcome,
     ensure_window,
     estimates_body,
@@ -482,7 +483,7 @@ def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     so it runs here like in every backend."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+    return cleanup_outcome(run_cleanup(ctx.settings))
 
 
 @API_ACTIONS.register("retention")
@@ -841,7 +842,7 @@ def api_options_live(ctx: RunContext) -> JobOutcome:
 
 @API_ACTIONS.register("stop_watch")
 def api_stop_watch(ctx: RunContext) -> JobOutcome:
-    """The check for entries with no stop reads the state DB only, so every
+    """The check for entries with no stop reads the state DB and the splits, so every
     backend runs it the same way (REQ-EXEC-DOWN-4)."""
     from stonks.scheduling.local import stop_watch_action
 
@@ -869,7 +870,7 @@ def api_algo_slices(ctx: RunContext) -> JobOutcome:
 @API_ACTIONS.register("live_stops")
 def api_live_stops(ctx: RunContext) -> JobOutcome:
     """Protective stops live in the state DB and at the broker, so every
-    backend syncs them the same way (the lake only for the ATR, read only)."""
+    backend syncs them the same way (the lake only for the ATR and splits, read only)."""
     from stonks.scheduling.local import live_stops_action
 
     return live_stops_action(ctx)

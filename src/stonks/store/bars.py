@@ -179,8 +179,8 @@ class BarStore(ABC):
     #: Hears about every upserted frame and who wrote it, after the write
     #: (``store/bar_writes.py``). The lake sets it once.
     write_sink: WriteSink | None = None
-    #: ``(source, run id)`` of the write in progress (``bar_writes.write_tag``).
-    write_tag: WriteTag = (None, None)
+    #: Who writes the bars in progress (``bar_writes.write_tag``).
+    write_tag: WriteTag = WriteTag()
 
     @abstractmethod
     def upsert(self, frame: pd.DataFrame) -> int:

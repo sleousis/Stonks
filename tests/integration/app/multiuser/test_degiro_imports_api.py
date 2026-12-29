@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import date
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from stonks.store.lake import DuckDBLake
@@ -137,7 +139,7 @@ def test_a_degiro_account_comes_in_from_its_exports(client, people, isins):
     assert _rows(after) == []
 
 
-def test_a_portfolio_export_sets_the_holdings_on_its_day(client, people, isins):
+def test_a_portfolio_export_sets_the_holdings_on_its_day(client, people, isins, settings):
     alice = people["alice"]["headers"]
     t = _import(client, alice, "transactions_en.csv", new_portfolio="DEGIRO", currency="EUR")
     pid = t.json()["portfolio_id"]
@@ -155,8 +157,27 @@ def test_a_portfolio_export_sets_the_holdings_on_its_day(client, people, isins):
     assert (m["kind"], m["as_of"], m["rows_added"]) == ("holdings", "2025-06-10", 5)
     view = client.get("/api/insights", params={"portfolio_id": pid}, headers=alice).json()
     assert view["cash"] == pytest.approx(1543.21)
-    held = {s["key"] for s in view["allocation"]["ticker"]}
-    assert {"AAPL.US", "ASML.AS", "IWDA.AS", ABI, "cash"} <= held
+    held = {s["key"]: s["value"] for s in view["allocation"]["ticker"]}
+    assert set(held) == {"ASML.AS", "IWDA.AS", ABI, "cash"}
+    assert view["unconverted"] == ["AAPL.US"]  # dollars in a euro book, with no rate yet
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.upsert_fx_rates(
+            pd.DataFrame(
+                [
+                    {
+                        "base_currency": "USD",
+                        "quote_currency": "EUR",
+                        "observation_date": date(2025, 6, 10),
+                        "rate": 1270.53 / 1376.10,  # what the export converted at
+                        "source": "test",
+                    }
+                ]
+            )
+        )
+    view = client.get("/api/insights", params={"portfolio_id": pid}, headers=alice).json()
+    held = {s["key"]: s["value"] for s in view["allocation"]["ticker"]}
+    assert view["unconverted"] == []
+    assert held["AAPL.US"] == pytest.approx(1270.53)  # the export's own euro value
 
     # the same export for the same day is a duplicate; undo brings the
     # holdings back to what the trades add up to

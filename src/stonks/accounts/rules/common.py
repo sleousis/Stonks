@@ -15,12 +15,16 @@
   the order carries a note with the conversion and its estimated cost, and
   is clipped to what the base currency can convert.
 
-An account whose state could not be read opens nothing.
+Settled cash and buying power are in the portfolio's currency, and so is
+the price they pay (``view.price``). ``fx_funding`` alone works in the
+security's currency: what is held in it against ``view.native_price``.
+
+An account whose state could not be read opens nothing, and neither does
+one whose cash has no value in the portfolio's currency for want of a
+current FX rate.
 """
 
 from __future__ import annotations
-
-import math
 
 from stonks.accounts.rules import (
     EPS,
@@ -93,9 +97,18 @@ class AccountKnown(AccountRule):
         inputs: AccountRuleInputs,
         settings: AccountRulesSettings,
     ) -> Verdict | None:
-        if not view.opening or inputs.account is not None:
+        if not view.opening:
             return None
-        return self.verdict(view, "drop", 0.0, "the account could not be read; nothing opens")
+        if inputs.account is None:
+            return self.verdict(view, "drop", 0.0, "the account could not be read; nothing opens")
+        if book.cash_problem is not None:
+            return self.verdict(
+                view,
+                "drop",
+                0.0,
+                f"the account's cash cannot be valued: {book.cash_problem}; nothing opens",
+            )
+        return None
 
 
 @register_account_rule
@@ -115,7 +128,9 @@ class SettledCash(AccountRule):
         if view.side != "buy" or not view.opening or book.settled_cash is None:
             return None
         if view.price is None:
-            return self.verdict(view, "drop", 0.0, "no price to check settled cash against")
+            return self.verdict(
+                view, "drop", 0.0, view.problem or "no price to check settled cash against"
+            )
         room = max(book.settled_cash, 0.0) / view.price
         return self.clip_to(
             view,
@@ -142,7 +157,9 @@ class BuyingPower(AccountRule):
         if view.side != "buy" or not view.opening or book.available_funds is None:
             return None
         if view.price is None:
-            return self.verdict(view, "drop", 0.0, "no price to check buying power against")
+            return self.verdict(
+                view, "drop", 0.0, view.problem or "no price to check buying power against"
+            )
         room = max(book.available_funds, 0.0) / view.price
         return self.clip_to(
             view, qty, room, f"available funds {book.available_funds:,.2f} are used up"
@@ -165,12 +182,13 @@ class FxFunding(AccountRule):
         profile = inputs.profile
         if view.side != "buy" or not view.opening or view.currency == profile.base_currency:
             return None
-        if view.price is None:
+        price = view.native_price
+        if price is None:
             return None  # the cash rules drop an unpriced buy
         held = book.cash_by_currency.get(view.currency, 0.0)
         if profile.fx_policy == "convert":
-            return self._convert(view, qty, book, inputs, settings, max(held, 0.0))
-        room = max(held, 0.0) / view.price if held > EPS else 0.0
+            return self._convert(view, qty, price, book, inputs, settings, max(held, 0.0))
+        room = max(held, 0.0) / price if held > EPS else 0.0
         return self.clip_to(
             view,
             qty,
@@ -183,34 +201,26 @@ class FxFunding(AccountRule):
         self,
         view: OrderView,
         qty: float,
+        price: float,
         book: AccountBook,
         inputs: AccountRuleInputs,
         settings: AccountRulesSettings,
         held: float,
     ) -> Verdict | None:
         """``fx_policy = convert``: what is held goes first, the rest is a
-        conversion from the base currency, shown on the order."""
-        assert view.price is not None
+        conversion from the base currency, shown on the order. ``price`` and
+        ``held`` are in the security's currency."""
         base = inputs.profile.base_currency
-        cost = qty * view.price
-        if cost <= held + EPS:
+        if qty * price <= held + EPS:
             return None
-        rate = inputs.fx_rate(view.currency, base) if inputs.fx_rate is not None else None
-        if rate is None or not (math.isfinite(rate) and rate > 0):
-            return self.clip_to(
-                view,
-                qty,
-                held / view.price,
-                f"only {held:,.2f} {view.currency} held and no {view.currency} to {base} rate "
-                "to size a conversion",
-            )
+        rate = view.rate
         fx = settings.fx_conversion
         book.fx_rates[view.currency] = rate
         book.fx_settings = fx
         base_cash = book.cash_by_currency.get(base)
         allowed = qty
         if base_cash is not None:
-            most = (held + max_foreign_for(base_cash, rate=rate, settings=fx)) / view.price
+            most = (held + max_foreign_for(base_cash, rate=rate, settings=fx)) / price
             allowed = min(qty, max(most, 0.0))
         if allowed <= EPS:
             return self.verdict(
@@ -222,7 +232,7 @@ class FxFunding(AccountRule):
                 observed=qty,
             )
         plan = plan_conversion(
-            allowed * view.price - held,
+            allowed * price - held,
             base=base,
             foreign=view.currency,
             rate=rate,
