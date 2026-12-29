@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "Pages open quicker"
+el = "Οι σελίδες ανοίγουν πιο γρήγορα"
+
+[body]
+en = "Every page asks when each job runs next, and that answer now comes several times faster. The Health page is less likely to say it is still reading. Closing a block's settings in the Studio right after a change no longer causes an error."
+el = "Κάθε σελίδα ρωτά πότε εκτελείται ξανά κάθε εργασία, και η απάντηση έρχεται πλέον πολύ πιο γρήγορα. Η σελίδα Υγεία λέει πιο σπάνια ότι διαβάζει ακόμη. Το κλείσιμο των ρυθμίσεων ενός μπλοκ στο Studio αμέσως μετά από μια αλλαγή δεν προκαλεί πια σφάλμα."

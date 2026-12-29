@@ -1320,6 +1320,15 @@ cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
 
 [[capability]]
+id = "insights.together"
+domain = "insights"
+title = "What moves together, who carries the risk, and what a basket would change"
+routes = ["POST /api/insights/together"]
+console = "getTogether"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_moves_together"
+
+[[capability]]
 id = "records.seal"
 domain = "insights"
 title = "Declare a portfolio's record before it starts, seal each session, correct and verify it"

@@ -105,6 +105,43 @@ def test_login_upgrades_a_hash_made_with_old_settings(db, clock):
     assert svc.login("alice@example.com", PASSWORD).user.id == uid
 
 
+def test_a_sign_in_that_upgrades_the_hash_never_holds_up_a_writer(db, clock):
+    """A hash takes up to half a second on purpose. Nobody else's write may
+    wait for it (seen on CI as ``state.lock_held`` of 1.3 s)."""
+    uid = add_user(db, "alice@example.com")
+    svc = make_service(db, clock=clock)
+    wrote: list[str] = []
+
+    class Busy(PasswordHasher):
+        def hash(self, password: str) -> str:
+            with SqliteState(db) as other:
+                other.con.execute("PRAGMA busy_timeout = 0")
+                other.execute("UPDATE users SET display_name = 'written' WHERE id = ?", [uid])
+            wrote.append("ok")
+            return super().hash(password)
+
+    svc._hasher = Busy(time_cost=2, memory_cost=16, parallelism=1)
+    svc.login("alice@example.com", PASSWORD)
+    assert wrote == ["ok"]
+    [row] = _sql(db, "SELECT password_hash FROM users WHERE id = ?", [uid])
+    assert not svc._hasher.needs_rehash(row["password_hash"])
+
+
+def test_a_password_changed_during_the_sign_in_is_not_put_back(db, clock):
+    uid = add_user(db, "alice@example.com")
+    svc = make_service(db, clock=clock)
+
+    class Changed(PasswordHasher):
+        def hash(self, password: str) -> str:
+            _exec(db, "UPDATE users SET password_hash = 'newer' WHERE id = ?", [uid])
+            return super().hash(password)
+
+    svc._hasher = Changed(time_cost=2, memory_cost=16, parallelism=1)
+    svc.login("alice@example.com", PASSWORD)
+    [row] = _sql(db, "SELECT password_hash FROM users WHERE id = ?", [uid])
+    assert row["password_hash"] == "newer"
+
+
 def test_an_unreadable_stored_hash_needs_a_rehash_and_never_verifies():
     hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
     assert hasher.needs_rehash("not-a-hash") is True
