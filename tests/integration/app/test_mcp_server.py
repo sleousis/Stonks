@@ -158,6 +158,7 @@ READ_TOOLS = {
     "get_moves_together",
     "get_strategy_returns",
     "get_period_report",
+    "get_value_change",
     "list_books_history",
     "get_behaviour_report",
     "preview_trade_tax",

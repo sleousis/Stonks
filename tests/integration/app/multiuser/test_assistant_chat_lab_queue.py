@@ -59,6 +59,7 @@ def test_a_backtest_from_chat_with_a_full_queue_is_queued_behind_n_jobs(
         alice["headers"],
         model,
         [Script(calls=(call("run_backtest", args, id="b1"),)), Script(text="It waits.")],
+        text="backtest momentum on UP.US",
         toolCategories=["lab"],
         mode="auto",
     )

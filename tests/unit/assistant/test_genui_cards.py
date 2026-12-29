@@ -16,10 +16,10 @@ from .chat_support import harness, run
 LIFECYCLE = ("register_draft", "promote_strategy", "shadow_strategy", "retire_strategy")
 
 
-def _run_once(h, cid):
+def _run_once(h, cid, text="go"):
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid, "go")
+            tid, _ = h.start(cid, text)
             await h.runtime.wait(tid)
         return tid
 
@@ -126,7 +126,7 @@ def test_a_price_alert_waits_on_its_preview_even_in_auto_mode(tmp_path):
     h = harness(tmp_path, model, confirm_details=details)
     cid = h.conversation(categories=["alerts"])
     assert h.store.conversation(cid).mode == "auto"
-    _run_once(h, cid)
+    _run_once(h, cid, "look at AAPL.US")
     assert h.bridge.calls == []  # nothing ran before Confirm
     (card,) = h.store.open_interrupts(cid)
     assert card.payload["kind"] == "price_alert"
@@ -143,7 +143,7 @@ def test_a_failing_preview_still_shows_the_arguments(tmp_path):
     )
     h = harness(tmp_path, model, confirm_details=details)
     cid = h.conversation(categories=["alerts"])
-    _run_once(h, cid)
+    _run_once(h, cid, "look at AAPL.US")
     (card,) = h.store.open_interrupts(cid)
     assert card.payload["lines"][0]["value"] == "AAPL.US"
 

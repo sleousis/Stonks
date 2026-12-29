@@ -190,7 +190,9 @@ def test_chat_safe_10_a_role_lost_mid_turn_applies_at_the_next_call(
         Script(text="I could not set it."),
     ]
     cid = _chat(client, alice["headers"], mode="auto")
-    sent = _send(client, alice["headers"], cid, "show my book and set an alert", "c-00000903")
+    sent = _send(
+        client, alice["headers"], cid, "show my book and set an alert on UP.US", "c-00000903"
+    )
     _wait(app, sent.json()["turn"]["id"])
     assert [n for n, _ in bridge.calls] == ["get_portfolio"]
     assert [p.role for p in bridge.principals] == [Role.VIEWER]

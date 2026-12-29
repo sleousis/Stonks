@@ -74,7 +74,7 @@ def test_the_retry_can_make_the_claim_true(tmp_path):
     cid = h.conversation(categories=["alerts"])
     # the person said "don't ask again": an alert otherwise waits (CHAT-GENUI-15)
     h.store.allow_tool(cid, "create_price_alert")
-    _run_once(h, cid)
+    _run_once(h, cid, "look at AAPL.US")
     assert [n for n, _ in h.bridge.calls] == ["create_price_alert"]
     assert len(model.requests) == 3
     assert ACTION_NOTE not in _last_answer(h, cid)
@@ -102,7 +102,7 @@ def test_a_backed_claim_is_left_alone(tmp_path):
     cid = h.conversation(categories=["alerts"])
     # the person said "don't ask again": an alert otherwise waits (CHAT-GENUI-15)
     h.store.allow_tool(cid, "create_price_alert")
-    _run_once(h, cid)
+    _run_once(h, cid, "look at AAPL.US")
     assert len(model.requests) == 2
     assert _last_answer(h, cid).endswith("when it fires.")
 

@@ -177,11 +177,12 @@ CHAT_OLLAMA_ENV = {
     "OLLAMA_KV_CACHE_TYPE": "q8_0",
     "OLLAMA_NUM_PARALLEL": "1",
     "OLLAMA_MAX_LOADED_MODELS": "1",
+    "OLLAMA_CONTEXT_LENGTH": "32768",
 }
 
 
 def test_the_model_server_runs_with_the_chats_settings_and_its_healthcheck_needs_them():
-    """CHAT-PERF-3: the four Ollama settings are set, and the healthcheck
+    """CHAT-PERF-3: the five Ollama settings are set, and the healthcheck
     fails when any is missing (``$$`` reaches the container as ``$``)."""
     server = _base()["model-server"]
     assert {k: server["environment"][k] for k in CHAT_OLLAMA_ENV} == CHAT_OLLAMA_ENV

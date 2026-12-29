@@ -80,7 +80,7 @@ def _run_once(h, cid, text="go"):
 def test_interleaved_thinking_tool_and_text_go_out_in_order(tmp_path):
     h = harness(tmp_path, _bars_then_text())
     cid = h.conversation()
-    _run_once(h, cid)
+    _run_once(h, cid, "look at AAPL.US")
     wire = h.wire(cid)
     names = types(wire)
 
@@ -205,7 +205,7 @@ def test_stop_during_a_write_says_it_finishes_first(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at AAPL.US")
             await until(lambda: h.bridge.calls)  # the write has started
             await h.runtime.stop(tid, wait=False)
             await h.runtime.wait(tid)
@@ -303,7 +303,7 @@ def test_research_mode_refuses_writes_and_suggestions(tmp_path):
     h.model_box[0] = model
     cid = h.conversation(categories=["alerts"])
     h.store.update(cid, mode="research")
-    _run_once(h, cid)
+    _run_once(h, cid, "look at AAPL.US")
     metas = _custom(h.wire(cid), "stonks.tool_meta")
     assert metas[-1]["status"] == "not_run"
     assert h.bridge.calls == []
@@ -327,7 +327,7 @@ def test_a_not_offered_tool_reason_does_not_repeat_not_run(tmp_path):
     )
     h = harness(tmp_path, model)
     cid = h.conversation()
-    _run_once(h, cid)
+    _run_once(h, cid, "look at AAPL.US")
     metas = _custom(h.wire(cid), "stonks.tool_meta")
     assert metas[-1]["status"] == "not_run"
     assert metas[-1]["reason"] == (
@@ -372,7 +372,7 @@ def test_dont_ask_again_runs_the_tool_without_a_card_but_never_orders(tmp_path):
     cid = h.conversation(categories=["alerts"])
     h.store.update(cid, mode="ask", ask_before_change=1)
     h.store.allow_tool(cid, "create_price_alert")
-    _run_once(h, cid)
+    _run_once(h, cid, "look at AAPL.US")
     assert h.bridge.calls == [("create_price_alert", {"ticker": "AAPL.US"})]
 
 
