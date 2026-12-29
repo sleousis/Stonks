@@ -12,10 +12,10 @@ import json
 from typing import Any
 
 from stonks.assistant import catalog
-from stonks.assistant.chat_loop import MARKUP_RETRY
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.model import ModelTurn
 from stonks.assistant.tools import ToolInfo, ToolOutcome
+from stonks.assistant.turn.words import MARKUP_RETRY
 
 from .chat_support import FakeBridge, StreamModel, harness, run
 
