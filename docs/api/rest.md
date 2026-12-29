@@ -8483,6 +8483,7 @@ What is known about the key information document of the options on one underlyin
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `currency` | string | yes |  |
 | `dropped` | list[string] | no |  |
 | `equity` | number \| null | yes |  |
 | `filled` | integer | yes |  |
@@ -10292,6 +10293,7 @@ What the next date will do, worked out with today's prices.
 |-------|------|----------|-------------|
 | `amount` | number | yes |  |
 | `below_minimum` | boolean | yes | Less than the broker's plan takes. |
+| `currency` | string | yes |  |
 | `ticker` | string | yes |  |
 
 ### PlanOwnPlanView
@@ -10505,6 +10507,7 @@ The plan's money so far. ``deposited`` is always invested + fees + waiting + car
 | `carried` | number | yes | What the plan carries into its next date. |
 | `cost` | [PlanCostView](#plancostview) \| null | no |  |
 | `created_at` | date-time | yes |  |
+| `currency` | string | yes | The currency of the plan's money and its costs. |
 | `drafts` | list[[PlanDraftView](#plandraftview)] | no | Changes that wait for you to apply or discard them. |
 | `drift` | [PlanDriftView](#plandriftview) \| null | no |  |
 | `halts` | list[string] | no | Halts in force. The plan buys nothing while one stands. |
@@ -13909,6 +13912,7 @@ The long-short book per holding period before and after the cost model's estimat
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cash` | number | no | US dollars in the new portfolio |
+| `currency` | "USD" | no | Options trade in US dollars |
 | `name` | string \| null | no | Name of the new portfolio |
 | `params` | object \| null | no | Strategy settings, the defaults otherwise |
 | `portfolio_id` | string \| null | no | A simulated portfolio, a new one without it |
@@ -15986,6 +15990,7 @@ Cash that went up at the broker with no listed reason. Only the broker's own syn
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `amount` | number | yes |  |
+| `currency` | string | yes | The portfolio's base currency. |
 | `day` | date | yes | The day of the sync that saw it. |
 
 ### UnderlyingGreeksView

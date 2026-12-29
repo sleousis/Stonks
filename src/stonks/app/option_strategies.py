@@ -88,6 +88,7 @@ class OptionRunDayView(BaseModel):
     orders: int
     filled: int
     equity: float | None
+    currency: str
     reason: str | None = None
     #: Why an order the strategy wanted was not made, each reason once.
     dropped: list[str] = []
@@ -147,6 +148,7 @@ class StartPaperRun(BaseModel):
     cash: float = Field(
         default=PAPER_CASH, gt=0, le=1e9, description="US dollars in the new portfolio"
     )
+    currency: Literal["USD"] = Field(default="USD", description="Options trade in US dollars")
 
 
 class StartRealRun(BaseModel):
@@ -405,7 +407,7 @@ class OptionStrategyService:
             stopped_at=datetime.fromisoformat(run.stopped_at) if run.stopped_at else None,
             stop_reason=run.stop_reason,
             starting_cash=book.initial_cash,
-            days=[_day(d) for d in run_days(state, run.id)[-RECENT:][::-1]],
+            days=[_day(d, book.base_currency) for d in run_days(state, run.id)[-RECENT:][::-1]],
             orders=[_order(c, tickets.get(c.combo_id)) for c in orders],
             evidence=_steps(evidence),
             ready_for_real_money=paper and evidence.complete,
@@ -466,13 +468,14 @@ def _steps(evidence: Evidence) -> list[EvidenceStepView]:
     ]
 
 
-def _day(d: RunDay) -> OptionRunDayView:
+def _day(d: RunDay, currency: str) -> OptionRunDayView:
     return OptionRunDayView(
         as_of=d.as_of,
         status=d.status,
         orders=d.orders,
         filled=d.filled,
         equity=d.equity,
+        currency=currency,
         reason=d.detail.get("reason"),
         dropped=[str(x) for x in d.detail.get("dropped") or []],
     )

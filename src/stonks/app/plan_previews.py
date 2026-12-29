@@ -326,7 +326,10 @@ def own_plan_view(
     least = own.min_amount * rate
     lines = [
         PlanOwnPlanLine(
-            ticker=t, amount=round(terms.amount * w, 2), below_minimum=terms.amount * w < least
+            ticker=t,
+            amount=round(terms.amount * w, 2),
+            currency=terms.currency,
+            below_minimum=terms.amount * w < least,
         )
         for t, w in sorted(weights.items(), key=lambda kv: (-kv[1], kv[0]))
     ]

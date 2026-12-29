@@ -4,6 +4,8 @@ behind it, what the key was found to allow, and what is held because of it
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -79,7 +81,8 @@ def test_a_key_that_can_withdraw_is_refused_with_what_to_remove(client, kraken):
     resp = _connect(client)
     assert resp.status_code == 422
     detail = resp.json()["detail"]
-    assert "Funds permissions: Withdraw" in detail and "https://www.kraken.com/" in detail
+    assert "Funds permissions: Withdraw" in detail
+    assert re.search(r"https://www\.kraken\.com/\S", detail)
     assert API_KEY not in resp.text and PRIVATE_KEY not in resp.text
     assert client.get("/api/connections", headers=AUTH).json()["items"] == []
 

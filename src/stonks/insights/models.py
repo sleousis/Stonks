@@ -108,6 +108,7 @@ class UnconfirmedInflow(BaseModel):
 
     day: date = Field(description="The day of the sync that saw it.")
     amount: float
+    currency: str = Field(description="The portfolio's base currency.")
 
 
 class MonthlyReturn(BaseModel):

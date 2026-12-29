@@ -19914,6 +19914,10 @@ export type OptionRunDayView = {
      */
     as_of: string;
     /**
+     * Currency
+     */
+    currency: string;
+    /**
      * Dropped
      */
     dropped?: Array<string>;
@@ -24985,6 +24989,10 @@ export type PlanOwnPlanLine = {
      */
     below_minimum: boolean;
     /**
+     * Currency
+     */
+    currency: string;
+    /**
      * Ticker
      */
     ticker: string;
@@ -25596,6 +25604,12 @@ export type PlanView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     *
+     * The currency of the plan's money and its costs.
+     */
+    currency: string;
     /**
      * Drafts
      *
@@ -34752,6 +34766,12 @@ export type StartPaperRun = {
      */
     cash?: number;
     /**
+     * Currency
+     *
+     * Options trade in US dollars
+     */
+    currency?: 'USD';
+    /**
      * Name
      *
      * Name of the new portfolio
@@ -40898,6 +40918,12 @@ export type UnconfirmedInflow = {
      * Amount
      */
     amount: number;
+    /**
+     * Currency
+     *
+     * The portfolio's base currency.
+     */
+    currency: string;
     /**
      * Day
      *

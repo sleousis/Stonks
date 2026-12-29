@@ -503,7 +503,8 @@ class OperationsService:
             fx_missing=missing,
             net_flows=net_flows(points, flows),
             unconfirmed_inflows=[
-                UnconfirmedInflow(day=f.day, amount=f.amount) for f in unconfirmed(points, flows)
+                UnconfirmedInflow(day=f.day, amount=f.amount, currency=base)
+                for f in unconfirmed(points, flows)
             ],
             twr=None if flow_missing else twr(points, flows),
             mwr=money_weighted,

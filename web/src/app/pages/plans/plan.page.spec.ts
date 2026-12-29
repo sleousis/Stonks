@@ -35,6 +35,7 @@ function plan(over: Partial<PlanView> = {}): PlanView {
     next_book: 'own',
     money: 'real',
     skip_date: null,
+    currency: 'EUR',
     carried: 12.5,
     holdings: { 'AAA.XETRA': 3 },
     next: {

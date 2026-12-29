@@ -36660,6 +36660,10 @@
             "title": "As Of",
             "type": "string"
           },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
           "dropped": {
             "default": [],
             "items": {
@@ -36715,7 +36719,8 @@
           "status",
           "orders",
           "filled",
-          "equity"
+          "equity",
+          "currency"
         ],
         "title": "OptionRunDayView",
         "type": "object"
@@ -44861,6 +44866,10 @@
             "title": "Below Minimum",
             "type": "boolean"
           },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
@@ -44869,6 +44878,7 @@
         "required": [
           "ticker",
           "amount",
+          "currency",
           "below_minimum"
         ],
         "title": "PlanOwnPlanLine",
@@ -45805,6 +45815,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "description": "The currency of the plan's money and its costs.",
+            "title": "Currency",
+            "type": "string"
+          },
           "drafts": {
             "description": "Changes that wait for you to apply or discard them.",
             "items": {
@@ -45969,6 +45984,7 @@
           "terms",
           "next_book",
           "money",
+          "currency",
           "carried",
           "created_at",
           "updated_at"
@@ -62672,6 +62688,13 @@
             "title": "Cash",
             "type": "number"
           },
+          "currency": {
+            "const": "USD",
+            "default": "USD",
+            "description": "Options trade in US dollars",
+            "title": "Currency",
+            "type": "string"
+          },
           "name": {
             "anyOf": [
               {
@@ -73561,6 +73584,11 @@
             "title": "Amount",
             "type": "number"
           },
+          "currency": {
+            "description": "The portfolio's base currency.",
+            "title": "Currency",
+            "type": "string"
+          },
           "day": {
             "description": "The day of the sync that saw it.",
             "format": "date",
@@ -73570,7 +73598,8 @@
         },
         "required": [
           "day",
-          "amount"
+          "amount",
+          "currency"
         ],
         "title": "UnconfirmedInflow",
         "type": "object"

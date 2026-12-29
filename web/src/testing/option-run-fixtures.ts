@@ -32,8 +32,23 @@ export function optionRun(over: Partial<OptionRunView> = {}): OptionRunView {
     stop_reason: null,
     starting_cash: 100000,
     days: [
-      { as_of: '2026-03-05', status: 'ok', orders: 1, filled: 2, equity: 100250, dropped: [] },
-      { as_of: '2026-03-04', status: 'no_quotes', orders: 0, filled: 0, equity: null },
+      {
+        as_of: '2026-03-05',
+        status: 'ok',
+        orders: 1,
+        filled: 2,
+        equity: 100250,
+        currency: 'USD',
+        dropped: [],
+      },
+      {
+        as_of: '2026-03-04',
+        status: 'no_quotes',
+        orders: 0,
+        filled: 0,
+        equity: null,
+        currency: 'USD',
+      },
     ],
     orders: [
       {

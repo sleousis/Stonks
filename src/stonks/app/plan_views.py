@@ -120,6 +120,7 @@ class PlanWholeFundView(BaseModel):
 class PlanOwnPlanLine(BaseModel):
     ticker: str
     amount: float
+    currency: str
     below_minimum: bool = Field(description="Less than the broker's plan takes.")
 
 
@@ -318,6 +319,7 @@ class PlanView(BaseModel):
         " moves. real: your own money, by hand or through your broker."
     )
     skip_date: date | None = None
+    currency: str = Field(description="The currency of the plan's money and its costs.")
     carried: float = Field(description="What the plan carries into its next date.")
     holdings: dict[str, float] = Field(
         default_factory=dict, description="Shares the plan bought so far, per ticker."

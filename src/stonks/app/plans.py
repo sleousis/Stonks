@@ -932,6 +932,7 @@ class PlanService:
             next_book=book,
             money="real" if book in REAL_MONEY_BOOKS else "paper",
             skip_date=plan.skip_date,
+            currency=plan.terms.currency,
             carried=carried,
             holdings=runner.holdings(state, plan.id, book),
             next=nxt,

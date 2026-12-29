@@ -523,7 +523,8 @@ class InsightsService:
             enough_history=len(points) >= 2,
             net_flows=net_flows(points, flows),
             unconfirmed_inflows=[
-                UnconfirmedInflow(day=f.day, amount=f.amount) for f in unconfirmed(points, flows)
+                UnconfirmedInflow(day=f.day, amount=f.amount, currency=book.base_currency)
+                for f in unconfirmed(points, flows)
             ],
             monthly_returns=[] if flow_missing else monthly_returns(points, flows),
             series=current.kind,

@@ -15,6 +15,7 @@ const PREVIEW = {
     trade_date: '2026-12-31',
     skipped: false,
     amount: 200,
+    currency: 'EUR',
     carried: 0,
     lines: [
       {
@@ -137,7 +138,7 @@ describe('PlansPage', () => {
       min_amount: 10,
       min_currency: 'EUR',
       clients_of: 'Interactive Brokers Ireland',
-      lines: [{ ticker: 'VWCE.XETRA', amount: 200, below_minimum: false }],
+      lines: [{ ticker: 'VWCE.XETRA', amount: 200, currency: 'EUR', below_minimum: false }],
     };
     (await nextRequest(http, '/api/plans/preview', 'POST')).flush({ ...PREVIEW, own_plan });
     await tick();
