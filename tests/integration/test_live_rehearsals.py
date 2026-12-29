@@ -214,7 +214,7 @@ def _passing(state, kind, when, pid=PF):
     )  # fmt: skip
 
 
-def _gate(state, today=TODAY, actions_for=no_splits):
+def _gate(state, today=TODAY):
     clock = FixedClock(datetime.combine(today, datetime.min.time(), tzinfo=UTC))
     report = gate_report(state, PF, facts=GateFacts(stops_on=True), clock=clock)
     return {c.name: c for c in report.checks}
