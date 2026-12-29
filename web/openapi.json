@@ -3712,6 +3712,19 @@
             "title": "Amount",
             "type": "number"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Currency of amount. It has to be the answer's own, which is the default.",
+            "title": "Currency"
+          },
           "ticker": {
             "description": "Instrument id, for example AAPL.US",
             "maxLength": 64,
@@ -3762,6 +3775,11 @@
               }
             ],
             "title": "Closest Alike"
+          },
+          "currency": {
+            "description": "Currency of amount.",
+            "title": "Currency",
+            "type": "string"
           },
           "held": {
             "description": "The portfolio already holds it.",
@@ -3845,6 +3863,7 @@
         "required": [
           "ticker",
           "amount",
+          "currency",
           "held",
           "money_before",
           "money_after",
@@ -3879,6 +3898,11 @@
             "title": "Cost",
             "type": "number"
           },
+          "currency": {
+            "description": "Currency of every amount here: the portfolio's.",
+            "title": "Currency",
+            "type": "string"
+          },
           "new_money": {
             "description": "The part of the cost the portfolio's cash cannot pay.",
             "title": "New Money",
@@ -3901,6 +3925,7 @@
           }
         },
         "required": [
+          "currency",
           "cost",
           "cash_after",
           "new_money",
@@ -22156,6 +22181,11 @@
             ],
             "title": "Closest Alike"
           },
+          "currency": {
+            "description": "Currency of value: the answer's.",
+            "title": "Currency",
+            "type": "string"
+          },
           "money_share": {
             "anyOf": [
               {
@@ -22204,7 +22234,7 @@
                 "type": "null"
               }
             ],
-            "description": "Money in it, in the view's currency.",
+            "description": "Money in it.",
             "title": "Value"
           },
           "yearly_swing": {
@@ -22223,6 +22253,7 @@
         "required": [
           "ticker",
           "value",
+          "currency",
           "money_share",
           "risk_share",
           "yearly_swing"
@@ -29194,6 +29225,19 @@
             ],
             "description": "Money in it, in the answer's currency. Leave it out of every name to count the same money in each.",
             "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Currency of amount. It has to be the answer's own, which is the default.",
+            "title": "Currency"
           },
           "ticker": {
             "description": "Instrument id, for example AAPL.US",

@@ -19,7 +19,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal, Self, cast
+from typing import Annotated, Any, Literal, Self, cast
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
@@ -93,6 +93,15 @@ def _ticker(raw: str) -> str:
 
 # ---- the question --------------------------------------------------------------------
 
+#: An amount in another currency is refused, never read as the answer's.
+AmountCurrency = Annotated[
+    str | None,
+    Field(
+        pattern=r"^[A-Za-z]{3}$",
+        description="Currency of amount. It has to be the answer's own, which is the default.",
+    ),
+]
+
 
 class ListedName(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -105,6 +114,7 @@ class ListedName(BaseModel):
         description="Money in it, in the answer's currency. Leave it out of every name to count "
         "the same money in each.",
     )
+    currency: AmountCurrency = None
 
     _clean = field_validator("ticker")(_ticker)
 
@@ -116,6 +126,7 @@ class BasketLine(BaseModel):
     amount: float = Field(
         gt=0, le=1e13, description="Money to put in, in the portfolio's currency."
     )
+    currency: AmountCurrency = None
 
     _clean = field_validator("ticker")(_ticker)
 
@@ -211,6 +222,7 @@ class FundListView(BaseModel):
 class BasketRow(BaseModel):
     ticker: str
     amount: float | None = Field(description="Money the basket adds to it, null for the rest.")
+    currency: str = Field(description="Currency of amount.")
     held: bool = Field(description="The portfolio already holds it.")
     money_before: float | None
     money_after: float | None
@@ -236,6 +248,7 @@ class BasketRow(BaseModel):
 class BasketView(BaseModel):
     """The portfolio with and without the basket, over the same days."""
 
+    currency: str = Field(description="Currency of every amount here: the portfolio's.")
     cost: float
     cash_after: float
     new_money: float = Field(description="The part of the cost the portfolio's cash cannot pay.")
@@ -387,6 +400,7 @@ class TogetherService:
         asked = self._asked(principal, request)
         with self._ctx.lake() as lake:
             money = _value(asked, lake)
+            _check_currencies([*request.names, *request.basket], money.currency)
             bought = {line.ticker: line.amount for line in request.basket}
             tickers = sorted({*money.values, *bought})
             meta = _meta(lake, tickers)
@@ -535,6 +549,7 @@ class TogetherService:
                     ticker=t,
                     name=meta.names.get(t),
                     value=None if money.equal else money.values[t],
+                    currency=money.currency,
                     money_share=_part(money.values[t], total),
                     risk_share=split.shares[t],
                     yearly_swing=split.swings[t],
@@ -594,6 +609,15 @@ def _value(asked: _Asked, lake: Any) -> _Money:
     )
 
 
+def _check_currencies(rows: Iterable[ListedName | BasketLine], currency: str) -> None:
+    for row in rows:
+        if row.currency and row.currency.upper() != currency:
+            raise ValidationError(
+                f"the amount for {row.ticker} is in {row.currency.upper()}, "
+                f"and this answer counts in {currency}"
+            )
+
+
 def _shared_currency(lake: Any, tickers: list[str]) -> str | None:
     """The one currency every name trades in, if there is one."""
     found = {normalize_currency(c)[0] for c in quote_units(lake, tickers).values()}
@@ -651,6 +675,7 @@ def _basket(
     total, total_after = money.total, money.total + new_money
     gone = {o.ticker for o in out}
     view = BasketView(
+        currency=money.currency,
         cost=cost,
         cash_after=money.cash - cost + new_money,
         new_money=new_money,
@@ -684,6 +709,7 @@ def _basket(
             BasketRow(
                 ticker=t,
                 amount=bought.get(t),
+                currency=money.currency,
                 held=t in held,
                 money_before=_part(held.get(t, 0.0), total),
                 money_after=_part(values[t], total_after),

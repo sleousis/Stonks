@@ -2074,6 +2074,12 @@ export type BasketLine = {
      */
     amount: number;
     /**
+     * Currency
+     *
+     * Currency of amount. It has to be the answer's own, which is the default.
+     */
+    currency?: string | null;
+    /**
      * Ticker
      *
      * Instrument id, for example AAPL.US
@@ -2101,6 +2107,12 @@ export type BasketRow = {
      * Closest Alike
      */
     closest_alike?: number | null;
+    /**
+     * Currency
+     *
+     * Currency of amount.
+     */
+    currency: string;
     /**
      * Held
      *
@@ -2166,6 +2178,12 @@ export type BasketView = {
      * Cost
      */
     cost: number;
+    /**
+     * Currency
+     *
+     * Currency of every amount here: the portfolio's.
+     */
+    currency: string;
     /**
      * New Money
      *
@@ -12211,6 +12229,12 @@ export type HoldingRisk = {
      */
     closest_alike?: number | null;
     /**
+     * Currency
+     *
+     * Currency of value: the answer's.
+     */
+    currency: string;
+    /**
      * Money Share
      *
      * value / everything, cash included. A short holding is negative.
@@ -12233,7 +12257,7 @@ export type HoldingRisk = {
     /**
      * Value
      *
-     * Money in it, in the view's currency.
+     * Money in it.
      */
     value: number | null;
     /**
@@ -15807,6 +15831,12 @@ export type ListedName = {
      * Money in it, in the answer's currency. Leave it out of every name to count the same money in each.
      */
     amount?: number | null;
+    /**
+     * Currency
+     *
+     * Currency of amount. It has to be the answer's own, which is the default.
+     */
+    currency?: string | null;
     /**
      * Ticker
      *

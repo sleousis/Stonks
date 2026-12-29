@@ -84,7 +84,8 @@ class MoveGroup(BaseModel):
 class HoldingRisk(BaseModel):
     ticker: str
     name: str | None = None
-    value: float | None = Field(description="Money in it, in the view's currency.")
+    value: float | None = Field(description="Money in it.")
+    currency: str = Field(description="Currency of value: the answer's.")
     money_share: float | None = Field(
         description="value / everything, cash included. A short holding is negative."
     )

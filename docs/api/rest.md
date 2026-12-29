@@ -2141,6 +2141,7 @@ A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The co
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `amount` | number | yes | Money to put in, in the portfolio's currency. |
+| `currency` | string \| null | no | Currency of amount. It has to be the answer's own, which is the default. |
 | `ticker` | string | yes | Instrument id, for example AAPL.US |
 
 ### BasketRow
@@ -2150,6 +2151,7 @@ A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The co
 | `amount` | number \| null | yes | Money the basket adds to it, null for the rest. |
 | `closest` | string \| null | no | For a basket name: the holding you have that moves most like it. |
 | `closest_alike` | number \| null | no |  |
+| `currency` | string | yes | Currency of amount. |
 | `held` | boolean | yes | The portfolio already holds it. |
 | `in_funds` | number \| null | no | For a basket name: the part of everything, before the basket, that is already in it through funds you hold. Null when no stored list has it. |
 | `money_after` | number \| null | yes |  |
@@ -2170,6 +2172,7 @@ The portfolio with and without the basket, over the same days.
 | `before` | [WholeRisk](#wholerisk) | yes |  |
 | `cash_after` | number | yes |  |
 | `cost` | number | yes |  |
+| `currency` | string | yes | Currency of every amount here: the portfolio's. |
 | `new_money` | number | yes | The part of the cost the portfolio's cash cannot pay. |
 | `rows` | list[[BasketRow](#basketrow)] | yes |  |
 | `unmeasured` | list[string] | yes | Basket names with no figures (see left_out). |
@@ -5796,11 +5799,12 @@ One of the reader's portfolios, PAPER or LIVE.
 |-------|------|----------|-------------|
 | `closest` | string \| null | no | The holding it moves most like. |
 | `closest_alike` | number \| null | no |  |
+| `currency` | string | yes | Currency of value: the answer's. |
 | `money_share` | number \| null | yes | value / everything, cash included. A short holding is negative. |
 | `name` | string \| null | no |  |
 | `risk_share` | number \| null | yes | Its part of the day-to-day risk. The parts sum to 1. Negative: it takes risk away. Null when it could not be measured (see left_out). |
 | `ticker` | string | yes |  |
-| `value` | number \| null | yes | Money in it, in the view's currency. |
+| `value` | number \| null | yes | Money in it. |
 | `yearly_swing` | number \| null | yes | Its own yearly volatility (0.2 = a typical year stays within 20% of its average), null when not measured. |
 
 ### HoldingsValue
@@ -6963,6 +6967,7 @@ A condition row that compares a measure with a number: the limit line on that me
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `amount` | number \| null | no | Money in it, in the answer's currency. Leave it out of every name to count the same money in each. |
+| `currency` | string \| null | no | Currency of amount. It has to be the answer's own, which is the default. |
 | `ticker` | string | yes | Instrument id, for example AAPL.US |
 
 ### ListingView

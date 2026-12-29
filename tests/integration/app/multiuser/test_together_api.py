@@ -330,6 +330,16 @@ def test_a_list_counts_the_same_money_or_the_given_amounts(ask, market):
     }
 
 
+def test_an_amount_in_another_currency_is_refused(ask, alice_book):
+    """500 euros must never be read as 500 dollars."""
+    line = {"ticker": "POWER.US", "amount": 500}
+    ask(portfolio_id=alice_book, basket=[{**line, "currency": "EUR"}], status=422)
+    ask(source="list", names=[{**line, "currency": "EUR"}], status=422)
+    basket = ask(portfolio_id=alice_book, basket=[{**line, "currency": "usd"}])["basket"]
+    assert basket["currency"] == "USD" and basket["cost"] == 500
+    assert {r["currency"] for r in basket["rows"]} == {"USD"}
+
+
 def test_a_list_is_told_in_the_currency_its_names_share(ask, market):
     london = ask(source="list", names=[{"ticker": "LONDON.LSE"}])
     assert london["currency"] == "GBP" and london["converted"] == []
