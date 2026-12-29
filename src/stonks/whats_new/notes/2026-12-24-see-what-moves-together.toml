@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "See which holdings move together"
+el = "Δείτε ποιες θέσεις κινούνται μαζί"
+
+[body]
+en = "Ten holdings can act like two. The new What moves together tab shows which of yours rise and fall alike and which carry more risk than their share of the money, and lets you try a purchase to see what it would change. It works for a watchlist too, and it never places an order."
+el = "Δέκα θέσεις μπορεί να κινούνται σαν δύο. Η νέα καρτέλα Τι κινείται μαζί δείχνει ποιες θέσεις σας ανεβαίνουν και πέφτουν όμοια, ποιες έχουν περισσότερο κίνδυνο από το μερίδιό τους στα χρήματα και τι θα άλλαζε μια αγορά. Δουλεύει και για λίστες παρακολούθησης, και δεν δίνει ποτέ εντολή."

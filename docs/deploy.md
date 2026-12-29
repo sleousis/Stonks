@@ -267,7 +267,7 @@ flowchart TD
 - First `deploy.sh` pulls the images, then checks the build provenance of the Stonks image it pulled last with `gh attestation verify` against the digest the registry gave. An image that no GitHub workflow of the expected owner built never runs, and nothing is stopped. The owner is the `<owner>` of `ghcr.io/<owner>/...`, or `STONKS_PROVENANCE_OWNER` in `deploy/.env`. The server needs the GitHub CLI (`gh`). The Deploy workflow hands it a read-only job token. On the server by hand, set `GH_TOKEN` if `gh` asks to sign in. `STONKS_VERIFY_PROVENANCE=false` skips the check with a warning, for an image you built yourself. `rollback.sh` checks the older image the same way.
 - **Trading comes first** (REQ-OPS-DEP-17). Before anything stops, `deploy.sh` asks the running app to drain, with the admin token in `STONKS_CLI_TOKEN`. The app refuses while approved tickets are in or near their submit window, a trading run is due or the intraday engine runs. The script then ends with exit code 4 and the old version keeps running. Lab runs stop after their current trial and continue after the update. `rollback.sh` asks the same.
 - When it cannot wait, or the app hangs: `deploy.sh v1.2.3 --override "why it cannot wait"`, or the field **override_reason** of the Deploy workflow. The reason goes to the audit log (`app.drain_override`) when the app answers, and always to `deploy-overrides.log` next to the data folder. A version from before the drain cannot say whether trading runs, so the first upgrade from it needs the override too.
-- **The data is safe before it changes** (REQ-OPS-DEP-4, REQ-OPS-DEP-5). Before anything stops, the script checks that twice the size of the data (without the app's backups) is free: once for the snapshot and once to unpack it again. A snapshot gets its name only when it is complete and reads back. When it is not, the data was never touched and the old version starts again. A restore unpacks next to the live files first, then swaps them, and moves what it replaced to `pre-restore-<time>` in the data folder. Delete that folder once you do not need it. When the server stops in the middle of a restore, the next `deploy.sh`, `rollback.sh` or `restore.sh` finishes or undoes it first and an alert says which. The nightly backup only sends an error, copies nothing and starts nothing, since a person has to choose the version. When the data folder cannot be made whole, the scripts start nothing ([runbooks/deploy-failed.md](runbooks/deploy-failed.md#5-a-restore-was-cut-short)).
+- **The data is safe before it changes** (REQ-OPS-DEP-4, REQ-OPS-DEP-5). Before anything stops, the script checks that twice the size of the data (without the app's backups) is free: once for the snapshot and once to unpack it again. A snapshot gets its name only when it is complete and reads back. When it is not, the data was never touched and the old version starts again. A restore unpacks next to the live files first, makes the unpacked state safe to start on like every other restore, then swaps them, and moves what it replaced to `pre-restore-<time>` in the data folder. Delete that folder once you do not need it. When the server stops in the middle of a restore, the next `deploy.sh`, `rollback.sh` or `restore.sh` finishes or undoes it first and an alert says which. The nightly backup only sends an error, copies nothing and starts nothing, since a person has to choose the version. When the data folder cannot be made whole, the scripts start nothing ([runbooks/deploy-failed.md](runbooks/deploy-failed.md#5-a-restore-was-cut-short)).
 - Downtime is the length of the snapshot plus migrations, usually under a minute. Deploy outside the daily loop (22:30 to 23:00 UTC).
 - Tags with a suffix (`v1.3.0-rc.1`) are published as pre-releases and are not deployed automatically. Deploy them with **Actions > Deploy > Run workflow**.
 - Dependabot opens grouped update PRs every Monday (Python, npm, Docker, Compose, Actions, Terraform). CI must pass before merge.
@@ -288,7 +288,7 @@ By hand, on the server:
 /opt/stonks/deploy/scripts/rollback.sh v1.2.0        # a specific tag
 ```
 
-Use `--with-data` only if the newer version's migrations broke the older one. The app goes on without every tick, order and ingest since that deploy. That newer data stays in `pre-restore-<time>` in the data folder. See [runbooks/deploy-failed.md](runbooks/deploy-failed.md).
+Use `--with-data` only if the newer version's migrations broke the older one. The app goes on without every tick, order and ingest since that deploy. That newer data stays in `pre-restore-<time>` in the data folder. Everybody signs in again, and portfolios at a broker stay halted until a reconcile passes ([operations.md](operations.md#what-a-restore-does-to-the-restored-data)). The version you go back to does this on the unpacked copy before it becomes the live data, so a tag from before this step is refused and nothing stops. See [runbooks/deploy-failed.md](runbooks/deploy-failed.md).
 
 ## 6. Backups
 
@@ -425,15 +425,15 @@ Turn it on:
 # deploy/.env
 COMPOSE_PROFILES=scheduler,lab-worker
 STONKS_LAB_EXECUTOR=worker
-STONKS_LAB_WORKER_CPUS=2      # CPU limit, also the size of its process pool
-STONKS_LAB_WORKER_MEMORY=3g   # memory limit
+STONKS_LAB_WORKER_CPUS=2      # CPU limit, also the most processes in its pool
+STONKS_LAB_WORKER_MEMORY=3g   # memory limit: 1 GB plus 2 GB for each process
 docker compose up -d
 ```
 
 - The worker gets a quarter of the API's CPU weight, so the API wins when both are busy.
 - A lab run that must fetch missing data first (`ensure_data`) stays in the API, because the fetch writes the lake. Run `stonks universe ensure` first to offload it.
 - Run more workers to run more jobs at once: `docker compose up -d --scale lab-worker=2`. Each runs one job at a time.
-- For a big search, resize the VM for an hour (Hetzner and DigitalOcean resize in about a minute), raise `STONKS_LAB_WORKER_CPUS`, and resize back.
+- For a big search, resize the VM for an hour (Hetzner and DigitalOcean resize in about a minute), raise `STONKS_LAB_WORKER_CPUS` and `STONKS_LAB_WORKER_MEMORY`, and resize back.
 - Watch it: `docker compose exec lab-worker python -m stonks.lab.offload status`, the `lab_queue` health check and the `stonks_lab_*` metrics ([operations.md](operations.md#lab-worker)).
 
 The `lab-worker` service shares the data folder with the API on a local disk: its queue is the SQLite state DB, and SQLite on a network file system is not safe. A worker on another machine uses the API instead.
@@ -1141,7 +1141,7 @@ After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sy
 1. Checks memory and disk (10 GB). The new release needs 8 GB once the old one has exited. The old app's own memory comes back then, so it counts, less a 1 GB margin. The build runs beside the old app, so the memory free right now must also cover the build (about 3 GB) plus 2 GB that always stays free. The waiting message names every figure.
 2. Builds the release while the app keeps serving. The console build takes the shared heavy-job lock (the folder `%TEMP%\stonks-heavy.lock`) and runs at low priority. A lock older than 45 minutes is taken over, also when another tool left it as a plain file.
 3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
-4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now. An app that is still starting (after a reboot its `db init` can take minutes, and `serve` needs a moment more before it answers) also puts the update off: the deployer never switches `current.json` under it, because the launcher only reads it again once that app exits. Before the build the update just waits. At the drain step it waits up to the db init plus health limits (11 minutes by default) for the app to serve, then drains and restarts it as usual. The reason shows on the Deploys page and in the journal.
+4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. So does a trading run due before the whole update could end: about 25 minutes, or about 7 and a half hours for an update that changes the market data file and backs it up first. A running lab run puts it off too, unless an admin pressed Deploy now. An app that is still starting (after a reboot its `db init` can take minutes, and `serve` needs a moment more before it answers) also puts the update off: the deployer never switches `current.json` under it, because the launcher only reads it again once that app exits. Before the build the update just waits. At the drain step it waits up to the db init plus health limits (11 minutes by default) for the app to serve, then drains and restarts it as usual. The reason shows on the Deploys page and in the journal.
 5. Drains the app: new jobs are held, running work reaches a safe point, nothing is killed. If the drain is not done in 10 minutes it is lifted and the update put off.
 6. Backs up what the release can change. No new migration: no backup, a rollback just starts the previous release. Only state migrations: once the app has exited, the deployer copies `state.sqlite` into `snapshots\state-<deploy id>` in the deploy home (seconds). A lake migration: a full verified backup through the app, in two parts. **Before** step 5 the app links the bar files for it while it still works (`bars.spare`, see [operations.md](operations.md#backups-and-restore)), and the deployer then asks again whether a restart is safe. **After** the drain the backup links only what changed since, copies the two databases and checks itself, which takes minutes.
 
@@ -1158,6 +1158,8 @@ If the gate fails and the release changed no database, the previous release star
 ```powershell
 stonks-deploy rollback --restore <backup id> --reason "bad migration"   # asks you to type RESTORE AND ROLL BACK; a state-... id puts the snapshot back
 ```
+
+Either way the restored data is made safe first: everybody signs in again, and portfolios at a broker stay halted until a reconcile passes ([operations.md](operations.md#what-a-restore-does-to-the-restored-data)). When the previous release cannot do that to a state snapshot, the snapshot is not put back, the data stays as it was and the app stays stopped.
 
 The command is recorded in the deploy history. The app writes it to the audit log (`deploy.restore_rollback`, with the Windows account, the backup and the reason) as soon as it is up.
 

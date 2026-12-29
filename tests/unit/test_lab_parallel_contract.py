@@ -68,6 +68,7 @@ def _open(spec):
 
 
 def test_zero_max_workers_means_all_cores_capped_at_32(monkeypatch):
+    monkeypatch.setattr(parallel, "physical_memory_bytes", lambda: 256 * GB)
     monkeypatch.setattr(parallel, "default_max_workers", lambda: 64)
     assert ParallelSettings().resolved_workers() == 32
     monkeypatch.setattr(parallel, "default_max_workers", lambda: 6)
@@ -82,7 +83,8 @@ def test_settings_validate():
         ParallelSettings(blas_threads=0)
 
 
-def test_planned_workers_never_exceeds_the_task_count():
+def test_planned_workers_never_exceeds_the_task_count(monkeypatch):
+    monkeypatch.setattr(parallel, "physical_memory_bytes", lambda: 256 * GB)
     assert planned_workers(3, settings=ParallelSettings(max_workers=8)) == 3
     assert planned_workers(0, settings=ParallelSettings(max_workers=8)) == 0
     assert planned_workers(10, max_workers=1) == 1
@@ -342,9 +344,10 @@ def test_workers_each_open_one_read_only_lake_on_the_snapshot(mem_lake):
 GB = 1024**3
 
 
-def test_memory_cap_is_off_by_default(monkeypatch):
-    monkeypatch.setattr(parallel, "physical_memory_bytes", lambda: 4 * GB)
-    assert ParallelSettings(max_workers=20).resolved_workers() == 20
+def test_memory_cap_is_on_by_default_and_zero_turns_it_off(monkeypatch):
+    monkeypatch.setattr(parallel, "physical_memory_bytes", lambda: 14 * GB)
+    assert ParallelSettings(max_workers=20).resolved_workers() == 3
+    assert ParallelSettings(max_workers=20, worker_memory_gb=0.0).resolved_workers() == 20
 
 
 def test_memory_cap_starts_only_the_workers_that_fit(monkeypatch):

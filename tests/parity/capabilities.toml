@@ -75,6 +75,15 @@ cli = ["stonks ingest backfill failed", "stonks ingest backfill retry"]
 mcp = { limited = "operator job for admins; backfill_status shows how many units failed" }
 
 [[capability]]
+id = "ingest.backfill_preview"
+domain = "data"
+title = "Say what a backfill phase that runs only on request would read again, and how long it takes"
+routes = ["GET /api/ingest/backfill/preview"]
+console = { limited = "operator job for admins, looked at and started from the CLI" }
+cli = "stonks ingest backfill preview"
+mcp = { limited = "operator job for admins, looked at and started from the CLI" }
+
+[[capability]]
 id = "data.jobs"
 domain = "data"
 title = "See how long ago each scheduled data job last succeeded"
@@ -1309,6 +1318,15 @@ routes = ["GET /api/insights/look-through"]
 console = "getLookThrough"
 cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
+
+[[capability]]
+id = "insights.together"
+domain = "insights"
+title = "What moves together, who carries the risk, and what a basket would change"
+routes = ["POST /api/insights/together"]
+console = "getTogether"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_moves_together"
 
 [[capability]]
 id = "records.seal"

@@ -14,7 +14,7 @@ import pytest
 from stonks.assistant import tabular
 from stonks.assistant.attachments import MAX_TEXT_CHARS
 from stonks.assistant.chat_grounding import ToolData, build_grounding
-from stonks.assistant.chat_loop import GROUNDING_SECONDS
+from stonks.assistant.turn.grounding import GROUNDING_SECONDS
 from tests.unit.assistant.figure_answers import (
     BACKTEST,
     BOOK,

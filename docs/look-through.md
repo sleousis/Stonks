@@ -70,6 +70,11 @@ is `get_look_through`.
 - A holding's sector and country come from `instruments` when Stonks knows
   the company, so direct and fund holdings use the same labels.
 
+## In what moves together
+
+The page [What moves together](moves-together.md) splits the risk of a fund
+into its companies with the same lists.
+
 ## In the sector cap
 
 The sector cap rule can count fund holdings too. It is off by default:
