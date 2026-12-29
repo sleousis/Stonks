@@ -264,6 +264,16 @@ export class ToolGroup {
     if (!next || !host?.contains(next)) this.focusInside.set(false);
   }
 
+  /** Unfold whatever hides the card of a tool call: "Show data" on a figure (CHAT-GRND-1). */
+  reveal(id: string): void {
+    if (!this.rows().some((r) => r.id === id)) return;
+    this.expanded.set(true);
+    for (const seg of this.segments()) {
+      if (seg.kind === 'one' || !seg.rows.some((r) => r.id === id)) continue;
+      this.openRuns.update((s) => new Set(s).add(seg.key));
+    }
+  }
+
   protected isOpen(key: string): boolean {
     return this.verbose() || this.openRuns().has(key);
   }
