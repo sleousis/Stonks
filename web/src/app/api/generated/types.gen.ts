@@ -10249,6 +10249,12 @@ export type FlowChecksView = {
      */
     n_checks: number;
     /**
+     * N Checks Before
+     *
+     * Results already seen of the strategy this one was copied from, when it was copied. 0 for a strategy that is no copy of somebody else's.
+     */
+    n_checks_before?: number;
+    /**
      * N Checks Person
      *
      * Results its maker saw in the last 12 months, over all strategies.
@@ -15215,6 +15221,10 @@ export type LeaderboardRow = {
      */
     golive_passed: boolean | null;
     /**
+     * Level
+     */
+    level?: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
+    /**
      * Live Since
      */
     live_since: string | null;
@@ -15270,7 +15280,7 @@ export type LeaderboardView = {
     /**
      * Sort
      */
-    sort: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
+    sort: 'verdict' | 'drawdown' | 'trades';
     track_record?: TrackRecord | null;
 };
 
@@ -15712,6 +15722,136 @@ export type LegalVersionsView = {
      * Terms
      */
     terms: number;
+};
+
+/**
+ * LibraryEntry
+ */
+export type LibraryEntry = {
+    almost_same_as?: StrategyTwin | null;
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'>;
+    /**
+     * Author
+     */
+    author: 'you' | 'member' | 'stonks' | 'unknown';
+    /**
+     * Copying
+     */
+    copying: 'rules' | 'built_in' | 'private_code';
+    /**
+     * Days On Paper
+     */
+    days_on_paper?: number;
+    /**
+     * Failed Tests
+     */
+    failed_tests?: Array<string>;
+    /**
+     * Family
+     */
+    family?: 'trend' | 'reversion' | 'carry' | 'value' | 'quality' | 'growth' | 'sentiment' | 'data_driven' | 'benchmark' | 'other';
+    /**
+     * Fell Short On
+     *
+     * Set while its result reads below what its test suggested: since this day.
+     */
+    fell_short_on?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Idea
+     */
+    idea?: string;
+    /**
+     * Kind
+     */
+    kind: 'strategy' | 'idea';
+    /**
+     * Lab Strategy
+     */
+    lab_strategy?: string | null;
+    /**
+     * Level
+     */
+    level: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
+    /**
+     * Level Words
+     */
+    level_words: string;
+    /**
+     * N Tickers
+     */
+    n_tickers?: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Rhythm
+     *
+     * How often it decides. Null when its code is private.
+     */
+    rhythm?: 'intraday' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'once' | null;
+    /**
+     * Status
+     */
+    status?: string | null;
+    /**
+     * Summary
+     */
+    summary?: string;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string>;
+    /**
+     * Unavailable
+     */
+    unavailable?: boolean;
+};
+
+/**
+ * LibraryLevel
+ */
+export type LibraryLevel = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Level
+     */
+    level: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
+    /**
+     * Words
+     */
+    words: string;
+};
+
+/**
+ * LibraryView
+ *
+ * In library order, best evidence first.
+ */
+export type LibraryView = {
+    /**
+     * Entries
+     */
+    entries: Array<LibraryEntry>;
+    /**
+     * Levels
+     */
+    levels: Array<LibraryLevel>;
+    /**
+     * Total
+     */
+    total: number;
+    track_record?: TrackRecord | null;
 };
 
 /**
@@ -69482,9 +69622,9 @@ export type GetLeaderboardData = {
         /**
          * Sort
          *
-         * rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)
+         * rank by verdict, worst drawdown or trades
          */
-        sort?: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
+        sort?: 'verdict' | 'drawdown' | 'trades';
         /**
          * Include Retired
          *
@@ -69528,6 +69668,84 @@ export type GetLeaderboardResponses = {
 };
 
 export type GetLeaderboardResponse = GetLeaderboardResponses[keyof GetLeaderboardResponses];
+
+export type GetStrategyLibraryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * words of a name, a ticker or an idea
+         */
+        q?: string | null;
+        /**
+         * Family
+         *
+         * the family of ideas
+         */
+        family?: 'trend' | 'reversion' | 'carry' | 'value' | 'quality' | 'growth' | 'sentiment' | 'data_driven' | 'benchmark' | 'other' | null;
+        /**
+         * Asset Class
+         *
+         * what it trades
+         */
+        asset_class?: 'equity' | 'crypto' | 'commodity' | 'bond' | null;
+        /**
+         * Rhythm
+         *
+         * how often it decides
+         */
+        rhythm?: 'intraday' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'once' | null;
+        /**
+         * Author
+         *
+         * you, member (somebody else here), stonks or unknown
+         */
+        author?: 'you' | 'member' | 'stonks' | 'unknown' | null;
+        /**
+         * Level
+         *
+         * one evidence level
+         */
+        level?: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper' | null;
+    };
+    url: '/api/strategies/library';
+};
+
+export type GetStrategyLibraryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStrategyLibraryError = GetStrategyLibraryErrors[keyof GetStrategyLibraryErrors];
+
+export type GetStrategyLibraryResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryView;
+};
+
+export type GetStrategyLibraryResponse = GetStrategyLibraryResponses[keyof GetStrategyLibraryResponses];
 
 export type GetStrategySummaryData = {
     body?: never;

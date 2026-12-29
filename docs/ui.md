@@ -1211,6 +1211,39 @@ from the data, a summary strip, then sections on ink rules.
 One strategy page judges a strategy, and the Leaderboard compares them.
 Every other page links there.
 
+### The library
+
+The Library view (`views/library-view.ts`, `GET /api/strategies/library`)
+lists every strategy ever put on trial, retired ones included, and the
+built-in ideas. The server gives each one evidence level: the highest rung
+whose check and all lower checks pass (`production/evidence_level.py`).
+
+| Level | What the server checked |
+|---|---|
+| Held up on paper | Its test book covers the days the approval check asks for and reads On track, by the one rule of `insights/track.py` |
+| Held up in its lockbox | A lab run that an admin let into the lockbox found the kept back months about the same as the practice months. The first clear answer for the same rules counts (`lab_lockbox_answers`) |
+| Passed the robustness tests | The whole promotion suite is on record, every test passed and the backtest paid costs |
+| Tested on past years | It has a robustness test on record, or its maker saw a Studio test of these rules over at least a year |
+| Idea only | None of these |
+
+- **One order.** Level, then days on paper, then name. No route offers a sort
+  by return or Sharpe ratio, and an entry carries no return.
+- **Fell short of its test.** When the test book, or the sleeve of an approved
+  strategy, reads below its test, the entry loses Held up on paper at the next
+  trading run and shows the first day of that stretch. It stays listed.
+- **Strategies are ranked, never people.** The author is You, Another member
+  or Stonks. Nothing says who follows a strategy, in which portfolio or with
+  what money.
+- **Almost the same.** A strategy with the same rules as an earlier entry, or
+  with test returns that moved together, folds under it (`almost_same_as`).
+- **How often a test told the truth.** The line above the list counts the
+  strategies that finished their paper period and did as well as their test
+  suggested, stopped ones included, and shows no share below ten.
+- **Copying.** A strategy made of Studio rules copies into a private draft.
+  The copy starts at Idea only, and its practice note keeps how often the
+  maker had checked it. The luck bar of its next test counts those tries.
+  The maker is not told. A code strategy says Its code is private.
+
 ### How a strategy return is shown
 
 Every strategy return goes through `<app-strategy-return>` or sits above
@@ -1240,13 +1273,15 @@ How fresh a price series is comes from the server (`freshness`,
 | Page | Route | What it does |
 |---|---|---|
 | Strategy page | `/strategies/:id?tab=` | Tabs: Overview (verdict, follow, trial results, orders in this portfolio), Results (the tear sheet's figures), Review (the go-live check, Change its status, status history), Details (why it should work, parameters, robustness tests, technical details), Model versions |
-| Ranked | `/strategies?view=ranked` | Every strategy side by side, by verdict: approved and passing, ready to approve, needs more data, approved by override, failed tests. Also by Sharpe, smallest drop or trades, never by return |
+| Ranked | `/strategies?view=ranked` | Every strategy side by side, by verdict: approved and passing, ready to approve, needs more data, approved by override, failed tests, then by evidence level. Also by smallest drop or trades, never by a return or a Sharpe ratio |
+| Library | `/strategies?view=library` | Every strategy put on trial here and the built-in ideas, by evidence level. See [the library](#the-library) |
 | Trial results | `/paper` (`/shadow` redirects) | Each test book against your portfolio over the same days, with a Review link |
 | Strategy review | `/go-live` | Admins: strategies on trial, the ready ones first, each linking to its Review tab, and the broker an approval sends orders to. `?strategy=<id>` opens that Review tab |
 
 ```mermaid
 flowchart LR
   L[Leaderboard] --> S[Strategy page]
+  Y[Library] --> S
   T[Trial results] --> S
   R[Strategy review] --> S
   S --> O[Overview: verdict, follow]
@@ -1626,7 +1661,7 @@ flowchart LR
 | Get set up | `/welcome` | The first-run guide: protect your account, follow a strategy, turn on alerts, then two optional steps (a paper portfolio, a watchlist). Each can be skipped, kept per user on the server. Admins also see the install checklist |
 | Watchlists | `/watchlists` | Your own ticker lists: create, edit, delete, open in the lab, chart a ticker |
 | Charts (the instrument page) | `/charts`, `/charts/:ticker?vs=` | Daily candles, volume, moving averages, your fills (B and S) and strategy signals; About the ticker (profile, next earnings and ex-dividend dates, recent filings and news, its universes and your screens); a forecast fan for traders; other tickers compared on one scale, the rolling Sharpe and drawdown, with the fills and signals listed below |
-| Leaderboard | `/leaderboard` | The comparison view: every strategy ranked by its trial result, with its status and verdict, each linking to its strategy page |
+| Leaderboard | `/leaderboard` | The comparison view: every strategy ranked by its verdict, with its status and verdict, each linking to its strategy page |
 | Tear sheet | `/strategies/:id/tearsheet` | The printable version of the strategy page: verdict, trial figures and curve, monthly returns, test book trades, robustness tests, go-live check, status history, Download PDF |
 
 ```mermaid
@@ -1688,7 +1723,7 @@ flowchart LR
   `<app-time-series-chart>`, so the `ChartEngine` seam stays the only door
   to the charting library.
 - **Leaderboard and tear sheets.** `GET /api/strategies/leaderboard?sort=`
-  (`sharpe`, `return`, `drawdown`, `trades`) and
+  (`verdict`, `drawdown`, `trades`) and
   `GET /api/strategies/{id}/tearsheet`. The test book value is a `primary`
   line, never brass. The status words come from `shared/governance-labels.ts`
   and the verdict from `shared/strategy-verdict.ts`.

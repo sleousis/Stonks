@@ -34,6 +34,7 @@ from stonks.app.tearsheets import (
 from stonks.core.types import Portfolio
 from stonks.lab.backtesting import LAB_INITIAL_CASH
 from stonks.lab.lineage import LineageStore
+from stonks.lab.lockbox_answers import rules_key
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES
 from tests.integration.app.conftest import AUTH
@@ -469,6 +470,25 @@ def test_an_admin_can_still_open_the_lockbox_for_a_lab_run(services, studio):
     assert view.clean_from == date(2027, 4, 2)
     with services.context.state() as state:
         assert state.sql("SELECT lockbox_opened_at FROM flow_lineages")[0][0]
+
+
+def _answers(services) -> list[tuple]:
+    with services.context.state() as state:
+        rows = state.sql("SELECT * FROM lab_lockbox_answers ORDER BY id")
+    return [(r["rules_key"], r["lockbox_start"], r["window_end"], r["answer"]) for r in rows]
+
+
+def test_a_run_that_opened_the_lockbox_keeps_what_it_said(services, studio):
+    """REQ-LEAD-LIB-2: the answer is on record for these rules, whoever runs
+    them, and a run that stayed out of the lockbox answers nothing."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    _done(services, studio.submit_lab_run(draft.id, DraftLabRunRequest(**WINDOW, **LAB)))
+    assert _answers(services) == []
+    request = DraftLabRunRequest(**WINDOW, **LAB, open_lockbox_reason="the final check")
+    _done(services, studio.submit_lab_run(draft.id, request))
+    key = rules_key(RuleStrategy({"spec": TREND | {"name": "typed again"}}))
+    # a few weeks of a test year are too little to tell
+    assert _answers(services) == [(key, "2026-01-15", "2026-04-01", "too_little")]
 
 
 def test_a_reason_on_a_window_before_the_lockbox_opens_nothing(services, studio, monkeypatch):

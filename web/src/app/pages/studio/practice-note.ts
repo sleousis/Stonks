@@ -178,9 +178,10 @@ export class PracticeNote {
   protected readonly busy = signal(false);
 
   protected readonly counts = computed(() => {
-    const { n_checks: own, n_checks_person: all } = this.checks();
+    const { n_checks: own, n_checks_person: all, n_checks_before: before } = this.checks();
     return (
       t('Checks of this strategy so far: {n}.', { n: own }) +
+      (before ? ' ' + t('Checks its maker did before you copied it: {n}.', { n: before }) : '') +
       ' ' +
       t('Checks of all your strategies in the last 12 months: {n}.', { n: all }) +
       ' ' +

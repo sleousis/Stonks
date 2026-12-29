@@ -2910,11 +2910,20 @@ mcp = "compare_tickers"
 [[capability]]
 id = "strategies.leaderboard"
 domain = "strategies"
-title = "Strategy leaderboard ranked by risk-adjusted paper results"
+title = "Strategy leaderboard ranked by verdict"
 routes = ["GET /api/strategies/leaderboard"]
 console = "getLeaderboard"
 cli = { limited = "stonks registry list and stonks pnl show the parts" }
 mcp = "get_leaderboard"
+
+[[capability]]
+id = "strategies.library"
+domain = "strategies"
+title = "Every strategy and built-in idea by evidence level"
+routes = ["GET /api/strategies/library"]
+console = "getStrategyLibrary"
+cli = { limited = "stonks registry list and stonks ideas list show the parts" }
+mcp = { limited = "comes with the assistant's library answers, REQ-LEAD-AI-3" }
 
 [[capability]]
 id = "strategies.tearsheet"
