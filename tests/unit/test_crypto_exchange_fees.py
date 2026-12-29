@@ -150,3 +150,11 @@ def test_choice_reads_from_toml_settings():
         commissions=settings,
     )
     assert _fee(costs, _buy(1.0, 10_000.0)) == pytest.approx(40.0)
+
+
+def test_a_route_replaces_the_least_fee_of_the_class_it_takes_over():
+    """A base with no crypto class falls back to ``default``, which holds a
+    least fee. The route has its own minimum, so only one is charged."""
+    base = CostModelSettings(default=AssetClassCosts(fee_bps=0.5, fee_min=1.0))
+    settings = CostModelSettings.for_crypto_exchange("ibkr_crypto", base=base)
+    assert settings.build().cost(_buy(1.0, 500.0)).fee == pytest.approx(1.75)
