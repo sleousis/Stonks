@@ -288,7 +288,9 @@ def _ratios(figures: Mapping[str, FiledFigure]) -> dict[RatioName, AccountRatio]
 
 def _filings(facts: pd.DataFrame, figures: Iterable[FiledFigure]) -> list[AccountFiling]:
     named = {n for f in figures for n in f.filings}
-    rows = facts.loc[facts["accession_number"].isin(sorted(named))].drop_duplicates("accession_number")
+    rows = facts.loc[facts["accession_number"].isin(sorted(named))].drop_duplicates(
+        "accession_number"
+    )
     out = [
         AccountFiling(
             accession_number=str(r["accession_number"]),
