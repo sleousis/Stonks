@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 
+from stonks.accounts.paper import traded_follows
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
 from stonks.execution.brokers.base import StopSupport
@@ -578,17 +579,10 @@ def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
     """Gate 1 (sim_paper to gateway_readonly): a broker, subscriptions that
     finished their paper days, active strategies."""
     settings, facts = g.settings, g.facts
-    subs = g.state.sql(
-        "SELECT s.strategy_id, s.mode, s.paper_days_completed, st.status FROM subscriptions s"
-        " LEFT JOIN strategies st ON st.id = s.strategy_id"
-        " WHERE s.portfolio_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')",
-        [g.portfolio_id],
-    )
-    short = sorted(
-        r["strategy_id"] for r in subs if int(r["paper_days_completed"]) < settings.min_paper_days
-    )
-    inactive = sorted(r["strategy_id"] for r in subs if r["status"] != "active")
-    fewest = min((int(r["paper_days_completed"]) for r in subs), default=0)
+    subs = traded_follows(g.state, g.portfolio_id, today=g.today)
+    short = sorted(f.strategy_id for f in subs if f.paper_days < settings.min_paper_days)
+    inactive = sorted(f.strategy_id for f in subs if f.status != "active")
+    fewest = min((f.paper_days for f in subs), default=0)
     return [
         GateCheck(
             "broker_linked",

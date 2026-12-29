@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/going-live"
+
+[title]
+en = "Your paper days now count toward real money"
+el = "Οι εικονικές σας ημέρες μετρούν πλέον για τα πραγματικά χρήματα"
+
+[body]
+en = "Going live stayed at 0 paper days, however long you had practised with a strategy. It now counts the same days the strategy's page shows. A stop that waits at your broker, or an order sent for the next opening, no longer counts against you as a stuck order."
+el = "Η σελίδα «Προς πραγματικά χρήματα» έμενε στις 0 εικονικές ημέρες, όσο καιρό κι αν είχατε εξασκηθεί με μια στρατηγική. Τώρα μετρά τις ίδιες ημέρες που δείχνει η σελίδα της στρατηγικής. Ένα stop που περιμένει στον broker σας, ή μια εντολή για το επόμενο άνοιγμα, δεν μετρά πια ως κολλημένη εντολή."
