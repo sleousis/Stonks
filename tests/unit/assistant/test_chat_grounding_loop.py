@@ -138,12 +138,12 @@ def test_a_question_about_today_passes_no_as_of(tmp_path):
 
 
 def test_a_failing_check_sends_timed_out_and_never_breaks_the_turn(tmp_path, monkeypatch):
-    from stonks.assistant import chat_loop
+    from stonks.assistant.turn import grounding
 
     def boom(*a: Any, **k: Any) -> dict[str, Any]:
         raise RuntimeError("x")
 
-    monkeypatch.setattr(chat_loop, "build_grounding", boom)
+    monkeypatch.setattr(grounding, "build_grounding", boom)
     model = StreamModel(calls=_tool_then("Cash 1,000.", ToolCall("c1", "get_portfolio", {})))
     h = harness(tmp_path, model)
     cid = h.conversation()
@@ -234,9 +234,9 @@ def test_a_failing_name_lookup_leaves_the_check_as_it_was(tmp_path):
 
 
 def test_a_slow_name_lookup_never_holds_the_answer(tmp_path, monkeypatch):
-    from stonks.assistant import chat_loop
+    from stonks.assistant.turn import grounding
 
-    monkeypatch.setattr(chat_loop, "NAMES_SECONDS", 0.05)
+    monkeypatch.setattr(grounding, "NAMES_SECONDS", 0.05)
     release = threading.Event()
 
     def slow(tickers: Sequence[str]) -> dict[str, str]:
