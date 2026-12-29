@@ -49,6 +49,7 @@ LAB_RESULT_KINDS: tuple[str, ...] = (
     "signal_ic",
     "studio_backtest",
     "studio_lab_run",
+    "studio_lockbox",
 )
 
 #: Kinds that tell their owner when a long one ends, with the words for each.
@@ -57,6 +58,7 @@ FINISH_NOTICE_KINDS: dict[str, str] = {
     "lab_sweep": "sweep",
     "lab_verify": "check of past results",
     "studio_lab_run": "Studio lab run",
+    "studio_lockbox": "final check",
 }
 
 #: Kinds the Lab page follows from ``?job=``; the rest open on the Jobs page.

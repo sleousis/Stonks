@@ -69,6 +69,7 @@ const JOB_KINDS: Readonly<Record<string, string>> = {
   studio_lab_run: msg('Lab run'),
   backtest: msg('Backtest'),
   studio_backtest: msg('Backtest'),
+  studio_lockbox: msg('Final check'),
   options_backtest: msg('Options backtest'),
   lab_sweep: msg('Sweep'),
   lab_ensure: msg('Fetching missing data'),

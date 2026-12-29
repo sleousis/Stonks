@@ -64,6 +64,7 @@ from stonks.strategies.flow.needs import needs_of
 from stonks.strategies.flow.notes import notes_of
 from stonks.strategies.flow.suggest import suggested
 from stonks.strategies.flow.types import TYPE_WORDS, FlowType
+from stonks.strategies.flow.upgrades import upgrades_of
 from stonks.strategies.rule_based import RULE_SCORE_CAP, RULE_STRATEGY_CLASS_PATH
 from stonks.strategies.rules import RuleSpec
 
@@ -235,6 +236,13 @@ SCALE = Words(
 ).fill(cap=f"{RULE_SCORE_CAP:.0%}")
 
 
+class FlowUpgrade(BaseModel):
+    block: str
+    version: int
+    newest: int
+    changed: Text | None = Field(description="What the newest version does differently.")
+
+
 class FlowCheck(BaseModel):
     ready: bool = Field(description="It can be tested.")
     problems: list[FlowProblem]
@@ -260,6 +268,11 @@ class FlowCheck(BaseModel):
     scale: Text | None = Field(
         default=None, description="The scale of the score it gives a shared portfolio."
     )
+    upgrades: list[FlowUpgrade] = Field(
+        default_factory=list,
+        description="Blocks with a newer version of their maths. They keep the one they were "
+        "built on until an `upgrade_block` edit.",
+    )
 
     @classmethod
     def of(cls, result: Check) -> Self:
@@ -275,6 +288,15 @@ class FlowCheck(BaseModel):
             optional=list(result.optional),
             needs=None if needs is None else FlowNeedsView.model_validate(asdict(needs)),
             scale=Text.of(SCALE) if result.rules is not None else None,
+            upgrades=[
+                FlowUpgrade(
+                    block=u.block,
+                    version=u.version,
+                    newest=u.newest,
+                    changed=Text.of(u.changed) if u.changed is not None else None,
+                )
+                for u in (upgrades_of(whole) if whole is not None else [])
+            ],
         )
 
 
@@ -452,7 +474,7 @@ class StudioFlow:
         through ``state`` when the caller has one open."""
         with nullcontext(state) if state is not None else self._ctx.state() as opened:
             row = _rule_row(opened, draft_id, principal)
-        return revision_of(row), _opened(row)[0].document
+        return revision_of(row), open_row(row)[0].document
 
     def edit(
         self, draft_id: str, request: FlowEditRequest, principal: Principal | None = None
@@ -463,7 +485,7 @@ class StudioFlow:
             revision = revision_of(row)
             if request.revision != revision:
                 raise DraftChangedError(revision)
-            before = _opened(row)[0]
+            before = open_row(row)[0]
             applied = _apply(before, request.edits)
             named = stored_list(applied.state.document)
             if named is not None and named != stored_list(before.document):
@@ -485,7 +507,7 @@ class StudioFlow:
             row = _rule_row(state, draft_id, None)
         if row["flow_json"] is None:
             return None
-        result = check(_opened(row)[0].document.as_json())
+        result = check(open_row(row)[0].document.as_json())
         if result.rules is None:
             raise FlowUnfinishedError(p for p in result.problems if p.weight != "warning")
         return _on_record(result)
@@ -515,7 +537,7 @@ class StudioFlow:
         """A name or version 1 rules written to a draft made of blocks, by a
         client that knows no blocks. They become edits, so there is still one
         document and one way to change it."""
-        before = _opened(row)[0]
+        before = open_row(row)[0]
         edits: list[dict[str, Any]] = []
         if spec is not None:
             edits += _rules_as_edits(before, spec)
@@ -541,10 +563,24 @@ def _on_record(result: Check) -> RuleSpec:
     on = result.document.switched_on().blocks
     return result.rules.model_copy(
         update={
-            "blocks": {b.kind: b.v for b in sorted(on, key=lambda b: b.kind)},
+            "blocks": _versions(on),
             "off": sorted(b.kind for b in result.document.blocks if b.off),
         }
     )
+
+
+def _versions(blocks: Iterable[Any]) -> dict[str, int]:
+    """Kind to version. A kind used in two versions names the newest plainly
+    and each older one as ``kind@version``."""
+    used: dict[str, set[int]] = {}
+    for b in blocks:
+        used.setdefault(b.kind, set()).add(b.v)
+    out: dict[str, int] = {}
+    for kind in sorted(used):
+        newest = max(used[kind])
+        out[kind] = newest
+        out |= {f"{kind}@{v}": v for v in sorted(used[kind]) if v != newest}
+    return out
 
 
 def off_names(kinds: Iterable[Any]) -> list[Text]:
@@ -579,7 +615,7 @@ def _rule_row(state: Any, draft_id: str, principal: Principal | None) -> Any:
     return rows[0]
 
 
-def _opened(row: Any) -> tuple[FlowState, tuple[str, ...]]:
+def open_row(row: Any) -> tuple[FlowState, tuple[str, ...]]:
     """The draft's document and layout, and what no block could hold. A
     draft has one name, its own, whatever the stored rules call it."""
     left_out: tuple[str, ...] = ()
@@ -674,7 +710,7 @@ def roles_of(document: FlowDocument) -> dict[str, str]:
 
 
 def _draft_flow(row: Any, fills: Literal["next_open", "close"] = "next_open") -> dict[str, Any]:
-    state, left_out = _opened(row)
+    state, left_out = open_row(row)
     return {
         "draft_id": row["id"],
         "revision": revision_of(row),

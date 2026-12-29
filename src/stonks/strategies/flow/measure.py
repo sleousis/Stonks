@@ -63,6 +63,10 @@ class Measure(Block):
     """Subclass with words and settings. ``kind`` is ``measure.<indicator>``,
     and the settings have the names the version 1 indicator uses."""
 
+    #: The indicator of the rules it runs as. A new version of the maths is a
+    #: new indicator with a name of its own, so rules always say which one.
+    rule_kind: ClassVar[str | None] = None
+
     lane: ClassVar[Lane] = "measure"
     inputs: ClassVar[tuple[Input, ...]] = (PRICES,)
     outputs: ClassVar[tuple[FlowType, ...]] = ("number",)
@@ -76,7 +80,11 @@ class Measure(Block):
             cls.settings = {**cls.settings, "every": EVERY}
 
     def indicator(self, settings: Any) -> dict[str, Any] | None:
-        return {"kind": self.kind.removeprefix("measure."), **settings.model_dump()}
+        return {"kind": self.reads_as(), **settings.model_dump()}
+
+    @classmethod
+    def reads_as(cls) -> str:
+        return cls.rule_kind or cls.kind.removeprefix("measure.")
 
 
 class WithPeriod(PriceSettings):

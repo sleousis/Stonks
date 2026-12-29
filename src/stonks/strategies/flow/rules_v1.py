@@ -22,8 +22,9 @@ from stonks.strategies.flow.document import (
     FlowDocument,
     free_id,
 )
+from stonks.strategies.flow.measure import Measure
 from stonks.strategies.flow.problems import Problem, Problems
-from stonks.strategies.flow.registry import get_block
+from stonks.strategies.flow.registry import block_registry, block_versions, get_block
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.spec import RuleSpec, RuleSpecError, validate_spec
 
@@ -121,7 +122,7 @@ def _nodes(document: FlowDocument, *, skip: Collection[str]) -> dict[str, Node]:
         if block_id in made:
             return made[block_id]
         b = raw[block_id]
-        block = get_block(b.kind)
+        block = get_block(b.kind, b.v)
         inputs = {name: node(source) for name, source in b.inputs.items()}
         whole = {name: n for name, n in inputs.items() if n is not None}
         if block is None or block_id in skip or len(whole) < len(inputs):
@@ -340,6 +341,19 @@ def open_rules(
     return _Opener(spec, made_on, dict(roles or {})).open()
 
 
+def _measures() -> dict[str, tuple[str, int]]:
+    """Indicator of the rules to the kind and version of its block."""
+    return {
+        (b.reads_as() if isinstance(b, Measure) else kind.removeprefix("measure.")): (
+            kind,
+            b.version,
+        )
+        for kind in block_registry()
+        if kind.startswith("measure.")
+        for b in block_versions(kind)
+    }
+
+
 class _Opener:
     def __init__(self, spec: dict[str, Any], made_on: str | None, roles: dict[str, str]) -> None:
         self.spec = spec
@@ -395,10 +409,12 @@ class _Opener:
             self.left_out.append(key)
         return value if isinstance(value, dict) else {}
 
-    def _keep(self, kind: str, values: Mapping[str, Any], path: str) -> dict[str, Any]:
+    def _keep(
+        self, kind: str, values: Mapping[str, Any], path: str, version: int | None = None
+    ) -> dict[str, Any]:
         """The plain values that are settings of ``kind``. A value out of
         bounds stays, and the check points at it."""
-        block = get_block(kind)
+        block = get_block(kind, version)
         assert block is not None
         kept: dict[str, Any] = {}
         for name, value in values.items():
@@ -417,12 +433,13 @@ class _Opener:
         taken: set[str] = set()
         for i, ind in enumerate(raw if isinstance(raw, list) else []):
             path = f"indicators[{i}]"
-            kind = f"measure.{ind.get('kind')}" if isinstance(ind, dict) else ""
+            named = _measures().get(str(ind.get("kind"))) if isinstance(ind, dict) else None
+            kind, version = named or ("", 1)
             ind_id = ind.get("id") if isinstance(ind, dict) else None
             if (
                 not conditions.is_id(ind_id)
                 or ind_id in taken
-                or get_block(kind) is None
+                or named is None
                 or len(taken) >= _MAX_OPENED
             ):
                 self.left_out.append(path)
@@ -431,7 +448,12 @@ class _Opener:
             settings = {k: v for k, v in ind.items() if k not in ("id", "kind")}
             of = settings.pop("of", None) if kind == "measure.score" else None
             self.measures.append(
-                {"id": ind_id, "kind": kind, "set": self._keep(kind, settings, path)}
+                {
+                    "id": ind_id,
+                    "kind": kind,
+                    "v": version,
+                    "set": self._keep(kind, settings, path, version),
+                }
             )
             if of is not None:
                 self.scored[str(ind_id)] = (of, path)

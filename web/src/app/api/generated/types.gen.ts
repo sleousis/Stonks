@@ -2310,6 +2310,60 @@ export type BlockCatalogue = {
 };
 
 /**
+ * BlockUpgrade
+ *
+ * A block with a newer version of its maths, and what it would change.
+ */
+export type BlockUpgrade = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * What the newest version does differently.
+     */
+    changed: Text | null;
+    /**
+     * Examples
+     */
+    examples: Array<SignalExample>;
+    message: Text;
+    /**
+     * N Days
+     */
+    n_days: number;
+    /**
+     * N Differ
+     *
+     * Buy signals only one of the two gives.
+     */
+    n_differ: number;
+    /**
+     * N Names
+     *
+     * Names both versions were asked about.
+     */
+    n_names: number;
+    name: Text;
+    /**
+     * Newest
+     */
+    newest: number;
+    /**
+     * Signals After
+     */
+    signals_after: number;
+    /**
+     * Signals Before
+     */
+    signals_before: number;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * BlockValue
  */
 export type BlockValue = {
@@ -7582,11 +7636,23 @@ export type DraftRefView = {
  */
 export type DraftRevision = {
     /**
+     * After Lockbox
+     *
+     * Made after the months kept back were seen: say “Made after you looked”.
+     */
+    after_lockbox?: boolean;
+    /**
      * Change
      *
      * What made it: created, edited, renamed, restored or duplicated.
      */
     change: 'created' | 'edited' | 'renamed' | 'restored' | 'duplicated';
+    /**
+     * Changes
+     *
+     * What changed since the revision before, one sentence each. Empty for the first one and for code.
+     */
+    changes?: Array<Text>;
     /**
      * Created At
      */
@@ -7602,6 +7668,12 @@ export type DraftRevision = {
      */
     number: number;
     /**
+     * On Trial
+     *
+     * It was put on trial.
+     */
+    on_trial?: boolean;
+    /**
      * Restored From
      */
     restored_from?: number | null;
@@ -7615,6 +7687,12 @@ export type DraftRevision = {
     spec: {
         [key: string]: unknown;
     };
+    /**
+     * Tested
+     *
+     * A test ran on it. It is never thinned out.
+     */
+    tested?: boolean;
     /**
      * Updated At
      */
@@ -9075,6 +9153,62 @@ export type ExpectationView = {
 };
 
 /**
+ * ExportPreview
+ *
+ * ``GET /api/studio/drafts/{id}/export``: what would go along.
+ */
+export type ExportPreview = {
+    /**
+     * Hypothesis
+     */
+    hypothesis: string;
+    /**
+     * N Checks
+     *
+     * How often it was checked: the file says so.
+     */
+    n_checks: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     *
+     * Left out unless the person asks for them.
+     */
+    notes: string;
+    /**
+     * Private Lists
+     */
+    private_lists: Array<PrivateList>;
+    /**
+     * Signed
+     *
+     * False on a server without a signing key: the next person then reads “Earlier checks unknown”.
+     */
+    signed: boolean;
+    /**
+     * Typed Names
+     *
+     * Every stock the person typed.
+     */
+    typed_names: Array<string>;
+};
+
+/**
+ * ExportRequest
+ */
+export type ExportRequest = {
+    /**
+     * Notes
+     *
+     * Put the notes in the file too.
+     */
+    notes?: boolean;
+};
+
+/**
  * ExportView
  */
 export type ExportView = {
@@ -10011,6 +10145,12 @@ export type FlowCheck = {
      * Blocks that do not reach Holdings.
      */
     unused: Array<string>;
+    /**
+     * Upgrades
+     *
+     * Blocks with a newer version of their maths. They keep the one they were built on until an `upgrade_block` edit.
+     */
+    upgrades?: Array<FlowUpgrade>;
 };
 
 /**
@@ -10037,6 +10177,24 @@ export type FlowChecksView = {
      * With seen_until: from this day on there are enough new months for a final check.
      */
     clean_from: string | null;
+    /**
+     * Earlier Checks
+     *
+     * Results other people had seen before the strategy file this came from.
+     */
+    earlier_checks?: number;
+    /**
+     * Earlier Unknown
+     *
+     * It came from a file that does not prove how often it was checked: show “Earlier checks unknown”.
+     */
+    earlier_unknown?: boolean;
+    /**
+     * Lockbox Opened At
+     *
+     * When the months kept back were first seen. Every later change of the strategy was made after that.
+     */
+    lockbox_opened_at?: string | null;
     /**
      * Moves
      *
@@ -10180,7 +10338,7 @@ export type FlowEditRequest = {
     /**
      * Edits
      */
-    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetOff | SetText | SetInterval | SetView>;
+    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetOff | UpgradeBlock | SetText | SetInterval | SetView>;
     /**
      * Revision
      *
@@ -10493,6 +10651,28 @@ export type FlowTrade = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * FlowUpgrade
+ */
+export type FlowUpgrade = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * What the newest version does differently.
+     */
+    changed: Text | null;
+    /**
+     * Newest
+     */
+    newest: number;
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -12395,6 +12575,52 @@ export type ImageUpload = {
      * Data
      */
     data: string;
+};
+
+/**
+ * ImportRequest
+ */
+export type ImportRequest = {
+    /**
+     * File
+     *
+     * The content of a strategy file.
+     */
+    file: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * ImportedDraft
+ */
+export type ImportedDraft = {
+    /**
+     * Draft Id
+     */
+    draft_id: string;
+    /**
+     * Earlier Checks
+     *
+     * Checks it brought along from another person.
+     */
+    earlier_checks: number;
+    /**
+     * Earlier Unknown
+     *
+     * Say “Earlier checks unknown”.
+     */
+    earlier_unknown: boolean;
+    /**
+     * Missing Lists
+     *
+     * Lists that did not travel: choose stocks for these blocks.
+     */
+    missing_lists: Array<PrivateList>;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -16030,6 +16256,114 @@ export type LocalizedText = {
 };
 
 /**
+ * LockboxAnswer
+ *
+ * The answer in words first. The figures below it are only its reason.
+ */
+export type LockboxAnswer = {
+    advice: Text;
+    /**
+     * Answer
+     */
+    answer: 'worse' | 'same' | 'too_little';
+    headline: Text;
+    kept_back: LockboxStretch;
+    practice: LockboxStretch;
+    reason: Text;
+};
+
+/**
+ * LockboxCheckView
+ *
+ * ``GET /api/studio/drafts/{id}/lockbox``.
+ */
+export type LockboxCheckView = {
+    /**
+     * Can Open
+     */
+    can_open: boolean;
+    /**
+     * Clean
+     *
+     * False when it is, or would be, no longer a clean check.
+     */
+    clean: boolean;
+    opened?: LockboxOpened | null;
+    /**
+     * Revision
+     *
+     * The version that would be checked. Send it when opening.
+     */
+    revision: number | null;
+    /**
+     * Times
+     *
+     * How often this person opened any part of these months, over all their strategies.
+     */
+    times: number;
+    times_text: Text;
+    /**
+     * Unclean
+     *
+     * Why it is not a clean check.
+     */
+    unclean: Array<Text>;
+    /**
+     * Waits For
+     *
+     * What is missing, the first to do first.
+     */
+    waits_for: Array<LockboxWait>;
+    /**
+     * Window End
+     */
+    window_end: string | null;
+    /**
+     * Window Start
+     *
+     * The first day kept back.
+     */
+    window_start: string | null;
+};
+
+/**
+ * LockboxOpened
+ */
+export type LockboxOpened = {
+    /**
+     * Job Id
+     */
+    job_id: string | null;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    result?: LockboxAnswer | null;
+    /**
+     * Revision
+     *
+     * The version that was checked.
+     */
+    revision: number;
+    /**
+     * Status
+     */
+    status: 'open' | 'answered';
+    /**
+     * Window End
+     */
+    window_end: string;
+    /**
+     * Window Start
+     */
+    window_start: string;
+};
+
+/**
  * LockboxOpeningView
  */
 export type LockboxOpeningView = {
@@ -16072,6 +16406,52 @@ export type LockboxOpeningView = {
 };
 
 /**
+ * LockboxRequest
+ */
+export type LockboxRequest = {
+    /**
+     * Reason
+     *
+     * Why now. It is recorded.
+     */
+    reason: string;
+    /**
+     * Revision
+     *
+     * The version to check, as the last read gave it.
+     */
+    revision: number;
+};
+
+/**
+ * LockboxStretch
+ */
+export type LockboxStretch = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Made
+     */
+    made: number | null;
+    /**
+     * N Trades
+     *
+     * Finished trades.
+     */
+    n_trades: number;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Worst Drop
+     */
+    worst_drop: number | null;
+};
+
+/**
  * LockboxView
  *
  * ``GET /api/lab/lockbox``.
@@ -16089,6 +16469,19 @@ export type LockboxView = {
      * Start
      */
     start?: string | null;
+};
+
+/**
+ * LockboxWait
+ *
+ * One thing that is missing before the final check can run.
+ */
+export type LockboxWait = {
+    /**
+     * Code
+     */
+    code: 'not_yours' | 'off' | 'done' | 'running' | 'seen' | 'unfinished' | 'hypothesis' | 'lab_run';
+    text: Text;
 };
 
 /**
@@ -18461,6 +18854,33 @@ export type OpenHaltView = {
      * Tripped At
      */
     tripped_at?: string | null;
+};
+
+/**
+ * OpenedList
+ *
+ * A private universe everyone may see once the strategy is on trial and
+ * followed or approved.
+ */
+export type OpenedList = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * N Names
+     */
+    n_names: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Yours
+     *
+     * Only its owner may open it to everyone.
+     */
+    yours: boolean;
 };
 
 /**
@@ -25799,6 +26219,26 @@ export type PrivacyUpdate = {
 };
 
 /**
+ * PrivateList
+ *
+ * A universe only its owner may see.
+ */
+export type PrivateList = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * N Names
+     */
+    n_names: number;
+    /**
+     * All that leaves with a file: “private list, 43 names”.
+     */
+    text: Text;
+};
+
+/**
  * ProbeView
  */
 export type ProbeView = {
@@ -27511,6 +27951,18 @@ export type RegenerateRequest = {
      * Withdrawdraftids
      */
     withdrawDraftIds?: Array<string>;
+};
+
+/**
+ * RegisterDraftRequest
+ */
+export type RegisterDraftRequest = {
+    /**
+     * Open Lists
+     *
+     * The private universes the person said everyone may see: each one `trial-check` lists. Without them nothing goes on trial.
+     */
+    open_lists?: Array<string>;
 };
 
 /**
@@ -30974,6 +31426,26 @@ export type SignOffView = {
 };
 
 /**
+ * SignalExample
+ */
+export type SignalExample = {
+    /**
+     * Added
+     *
+     * Only the newest version gives this buy signal.
+     */
+    added: boolean;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * SignalICRequest
  */
 export type SignalIcRequest = {
@@ -32708,6 +33180,36 @@ export type StrategyFigures = {
      * Why they are unavailable (admins only).
      */
     unavailable_detail?: string | null;
+};
+
+/**
+ * StrategyFile
+ */
+export type StrategyFile = {
+    /**
+     * Checks
+     *
+     * A line this server signed: how often the strategy was checked. Null without a signing key.
+     */
+    checks: string | null;
+    /**
+     * Document
+     */
+    document: {
+        [key: string]: unknown;
+    };
+    /**
+     * Format
+     */
+    format?: 'stonks.strategy';
+    /**
+     * Private Lists
+     */
+    private_lists: Array<PrivateList>;
+    /**
+     * Version
+     */
+    version?: 1;
 };
 
 /**
@@ -36996,6 +37498,12 @@ export type TradingScopeView = {
  */
 export type TrialCheckView = {
     /**
+     * Hypothesis
+     *
+     * The reason everyone will read.
+     */
+    hypothesis?: string;
+    /**
      * N Names
      *
      * The names the rules list, else the ones its newest test used. 0 when it has neither: it then picks from the trading run's own list.
@@ -37014,6 +37522,12 @@ export type TrialCheckView = {
      */
     n_untraded: number;
     /**
+     * Notes
+     *
+     * The notes everyone will read.
+     */
+    notes?: string;
+    /**
      * Off
      *
      * Each stop, gate or other step that is switched off.
@@ -37025,6 +37539,12 @@ export type TrialCheckView = {
      * The stored universe the rules choose from. The daily trading run scores the strategy over its members of the day instead of its own list.
      */
     own_list?: string | null;
+    /**
+     * Private Lists
+     *
+     * Private universes everyone could see from then on. Send their ids as `open_lists`.
+     */
+    private_lists?: Array<OpenedList>;
     /**
      * Said when the rules decide more than once a day: the daily trading run decides once, so it would not trade them as tested.
      */
@@ -37903,6 +38423,23 @@ export type UnprotectedPositionView = {
 };
 
 /**
+ * UpgradeBlock
+ *
+ * Move a block to the newest version of its maths. Until somebody does,
+ * a strategy keeps the version it was built on.
+ */
+export type UpgradeBlock = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Op
+     */
+    op: 'upgrade_block';
+};
+
+/**
  * UsRegulatoryFees
  *
  * US regulatory transaction fees, passed through by IBKR on either plan.
@@ -38391,6 +38928,23 @@ export type VerifyResultView = {
 };
 
 /**
+ * VersionChange
+ */
+export type VersionChange = {
+    /**
+     * Block
+     *
+     * The block it is about. Null: the whole strategy.
+     */
+    block: string | null;
+    /**
+     * Kind
+     */
+    kind: 'added' | 'removed' | 'changed' | 'text';
+    text: Text;
+};
+
+/**
  * VersionChangeRequest
  *
  * Body of a swap or a reject. Both need a ``reason``. A swap
@@ -38408,6 +38962,26 @@ export type VersionChangeRequest = {
      * Why, kept in the status history and the audit log.
      */
     reason: string;
+};
+
+/**
+ * VersionComparison
+ *
+ * ``GET /api/studio/drafts/{id}/compare``: two versions, the older first.
+ */
+export type VersionComparison = {
+    after: VersionSide;
+    before: VersionSide;
+    /**
+     * Said when the two results do not answer the same question.
+     */
+    caveat: Text | null;
+    /**
+     * Changes
+     *
+     * Empty when both are the same strategy.
+     */
+    changes: Array<VersionChange>;
 };
 
 /**
@@ -38542,6 +39116,87 @@ export type VersionLineageView = {
      * Uv Lock
      */
     uv_lock?: string | null;
+};
+
+/**
+ * VersionResult
+ *
+ * The newest finished backtest of one version.
+ */
+export type VersionResult = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Made
+     */
+    made: number | null;
+    /**
+     * N Checks
+     *
+     * Results of this strategy seen by then.
+     */
+    n_checks: number | null;
+    /**
+     * N Names
+     */
+    n_names: number | null;
+    /**
+     * N Trades
+     */
+    n_trades: number | null;
+    /**
+     * Sharpe
+     *
+     * Null when it has too few trades to judge.
+     */
+    sharpe: number | null;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Worst Drop
+     */
+    worst_drop: number | null;
+};
+
+/**
+ * VersionSide
+ */
+export type VersionSide = {
+    /**
+     * After Lockbox
+     *
+     * Made after the months kept back were seen.
+     */
+    after_lockbox: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * On Trial
+     */
+    on_trial: boolean;
+    result: VersionResult | null;
+    /**
+     * Tested
+     */
+    tested: boolean;
+    /**
+     * Updated At
+     */
+    updated_at: string;
 };
 
 /**
@@ -70052,6 +70707,69 @@ export type GetDraftChecksResponses = {
 
 export type GetDraftChecksResponse = GetDraftChecksResponses[keyof GetDraftChecksResponses];
 
+export type CompareDraftVersionsData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query: {
+        /**
+         * First
+         *
+         * The number of one version.
+         */
+        first: number;
+        /**
+         * Second
+         *
+         * The number of the other one.
+         */
+        second: number;
+    };
+    url: '/api/studio/drafts/{draft_id}/compare';
+};
+
+export type CompareDraftVersionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CompareDraftVersionsError = CompareDraftVersionsErrors[keyof CompareDraftVersionsErrors];
+
+export type CompareDraftVersionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: VersionComparison;
+};
+
+export type CompareDraftVersionsResponse = CompareDraftVersionsResponses[keyof CompareDraftVersionsResponses];
+
 export type DisableDraftData = {
     body: StatusChangeRequest;
     path: {
@@ -70251,6 +70969,106 @@ export type EstimateDraftTestResponses = {
 };
 
 export type EstimateDraftTestResponse = EstimateDraftTestResponses[keyof EstimateDraftTestResponses];
+
+export type PreviewDraftExportData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/export';
+};
+
+export type PreviewDraftExportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PreviewDraftExportError = PreviewDraftExportErrors[keyof PreviewDraftExportErrors];
+
+export type PreviewDraftExportResponses = {
+    /**
+     * Successful Response
+     */
+    200: ExportPreview;
+};
+
+export type PreviewDraftExportResponse = PreviewDraftExportResponses[keyof PreviewDraftExportResponses];
+
+export type ExportDraftData = {
+    body: ExportRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/export';
+};
+
+export type ExportDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportDraftError = ExportDraftErrors[keyof ExportDraftErrors];
+
+export type ExportDraftResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyFile;
+};
+
+export type ExportDraftResponse = ExportDraftResponses[keyof ExportDraftResponses];
 
 export type GetDraftFlowData = {
     body?: never;
@@ -70555,6 +71373,106 @@ export type StartDraftLabRunResponses = {
 
 export type StartDraftLabRunResponse = StartDraftLabRunResponses[keyof StartDraftLabRunResponses];
 
+export type GetDraftLockboxData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/lockbox';
+};
+
+export type GetDraftLockboxErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDraftLockboxError = GetDraftLockboxErrors[keyof GetDraftLockboxErrors];
+
+export type GetDraftLockboxResponses = {
+    /**
+     * Successful Response
+     */
+    200: LockboxCheckView;
+};
+
+export type GetDraftLockboxResponse = GetDraftLockboxResponses[keyof GetDraftLockboxResponses];
+
+export type OpenDraftLockboxData = {
+    body: LockboxRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/lockbox';
+};
+
+export type OpenDraftLockboxErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type OpenDraftLockboxError = OpenDraftLockboxErrors[keyof OpenDraftLockboxErrors];
+
+export type OpenDraftLockboxResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type OpenDraftLockboxResponse = OpenDraftLockboxResponses[keyof OpenDraftLockboxResponses];
+
 export type MoveDraftPracticeEndData = {
     body: PracticeEndUpdate;
     path: {
@@ -70659,7 +71577,10 @@ export type QuickTestDraftResponses = {
 export type QuickTestDraftResponse = QuickTestDraftResponses[keyof QuickTestDraftResponses];
 
 export type RegisterDraftData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: RegisterDraftRequest | null;
     path: {
         /**
          * Draft Id
@@ -70873,6 +71794,58 @@ export type GetDraftTrialCheckResponses = {
 
 export type GetDraftTrialCheckResponse = GetDraftTrialCheckResponses[keyof GetDraftTrialCheckResponses];
 
+export type ListDraftUpgradesData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/upgrades';
+};
+
+export type ListDraftUpgradesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDraftUpgradesError = ListDraftUpgradesErrors[keyof ListDraftUpgradesErrors];
+
+export type ListDraftUpgradesResponses = {
+    /**
+     * Response Listdraftupgrades
+     *
+     * Successful Response
+     */
+    200: Array<BlockUpgrade>;
+};
+
+export type ListDraftUpgradesResponse = ListDraftUpgradesResponses[keyof ListDraftUpgradesResponses];
+
 export type ValidateDraftData = {
     /**
      * Body
@@ -71064,6 +72037,51 @@ export type GetFlowSchemaResponses = {
 };
 
 export type GetFlowSchemaResponse = GetFlowSchemaResponses[keyof GetFlowSchemaResponses];
+
+export type ImportDraftData = {
+    body: ImportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/studio/imports';
+};
+
+export type ImportDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ImportDraftError = ImportDraftErrors[keyof ImportDraftErrors];
+
+export type ImportDraftResponses = {
+    /**
+     * Successful Response
+     */
+    201: ImportedDraft;
+};
+
+export type ImportDraftResponse = ImportDraftResponses[keyof ImportDraftResponses];
 
 export type GetRuleSpecSchemaData = {
     body?: never;

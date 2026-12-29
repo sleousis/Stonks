@@ -34,7 +34,7 @@ def meaning_of(document: FlowDocument) -> str:
             return made[block_id]
         b = blocks[block_id]
         inputs = {name: code(source) for name, source in b.inputs.items() if source in blocks}
-        block = get_block(b.kind)
+        block = get_block(b.kind, b.v)
         if block is None:
             part: Any = {"set": b.set, "in": inputs}
             kind = b.kind

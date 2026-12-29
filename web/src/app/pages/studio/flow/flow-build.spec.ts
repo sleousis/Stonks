@@ -355,7 +355,7 @@ describe('FlowBuild, the step list', () => {
     );
     expect(lanes).toEqual(['Choose from', 'Measure', 'Decide', 'How much', 'Holdings']);
     const buy = row('Buy when');
-    expect(buy.textContent).toContain('How hard it fell or rose is under 30');
+    expect(buy.textContent).toContain('“How hard it fell or rose” is under 30');
     expect(buy.textContent).toContain('Ready');
     // A screen reader hears what it reads, too.
     expect(buy.querySelector('.visually-hidden')!.textContent).toContain(

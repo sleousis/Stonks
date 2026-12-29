@@ -4,6 +4,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   resource,
   signal,
@@ -122,6 +123,33 @@ export class DraftShip {
   protected readonly offSteps = computed(() =>
     this.trialCheck.hasValue() ? offText(this.trialCheck.value().off) : null,
   );
+  /** What the trial shows to everyone: notes, hypothesis and private lists (REQ-FLOW-SHARE-3). */
+  protected readonly seenByAll = computed(() => {
+    if (!this.trialCheck.hasValue()) return null;
+    const c = this.trialCheck.value();
+    const seen = {
+      notes: c.notes?.trim() ?? '',
+      hypothesis: c.hypothesis?.trim() ?? '',
+      lists: c.private_lists ?? [],
+    };
+    return seen.notes || seen.hypothesis || seen.lists.length ? seen : null;
+  });
+  /** The private lists the person said yes to opening. Another draft starts again. */
+  protected readonly agreed = linkedSignal<string, ReadonlySet<string>>({
+    source: () => this.draft().id,
+    computation: () => new Set(),
+  });
+  protected readonly listsAgreed = computed(() =>
+    (this.seenByAll()?.lists ?? []).every((l) => l.yours && this.agreed().has(l.id)),
+  );
+  protected agree(id: string, yes: boolean): void {
+    this.agreed.update((ids) => {
+      const next = new Set(ids);
+      if (yes) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
   protected readonly slower = computed(() =>
     this.trialCheck.hasValue() ? say(this.trialCheck.value().slower) : '',
   );
@@ -132,8 +160,9 @@ export class DraftShip {
   );
 
   async register(): Promise<void> {
-    if (!this.canTrial()) return;
+    if (!this.canTrial() || !this.listsAgreed()) return;
     const d = this.draft();
+    const lists = this.seenByAll()?.lists ?? [];
     const ok = await this.confirm.confirm({
       title: t('Put {name} on trial?', { name: d.name }),
       message: t(
@@ -143,6 +172,13 @@ export class DraftShip {
         ...(this.untraded() ? [this.untraded()!] : []),
         ...(this.offSteps() ? [this.offSteps()!] : []),
         ...(this.slower() ? [this.slower()] : []),
+        ...(lists.length
+          ? [
+              t('Your private list opens to people who can see it: {names}.', {
+                names: lists.map((l) => l.name).join(', '),
+              }),
+            ]
+          : []),
         t(
           'Everyone on this install will see its name, rules and results. Your draft stays private.',
         ),
@@ -160,7 +196,10 @@ export class DraftShip {
     this.busy.set(true);
     try {
       if (!(await this.ensureSaved()())) return;
-      const next = await this.studio.register(d.id);
+      const next = await this.studio.register(
+        d.id,
+        lists.length ? { open_lists: lists.map((l) => l.id) } : undefined,
+      );
       // The draft's own name, never the registry id (UX-27).
       this.toasts.success(LIFECYCLE.paper.done(d.name));
       this.changed.emit(next);

@@ -4164,6 +4164,85 @@
         "title": "BlockCatalogue",
         "type": "object"
       },
+      "BlockUpgrade": {
+        "description": "A block with a newer version of its maths, and what it would change.",
+        "properties": {
+          "block": {
+            "title": "Block",
+            "type": "string"
+          },
+          "changed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the newest version does differently."
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/SignalExample"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "n_days": {
+            "title": "N Days",
+            "type": "integer"
+          },
+          "n_differ": {
+            "description": "Buy signals only one of the two gives.",
+            "title": "N Differ",
+            "type": "integer"
+          },
+          "n_names": {
+            "description": "Names both versions were asked about.",
+            "title": "N Names",
+            "type": "integer"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "newest": {
+            "title": "Newest",
+            "type": "integer"
+          },
+          "signals_after": {
+            "title": "Signals After",
+            "type": "integer"
+          },
+          "signals_before": {
+            "title": "Signals Before",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block",
+          "name",
+          "version",
+          "newest",
+          "changed",
+          "n_names",
+          "n_days",
+          "signals_before",
+          "signals_after",
+          "n_differ",
+          "examples",
+          "message"
+        ],
+        "title": "BlockUpgrade",
+        "type": "object"
+      },
       "BlockValue": {
         "properties": {
           "chart": {
@@ -13989,6 +14068,12 @@
       "DraftRevision": {
         "description": "One saved state of a draft (REQ-STRAT-STUDIO-18).",
         "properties": {
+          "after_lockbox": {
+            "default": false,
+            "description": "Made after the months kept back were seen: say “Made after you looked”.",
+            "title": "After Lockbox",
+            "type": "boolean"
+          },
           "change": {
             "description": "What made it: created, edited, renamed, restored or duplicated.",
             "enum": [
@@ -14000,6 +14085,14 @@
             ],
             "title": "Change",
             "type": "string"
+          },
+          "changes": {
+            "description": "What changed since the revision before, one sentence each. Empty for the first one and for code.",
+            "items": {
+              "$ref": "#/components/schemas/Text"
+            },
+            "title": "Changes",
+            "type": "array"
           },
           "created_at": {
             "title": "Created At",
@@ -14013,6 +14106,12 @@
             "description": "1 for the draft as created, then 2, ...",
             "title": "Number",
             "type": "integer"
+          },
+          "on_trial": {
+            "default": false,
+            "description": "It was put on trial.",
+            "title": "On Trial",
+            "type": "boolean"
           },
           "restored_from": {
             "anyOf": [
@@ -14040,6 +14139,12 @@
             "additionalProperties": true,
             "title": "Spec",
             "type": "object"
+          },
+          "tested": {
+            "default": false,
+            "description": "A test ran on it. It is never thinned out.",
+            "title": "Tested",
+            "type": "boolean"
           },
           "updated_at": {
             "title": "Updated At",
@@ -16619,6 +16724,72 @@
         "title": "ExpectationView",
         "type": "object"
       },
+      "ExportPreview": {
+        "description": "``GET /api/studio/drafts/{id}/export``: what would go along.",
+        "properties": {
+          "hypothesis": {
+            "title": "Hypothesis",
+            "type": "string"
+          },
+          "n_checks": {
+            "description": "How often it was checked: the file says so.",
+            "title": "N Checks",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "description": "Left out unless the person asks for them.",
+            "title": "Notes",
+            "type": "string"
+          },
+          "private_lists": {
+            "items": {
+              "$ref": "#/components/schemas/PrivateList"
+            },
+            "title": "Private Lists",
+            "type": "array"
+          },
+          "signed": {
+            "description": "False on a server without a signing key: the next person then reads “Earlier checks unknown”.",
+            "title": "Signed",
+            "type": "boolean"
+          },
+          "typed_names": {
+            "description": "Every stock the person typed.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Typed Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "typed_names",
+          "private_lists",
+          "notes",
+          "hypothesis",
+          "n_checks",
+          "signed"
+        ],
+        "title": "ExportPreview",
+        "type": "object"
+      },
+      "ExportRequest": {
+        "properties": {
+          "notes": {
+            "default": false,
+            "description": "Put the notes in the file too.",
+            "title": "Notes",
+            "type": "boolean"
+          }
+        },
+        "title": "ExportRequest",
+        "type": "object"
+      },
       "ExportView": {
         "properties": {
           "created_at": {
@@ -18211,6 +18382,14 @@
             },
             "title": "Unused",
             "type": "array"
+          },
+          "upgrades": {
+            "description": "Blocks with a newer version of their maths. They keep the one they were built on until an `upgrade_block` edit.",
+            "items": {
+              "$ref": "#/components/schemas/FlowUpgrade"
+            },
+            "title": "Upgrades",
+            "type": "array"
           }
         },
         "required": [
@@ -18252,6 +18431,31 @@
             ],
             "description": "With seen_until: from this day on there are enough new months for a final check.",
             "title": "Clean From"
+          },
+          "earlier_checks": {
+            "default": 0,
+            "description": "Results other people had seen before the strategy file this came from.",
+            "title": "Earlier Checks",
+            "type": "integer"
+          },
+          "earlier_unknown": {
+            "default": false,
+            "description": "It came from a file that does not prove how often it was checked: show “Earlier checks unknown”.",
+            "title": "Earlier Unknown",
+            "type": "boolean"
+          },
+          "lockbox_opened_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the months kept back were first seen. Every later change of the strategy was made after that.",
+            "title": "Lockbox Opened At"
           },
           "moves": {
             "description": "Every move of the practice end, oldest first.",
@@ -18506,7 +18710,8 @@
                   "set_interval": "#/components/schemas/SetInterval",
                   "set_off": "#/components/schemas/SetOff",
                   "set_text": "#/components/schemas/SetText",
-                  "set_view": "#/components/schemas/SetView"
+                  "set_view": "#/components/schemas/SetView",
+                  "upgrade_block": "#/components/schemas/UpgradeBlock"
                 },
                 "propertyName": "op"
               },
@@ -18528,6 +18733,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/SetOff"
+                },
+                {
+                  "$ref": "#/components/schemas/UpgradeBlock"
                 },
                 {
                   "$ref": "#/components/schemas/SetText"
@@ -19081,6 +19289,41 @@
           "return_pct"
         ],
         "title": "FlowTrade",
+        "type": "object"
+      },
+      "FlowUpgrade": {
+        "properties": {
+          "block": {
+            "title": "Block",
+            "type": "string"
+          },
+          "changed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the newest version does differently."
+          },
+          "newest": {
+            "title": "Newest",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block",
+          "version",
+          "newest",
+          "changed"
+        ],
+        "title": "FlowUpgrade",
         "type": "object"
       },
       "FlowValues": {
@@ -22544,6 +22787,60 @@
           "data"
         ],
         "title": "ImageUpload",
+        "type": "object"
+      },
+      "ImportRequest": {
+        "properties": {
+          "file": {
+            "additionalProperties": true,
+            "description": "The content of a strategy file.",
+            "title": "File",
+            "type": "object"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "ImportRequest",
+        "type": "object"
+      },
+      "ImportedDraft": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "earlier_checks": {
+            "description": "Checks it brought along from another person.",
+            "title": "Earlier Checks",
+            "type": "integer"
+          },
+          "earlier_unknown": {
+            "description": "Say “Earlier checks unknown”.",
+            "title": "Earlier Unknown",
+            "type": "boolean"
+          },
+          "missing_lists": {
+            "description": "Lists that did not travel: choose stocks for these blocks.",
+            "items": {
+              "$ref": "#/components/schemas/PrivateList"
+            },
+            "title": "Missing Lists",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id",
+          "name",
+          "earlier_checks",
+          "earlier_unknown",
+          "missing_lists"
+        ],
+        "title": "ImportedDraft",
         "type": "object"
       },
       "IndexHistoryImport": {
@@ -29650,6 +29947,211 @@
         "title": "LocalizedText",
         "type": "object"
       },
+      "LockboxAnswer": {
+        "description": "The answer in words first. The figures below it are only its reason.",
+        "properties": {
+          "advice": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "answer": {
+            "enum": [
+              "worse",
+              "same",
+              "too_little"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "headline": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "kept_back": {
+            "$ref": "#/components/schemas/LockboxStretch"
+          },
+          "practice": {
+            "$ref": "#/components/schemas/LockboxStretch"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "answer",
+          "headline",
+          "reason",
+          "advice",
+          "practice",
+          "kept_back"
+        ],
+        "title": "LockboxAnswer",
+        "type": "object"
+      },
+      "LockboxCheckView": {
+        "description": "``GET /api/studio/drafts/{id}/lockbox``.",
+        "properties": {
+          "can_open": {
+            "title": "Can Open",
+            "type": "boolean"
+          },
+          "clean": {
+            "description": "False when it is, or would be, no longer a clean check.",
+            "title": "Clean",
+            "type": "boolean"
+          },
+          "opened": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LockboxOpened"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version that would be checked. Send it when opening.",
+            "title": "Revision"
+          },
+          "times": {
+            "description": "How often this person opened any part of these months, over all their strategies.",
+            "title": "Times",
+            "type": "integer"
+          },
+          "times_text": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "unclean": {
+            "description": "Why it is not a clean check.",
+            "items": {
+              "$ref": "#/components/schemas/Text"
+            },
+            "title": "Unclean",
+            "type": "array"
+          },
+          "waits_for": {
+            "description": "What is missing, the first to do first.",
+            "items": {
+              "$ref": "#/components/schemas/LockboxWait"
+            },
+            "title": "Waits For",
+            "type": "array"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day kept back.",
+            "title": "Window Start"
+          }
+        },
+        "required": [
+          "can_open",
+          "waits_for",
+          "window_start",
+          "window_end",
+          "revision",
+          "times",
+          "times_text",
+          "clean",
+          "unclean"
+        ],
+        "title": "LockboxCheckView",
+        "type": "object"
+      },
+      "LockboxOpened": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LockboxAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "description": "The version that was checked.",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "answered"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "window_end": {
+            "format": "date",
+            "title": "Window End",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "revision",
+          "reason",
+          "opened_at",
+          "window_start",
+          "window_end",
+          "job_id"
+        ],
+        "title": "LockboxOpened",
+        "type": "object"
+      },
       "LockboxOpeningView": {
         "properties": {
           "id": {
@@ -29712,6 +30214,79 @@
         "title": "LockboxOpeningView",
         "type": "object"
       },
+      "LockboxRequest": {
+        "properties": {
+          "reason": {
+            "description": "Why now. It is recorded.",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The version to check, as the last read gave it.",
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "reason"
+        ],
+        "title": "LockboxRequest",
+        "type": "object"
+      },
+      "LockboxStretch": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "made": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made"
+          },
+          "n_trades": {
+            "description": "Finished trades.",
+            "title": "N Trades",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Drop"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "made",
+          "worst_drop",
+          "n_trades"
+        ],
+        "title": "LockboxStretch",
+        "type": "object"
+      },
       "LockboxView": {
         "description": "``GET /api/lab/lockbox``.",
         "properties": {
@@ -29744,6 +30319,34 @@
           "openings"
         ],
         "title": "LockboxView",
+        "type": "object"
+      },
+      "LockboxWait": {
+        "description": "One thing that is missing before the final check can run.",
+        "properties": {
+          "code": {
+            "enum": [
+              "not_yours",
+              "off",
+              "done",
+              "running",
+              "seen",
+              "unfinished",
+              "hypothesis",
+              "lab_run"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "text": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "LockboxWait",
         "type": "object"
       },
       "LoginRequest": {
@@ -33882,6 +34485,36 @@
           "halt"
         ],
         "title": "OpenHaltView",
+        "type": "object"
+      },
+      "OpenedList": {
+        "description": "A private universe everyone may see once the strategy is on trial and\nfollowed or approved.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "n_names": {
+            "title": "N Names",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "yours": {
+            "description": "Only its owner may open it to everyone.",
+            "title": "Yours",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "n_names",
+          "yours"
+        ],
+        "title": "OpenedList",
         "type": "object"
       },
       "OperationalHaltSettings": {
@@ -46573,6 +47206,30 @@
         "title": "PrivacyUpdate",
         "type": "object"
       },
+      "PrivateList": {
+        "description": "A universe only its owner may see.",
+        "properties": {
+          "block": {
+            "title": "Block",
+            "type": "string"
+          },
+          "n_names": {
+            "title": "N Names",
+            "type": "integer"
+          },
+          "text": {
+            "$ref": "#/components/schemas/Text",
+            "description": "All that leaves with a file: “private list, 43 names”."
+          }
+        },
+        "required": [
+          "block",
+          "text",
+          "n_names"
+        ],
+        "title": "PrivateList",
+        "type": "object"
+      },
       "ProbeView": {
         "properties": {
           "checks": {
@@ -49717,6 +50374,21 @@
           "clientMessageId"
         ],
         "title": "RegenerateRequest",
+        "type": "object"
+      },
+      "RegisterDraftRequest": {
+        "properties": {
+          "open_lists": {
+            "description": "The private universes the person said everyone may see: each one `trial-check` lists. Without them nothing goes on trial.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Open Lists",
+            "type": "array"
+          }
+        },
+        "title": "RegisterDraftRequest",
         "type": "object"
       },
       "RehearsalBody": {
@@ -56221,6 +56893,31 @@
         "title": "SignOffView",
         "type": "object"
       },
+      "SignalExample": {
+        "properties": {
+          "added": {
+            "description": "Only the newest version gives this buy signal.",
+            "title": "Added",
+            "type": "boolean"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "day",
+          "added"
+        ],
+        "title": "SignalExample",
+        "type": "object"
+      },
       "SignalICRequest": {
         "properties": {
           "end": {
@@ -59338,6 +60035,53 @@
           }
         },
         "title": "StrategyFigures",
+        "type": "object"
+      },
+      "StrategyFile": {
+        "properties": {
+          "checks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A line this server signed: how often the strategy was checked. Null without a signing key.",
+            "title": "Checks"
+          },
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "format": {
+            "const": "stonks.strategy",
+            "default": "stonks.strategy",
+            "title": "Format",
+            "type": "string"
+          },
+          "private_lists": {
+            "items": {
+              "$ref": "#/components/schemas/PrivateList"
+            },
+            "title": "Private Lists",
+            "type": "array"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document",
+          "private_lists",
+          "checks"
+        ],
+        "title": "StrategyFile",
         "type": "object"
       },
       "StrategyFlow": {
@@ -66941,6 +67685,12 @@
       "TrialCheckView": {
         "description": "Which of a draft's names the daily trading run trades\n(REQ-FLOW-TEST-10).",
         "properties": {
+          "hypothesis": {
+            "default": "",
+            "description": "The reason everyone will read.",
+            "title": "Hypothesis",
+            "type": "string"
+          },
           "n_names": {
             "description": "The names the rules list, else the ones its newest test used. 0 when it has neither: it then picks from the trading run's own list.",
             "title": "N Names",
@@ -66955,6 +67705,12 @@
             "description": "How many of them the daily trading run does not trade.",
             "title": "N Untraded",
             "type": "integer"
+          },
+          "notes": {
+            "default": "",
+            "description": "The notes everyone will read.",
+            "title": "Notes",
+            "type": "string"
           },
           "off": {
             "description": "Each stop, gate or other step that is switched off.",
@@ -66975,6 +67731,14 @@
             ],
             "description": "The stored universe the rules choose from. The daily trading run scores the strategy over its members of the day instead of its own list.",
             "title": "Own List"
+          },
+          "private_lists": {
+            "description": "Private universes everyone could see from then on. Send their ids as `open_lists`.",
+            "items": {
+              "$ref": "#/components/schemas/OpenedList"
+            },
+            "title": "Private Lists",
+            "type": "array"
           },
           "slower": {
             "anyOf": [
@@ -68483,6 +69247,28 @@
         "title": "UnprotectedPositionView",
         "type": "object"
       },
+      "UpgradeBlock": {
+        "additionalProperties": false,
+        "description": "Move a block to the newest version of its maths. Until somebody does,\na strategy keeps the version it was built on.",
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "op": {
+            "const": "upgrade_block",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "id"
+        ],
+        "title": "UpgradeBlock",
+        "type": "object"
+      },
       "UsRegulatoryFees": {
         "additionalProperties": false,
         "description": "US regulatory transaction fees, passed through by IBKR on either plan.",
@@ -69376,6 +70162,42 @@
         "title": "VerifyResultView",
         "type": "object"
       },
+      "VersionChange": {
+        "properties": {
+          "block": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block it is about. Null: the whole strategy.",
+            "title": "Block"
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "removed",
+              "changed",
+              "text"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "block"
+        ],
+        "title": "VersionChange",
+        "type": "object"
+      },
       "VersionChangeRequest": {
         "additionalProperties": false,
         "description": "Body of a swap or a reject. Both need a ``reason``. A swap\nwithout a passing check needs ``override`` plus a ``reason`` of at least\n20 characters.",
@@ -69397,6 +70219,44 @@
           "reason"
         ],
         "title": "VersionChangeRequest",
+        "type": "object"
+      },
+      "VersionComparison": {
+        "description": "``GET /api/studio/drafts/{id}/compare``: two versions, the older first.",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/VersionSide"
+          },
+          "before": {
+            "$ref": "#/components/schemas/VersionSide"
+          },
+          "caveat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said when the two results do not answer the same question."
+          },
+          "changes": {
+            "description": "Empty when both are the same strategy.",
+            "items": {
+              "$ref": "#/components/schemas/VersionChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "changes",
+          "caveat"
+        ],
+        "title": "VersionComparison",
         "type": "object"
       },
       "VersionEventView": {
@@ -69635,6 +70495,156 @@
           }
         },
         "title": "VersionLineageView",
+        "type": "object"
+      },
+      "VersionResult": {
+        "description": "The newest finished backtest of one version.",
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "made": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made"
+          },
+          "n_checks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Results of this strategy seen by then.",
+            "title": "N Checks"
+          },
+          "n_names": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Names"
+          },
+          "n_trades": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Trades"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Sharpe"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Drop"
+          }
+        },
+        "required": [
+          "job_id",
+          "start",
+          "end",
+          "n_names",
+          "made",
+          "worst_drop",
+          "sharpe",
+          "n_trades",
+          "n_checks"
+        ],
+        "title": "VersionResult",
+        "type": "object"
+      },
+      "VersionSide": {
+        "properties": {
+          "after_lockbox": {
+            "description": "Made after the months kept back were seen.",
+            "title": "After Lockbox",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "on_trial": {
+            "title": "On Trial",
+            "type": "boolean"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tested": {
+            "title": "Tested",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "updated_at",
+          "tested",
+          "on_trial",
+          "after_lockbox",
+          "result"
+        ],
+        "title": "VersionSide",
         "type": "object"
       },
       "VersionView": {
@@ -133484,6 +134494,128 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/studio/drafts/{draft_id}/compare": {
+      "get": {
+        "description": "Two versions of a rule draft: what changed, in words, and the newest\nbacktest of each with how often the strategy was checked by then.",
+        "operationId": "compareDraftVersions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number of one version.",
+            "in": "query",
+            "name": "first",
+            "required": true,
+            "schema": {
+              "description": "The number of one version.",
+              "minimum": 1,
+              "title": "First",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The number of the other one.",
+            "in": "query",
+            "name": "second",
+            "required": true,
+            "schema": {
+              "description": "The number of the other one.",
+              "minimum": 1,
+              "title": "Second",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionComparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Compare Draft Versions",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
     "/api/studio/drafts/{draft_id}/disable": {
       "post": {
         "description": "Move the registered strategy back to ``shadow``: its author or an\nadmin. Needs a ``reason`` (422 without one).",
@@ -133904,6 +135036,211 @@
           }
         ],
         "summary": "Estimate Draft Test",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/studio/drafts/{draft_id}/export": {
+      "get": {
+        "description": "What a file of the draft would hold, to look at before it is made.",
+        "operationId": "previewDraftExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Draft Export",
+        "tags": [
+          "studio"
+        ]
+      },
+      "post": {
+        "description": "The draft as one JSON file. It never holds versions, results or\naccount data, and a private universe goes only as its number of names.",
+        "operationId": "exportDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Draft",
         "tags": [
           "studio"
         ],
@@ -134549,6 +135886,211 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/studio/drafts/{draft_id}/lockbox": {
+      "get": {
+        "description": "The one final check of a strategy on the months its tests keep back:\nwhat is missing before it can run, how often you opened these months, and\nthe answer in words once it ran.",
+        "operationId": "getDraftLockbox",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockboxCheckView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Draft Lockbox",
+        "tags": [
+          "studio"
+        ]
+      },
+      "post": {
+        "description": "Do the final check: once per strategy, with its copies and versions,\nand only by the person who made it, in a signed-in browser. 409 when the\nstrategy is no longer at ``revision``. The job's result is the answer.",
+        "operationId": "openDraftLockbox",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockboxRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Draft Lockbox",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "strategy.lockbox"
+      }
+    },
     "/api/studio/drafts/{draft_id}/practice-end": {
       "post": {
         "description": "Let the draft's tests read later months. The day only moves forward,\nto the day before the lab's lockbox at most, and the move cannot be\nundone: the months it releases count as seen.",
@@ -134776,7 +136318,7 @@
     },
     "/api/studio/drafts/{draft_id}/register": {
       "post": {
-        "description": "Put the draft's strategy On trial (``shadow``). Only the draft's owner\n(or an admin) may: another user's draft is a 404.",
+        "description": "Put the draft's strategy On trial (``shadow``). Only the draft's owner\n(or an admin) may: another user's draft is a 404. A strategy that chooses\nfrom your private universe needs its id in ``open_lists``, your yes to\neveryone seeing it.",
         "operationId": "registerDraft",
         "parameters": [
           {
@@ -134789,6 +136331,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RegisterDraftRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -135208,6 +136767,108 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/studio/drafts/{draft_id}/upgrades": {
+      "get": {
+        "description": "Blocks with a newer version of their maths, each with the buy signals\nthat would change. It shows no result, so it counts as no check.",
+        "operationId": "listDraftUpgrades",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BlockUpgrade"
+                  },
+                  "title": "Response Listdraftupgrades",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Draft Upgrades",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
     "/api/studio/drafts/{draft_id}/validate": {
       "post": {
         "description": "Validate the draft and smoke-run ``estimate_return`` (on the given\nlake tickers, or on synthetic sample data).",
@@ -135597,6 +137258,104 @@
         "tags": [
           "studio"
         ]
+      }
+    },
+    "/api/studio/imports": {
+      "post": {
+        "description": "A new draft of yours from a strategy file. Results in the file are\nignored. A file that does not prove how often it was checked says\n\"Earlier checks unknown\".",
+        "operationId": "importDraft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Draft",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
       }
     },
     "/api/studio/schema": {

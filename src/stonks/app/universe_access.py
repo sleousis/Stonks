@@ -27,6 +27,7 @@ never waits for the lake writer.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -37,10 +38,11 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import Principal
+from stonks.production.own_lists import own_universe
 from stonks.store.state import SqliteState
 from stonks.universes import UniverseDefinition
 from stonks.universes.store import UniverseStore
-from stonks.universes.usage import open_universes
+from stonks.universes.usage import confirmed_lists, open_universes
 
 #: Shortest reason a trading-universe change takes.
 MIN_REASON = 3
@@ -105,6 +107,16 @@ class UniverseAccess:
             return True
         return universe_id in (self.open_ids() if opened is None else opened)
 
+    def is_private(self, universe_id: str) -> bool:
+        """Whether its owner keeps it to themselves. The universe the tick
+        trades is everybody's, whatever its switch."""
+        row = self.rows().get(universe_id)
+        return row is not None and not row[1] and universe_id != self.trading_universe()
+
+    def owner_of(self, universe_id: str) -> str | None:
+        row = self.rows().get(universe_id)
+        return None if row is None else row[0]
+
     def open_ids(self) -> set[str]:
         """The universes everyone may read whatever their switch: the one
         the tick trades, and the ones an active strategy or an enabled
@@ -136,6 +148,24 @@ class UniverseAccess:
             return
         if not self._readable_by(user_id, universe_id):
             raise NotFoundError(f"no universe {universe_id!r}")
+
+    def check_follow(self, principal: Principal | None, strategy_id: str) -> None:
+        """A strategy that chooses from a list the person may not see cannot
+        be followed, unless the list's owner opened it with that strategy
+        (REQ-FLOW-SAFE-4)."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT class_path, params_json, status FROM strategies WHERE id = ?",
+                [strategy_id],
+            )
+            if not rows:
+                return  # the caller says so
+            named = own_universe(rows[0]["class_path"], json.loads(rows[0]["params_json"] or "{}"))
+            if named is None:
+                return
+            opened = confirmed_lists(state, {strategy_id: (rows[0]["status"], named)})
+        if not opened:
+            self.check_read(principal, named)
 
     def check_usable(self, user_id: str | None, universe_id: str) -> None:
         """:meth:`check_user`, and 404 as well when the universe does not

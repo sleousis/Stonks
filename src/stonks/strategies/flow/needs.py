@@ -41,10 +41,12 @@ def needs_of(result: Check) -> FlowNeeds | None:
     from stonks.strategies.rule_based import RuleStrategy
 
     strategy = RuleStrategy({"spec": result.rules.model_dump(mode="json")})
-    kinds = {b.kind for b in result.document.switched_on().blocks if b.id not in result.unused}
+    kinds = {
+        (b.kind, b.v) for b in result.document.switched_on().blocks if b.id not in result.unused
+    }
     # the fixed order of the declared tables, so the answer never moves
     order: tuple[DataTable, ...] = DataTable.__args__  # type: ignore[attr-defined]
-    read = {t for k in kinds if (block := get_block(k)) is not None for t in block.reads}
+    read = {t for k, v in kinds if (block := get_block(k, v)) is not None for t in block.reads}
     return FlowNeeds(
         tables=tuple(t for t in order if t in read),
         tickers=strategy.data_tickers(),

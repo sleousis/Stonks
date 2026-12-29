@@ -153,6 +153,7 @@
           [capped]="lockboxCapped()"
           [practiceEnd]="practiceEnd()"
           [reason]="lockboxReason()"
+          [canOpen]="!isRule()"
           (fix)="end.set($event)"
           (reasonChange)="lockboxReason.set($event)"
         />
@@ -462,3 +463,14 @@
     </p>
   }
 </section>
+
+<!-- The final check on the months kept back (REQ-FLOW-HONEST-8, -9) ---------->
+@if (isRule() && canLab()) {
+  <app-final-check
+    [draftId]="draft().id"
+    [stamp]="finalStamp()"
+    [ensureSaved]="ensureSaved()"
+    (goTo)="towards($event)"
+    (answered)="ended.update(plusOne)"
+  />
+}

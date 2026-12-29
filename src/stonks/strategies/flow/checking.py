@@ -313,7 +313,7 @@ class _Wiring:
 
     def defined(self, block_id: str) -> Block | None:
         b = self.blocks.get(block_id)
-        return None if b is None else get_block(b.kind)
+        return None if b is None else get_block(b.kind, b.v) or get_block(b.kind)
 
     def name(self, block_id: str) -> Words:
         block = self.defined(block_id)
@@ -395,7 +395,8 @@ def _check_blocks(graph: _Wiring, found: Problems) -> None:
                 weight="refused",
             )
             continue
-        if b.v != block.version:
+        its_own = get_block(b.kind, b.v)
+        if its_own is None:
             found.add(
                 "unknown_version",
                 b.id,
@@ -407,7 +408,8 @@ def _check_blocks(graph: _Wiring, found: Problems) -> None:
                 Words(f"Use version {block.version}.", f"Βάλτε την έκδοση {block.version}."),
                 weight="refused",
             )
-        _check_settings(b, block, found)
+            continue
+        _check_settings(b, its_own, found)
 
 
 def _check_settings(b: FlowBlock, block: Block, found: Problems) -> None:
@@ -451,7 +453,7 @@ def _check_settings(b: FlowBlock, block: Block, found: Problems) -> None:
 
 def _check_connections(graph: _Wiring, found: Problems) -> None:
     for b in graph.blocks.values():
-        block = get_block(b.kind)
+        block = graph.defined(b.id)
         if block is None:
             continue
         for name, source_id in b.inputs.items():
@@ -610,7 +612,7 @@ def _readers(graph: _Wiring, block_id: str) -> list[tuple[FlowBlock, Input | Non
     for b in graph.blocks.values():
         if b.off:
             continue
-        block = get_block(b.kind)
+        block = graph.defined(b.id)
         assert block is not None  # an unknown kind was refused
         for name, source in b.inputs.items():
             if source == block_id:
@@ -696,7 +698,7 @@ def _check_pace(document: FlowDocument, graph: _Wiring, found: Problems) -> None
 
 def _check_inputs(graph: _Wiring, found: Problems, whole: _Wiring) -> None:
     for b in graph.blocks.values():
-        block = get_block(b.kind)
+        block = graph.defined(b.id)
         assert block is not None  # an unknown kind was refused
         for into in block.inputs:
             # one that is off was named already

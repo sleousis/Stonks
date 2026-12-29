@@ -99,6 +99,14 @@ class SetOff(_Edit):
     off: bool
 
 
+class UpgradeBlock(_Edit):
+    """Move a block to the newest version of its maths. Until somebody does,
+    a strategy keeps the version it was built on."""
+
+    op: Literal["upgrade_block"]
+    id: BlockId
+
+
 class SetText(_Edit):
     """Change the name, the description or the hypothesis."""
 
@@ -131,6 +139,7 @@ FlowEdit = Annotated[
     | Connect
     | Disconnect
     | SetOff
+    | UpgradeBlock
     | SetText
     | SetInterval
     | SetView,
@@ -246,6 +255,9 @@ class _Draft:
                     block.pop("off", None)
                     if edit.off:
                         block["off"] = True
+            case UpgradeBlock():
+                if (block := self.find(edit.id, found)) is not None:
+                    self._upgrade(block)
             case SetText():
                 for name, value in edit.model_dump(exclude={"op"}, exclude_none=True).items():
                     self.doc[name] = value
@@ -261,7 +273,7 @@ class _Draft:
     def _add(self, edit: AddBlock) -> None:
         new = edit.block
         taken = {b["id"] for b in self.blocks}
-        known = get_block(new.kind)
+        known = get_block(new.kind, new.v)
         block: dict[str, Any] = {
             "id": new.id or free_id(new.kind.rsplit(".", 1)[-1][:32], taken),
             "kind": new.kind,
@@ -274,6 +286,15 @@ class _Draft:
         at = len(self.blocks) if edit.at is None else edit.at
         self.blocks.insert(at, block)
 
+    def _upgrade(self, block: dict[str, Any]) -> None:
+        newest = get_block(block["kind"])
+        if newest is None or newest.version == block["v"]:
+            return
+        settings = newest.settings_from(block.get("set", {}), block["v"])
+        block["v"] = newest.version
+        block["set"] = {}
+        _merge(block, "set", settings)
+
     def _remove(self, block_id: str) -> None:
         self.doc["blocks"] = [b for b in self.blocks if b["id"] != block_id]
         self.view.pop(block_id, None)
@@ -284,7 +305,7 @@ class _Draft:
     def stamp(self, before: FlowDocument, today: str) -> None:
         """Write the settings only the server writes."""
         for block in self.blocks:
-            known = get_block(block["kind"])
+            known = get_block(block["kind"], block["v"])
             if known is None or not known.stamped:
                 continue
             old = before.block(block["id"])
@@ -319,7 +340,7 @@ def diff(before: FlowState, after: FlowState) -> list[dict[str, Any]]:
         if x["id"] not in same
     ]
     for i in (i for i in new if i in same):
-        known = get_block(new[i]["kind"])
+        known = get_block(new[i]["kind"], new[i]["v"])
         stamped = known.stamped if known is not None else frozenset()
         changed = {k: v for k, v in _changes(old[i], new[i], "set").items() if k not in stamped}
         if changed:

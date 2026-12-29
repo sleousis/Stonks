@@ -250,6 +250,7 @@ This is the strategy of the sketches:
 - A strategy always shows how it sells. With no sell rule and no stop it says "Never sells by its own rule".
 - Every change goes through one function that applies a list of typed edits to a named revision, all or none. Undo, the step list, MCP and the assistant all use it.
 - A save based on an old revision is refused and offers a copy.
+- Every revision says in words what changed. Two revisions can be compared: the changes first, then both results with their look counts.
 - Autosaves within 10 minutes join into one revision. Tested and trialled revisions stay for good. Others may be thinned out after 90 days, because revisions share the state database with orders and halts.
 
 ## 7. Block families
@@ -405,6 +406,17 @@ Values on the map must equal what the backtest and the trading run use. Indicato
 - Every flow carries its clock (`src/stonks/strategies/flow/clock.py`), worked out from its interval and how paper portfolios fill.
 - Every block declares the tables it reads (`Block.reads`), and `tests/unit/flow/test_flow_time.py` cuts off and scrambles later data for each one.
 
+### The final check (stage 3)
+
+The months kept back open once, at the end of the Test tab. The part is one tape: the practice years open, a seal, and the kept back months hatched behind it.
+
+1. It names what is missing, the first thing first, with a button that leads there: a hypothesis, a finished Standard lab run of the rules exactly as they are, a complete strategy.
+2. The person writes why now. A dialog says which version runs, that there is no second time, and how often they opened these months over all their strategies. From the third time on it is "No longer a clean check".
+3. One job runs that version over the practice years and the kept back months. The answer comes in words first: worse than the practice years, about the same, or too little to tell. The figures stand under each stretch of the tape.
+4. Every later version of the strategy, and of its copies, is marked "Made after you looked".
+
+A run that ended without an answer gives the check back. No API token and no assistant can open it. The code is `src/stonks/app/studio_lockbox.py` and `src/stonks/lab/final_check.py`.
+
 ## 11. Why did it buy this?
 
 Pick a stock and a day, or tap a trade in a test. The map lights the path that led to the decision and dims the rest. The same path stands beside it as an ordered list, which is also what the phone and a screen reader get. One sentence says it with the real numbers of that run: "Bought because RSI was 27.4, under your limit of 30, and the price was above its 50-day average. It was first of 3 candidates for 2 free places."
@@ -476,7 +488,7 @@ A drag writes to the page once a frame and changes no Angular state. Connections
 - A strategy exports to one JSON file. An import is a new unfinished draft. Results inside the file are ignored and hashes are worked out again. A signed line in the file carries the look count. Without it the import says "Earlier checks unknown".
 - Before an export the dialog lists the names, notes and hypothesis that go along. Notes are off by default. Revisions, results and account data never go. A private universe travels as "private list, 43 names".
 - **A block may name a stored list, screen or factor.** Each one is checked against the person at save, preview, test, trial and follow. One they may not see answers as if it did not exist. This matters because a universe named by an approved or followed strategy becomes readable by everyone today, so a guessed id could publish another person's list.
-- Put on trial makes the strategy visible to everyone, as today. The dialog lists what that includes.
+- Put on trial makes the strategy visible to everyone, as today. The Ship tab lists what that includes, and a private list opens to everyone only after its owner says yes there. Without that yes the strategy is not put on trial.
 - Sending a copy to another member comes last, if at all. The file covers the need.
 - There is no gallery ranked by return.
 

@@ -96,8 +96,12 @@ def strategy_universes(state: SqliteState, artifacts_dir: Any) -> dict[str, tupl
 
 def open_universes(state: SqliteState, artifacts_dir: Any) -> set[str]:
     """The universes an active strategy or an enabled subscription names:
-    readable by everyone who signs in."""
-    named = strategy_universes(state, artifacts_dir)
+    readable by everyone who signs in.
+
+    A strategy made of rules carries whatever id its author typed, so its
+    list only opens when the list's owner said yes to that as they put the
+    strategy on trial (:func:`confirmed_lists`, REQ-FLOW-SAFE-4)."""
+    named = confirmed_lists(state, strategy_universes(state, artifacts_dir))
     if not named:
         return set()
     followed = {
@@ -105,6 +109,43 @@ def open_universes(state: SqliteState, artifacts_dir: Any) -> set[str]:
         for r in state.sql("SELECT DISTINCT strategy_id FROM subscriptions WHERE enabled = 1")
     }
     return {u for sid, (status, u) in named.items() if status == "active" or sid in followed}
+
+
+def confirmed_lists(
+    state: SqliteState, named: dict[str, tuple[str, str]]
+) -> dict[str, tuple[str, str]]:
+    """``named`` without the lists of rule strategies nobody may open: a yes
+    counts when it came from the person who owns the list now."""
+    from stonks.production.own_lists import own_universe
+    from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
+
+    if not named:
+        return named
+    rules = {
+        str(r["id"])
+        for r in state.sql("SELECT id, class_path, params_json FROM strategies")
+        if r["id"] in named
+        and (
+            r["class_path"] == RULE_STRATEGY_CLASS_PATH
+            or own_universe(r["class_path"], _loads(r["params_json"] or "{}")) is not None
+        )
+    }
+    owners = {
+        str(r["universe_id"]): r["owner_id"]
+        for r in state.sql("SELECT universe_id, owner_id FROM universe_access")
+    }
+    said = {
+        (str(r["strategy_id"]), str(r["universe_id"])): r["opened_by"]
+        for r in state.sql("SELECT strategy_id, universe_id, opened_by FROM strategy_list_opens")
+    }
+
+    def opens(sid: str, universe: str) -> bool:
+        if sid not in rules or (sid, "*") in said:
+            return True
+        by = said.get((sid, universe))
+        return by is not None and by == owners.get(universe)
+
+    return {sid: found for sid, found in named.items() if opens(sid, found[1])}
 
 
 def describe_uses(uses: Iterable[UniverseUse], viewer_id: str | None = None) -> list[str]:

@@ -166,7 +166,7 @@ describe('FlowBuild, the map', () => {
     expect(el.querySelector('app-flow-steps')).toBeNull();
     // The same names, sentences and states as the step list.
     const buy = block('Buy when');
-    expect(buy.textContent).toContain('How hard it fell or rose is under 30');
+    expect(buy.textContent).toContain('“How hard it fell or rose” is under 30');
     expect(buy.textContent).toContain('Ready');
     expect(buy.querySelector('.visually-hidden')!.textContent).toContain('Reads Price');
     expect(el.querySelector('app-flow-map .sells')!.textContent).toContain(

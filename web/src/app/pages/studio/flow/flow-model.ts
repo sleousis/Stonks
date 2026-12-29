@@ -154,7 +154,7 @@ export function shortName(
   // Two averages read apart by their length: "Average price, 50 days".
   const same = blocksOf(doc).filter((b) => b.kind === block.kind).length > 1;
   if (same && typeof period === 'number') {
-    return `${name}, ${lengthWords(period, doc, block.set?.['every'])}`;
+    return t('{name}, {length}', { name, length: lengthWords(period, doc, block.set?.['every']) });
   }
   if (same) return `${name} (${id})`;
   return name;
@@ -173,17 +173,17 @@ export function lengthWords(n: number, doc: FlowDocument | null, every?: unknown
   return n === 1 ? t('1 candle') : t('{n} candles', { n });
 }
 
-/** "over the last 14 days", whole, so each language can say it its own way. */
+/** "Over the last 14 days.", whole, so each language can say it its own way. */
 function overTheLast(n: number, doc: FlowDocument | null, every: unknown): string {
   if (every === '1w')
-    return n === 1 ? t('over the last week') : t('over the last {n} weeks', { n });
+    return n === 1 ? t('Over the last week.') : t('Over the last {n} weeks.', { n });
   if (every === '1mo') {
-    return n === 1 ? t('over the last month') : t('over the last {n} months', { n });
+    return n === 1 ? t('Over the last month.') : t('Over the last {n} months.', { n });
   }
   if (interval(doc) === '1d') {
-    return n === 1 ? t('over the last day') : t('over the last {n} days', { n });
+    return n === 1 ? t('Over the last day.') : t('Over the last {n} days.', { n });
   }
-  return n === 1 ? t('over the last candle') : t('over the last {n} candles', { n });
+  return n === 1 ? t('Over the last candle.') : t('Over the last {n} candles.', { n });
 }
 
 /** A share such as 0.08 as "8%". */
@@ -288,7 +288,7 @@ export function namesRead(rows: readonly Part[]): Set<string> {
   return found;
 }
 
-/** A row in words: "How hard it fell or rose is under 30". */
+/** A row in words: "“How hard it fell or rose” is under 30". */
 export function rowWords(
   row: Row,
   rule: FlowBlock,
@@ -298,10 +298,27 @@ export function rowWords(
   const side = (v: string | number): string => {
     if (typeof v === 'number') return String(v);
     const from = source(rule, v);
-    return from ? shortName(doc, catalogue, from) : t('(not connected)');
+    // In quotes: a block's name keeps its own form inside a sentence.
+    return from ? t('“{name}”', { name: shortName(doc, catalogue, from) }) : t('(not connected)');
   };
-  const op = OPS.find((o) => o.id === row[1]);
-  return `${side(row[0])} ${op ? t(op.words) : row[1]} ${side(row[2])}`;
+  const both = { a: side(row[0]), b: side(row[2]) };
+  // One whole clause per comparison, so each language orders it its own way.
+  switch (row[1]) {
+    case '<':
+      return t('{a} is under {b}', both);
+    case '<=':
+      return t('{a} is at most {b}', both);
+    case '>':
+      return t('{a} is over {b}', both);
+    case '>=':
+      return t('{a} is at least {b}', both);
+    case 'crosses_above':
+      return t('{a} rises above {b}', both);
+    case 'crosses_below':
+      return t('{a} falls under {b}', both);
+    default:
+      return `${both.a} ${row[1]} ${both.b}`;
+  }
 }
 
 function partWords(
@@ -317,6 +334,12 @@ function partWords(
   return groupWords(form as 'all' | 'any', rows, rule, doc, catalogue, true);
 }
 
+/** Whole clauses as one list, by the list rules of the console language. */
+function clauses(parts: string[], type: 'conjunction' | 'disjunction'): string {
+  const locale = activeLanguage() === 'el' ? 'el' : 'en-GB';
+  return new Intl.ListFormat(locale, { style: 'long', type }).format(parts);
+}
+
 function groupWords(
   form: 'all' | 'any',
   rows: readonly Part[],
@@ -326,7 +349,7 @@ function groupWords(
   nested: boolean,
 ): string {
   const parts = rows.map((r) => partWords(r, rule, doc, catalogue));
-  const joined = parts.join(form === 'all' ? t(' and ') : t(' or '));
+  const joined = clauses(parts, form === 'all' ? 'conjunction' : 'disjunction');
   return nested && parts.length > 1 ? `(${joined})` : joined;
 }
 
@@ -358,7 +381,7 @@ export function sentenceOf(
       const what = classes ? valueWords(classes, value('asset_classes'), doc) : '';
       if (Array.isArray(tickers)) {
         return tickers.length
-          ? t('{names}, of {what}.', { names: listWords(tickers.map(String)), what })
+          ? t('{what}: {names}.', { names: listWords(tickers.map(String)), what })
           : t('No names typed yet.');
       }
       return t('Everything the daily trading run trades: {what}.', { what });
@@ -375,20 +398,24 @@ export function sentenceOf(
           ? t('How far “{what}” stands from the average of all names that day.', { what })
           : t('The place of “{what}” among all names that day, from 0 to 1.', { what });
       }
-      // "Over the last 14 days", then any setting changed from its default.
+      // "Over the last 14 days.", then one sentence per setting changed from its default.
       const parts: string[] = [];
       for (const st of kind.settings.filter((x) => !x.stamped)) {
         const v = value(st.name);
         if (st.name === 'every') {
           // The length already says it: "over the last 14 weeks".
-          if (v && !kind.settings.some((x) => x.name === 'period')) parts.push(everyWords(v));
+          if (v && !kind.settings.some((x) => x.name === 'period')) {
+            parts.push(v === '1mo' ? t('Reads monthly candles.') : t('Reads weekly candles.'));
+          }
         } else if (st.unit === 'candles' && typeof v === 'number' && st.name === 'period') {
           parts.push(overTheLast(v, doc, every));
         } else if (v !== st.default) {
-          parts.push(`${say(st.label).toLowerCase()} ${valueWords(st, v, doc).toLowerCase()}`);
+          parts.push(
+            t('{setting}: {value}.', { setting: say(st.label), value: valueWords(st, v, doc) }),
+          );
         }
       }
-      return parts.length ? `${capital(parts.join(', '))}.` : say(kind.sentence);
+      return parts.length ? parts.join(' ') : say(kind.sentence);
     }
     case 'decide': {
       if (block.kind === 'decide.when') {
@@ -459,18 +486,17 @@ function ruleName(doc: FlowDocument | null, catalogue: BlockCatalogue | null, id
   return shortName(doc, catalogue, id);
 }
 
-function everyWords(every: unknown): string {
-  return every === '1mo' ? t('on monthly candles') : t('on weekly candles');
-}
-
 /** "The factor mom_12_1.", or the formula as it was typed. */
 function formulaWords(factor: unknown, expression: unknown, every: unknown): string {
-  const on = every ? `, ${everyWords(every)}` : '';
   if (typeof factor === 'string' && factor) {
-    return `${t('The factor {factor}', { factor })}${on}.`;
+    if (every === '1mo') return t('The factor {factor}, on monthly candles.', { factor });
+    if (every) return t('The factor {factor}, on weekly candles.', { factor });
+    return t('The factor {factor}.', { factor });
   }
   const text = typeof expression === 'string' ? expression.trim() : '';
-  return text ? `${text}${on}` : t('No formula yet.');
+  if (!text) return t('No formula yet.');
+  if (every === '1mo') return t('{formula}, on monthly candles', { formula: text });
+  return every ? t('{formula}, on weekly candles', { formula: text }) : text;
 }
 
 function capital(s: string): string {
@@ -487,31 +513,33 @@ function holdWords(
   const fallback = kind.settings.find((s) => s.name === 'most')?.default;
   const most = typeof set['most'] === 'number' ? set['most'] : Number(fallback ?? 5);
   const rank = source(block, 'rank');
-  const head = most === 1 ? t('Holds 1 name at most') : t('Holds {n} names at most', { n: most });
+  const head = most === 1 ? t('Holds 1 name at most.') : t('Holds {n} names at most.', { n: most });
   const market = marketWords(set);
   const tail = market ? ` ${market}` : '';
-  if (!rank) return `${head}.${tail}`;
+  if (!rank) return `${head}${tail}`;
   const by = shortName(doc, catalogue, rank);
   const order =
     set['prefer'] === 'low'
       ? t('When more say buy, it takes the lowest “{by}” first.', { by })
       : t('When more say buy, it takes the highest “{by}” first.', { by });
-  return `${head}. ${order}${tail}`;
+  return `${head} ${order}${tail}`;
 }
 
 /** The market filter of a Hold block in words, or '' with none (REQ-STRAT-STUDIO-21). */
 export function marketWords(set: Record<string, unknown>): string {
-  const ways: string[] = [];
-  if (set['market_above_average'] === true) {
-    const ticker = typeof set['market_ticker'] === 'string' ? set['market_ticker'] : 'SPY.US';
-    const days = typeof set['market_average'] === 'number' ? set['market_average'] : 200;
-    ways.push(t('{ticker} is above its {n}-day average', { ticker, n: days }));
+  const above = set['market_above_average'] === true;
+  const ticker = typeof set['market_ticker'] === 'string' ? set['market_ticker'] : 'SPY.US';
+  const n = typeof set['market_average'] === 'number' ? set['market_average'] : 200;
+  const level = set['calm_vix_at_most'];
+  if (typeof level === 'number') {
+    return above
+      ? t(
+          'It buys only while {ticker} is above its {n}-day average and the VIX is at most {level}.',
+          { ticker, n, level },
+        )
+      : t('It buys only while the VIX is at most {level}.', { level });
   }
-  if (typeof set['calm_vix_at_most'] === 'number') {
-    ways.push(t('the VIX is at most {level}', { level: set['calm_vix_at_most'] }));
-  }
-  if (!ways.length) return '';
-  return t('It buys only while {ways}.', { ways: ways.join(t(' and ')) });
+  return above ? t('It buys only while {ticker} is above its {n}-day average.', { ticker, n }) : '';
 }
 
 /**
@@ -535,7 +563,7 @@ export function sellsWords(doc: FlowDocument | null): string {
     ways.push(t('with a stop that follows the price'));
   }
   if (!ways.length) return t('Never sells by its own rule.');
-  return t('Sells {ways}.', { ways: ways.join(t(', or ')) });
+  return t('Sells {ways}.', { ways: clauses(ways, 'disjunction') });
 }
 
 /** True when nothing in the strategy ever sells. */

@@ -666,6 +666,10 @@ class StudioValues:
                 self._reports.popitem(last=False)
         return reports
 
+    def bars_until(self, lake: Any, ticker: str, interval: Interval, day: date) -> NameBars | None:
+        """``ticker``'s bars up to ``day``, as the block values read them."""
+        return self._name_bars(lambda: lake, ticker, interval, day)
+
     def _name_bars(
         self, lake: Callable[[], Any], ticker: str, interval: Interval, day: date
     ) -> NameBars | None:

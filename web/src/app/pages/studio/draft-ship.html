@@ -44,6 +44,58 @@
         @if (offSteps(); as text) {
           <p class="callout off-steps" data-tone="warn">{{ text }}</p>
         }
+        @if (seenByAll(); as all) {
+          <div class="along">
+            <h3>{{ 'Everyone here will be able to read' | t }}</h3>
+            <dl>
+              <div>
+                <dt>{{ 'Its rules, name and results' | t }}</dt>
+              </div>
+              @if (all.hypothesis) {
+                <div>
+                  <dt>{{ 'Why it should work' | t }}</dt>
+                  <dd>{{ all.hypothesis }}</dd>
+                </div>
+              }
+              @if (all.notes) {
+                <div>
+                  <dt>{{ 'Your notes' | t }}</dt>
+                  <dd>{{ all.notes }}</dd>
+                </div>
+              }
+            </dl>
+            @for (l of all.lists; track l.id) {
+              @if (l.yours) {
+                <label class="check open-list">
+                  <input
+                    type="checkbox"
+                    [checked]="agreed().has(l.id)"
+                    (change)="agree(l.id, $any($event.target).checked)"
+                  />
+                  <span>
+                    {{
+                      l.n_names === 1
+                        ? ('Open my private list {name} with its 1 name' | t: { name: l.name })
+                        : ('Open my private list {name} with its {n} names'
+                          | t: { name: l.name, n: l.n_names })
+                    }}
+                    <span class="hint">{{
+                      'People who can see a followed strategy can then read the list. Without this it cannot go on trial.'
+                        | t
+                    }}</span>
+                  </span>
+                </label>
+              } @else {
+                <p class="callout" data-tone="warn">
+                  {{
+                    'The list {name} is private to someone else, so this strategy cannot go on trial with it.'
+                      | t: { name: l.name }
+                  }}
+                </p>
+              }
+            }
+          </div>
+        }
         @if (slower(); as text) {
           <p class="callout slower" data-tone="warn">
             {{ text }} {{ 'Use the daily version in Build before you put it on trial.' | t }}
@@ -53,7 +105,7 @@
           <button
             type="button"
             class="btn btn-primary"
-            [disabled]="busy() || !canTrial()"
+            [disabled]="busy() || !canTrial() || !listsAgreed()"
             [attr.aria-busy]="busy()"
             (click)="register()"
           >

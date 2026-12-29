@@ -58,6 +58,10 @@ class Lineage:
     seen_until: date | None
     lockbox_opened_at: str | None
     created_at: str
+    #: Results another person had seen before the file this one came from.
+    earlier_checks: int = 0
+    #: It came from a file that did not prove how often it was checked.
+    earlier_unknown: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,9 +128,18 @@ class LineageStore:
                     seen_until=_day(row["seen_until"]),
                     lockbox_opened_at=row["lockbox_opened_at"],
                     created_at=str(row["created_at"]),
+                    earlier_checks=int(row["earlier_checks"]),
+                    earlier_unknown=bool(row["earlier_unknown"]),
                 )
             lineage_id = str(row["merged_into"])
         raise KeyError(lineage_id)  # pragma: no cover - joins never make a ring
+
+    def came_from_file(self, lineage_id: str, *, checks: int, unknown: bool) -> None:
+        """What a strategy file says of its past (REQ-FLOW-HONEST-15)."""
+        self.state.execute(
+            "UPDATE flow_lineages SET earlier_checks = ?, earlier_unknown = ? WHERE id = ?",
+            [max(0, checks), int(unknown), lineage_id],
+        )
 
     def fix_practice_end(self, lineage_id: str, day: date) -> None:
         """Set the practice end of a lineage that has none yet."""
@@ -176,11 +189,13 @@ class LineageStore:
             [day.isoformat(), lineage_id, day.isoformat()],
         )
 
-    def opened_lockbox(self, lineage_id: str) -> None:
+    def opened_lockbox(self, lineage_id: str, *, at: str | None = None) -> None:
+        """Somebody saw a result of the months kept back. The first time
+        stays: everything made later was made knowing it."""
         self.state.execute(
             "UPDATE flow_lineages SET lockbox_opened_at = ?"
             " WHERE id = ? AND lockbox_opened_at IS NULL",
-            [self._stamp(), lineage_id],
+            [at or self._stamp(), lineage_id],
         )
 
     # ---- what a lineage means ------------------------------------------------
@@ -243,7 +258,16 @@ class LineageStore:
             if newer.seen_until is not None:
                 self.saw_until(older.id, newer.seen_until)
             if newer.lockbox_opened_at is not None:
-                self.opened_lockbox(older.id)
+                self.opened_lockbox(older.id, at=newer.lockbox_opened_at)
+            self.state.execute(
+                "UPDATE flow_lockbox SET lineage_id = ? WHERE lineage_id = ?",
+                [older.id, newer.id],
+            )
+            self.came_from_file(
+                older.id,
+                checks=max(older.earlier_checks, newer.earlier_checks),
+                unknown=older.earlier_unknown or newer.earlier_unknown,
+            )
             self.state.execute(
                 "UPDATE flow_lineages SET merged_into = ? WHERE id = ?", [older.id, newer.id]
             )
@@ -402,8 +426,11 @@ class LineageStore:
             " AND k.returns IS NOT NULL ORDER BY k.id DESC LIMIT ?",
             [lineage_id, without, _MAX_SERIES],
         )
+        earlier = self.state.sql(
+            "SELECT earlier_checks FROM flow_lineages WHERE id = ?", [lineage_id]
+        )
         return LineageEvidence(
-            n_before=int(n),
+            n_before=int(n) + (int(earlier[0][0]) if earlier else 0),
             series=tuple(
                 LookSeries(_unpack(r["returns"]), float(r["returns_per_year"] or 252.0))
                 for r in rows

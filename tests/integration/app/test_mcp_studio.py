@@ -136,6 +136,7 @@ async def test_register_enable_disable_are_guarded(mcp):
     preview = await call(mcp, "register_draft", {"draft_id": did})
     assert preview["preview"] is True and preview["new_status"] == "shadow"
     told = {"n_names", "n_untraded", "untraded", "n_traded_daily", "own_list", "off", "slower"}
+    told |= {"private_lists", "notes", "hypothesis"}
     assert set(preview["daily_run"]) == told
     assert (await call(mcp, "get_draft", {"draft_id": did}))["status"] == "draft"
     assert (await call(mcp, "list_strategies", {"status": "shadow"}))["total"] == 1
@@ -192,6 +193,8 @@ async def test_code_drafts_disabled_surface_the_403(mcp, settings):
         ("validate_draft", {}),
         ("list_draft_backtests", {}),
         ("get_draft_checks", {}),
+        ("compare_draft_versions", {"first": 1, "second": 2}),
+        ("get_draft_upgrades", {}),
         ("backtest_draft", WINDOW),
         ("lab_run_draft", WINDOW),
         ("register_draft", {"confirm": True}),

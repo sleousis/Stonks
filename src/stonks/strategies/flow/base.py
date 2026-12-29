@@ -117,7 +117,16 @@ class Block(ABC):
     :mod:`stonks.strategies.flow.blocks`."""
 
     kind: ClassVar[str]
+    #: Goes up whenever the same settings would compute something else
+    #: (REQ-FLOW-VER-4). The class before the change stays, marked
+    #: ``superseded`` and named in :attr:`earlier` of the newest one, so a
+    #: strategy already built keeps what it was built on.
     version: ClassVar[int] = 1
+    superseded: ClassVar[bool] = False
+    #: The versions before this one, newest first.
+    earlier: ClassVar[tuple[type[Block], ...]] = ()
+    #: What this version does differently, for the offer to move to it.
+    changed: ClassVar[Words | None] = None
     lane: ClassVar[Lane]
     question: ClassVar[Question]
     #: Order inside its question.
@@ -183,6 +192,10 @@ class Block(ABC):
     ) -> dict[str, Any]:
         """The values of the stamped settings after a change."""
         return {}
+
+    def settings_from(self, settings: Mapping[str, Any], version: int) -> dict[str, Any]:
+        """The settings of an earlier version, as this one names them."""
+        return dict(settings)
 
     def problems(
         self, settings: Mapping[str, Any], inputs: Mapping[str, str]
