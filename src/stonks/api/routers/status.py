@@ -13,6 +13,7 @@ from fastapi import APIRouter
 
 from stonks.api.deps import ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.status_board import OutagesView, StatusComponentsView, StatusPageView
 from stonks.auth import Permission
@@ -90,3 +91,10 @@ def status_page(services: ServicesDep) -> StatusPageView:
     """``[status_board] page_url``, for the console's Status link (null when
     not set)."""
     return services.status_board.page()
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(page_router),
+    Mount(router, "token"),
+)

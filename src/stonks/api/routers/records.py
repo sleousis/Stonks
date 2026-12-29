@@ -10,6 +10,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.records import (
@@ -152,3 +153,7 @@ def withdraw_record(
     and the word Withdrawn. Copies others saved stay with them. It works
     while publishing is off for the install."""
     return services.records.withdraw(principal, record_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router, "token"),)

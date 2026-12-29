@@ -4,6 +4,7 @@ import { PortfolioContextService } from '../core/portfolio/portfolio-context.ser
 import { unwrap } from './api-call';
 import {
   compareCharts,
+  fetchChartData,
   getChart,
   getForecastFan,
   getReturnLines,
@@ -22,6 +23,11 @@ export class ChartsService {
 
   chart(ticker: string, query?: GetChartData['query']) {
     return unwrap(getChart({ path: { ticker }, query: { ...this.ctx.query(), ...query } }));
+  }
+
+  /** Queue a fetch of a ticker's missing daily bars (REQ-UNIV-MKT-10, `lab.run`). */
+  fetch(ticker: string) {
+    return unwrap(fetchChartData({ path: { ticker } }));
   }
 
   compare(tickers: readonly string[], query?: Omit<CompareChartsData['query'], 'tickers'>) {

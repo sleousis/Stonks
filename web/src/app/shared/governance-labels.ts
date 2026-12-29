@@ -1,6 +1,7 @@
 import type { StrategyStatus } from '../api/models';
 import type { SubscriptionMode } from '../api/subscriptions.service';
 import { msg, t } from '../core/i18n/translate';
+import { openWord, plainValue } from '../core/http/open-enum';
 
 /**
  * One vocabulary for a strategy's status, used by Studio, Strategies and
@@ -68,6 +69,11 @@ export const STATUS_WORDS: Readonly<Record<StrategyStatus, string>> = {
   active: msg('Approved'),
   retired: msg('Retired'),
 };
+
+/** A status in the words people see, or as plain text when it is new (REQ-API-CONTRACT-9). */
+export function statusWord(status: string | null | undefined): string {
+  return openWord(STATUS_WORDS, status);
+}
 
 /** What each status means, in one plain sentence. */
 export const STATUS_MEANING: Readonly<Record<StrategyStatus, string>> = {
@@ -151,5 +157,5 @@ export const MODES: readonly ModeOption[] = [
 /** The words for a mode, or the raw value for one this console does not know. */
 export function modeLabel(mode: string): string {
   const known = MODES.find((m) => m.value === mode);
-  return known ? t(known.label) : mode;
+  return known ? t(known.label) : plainValue(mode);
 }

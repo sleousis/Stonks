@@ -231,6 +231,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/auth/login` | - |
 | `POST /api/auth/logout` | - |
 | `PATCH /api/auth/me` | - |
+| `PUT /api/auth/me/format` | - |
 | `PUT /api/auth/me/language` | - |
 | `PUT /api/auth/me/timezone` | - |
 | `POST /api/auth/mfa/enrol` | - |
@@ -276,10 +277,12 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/calendars/push/run` | - |
 | `POST /api/calendars/push/{provider}/connect` | - |
 | `POST /api/calendars/refresh` | `stonks calendars refresh` |
+| `POST /api/charts/{ticker}/fetch` | - |
 | `POST /api/connections/gateways` | - |
 | `DELETE /api/connections/gateways/{name}` | - |
 | `POST /api/connections/keys` | - |
 | `POST /api/connections/portal` | - |
+| `POST /api/connections/sync` | - |
 | `DELETE /api/connections/{connection_id}` | - |
 | `POST /api/connections/{connection_id}/link` | - |
 | `POST /api/connections/{connection_id}/sync` | - |
@@ -400,6 +403,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/plans/{plan_id}/drafts/{draft_id}/apply` | - |
 | `POST /api/plans/{plan_id}/drafts/{draft_id}/discard` | - |
 | `POST /api/portfolios` | - |
+| `DELETE /api/portfolios/{portfolio_id}` | - |
 | `PATCH /api/portfolios/{portfolio_id}` | - |
 | `POST /api/portfolios/{portfolio_id}/cash-flows` | `stonks cash-flows record` |
 | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | `stonks cash-flows reverse` |

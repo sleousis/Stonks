@@ -248,8 +248,8 @@ def test_a_universe_is_deleted_once_nothing_uses_it(client, people):
     _make(client, ada, "derived", {"universe_id": "base", "start": "2026-01-05"}, kind="rule")
     refused = client.delete("/api/universes/base", headers=ada["headers"])
     assert refused.status_code == 409 and "derived" in refused.json()["detail"]
-    assert client.delete("/api/universes/derived", headers=ada["headers"]).status_code == 200
-    assert client.delete("/api/universes/base", headers=ada["headers"]).status_code == 200
+    assert client.delete("/api/universes/derived", headers=ada["headers"]).status_code == 204
+    assert client.delete("/api/universes/base", headers=ada["headers"]).status_code == 204
 
 
 # ---- a refresh that fails or is cancelled ---------------------------------------------

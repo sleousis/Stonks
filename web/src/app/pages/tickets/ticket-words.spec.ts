@@ -3,7 +3,7 @@ import type { TicketView } from '../../api/tickets.service';
 import { activeFormat, browserFormat } from '../../core/format/format';
 import { activeLanguage } from '../../core/i18n/language';
 import { loadGreek } from '../../core/i18n/translate';
-import { holdWords, ticketStatusDetail, ticketStatusLook } from './ticket-words';
+import { deciderWords, holdWords, ticketStatusDetail, ticketStatusLook } from './ticket-words';
 
 describe('holdWords', () => {
   it('says why a ticket waits, live option orders included', () => {
@@ -90,6 +90,32 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
     expect(ticketStatusDetail(ticket({ status: 'rejected', decided_by: 'service:tick' }))).toBe(
       'Rejected automatically: no reason given. Nothing was sent.',
     );
+  });
+
+  it('names where a decision was made outside the console (REQ-UX-XAREA-3)', () => {
+    expect(
+      ticketStatusDetail(
+        ticket({ status: 'approved', decided_by: 'user:usr_1', decided_source: 'telegram' }),
+      ),
+    ).toBe('Approved in Telegram. It goes to your broker before the open.');
+    expect(
+      ticketStatusDetail(
+        ticket({ status: 'approved', decided_by: 'user:usr_1', decided_source: 'console' }),
+      ),
+    ).toBe('Approved. It goes to your broker before the open.');
+    expect(
+      ticketStatusDetail(
+        ticket({
+          status: 'rejected',
+          decided_by: 'user:usr_1',
+          decision_reason: 'Too big',
+          decided_source: 'cli',
+        }),
+      ),
+    ).toBe('Rejected by you on the server: Too big. Nothing was sent.');
+    expect(deciderWords('user:usr_1', 'telegram')).toBe('You, in Telegram');
+    expect(deciderWords('user:usr_1', 'console')).toBe('You');
+    expect(deciderWords('service:tick', 'system')).toBe('Automatic');
   });
 
   it('refused by the broker: gives the broker reason', () => {

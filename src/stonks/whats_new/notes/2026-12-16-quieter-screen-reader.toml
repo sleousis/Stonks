@@ -1,0 +1,10 @@
+kind = "better"
+link = "/"
+
+[title]
+en = "Your screen reader tells you what changed, and only that"
+el = "Ο αναγνώστης οθόνης σας λέει μόνο ό,τι άλλαξε"
+
+[body]
+en = "If you use a screen reader, it now tells you right away when trading stops, and calmly when trading starts again, when the market opens or closes, and when a new fill lands on Today's tape. Other small changes in the bar at the top are no longer read out."
+el = "Αν χρησιμοποιείτε αναγνώστη οθόνης, σας ειδοποιεί πλέον αμέσως όταν σταματούν οι συναλλαγές, και ήρεμα όταν ξεκινούν ξανά, όταν ανοίγει ή κλείνει η αγορά, και όταν μια νέα εκτέλεση εμφανίζεται στην ταινία της ημέρας. Άλλες μικρές αλλαγές στη γραμμή στο πάνω μέρος δεν διαβάζονται πια."

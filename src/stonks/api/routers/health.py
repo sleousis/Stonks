@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.operations import HealthReportView
@@ -194,3 +195,10 @@ def run_trial_reruns(body: RerunBody, services: ServicesDep) -> TrialRerunsView:
     """The weekly rerun of each strategy on trial over its days on trial
     (REQ-LEAD-GAP-9). It counts no look and changes no strategy."""
     return services.reruns.trial_reruns(body.as_of)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(report_router),
+    Mount(router, "public"),
+)
