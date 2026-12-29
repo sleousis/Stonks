@@ -59,10 +59,11 @@ def test_get_updates_parses_text_messages_and_skips_others():
         _Resp(200, {"ok": True, "result": [_message(3), {"update_id": 4, "poll": {}}]})
     )
     api = HttpTelegramApi(TOKEN, session=session)
-    updates = api.get_updates(3, 0)
-    assert [(u.update_id, u.chat_id, u.text, u.username) for u in updates] == [
+    batch = api.get_updates(3, 0)
+    assert [(u.update_id, u.chat_id, u.text, u.username) for u in batch.updates] == [
         (3, "5", "/help", "alice")
     ]
+    assert batch.last_id == 4  # the poll is confirmed with the rest
     assert session.calls[0][1]["offset"] == 3
 
 
@@ -114,8 +115,8 @@ def test_fake_honours_offsets():
     api = FakeTelegramApi()
     first = api.push(1, "a")
     api.push(1, "b")
-    assert len(api.get_updates(None, 0)) == 2
-    assert [u.text for u in api.get_updates(first.update_id + 1, 0)] == ["b"]
+    assert len(api.get_updates(None, 0).updates) == 2
+    assert [u.text for u in api.get_updates(first.update_id + 1, 0).updates] == ["b"]
 
 
 def test_buttons_are_sent_one_a_row_and_a_press_is_parsed():
