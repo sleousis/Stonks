@@ -238,6 +238,7 @@ from stonks.core.protocols import Strategy
 from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.core.types import AssetClass, Order
 from stonks.execution.orders import SideToken, classify, classify_all
+from stonks.features.price_adjustment import volume_against_price
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotResult, LotSettings, LotStats
 from stonks.portfolio.unscored import hold_decided, unscored_holdings
@@ -1277,7 +1278,7 @@ class Backtester:
         # prices), so close x volume stays the dollar volume that traded and
         # a split after the slice drops out of the liquidity rule too
         if "volume" in out:
-            out["volume"] = out["volume"] / factor
+            out["volume"] = volume_against_price(cast(pd.Series, out["volume"]), factor)
         return out
 
 

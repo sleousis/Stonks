@@ -2084,7 +2084,7 @@ A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The co
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `adjusted` | boolean | no | True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded. |
+| `adjusted` | boolean | no | True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted. |
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar; null with no bars (REQ-API-CORE-18). |
@@ -13494,12 +13494,14 @@ The entry a strategy folds under, and why.
 | `disconnects` | integer | yes |  |
 | `future_ticks` | integer | no |  |
 | `gaps` | integer | yes |  |
+| `gaps_open` | integer | no |  |
 | `last_error` | string \| null | yes |  |
 | `last_error_detail` | string \| null | no |  |
 | `last_event_age_seconds` | number \| null | yes |  |
 | `last_event_at` | date-time \| null | yes |  |
 | `late_ticks` | integer | yes |  |
 | `recording` | string | no |  |
+| `silent_feeds` | list[string] | no |  |
 | `source` | string | yes |  |
 | `state` | string | yes |  |
 | `symbol_limit` | integer \| null | no |  |
