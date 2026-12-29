@@ -10,8 +10,7 @@ R-1940-1).
   ``P`` covers open-market and private purchases, and the lake records
   neither the venue nor the source of funds, so ``open_market`` is always
   ``unconfirmed`` (R-33-1, R-1050-1). Awards, options and gifts are not
-  buying (R-1050-1, R-1937-1). Amended filings repeat a trade, so rows
-  equal on owner, day, code, shares and price count once.
+  buying (R-1050-1, R-1937-1). The lake gives an amended trade once.
 - ``insider_cluster``: the most distinct buyers inside any 30 day span of
   the window (cluster buying, R-1936-1, R-1939-1).
 - ``purchase_holding_share``: the largest purchase as a share of that
@@ -96,9 +95,7 @@ def _insiders(lake: Any, ticker: str, as_of: Any, days: int) -> dict[str, Any] |
         str(cik) if isinstance(cik, str) and cik else f"name:{name}"
         for cik, name in zip(rows["owner_cik"], rows["owner_name"], strict=True)
     ]
-    rows = rows.assign(_owner=owner).drop_duplicates(
-        subset=["_owner", "transaction_date", "transaction_code", "shares", "price"]
-    )
+    rows = rows.assign(_owner=owner)
     buys = cast(pd.DataFrame, rows.loc[(rows["transaction_code"] == "P").to_numpy()])
     buyers = len(set(buys["_owner"]))
     cluster = 0
