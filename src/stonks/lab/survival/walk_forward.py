@@ -100,15 +100,11 @@ from stonks.lab.survival.base import TuningSetup
 from stonks.lab.tuning.base import has_score, tune_and_fit
 from stonks.lab.walk_forward_settings import WalkForwardConfig as WalkForwardConfig
 from stonks.logging import get_logger
-from stonks.stats.sharpe import psr, return_moments
+from stonks.stats.sharpe import return_moments
+from stonks.stats.track_record import psr_of
 from stonks.strategies.base import strategy_data_tickers
 
 _log = get_logger("stonks.lab.survival.walk_forward")
-
-#: Fewest stitched returns the PSR moments (skew, kurtosis, rho) need.
-_MIN_PSR_BARS = 3
-#: Lag-1 autocorrelation clip, as in the OOS test.
-_RHO_CLIP = 0.95
 
 
 @dataclass(frozen=True)
@@ -438,14 +434,7 @@ def _scaled(trade: RoundTrip, scale: float) -> RoundTrip:
 def psr0(returns: np.ndarray) -> float:
     """PSR against a zero Sharpe of per-bar ``returns`` (NaN when there
     are too few, or the Sharpe variance is degenerate)."""
-    mom = return_moments(np.asarray(returns, dtype=float))
-    if mom.n < _MIN_PSR_BARS:
-        return float("nan")
-    rho = float(np.clip(mom.rho, -_RHO_CLIP, _RHO_CLIP))
-    try:
-        return psr(mom.sharpe, 0.0, mom.n, mom.skew, mom.kurt, rho)
-    except ValueError:
-        return float("nan")
+    return psr_of(return_moments(np.asarray(returns, dtype=float)))
 
 
 def walk_forward_efficiency(oos_annual: float, is_annual: Sequence[float]) -> float:

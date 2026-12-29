@@ -123,6 +123,9 @@ def test_upsert_insider_with_duplicate_keys(lake):
         "sec_link": "https://sec/1",
     }
     lake.upsert_insider_transactions(pd.DataFrame([row]))
-    lake.upsert_insider_transactions(pd.DataFrame([{**row, "price": 2.0}, {**row, "price": 3.0}]))
-    got = lake.sql("SELECT price FROM insider_transactions")
-    assert got["price"].tolist() == [3.0]
+    again = {**row, "owner_title": "CEO"}
+    lake.upsert_insider_transactions(pd.DataFrame([{**row, "price": 2.0}, row, again]))
+    got = lake.sql("SELECT price, owner_title FROM insider_transactions ORDER BY price")
+    # the same line twice is one row, the last one; another price is another lot
+    assert got["price"].tolist() == [1.0, 2.0]
+    assert got["owner_title"][0] == "CEO"

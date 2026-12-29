@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.logging import get_logger
-from stonks.sandbox import wire
+from stonks.sandbox import kernel, wire
 from stonks.sandbox.base import (
     CodeSandbox,
     LakeReader,
@@ -165,6 +165,9 @@ class SubprocessSession(SandboxSession):
             module=module_name,
             layers=self.describe.get("layers"),
         )
+        missing = [n for n in kernel.LAYERS if n not in (self.describe.get("layers") or ())]
+        if missing and sys.platform.startswith("linux"):
+            _log.warning("sandbox.kernel_layer_missing", module=module_name, missing=missing)
 
     # ---- plumbing ----------------------------------------------------------
 
