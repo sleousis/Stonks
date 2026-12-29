@@ -306,6 +306,13 @@ class BarCache:
         #: The unclamped cache this one was clamped from, or ``None``.
         self._root: BarCache | None = None
 
+    def __deepcopy__(self, memo: dict[int, Any]) -> BarCache:
+        """A cache of its own over the same series. A series is never written
+        to and every read returns a copy, so a copied strategy (one per book
+        in a tick) shares the bars already read instead of holding a second
+        set of them."""
+        return copy.copy(self)
+
     def clamped(self, view: Any) -> BarCache:
         """This cache seen through a point-in-time view: the same series
         (read once), but no read ever goes past ``view.bar_cutoff``.
