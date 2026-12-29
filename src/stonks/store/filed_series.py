@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.store.filed_facts import FIGURE_KEY
+from stonks.store.filed_quarters import with_worked_out_quarters
 from stonks.store.statement_sources import (
     _ANNUAL_FORMS,
     _FLOW_DAYS,
@@ -96,8 +97,9 @@ class FiledStatement:
     @classmethod
     def of(cls, facts: pd.DataFrame, table: str, columns: Sequence[str]) -> FiledStatement:
         """From every version of a company's filed figures
-        (:meth:`~stonks.store.lake.DuckDBLake.get_filed_facts`), for the
-        statement ``table`` with ``columns``."""
+        (:meth:`~stonks.store.lake.DuckDBLake.get_filed_facts`), and of the
+        quarters worked out from them, for the statement ``table`` with
+        ``columns``."""
         by_day = (facts["known_at_basis"] == "filing_date").to_numpy(dtype=bool)
         accepted = _stamps(facts["known_at"], _US)
         next_day = _stamps(facts["filing_date"], _DAY) + 1
@@ -227,6 +229,8 @@ class FiledStatement:
         early = rows[self.first[rows]][::-1]
         version[self.figure[early]] = early
         picked = version[version >= 0]
+        # a quarter that can no longer be worked out has no value
+        picked = picked[~np.isnan(self.value[picked])]
         years = self.year_end[seen[count:]]
         cadence = self.cadence[picked]
         annual = picked[(cadence != 1) & np.isin(self.period_end[picked], years)]
@@ -307,5 +311,5 @@ def read_filed(
     facts: Any = read([ticker]) if stored else None
     if facts is None or facts.empty:
         return {}
-    facts = facts.reset_index(drop=True)
+    facts = with_worked_out_quarters(facts.reset_index(drop=True))
     return {table: FiledStatement.of(facts, table, columns) for table, columns in tables.items()}

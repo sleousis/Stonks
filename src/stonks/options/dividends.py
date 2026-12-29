@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from stonks.core.corporate_actions import CorporateActions, Split
+from stonks.core.corporate_actions import CorporateActions, Split, split_adjusted_cash
 from stonks.options.rates import RateCurve
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -86,17 +86,6 @@ class FlatDividendYield(DividendForecast):
         self, underlying: str, as_of: date, expiry: date, spot: float, curve: RateCurve
     ) -> float:
         return self.value
-
-
-def split_adjusted_cash(
-    payments: Iterable[tuple[date, float]], ticker: str, actions: CorporateActions, on: date
-) -> float:
-    """The sum of ``payments`` (ex-date and cash per share of that day) per
-    share of day ``on``: a payment before a 10:1 split counts a tenth. Splits
-    after ``on`` are not read (P12)."""
-    return sum(
-        amount / actions.split_factor(ticker, after=ex, through=on) for ex, amount in payments
-    )
 
 
 def _day(value: Any) -> date | None:
