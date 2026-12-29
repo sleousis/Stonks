@@ -493,10 +493,10 @@ def test_an_erasure_a_table_refuses_is_not_called_done_and_runs_again(db, tmp_pa
 
         # the daily cleanup tries again, and says so while it still fails
         deletion = AccountDeletion(state, clock=lambda: NOW, data_dir=tmp_path)
-        assert deletion.run_due() == {"erased": 0, "blocked": 1}
+        assert deletion.run_due() == {"erased": 0, "blocked": 1, "failed": 0}
         assert _incomplete(state) == [["journal_playbooks"]] * 2
         state.execute("DROP TRIGGER guard_journal_playbooks")
-        assert deletion.run_due() == {"erased": 1, "blocked": 0}
+        assert deletion.run_due() == {"erased": 1, "blocked": 0, "failed": 0}
         assert _count(state, "SELECT COUNT(*) FROM journal_playbooks", []) == 0
         assert state.sql("SELECT email FROM users WHERE id = ?", [uid])[0][0] is None
 
