@@ -8,9 +8,9 @@ import json
 import sqlite3
 from typing import Any
 
-from stonks.assistant.chat_loop import STORE_BUSY
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.tools import Progress, ToolOutcome
+from stonks.assistant.turn.words import STORE_BUSY
 
 from .chat_support import FakeBridge, harness, run
 
