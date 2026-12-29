@@ -199,6 +199,9 @@ class Pipeline:
         self.selfupdate = selfupdate
         self._on_phase = on_phase
         self._rehearsed: set[str] = set()
+        #: What each built release needs copied before the swap, so a deploy
+        #: put off for it stops before the build the next time.
+        self._scopes: dict[str, BackupScope] = {}
         #: A rollback whose previous release failed its gate too (CD-21).
         self.retries = RetryStore(home)
         #: The last backup failed: no drain for another one yet (CD-18).
@@ -312,23 +315,28 @@ class Pipeline:
             terms["floor_gb"] = s.memory_floor_gb
         return terms
 
-    def worst_case_seconds(self) -> float:
-        """The longest a deploy can keep the app from trading: drain, backup,
-        exit, start and gate."""
+    def worst_case_seconds(self, backup: BackupScope = "full") -> float:
+        """The longest a deploy can keep the app from trading: drain, exit,
+        start and gate, and for a ``full`` backup (a lake migration) the
+        hours that copy and its check may take."""
         s = self.s
-        return float(
+        worst = (
             s.drain_deadline_seconds
-            + s.backup_timeout_seconds
-            + s.backup_verify_timeout_seconds
             + s.exit_wait_seconds
             + s.db_init_timeout_seconds
             + s.health_timeout_seconds
             + s.gate_stable_seconds
         )
+        if backup == "full":
+            worst += s.backup_timeout_seconds + s.backup_verify_timeout_seconds
+        return float(worst)
 
-    def _readiness_blockers(self, *, manual: bool) -> tuple[bool, list[Blocker]]:
+    def _readiness_blockers(
+        self, *, manual: bool, backup: BackupScope
+    ) -> tuple[bool, list[Blocker]]:
         """``(app_up, blockers)``. A running app that does not answer
-        readiness within the timeout is busy (CD-9)."""
+        readiness within the timeout is busy (CD-9). ``backup`` is what this
+        run copies before the swap."""
         if not self.app.health():
             if self.swapper.port_free():
                 starting = self._starting_blocker()
@@ -352,7 +360,7 @@ class Pipeline:
             ]
         blockers: list[Blocker] = []
         fire = ready.next_trading_fire_at
-        worst = self.worst_case_seconds()
+        worst = self.worst_case_seconds(backup)
         if fire is not None and fire - self.clock.now() <= timedelta(seconds=worst):
             # The app's own lead is short; a whole deploy must fit before it
             # (review finding 8).
@@ -403,7 +411,12 @@ class Pipeline:
         )
 
     def _wait_while_starting(
-        self, run: _Run, manual: bool, app_up: bool, blockers: list[Blocker]
+        self,
+        run: _Run,
+        manual: bool,
+        backup: BackupScope,
+        app_up: bool,
+        blockers: list[Blocker],
     ) -> tuple[bool, list[Blocker]]:
         """Wait, bounded, while the only blocker is an app still starting,
         then look again (the drain follows once it serves)."""
@@ -416,7 +429,7 @@ class Pipeline:
                 self._step(run, "readiness", "start", waiting=blockers[0].label)
             self.clock.sleep(STARTING_POLL_SECONDS)
             waited += STARTING_POLL_SECONDS
-            app_up, blockers = self._readiness_blockers(manual=manual)
+            app_up, blockers = self._readiness_blockers(manual=manual, backup=backup)
         return app_up, blockers
 
     def _defer(self, run: _Run, blockers: list[Blocker], **extra: Any) -> Deferred:
@@ -464,8 +477,12 @@ class Pipeline:
         if blockers:
             return Deferred(blockers, blockers[0].label, run.ref.sha)
         # A cheap look first: while the app is busy, build nothing (the
-        # check repeats every pass while the deploy is put off).
-        _, early = self._readiness_blockers(manual=req.trigger == "manual")
+        # check repeats every pass while the deploy is put off). Only a built
+        # release says whether it needs the long backup, so the first look
+        # assumes none and the one before the drain knows.
+        _, early = self._readiness_blockers(
+            manual=req.trigger == "manual", backup=self._scopes.get(run.ref.sha, "none")
+        )
         if early:
             return Deferred(early, early[0].label, run.ref.sha)
         if not s.env_file.is_file():
@@ -527,11 +544,13 @@ class Pipeline:
             return Done(self._record(run, "aborted", f"rehearsal failed: {rehearsed.reason}"))
         self._step(run, "rehearse", "end")
 
+        scope = backup_scope(release.migrations, run.old.migrations if run.old else None)
+        self._scopes[run.ref.sha] = scope
         outcome = self._drain_and_switch(
             run,
             release,
             origin="deploy",
-            backup=backup_scope(release.migrations, run.old.migrations if run.old else None),
+            backup=scope,
             manual=req.trigger == "manual",
             long_jobs="checkpoint" if req.force_jobs else s.long_jobs,
         )
@@ -552,8 +571,8 @@ class Pipeline:
         s = self.s
         self._phase("draining", run)
         self._step(run, "readiness")
-        app_up, blockers = self._readiness_blockers(manual=manual)
-        app_up, blockers = self._wait_while_starting(run, manual, app_up, blockers)
+        app_up, blockers = self._readiness_blockers(manual=manual, backup=backup)
+        app_up, blockers = self._wait_while_starting(run, manual, backup, app_up, blockers)
         if blockers:
             return self._defer(run, blockers)
         memory = resource_blockers(
@@ -573,7 +592,7 @@ class Pipeline:
             if failed is not None:
                 return failed
             self._phase("draining", run)
-            app_up, blockers = self._readiness_blockers(manual=manual)
+            app_up, blockers = self._readiness_blockers(manual=manual, backup=backup)
             if blockers:
                 return self._defer(run, blockers)
         self._step(run, "readiness", "end", app_up=app_up)
