@@ -85,7 +85,7 @@ def test_the_panel_never_covers_the_page(browse, stack, viewport, width, languag
     page.locator("app-ask-assistant button").click()
     expect(page.locator(PANEL).locator("app-composer textarea.field")).to_be_visible()
     if language == "el":
-        expect(page.locator(PANEL).get_by_role("heading", name="Βοηθός")).to_be_visible()
+        expect(page.locator(PANEL).get_by_role("heading", name="Βοηθός", exact=True)).to_be_visible()
     page.wait_for_timeout(400)  # the panel slides in
     box = page.evaluate(BOXES)
     assert box["mainRight"] <= box["panelLeft"] + 1, box
