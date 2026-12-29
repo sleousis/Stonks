@@ -356,7 +356,9 @@ with no losing trades) as `null`. Show them as **n/a**, never 0 or a dash:
 this for robustness-test metrics, and `pctOrNa` / `numOrNa` for fixed
 fields. Lab results group figures with `<app-figure-grid>`: risk (Sortino,
 Calmar, Ulcer, VaR/ES, longest drawdown), trades (count, win rate,
-expectancy, payoff, holding time, turnover, cost drag), the benchmark
+expectancy, payoff, holding time, turnover, cost drag), trading costs
+(`<app-backtest-costs>`: the fee rules by name, the total with its share of the
+starting cash, fees, spread and price impact), the benchmark
 (excess CAGR, alpha, beta, IR, capture ratios) and trial counts. Each
 robustness test shows its deciding figures first (`KEY_METRICS`: DSR, PBO,
 the Monte Carlo drawdown band, cost stress, walk-forward efficiency…) and
@@ -457,7 +459,8 @@ finished run shows a next step: Put it on trial (the finished run itself, no
 new run, when its hypothesis and premortem were written before it, else a
 prefilled re-run),
 what failed and "Change and run again", or Open strategy and Follow. Costs
-use the shared `<app-cost-field>` (`pages/lab/cost-field.ts`), and
+use the shared `<app-cost-field>` (`pages/lab/cost-field.ts`), which sends
+every preset the server offers by name, and
 Studio's backtests default to the configured costs and run the same suites. Walk-forward,
 MCPT and the per-test "advanced options" start blank, meaning "the test's
 default", and only filled fields are sent, so presets keep their own
@@ -1273,8 +1276,11 @@ flowchart LR
   (`stale_day`, `fx_stale_day`): a run, sync or price over one trading day, or
   an exchange rate over 5 business days older than the day it converts.
   `<app-write-error>` shows the server's sentence beside the button of a write
-  that failed. What was typed stays, and no toast repeats it. A panel that
-  fails to load has its own Retry and leaves the others alone.
+  that failed. What was typed stays, and no toast repeats it. One exception: a
+  write that moves money passes `MONEY_WRITE_HEADERS`, and when nobody knows
+  whether it went through, a toast says so too, because the page may be out of
+  sight by then. A panel that fails to load has its own Retry and leaves the
+  others alone.
 - **Risk** puts each reading next to its limit in `limitRows()`
   (`pages/insights/limit-rows.ts`): largest holding, open positions,
   largest sector, asset-class weights, gross and net exposure, volatility
@@ -2042,9 +2048,12 @@ which admins also see without a single recipient.
   caches the **app shell only**: HTML, JS, CSS, fonts and icons. It has no
   data groups, so API responses are never cached, and `/api/**` is excluded
   from navigation handling.
-- Offline, the shell swaps the page for `app-offline-page` (nothing stale is
-  shown) and brings the page back, freshly loaded, when the connection
-  returns.
+- Offline, the shell shows `app-offline-page` and keeps the routed page out
+  of sight (`KeptPage` in `shared/ui/kept-page.ts`), so nothing stale is shown
+  and nothing typed is lost. When the connection returns, a page someone
+  typed, picked or pressed something on comes back as it was, with a line
+  that its figures may be old and Reload. Any other page is freshly loaded.
+  An open `Sheet` steps aside meanwhile, so Stop trading and the menu work.
 - New versions: `AppUpdateService` asks the service worker for one on start,
   on window focus and every 5 minutes. When it is ready a toast says so and
   the console reloads 10 seconds later (or at once from the toast), but
@@ -2187,8 +2196,8 @@ the same sheet (`StopTradingService`). Viewers never see it.
 
 | What | Where | How |
 |---|---|---|
-| No network | The offline page, or the assistant with its own line | `ConnectivityService.online` |
-| Stonks does not answer, or is too busy | One line under the chrome, "No answer since 14:02, so every figure on this page is from before then" | After 3 s without an API answer the console asks `GET /api/health`. Two bad answers set `ConnectivityService.api`, at most 10 s after the loss. When Stonks is back the page is built anew. A page someone types in stays, with Reload |
+| No network | The offline page over the kept page, or the assistant with its own line | `ConnectivityService.online` |
+| Stonks does not answer, or is too busy | One line under the chrome, "No answer since 14:02, so every figure on this page is from before then" | After 3 s without an API answer the console asks `GET /api/health`. Two bad answers set `ConnectivityService.api`, at most 10 s after the loss. When Stonks is back the page is built anew. A page someone worked on stays, with Reload |
 | The scheduler, the assistant model, the broker, the market data vendor or the data store | One line each, with "Down since 14:02" | `GET /api/status/outages` each minute (`core/status/outages.service.ts`). The broker line shows only to people with a broker portfolio |
 | A page or section breaks | Its own place, with Try again | `@boundary` in `shell.html`, `*appSection` on the page |
 | An error nothing caught | One toast with Reload, and the browser's console | `core/errors/console-error-handler.ts` |
