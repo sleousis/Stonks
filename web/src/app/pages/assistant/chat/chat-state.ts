@@ -763,7 +763,7 @@ function reduceCustom(
       }));
     case 'stonks.notice': {
       const n = event.value;
-      // The stored answer can already hold it when the event comes (CHAT-FAIL-36).
+      // The stored answer can already hold it when the event comes (CHAT-FAIL-37).
       if (n.kind === 'job_finished' && hasJobReport(s, n.data?.['jobId'])) return s;
       if (n.messageId !== undefined) {
         const next = updateAnswerByMessageId(s, n.messageId, (m) => ({

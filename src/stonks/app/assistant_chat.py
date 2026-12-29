@@ -315,7 +315,7 @@ class AssistantChatService(
         #: (REQ-QUAL-RES-3): callers that arrive meanwhile share its answer.
         self._probes = AsyncSingleFlight()
         self._warmed_at = 0.0
-        #: Shows the end of a job in the chat that started it (CHAT-FAIL-36).
+        #: Shows the end of a job in the chat that started it (CHAT-FAIL-37).
         self.job_reports = JobReports(
             self.store, self.events, JobStore(context.settings.state.path)
         )
@@ -2103,7 +2103,7 @@ class AssistantChatService(
         """Changes earlier versions made still stand: tell the model, so it
         does not make them again, and keep the count for the answer's notice
         (CHAT-QUEUE-12). Jobs of this chat that ended since are named too
-        (CHAT-FAIL-36)."""
+        (CHAT-FAIL-37)."""
         turns = versions_of.earlier_turns(
             self.store, plan.conversation_id, plan.user_message_id, plan.kind, plan.turn_id
         )

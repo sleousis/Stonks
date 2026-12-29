@@ -1,5 +1,5 @@
 -- two-way: the old version ignores the column.
--- The chat that started a job shows its result by itself (CHAT-FAIL-36).
+-- The chat that started a job shows its result by itself (CHAT-FAIL-37).
 --
 -- `reported_at` is set once a job's end was dealt with in its chat: a line
 -- was added, or the chat had shown the end already. Jobs that ended before

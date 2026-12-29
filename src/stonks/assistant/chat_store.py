@@ -1288,7 +1288,7 @@ class ChatStore:
 
     def ended_jobs(self, *, limit: int = 50) -> list[CreatedObjectRow]:
         """Jobs a chat started that ended and are not reported in it yet,
-        oldest first (CHAT-FAIL-36). A chat with a turn running waits for the
+        oldest first (CHAT-FAIL-37). A chat with a turn running waits for the
         turn to end, and a chat in Recently deleted waits for a restore."""
         with self._open() as state:
             rows = state.sql(

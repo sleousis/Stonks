@@ -29,7 +29,7 @@ function mount(n: Notice): HTMLElement {
 }
 
 describe('JobReport', () => {
-  it('CHAT-FAIL-36: says what ran, the verdict in words and links to the result', () => {
+  it('CHAT-FAIL-37: says what ran, the verdict in words and links to the result', () => {
     const el = mount(PASSED);
     expect(el.textContent).toContain('Lab run, Momentum');
     expect(el.textContent).toContain('Finished');
@@ -39,7 +39,7 @@ describe('JobReport', () => {
     expect(a?.textContent).toContain('Open the result');
   });
 
-  it('CHAT-FAIL-36: a failed job shows its reason and opens the job', () => {
+  it('CHAT-FAIL-37: a failed job shows its reason and opens the job', () => {
     const el = mount(
       notice({ jobKind: 'ingest', status: 'failed', error: 'The data source is down.' }),
     );
@@ -86,7 +86,7 @@ describe('JobReport', () => {
     expect(announcementFor(other, s, s)).toBeNull();
   });
 
-  it('CHAT-FAIL-36: a job shows once when the stored answer already holds it', () => {
+  it('CHAT-FAIL-37: a job shows once when the stored answer already holds it', () => {
     const event = {
       type: 'CUSTOM',
       name: 'stonks.notice',

@@ -1,4 +1,4 @@
-"""The chat that started a job shows its result by itself (CHAT-FAIL-36).
+"""The chat that started a job shows its result by itself (CHAT-FAIL-37).
 
 A chat tool that starts a job records the job with its chat
 (``assistant_created_objects``). When the job ends, the chat gets one line

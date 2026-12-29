@@ -31,7 +31,7 @@ const VERDICT: Record<string, string> = {
 /**
  * Kinds whose verdict this card does not know until its result is read. A
  * bare "Survival tests not run" would be wrong: a sweep and a Studio lab run
- * do run them. The line under the last answer says the verdict (CHAT-FAIL-36).
+ * do run them. The line under the last answer says the verdict (CHAT-FAIL-37).
  */
 const JUDGED_ELSEWHERE = new Set(['lab_run', 'studio_lab_run', 'lab_sweep', 'lab_verify']);
 

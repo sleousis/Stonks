@@ -1,4 +1,4 @@
-"""The chat that started a job shows its result by itself (CHAT-FAIL-36):
+"""The chat that started a job shows its result by itself (CHAT-FAIL-37):
 one line under the last answer when the job ends, with its verdict, also
 when it failed. No model writes it, and a job never gets two lines."""
 

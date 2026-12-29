@@ -51,7 +51,7 @@ export function announcementFor(
       }
       if ((e.name as string) === 'stonks.plan') return planChange(before, after);
       if ((e.name as string) === 'stonks.stop_ack') return COPY['C-STAT-14'];
-      // A job of this chat ended (CHAT-FAIL-36).
+      // A job of this chat ended (CHAT-FAIL-37).
       if (e.name === 'stonks.notice')
         return e.value.kind === 'job_finished' ? jobReportLine(e.value) : null;
       // A draft, an alert or a run started: its confirmation line (CHAT-STATE-7).

@@ -48,7 +48,7 @@ export interface JobReportWords {
   failed: boolean;
 }
 
-/** The words for a job of this chat that ended (CHAT-FAIL-36). */
+/** The words for a job of this chat that ended (CHAT-FAIL-37). */
 export function jobReportWords(n: Notice): JobReportWords {
   const d = n.data ?? {};
   const kind = jobKindLabel(str(d['jobKind']));
@@ -71,7 +71,7 @@ export function jobReportLine(n: Notice): string {
 }
 
 /**
- * How a job this chat started ended (CHAT-FAIL-36): its verdict or the
+ * How a job this chat started ended (CHAT-FAIL-37): its verdict or the
  * reason it failed, and a link to the result. It comes by itself, under the
  * last answer, and no model writes it.
  */

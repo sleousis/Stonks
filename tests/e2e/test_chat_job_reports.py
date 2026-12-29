@@ -1,5 +1,5 @@
 """An open chat shows how a job it started ended, without a question and
-without a reload (CHAT-FAIL-36). The server finds the ended job by itself."""
+without a reload (CHAT-FAIL-37). The server finds the ended job by itself."""
 
 from __future__ import annotations
 

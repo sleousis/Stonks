@@ -1,5 +1,5 @@
 """An open chat shows the end of a job it started without a question
-(CHAT-FAIL-36): the running app finds the ended job by itself, sends the
+(CHAT-FAIL-37): the running app finds the ended job by itself, sends the
 line on the chat's stream and keeps it for a reload. No network."""
 
 from __future__ import annotations

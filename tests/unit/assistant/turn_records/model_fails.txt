@@ -1,0 +1,15 @@
+event {"input": {"kind": "message", "userMessageId": 1}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_STARTED"}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 2, "elapsedMs": 0, "estimated": true, "runId": "trn#1", "tokensPerSecond": null}}
+event {"messageId": 2, "role": "assistant", "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "writing", "startedAt": "*", "step": 1}}
+event {"delta": "Half an ", "messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_END"}
+event {"code": "internal", "message": "Something went wrong while answering.", "partialKept": true, "runId": "trn#1", "timestamp": "*", "type": "RUN_ERROR", "usage": {"completionTokens": null, "elapsedMs": 0, "loadMs": null, "modelCalls": 1, "promptTokens": null, "tokensPerSecond": null, "toolMs": 0, "toolSteps": 0}}
+message {"answers": null, "calls": [], "content": "look", "id": 1, "meta": {}, "parent": null, "reasoning": null, "reasoning_ms": null, "role": "user", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [], "content": "Half an ", "id": 2, "meta": {"error": {"code": "internal", "message": "Something went wrong while answering."}}, "parent": 1, "reasoning": null, "reasoning_ms": null, "role": "assistant", "status": "failed", "turn": "trn#1"}
+turn {"flags": {"attachment_hashes": [], "context_dropped": 0, "context_truncated": false, "edit": false, "regenerate": false, "stopped": false}, "id": "trn#1", "outcome": "refused", "status": "failed", "trace": []}
+chat {"hold": null, "leaf": 2, "tools": []}
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "look", "role": "user"}]
+logged "assistant.turn_failed"
