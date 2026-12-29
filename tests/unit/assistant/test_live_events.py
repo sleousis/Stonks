@@ -11,9 +11,9 @@ import threading
 import time
 
 from stonks.assistant import catalog, guard
-from stonks.assistant.chat_loop import RESEARCH_ONLY
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ModelTurn, ReasoningDelta, ToolCall, ToolCallDelta
+from stonks.assistant.turn.words import RESEARCH_ONLY
 from stonks.store.state import SqliteState
 
 from .chat_support import OWNER, FakeBridge, StreamModel, harness, run, types, until

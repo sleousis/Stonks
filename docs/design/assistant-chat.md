@@ -23,12 +23,36 @@ flowchart TB
 | Runner | `assistant/runtime/runner.py` | Runs turns in an anyio task group started by the API lifespan. Stop cancels a turn's scope. |
 | Scheduler | `assistant/runtime/scheduler.py` | One model slot. Chat turns before briefings before titles. |
 | Event log | `assistant/runtime/eventlog.py` | Every event is stored with a sequence number, then fanned out. |
-| Turn | `assistant/chat_loop.py` | Model calls, tool calls, guards, cards, timeouts. |
+| Turn | `assistant/chat_loop.py` | Puts the parts of a turn together and gives them to the loop. |
+| Loop | `assistant/turn/kernel.py` | Asks the model, runs the tools, asks again. It knows no product rule. |
+| Parts of a turn | `assistant/turn/` | See below. |
 | Model | `assistant/ollama.py`, `assistant/model.py` | Native Ollama `/api/chat`, or any OpenAI-compatible server. |
 | Widgets | `assistant/widgets/` | One module per kind. A tool result becomes `{kind, data}`. |
 | Skills | `assistant/skills.py`, `assistant/builtin_skills/` | Built-ins (one file each) and people's own, every version kept. |
 | Attachments | `assistant/attachments.py` | Files outside served paths, images re-encoded. |
 | Suggested orders | `assistant/suggested.py` | A draft as a card, built from the stored row. |
+
+## The parts of a turn
+
+Each part is one class in one file under `assistant/turn/`. They share a
+`TurnContext` (`context.py`: the input, the state and the seams). No part may
+import what runs above it, and `tests/unit/assistant/test_turn_parts.py` checks
+that. `tests/unit/assistant/test_turn_record.py` compares the whole record of
+each kind of turn with a stored one, so a change of the parts cannot change what a turn does.
+
+| File | Job |
+|---|---|
+| `prompt.py`, `history.py` | What the model is sent. |
+| `model_calls.py`, `usage.py`, `repeats.py` | One streamed model call, its time limits, its counts. |
+| `writer.py` | The text and the reasoning as they arrive. |
+| `branch.py` | What the chat holds so far: tool data, the person's words. |
+| `tool_steps.py` | The tool calls of one step, in order. |
+| `offers.py`, `rules.py`, `arguments.py`, `fill.py` | Which tools a step sees, and the checks before a call runs. |
+| `tool_run.py`, `own_tools.py` | Runs a tool, or answers one the chat has itself. |
+| `cards.py`, `resumed.py` | Waits for the person, and goes on from the answer. |
+| `results.py` | The answer to a call: its row, its events, its audit line. |
+| `skill_steps.py` | A skill's fixed steps. |
+| `checks.py`, `grounding.py`, `closing.py` | The checks of the answer, and how a turn ends. |
 
 ## Events
 
