@@ -177,6 +177,19 @@ describe('BacktestResultView with Phase 9 figures', () => {
     });
   });
 
+  it('names the fee schedule and shows the cost in money and per cent', async () => {
+    const { el } = await render();
+    const costs = el.querySelector('app-backtest-costs')!;
+    expect(costs.querySelector('h3')?.textContent).toBe('Trading costs');
+    expect(costs.querySelector('p')?.textContent).toBe('Charged with IBKR tiered fees.');
+    expect(figures(costs)).toEqual({
+      'Total cost': '$42.00',
+      Fees: '$30.50',
+      'Spread and price impact': '$11.50',
+    });
+    expect(costs.querySelector('dd.note')?.textContent).toContain('0.42% of the starting cash');
+  });
+
   it('gives every figure its period, and a missing one its reason (REQ-LAB-UI-12)', async () => {
     const { el } = await render();
     const notes = (title: string) =>

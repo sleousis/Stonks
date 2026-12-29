@@ -14,8 +14,9 @@ Implementations
 - ``AssetClassCostModel`` — built from ``CostModelSettings``:
 
   * per asset class (falling back to ``default``): a fee of
-    ``fee_flat + fee_bps * fill notional`` and a ``half_spread_bps`` paid
-    in the adverse direction;
+    ``fee_flat + fee_bps * fill notional``, at least ``fee_min`` per order
+    (:meth:`AssetClassCosts.fee`), and a ``half_spread_bps`` paid in the
+    adverse direction;
   * volume-aware market impact (``impact_model``), capped at
     ``max_impact_bps``:
 
@@ -73,6 +74,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from stonks.backtest.commissions import (
     COMMISSIONS,
     CommissionSettings,
+    CryptoExchangeChoice,
     commission_fee,
     regulatory_fee,
 )
@@ -83,6 +85,11 @@ if TYPE_CHECKING:
     from stonks.execution.algos import AlgoCostAssumption
 
 _BPS = 10_000.0
+
+#: The least fee of an order in the typical costs, in the price's currency.
+#: A round figure near what brokers publish: IBKR Pro Fixed takes at least
+#: USD 1.00 (:class:`~stonks.backtest.commissions.IbkrFixedFees`).
+TYPICAL_LEAST_FEE = 1.0
 
 ImpactModel = Literal["sqrt", "sqrt_vol", "istar"]
 HalfSpreadModel = Literal["class", "corwin_schultz", "abdi_ranaldo"]
@@ -148,6 +155,11 @@ class AssetClassCosts(BaseModel):
     fee_flat: float = Field(default=0.0, ge=0.0)
     fee_bps: float = Field(default=0.0, ge=0.0)
     half_spread_bps: float = Field(default=0.0, ge=0.0)
+    #: The least ``fee_flat + fee_bps`` comes to on one order, in the price's
+    #: currency (0: none). A broker commission has its own minimum.
+    fee_min: float = Field(default=0.0, ge=0.0)
+    #: The least fee never takes more than this share of the trade's value.
+    fee_min_share: float = Field(default=0.01, gt=0.0, le=1.0)
     #: Broker commission schedule (``stonks.backtest.commissions.COMMISSIONS``).
     commission: str = "none"
     #: Pay the US regulatory fees (SEC and FINRA TAF on sales, CAT on both).
@@ -159,6 +171,11 @@ class AssetClassCosts(BaseModel):
         if name not in COMMISSIONS:
             raise ValueError(f"unknown commission {name!r}; choose from {sorted(COMMISSIONS)}")
         return name
+
+    def fee(self, value: float) -> float:
+        """The fee on a trade of ``value``, before any commission schedule."""
+        least = min(self.fee_min, self.fee_min_share * value)
+        return max(self.fee_flat + self.fee_bps / _BPS * value, least)
 
 
 class IStarSettings(BaseModel):
@@ -243,14 +260,20 @@ class CostModelSettings(BaseModel):
 
     def one_way_cost_bps(self, asset_class: AssetClass, notional: float | None = None) -> float:
         """Cost of one small trade in bps of its notional: the class's
-        half-spread plus ``fee_bps``, plus the flat fee over ``notional``
-        when one is given. Impact is left out (it depends on size). Used for
-        a rule's cost in Sharpe units (roadmap 22.7)."""
+        half-spread plus ``fee_bps``. With a ``notional`` the flat fee and
+        the least fee count too. Impact is left out (it depends on size).
+        Used for a rule's cost in Sharpe units (roadmap 22.7)."""
         costs = self.for_asset_class(asset_class)
-        bps = costs.half_spread_bps + costs.fee_bps
-        if notional is not None and notional > 0:
-            bps += costs.fee_flat / notional * _BPS
-        return bps
+        size = notional if notional is not None and notional > 0 else None
+        fee_bps = costs.fee_bps if size is None else costs.fee(size) / size * _BPS
+        if costs.commission == "crypto_exchange":
+            # The route's rate, with its minimum and cap on a known size.
+            rates = self.commissions
+            route = (
+                rates.crypto.rate_bps() if size is None else rates.crypto.fee(size) / size * _BPS
+            )
+            fee_bps += route * rates.commission_multiplier
+        return costs.half_spread_bps + fee_bps
 
     def market_stats_spec(self) -> MarketStatsSpec | None:
         """The lagged statistics these settings read; ``None`` for the
@@ -269,8 +292,9 @@ class CostModelSettings(BaseModel):
 
     def scaled(self, multiplier: float) -> CostModelSettings:
         """A copy with every cost scaled by ``multiplier`` (the cost stress,
-        P19). It scales ``fee_flat``, ``fee_bps`` and ``half_spread_bps`` per
-        class, the impact coefficients (``impact_bps``, ``impact_gamma`` and
+        P19). It scales ``fee_flat``, ``fee_bps``, the least fee and
+        ``half_spread_bps`` per class, the impact coefficients
+        (``impact_bps``, ``impact_gamma`` and
         ``istar.a1``) and ``commissions.commission_multiplier``, which the
         commission schedules and the US regulatory fees read. Every other
         setting (impact model, spread model, windows, schedules, exec algo)
@@ -288,6 +312,10 @@ class CostModelSettings(BaseModel):
                 update={
                     "fee_flat": c.fee_flat * m,
                     "fee_bps": c.fee_bps * m,
+                    "fee_min": c.fee_min * m,
+                    "fee_min_share": (
+                        min(c.fee_min_share * m, 1.0) if c.fee_min * m > 0 else c.fee_min_share
+                    ),
                     "half_spread_bps": c.half_spread_bps * m,
                 }
             )
@@ -323,7 +351,7 @@ class CostModelSettings(BaseModel):
             return False
         commissions_off = self.commissions.commission_multiplier == 0
         for c in (self.default, *self.asset_classes.values()):
-            if c.fee_flat > 0 or c.fee_bps > 0 or c.half_spread_bps > 0:
+            if c.fee_flat > 0 or c.fee_bps > 0 or c.fee_min > 0 or c.half_spread_bps > 0:
                 return False
             if not commissions_off and (c.commission != "none" or c.us_sell_fees):
                 return False
@@ -336,17 +364,24 @@ class CostModelSettings(BaseModel):
 
     @classmethod
     def realistic(cls) -> CostModelSettings:
-        """Retail-broker-ish defaults: commission-free equities with a tight
-        spread, taker fees on crypto, a per-contract-style flat fee on
-        commodities, wider spreads on bonds, and 100 bps of impact at full
-        bar participation (roughly half a daily volatility)."""
+        """Retail-broker-ish defaults: a tight spread and a small percentage
+        on equities with a least fee per order, taker fees on crypto, a
+        per-contract-style flat fee on commodities, wider spreads on bonds,
+        and 100 bps of impact at full bar participation (roughly half a daily
+        volatility).
+
+        The least fee (:data:`TYPICAL_LEAST_FEE`, at most 1% of the trade) is
+        what makes a small order dear. Without it a 200 order cost one cent
+        in fees and a small book looked almost free."""
+        least = TYPICAL_LEAST_FEE
         return cls(
-            default=AssetClassCosts(half_spread_bps=2.0, fee_bps=0.5),
+            default=AssetClassCosts(half_spread_bps=2.0, fee_bps=0.5, fee_min=least),
             asset_classes={
-                "equity": AssetClassCosts(half_spread_bps=2.0, fee_bps=0.5),
-                "crypto": AssetClassCosts(half_spread_bps=5.0, fee_bps=10.0),
+                "equity": AssetClassCosts(half_spread_bps=2.0, fee_bps=0.5, fee_min=least),
+                # The highest planned first-tier taker fee (REQ-LEAD-COIN-1).
+                "crypto": AssetClassCosts(half_spread_bps=5.0, fee_bps=80.0),
                 "commodity": AssetClassCosts(half_spread_bps=3.0, fee_flat=1.0),
-                "bond": AssetClassCosts(half_spread_bps=5.0, fee_bps=1.0),
+                "bond": AssetClassCosts(half_spread_bps=5.0, fee_bps=1.0, fee_min=least),
             },
             impact_bps=100.0,
             max_impact_bps=500.0,
@@ -354,14 +389,45 @@ class CostModelSettings(BaseModel):
 
     @classmethod
     def ibkr(cls, schedule: Literal["tiered", "fixed"] = "tiered") -> CostModelSettings:
-        """``realistic()`` with IBKR Pro commissions and the US regulatory
-        fees on equities in place of the flat ``fee_bps`` (roadmap 23.2).
+        """``realistic()`` with IBKR Pro commissions (each with its own
+        minimum) and the US regulatory fees on equities in place of
+        ``fee_bps`` and the least fee (roadmap 23.2).
         Other asset classes keep their ``realistic()`` fees."""
         base = cls.realistic()
         equity = base.for_asset_class("equity").model_copy(
-            update={"fee_bps": 0.0, "commission": f"ibkr_{schedule}", "us_sell_fees": True}
+            update={
+                "fee_bps": 0.0,
+                "fee_min": 0.0,
+                "commission": f"ibkr_{schedule}",
+                "us_sell_fees": True,
+            }
         )
         return base.model_copy(update={"asset_classes": {**base.asset_classes, "equity": equity}})
+
+    @classmethod
+    def for_crypto_exchange(
+        cls,
+        exchange: str | None,
+        *,
+        liquidity: Literal["taker", "maker"] = "taker",
+        base: CostModelSettings | None = None,
+    ) -> CostModelSettings:
+        """``base`` (``realistic()`` when ``None``) with crypto charged the
+        fees of route ``exchange`` (:mod:`stonks.backtest.crypto_fees`) in
+        place of ``fee_bps`` and the least fee, or the highest planned first-tier
+        taker fee when ``exchange`` is ``None`` (REQ-LEAD-COIN-1). The
+        spread and every other class are kept."""
+        base = cls.realistic() if base is None else base
+        crypto = base.for_asset_class("crypto").model_copy(
+            update={"fee_bps": 0.0, "fee_min": 0.0, "commission": "crypto_exchange"}
+        )
+        choice = CryptoExchangeChoice(exchange=exchange, liquidity=liquidity)
+        return base.model_copy(
+            update={
+                "asset_classes": {**base.asset_classes, "crypto": crypto},
+                "commissions": base.commissions.model_copy(update={"crypto": choice}),
+            }
+        )
 
 
 class AssetClassCostModel:
@@ -397,7 +463,7 @@ class AssetClassCostModel:
             impact *= algo.impact_factor
         adverse_bps = spread + impact + (algo.timing_bps if algo is not None else 0.0)
         fill_price = _adverse(trade.price, trade.side, adverse_bps)
-        fee = costs.fee_flat + costs.fee_bps / _BPS * fill_price * trade.quantity
+        fee = costs.fee(fill_price * trade.quantity)
         rates = self._settings.commissions
         if costs.commission != "none":
             fee += commission_fee(costs.commission, trade, fill_price, rates)

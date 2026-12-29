@@ -63,6 +63,29 @@ The figures show in the API backtest result (`lots`), in the `oos` survival repo
 (`min_capital`, `lot_skipped_share` and friends) and in the go-live checklist
 (Minimum capital, Skipped by whole shares). They never change a verdict.
 
+## The least fee of the typical costs
+
+A broker takes a least fee for an order, so a small order is dear. The typical costs
+(`realistic`, also the shipped `[backtest.costs]`) charge shares and bonds 0.005% or 0.01%
+of the order, but at least `fee_min` (1.00 in the price's currency) and never more than
+`fee_min_share` (1%) of the order:
+
+| Order in shares | Fee before | Fee now |
+| --- | --- | --- |
+| 50 | 0.0025 | 0.50 |
+| 200 | 0.01 | 1.00 |
+| 5,000 | 0.25 | 1.00 |
+| 50,000 | 2.50 | 2.50 |
+
+1.00 and 1% are the figures IBKR publishes for its Fixed plan. Coins pay a percentage and
+commodities a flat fee, so they have no least fee. The lab, backtests, the paper books, TCA
+and the cost on an order ticket all read it, because they share one cost model (P21). A
+stored lab run is scored again with the costs in its own manifest, so its numbers stand.
+Set `fee_min = 0.0` for a class to turn it off.
+
+The simulator charges per fill, so an order that fills over several bars pays the least fee
+on each part. The amount is in the price's currency: a price in pence makes it one penny.
+
 ## IBKR fees (23.2)
 
 An asset class in `[backtest.costs.asset_classes.*]` can name a commission schedule and
@@ -88,12 +111,19 @@ each year.
 The fee adds to the cost model's fee, so the lab, the paper books (their simulated
 broker) and TCA's expected cost all see it. Ready-made presets: `--cost-model ibkr_tiered`
 and `--cost-model ibkr_fixed` (also in the API and MCP). They keep the realistic spread
-and impact and swap the flat equity `fee_bps` for the IBKR commission.
+and impact and swap the equity `fee_bps` and least fee for the IBKR commission. The Lab's
+backtest form and the Studio's Test tab offer both.
+
+Every backtest result carries `costs`: where the rules came from, the preset, the schedules
+that really priced a trade, the money for fees and for spread and price impact, and the total
+as a share of the starting cash. The rates are for US shares. On another market the console
+says so next to the schedule's name.
 
 ```toml
 [backtest.costs.asset_classes.equity]
 half_spread_bps = 2.0
 fee_bps = 0.0
+fee_min = 0.0   # the commission has its own minimum
 commission = "ibkr_tiered"
 us_sell_fees = true
 ```
@@ -104,3 +134,37 @@ check and the lab's zero-cost warning.
 The `cost_stress` survival test (P19) scales commissions and regulatory fees with the
 rest of the costs through `commission_multiplier` in `[backtest.costs.commissions]`
 (1.0 by default). Its 1x level costs exactly what the backtest paid.
+
+## Crypto fees (REQ-LEAD-COIN-1)
+
+Crypto tests charge 80 basis points a trade by default. That is the highest first-tier
+taker fee among the planned crypto routes (Kraken spot), so a low guess never makes a
+losing idea look good (P18).
+
+Each route's fees live in one module of `src/stonks/backtest/crypto_fees/`, with the
+page they come from and the day they were read. A new route is one new module.
+
+| Route | Maker | Taker | Minimum and cap |
+| --- | --- | --- | --- |
+| `kraken` | 0.40% | 0.80% | none |
+| `bitvavo_eur` | 0.15% | 0.25% | none |
+| `bitvavo_usdc` | 0.05% | 0.05% | none |
+| `ibkr_crypto` | 0.18% | 0.18% | at least USD 1.75, at most 1% of the trade |
+
+To charge one route, swap the flat fee for the `crypto_exchange` schedule and name it.
+`liquidity = "maker"` charges the maker fee, for tests that rest limit orders.
+
+```toml
+[backtest.costs.asset_classes.crypto]
+half_spread_bps = 5.0
+fee_bps = 0.0
+commission = "crypto_exchange"
+
+[backtest.costs.commissions.crypto]
+exchange = "kraken"   # leave out for the highest planned taker fee
+liquidity = "taker"
+```
+
+`CostModelSettings.for_crypto_exchange(name)` builds the same settings in code. The route
+is chosen for the whole install today. A choice per portfolio comes with the exchange
+connection (REQ-LEAD-COIN-5), which is not built yet.

@@ -177,6 +177,7 @@ def test_the_array_prices_equal_the_cost_model_trade_by_trade():
     volume = rng.uniform(0.0, 1e6, n)
     volume[:5] = 0.0
     volume[5:10] = np.nan
+    qty[10:30] = rng.uniform(0.001, 0.5, 20)  # small orders pay the least fee
     classes = rng.choice(["equity", "crypto", "bond", "commodity"], n).tolist()
     for model in (
         CostModelSettings.realistic().build(),

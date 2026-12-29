@@ -6,8 +6,9 @@ empty, never as an error deep in a mapping.
 
 from __future__ import annotations
 
-import math
 from typing import Any, cast
+
+from stonks.core.finite import finite_number
 
 
 def obj(value: object) -> dict[str, Any]:
@@ -28,15 +29,8 @@ def strings(value: object) -> list[str]:
     return [v for v in cast(list[object], value) if isinstance(v, str)]
 
 
-def num(value: object) -> float | None:
-    """A finite float, or ``None``."""
-    if value is None or value == "" or isinstance(value, bool):
-        return None
-    try:
-        out = float(cast(Any, value))
-    except (TypeError, ValueError):
-        return None
-    return out if math.isfinite(out) else None
+#: A finite float, or ``None``.
+num = finite_number
 
 
 def integer(value: object, *, default: int = -1) -> int:

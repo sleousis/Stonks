@@ -272,6 +272,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     loadError: signal<string | null>(null),
     connection: signal<'open'>('open'),
     created: signal<string | null>(null),
+    stored: signal<string | null>(null),
     title: signal<string | null>(null),
     source: signal<{ conversationId: string; messageId: number | null } | null>(null),
     lastStopFrom: signal<'composer' | 'elsewhere' | null>(null),

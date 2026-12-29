@@ -185,6 +185,10 @@ describe('tool row', () => {
     expect(reasonLine(row({ meta: { status: 'not_run', reason: 'moved_on' } as never }))).toBe(
       COPY['C-TOOL-22'],
     );
+    // CHAT-FAIL-1: a call the turn had no time left for
+    expect(reasonLine(row({ meta: { status: 'not_run', reason: 'out_of_time' } as never }))).toBe(
+      'Not run: the time for this answer ran out',
+    );
     expect(reasonLine(row({ meta: { status: 'failed', reason: 'no data' } as never }))).toContain(
       'no data',
     );

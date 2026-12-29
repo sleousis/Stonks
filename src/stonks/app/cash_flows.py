@@ -56,6 +56,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.fx import load_fx_rates
 from stonks.insights.flows import RecordedFlow, flow_source, plan_actor, recorded_flows
+from stonks.plans.runner import deposit_note
 from stonks.production.live.stages import REAL_MONEY, get_stage
 from stonks.production.prices import load_prices
 from stonks.production.tick import _load_or_seed_portfolio, _snapshot_portfolio
@@ -208,17 +209,21 @@ class CashFlowService:
         currency: str | None = None,
         attempts: int = 1,
         wait: Callable[[float], None] = time.sleep,
+        flow_date: date | None = None,
     ) -> PlanDeposit:
         """Record plan ``plan_id``'s deposit of ``amount`` for ``due`` on
         one of the owner's simulated portfolios, at most once per date
         (REQ-LEAD-CASH-2). ``who`` is the plan's owner. A running trading
-        run is waited out up to ``attempts`` times."""
+        run is waited out up to ``attempts`` times. ``flow_date`` (default
+        ``due``) is the day the money goes in: a date worked late goes in on
+        the day it is worked, after the book's latest snapshot, and is still
+        found again by its due date."""
         body = CashFlowCreate(
             kind="deposit",
             amount=amount,
             currency=currency,
-            flow_date=due,
-            note=f"Plan deposit for {due.isoformat()}",
+            flow_date=flow_date or due,
+            note=deposit_note(due),
         )
         plan = (plan_actor(plan_id), due)
         for attempt in range(max(attempts, 1)):
@@ -432,8 +437,8 @@ def _check_plan_deposit(state: SqliteState, portfolio_id: str, plan: tuple[str, 
     actor, due = plan
     found = state.sql(
         "SELECT id FROM portfolio_cash_flows WHERE portfolio_id = ? AND created_by = ?"
-        " AND flow_date = ? AND kind = 'deposit' AND reverses_id IS NULL ORDER BY id LIMIT 1",
-        [portfolio_id, actor, due.isoformat()],
+        " AND note = ? AND kind = 'deposit' AND reverses_id IS NULL ORDER BY id LIMIT 1",
+        [portfolio_id, actor, deposit_note(due)],
     )
     if found:
         raise _AlreadyDeposited(int(found[0]["id"]))
