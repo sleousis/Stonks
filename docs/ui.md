@@ -3,7 +3,7 @@
 The Angular app in `web/` is the trader console: sign-in, Today,
 profile, the first-run guide (Get set up), watchlists, charts, the calendar, strategies, orders,
 approvals and trade costs, insights, notifications and alert settings, the research pages
-(Build a strategy, the Lab, trial results, leaderboard and tear sheets, screener,
+(Strategy Studio, the Lab, trial results, leaderboard and tear sheets, screener,
 options, strategy review) and the admin pages (dashboard, health, schedule and
 backups, data, data quality, universes, model versions, halts, users). It talks only to the
 REST API (`src/stonks/api/`) through a client generated from the checked-in
@@ -1072,7 +1072,7 @@ top of Settings, System. It reads `GET /api/settings/system` through
   candidate, skipped, or a failed fit. "Refit even when fitted in the last
   few days" sends `force`.
 
-## Build a strategy (Studio)
+## Strategy Studio
 
 The menu and the page title call it Strategy Studio. Typing build in the
 search finds it too. The code is in `pages/studio/`.
@@ -1182,7 +1182,7 @@ from the data, a summary strip, then sections on ink rules.
   the underline tabs. The verdict is the one callout, with each go-live check
   as a row with a pass or fail glyph and its value. A strategy made of rules
   has a Rules tab: the Studio's map, steps and words, to read only.
-- **Build a strategy** (`/studio/:id`). Two panes from 1100px: the rules on
+- **Strategy Studio** (`/studio/:id`). Two panes from 1100px: the rules on
   the left as field groups (indicators as numbered rows, condition groups as
   an accent rule, no boxes) and a sticky Check column on the right (the
   check on sample data, problems, and Show JSON for admins).

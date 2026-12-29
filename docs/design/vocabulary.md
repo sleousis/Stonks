@@ -81,13 +81,13 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 
 | Words people see | Meaning |
 |---|---|
-| Code strategy | A strategy written in Python in Build a strategy. |
+| Code strategy | A strategy written in Python in Strategy Studio. |
 | Sandbox | Where a code strategy runs: walled off from Stonks, the internet and everyone's data. |
 | Stopped: it ran too long | A code strategy step passed its time limit and was stopped. |
 
 ## Block words
 
-A strategy drawn in Build a strategy is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
+A strategy drawn in Strategy Studio is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
 
 | Words people see | Greek | Meaning |
 |---|---|---|
