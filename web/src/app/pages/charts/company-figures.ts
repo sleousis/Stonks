@@ -445,16 +445,30 @@ export class CompanyFigures {
     computation: (view, before) => new Set([...(before?.value ?? []), view]),
   });
 
+  /**
+   * The ticker and day a view reads, once it was opened. Compared by content:
+   * opening another view must not fetch this one again.
+   */
   private asked(view: View) {
-    const ticker = this.ticker();
-    return ticker && this.opened().has(view) ? { ticker, day: this.day() || undefined } : undefined;
+    return computed(
+      () =>
+        this.ticker() && this.opened().has(view)
+          ? { ticker: this.ticker(), day: this.day() || undefined }
+          : undefined,
+      { equal: (a, b) => a?.ticker === b?.ticker && a?.day === b?.day },
+    );
   }
+  private readonly askedAccounts = this.asked('accounts');
+  private readonly askedInsiders = this.asked('insiders');
+  private readonly askedAnalysts = this.asked('analysts');
+  private readonly askedHolders = this.asked('holders');
+  private readonly accountsQuery = computed(() => {
+    const asked = this.askedAccounts();
+    return asked && { ...asked, statement: this.statement(), frequency: this.frequency() };
+  });
 
   protected readonly accounts = resource({
-    params: () => {
-      const asked = this.asked('accounts');
-      return asked && { ...asked, statement: this.statement(), frequency: this.frequency() };
-    },
+    params: () => this.accountsQuery(),
     loader: ({ params: p }) =>
       this.api.companyStatements(p.ticker, {
         statement: p.statement,
@@ -463,15 +477,15 @@ export class CompanyFigures {
       }),
   });
   protected readonly insiders = resource({
-    params: () => this.asked('insiders'),
+    params: () => this.askedInsiders(),
     loader: ({ params: p }) => this.api.companyInsiders(p.ticker, { as_of: p.day, limit: 100 }),
   });
   protected readonly analysts = resource({
-    params: () => this.asked('analysts'),
+    params: () => this.askedAnalysts(),
     loader: ({ params: p }) => this.api.companyAnalysts(p.ticker, { as_of: p.day }),
   });
   protected readonly holders = resource({
-    params: () => this.asked('holders'),
+    params: () => this.askedHolders(),
     loader: ({ params: p }) => this.api.companyHolders(p.ticker, { as_of: p.day, limit: 100 }),
   });
 

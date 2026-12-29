@@ -120,7 +120,13 @@ describe('CompanyFigures', () => {
     });
     expect(text(fixture)).toContain('Big Fund');
     expect(text(fixture)).toContain('7.50%');
-  }, 30_000); // the first render of the file, on a busy machine
+    // back to a view that is loaded: nothing is fetched again (afterEach)
+    (fixture.nativeElement.querySelector('[role=tab]') as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text(fixture)).toMatch(/Revenue ?391,035/);
+  });
 
   it('asks for a past day and says when nothing was known on it', async () => {
     const fixture = await render();
