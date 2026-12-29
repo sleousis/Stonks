@@ -80,6 +80,7 @@ const JOB_KINDS: Readonly<Record<string, string>> = {
   factor_values: msg('Factor values'),
   factor_rank_test: msg('Rank test'),
   ranking_model_train: msg('Training a ranking model'),
+  ranking_scores: msg('Ranked list'),
   screen_run: msg('Screen'),
   screen_alerts_run: msg('Screen alerts'),
   index_fetch: msg('Fetching an index'),
