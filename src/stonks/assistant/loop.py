@@ -43,6 +43,7 @@ from typing import Any, Literal
 import anyio
 
 from stonks.assistant import catalog, disclaimer
+from stonks.assistant.context import Shortened, shorten_result
 from stonks.assistant.grounding import (
     check_grounding,
     flag_note,
@@ -782,8 +783,12 @@ class AgentLoop:
             stored = stored[1:]
         return [_untrusted(m.chat()) for m in stored]
 
+    def _short(self, tool: str, value: Any) -> Shortened:
+        """A tool's result within the limit. A time series keeps its newest rows."""
+        return shorten_result(tool, value, self._config.max_tool_result_chars)
+
     def _answer(self, conversation_id: str, tool_call: ToolCall, payload: dict[str, Any]) -> None:
-        text, _ = _clip(payload, self._config.max_tool_result_chars)
+        text = self._short(tool_call.name, payload).text
         self._store.add_message(
             conversation_id,
             ChatMessage(role="tool", content=text, tool_call_id=tool_call.id, name=tool_call.name),
@@ -797,8 +802,8 @@ class AgentLoop:
     def _result_event(self, call_id: str, name: str, outcome: ToolOutcome) -> AssistantEvent:
         data: dict[str, Any] = {"id": call_id, "name": name, "ok": outcome.ok}
         if outcome.ok:
-            text, clipped = _clip(outcome.content, self._config.max_tool_result_chars)
-            data["result"] = text if clipped else outcome.content
+            short = self._short(name, outcome.content)
+            data["result"] = short.text if short.trimmed else outcome.content
         else:
             data["error"] = outcome.error
         return AssistantEvent("tool_result", data)

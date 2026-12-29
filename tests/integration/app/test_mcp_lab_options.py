@@ -65,7 +65,11 @@ async def test_run_lab_passes_preset_cost_model_and_hypothesis(mcp, test_client)
     )
     done = await _wait(mcp, job)
     result = done["result"]
-    assert [r["test_id"] for r in result["survival_reports"]] == ["oos", "period_stability"]
+    assert [r["test_id"] for r in result["survival_reports"]] == [
+        "oos",
+        "lookahead",
+        "period_stability",
+    ]
     assert result["run_id"] and result["n_trials_run"] == 1
 
 

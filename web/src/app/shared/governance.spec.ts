@@ -208,6 +208,8 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     paper,
     allow_live: true,
     credentials_configured: true,
+    real_money_books: 0,
+    trades_real_money: !paper,
   });
 
   beforeEach(async () => {

@@ -5657,16 +5657,36 @@
             "type": "boolean"
           },
           "real_money_books": {
-            "default": 0,
-            "title": "Real Money Books",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Real Money Books"
+          },
+          "trades_real_money": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money.",
+            "title": "Trades Real Money"
           }
         },
         "required": [
           "kind",
           "paper",
           "allow_live",
-          "credentials_configured"
+          "credentials_configured",
+          "real_money_books",
+          "trades_real_money"
         ],
         "title": "BrokerInfo",
         "type": "object"

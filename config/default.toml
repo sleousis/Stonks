@@ -1420,7 +1420,7 @@ max_trials = 200                  # tuning trials per session
 max_proposals = 10                # proposals per session, rejected ones too
 max_cpu_seconds = 3600.0          # lab wall time x lab workers per session
 max_budget_per_proposal = 50      # tuning trials per proposal
-survival_tests = ["oos", "deflated_sharpe", "pbo"]
+survival_tests = ["oos", "lookahead", "deflated_sharpe", "pbo"]
 min_hypothesis_chars = 40
 min_premortem_chars = 20
 

@@ -55,10 +55,9 @@ from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.portfolio.constructors import diversification_multiplier
 from stonks.portfolio.orders import orders_from_targets
 from stonks.portfolio.signals import estimate_forecast_scalar
-from stonks.strategies._common import BarCache, LakeBarCaches, visible_cutoff
+from stonks.strategies._common import BarCache, LakeBarCaches, is_fresh, visible_cutoff
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
-    is_fresh,
     orders_from_constructor,
     session_cutoff,
 )

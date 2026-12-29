@@ -3,7 +3,8 @@
 - :func:`estimate_tokens`: a cheap estimate (characters / 3.6), calibrated
   per model by the ratio the server reports.
 - :func:`shorten`: a long tool result shortened by structure: lists keep
-  their first rows plus ``{"truncated": true, "total": n, "shown": k}``,
+  their first rows plus ``{"truncated": true, "total": n, "shown": k}``
+  (a time series keeps its last rows, with that marker before them),
   long strings keep their start; the JSON stays valid (CHAT-MEM-4).
 - :func:`fit_history`: whole turns dropped oldest first until the prompt
   fits 80% of the context window (CHAT-MEM-3). In a newest turn that is too
@@ -19,11 +20,12 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
 from stonks.assistant.model import ChatMessage, ModelError, ToolSpec
+from stonks.mcp.series_order import keep_rows, newest_last
 
 CHARS_PER_TOKEN = 3.6
 #: An image costs about as much as a short page of text.
@@ -115,35 +117,53 @@ def _dumps(value: Any) -> str:
     return json.dumps(value, default=str, ensure_ascii=False, separators=(",", ":"))
 
 
-def _cut(value: Any, rows: int, chars: int, path: str, cut: list[str]) -> Any:
+#: Where a tool's own result sits in the row the model reads.
+RESULT_KEY = "result"
+
+
+def _cut(
+    value: Any, rows: int, chars: int, path: str, cut: list[str], newest: frozenset[str]
+) -> Any:
     if isinstance(value, str):
         if len(value) > chars:
             return value[:chars] + f"...[{len(value) - chars} more characters]"
         return value
     if isinstance(value, list):
         items: list[Any] = list(value)  # pyright: ignore[reportUnknownArgumentType]
-        kept = [_cut(v, rows, chars, f"{path}[{i}]", cut) for i, v in enumerate(items[:rows])]
+        tail = path in newest
+        ends = keep_rows(items, rows, newest=tail)
+        first = len(items) - len(ends) if tail else 0
+        kept = [
+            _cut(v, rows, chars, f"{path}[{i}]", cut, newest) for i, v in enumerate(ends, first)
+        ]
         if len(items) > rows:
             cut.append(path or "$")
-            kept.append({"truncated": True, "total": len(items), "shown": rows})
+            marker = {"truncated": True, "total": len(items), "shown": rows}
+            if tail:
+                kept.insert(0, marker | {"note": "older rows left out"})
+            else:
+                kept.append(marker)
         return kept
     if isinstance(value, dict):
         return {
-            k: _cut(v, rows, chars, f"{path}.{k}" if path else str(k), cut)
+            k: _cut(v, rows, chars, f"{path}.{k}" if path else str(k), cut, newest)
             for k, v in value.items()  # pyright: ignore[reportUnknownVariableType]
         }
     return value
 
 
-def shorten(value: Any, max_chars: int) -> Shortened:
-    """``value`` as JSON within ``max_chars``, shortened by structure."""
+def shorten(value: Any, max_chars: int, *, newest: Collection[str] = ()) -> Shortened:
+    """``value`` as JSON within ``max_chars``, shortened by structure.
+    ``newest`` names the lists of the tool's result that run oldest first
+    (:mod:`stonks.mcp.series_order`): they keep their last rows."""
+    tails = frozenset(name for field in newest for name in (field, f"{RESULT_KEY}.{field}"))
     full = _dumps(value)
     if len(full) <= max_chars:
         return Shortened(full, len(full), len(full), ())
     rows, chars = LIST_ROWS, STRING_CHARS
     while True:
         cut: list[str] = []
-        text = _dumps(_cut(value, rows, chars, "", cut))
+        text = _dumps(_cut(value, rows, chars, "", cut, tails))
         if len(text) <= max_chars or (rows <= 1 and chars <= 80):
             break
         rows = max(1, rows // 2)
@@ -153,6 +173,11 @@ def shorten(value: Any, max_chars: int) -> Shortened:
         text = _dumps({"truncated": True, "total_chars": len(full), "head": full[: max_chars // 2]})
         cut = ["$"]
     return Shortened(text, len(text), len(full), tuple(cut))
+
+
+def shorten_result(tool: str, value: Any, max_chars: int) -> Shortened:
+    """A tool's result as the model reads it: a time series keeps its newest rows."""
+    return shorten(value, max_chars, newest=newest_last(tool))
 
 
 def short_result(content: str) -> str:

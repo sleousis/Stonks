@@ -12,7 +12,9 @@ cheaply (``lab/vectorized.py``). These helpers keep the strategies' own
 - :func:`forecast_weights` sizes Carver forecasts the ``vol_target`` way
   (``tau * F / 10 / sigma / N``, gross capped at 1), without the 10%
   no-trade buffer and with an IDM of 1, so it is close to the event
-  engine, not exact.
+  engine, not exact;
+- :func:`still_trading` marks where each column's last close is recent, so
+  a rule that ranks can leave out a name that stopped trading.
 
 Row ``t`` of every result uses rows ``<= t`` only.
 """
@@ -28,8 +30,9 @@ import pandas as pd
 
 from stonks.features.volatility import ewma_vol
 from stonks.portfolio.signals import FORECAST_TARGET
+from stonks.strategies._common import staleness_limit
 
-__all__ = ["forecast_weights", "require_daily", "single_ticker_weights"]
+__all__ = ["forecast_weights", "require_daily", "single_ticker_weights", "still_trading"]
 
 #: Annualisation for the forecast strategies' sizing sigma on daily bars.
 _DAILY_PERIODS = 252.0
@@ -62,6 +65,17 @@ def single_ticker_weights(
     on = np.nan_to_num(np.asarray(signal(column), dtype=float), nan=0.0) > 0
     weights.loc[on, ticker] = float(params.get("allocation", 1.0))
     return weights
+
+
+def still_trading(closes: pd.DataFrame) -> np.ndarray:
+    """Per row and column, whether the column's last close at that row is
+    recent (``strategies._common.is_fresh`` for a whole table)."""
+    has_close = closes.notna().to_numpy()
+    rows = np.arange(len(closes))[:, None]
+    last = np.maximum.accumulate(np.where(has_close, rows, -1), axis=0)
+    stamps = pd.DatetimeIndex(closes.index).to_numpy(dtype="datetime64[us]")
+    age = stamps[:, None] - stamps[last]
+    return (last >= 0) & (age <= np.timedelta64(staleness_limit()))
 
 
 def forecast_weights(

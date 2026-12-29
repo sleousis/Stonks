@@ -25,6 +25,8 @@ const BROKER: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: false,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 const SOURCES: DataSourceInfo[] = [
   { id: 'eodhd', configured: true, default: true, detail: null, licence: 'personal' },
@@ -338,6 +340,25 @@ describe('SettingsPage', () => {
     // Alpaca status is only asked for when the broker is Alpaca.
     expect(text).not.toContain('Alpaca connection');
     http.verify();
+  });
+
+  it('names a live Interactive Brokers account, never a simulated one', async () => {
+    await setup(ADMIN, {
+      ...BROKER,
+      kind: 'ibkr',
+      paper: false,
+      allow_live: true,
+      trades_real_money: true,
+    });
+    await open('System');
+    const broker = el.querySelector('[aria-labelledby="broker-title"]')!.textContent ?? '';
+    expect(broker).toContain('Interactive Brokers');
+    expect(broker).toContain('Live');
+    expect(broker).not.toContain('Simulated');
+    // the keys it reports are Alpaca's
+    expect(broker).not.toContain('Credentials');
+    expect(el.textContent).toContain('Interactive Brokers on a live account.');
+    expect(el.textContent).not.toContain('paper money only');
   });
 
   it('checks the Alpaca connection only when the broker is Alpaca', async () => {
