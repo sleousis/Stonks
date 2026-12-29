@@ -432,7 +432,7 @@ services:
   # output: the app redacts its own logs, nothing else does. Actions
   # (restart, shell) stay off: a restart here would skip the drain.
   dozzle:
-    image: amir20/dozzle:v11.6.4@sha256:0e06cdeceaeae483ef5cbd373f1350a129fc4e69d32b6e4c3248017694ca7d52
+    image: amir20/dozzle:v11.6.6@sha256:c3760318c983f5766db1999e100b26bbc7772e9625afeb9ea2ee1b85b45b89a9
     profiles: ["dozzle"]
     restart: unless-stopped
     environment:

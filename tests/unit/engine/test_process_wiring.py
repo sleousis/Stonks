@@ -158,7 +158,9 @@ def test_an_order_burst_opens_the_runaway_halt(lake, state, recording) -> None:
 
 
 def test_the_engine_stores_intraday_pnl(lake, state, recording) -> None:
-    tracker = IntradayPnlTracker(state, [PF], settings=IntradayPnlSettings(enabled=True))
+    tracker = IntradayPnlTracker(
+        state, [PF], actions_for=lambda _: None, settings=IntradayPnlSettings(enabled=True)
+    )
     process = replay_process(lake, state, recording, [book(PF)], pnl=tracker)
     process.run()
     snaps, total = list_intraday_snapshots(state, PF, DAY, limit=500)

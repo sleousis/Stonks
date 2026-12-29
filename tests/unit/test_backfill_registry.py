@@ -46,19 +46,22 @@ def test_phases_run_in_the_documented_order():
         "edgar",
         "borrow",
         "tvl",
+        "insider_lines",
     ]
 
 
 def test_only_the_free_source_phases_are_unmetered():
     free = {p.phase_id for p in all_phases() if not p.metered}
-    assert free == {"edgar", "borrow", "tvl"}
+    assert free == {"edgar", "insider_lines", "borrow", "tvl"}
 
 
 def test_a_phase_that_changes_stored_history_runs_only_when_named():
-    assert [p.phase_id for p in all_phases() if p.on_request] == ["daily_volume"]
+    repairs = ["daily_volume", "insider_lines"]
+    assert [p.phase_id for p in all_phases() if p.on_request] == repairs
     for everything in (None, []):
-        assert "daily_volume" not in {p.phase_id for p in select_phases(everything)}
-    assert [p.phase_id for p in select_phases(["daily_volume"])] == ["daily_volume"]
+        assert not set(repairs) & {p.phase_id for p in select_phases(everything)}
+    for repair in repairs:
+        assert [p.phase_id for p in select_phases([repair])] == [repair]
 
 
 def test_select_phases_keeps_run_order_and_rejects_unknown_ids():

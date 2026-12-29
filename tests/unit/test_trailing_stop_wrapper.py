@@ -129,6 +129,15 @@ def test_the_inner_exit_ends_the_trade_and_signals_are_memoised(tmp_path):
         db.close()
 
 
+def test_a_refit_forgets_the_signals_of_the_old_model(lake, monkeypatch):
+    w = _wrapper(inner_class_path=STUB, inner_params={"ticker": "X.US"})
+    assert w.trade_log("X.US", _at(CRASH - 1), lake) == [Trade(0, None, None)]
+    # the refitted model says no to this ticker on every bar
+    monkeypatch.setattr(w.inner, "fit", lambda dataset: w.inner.params.update(ticker="Y.US"))
+    w.fit(None)
+    assert w.trade_log("X.US", _at(CRASH - 1), lake) == []
+
+
 def test_replay_window_is_bounded(lake):
     trades = _wrapper(replay_bars=50).trade_log("X.US", _at(CRASH + 20), lake)
     # the window starts at bar 171: indices are relative to it
