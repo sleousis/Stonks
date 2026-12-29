@@ -439,31 +439,33 @@ class RankingModelService:
     ) -> None:
         day = cutoff.isoformat()
         with self._ctx.state() as state, state.transaction():
-            if not state.sql("SELECT 1 FROM ranking_models WHERE id = ?", [model_id]):
-                shutil.rmtree(self._folder(model_id), ignore_errors=True)
-                raise NotFoundError("this ranking model was deleted while it was training")
-            state.execute(
-                "INSERT INTO ranking_model_versions (model_id, data_end, train_start, label_bars,"
-                " status, artifact_path, artifact_sha256, fit_json, error, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                " ON CONFLICT (model_id, data_end) DO UPDATE SET status = excluded.status,"
-                " artifact_path = excluded.artifact_path,"
-                " artifact_sha256 = excluded.artifact_sha256, fit_json = excluded.fit_json,"
-                " error = excluded.error, created_at = excluded.created_at"
-                " WHERE ranking_model_versions.status = 'failed'",
-                [
-                    model_id,
-                    day,
-                    start.isoformat(),
-                    recipe.label_bars,
-                    "failed" if error else "ready",
-                    None if error else f"{_FOLDER}/{model_id}/{day}",
-                    digest,
-                    json.dumps(fit or {}),
-                    error,
-                    iso_now(),
-                ],
-            )
+            kept = bool(state.sql("SELECT 1 FROM ranking_models WHERE id = ?", [model_id]))
+            if kept:
+                state.execute(
+                    "INSERT INTO ranking_model_versions (model_id, data_end, train_start, label_bars,"
+                    " status, artifact_path, artifact_sha256, fit_json, error, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    " ON CONFLICT (model_id, data_end) DO UPDATE SET status = excluded.status,"
+                    " artifact_path = excluded.artifact_path,"
+                    " artifact_sha256 = excluded.artifact_sha256, fit_json = excluded.fit_json,"
+                    " error = excluded.error, created_at = excluded.created_at"
+                    " WHERE ranking_model_versions.status = 'failed'",
+                    [
+                        model_id,
+                        day,
+                        start.isoformat(),
+                        recipe.label_bars,
+                        "failed" if error else "ready",
+                        None if error else f"{_FOLDER}/{model_id}/{day}",
+                        digest,
+                        json.dumps(fit or {}),
+                        error,
+                        iso_now(),
+                    ],
+                )
+        if not kept:
+            shutil.rmtree(self._folder(model_id), ignore_errors=True)
+            raise NotFoundError("this ranking model was deleted while it was training")
 
     # ---- internals -----------------------------------------------------------------
 

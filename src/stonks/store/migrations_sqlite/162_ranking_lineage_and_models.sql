@@ -1,3 +1,5 @@
+-- two-way: the old version ignores the column and the tables, and a system it
+-- saves with no origin_id counts as its own origin.
 -- One trial count per ranking system and its copies (REQ-LEAD-RANK-8).
 -- origin_id is the system a copy was first made from (its own id for a
 -- system that is no copy). ranking_lineage remembers every tree a person
