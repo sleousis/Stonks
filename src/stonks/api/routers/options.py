@@ -20,6 +20,7 @@ from stonks.api.deps import (
     needs,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
@@ -275,3 +276,7 @@ def stop_option_run(
     """Stop a strategy with a reason. Nothing new opens, and its open
     positions still close before their expiry."""
     return services.option_strategies.stop(principal, run_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

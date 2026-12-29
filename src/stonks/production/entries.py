@@ -77,13 +77,11 @@ def book_entries(
     *,
     bar_dates: Mapping[str, date] | None = None,
     actions: CorporateActions | None = None,
-    split_shares: bool = True,
 ) -> dict[str, PositionEntry]:
     """How each of ``positions`` was bought, from the book's ``fills``
     (oldest first). ``bar_dates``: the day of the bar each price comes from
     (default: each ticker's last daily bar on or before ``as_of``).
-    ``actions``: their splits when already read. ``split_shares`` is off for
-    a book whose share counts do not follow splits."""
+    ``actions``: their splits when already read."""
     held = sorted(t for t, q in positions.items() if q != 0)
     if not held:
         return {}
@@ -96,7 +94,7 @@ def book_entries(
         if isinstance(event, Split) and event.ex_date <= days.get(ticker, date.min)
     ]
     wanted = set(held)
-    lots = replay_fills((f for f in fills if f.ticker in wanted), splits, split_shares=split_shares)
+    lots = replay_fills((f for f in fills if f.ticker in wanted), splits)
     return lots.entries(positions, price_scales(lake, held))
 
 

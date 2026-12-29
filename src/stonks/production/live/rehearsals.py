@@ -37,9 +37,12 @@ from datetime import UTC, date, datetime
 from typing import Any, Literal, get_args
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.progress import counted
 from stonks.logging import get_logger
+from stonks.production.corporate_actions import ActionsFor
 from stonks.production.live.stages import PRACTICE, get_stage, stage_index
+from stonks.production.ownership import manual_positions, owned_positions, traded_tickers
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -206,16 +209,19 @@ def _reconcile_check(
 
 
 def _stop_checks(
-    state: SqliteState, portfolio_id: str, today: date, settings_for: Any
+    state: SqliteState,
+    portfolio_id: str,
+    today: date,
+    settings_for: Any,
+    actions: CorporateActions | None,
 ) -> list[RehearsalCheck]:
     from stonks.production.live.unprotected import unprotected_positions
-    from stonks.production.ownership import manual_positions, owned_positions
 
     held = {
         t: q
         for t, q in {
-            **owned_positions(state, portfolio_id),
-            **manual_positions(state, portfolio_id),
+            **owned_positions(state, portfolio_id, actions, on=today),
+            **manual_positions(state, portfolio_id, actions, on=today),
         }.items()
         if abs(q) > _EPS
     }
@@ -225,12 +231,18 @@ def _stop_checks(
                 "positions", False, "the book holds no position: open some at broker paper first"
             )
         ]
+    positions = RehearsalCheck("positions", True, f"{counted(len(held), 'position')} held")
+    if actions is None:
+        # a stop from before a split nobody could read would pass as whole
+        detail = "the stock splits could not be read, so no stop could be checked: try again"
+        return [positions, RehearsalCheck("stops", False, detail)]
     gaps = [
         p
-        for p in unprotected_positions(state, portfolio_id, settings_for=settings_for, on=today)
+        for p in unprotected_positions(
+            state, portfolio_id, settings_for=settings_for, on=today, actions=actions
+        )
         if p.holder != "outside"
     ]
-    positions = RehearsalCheck("positions", True, f"{counted(len(held), 'position')} held")
     if gaps:
         names = ", ".join(sorted({p.ticker for p in gaps}))
         return [
@@ -246,6 +258,7 @@ def verify_rehearsal(
     kind: str,
     broker: object | None,
     *,
+    actions_for: ActionsFor,
     settings_for: Callable[[str | None], Any] | None = None,
     today: date | None = None,
 ) -> list[RehearsalCheck]:
@@ -264,7 +277,8 @@ def verify_rehearsal(
             from stonks.production.live.stop_choice import stop_settings_for
 
             settings_for = stop_settings_for(state, RiskPolicy(), portfolio_id)
-        checks += _stop_checks(state, portfolio_id, day, settings_for)
+        tickers = traded_tickers(state, [portfolio_id])
+        checks += _stop_checks(state, portfolio_id, day, settings_for, actions_for(tickers))
     return checks
 
 

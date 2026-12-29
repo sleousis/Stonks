@@ -12,7 +12,8 @@ that have none yet (idempotent, one row per fill). :func:`load_settlements`
 reads them, and computes the rows of fills not recorded yet, so a read
 never needs a write first.
 
-A row holds one currency: the security's. A broker can report the
+A row holds one currency: the security's, in its major unit (a London sale
+is in pounds, as its fill is). A broker can report the
 commission in another one (``fills.fee_currency``), so the fee is
 converted with :class:`stonks.fx.FxRates` first. With no rate the fee is
 left out of the computed row, which counts sale proceeds in full (the
@@ -76,13 +77,23 @@ def _unrecorded_fills(state: SqliteState, portfolio_id: str, since: date) -> lis
 def fee_currencies(state: SqliteState, portfolio_id: str, as_of: date) -> set[str]:
     """The commission currencies of the portfolio's recent fills (to load
     only the FX rates a settlement read needs)."""
+    return _recent(state, portfolio_id, as_of, "fee_currency")
+
+
+def recent_tickers(state: SqliteState, portfolio_id: str, as_of: date) -> set[str]:
+    """The tickers of the portfolio's recent fills, held or not: a settlement
+    read needs the currency of each."""
+    return _recent(state, portfolio_id, as_of, "ticker")
+
+
+def _recent(state: SqliteState, portfolio_id: str, as_of: date, column: str) -> set[str]:
     since = (as_of - timedelta(days=LOOKBACK_DAYS)).isoformat()
     rows = state.sql(
-        "SELECT DISTINCT fee_currency FROM fills WHERE portfolio_id = ?"
-        " AND fee_currency IS NOT NULL AND substr(filled_at, 1, 10) >= ?",
+        f"SELECT DISTINCT {column} AS found FROM fills WHERE portfolio_id = ?"
+        f" AND {column} IS NOT NULL AND substr(filled_at, 1, 10) >= ?",
         [portfolio_id, since],
     )
-    return {str(r["fee_currency"]) for r in rows}
+    return {str(r["found"]) for r in rows}
 
 
 def _fee(row: Any, currency: str, trade: date, fx: FxRates | None) -> float | None:
@@ -106,7 +117,7 @@ def _entry(
     side = "buy" if row["side"] == "buy" else "sell"
     qty = float(row["quantity"])
     price = float(row["price"])
-    currency = currency_of(ticker)
+    currency = normalize_currency(currency_of(ticker))[0]
     trade = date.fromisoformat(str(row["filled_at"])[:10])
     fee = _fee(row, currency, trade, fx)
     known = fee is not None
@@ -184,7 +195,8 @@ def load_settlements(
                 SettlementEntry(
                     ticker=r["ticker"],
                     side=r["side"],
-                    currency=r["currency"],
+                    # a row written as pence still holds the fill's pounds
+                    currency=normalize_currency(r["currency"])[0],
                     amount=float(r["amount"]),
                     trade_date=date.fromisoformat(r["trade_date"]),
                     settle_date=date.fromisoformat(r["settle_date"]),

@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from stonks.core.clock import FixedClock
+from stonks.core.corporate_actions import CorporateActions, Split
 from stonks.execution.brokers.base import BrokerOrderState
 from stonks.production.live.gates import GateFacts, gate_report
 from stonks.production.live.rehearsals import (
@@ -24,6 +25,10 @@ from stonks.production.live.stages import change_stage
 
 PF = "pf_default"
 TODAY = date(2026, 12, 15)
+
+
+def no_splits(tickers):
+    return CorporateActions()
 
 
 @dataclass
@@ -100,7 +105,9 @@ def _checks(found):
 
 def test_a_rehearsal_recovered_without_drift_passes(state):
     _stage(state, "broker_paper")
-    found = verify_rehearsal(state, PF, "gateway_restart", FakeGateway(), today=TODAY)
+    found = verify_rehearsal(
+        state, PF, "gateway_restart", FakeGateway(), today=TODAY, actions_for=no_splits
+    )
     assert _checks(found) == {"stage": True, "gateway": True, "reconcile": True}
     rec = record_rehearsal(state, PF, "gateway_restart", found, ran_by="cli:ops")
     assert rec.passed and rec.stage == "broker_paper"
@@ -109,13 +116,17 @@ def test_a_rehearsal_recovered_without_drift_passes(state):
 
 def test_a_gateway_still_down_fails_the_rehearsal(state):
     _stage(state, "broker_paper")
-    found = verify_rehearsal(state, PF, "reauth", FakeGateway(connected=False), today=TODAY)
+    found = verify_rehearsal(
+        state, PF, "reauth", FakeGateway(connected=False), today=TODAY, actions_for=no_splits
+    )
     assert _checks(found)["gateway"] is False
     assert not record_rehearsal(state, PF, "reauth", found, ran_by="cli:ops").passed
 
 
 def test_a_rehearsal_needs_the_broker_paper_stage(state):
-    found = verify_rehearsal(state, PF, "forced_disconnect", FakeGateway(), today=TODAY)
+    found = verify_rehearsal(
+        state, PF, "forced_disconnect", FakeGateway(), today=TODAY, actions_for=no_splits
+    )
     assert _checks(found)["stage"] is False
 
 
@@ -123,29 +134,58 @@ def test_an_order_the_broker_lost_is_drift(state):
     _stage(state, "broker_paper")
     _position(state)
     _stop(state)  # working in the ledger, unknown at the gateway
-    found = verify_rehearsal(state, PF, "forced_disconnect", FakeGateway(), today=TODAY)
+    found = verify_rehearsal(
+        state, PF, "forced_disconnect", FakeGateway(), today=TODAY, actions_for=no_splits
+    )
     assert _checks(found)["reconcile"] is False
 
 
 def test_the_time_off_drill_checks_the_stops_stayed_at_the_broker(state):
     _stage(state, "broker_paper")
     gateway = FakeGateway()
-    empty = verify_rehearsal(state, PF, "downtime", gateway, today=TODAY)
+    empty = verify_rehearsal(state, PF, "downtime", gateway, today=TODAY, actions_for=no_splits)
     assert _checks(empty)["positions"] is False
     _position(state)
     gateway.keep_stop(_stop(state), "AAPL.US", 10.0)
     _position(state, "MSFT.US", 5.0)  # no stop at all
-    missing = verify_rehearsal(state, PF, "downtime", gateway, today=TODAY)
+    missing = verify_rehearsal(state, PF, "downtime", gateway, today=TODAY, actions_for=no_splits)
     stops = next(c for c in missing if c.name == "stops")
     assert stops.ok is False and "MSFT.US" in stops.detail and "AAPL.US" not in stops.detail
     gateway.keep_stop(_stop(state, "MSFT.US", 5.0), "MSFT.US", 5.0)
-    kept = verify_rehearsal(state, PF, "downtime", gateway, today=TODAY)
+    kept = verify_rehearsal(state, PF, "downtime", gateway, today=TODAY, actions_for=no_splits)
     assert all(c.ok for c in kept), kept
+
+
+def test_the_time_off_drill_sees_a_stop_left_in_the_shares_from_before_a_split(state):
+    _stage(state, "broker_paper")
+    _position(state)
+    gateway = FakeGateway()
+    gateway.keep_stop(_stop(state), "AAPL.US", 10.0)
+    split = CorporateActions.from_events([Split("AAPL.US", date(2026, 12, 8), 4.0)])
+
+    def stops(splits):
+        checks = verify_rehearsal(
+            state, PF, "downtime", gateway, today=TODAY, actions_for=lambda tickers: splits
+        )
+        return next(c for c in checks if c.name == "stops")
+
+    assert stops(CorporateActions()).ok
+    unread = stops(None)
+    assert unread.ok is False and "could not be read" in unread.detail
+    # placed for 10 after the split made 40 of them
+    state.execute(
+        "UPDATE orders SET decided_at = '2026-12-09T14:00:00+00:00'"
+        " WHERE client_id = 'stop-AAPL.US'"
+    )
+    short = stops(split)
+    assert short.ok is False and "AAPL.US" in short.detail
 
 
 def test_the_time_off_drill_runs_on_paper_positions_only(state):
     _stage(state, "live_small")
-    found = verify_rehearsal(state, PF, "downtime", FakeGateway(), today=TODAY)
+    found = verify_rehearsal(
+        state, PF, "downtime", FakeGateway(), today=TODAY, actions_for=no_splits
+    )
     assert _checks(found)["stage"] is False
 
 
@@ -203,8 +243,8 @@ def test_a_failed_rehearsal_after_a_pass_blocks_again(state):
     _stage(state, "broker_paper")
     _passing(state, "reauth", datetime(2026, 12, 10, tzinfo=UTC))
     record_rehearsal(state, PF, "reauth", verify_rehearsal(
-        state, PF, "reauth", FakeGateway(connected=False), today=TODAY), ran_by="cli:ops",
-        clock=FixedClock(datetime(2026, 12, 11, tzinfo=UTC)))  # fmt: skip
+        state, PF, "reauth", FakeGateway(connected=False), today=TODAY, actions_for=no_splits),
+        ran_by="cli:ops", clock=FixedClock(datetime(2026, 12, 11, tzinfo=UTC)))  # fmt: skip
     check = _gate(state)["rehearsal_reauth"]
     assert check.passed is False and "gateway" in check.detail
 

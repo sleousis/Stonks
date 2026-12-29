@@ -69,6 +69,7 @@ from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.features.price_adjustment import later_split_ratio
+from stonks.fx.rates import quote_code
 from stonks.ingest.metadata_bundle import MetadataBundle
 from stonks.ingest.schemas import (
     DividendRow,
@@ -80,7 +81,12 @@ from stonks.ingest.schemas import (
     StockSplitRow,
     TickerProfile,
 )
-from stonks.ingest.sources.base import DataSource, DataSourceError
+from stonks.ingest.sources.base import (
+    DataSource,
+    DataSourceError,
+    UnsupportedCapabilityError,
+    UnsupportedIntervalError,
+)
 from stonks.ingest.sources.eodhd import classify_asset_class
 from stonks.logging import get_logger
 
@@ -93,7 +99,7 @@ class YahooUnsupportedTickerError(YahooDataSourceError):
     """The canonical ticker (or Yahoo symbol) has no mapping."""
 
 
-class YahooUnsupportedOperationError(YahooDataSourceError):
+class YahooUnsupportedOperationError(YahooDataSourceError, UnsupportedCapabilityError):
     """Yahoo does not offer reliable data for this operation."""
 
 
@@ -515,7 +521,7 @@ class YahooDataSource(DataSource):
     ) -> Iterable[IntradayBar]:
         spec = _INTRADAY_SPECS.get(interval.code)
         if spec is None:
-            raise ValueError(
+            raise UnsupportedIntervalError(
                 f"Yahoo intraday supports {sorted(_INTRADAY_SPECS)}; "
                 f"use aggregation for {interval.code!r}"
             )
@@ -604,7 +610,7 @@ class YahooDataSource(DataSource):
             asset_class=asset_class,
             # Canonical exchange code from our ticker, not Yahoo's ("NMS").
             exchange=ticker.rsplit(".", 1)[1].upper(),
-            currency=_str_or_none(info.get("currency")),
+            currency=quote_code(info.get("currency")),
             name=_str_or_none(info.get("longName") or info.get("shortName") or info.get("name")),
             sector=_str_or_none(info.get("sector")) if is_equity else None,
             industry=_str_or_none(info.get("industry")) if is_equity else None,

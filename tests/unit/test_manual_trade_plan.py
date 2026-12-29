@@ -116,10 +116,10 @@ def test_filled_entry_at_a_broker_gets_a_manual_protective_stop(
     assert stop["stop_price"] == 94.0 and stop["time_in_force"] == "gtc"
     assert stop["oca_group"]
     # the strategy stop sync leaves the person's stop alone
-    assert load_working_stops(state, portfolio_id) == []
+    assert load_working_stops(state, portfolio_id, None, on=NOW.date()) == []
     # placed once only
-    assert pending_manual_stops(state, portfolio_id) == []
-    assert sync_manual_stops(state, broker, portfolio_id) == []
+    assert pending_manual_stops(state, portfolio_id, None, on=NOW.date()) == []
+    assert sync_manual_stops(state, broker, portfolio_id, None, on=NOW.date()) == []
 
     # a manual exit joins the stop's OCA group
     place_manual_order(
@@ -153,7 +153,7 @@ def test_a_broker_that_holds_no_stop_keeps_the_plan_and_says_so(
     out = place_manual_order(state, lake, order, book, tick, now=NOW)
     assert (out.status, out.protective_stop, out.stop_note) == ("filled", None, note)
     assert _ctx_json(state, out.client_id)["stop_price"] == 94.0
-    assert sync_manual_stops(state, broker, portfolio_id) == []
+    assert sync_manual_stops(state, broker, portfolio_id, None, on=NOW.date()) == []
     assert state.sql("SELECT client_id FROM orders WHERE protective = 1") == []
     plain = _order(portfolio_id, owner, client_key="e2")
     assert place_manual_order(state, lake, plain, book, tick, now=NOW).stop_note is None
@@ -214,7 +214,7 @@ def test_entry_that_fills_later_gets_its_stop_at_the_next_sync(
     from stonks.execution.reconcile import reconcile_order
 
     reconcile_order(broker, state, out.client_id, reject_unknown=False)
-    placed = sync_manual_stops(state, broker, portfolio_id)
+    placed = sync_manual_stops(state, broker, portfolio_id, None, on=NOW.date())
     assert placed == [f"{out.client_id}:stop"]
 
 
@@ -356,8 +356,8 @@ def test_no_stop_is_placed_for_an_entry_already_sold(state, lake, tick, portfoli
     )
     assert broker.portfolio.positions.get("UP.US", 0.0) == 0.0
     broker.refuse_stops = False
-    assert pending_manual_stops(state, portfolio_id) == []
-    assert sync_manual_stops(state, broker, portfolio_id) == []
+    assert pending_manual_stops(state, portfolio_id, None, on=NOW.date()) == []
+    assert sync_manual_stops(state, broker, portfolio_id, None, on=NOW.date()) == []
 
 
 def test_a_partly_sold_entry_gets_a_stop_for_what_is_left(state, lake, tick, portfolio_id, owner):
@@ -380,9 +380,9 @@ def test_a_partly_sold_entry_gets_a_stop_for_what_is_left(state, lake, tick, por
         now=NOW,
     )
     broker.refuse_stops = False
-    [pending] = pending_manual_stops(state, portfolio_id)
+    [pending] = pending_manual_stops(state, portfolio_id, None, on=NOW.date())
     assert pending.filled_quantity == pytest.approx(6.0)
-    [placed] = sync_manual_stops(state, broker, portfolio_id)
+    [placed] = sync_manual_stops(state, broker, portfolio_id, None, on=NOW.date())
     assert broker.orders[placed].quantity == pytest.approx(6.0)
 
 

@@ -84,7 +84,10 @@ def register(t: ToolContext) -> None:
     async def get_option_payoff(
         underlying: Ticker,
         structure: Annotated[str, Field(description="a name from list_option_structures")],
-        as_of: IsoDate | None = None,
+        as_of: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; the day of the stored chain; default the latest"),
+        ] = None,
         dte: Annotated[int, Field(ge=1, le=400, description="target days to expiry")] = 35,
         delta: Delta = None,
         long_delta: Delta = None,
@@ -161,10 +164,17 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=JOB)
     async def run_options_backtest(
         strategy: Annotated[str, Field(description="an id from list_option_strategies")],
-        underlyings: Annotated[list[str], Field(min_length=1, max_length=10)],
+        underlyings: Annotated[
+            list[str],
+            Field(
+                min_length=1,
+                max_length=10,
+                description="instrument ids whose stored option chains to trade, e.g. SPY.US",
+            ),
+        ],
         start: IsoDate,
         end: IsoDate,
-        cash: Annotated[float, Field(gt=0)] = 100_000.0,
+        cash: Annotated[float, Field(gt=0, description="starting cash of the test")] = 100_000.0,
         params: Annotated[
             dict[str, Any] | None, Field(description="strategy parameters; defaults otherwise")
         ] = None,

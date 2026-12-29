@@ -741,7 +741,7 @@ def in_process_options_strategies(ctx: RunContext) -> JobOutcome:
 
 @IN_PROCESS_ACTIONS.register("stop_watch")
 def in_process_stop_watch(ctx: RunContext) -> JobOutcome:
-    """The check for entries with no stop reads the state DB only, so every
+    """The check for entries with no stop reads the state DB and the splits, so every
     backend runs it the same way (REQ-EXEC-DOWN-4)."""
     from stonks.scheduling.local import stop_watch_action
 
@@ -769,7 +769,7 @@ def in_process_algo_slices(ctx: RunContext) -> JobOutcome:
 @IN_PROCESS_ACTIONS.register("live_stops")
 def in_process_live_stops(ctx: RunContext) -> JobOutcome:
     """Protective stops live in the state DB and at the broker, so every
-    backend syncs them the same way (the lake only for the ATR, read only)."""
+    backend syncs them the same way (the lake only for the ATR and splits, read only)."""
     from stonks.scheduling.local import live_stops_action
 
     return live_stops_action(ctx)

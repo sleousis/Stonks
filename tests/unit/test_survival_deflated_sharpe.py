@@ -7,6 +7,7 @@ tests build ``LabRunContext`` objects and return series by hand.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -203,3 +204,17 @@ def test_registry_builds_with_options_and_rejects_bad_ones():
     for bad in ({"min_dsr": 0.5}, {"min_dsr": 1.0}, {"n_eff_method": "guess"}):
         with pytest.raises(ValueError):
             registry.build_survival_test("deflated_sharpe", bad)
+
+
+def test_too_few_uneven_returns_fail_with_insufficient_data():
+    """Five returns whose skew and autocorrelation leave the Sharpe without a
+    variance, for a searched strategy and for one with a single setting."""
+    val = np.array([0.0036, 0.0015, 0.0003, 0.0133, 0.0004])
+    searched = _ctx(_noise(300, 20))
+    single = dataclasses.replace(_ctx(_noise(300, 1)), one_setting=True)
+    for ctx in (searched, single):
+        out = _bound(ctx).evaluate(val)
+        assert out.passed is False
+        assert "insufficient data" in out.notes and "nan" not in out.notes
+        assert out.metrics["n_trials"] == ctx.n_trials_run
+        assert math.isnan(out.metrics["psr0"]) and math.isnan(out.metrics["dsr"])

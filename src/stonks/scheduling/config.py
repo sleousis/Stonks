@@ -525,7 +525,7 @@ def default_jobs() -> list[JobConfig]:
         ),
         # A filled real-money entry with no confirmed stop an hour after its
         # fill alerts its owner once (REQ-EXEC-DOWN-4). Reads the ledger
-        # only. Skips while no portfolio trades real money.
+        # and the stock splits. Skips while no portfolio trades real money.
         JobConfig(
             name="stop_watch",
             action="stop_watch",

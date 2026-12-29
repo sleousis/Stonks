@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PageDep, PortfolioIdDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.decisions import DecisionService, TradeDecisionView
 from stonks.app.pagination import Page
@@ -53,3 +54,7 @@ def list_trade_decisions(
         limit=page.limit,
         offset=page.offset,
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

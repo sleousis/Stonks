@@ -2386,6 +2386,45 @@
         "title": "BackfillPhaseView",
         "type": "object"
       },
+      "BackfillPreviewView": {
+        "description": "What a phase that runs on request only would do. Nothing runs.",
+        "properties": {
+          "hours": {
+            "title": "Hours",
+            "type": "number"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phase",
+          "title",
+          "units",
+          "rows",
+          "requests",
+          "hours"
+        ],
+        "title": "BackfillPreviewView",
+        "type": "object"
+      },
       "BackfillReasonBody": {
         "additionalProperties": false,
         "description": "Pause or resume, and why.",
@@ -5563,6 +5602,25 @@
         "title": "BtwView",
         "type": "object"
       },
+      "BulkFailure": {
+        "description": "One item a bulk route could not act on.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "title": "BulkFailure",
+        "type": "object"
+      },
       "CalendarBucketView": {
         "properties": {
           "end": {
@@ -7353,6 +7411,38 @@
             "readOnly": true,
             "title": "Data As Of"
           },
+          "day_change_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed.",
+            "title": "Day Change Since"
+          },
+          "delisted": {
+            "default": false,
+            "description": "True when the name is delisted.",
+            "title": "Delisted",
+            "type": "boolean"
+          },
+          "delisted_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the name stopped trading; null while listed or unknown.",
+            "title": "Delisted On"
+          },
           "fills": {
             "items": {
               "$ref": "#/components/schemas/ChartFillView"
@@ -7363,6 +7453,31 @@
           "interval": {
             "title": "Interval",
             "type": "string"
+          },
+          "last_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8).",
+            "title": "Last Session"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it.",
+            "title": "Name"
           },
           "portfolio_id": {
             "anyOf": [
@@ -7382,9 +7497,31 @@
             "title": "Signals",
             "type": "array"
           },
+          "stale": {
+            "default": false,
+            "description": "True when the newest bar is older than last_session (a delisted name is never stale).",
+            "title": "Stale",
+            "type": "boolean"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
+          },
+          "trading": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paper",
+                  "live"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio.",
+            "title": "Trading"
           },
           "truncated": {
             "title": "Truncated",
@@ -19725,6 +19862,47 @@
         "title": "ForecasterInfo",
         "type": "object"
       },
+      "FormatRequest": {
+        "properties": {
+          "number_locale": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Locale"
+          }
+        },
+        "required": [
+          "number_locale"
+        ],
+        "title": "FormatRequest",
+        "type": "object"
+      },
+      "FormatView": {
+        "properties": {
+          "number_locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Locale"
+          }
+        },
+        "required": [
+          "number_locale"
+        ],
+        "title": "FormatView",
+        "type": "object"
+      },
       "FundCoverage": {
         "properties": {
           "age_days": {
@@ -23342,7 +23520,7 @@
             "type": "number"
           },
           "currency": {
-            "description": "Reporting currency. Amounts are not FX-converted.",
+            "description": "The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.",
             "title": "Currency",
             "type": "string"
           },
@@ -23390,7 +23568,7 @@
                 "type": "null"
               }
             ],
-            "description": "The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).",
+            "description": "The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12).",
             "title": "Fx As Of"
           },
           "fx_missing": {
@@ -23555,6 +23733,7 @@
             "title": "Taken At"
           },
           "total_value": {
+            "description": "Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted.",
             "title": "Total Value",
             "type": "number"
           },
@@ -23567,8 +23746,16 @@
                 "type": "null"
               }
             ],
-            "description": "Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.",
+            "description": "total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.",
             "title": "Total Value Base"
+          },
+          "unconverted": {
+            "description": "Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unconverted",
+            "type": "array"
           },
           "uncovered": {
             "description": "Broker symbols no ticker maps to.",
@@ -30101,7 +30288,7 @@
             "type": "string"
           },
           "currency": {
-            "description": "Reporting currency. Amounts are not FX-converted.",
+            "description": "The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.",
             "title": "Currency",
             "type": "string"
           },
@@ -30112,6 +30299,19 @@
             },
             "title": "Funds Without List",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts when it is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "look_through": {
             "$ref": "#/components/schemas/LookThrough"
@@ -30138,6 +30338,14 @@
           "total_value": {
             "title": "Total Value",
             "type": "number"
+          },
+          "unconverted": {
+            "description": "Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unconverted",
+            "type": "array"
           },
           "unpriced": {
             "description": "Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2).",
@@ -31861,6 +32069,17 @@
           "mfa_fresh": {
             "title": "Mfa Fresh",
             "type": "boolean"
+          },
+          "number_locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Locale"
           },
           "passkeys": {
             "default": 0,
@@ -45399,6 +45618,7 @@
                 "type": "null"
               }
             ],
+            "description": "market_value_base over the book's value in its base currency (cash plus every holding with a price and an FX rate); null for a holding without either.",
             "title": "Weight"
           }
         },
@@ -53205,6 +53425,18 @@
           "concentration": {
             "$ref": "#/components/schemas/Concentration"
           },
+          "flow_fx_missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of a deposit or withdrawal with no FX rate, which leaves history null.",
+            "title": "Flow Fx Missing"
+          },
           "history": {
             "anyOf": [
               {
@@ -53214,7 +53446,7 @@
                 "type": "null"
               }
             ],
-            "description": "From the portfolio's own daily values; null with under three days."
+            "description": "From the portfolio's own daily values, deposits and withdrawals taken out; null with under three days, or while one of those has no FX rate."
           },
           "holdings": {
             "anyOf": [
@@ -63319,6 +63551,31 @@
         "title": "SymbolMappingView",
         "type": "object"
       },
+      "SyncAllView": {
+        "description": "Every connection of the caller synced at once (REQ-API-ERR-10):\n``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``),\n``failed`` each connection that could not sync, with the reason.",
+        "properties": {
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/BulkFailure"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "ok": {
+            "items": {
+              "$ref": "#/components/schemas/SyncResultView"
+            },
+            "title": "Ok",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok",
+          "failed"
+        ],
+        "title": "SyncAllView",
+        "type": "object"
+      },
       "SyncResultView": {
         "properties": {
           "accounts_seen": {
@@ -65991,6 +66248,26 @@
               }
             ],
             "title": "Decided By"
+          },
+          "decided_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "console",
+                  "telegram",
+                  "cli",
+                  "api",
+                  "assistant",
+                  "system"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a person approved or rejected it (REQ-UX-XAREA-3): ``console``, ``telegram``, ``cli`` (the server's shell), ``api`` (a token) or ``assistant``. Null for an automatic decision, a shared reader and one made before this was recorded.",
+            "title": "Decided Source"
           },
           "decided_with": {
             "anyOf": [
@@ -83867,7 +84144,7 @@
     },
     "/api/auth/logout": {
       "post": {
-        "description": "End the browser session (safe to call when already signed out).",
+        "description": "End the browser session (safe to call when already signed out).\n\nReads are kept by the browser and asked again with their ``ETag``\n(:mod:`stonks.api.etag`), so signing out also tells it to drop them:\nnobody finds this person's portfolios in the cache of a shared device.",
         "operationId": "logout",
         "responses": {
           "204": {
@@ -84148,6 +84425,114 @@
           }
         ],
         "summary": "Update Me",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
+      }
+    },
+    "/api/auth/me/format": {
+      "put": {
+        "description": "Keep the region format for figures and dates on your account\n(REQ-QUAL-I18N-4), so every browser you sign in on shows ``1.234,56 €``\nor ``€1,234.56`` the same way. Null follows the browser.",
+        "operationId": "setMyFormat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set My Format",
         "tags": [
           "auth"
         ],
@@ -92209,6 +92594,98 @@
         ]
       }
     },
+    "/api/charts/{ticker}/fetch": {
+      "post": {
+        "description": "Queue a job that fetches the ticker's missing daily bars over about\nthree years, delisted names included, for a chart that has none\n(REQ-UNIV-MKT-10). Traders and admins only (``lab.run``).",
+        "operationId": "fetchChartData",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fetch Chart Data",
+        "tags": [
+          "charts"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
     "/api/charts/{ticker}/forecast": {
       "get": {
         "description": "A model's quantile bands for the next ``horizon`` daily closes,\nlabelled with the model, its cutoff and \"research only\". Traders and\nadmins only; viewers get a 403 (Owner ADV7).",
@@ -93057,6 +93534,84 @@
         "tags": [
           "connections"
         ]
+      }
+    },
+    "/api/connections/sync": {
+      "post": {
+        "description": "Sync every one of your connections now (read-only at the providers).\nAnswers 200 with ``ok`` (each sync that worked) and ``failed`` (each\nconnection that could not sync, with a plain reason), so one broker\nthat is down never hides the others.",
+        "operationId": "syncAllConnections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncAllView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sync All Connections",
+        "tags": [
+          "connections"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/connections/{connection_id}": {
@@ -100903,6 +101458,95 @@
         "x-permission": "operations.run"
       }
     },
+    "/api/ingest/backfill/preview": {
+      "get": {
+        "description": "What a phase that runs on request only (``insider_lines``) would read\nagain, with its requests and hours. Nothing runs. 422 for any other\nphase.",
+        "operationId": "previewBackfillPhase",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "phase",
+            "required": true,
+            "schema": {
+              "title": "Phase",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackfillPreviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Backfill Phase",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/ingest/backfill/resume": {
       "post": {
         "description": "Resume a paused in-app backfill with the phases it was started with.\nAudited with the ``reason``. 409 while the lake's disk is too full.",
@@ -101081,7 +101725,7 @@
     },
     "/api/ingest/backfill/start": {
       "post": {
-        "description": "Start the full backfill inside the app (needs ``[ingest.backfill]\nrun_in_app``). It resumes where the last run stopped. Audited with the\n``reason``. 409 while the lake's disk is too full.",
+        "description": "Start the full backfill inside the app (needs ``[ingest.backfill]\nrun_in_app``). It resumes where the last run stopped. Audited with the\n``reason``. 409 while the lake's disk is too full. 202: it runs in the\nbackground, and ``Location`` names its status (REQ-API-JOBS-2).",
         "operationId": "startBackfill",
         "requestBody": {
           "content": {
@@ -101094,7 +101738,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
@@ -105086,8 +105730,95 @@
       }
     },
     "/api/journal/playbooks/{playbook_id}": {
+      "get": {
+        "description": "One of your playbooks, with its ``ETag`` for ``If-Match`` on a\nchange (REQ-API-WRITE-3).",
+        "operationId": "getPlaybook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playbook_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Playbook Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybookView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Playbook",
+        "tags": [
+          "journal"
+        ]
+      },
       "patch": {
-        "description": "Rename a playbook, change its rules, or archive it.",
+        "description": "Rename a playbook, change its rules, or archive it. 412 when\n``If-Match`` names an older version.",
         "operationId": "updatePlaybook",
         "parameters": [
           {
@@ -119981,6 +120712,87 @@
       }
     },
     "/api/portfolios/{portfolio_id}": {
+      "delete": {
+        "description": "Close one of your portfolios: it is archived and stops trading, and\nits orders, fills and snapshots stay for tax and the audit log. A\nsecond delete answers 204 again. 409 while it still has working\norders, waiting tickets or a live stage, or when it is the default\nportfolio. A broker portfolio needs the trader role.",
+        "operationId": "closePortfolio",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Portfolio",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "paper.manage"
+      },
       "patch": {
         "description": "Rename one of your portfolios (404 when it isn't yours). A broker\nportfolio needs the trader role.",
         "operationId": "renamePortfolio",
@@ -129040,7 +129852,7 @@
     },
     "/api/settings/system/{key}": {
       "get": {
-        "description": "One editable setting (404 for a key that is not editable).",
+        "description": "One editable setting (404 for a key that is not editable), with its\n``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3).",
         "operationId": "getSystemSetting",
         "parameters": [
           {
@@ -129129,7 +129941,7 @@
         "x-permission": "settings.read"
       },
       "put": {
-        "description": "Change one setting. The value is validated like the TOML config (422\nwhen it would not load), stored with an audit row, and used from the\nnext run on (``applies``). Needs a fresh second factor.",
+        "description": "Change one setting. The value is validated like the TOML config (422\nwhen it would not load), stored with an audit row, and used from the\nnext run on (``applies``). Needs a fresh second factor. 412 when\n``If-Match`` names an older version.",
         "operationId": "changeSystemSetting",
         "parameters": [
           {
@@ -139816,7 +140628,7 @@
     },
     "/api/tax/settings": {
       "get": {
-        "description": "Base currency, jurisdiction, lot method and wash sale switch of one\nof your portfolios (defaults when never set).",
+        "description": "Base currency, jurisdiction, lot method and wash sale switch of one\nof your portfolios (defaults when never set), with their ``ETag`` for\n``If-Match`` on a change (REQ-API-WRITE-3).",
         "operationId": "getTaxSettings",
         "parameters": [
           {
@@ -139912,7 +140724,7 @@
         ]
       },
       "put": {
-        "description": "Change the fields you send. Audited.",
+        "description": "Change the fields you send. Audited. 412 when ``If-Match`` names an\nolder version.",
         "operationId": "updateTaxSettings",
         "parameters": [
           {
@@ -143391,7 +144203,7 @@
     },
     "/api/universes/{universe_id}": {
       "delete": {
-        "description": "Delete the definition and its membership rows (returns the\ndefinition). 409 ``universe_in_use`` with ``used_by`` while the daily\ntick, a registered strategy, a rule universe or a screen alert names it.",
+        "description": "Delete the definition and its membership rows (204, then 404 for a\nsecond delete). 409 ``universe_in_use`` with ``used_by`` while the daily\ntick, a registered strategy, a rule universe or a screen alert names it.",
         "operationId": "deleteUniverse",
         "parameters": [
           {
@@ -143424,14 +144236,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UniverseView"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "401": {
@@ -143497,6 +144302,7 @@
         "x-permission": "universe.admin"
       },
       "get": {
+        "description": "One universe, with its ``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3).",
         "operationId": "getUniverse",
         "parameters": [
           {
@@ -143582,7 +144388,7 @@
         ]
       },
       "put": {
-        "description": "Replace the definition. The members stay as they are until the next\nrefresh. Only its owner or an admin. The trading universe\n(``[production].universe``) needs ``universe.admin`` and a reason.",
+        "description": "Replace the definition. The members stay as they are until the next\nrefresh. Only its owner or an admin. The trading universe\n(``[production].universe``) needs ``universe.admin`` and a reason. 412\nwhen ``If-Match`` names an older version.",
         "operationId": "updateUniverse",
         "parameters": [
           {
@@ -144199,7 +145005,7 @@
     },
     "/api/universes/{universe_id}/sharing": {
       "put": {
-        "description": "Share the universe with everyone, read only, or make it private\nagain (Owner UNIV1). Only its owner or an admin.",
+        "description": "Share the universe with everyone, read only, or make it private\nagain (Owner UNIV1). Only its owner or an admin. 412 when ``If-Match``\nnames an older version.",
         "operationId": "shareUniverse",
         "parameters": [
           {
@@ -144573,6 +145379,7 @@
         "x-permission": "portfolio.manage"
       },
       "get": {
+        "description": "One watchlist, with its ``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3).",
         "operationId": "getWatchlist",
         "parameters": [
           {
@@ -144659,7 +145466,7 @@
         ]
       },
       "patch": {
-        "description": "Rename a watchlist, replace its tickers, or both.",
+        "description": "Rename a watchlist, replace its tickers, or both. 412 when\n``If-Match`` names an older version.",
         "operationId": "updateWatchlist",
         "parameters": [
           {
@@ -145534,6 +146341,14 @@
       "status": 409
     },
     {
+      "action": "Pick a region format from the list.",
+      "code": "locale_unknown",
+      "generic": false,
+      "meaning": "The region format is not one Stonks knows.",
+      "refusal": false,
+      "status": 422
+    },
+    {
       "action": "Ask your admin if you need another model.",
       "code": "locked",
       "generic": false,
@@ -145732,6 +146547,14 @@
       "meaning": "Approve and auto need the portfolio's name typed.",
       "refusal": false,
       "status": 422
+    },
+    {
+      "action": "Read it again, then send your change based on the newer version.",
+      "code": "precondition_failed",
+      "generic": false,
+      "meaning": "The item changed since you read it.",
+      "refusal": false,
+      "status": 412
     },
     {
       "action": "Review the new price and make a new draft.",

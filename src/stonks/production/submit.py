@@ -62,7 +62,6 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.accounts.retirement import kept_strategies
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
-from stonks.core.corporate_actions import CorporateActions
 from stonks.core.options import is_option_id
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
@@ -83,6 +82,7 @@ from stonks.execution.order_state import (
 )
 from stonks.execution.reconcile import never_arrived, reconcile_order, revive_never_arrived
 from stonks.logging import get_logger
+from stonks.production.corporate_actions import ActionsFor
 from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
 from stonks.production.live.gap import (
@@ -93,7 +93,7 @@ from stonks.production.live.gap import (
     preopen_holds,
 )
 from stonks.production.live.settings import LiveSettings
-from stonks.production.ownership import owned_positions
+from stonks.production.ownership import traded_tickers
 from stonks.production.send_lock import renew, send_lock
 from stonks.production.submit_combos import (
     held_by_unknown,
@@ -119,8 +119,6 @@ _log = get_logger("stonks.production.submit")
 
 #: Opens the broker a portfolio trades through.
 BrokerOpener = Callable[[str], Broker]
-#: The splits and dividends of some tickers, ``None`` when unknown now.
-ActionsFor = Callable[[Sequence[str]], CorporateActions | None]
 
 PortfolioSubmitStatus = Literal["ok", "partial", "skipped", "error"]
 
@@ -344,7 +342,7 @@ def _submit_with(
     try:
         actions = None
         if run.actions_for is not None:
-            actions = run.actions_for(sorted(owned_positions(state, portfolio_id)))
+            actions = run.actions_for(traded_tickers(state, [portfolio_id]))
         gate = submit_gate(
             state,
             broker,

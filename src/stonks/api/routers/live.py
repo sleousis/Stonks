@@ -13,6 +13,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded, person
 from stonks.app.live import (
@@ -531,3 +532,7 @@ def record_option_document(
     counts, and a later refusal by the broker replaces it. Needs a fresh
     second factor."""
     return services.option_strategies.record_document(principal, portfolio_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

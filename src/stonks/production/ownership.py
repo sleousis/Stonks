@@ -4,7 +4,9 @@ A connected account can hold the user's own positions next to the ones the
 book bought. The book trades only its own:
 
 - **Owned** quantity per ticker is the book's net filled quantity in that
-  portfolio (its fill ledger), carried through later splits.
+  portfolio (its fill ledger), carried through later splits
+  (``production.share_basis``). The account counts in today's shares, so
+  every reader has to say what it knows of the splits and for which day.
 - The book sees a **managed view** of the account: the account's cash plus,
   per ticker, the owned part of the holding (never more than the account
   holds, and nothing when the signs disagree). Strategies decide and the
@@ -17,12 +19,13 @@ book bought. The book trades only its own:
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
 
-from stonks.core.corporate_actions import CorporateActions, Split
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.types import Order, Portfolio
 from stonks.production.ledger import ledger_columns
+from stonks.production.share_basis import share_basis
 from stonks.store.state import SqliteState
 
 _EPS = 1e-9
@@ -31,39 +34,53 @@ _EPS = 1e-9
 def owned_positions(
     state: SqliteState,
     portfolio_id: str,
-    actions: CorporateActions | None = None,
+    actions: CorporateActions | None,
     *,
+    on: date,
     before: date | None = None,
 ) -> dict[str, float]:
     """Net filled quantity per ticker of ``portfolio_id`` (signed: shorts
-    are negative), each fill carried through the splits after its date.
-    Manual orders (roadmap 20.1) are the person's own, never the book's.
-    ``before``: only fills dated before that day (what the book owned when
-    the day began)."""
-    return _net_fills(state, portfolio_id, actions, manual=False, before=before)
+    are negative), each fill in the shares of day ``on``. ``actions``: the
+    lake's splits for the book's tickers, ``None`` when the lake could not
+    be read (the splits the daily run recorded still count). Manual orders
+    (roadmap 20.1) are the person's own, never the book's. ``before``: only
+    fills dated before that day (what the book owned when the day began)."""
+    return _net_fills(state, portfolio_id, actions, on=on, manual=False, before=before)
 
 
 def manual_positions(
-    state: SqliteState, portfolio_id: str, actions: CorporateActions | None = None
+    state: SqliteState, portfolio_id: str, actions: CorporateActions | None, *, on: date
 ) -> dict[str, float]:
     """Net filled quantity per ticker of ``portfolio_id``'s manual orders
-    (roadmap 20.1): holdings a person bought by hand, which the tick never
-    trades."""
+    (roadmap 20.1) in the shares of day ``on``: holdings a person bought by
+    hand, which the tick never trades."""
     if "origin" not in ledger_columns(state, "orders"):
         return {}
-    return _net_fills(state, portfolio_id, actions, manual=True)
+    return _net_fills(state, portfolio_id, actions, on=on, manual=True)
 
 
 def ledger_positions_at(
     state: SqliteState,
     portfolio_id: str,
     moment: datetime,
-    actions: CorporateActions | None = None,
+    actions: CorporateActions | None,
 ) -> dict[str, float]:
     """Net filled quantity per ticker of every order of ``portfolio_id``
-    (the book's and the person's) filled by ``moment``: what a snapshot
-    taken then holds through Stonks. The rest of it came from elsewhere."""
-    return _net_fills(state, portfolio_id, actions, manual=None, until=moment)
+    (the book's and the person's) filled by ``moment``, in the shares of
+    that day: what a snapshot taken then holds through Stonks. The rest of
+    it came from elsewhere."""
+    return _net_fills(state, portfolio_id, actions, on=moment.date(), manual=None, until=moment)
+
+
+def traded_tickers(state: SqliteState, portfolio_ids: Iterable[str]) -> list[str]:
+    """Every ticker the portfolios ever ordered: the ones whose splits
+    their ledgers have to be read with."""
+    ids = sorted(set(portfolio_ids))
+    marks = ",".join("?" for _ in ids)
+    rows = state.sql(
+        f"SELECT DISTINCT ticker FROM orders WHERE portfolio_id IN ({marks}) ORDER BY ticker", ids
+    )
+    return [r["ticker"] for r in rows]
 
 
 def _net_fills(
@@ -71,6 +88,7 @@ def _net_fills(
     portfolio_id: str,
     actions: CorporateActions | None,
     *,
+    on: date,
     manual: bool | None,
     before: date | None = None,
     until: datetime | None = None,
@@ -87,6 +105,7 @@ def _net_fills(
         f" WHERE f.portfolio_id = ?{origin} ORDER BY f.filled_at",
         [portfolio_id],
     )
+    basis = share_basis(state, portfolio_id, actions, on=on)
     out: dict[str, float] = {}
     for r in rows:
         ticker = r["ticker"]
@@ -95,10 +114,7 @@ def _net_fills(
             continue
         if until is not None and _moment(str(r["filled_at"])) > until:
             continue
-        qty = float(r["quantity"])
-        if actions is not None:
-            # a fill may have been moved through a split with its order
-            qty *= _split_factor(actions, ticker, filled) / float(r["split_factor"])
+        qty = float(r["quantity"]) * basis.fill_factor(ticker, filled, moved=r["split_factor"])
         out[ticker] = out.get(ticker, 0.0) + (qty if r["side"] == "buy" else -qty)
     return {t: q for t, q in out.items() if abs(q) > _EPS}
 
@@ -106,14 +122,6 @@ def _net_fills(
 def _moment(raw: str) -> datetime:
     at = datetime.fromisoformat(raw)
     return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
-
-
-def _split_factor(actions: CorporateActions, ticker: str, filled: date) -> float:
-    factor = 1.0
-    for event in actions.for_ticker(ticker):
-        if isinstance(event, Split) and event.ex_date > filled:
-            factor *= event.ratio
-    return factor
 
 
 def managed_view(

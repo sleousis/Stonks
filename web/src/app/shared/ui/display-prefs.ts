@@ -30,11 +30,11 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
             aria-describedby="pref-sample"
             (change)="set('locale', $any($event.target).value)"
           >
-            <option value="" [selected]="prefs().locale === null">
+            <option value="" [selected]="locale() === null">
               {{ 'Browser default ({value})' | t: { value: fmt.browser.locale } }}
             </option>
             @for (o of locales; track o.value) {
-              <option [value]="o.value" [selected]="prefs().locale === o.value">
+              <option [value]="o.value" [selected]="locale() === o.value">
                 {{ o.label }}
               </option>
             }
@@ -151,6 +151,8 @@ export class DisplayPrefs {
   private readonly timeZone = inject(TimeZoneService);
   /** The zone on the account, else this device's choice; null is the browser's. */
   protected readonly zone = computed(() => this.fmt.accountZone() ?? this.prefs().timeZone);
+  /** The region format on the account, else this device's choice; null is the browser's. */
+  protected readonly locale = computed(() => this.fmt.accountLocale() ?? this.prefs().locale);
 
   protected readonly sample = computed(() => {
     this.fmt.active();
@@ -158,7 +160,9 @@ export class DisplayPrefs {
   });
 
   protected set(key: 'locale', value: string): void {
-    this.fmt.update({ [key]: value || null } as Partial<FormatPrefs>);
+    // Kept on the account when signed in (REQ-QUAL-I18N-4). A refusal shows
+    // as a toast, and the select goes back to the old format.
+    if (key === 'locale') this.timeZone.chooseLocale(value || null).catch(() => undefined);
   }
 
   protected setZone(value: string): void {

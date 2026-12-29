@@ -17,7 +17,7 @@ from datetime import date, timedelta
 
 import numpy as np
 
-from stonks.accounts.rules import AccountRuleInputs, InstrumentFacts
+from stonks.accounts.rules import AccountRuleInputs, InstrumentFacts, trading_currency
 from stonks.accounts.rules.profiles import get_profile
 from stonks.accounts.rules.settlement import load_settlements
 from stonks.core.types import Order
@@ -172,7 +172,10 @@ def load_account_inputs(
 ) -> AccountRuleInputs | None:
     """The inputs for ``portfolio_id`` on the execution session ``as_of``,
     or ``None`` when the portfolio has no account profile (then the
-    ``account_rules`` risk rule refuses every opening order)."""
+    ``account_rules`` risk rule refuses every opening order).
+    ``instruments`` must name the tickers sold in the last days too
+    (:func:`~stonks.accounts.rules.settlement.recent_tickers`), and ``fx``
+    the rates of their currencies: their proceeds are part of the cash."""
     profile = get_profile(state, portfolio_id)
     if profile is None:
         return None
@@ -181,8 +184,7 @@ def load_account_inputs(
     def _ccy(ticker: str) -> str:
         if currency_of is not None:
             return currency_of(ticker)
-        f = facts.get(ticker)
-        return (f.currency or profile.base_currency).upper() if f else profile.base_currency
+        return trading_currency(facts.get(ticker), profile.base_currency)
 
     fills = _fills(state, portfolio_id, as_of)
     return AccountRuleInputs(
@@ -202,5 +204,5 @@ def load_account_inputs(
         shortable={} if shortable is None else shortable,
         short_sale_restricted=short_sale_restricted,
         margin_preview=margin_preview if profile.account_type == "margin" else None,
-        fx_rate=(lambda source, target: fx.rate(source, target, as_of)) if fx is not None else None,
+        fx=fx,
     )

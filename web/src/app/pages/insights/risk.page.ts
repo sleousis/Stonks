@@ -20,7 +20,7 @@ import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { strategyDisplayName } from '../../shared/strategy-names';
-import { STALE_FIGURES, StaleNote } from '../../shared/ui/figure-notes';
+import { LeftOutNote, STALE_FIGURES, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -31,6 +31,7 @@ import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/stat
 import { GreeksCard } from './greeks-card';
 import { InsightsNav } from './insights-nav';
 import { type LimitRow, STATUS_TEXT, limitRows, noLimitText } from './limit-rows';
+import { leftOutTexts } from './unpriced';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
@@ -94,6 +95,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
     ErrorState,
     NoBook,
     StaleNote,
+    LeftOutNote,
     PermissionNote,
   ],
   templateUrl: './risk.page.html',
@@ -117,6 +119,7 @@ export class RiskPage {
     this.book() === 'ready' ? { portfolio: this.portfolioCtx.selectedId() } : undefined,
   );
   protected readonly staleText = STALE_FIGURES;
+  protected readonly staleRate = STALE_RATE;
   protected readonly live = resource({
     params: () => this.bookParams(),
     loader: () => this.riskApi.live(),
@@ -164,6 +167,18 @@ export class RiskPage {
     const effective = this.mine.hasValue() ? this.mine.value().effective : system;
     return limitRows(this.insights.hasValue() ? this.insights.value() : null, effective, system);
   });
+  /** What the readings leave out for want of a price or an exchange rate. */
+  protected readonly partial = computed(() => {
+    if (!this.insights.hasValue()) return [];
+    const v = this.insights.value();
+    const currency = v.risk.flow_fx_missing;
+    if (!currency) return leftOutTexts(v);
+    const flow = t(
+      'The drawdown is left out until an exchange rate for a {currency} deposit or withdrawal is loaded.',
+      { currency },
+    );
+    return [...leftOutTexts(v), flow];
+  });
   /** Only the measures that have a limit get a row. */
   protected readonly limited = computed(() => this.rows().filter((r) => r.status !== 'none'));
   /** The rest, folded into one sentence. */
@@ -188,17 +203,30 @@ export class RiskPage {
       'How close your portfolio is to its limits and how much a bad day could cost.',
     );
     const total = this.limited().length;
-    if (!total) return fallback;
+    if (!total || !this.insights.hasValue()) return fallback;
     const n = this.pressed();
-    const head = n
-      ? n === 1
-        ? t('{n} of {total} limits is near or over.', { n, total })
-        : t('{n} of {total} limits are near or over.', { n, total })
-      : t('All {total} limits are clear.', { total });
+    // A limit with no reading is neither clear nor pressed: it is said on its own.
+    const unread = this.limited().filter((r) => r.status === 'unknown').length;
+    const parts: string[] = [];
+    if (n)
+      parts.push(
+        n === 1
+          ? t('{n} of {total} limits is near or over.', { n, total })
+          : t('{n} of {total} limits are near or over.', { n, total }),
+      );
+    if (unread)
+      parts.push(
+        unread === 1
+          ? t('{n} of {total} limits has no reading.', { n: unread, total })
+          : t('{n} of {total} limits have no reading.', { n: unread, total }),
+      );
+    // With holdings left out, a clear limit is only as clear as what was counted.
+    if (!parts.length && !this.partial().length)
+      parts.push(t('All {total} limits are clear.', { total }));
     const b = this.live.hasValue() ? this.live.value().portfolio : null;
-    return b?.var_95 != null
-      ? `${head} ${t('A bad day could cost {share} of the value.', { share: this.loss(b.var_95) })}`
-      : head;
+    if (b?.var_95 != null)
+      parts.push(t('A bad day could cost {share} of the value.', { share: this.loss(b.var_95) }));
+    return parts.join(' ') || fallback;
   });
 
   protected readonly statusText = STATUS_TEXT;
