@@ -47,8 +47,8 @@ def adds_up(body: dict) -> None:
 
 
 def test_a_paper_book_that_ticked_is_explained_to_the_cent(client, settings, seeded):
-    """Orders, fills, slippage, a split and a dividend, all written by real
-    runs. Nothing may be left over."""
+    """A purchase, a split and a dividend, all written by real runs. Nothing
+    may be left over."""
     split, paid = date(2026, 3, 25), date(2026, 3, 27)
     with DuckDBLake(settings.lake.path) as lake, SqliteState(settings.state.path) as state:
         after = lake.sql("SELECT * FROM prices WHERE ticker = 'UP.US' AND date >= ?", [split])
@@ -70,17 +70,21 @@ def test_a_paper_book_that_ticked_is_explained_to_the_cent(client, settings, see
             "SELECT positions_json, total_value FROM portfolio_snapshots ORDER BY id DESC LIMIT 1"
         )
         assert json.loads(last["positions_json"])["UP.US"] > 0
-        assert state.sql("SELECT COUNT(*) FROM fills")[0][0] >= 1
+        [fill] = state.sql("SELECT quantity FROM fills")
+        # the order met the market a dollar below its fill
+        state.execute("UPDATE fills SET arrival_price = price - 1")
+    # the day before the run that bought: cash alone
+    _snapshot(settings.state.path, "pf_default", "2026-03-19", 10_000.0, "{}", 10_000.0)
     body = client.get(URL, headers=AUTH).json()
     adds_up(body)
-    assert body["start_day"] == "2026-03-20" and body["end_day"] == "2026-03-31"
+    assert body["start_day"] == "2026-03-19" and body["end_day"] == "2026-03-31"
     assert body["change"] == pytest.approx(last["total_value"] - 10_000.0)
     assert body["parts"]["unexplained"] == pytest.approx(0.0, abs=0.005)
     for where in ("shares", "cash", "prices"):
         assert body["unexplained"][where] == pytest.approx(0.0, abs=0.005)
     assert body["parts"]["trades"] > 0  # bought in the period, and UP.US only rises
     assert body["parts"]["dividends"] > 0
-    assert body["parts"]["costs"] < 0
+    assert body["costs"]["slippage"] == pytest.approx(-fill["quantity"])
     assert body["parts"]["price"] == 0
     # from a day it already held them, the same rise is price
     week = client.get(URL, params={"period": "1w"}, headers=AUTH).json()
