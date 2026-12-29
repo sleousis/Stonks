@@ -61,7 +61,7 @@ def test_the_statement_books_a_stop_fill_the_session_forgot(world):
     assert fill["price"] == pytest.approx(179.5)
     [trade] = closed_trades(state, PF, (ib.NOW + timedelta(days=1)).date())
     assert (trade.strategy_id, trade.stop) == ("s1", True)
-    assert owned_positions(state, PF) == {}
+    assert owned_positions(state, PF, None, on=ib.AS_OF) == {}
     # the next start books nothing twice
     assert _start(state, broker).ok
     assert len(state.sql("SELECT 1 FROM fills WHERE order_client_id = ?", [STOP])) == 1
@@ -83,14 +83,14 @@ def test_a_stop_nobody_can_account_for_holds_the_book(world, broken):
     broker.statement_reader = fail if broken else None
     start = _start(state, broker)
     assert not start.ok and start.unresolved == (STOP,)
-    assert owned_positions(state, PF) == {"AAPL.US": 10.0}
+    assert owned_positions(state, PF, None, on=ib.AS_OF) == {"AAPL.US": 10.0}
 
 
 def test_a_lost_stop_of_a_closed_position_holds_nothing(world):
     state, gw, broker = world
     _off_for_days(world)
     ib.enter(state, gw, broker, client_id="x1", side="sell", price=181.0, effect="close")
-    assert owned_positions(state, PF) == {}
+    assert owned_positions(state, PF, None, on=ib.AS_OF) == {}
     assert lost_stops(state, PF, [STOP]) == ()
 
 
@@ -106,7 +106,7 @@ def test_a_person_books_what_the_broker_app_shows(world):
                        filled_at=LATER - timedelta(days=2), clock=FakeClock(LATER))  # fmt: skip
     assert done["outcome"] == "filled" and done["quantity"] == 10.0
     assert current_state(state, STOP) == "filled"
-    assert _start(state, broker).ok and owned_positions(state, PF) == {}
+    assert _start(state, broker).ok and owned_positions(state, PF, None, on=ib.AS_OF) == {}
     [audit] = state.sql("SELECT * FROM audit_log WHERE action = 'live.stop_settled'")
     assert (audit["portfolio_id"], audit["target_id"]) == (PF, STOP)
 
@@ -116,7 +116,7 @@ def test_a_person_says_it_ended_without_a_fill(world):
     settle_stop(state, STOP, actor="cli", reason="cancelled there")
     assert current_state(state, STOP) == "cancelled"
     assert _start(state, broker).ok
-    assert owned_positions(state, PF) == {"AAPL.US": 10.0}
+    assert owned_positions(state, PF, None, on=ib.AS_OF) == {"AAPL.US": 10.0}
 
 
 def test_settling_refuses_what_makes_no_sense(world):

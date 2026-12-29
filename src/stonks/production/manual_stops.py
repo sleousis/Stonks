@@ -18,6 +18,9 @@ manual order and ``live_stops`` run of the book, so an entry that fills
 later still gets it. A person may cancel it like any working order, and
 it is never placed again.
 
+A split between the entry and its stop changes both: the ticket's 170 on 40
+shares is 42.50 on 160 after a 4 for 1 (``production.share_basis``).
+
 A simulated book keeps the plan on the order only: its manual orders fill
 at once at the latest close and there is no broker to hold a stop. So does
 a book at a broker that says it cannot hold one (REQ-EXEC-DOWN-10): nothing
@@ -27,21 +30,26 @@ is sent, and the ticket says so.
 from __future__ import annotations
 
 import json
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.types import Order, OrderSide
 from stonks.execution.brokers.base import refuses_stops
 from stonks.logging import get_logger
 from stonks.production.live.stops import (
     STOP_TRIGGER,
     StopPlan,
+    load_ledger_fills,
     oca_group_for,
+    placed_day,
     send_stop_plan,
     stop_client_id,
 )
+from stonks.production.share_basis import ShareBasis, share_basis
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -84,27 +92,35 @@ def _context(raw: object) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def pending_manual_stops(state: SqliteState, portfolio_id: str) -> list[ManualStop]:
+def pending_manual_stops(
+    state: SqliteState, portfolio_id: str, actions: CorporateActions | None, *, on: date
+) -> list[ManualStop]:
     """Manual entries of the book that filled, carry a stop price and never
-    had a stop placed (a rejected one may be placed again)."""
+    had a stop placed (a rejected one may be placed again), in the shares
+    of day ``on``. ``actions`` as in ``ownership.owned_positions``."""
     marks = ",".join("?" for _ in _SETTLED)
     rows = state.sql(
         "SELECT o.client_id, o.ticker, o.side, o.placed_by, o.decision_context_json,"
-        " (SELECT COALESCE(SUM(f.quantity), 0) FROM fills f"
-        "   WHERE f.order_client_id = o.client_id) AS filled"
+        " o.decided_at, o.created_at"
         " FROM orders o WHERE o.portfolio_id = ? AND o.origin = 'manual'"
         f" AND o.order_type IN ('market', 'limit') AND o.status IN ({marks})"
         " AND o.decision_context_json LIKE '%stop_price%'"
         " ORDER BY o.created_at, o.client_id",
         [portfolio_id, *_SETTLED],
     )
+    if not rows:
+        return []
+    basis = share_basis(state, portfolio_id, actions, on=on)
+    filled: dict[str, float] = {}
+    for f in load_ledger_fills(state, portfolio_id, actions, on=on, by_hand=True):
+        filled[f.client_id] = filled.get(f.client_id, 0.0) + f.quantity
     out: list[ManualStop] = []
     room: dict[tuple[str, str], float] | None = None
     for r in rows:
         stop = _context(r["decision_context_json"]).get("stop_price")
-        if not isinstance(stop, int | float) or stop <= 0 or float(r["filled"]) <= _EPS:
-            continue
         cid = str(r["client_id"])
+        if not isinstance(stop, int | float) or stop <= 0 or filled.get(cid, 0.0) <= _EPS:
+            continue
         children = state.sql(
             "SELECT status FROM orders WHERE substr(client_id, 1, ?) = ?",
             [len(cid) + 5, f"{cid}:stop"],
@@ -112,12 +128,12 @@ def pending_manual_stops(state: SqliteState, portfolio_id: str) -> list[ManualSt
         if any(c["status"] != "rejected" for c in children):
             continue
         if room is None:
-            room = _unprotected(state, portfolio_id)
+            room = _unprotected(state, portfolio_id, basis)
         # never more than the person still holds of the entry's side: a
         # manual exit may have closed it while its stop waited (a stop on a
         # flat book would open the other way)
         key = (str(r["ticker"]), str(r["side"]))
-        quantity = min(float(r["filled"]), room.get(key, 0.0))
+        quantity = min(filled[cid], room.get(key, 0.0))
         if quantity <= _EPS:
             continue
         room[key] = room.get(key, 0.0) - quantity
@@ -127,14 +143,17 @@ def pending_manual_stops(state: SqliteState, portfolio_id: str) -> list[ManualSt
                 ticker=str(r["ticker"]),
                 side=r["side"],
                 filled_quantity=quantity,
-                stop_price=float(stop),
+                # the ticket's price stays in the shares of the day it was typed
+                stop_price=float(stop) / basis.factor(key[0], placed_day(r)),
                 placed_by=r["placed_by"],
             )
         )
     return out
 
 
-def _unprotected(state: SqliteState, portfolio_id: str) -> dict[tuple[str, str], float]:
+def _unprotected(
+    state: SqliteState, portfolio_id: str, basis: ShareBasis
+) -> dict[tuple[str, str], float]:
     """Per ``(ticker, entry side)``, the manual holding no working manual
     stop protects yet: the net manual fills of that side, less the working
     manual stops that close it."""
@@ -142,18 +161,21 @@ def _unprotected(state: SqliteState, portfolio_id: str) -> dict[tuple[str, str],
     from stonks.production.ownership import manual_positions
 
     room: dict[tuple[str, str], float] = {}
-    for ticker, qty in manual_positions(state, portfolio_id).items():
+    for ticker, qty in manual_positions(state, portfolio_id, basis.actions, on=basis.on).items():
         room[(ticker, "buy" if qty > 0 else "sell")] = abs(qty)
     marks = ",".join("?" for _ in NON_TERMINAL_STATUSES)
     rows = state.sql(
-        "SELECT ticker, side, quantity FROM orders WHERE portfolio_id = ? AND origin = 'manual'"
+        "SELECT ticker, side, quantity, status, decided_at, created_at, updated_at FROM orders"
+        " WHERE portfolio_id = ? AND origin = 'manual'"
         f" AND order_type = 'stop' AND status IN ({marks})",
         [portfolio_id, *NON_TERMINAL_STATUSES],
     )
     for r in rows:
         key = (str(r["ticker"]), "buy" if r["side"] == "sell" else "sell")
         if key in room:
-            room[key] -= float(r["quantity"])
+            room[key] -= float(r["quantity"]) * basis.order_factor(
+                key[0], placed_day(r), status=r["status"], updated_at=r["updated_at"]
+            )
     return room
 
 
@@ -201,22 +223,29 @@ def sync_manual_stops(
     state: SqliteState,
     broker: object,
     portfolio_id: str,
+    actions: CorporateActions | None,
     *,
+    on: date,
+    unsure: AbstractSet[str] = frozenset(),
     clock: Clock = SYSTEM_CLOCK,
 ) -> list[str]:
     """Place the stop of every filled manual entry of the book that needs
-    one. Returns the client ids placed. Never raises: a failed send is left
-    for reconciliation and tried again at the next sync. A broker that
-    cannot hold a stop is sent none."""
+    one, in the shares of day ``on``. Returns the client ids placed. A
+    ticker in ``unsure`` waits: nobody could say how many shares it is now.
+    Never raises: a failed send is left for reconciliation and tried again
+    at the next sync. A broker that cannot hold a stop is sent none."""
     if refuses_stops(broker) is not None:
         return []
     try:
-        pending = pending_manual_stops(state, portfolio_id)
+        pending = pending_manual_stops(state, portfolio_id, actions, on=on)
     except Exception as exc:  # pragma: no cover - a read on a broken ledger
         _log.warning("manual_stops.read_failed", portfolio_id=portfolio_id, error=str(exc))
         return []
     placed: list[str] = []
     for stop in pending:
+        if stop.ticker in unsure:
+            _log.warning("manual_stops.splits_unread", client_id=stop.entry_client_id)
+            continue
         taken = {
             r["client_id"]
             for r in state.sql(

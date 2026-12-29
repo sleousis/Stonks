@@ -214,11 +214,7 @@ class MeanVarianceCosts(PortfolioConstructor):
         chosen, combined, attribution = top_candidates(inp, s.top_n)
         held = [t for t, q in inp.portfolio.positions.items() if abs(q) > 1e-12 and inp.tradable(t)]
         cov = covariance_for(inp, list(chosen) + held, s)
-        meta: dict = {
-            "covariance": cov.source,
-            "observations": cov.observations,
-            "turnover_relaxed": False,
-        }
+        meta: dict = {**cov.meta(), "turnover_relaxed": False}
         if not cov.tickers:
             meta.update(enb=0.0, solver_status="empty")
             return self.finalize({}, meta=meta)

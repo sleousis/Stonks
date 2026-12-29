@@ -9,6 +9,7 @@ from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backfill_job import (
     BackfillFailedUnitView,
+    BackfillPreviewView,
     BackfillReasonBody,
     BackfillRetryBody,
     BackfillRetryView,
@@ -128,6 +129,19 @@ def get_backfill_status(services: ServicesDep) -> BackfillStatusView:
     """Per phase progress, today's calls, the days left at the budget, and
     whether the in-app backfill is running or paused."""
     return services.backfill.status()
+
+
+@router.get(
+    "/backfill/preview",
+    response_model=BackfillPreviewView,
+    operation_id="previewBackfillPhase",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def preview_backfill_phase(phase: str, services: ServicesDep) -> BackfillPreviewView:
+    """What a phase that runs on request only (``insider_lines``) would read
+    again, with its requests and hours. Nothing runs. 422 for any other
+    phase."""
+    return services.backfill.preview(phase)
 
 
 @router.post(
