@@ -42,6 +42,7 @@ from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_share import ChatShareMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_job_reports import JobReports, ended_jobs_note
+from stonks.app.assistant_names import company_names
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
 from stonks.app.assistant_shaped import shaped_by
@@ -2089,9 +2090,14 @@ class AssistantChatService(
             cross_user=cross_user,
             skill_loader=self.skill_loader(principal.user_id),
             confirm_details=confirm_details,
+            names_for=self._company_names,
         )
         built.append(turn)
         return turn, bridge.aclose
+
+    def _company_names(self, tickers: Sequence[str]) -> dict[str, str]:
+        with self._ctx.lake() as lake:
+            return company_names(lake, tickers)
 
     def _standing_notes(self, plan: TurnPlan) -> tuple[str, ...]:
         """Changes earlier versions made still stand: tell the model, so it

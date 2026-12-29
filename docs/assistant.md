@@ -108,11 +108,16 @@ flowchart LR
 ## Checked numbers
 
 After each answer Stonks checks its figures against the tool results of
-that turn.
+that turn and the files you attached.
 
-- A figure a tool returned gets a small dot. The dot names the tool, what
-  it was about (a ticker or a portfolio) and when the data was true, and
-  opens that tool's card.
+- A figure gets a small dot when the data holds it for the same ticker,
+  measure, unit, sign and day. Tap the dot to see the source beside the
+  figure, for example "Source: Company figures, AAPL.US, P/E, as of 5 Dec,
+  22:00". "Show data" opens that tool's card.
+- A figure the data holds as something else is underlined, and a tap says
+  what it is: "Unverified figure. In the data this is KO.US, P/E." So a P/E
+  of the wrong company, a P/E written as a price or a loss written as a gain
+  does not pass as checked.
 - A figure no tool returned is underlined and says "Unverified". A money or
   return figure the model worked out itself says "Not from Stonks data". A
   total that adds a PAPER and a LIVE book says they are kept apart.
