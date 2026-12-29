@@ -175,7 +175,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: msg('Overview'),
     key: 'e',
     workspace: 'Portfolio',
-    keywords: ['portfolio', 'insights', 'risk', 'value', 'tax', 'cash flows'],
+    keywords: [
+      'portfolio',
+      'insights',
+      'risk',
+      'value',
+      'tax',
+      'cash flows',
+      'correlation',
+      'diversification',
+      'moves together',
+    ],
   },
   {
     // Moved from Profile (F3): your books sit with your money.

@@ -34,6 +34,9 @@ from stonks.scheduling.calendar import CalendarRangeError, ensure_utc, get_calen
 
 #: How far ``next_fire`` looks ahead before concluding there is none.
 _LOOKAHEAD = timedelta(days=60)
+#: Where ``next_fire`` looks first. The next fire is nearly always here, and
+#: listing 60 days of fires for every job made the schedule slow to read.
+_NEAR = timedelta(days=4)
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -56,8 +59,11 @@ class Trigger(ABC):
         """The first fire strictly after ``after`` (None when the trigger
         has nothing in the next 60 days, e.g. past a calendar's range)."""
         after = ensure_utc(after)
-        fires = self.fires_between(after, after + _LOOKAHEAD)
-        return fires[0] if fires else None
+        for ahead in (_NEAR, _LOOKAHEAD):
+            fires = self.fires_between(after, after + ahead)
+            if fires:
+                return fires[0]
+        return None
 
     def last_fire_at_or_before(self, when: datetime, lookback: timedelta) -> Fire | None:
         """The latest fire with ``when - lookback < scheduled_for <= when``."""
@@ -197,6 +203,13 @@ class IntervalTrigger(Trigger):
             out.append(Fire(at, at.date(), at.isoformat()))
             at += step
         return out
+
+    def next_fire(self, after: datetime) -> Fire | None:
+        after = ensure_utc(after)
+        at = _EPOCH + ((after - _EPOCH) // self.every + 1) * self.every
+        if at > after + _LOOKAHEAD:
+            return None
+        return Fire(at, at.date(), at.isoformat())
 
     def last_fire_at_or_before(self, when: datetime, lookback: timedelta) -> Fire | None:
         when = ensure_utc(when)

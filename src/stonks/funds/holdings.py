@@ -44,6 +44,22 @@ class FundSnapshot:
         """Share of the fund the listed holdings explain (at most 1)."""
         return min(sum(c.weight for c in self.constituents), 1.0)
 
+    @property
+    def scale(self) -> float:
+        """What a listed weight counts for. A list whose rounded weights add
+        up past 100 % is scaled back, so the fund never counts for more than
+        its own value."""
+        listed = sum(c.weight for c in self.constituents)
+        return self.covered / listed if listed > self.covered else 1.0
+
+    def shares(self) -> dict[str, float]:
+        """Each listed holding's share of the fund."""
+        scale = self.scale
+        out: dict[str, float] = {}
+        for c in self.constituents:
+            out[c.holding] = out.get(c.holding, 0.0) + c.weight * scale
+        return out
+
     def age_days(self, day: date) -> int:
         """Days from the list's own date to ``day`` (never negative)."""
         return max((day - self.as_of).days, 0)

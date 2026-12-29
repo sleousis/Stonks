@@ -1,0 +1,10 @@
+kind = "better"
+audience = "admins"
+
+[title]
+en = "A careful way back after a failed update"
+el = "Προσεκτική επιστροφή μετά από αποτυχημένη ενημέρωση"
+
+[body]
+en = "When you put back the data from before an update, everyone now signs in again and portfolios at a broker stay stopped until you check them against the broker. Restoring a normal backup already worked this way."
+el = "Όταν επαναφέρετε τα δεδομένα από πριν από μια ενημέρωση, όλοι συνδέονται πλέον ξανά και τα χαρτοφυλάκια σε χρηματιστή μένουν σταματημένα μέχρι να τα συγκρίνετε με τον χρηματιστή. Η επαναφορά ενός κανονικού αντιγράφου λειτουργούσε ήδη έτσι."
