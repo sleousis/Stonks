@@ -16,14 +16,47 @@
             "source": {
               "toolCallId": "call_1",
               "tool": "get_prices",
-              "key": "close",
-              "asOf": 1764996400000
+              "key": "AAPL.US",
+              "asOf": 1764996400000,
+              "ticker": "AAPL.US",
+              "field": "close",
+              "measure": {
+                "id": "close",
+                "label": "Close"
+              },
+              "day": "2025-12-05",
+              "value": 191.2,
+              "currency": "USD",
+              "unit": "money"
             }
           },
           {
             "text": "12%",
             "occurrence": 0,
             "status": "unverified"
+          },
+          {
+            "text": "28.4",
+            "occurrence": 0,
+            "status": "unverified",
+            "source": {
+              "toolCallId": "call_1",
+              "tool": "get_fundamentals",
+              "key": "AAPL.US",
+              "asOf": 1764992800000,
+              "ticker": "AAPL.US",
+              "field": "pe_ratio",
+              "measure": {
+                "id": "pe",
+                "label": "P/E"
+              },
+              "value": 28.4,
+              "unit": "ratio"
+            },
+            "mismatch": {
+              "on": "measure",
+              "said": "price"
+            }
           },
           {
             "text": "€1,240",
@@ -75,14 +108,47 @@
             "source": {
               "toolCallId": "call_1",
               "tool": "get_prices",
-              "key": "close",
-              "asOf": 1764996400000
+              "key": "AAPL.US",
+              "asOf": 1764996400000,
+              "ticker": "AAPL.US",
+              "field": "close",
+              "measure": {
+                "id": "close",
+                "label": "Close"
+              },
+              "day": "2025-12-05",
+              "value": 191.2,
+              "currency": "USD",
+              "unit": "money"
             }
           },
           {
             "text": "12%",
             "occurrence": 0,
             "status": "unverified"
+          },
+          {
+            "text": "28.4",
+            "occurrence": 0,
+            "status": "unverified",
+            "source": {
+              "toolCallId": "call_1",
+              "tool": "get_fundamentals",
+              "key": "AAPL.US",
+              "asOf": 1764992800000,
+              "ticker": "AAPL.US",
+              "field": "pe_ratio",
+              "measure": {
+                "id": "pe",
+                "label": "P/E"
+              },
+              "value": 28.4,
+              "unit": "ratio"
+            },
+            "mismatch": {
+              "on": "measure",
+              "said": "price"
+            }
           },
           {
             "text": "€1,240",

@@ -102,12 +102,12 @@ def test_the_account_is_erased_after_seven_days_and_not_before(db):
     with SqliteState(db) as state:
         AccountDeletion(state, clock=lambda: NOW).request(uid, actor=f"user:{uid}")
         early = AccountDeletion(state, clock=lambda: NOW + timedelta(days=6, hours=23))
-        assert early.run_due() == {"erased": 0, "blocked": 0}
+        assert early.run_due() == {"erased": 0, "blocked": 0, "failed": 0}
         assert _email(state, uid) == "t@example.com"
         late = AccountDeletion(state, clock=lambda: NOW + timedelta(days=7))
-        assert late.run_due() == {"erased": 1, "blocked": 0}
+        assert late.run_due() == {"erased": 1, "blocked": 0, "failed": 0}
         assert _email(state, uid) is None and _due(state, uid) is None
-        assert late.run_due() == {"erased": 0, "blocked": 0}
+        assert late.run_due() == {"erased": 0, "blocked": 0, "failed": 0}
 
 
 def test_a_cancelled_deletion_never_runs(db):
@@ -118,7 +118,7 @@ def test_a_cancelled_deletion_never_runs(db):
         deletion.request(uid, actor=f"user:{uid}")
         assert deletion.cancel(uid, actor=f"user:{uid}") is True
         late = AccountDeletion(state, clock=lambda: NOW + timedelta(days=30))
-        assert late.run_due() == {"erased": 0, "blocked": 0}
+        assert late.run_due() == {"erased": 0, "blocked": 0, "failed": 0}
         assert _email(state, uid) == "t@example.com"
 
 
@@ -164,7 +164,7 @@ def test_two_admins_cannot_both_leave(db):
             deletion.request(two, actor=f"user:{two}")
         assert exc.value.code == "last_admin"
         late = AccountDeletion(state, clock=lambda: NOW + timedelta(days=8))
-        assert late.run_due() == {"erased": 1, "blocked": 0}
+        assert late.run_due() == {"erased": 1, "blocked": 0, "failed": 0}
 
 
 def test_the_positions_that_stay_at_the_broker_are_listed(db):

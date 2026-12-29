@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.features.price_adjustment import volume_against_price_sql
 from stonks.store.bars import bars_relation
 from stonks.store.duck import registered
 
@@ -297,8 +298,8 @@ class ScreenData:
         ``sma_<n>`` and ``n_sma_<n>`` (the mean adjusted close of the last
         ``n`` sessions and how many there were, for :data:`SMA_WINDOWS`),
         ``volume_1`` and ``volume_avg`` (the last session's volume and the
-        mean of the :data:`RELATIVE_VOLUME_SESSIONS` before it, with
-        ``n_volume``), ``atr`` (the mean true range of the last
+        mean of the :data:`RELATIVE_VOLUME_SESSIONS` before it, in the shares
+        of the adjusted prices, with ``n_volume``), ``atr`` (the mean true range of the last
         :data:`ATR_SESSIONS` sessions, raw prices, with ``n_atr``),
         ``last_close``, ``last_bar``, and ``prices`` (the last :data:`RSI_HISTORY` adjusted
         closes, oldest first, for the RSI)."""
@@ -310,6 +311,8 @@ class ScreenData:
             for n in SMA_WINDOWS
         )
         volume_rows = f"rn BETWEEN 2 AND {RELATIVE_VOLUME_SESSIONS + 1}"
+        # one share count for the whole window: a split inside it is no surge
+        shares = volume_against_price_sql("volume", "close", "adj_close")
         true_range = "greatest(high - low, abs(high - prev_close), abs(low - prev_close))"
         atr_rows = (
             f"rn <= {ATR_SESSIONS} AND high IS NOT NULL AND low IS NOT NULL"
@@ -326,7 +329,7 @@ class ScreenData:
                 ),
                 r AS (
                     SELECT ticker, timestamp, COALESCE(adj_close, close) AS price, close,
-                           high, low, volume,
+                           high, low, {shares} AS volume,
                            row_number() OVER w AS rn,
                            lead(close) OVER w AS prev_close
                       FROM b WHERE COALESCE(adj_close, close) IS NOT NULL

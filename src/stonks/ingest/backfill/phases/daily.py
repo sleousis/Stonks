@@ -32,7 +32,8 @@ class DailyPhase(BackfillPhase):
             yield UnitSpec(ticker, exchange_of(ticker), instrument_priority(kind, delisted))
 
     def estimate(self, unit: Unit) -> int:
-        return 1
+        # the history, and the splits when its adjusted closes show a step
+        return 2
 
     def fetch(self, ctx: BackfillContext, unit: Unit) -> list[Any]:
         return list(ctx.source.fetch_prices(unit.key))

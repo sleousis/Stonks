@@ -13,6 +13,7 @@ from stonks.config import Settings
 from stonks.core.clock import FakeClock
 from stonks.core.interval import Interval
 from stonks.core.stream import Heartbeat, QuoteTick, StreamEvent, TradeTick
+from stonks.ingest.pipeline import IngestRunResult
 from stonks.scheduling.calendar import Session
 from stonks.scheduling.metrics import render_prometheus
 from stonks.streaming.base import (
@@ -300,8 +301,9 @@ def test_backfill_off_in_settings(lake):
         backfiller=backfill,
         cfg=settings(backfill=False),
     )
-    r.run()
+    health = r.run()
     assert backfill.calls == []
+    assert health.gaps_open == 1  # nothing filled it, so it never reads as filled
 
 
 class FlakyStore:
@@ -438,11 +440,7 @@ def test_pipeline_backfiller_asks_for_minute_bars_by_day():
     class Pipe:
         def run_intraday_bars(self, tickers, interval, since=None, until=None):
             calls.append((list(tickers), interval, since, until))
-
-            class R:
-                status, tickers_ok, tickers_failed = "ok", 1, 0
-
-            return R()
+            return IngestRunResult(1, "intraday:1m", "ok", tickers_ok=1, tickers_failed=0)
 
     bf = PipelineBackfiller(Pipe())  # type: ignore[arg-type]
     assert bf.backfill(["A.US"], at(0), at(86_400)) == 1
@@ -452,10 +450,7 @@ def test_pipeline_backfiller_asks_for_minute_bars_by_day():
 def test_pipeline_backfiller_raises_when_every_ticker_failed():
     class Pipe:
         def run_intraday_bars(self, tickers, interval, since=None, until=None):
-            class R:
-                status, tickers_ok, tickers_failed = "error", 0, 1
-
-            return R()
+            return IngestRunResult(1, "intraday:1m", "error", tickers_ok=0, tickers_failed=1)
 
     with pytest.raises(StreamError, match="backfill"):
         PipelineBackfiller(Pipe()).backfill(["A.US"], at(0), at(60))  # type: ignore[arg-type]
