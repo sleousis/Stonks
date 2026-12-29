@@ -1,3 +1,4 @@
+-- one-way: how a stored plan acts is written in a new form older code cannot read.
 -- How a plan acts, and what can happen between its list and its purchase
 -- (REQ-LEAD-PLAN-3, -11, -12, REQ-LEAD-MSG-3, REQ-LEAD-EASE-3).
 --
