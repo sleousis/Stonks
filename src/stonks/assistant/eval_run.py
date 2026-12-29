@@ -3,8 +3,8 @@
 A run of every case takes minutes on a home graphics card and the card is
 often wanted for something else. So each finished case is written to a
 progress file at once, and the same command picks the run up where it
-stopped. A run belongs to one model version, prompt version, thinking setting
-and set of cases: a progress file of another run is refused, never mixed in.
+stopped. A run belongs to one model version, prompt version, thinking setting,
+set of cases and list of tools: a progress file of another run is refused, never mixed in.
 
 The model is asked the way the chat asks it. On Ollama that is the native
 API with the chat's context size. The OpenAI route takes no context size, and
@@ -148,6 +148,7 @@ class Progress:
 
     def __init__(self, path: Path, *, model: str, digest: str | None, thinking: bool | None):
         from stonks.assistant.prompt import PROMPT_VERSION
+        from stonks.assistant.tool_index import tool_index
 
         self.path = path
         self._run = {
@@ -155,6 +156,7 @@ class Progress:
             "digest": digest,
             "thinking": thinking,
             "prompt_version": PROMPT_VERSION,
+            "tools": tool_index().version,
             "cases": list(suite_names()),
         }
 
@@ -172,8 +174,8 @@ class Progress:
             head = None
         if head != self._run:
             raise RunStopped(
-                f"{self.path} holds another run (its model version, prompt, thinking or cases"
-                " differ). Name a new file."
+                f"{self.path} holds another run (its model version, prompt, thinking, cases or"
+                " tools differ). Name a new file."
             )
         done: dict[str, EvalOutcome] = {}
         for line in lines[1:]:

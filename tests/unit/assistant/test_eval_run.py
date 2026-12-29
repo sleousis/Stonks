@@ -149,6 +149,19 @@ def test_a_research_case_the_model_never_answered_does_not_pass():
     assert not out.passed and "model error" in (out.reason or "")
 
 
+def test_the_sandbox_offers_the_tools_as_the_chat_does():
+    """Its ``draft_order`` declared no parameters, so the default model
+    guessed ``instrument_id`` and five cases failed for that alone."""
+    from stonks.assistant.eval_trading import ScenarioBridge
+    from stonks.assistant.tool_index import tool_index
+
+    shipped = tool_index().by_name()
+    offered = anyio.run(ScenarioBridge(evals.SandboxBridge(), {}).tools)
+    assert [t.name for t in offered if t != shipped.get(t.name)] == []
+    draft = next(t for t in offered if t.name == "draft_order")
+    assert {"ticker", "side", "quantity"} <= set(draft.parameters["properties"])
+
+
 # ---- the command --------------------------------------------------------------------
 
 

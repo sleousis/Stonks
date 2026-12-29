@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import json
 
-from stonks.app.assistant_chat_admin import load_baseline
 from stonks.assistant.eval_gate import (
     RETIRED_CASES,
     baseline_allows,
     eval_status,
+    load_baseline,
     missing_cases,
     newly_failing,
     worse,
