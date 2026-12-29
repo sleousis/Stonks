@@ -15810,7 +15810,7 @@
               }
             ],
             "default": null,
-            "description": "active (traded), shadow (on trial) or retired; default all"
+            "description": "only strategies with this status; default all"
           }
         },
         "type": "object"

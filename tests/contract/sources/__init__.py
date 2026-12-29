@@ -5,8 +5,7 @@ the source on recorded answers. It defines:
 
 - ``make(mode)``: the source, answering offline in one of :data:`kit.Mode`;
 - ``ARGS`` (optional): ``{method: {parameter: value}}`` where the recording
-  needs other arguments than :data:`kit.DEFAULTS`;
-- ``VOLUME_GAP`` (optional): why the daily volume is not as traded yet.
+  needs other arguments than :data:`kit.DEFAULTS`.
 
 A new source is one new file here. No list names the sources.
 """

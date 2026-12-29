@@ -135,7 +135,7 @@ def register(t: ToolContext) -> None:
     async def list_strategies(
         status: Annotated[
             StrategyStatus | None,
-            Field(description="active (traded), shadow (on trial) or retired; default all"),
+            Field(description="only strategies with this status; default all"),
         ] = None,
         q: Annotated[
             str | None, Field(description="case-insensitive substring of the id or class path")

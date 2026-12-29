@@ -181,13 +181,8 @@ def test_daily_prices_are_as_traded_and_adj_close_is_adjusted(source_id: str) ->
 
 
 @pytest.mark.parametrize("source_id", DAILY)
-def test_volume_is_as_traded_like_the_prices(
-    source_id: str, request: pytest.FixtureRequest
-) -> None:
+def test_volume_is_as_traded_like_the_prices(source_id: str) -> None:
     """46.9 million Apple shares changed hands the session before the split."""
-    gap = getattr(case_for(source_id), "VOLUME_GAP", None)
-    if gap:
-        request.applymarker(pytest.mark.xfail(reason=gap, strict=False))
     bars = {b.date: b for b in _recorded(source_id, "fetch_prices")}
     assert bars[date(2020, 8, 28)].volume == pytest.approx(46_907_479, rel=0.01)
 

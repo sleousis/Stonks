@@ -2584,7 +2584,7 @@ Adds: `items`, `preview`, `outside_text`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `status` | "active" \| "shadow" \| "retired" \| null | no | `null` | active (traded), shadow (on trial) or retired; default all |
+| `status` | "active" \| "shadow" \| "retired" \| null | no | `null` | only strategies with this status; default all |
 | `q` | string \| null | no | `null` | case-insensitive substring of the id or class path |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |

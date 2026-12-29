@@ -14,8 +14,6 @@ from tests.unit.test_eodhd_list_exchanges import _SAMPLE_PAYLOAD as EXCHANGES
 from tests.unit.test_eodhd_reference import EXCHANGE, GSPC
 from tests.unit.test_options_eodhd import attrs, page
 
-#: Remove once the vendor's restated volume is turned back on ingest.
-VOLUME_GAP = "EODHD restates the volume from before a split (being fixed on its own branch)"
 WINDOWS = load("eodhd", "split_windows.json")
 ARGS = {
     # the recorded hourly bars are Tesla's, around its split of 2022-08-25

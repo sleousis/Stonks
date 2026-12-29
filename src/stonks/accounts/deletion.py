@@ -119,7 +119,8 @@ class AccountDeletion:
 
     def run_due(self) -> dict[str, int]:
         """Erase every account past its day. One that is blocked again (a
-        live portfolio) waits for the next run and is logged."""
+        live portfolio) waits for the next run and is logged. So does one
+        that fails, and the others go on."""
         now = _iso(self._clock())
         ids = [
             r["id"]
@@ -127,7 +128,7 @@ class AccountDeletion:
                 "SELECT id FROM users WHERE deletion_due_at <= ? ORDER BY deletion_due_at", [now]
             )
         ]
-        erased = blocked = 0
+        erased = blocked = failed = 0
         erasure = AccountErasure(
             self._state, clock=self._clock, data_dir=self._data_dir, mailer=self._mailer
         )
@@ -146,7 +147,12 @@ class AccountDeletion:
             except (ConflictError, NotFoundError):
                 blocked += 1
                 _log.warning("account.deletion_failed", user_id=user_id)
-        return {"erased": erased, "blocked": blocked}
+            except Exception as exc:  # one account never stops the others
+                failed += 1
+                _log.error(
+                    "account.deletion_failed", user_id=user_id, error_type=type(exc).__name__
+                )
+        return {"erased": erased, "blocked": blocked, "failed": failed}
 
     def _still_due(self, user_id: str, now: str) -> bool:
         return bool(
