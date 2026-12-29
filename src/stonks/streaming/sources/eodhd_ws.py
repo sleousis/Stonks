@@ -181,6 +181,17 @@ class EodhdStreamSource(StreamingSource):
                 out.setdefault(f"{feed}-quote", {})[symbol] = ticker
         return out
 
+    def by_feed(self, tickers: Sequence[str]) -> dict[str, list[str]]:
+        plan = self.plan([t for t in tickers if self.supports(t)])
+        return {feed: list(symbols.values()) for feed, symbols in plan.items()}
+
+    def feed_of(self, event: DataEvent) -> str:
+        split = self._split(event.ticker)
+        feed = split[0] if split else ""
+        if isinstance(event, QuoteTick) and feed_kind(feed) == "trades":
+            return f"{feed}-quote"
+        return feed
+
     # ---- streaming ------------------------------------------------------------------
 
     def _scrub(self, text: str) -> str:

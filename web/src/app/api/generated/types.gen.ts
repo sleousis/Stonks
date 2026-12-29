@@ -33110,6 +33110,10 @@ export type StreamHealthView = {
      */
     gaps: number;
     /**
+     * Gaps Open
+     */
+    gaps_open?: number;
+    /**
      * Last Error
      */
     last_error: string | null;
@@ -33133,6 +33137,10 @@ export type StreamHealthView = {
      * Recording
      */
     recording?: string;
+    /**
+     * Silent Feeds
+     */
+    silent_feeds?: Array<string>;
     /**
      * Source
      */
