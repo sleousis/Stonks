@@ -16,16 +16,19 @@ can change:
   verified backup, as before.
 
 A snapshot is put back only by the owner (``stonks-deploy rollback --restore
-state-<deploy id>``), and the data it replaces is moved aside, never
+state-<deploy id>``). The copy goes through the safety step of every restore
+before it is the live file, and the data it replaces is moved aside, never
 deleted. Standard library only, like the rest of the deployer.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -120,16 +123,31 @@ def take_state_snapshot(state: Path, root: Path, deploy_id: str, now: datetime) 
     return StateSnapshot(snap_id, folder / _STATE, size)
 
 
-def restore_state_snapshot(root: Path, snap_id: str, state: Path, now: datetime) -> list[Path]:
+def restore_state_snapshot(
+    root: Path, snap_id: str, state: Path, now: datetime, *, secure: Callable[[Path], None]
+) -> list[Path]:
     """Put snapshot ``snap_id`` back as ``state``; the current file and its
     ``-wal`` and ``-shm`` are moved aside to ``.pre-restore-<stamp>``. Returns
-    the moved paths. Only while the app is stopped."""
+    the moved paths. Only while the app is stopped.
+
+    ``secure`` makes the copy at the path it gets safe to start on, while
+    ``state`` is still the live file. When it raises, ``state`` stays."""
     source = root / snap_id / _STATE
     if not source.is_file():
         raise SnapshotFailed(f"no snapshot {snap_id} under {root}")
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     tmp = state.with_name(state.name + ".restoring")
-    shutil.copyfile(source, tmp)
+    _remove_copy(tmp)  # an old log beside it would be replayed over the new copy
+    try:
+        shutil.copyfile(source, tmp)
+        secure(tmp)
+        log = tmp.with_name(tmp.name + "-wal")
+        if log.exists() and log.stat().st_size:
+            raise SnapshotFailed(f"{tmp} is still in use")
+    except BaseException:
+        with contextlib.suppress(OSError):
+            _remove_copy(tmp)
+        raise
     moved: list[Path] = []
     for suffix in ("-wal", "-shm", ""):
         path = state.with_name(state.name + suffix)
@@ -138,7 +156,13 @@ def restore_state_snapshot(root: Path, snap_id: str, state: Path, now: datetime)
             path.rename(aside)
             moved.append(aside)
     os.replace(tmp, state)
+    _remove_copy(tmp)
     return moved
+
+
+def _remove_copy(path: Path) -> None:
+    for suffix in ("-wal", "-shm", ""):
+        path.with_name(path.name + suffix).unlink(missing_ok=True)
 
 
 def prune_snapshots(root: Path, *, keep: int, protect: set[str]) -> list[str]:

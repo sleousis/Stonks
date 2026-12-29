@@ -650,7 +650,7 @@ A data load, a top-up, a retention run and a backup keep a reason in their `audi
 
 ### What a restore does to the restored data
 
-A backup is older than the data it replaces, so a restore makes the restored state safe before anything starts on it:
+A backup is older than the data it replaces, so a restore makes the restored state safe before anything starts on it. That holds for every way back: `stonks backup restore`, the console's restore, the server's disaster restore, a deploy that puts its snapshot back, `rollback.sh --with-data` and `stonks-deploy rollback --restore`:
 
 - **Sessions end.** Every browser session in the restored state is revoked, also one still waiting for the second factor. A session revoked after the backup cannot come back, and everyone signs in again (REQ-ACCT-OPS-8).
 - **Deletions are replayed.** Each `account.deleted` row in the state the restore replaces is applied again, so a person who deleted their account after the backup stays deleted (REQ-QUAL-PRIV-4). A restore with `--force` reads the data it moves aside. A restore into another folder (`--data-dir`, the console's staged restore) reads the live state DB.

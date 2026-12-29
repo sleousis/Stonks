@@ -4,15 +4,18 @@
 #
 #   data-folder.sh DATA SNAPSHOTS room              print the KB needed and the KB free
 #   data-folder.sh DATA SNAPSHOTS snapshot NAME     write NAME.tar.gz, complete or not at all
-#   data-folder.sh DATA SNAPSHOTS restore FILE TIME replace the data with a snapshot
+#   data-folder.sh DATA SNAPSHOTS unpack FILE       unpack a snapshot next to the data and print
+#                                                   "state" when it holds a state DB, else "no-state"
+#   data-folder.sh DATA SNAPSHOTS swap TIME         replace the data with what was unpacked
 #   data-folder.sh DATA SNAPSHOTS whole             fail when a restore was cut short
 #   data-folder.sh DATA SNAPSHOTS settle [TIME]     clear up a restore that was cut short and
 #                                                   print how it ended: "finished" (the snapshot
 #                                                   is in place), "undone" (the old data is back)
 #                                                   or "unclear" (one of the two)
 #
-# A restore never deletes data. It unpacks into DATA/.restore/new, renames the
-# old files into DATA/.restore/old, renames that folder to
+# A restore is an unpack and a swap. In between, lib.sh makes the unpacked state
+# DB safe to start on. It never deletes data. It unpacks into
+# DATA/.restore/unpacking, renames that to DATA/.restore/new, renames the old files into DATA/.restore/old, renames that folder to
 # DATA/pre-restore-TIME, then renames the new files into place. DATA itself
 # stays the same folder, because the Compose volume is bound to it. backups/
 # and earlier pre-restore-* folders stay where they are.
@@ -120,7 +123,7 @@ snapshot)
 	sync
 	mv "$partial" "$snapshots/$1.tar.gz"
 	;;
-restore)
+unpack)
 	# The folder comes first: from here on, a crash shows.
 	mkdir "$work"
 	: >"$work/began"
@@ -128,9 +131,15 @@ restore)
 	gunzip -c <"$snapshots/$1" >/dev/null
 	tar xzf "$snapshots/$1" -C "$work/unpacking"
 	sync
+	if [ -f "$work/unpacking/state.sqlite" ]; then echo state; else echo no-state; fi
+	;;
+swap)
+	# The live state DB was read since the unpack, which can fold its log into it.
+	: >"$work/began"
+	sync
 	mv "$work/unpacking" "$work/new"
 	move_all "$data" "$work/old"
-	mv "$work/old" "$data/pre-restore-$2"
+	mv "$work/old" "$data/pre-restore-$1"
 	move_all "$work/new" "$data"
 	rmdir "$work/new"
 	rm "$work/began"
