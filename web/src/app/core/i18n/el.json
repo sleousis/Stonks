@@ -11666,5 +11666,6 @@
   "Each row holds from the day Stonks first saw it. The source does not name the currency of the estimates. These are opinions, not advice.": "Κάθε γραμμή ισχύει από την ημέρα που την είδε πρώτη φορά το Stonks. Η πηγή δεν αναφέρει το νόμισμα των εκτιμήσεων. Είναι απόψεις, όχι συμβουλές.",
   "Largest holders of {ticker}": "Μεγαλύτεροι μέτοχοι: {ticker}",
   "Holders report weeks after the period ends, so they may have bought or sold since. The data provider gives only the largest ones.": "Οι μέτοχοι δηλώνουν εβδομάδες μετά το τέλος της περιόδου, οπότε μπορεί από τότε να αγόρασαν ή να πούλησαν. Ο πάροχος δεδομένων δίνει μόνο τους μεγαλύτερους.",
-  "In the last {days} days, market purchases: {bought} ({boughtValue}). Market sales: {sold} ({soldValue}).": "Τις τελευταίες {days} ημέρες, αγορές στην αγορά: {bought} ({boughtValue}). Πωλήσεις: {sold} ({soldValue})."
+  "In the last {days} days, market purchases: {bought} ({boughtValue}). Market sales: {sold} ({soldValue}).": "Τις τελευταίες {days} ημέρες, αγορές στην αγορά: {bought} ({boughtValue}). Πωλήσεις: {sold} ({soldValue}).",
+  "The company in figures": "Η εταιρεία σε αριθμούς"
 }

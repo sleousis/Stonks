@@ -48,7 +48,7 @@ def company(lake):
     return CompanyService(_Context(lake), clock=lambda: UTC_TODAY)  # type: ignore[arg-type]
 
 
-ANN = Principal("ann", "human", Role.VIEWER, frozenset({ApiScope.READ}))
+ANN = Principal("ann", "human", Role.VIEWER, frozenset({ApiScope.READ}), False, "session")
 
 
 def _income(lake, revenue, *, known_at, filed=date(2025, 2, 10), **more):
@@ -136,6 +136,7 @@ def _trade(day, filed, code="P", *, known_at=None, owner="A. Boss", link="https:
         "transaction_date": day,
         "filing_date": filed,
         "owner_name": owner,
+        "owner_cik": None,
         "owner_relation": "officer",
         "owner_title": "CEO",
         "transaction_code": code,
@@ -143,6 +144,7 @@ def _trade(day, filed, code="P", *, known_at=None, owner="A. Boss", link="https:
         "shares": 10.0,
         "price": 5.0,
         "value": 50.0,
+        "post_transaction_amount": 90.0,
         "sec_link": link,
         "known_at": known_at,
     }
@@ -232,6 +234,7 @@ def _holder(name, day, pct, kind="institution"):
         "name": name,
         "snapshot_date": day,
         "total_shares_pct": pct,
+        "total_assets_pct": None,
         "current_shares": 100,
         "change_shares": -5,
         "change_pct": -4.8,

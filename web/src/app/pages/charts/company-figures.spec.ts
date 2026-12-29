@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import type { CompanyStatements } from '../../api/generated/types.gen';
+import { nextRequest } from '../../../testing/http';
 import { CompanyFigures } from './company-figures';
 import { statementTable } from './company-figures-view';
 
@@ -91,17 +92,11 @@ describe('CompanyFigures', () => {
     body: object,
     status = 200,
   ) {
-    const url = `/api/market/instruments/UP.US/${part}`;
-    let found = http.match((r) => r.url === url);
-    for (let i = 0; i < 20 && !found.length; i++) {
-      await new Promise((r) => setTimeout(r));
-      found = http.match((r) => r.url === url);
-    }
-    expect(found.length).toBe(1);
-    found[0].flush(body, { status, statusText: String(status) });
+    const found = await nextRequest(http, `/api/market/instruments/UP.US/${part}`);
+    found.flush(body, { status, statusText: String(status) });
     await fixture.whenStable();
     fixture.detectChanges();
-    return found[0].request;
+    return found.request;
   }
 
   const text = (fixture: { nativeElement: HTMLElement }) =>

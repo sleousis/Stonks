@@ -79,7 +79,7 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
     @if (!hidden()) {
       <section class="page-section" aria-labelledby="company-title">
         <header class="section-head">
-          <h2 id="company-title">{{ 'Company figures' | t }}</h2>
+          <h2 id="company-title">{{ 'The company in figures' | t }}</h2>
           <div class="known">
             <label for="company-day">{{ 'As known on' | t }}</label>
             <input
@@ -99,7 +99,7 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
           <app-page-tabs
             #tabs
             idPrefix="company"
-            [label]="'Company figures' | t"
+            [label]="'The company in figures' | t"
             [tabs]="views"
             [selected]="view()"
             (selectedChange)="view.set($any($event))"
@@ -171,6 +171,9 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                         </p>
                       </div>
                     }
+                    @if (s.unit) {
+                      <p class="hint unit">{{ s.unit }}</p>
+                    }
                     <div
                       class="table-scroll"
                       tabindex="0"
@@ -207,7 +210,9 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                           <tr>
                             <th scope="row">{{ 'Reported on' | t }}</th>
                             @for (c of s.columns; track c.end) {
-                              <td class="num">{{ c.filed ? date(c.filed) : ('Not given' | t) }}</td>
+                              <td class="end" [class.num]="c.filed">
+                                {{ c.filed ? date(c.filed) : ('Not given' | t) }}
+                              </td>
                             }
                           </tr>
                           <tr>
@@ -220,7 +225,6 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                       </table>
                     </div>
                     <p class="hint">
-                      {{ s.unit }}
                       @if (s.late) {
                         {{
                           'Some were loaded after the day they were reported, so they may hold later corrections.'
@@ -355,6 +359,9 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
       color: var(--muted);
       font-size: var(--text-sm);
     }
+    .unit {
+      margin: 0 0 var(--space-2);
+    }
     .summary {
       margin: 0 0 var(--space-4);
     }
@@ -379,9 +386,12 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
     .accounts th:first-child {
       position: sticky;
       left: 0;
-      z-index: 1;
+      z-index: var(--z-raised);
       max-width: 16rem;
       background: var(--bg);
+    }
+    .accounts tbody tr:hover th:first-child {
+      background: var(--sunk);
     }
     .table-scroll {
       mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--edge-end)), transparent);

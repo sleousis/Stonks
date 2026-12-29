@@ -519,9 +519,7 @@ def _estimates(rows: pd.DataFrame, day: date) -> list[AnalystEstimate]:
         estimate = AnalystEstimate(
             period_end=end,
             period=r["period_relative"],
-            seen_at=None
-            if pd.isna(seen)
-            else pd.Timestamp(seen).to_pydatetime().replace(tzinfo=UTC),
+            seen_at=None if pd.isna(seen) else cast(datetime, pd.Timestamp(seen, tz=UTC)),
             eps_avg=_number(r["eps_estimate_avg"]),
             eps_low=_number(r["eps_estimate_low"]),
             eps_high=_number(r["eps_estimate_high"]),
@@ -574,4 +572,6 @@ def _text(value: Any) -> str | None:
 
 
 def _date(value: Any) -> date | None:
-    return None if value is None or pd.isna(value) else pd.Timestamp(value).date()
+    if value is None or pd.isna(value):
+        return None
+    return cast(date, pd.Timestamp(value).date())
