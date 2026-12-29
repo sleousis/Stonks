@@ -496,14 +496,16 @@
                 @if (iv.benchmark && benchmarkNote(iv); as note) {
                   {{ note }}
                 }
-                <a class="text-link touch-link" routerLink="/insights/report">{{
-                  'See one month, quarter or year' | t
-                }}</a>
-                <a class="text-link touch-link" routerLink="/insights/cash-flows">{{
-                  session.can('portfolio.manage')
-                    ? ('Record a deposit or withdrawal' | t)
-                    : ('See deposits and withdrawals' | t)
-                }}</a>
+                <span class="hint-links"
+                  ><a class="text-link touch-link" routerLink="/insights/report">{{
+                    'See one month, quarter or year' | t
+                  }}</a>
+                  <a class="text-link touch-link" routerLink="/insights/cash-flows">{{
+                    session.can('portfolio.manage')
+                      ? ('Record a deposit or withdrawal' | t)
+                      : ('See deposits and withdrawals' | t)
+                  }}</a></span
+                >
               </p>
             }
           </div>
