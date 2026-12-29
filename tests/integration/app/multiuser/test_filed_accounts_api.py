@@ -59,6 +59,7 @@ def test_the_last_twelve_months_as_filed_by_a_day(client, people, settings):
     assert (year["period_end"], year["filing_date"]) == ("2023-12-31", "2024-02-20")
     assert year["figures"]["revenue"] == {
         "value": 100.0,
+        "currency": "USD",
         "filings": ["0000000001-24-000012"],
         "worked_out": False,
     }

@@ -1470,7 +1470,7 @@ The last request for trader access.
 |-------|------|----------|-------------|
 | `filings` | list[string] | yes |  |
 | `lines` | list[string] | yes |  |
-| `value` | number | yes |  |
+| `ratio` | number | yes |  |
 
 ### AccountRuleView
 
@@ -5072,6 +5072,7 @@ Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string | yes |  |
 | `filings` | list[string] | yes |  |
 | `value` | number | yes |  |
 | `worked_out` | boolean | no |  |

@@ -329,13 +329,13 @@
             "title": "Lines",
             "type": "array"
           },
-          "value": {
-            "title": "Value",
+          "ratio": {
+            "title": "Ratio",
             "type": "number"
           }
         },
         "required": [
-          "value",
+          "ratio",
           "lines",
           "filings"
         ],
@@ -18391,6 +18391,10 @@
       },
       "FiledFigure": {
         "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
           "filings": {
             "items": {
               "type": "string"
@@ -18410,6 +18414,7 @@
         },
         "required": [
           "value",
+          "currency",
           "filings"
         ],
         "title": "FiledFigure",

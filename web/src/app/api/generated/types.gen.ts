@@ -209,9 +209,9 @@ export type AccountRatio = {
      */
     lines: Array<string>;
     /**
-     * Value
+     * Ratio
      */
-    value: number;
+    ratio: number;
 };
 
 /**
@@ -10109,6 +10109,10 @@ export type FetchNamesRequest = {
  * FiledFigure
  */
 export type FiledFigure = {
+    /**
+     * Currency
+     */
+    currency: string;
     /**
      * Filings
      */

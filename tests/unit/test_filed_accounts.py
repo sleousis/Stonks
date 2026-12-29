@@ -96,7 +96,7 @@ def test_ratios_use_the_twelve_months_and_the_balance_at_their_end():
     accounts = filed_accounts(pd.DataFrame(rows))
     assert accounts.trailing_year is not None
     ratios = accounts.trailing_year.ratios
-    assert {k: v.value for k, v in ratios.items()} == {
+    assert {k: v.ratio for k, v in ratios.items()} == {
         "net_margin": 0.1,
         "free_cash_flow_margin": 0.15,
         "return_on_equity": 0.2,
@@ -129,6 +129,7 @@ def test_two_currencies_are_never_mixed():
     assert accounts.currency == "EUR"
     assert accounts.trailing_year is not None
     assert accounts.trailing_year.figures["revenue"].value == 100
+    assert accounts.trailing_year.figures["revenue"].currency == "EUR"
     assert "total_assets" not in accounts.trailing_year.figures
     assert "return_on_assets" not in accounts.trailing_year.ratios
 
@@ -165,6 +166,7 @@ def test_earnings_per_share_are_shown_as_printed_and_never_added_up():
     rows += _to_date(2024, "revenue", 20)
     accounts = filed_accounts(pd.DataFrame(rows))
     assert accounts.years[0].figures["eps_diluted"].value == 1.0
+    assert accounts.years[0].figures["eps_diluted"].currency == "USD"
     assert accounts.trailing_year is not None
     assert set(accounts.trailing_year.figures) == {"revenue"}
 

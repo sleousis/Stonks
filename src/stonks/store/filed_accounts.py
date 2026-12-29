@@ -84,6 +84,8 @@ _GAP_DAYS = 7
 @dataclass(frozen=True)
 class FiledFigure:
     value: float
+    #: What ``value`` is in, for a figure per share too.
+    currency: str
     #: The accession numbers of the filings it came from, the newest first.
     filings: list[str]
     #: Whether Stonks worked it out from other filed figures: a quarter from
@@ -111,7 +113,7 @@ class AccountPeriod:
 
 @dataclass(frozen=True)
 class AccountRatio:
-    value: float
+    ratio: float
     #: The lines it is worked out from.
     lines: list[str]
     filings: list[str]
@@ -205,7 +207,8 @@ def _figure(row: Mapping[Any, Any]) -> FiledFigure:
     filings = [str(row["accession_number"])]
     if row[WORKED_OUT] and row[OTHER_FILING] not in filings:
         filings.append(str(row[OTHER_FILING]))
-    return FiledFigure(float(row["value"]), filings, bool(row[WORKED_OUT]))
+    currency = str(row["unit"]).partition("/")[0]
+    return FiledFigure(float(row["value"]), currency, filings, bool(row[WORKED_OUT]))
 
 
 def _periods(figures: pd.DataFrame, frequency: str) -> list[AccountPeriod]:
@@ -247,7 +250,8 @@ def _trailing_year(figures: pd.DataFrame) -> TrailingYear | None:
             if four:
                 names = [n for q in four for n in _figure(q).filings]
                 total = sum(float(q["value"]) for q in four)
-                found[str(item)] = FiledFigure(total, list(dict.fromkeys(names)), True)
+                currency = str(four[0]["unit"])
+                found[str(item)] = FiledFigure(total, currency, list(dict.fromkeys(names)), True)
                 filed.extend(q["filing_date"] for q in four)
                 break
     if not any(item in found for item in flows["line_item"]):
@@ -279,7 +283,7 @@ def _ratios(figures: Mapping[str, FiledFigure]) -> dict[RatioName, AccountRatio]
         if any(line not in figures for line in lines) or figures[under].value <= 0:
             continue
         out[name] = AccountRatio(
-            value=sum(figures[line].value for line in over) / figures[under].value,
+            ratio=sum(figures[line].value for line in over) / figures[under].value,
             lines=lines,
             filings=list(dict.fromkeys(n for line in lines for n in figures[line].filings)),
         )
