@@ -8,9 +8,9 @@ TEMPLATE = RuleTemplate(
     id="monthly_rotation",
     name=Said("Move to the strongest each month", "Κάθε μήνα στις πιο δυνατές"),
     idea=Said(
-        "Decides once a month. Buys stocks that rose over the last six months and did better "
+        "Decides once a month. Buys stocks that rose over the last three months and did better "
         "than four in five of the list. Sells the ones that fell behind half of it.",
-        "Αποφασίζει μία φορά τον μήνα. Αγοράζει μετοχές που ανέβηκαν το τελευταίο εξάμηνο και "
+        "Αποφασίζει μία φορά τον μήνα. Αγοράζει μετοχές που ανέβηκαν το τελευταίο τρίμηνο και "
         "πήγαν καλύτερα από τις τέσσερις στις πέντε της λίστας. Πουλά όσες έμειναν πίσω από τις "
         "μισές.",
     ),
@@ -30,7 +30,7 @@ TEMPLATE = RuleTemplate(
         "interval": "1d",
         "universe": {"asset_classes": ["equity"]},
         "indicators": [
-            {"id": "rise", "kind": "roc", "period": 126},
+            {"id": "rise", "kind": "roc", "period": 63},
             {"id": "place", "kind": "score", "of": "rise", "how": "place"},
         ],
         "entry": {

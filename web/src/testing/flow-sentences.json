@@ -86,7 +86,7 @@
     ],
     "monthly_rotation": [
       "Names traded daily | Everything the daily trading run trades: Stocks.",
-      "Change in price | Over the last 126 days.",
+      "Change in price | Over the last 63 days.",
       "Score | The place of “Change in price” among all names that day, from 0 to 1.",
       "Buy when | “Score” is over 0.8 and “Change in price” is over 0.",
       "Sell when | “Score” is under 0.5.",
@@ -208,7 +208,7 @@
     ],
     "monthly_rotation": [
       "Τίτλοι των καθημερινών συναλλαγών | Ό,τι διαπραγματεύεται η ημερήσια εκτέλεση συναλλαγών: Μετοχές.",
-      "Μεταβολή τιμής | Τις τελευταίες 126 ημέρες.",
+      "Μεταβολή τιμής | Τις τελευταίες 63 ημέρες.",
       "Βαθμολογία | Η θέση του «Μεταβολή τιμής» ανάμεσα σε όλους τους τίτλους εκείνη την ημέρα, από 0 έως 1.",
       "Αγορά όταν | «Βαθμολογία» είναι πάνω από 0.8 και «Μεταβολή τιμής» είναι πάνω από 0.",
       "Πώληση όταν | «Βαθμολογία» είναι κάτω από 0.5.",

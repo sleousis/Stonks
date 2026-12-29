@@ -34,7 +34,7 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.fair_tests import FairTests
-from stonks.app.serialize import UtcInput
+from stonks.app.serialize import UtcDatetime, UtcInput
 from stonks.app.studio_flow import StudioFlow, Text, roles_of, stored_list
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.principal import Principal
@@ -243,7 +243,7 @@ class BlockValue(BaseModel):
     count: ValueCount | None = None
     rows: list[LimitRow] | None = None
     not_used: bool = False
-    known_at: datetime | None = Field(
+    known_at: UtcDatetime | None = Field(
         default=None,
         description="When this value became known, never earlier than what it reads.",
     )
