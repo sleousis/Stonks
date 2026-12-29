@@ -102,6 +102,7 @@ READ_TOOLS = {
     "list_indices",
     "get_index_members",
     "get_bars",
+    "get_filed_accounts",
     "get_coverage",
     "get_market_breadth",
     "list_orders",
