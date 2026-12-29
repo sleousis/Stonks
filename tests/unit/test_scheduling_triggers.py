@@ -121,6 +121,48 @@ def test_interval_is_anchored_not_drifting():
     assert [f.scheduled_for.hour for f in fires] == [12, 16]
 
 
+@pytest.mark.parametrize(
+    "trigger",
+    [
+        IntervalTrigger(timedelta(minutes=1)),
+        IntervalTrigger(timedelta(hours=4)),
+        SessionTrigger("XNYS", offset=timedelta(minutes=30)),
+        DailyTrigger(time(6, 0)),
+        DailyTrigger(time(22, 0), weekdays=frozenset({4}), calendar="XNYS"),
+    ],
+    ids=["every minute", "every 4 hours", "session", "daily", "fridays"],
+)
+def test_the_next_fire_does_not_list_the_ones_after_it(trigger, monkeypatch):
+    """Every page asks for the next run of every job (``GET /api/schedule``),
+    so it must not build the 86,400 fires a job of every minute has in 60 days."""
+    now = _utc(2026, 9, 25, 5, 17)
+    expected = trigger.fires_between(now, now + timedelta(days=60))[0]
+    built: list[Fire] = []
+
+    def counted(*args):
+        built.append(Fire(*args))
+        return built[-1]
+
+    monkeypatch.setattr("stonks.scheduling.triggers.Fire", counted)
+    assert trigger.next_fire(now) == expected
+    assert len(built) <= 10
+
+
+def test_the_next_fire_is_found_past_a_long_closure():
+    # Golden Week 2019: Tokyo closed from 27 April to 6 May.
+    trig = SessionTrigger("XTKS", anchor="open")
+    assert trig.next_fire(_utc(2019, 4, 26, 12)).as_of == date(2019, 5, 7)
+
+
+def test_interval_next_fire_is_strictly_after_and_within_the_look_ahead():
+    trig = IntervalTrigger(timedelta(minutes=1))
+    at = _utc(2026, 9, 25, 8)
+    assert trig.next_fire(at).scheduled_for == at + timedelta(minutes=1)
+    assert trig.next_fire(at - timedelta(microseconds=1)).scheduled_for == at
+    # A grid of 90 days whose next point is over 60 days away.
+    assert IntervalTrigger(timedelta(days=90)).next_fire(_utc(1970, 1, 2)) is None
+
+
 def test_interval_must_be_positive():
     with pytest.raises(ValueError):
         IntervalTrigger(timedelta(0))

@@ -39,6 +39,8 @@ export const HOVERS = {
     'Marks the row under the mouse: arrow keys, or tap the row.',
   'src/app/shared/ui/ticker-input/ticker-input.ts':
     'Marks the row under the mouse: arrow keys, or tap the row.',
+  'src/app/pages/insights/together/alike-grid.ts':
+    'Reads the pair under the mouse: arrow keys, or tap the cell.',
   'src/app/pages/landing/landing.page.html': 'Marks the row under the mouse as decoration.',
   'src/app/shared/ui/toast-outlet.ts': 'Holds the message: keyboard focus holds it too.',
   'src/app/shell/running-jobs.ts': 'Opens the list: a press or Enter opens it too.',

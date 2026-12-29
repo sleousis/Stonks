@@ -2,6 +2,12 @@
   <ng-container actions>
     @if (selected(); as w) {
       @if (w.tickers.length) {
+        <a
+          class="btn"
+          routerLink="/insights/together"
+          [queryParams]="{ of: 'watchlist', list: w.id }"
+          >{{ 'What moves together' | t }}</a
+        >
         <a class="btn" routerLink="/lab" [queryParams]="labLink(w)">{{ 'Open in the lab' | t }}</a>
       }
     }
