@@ -12,6 +12,11 @@ and ``strike_band`` keeps strikes within that fraction of the
 underlying's price (the vendor's ``underlying_price``, else the lake's
 close of the day). Both are off when ``None``.
 
+A long range loads in windows of a week (``options.data.windows``): each is
+filtered and stored before the next is asked for. An underlying that breaks
+off part way counts as failed, its stored windows stay, and the run row and
+``OptionIngestResult.resume`` name the day to go on from.
+
 Data care (REQ-ADV-OPTDATA-*): each row's quote quality is checked and the
 flags are counted on the run row (``quality_json``), the run row records
 the quote rows stored (``rows_written``), every stored day is reduced to
@@ -26,9 +31,11 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as clock_today
 from stonks.ingest.backfill.budget import BudgetExhausted
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.ingest.redact import format_exception
@@ -38,6 +45,7 @@ from stonks.logging import get_logger
 from stonks.options.data.budget import refused_sentence, stopped_sentence
 from stonks.options.data.iv_history import lake_market, record_iv_history
 from stonks.options.data.quality import QualityTally, quote_flag
+from stonks.options.data.windows import load_windows
 from stonks.options.store import OptionStore
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -59,6 +67,8 @@ class OptionIngestResult:
     ok: tuple[str, ...] = ()
     #: Underlying -> its raw error, keys scrubbed (the CLI and admins).
     failed: dict[str, str] = field(default_factory=dict[str, str])
+    #: Failed underlyings that are stored in part -> the first day missing.
+    resume: dict[str, date] = field(default_factory=dict[str, date])
     #: The underlyings not asked for because ``stop`` ended the run early.
     left: tuple[str, ...] = ()
     #: The quote quality summary stored on the run row (REQ-ADV-OPTDATA-11).
@@ -121,23 +131,30 @@ def ingest_option_quotes(
     budget: CallBudget | None = None,
     calls_needed: int | None = None,
     iv_history: bool = True,
+    today: date | None = None,
 ) -> OptionIngestResult:
     """One ``ingest_runs`` row over ``underlyings``. ``stop`` is asked
     between underlyings: once true the run ends early and the rest are in
     ``left`` (a restart runs them later). With ``budget`` the run first
     asks for ``calls_needed`` calls (one per underlying when unset) and
-    does not start without them; underlyings the allowance does not reach
+    does not start without them (at least one per window of a long range);
+    underlyings the allowance does not reach
     are failed with a plain reason, so a restart does not spin on them."""
     store = OptionStore(lake)
+    windows = load_windows(source.source_id, since, until, today or clock_today(SYSTEM_CLOCK))
     run_id = lake.open_ingest_run(source.source_id, "options")
     if budget is not None:
         try:
-            budget.ensure_room(calls_needed if calls_needed is not None else len(underlyings))
+            needed = calls_needed if calls_needed is not None else len(underlyings)
+            if needed and len(windows) > 1:
+                needed = max(needed, len(underlyings) * len(windows))
+            budget.ensure_room(needed)
         except BudgetExhausted as exc:
             return _refused(lake, run_id, underlyings, exc)
         source.set_request_meter(budget)
     ok: list[str] = []
     failed: dict[str, str] = {}
+    resume: dict[str, date] = {}
     last_exc: BaseException | None = None
     total = 0
     left: tuple[str, ...] = ()
@@ -150,15 +167,25 @@ def ingest_option_quotes(
             if i and stop is not None and stop():
                 left = tuple(underlyings[i:])
                 break
+            loaded = 0
             try:
-                rows = list(source.fetch_option_quotes(underlying, since, until))
-                closes = (
-                    _closes(lake, underlying, since, until) if strike_band is not None else None
-                )
-                rows = filter_rows(
-                    rows, max_expiry_days=max_expiry_days, strike_band=strike_band, closes=closes
-                )
-                total += store.upsert_quotes(rows, source.source_id)
+                for first, last in windows:
+                    rows = list(source.fetch_option_quotes(underlying, first, last))
+                    closes = (
+                        _closes(lake, underlying, first, last) if strike_band is not None else None
+                    )
+                    rows = filter_rows(
+                        rows,
+                        max_expiry_days=max_expiry_days,
+                        strike_band=strike_band,
+                        closes=closes,
+                    )
+                    loaded += store.upsert_quotes(rows, source.source_id)
+                    if loaded and last is not None and last != windows[-1][1]:
+                        resume[underlying] = last + timedelta(days=1)
+                    tally.add(quote_flag(r.contract, r.bid, r.ask, _spot(r, closes)) for r in rows)
+                    if iv_history and rows:
+                        _record_history(lake, underlying, rows, market, run_id)
             except (BudgetExhausted, QuotaExceededError) as exc:
                 # the allowance is spent: this and every later underlying wait
                 if isinstance(exc, QuotaExceededError) and budget is not None:
@@ -188,17 +215,19 @@ def ingest_option_quotes(
                     run_id=run_id,
                 )
                 continue
+            finally:
+                total += loaded
             ok.append(underlying)
-            tally.add(quote_flag(r.contract, r.bid, r.ask, _spot(r, closes)) for r in rows)
-            if iv_history and rows:
-                _record_history(lake, underlying, rows, market, run_id)
-            _log.info("options.ingest.ok", underlying=underlying, rows=len(rows), run_id=run_id)
+            resume.pop(underlying, None)
+            _log.info("options.ingest.ok", underlying=underlying, rows=loaded, run_id=run_id)
         finished = True
     finally:
         if budget is not None:
             source.set_request_meter(None)
         # a cancel or a shutdown still closes the row
-        status = "error" if not finished or (failed and not ok) else "partial" if failed else "ok"
+        nothing = failed and not ok and not resume
+        status = "error" if not finished or nothing else "partial" if failed else "ok"
+        plain = out_of_calls or _run_error(failed, resume, len(ok), finished, last_exc)
         quality = json.dumps(tally.as_dict())
         _store_quality(lake, run_id, quality)
         lake.close_ingest_run(
@@ -207,11 +236,11 @@ def ingest_option_quotes(
             len(failed),
             status,
             # a plain sentence for everyone, the raw errors for admins (REQ-DATA-ING-10)
-            error=out_of_calls or _run_error(failed, len(ok) + len(failed), finished, last_exc),
+            error=" ".join(s for s in (plain, _resume_sentence(resume)) if s) or None,
             error_detail="\n".join(f"{u}: {e}" for u, e in failed.items()) or None,
             rows_written=total,
         )
-    return OptionIngestResult(run_id, status, total, tuple(ok), failed, left, quality)
+    return OptionIngestResult(run_id, status, total, tuple(ok), failed, resume, left, quality)
 
 
 def _spot(row: OptionQuoteRow, closes: dict[date, float] | None) -> float | None:
@@ -261,11 +290,24 @@ def _refused(
         rows_written=0,
     )
     _log.warning("options.ingest.refused", reason=exc.reason, run_id=run_id)
-    return OptionIngestResult(run_id, "error", 0, (), failed, (), None, refused=True)
+    return OptionIngestResult(run_id, "error", 0, (), failed, refused=True)
+
+
+def _resume_sentence(resume: dict[str, date]) -> str | None:
+    """Where to go on with the underlyings that broke off part way."""
+    if not resume:
+        return None
+    names = [f"{u} from {day.isoformat()}" for u, day in resume.items()]
+    more = f" and {len(names) - _SHOWN} more" if len(names) > _SHOWN else ""
+    return f"The days before are stored, go on with {', '.join(names[:_SHOWN])}{more}."
 
 
 def _run_error(
-    failed: dict[str, str], asked: int, finished: bool, last: BaseException | None
+    failed: dict[str, str],
+    resume: dict[str, date],
+    loaded: int,
+    finished: bool,
+    last: BaseException | None,
 ) -> str | None:
     """The run row's plain sentence, or ``None`` when every underlying
     loaded. A refused key or a spent allowance is named as the cause."""
@@ -276,8 +318,13 @@ def _run_error(
     cause = known_cause(last) if last is not None else None
     if cause is not None:
         return cause
-    names = list(failed)
+    names, asked = list(failed), loaded + len(failed)
     more = f" and {len(names) - _SHOWN} more" if len(names) > _SHOWN else ""
+    if resume and not loaded:
+        return (
+            f"{len(names)} of {asked} underlyings did not load in full: "
+            f"{', '.join(names[:_SHOWN])}{more}."
+        )
     return (
         f"{len(names)} of {asked} underlyings could not be loaded: "
         f"{', '.join(names[:_SHOWN])}{more}. The others are stored."

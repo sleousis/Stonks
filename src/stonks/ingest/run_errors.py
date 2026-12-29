@@ -19,6 +19,8 @@ from stonks.ingest.sources.base import (
 QUOTA_MESSAGE = "The data provider's daily allowance is used up. It resets at midnight UTC."
 RATE_MESSAGE = "The data provider asked us to slow down. Try again later."
 UNSUPPORTED_MESSAGE = "This data source does not offer this kind of data."
+#: A run that ended because the source stopped answering.
+OUTAGE_MESSAGE = "The data provider is not answering, so the update stopped."
 #: A run that stopped on an error on our side (a bug, a lake error, a stop).
 ABORTED_MESSAGE = (
     "The data update stopped because of a problem on our side. An admin can see the details."
@@ -36,6 +38,16 @@ def known_cause(exc: BaseException) -> str | None:
     if isinstance(exc, UnsupportedCapabilityError):
         return UNSUPPORTED_MESSAGE
     return None
+
+
+def outage_error(exc: BaseException, *, not_tried: int) -> str:
+    """The sentence for a run that stopped on an outage whose last failure
+    was ``exc``, with ``not_tried`` units never asked for."""
+    said = known_cause(exc) or OUTAGE_MESSAGE
+    if not not_tried:
+        return said
+    were = "1 item was" if not_tried == 1 else f"{not_tried} items were"
+    return f"{said} {were} not asked for."
 
 
 def plain_run_error(exc: BaseException, *, failed: int, total: int) -> str:

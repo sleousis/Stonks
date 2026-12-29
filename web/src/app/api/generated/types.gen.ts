@@ -1424,6 +1424,10 @@ export type BackfillPhaseView = {
      */
     failed: number;
     /**
+     * Fetched At
+     */
+    fetched_at?: string | null;
+    /**
      * Listed
      */
     listed: boolean;
@@ -1431,6 +1435,14 @@ export type BackfillPhaseView = {
      * Phase
      */
     phase: string;
+    /**
+     * Refresh Days
+     */
+    refresh_days?: number | null;
+    /**
+     * Refresh Left
+     */
+    refresh_left?: number;
     /**
      * Remaining
      */
@@ -12943,6 +12955,10 @@ export type IngestResultView = {
      * Kind
      */
     kind: string;
+    /**
+     * Outage
+     */
+    outage?: boolean;
     quality?: IngestQualityView | null;
     /**
      * Run Id

@@ -36,8 +36,10 @@ from stonks.ingest.schemas import DefiTvlRow, FinancialStatementsBundle, RawPric
 from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
+    SourceUnavailableError,
     UnknownSymbolError,
     UnsupportedCapabilityError,
+    is_transient,
     read_json_capped,
 )
 from stonks.logging import get_logger
@@ -49,6 +51,10 @@ _log = get_logger("stonks.ingest.sources.defillama")
 
 class DefiLlamaResponseError(DataSourceError):
     """The vendor answered with something that is not a TVL series."""
+
+
+class DefiLlamaUnreadableError(DefiLlamaResponseError, SourceUnavailableError):
+    """A body that is not JSON at all, such as a maintenance page."""
 
 
 class DefiLlamaUnknownChainError(UnknownSymbolError):
@@ -118,22 +124,6 @@ def parse_chain_tvl_response(chain: str, payload: Any, *, source: str) -> Iterat
         )
     for day in sorted(by_day):
         yield DefiTvlRow(chain=canonical, observation_date=day, tvl_usd=by_day[day], source=source)
-
-
-_RETRYABLE_TRANSPORT_ERRORS = (
-    requests.ConnectionError,
-    requests.Timeout,
-    requests.exceptions.ChunkedEncodingError,
-)
-
-
-def _is_retryable(exc: BaseException) -> bool:
-    if isinstance(exc, _RETRYABLE_TRANSPORT_ERRORS):
-        return True
-    if isinstance(exc, requests.HTTPError) and exc.response is not None:
-        status = exc.response.status_code
-        return status == 429 or status >= 500
-    return False
 
 
 class DefiLlamaDataSource(DataSource):
@@ -218,7 +208,7 @@ class DefiLlamaDataSource(DataSource):
             except DataSourceError:
                 raise
             except Exception as exc:
-                retry = _is_retryable(exc) and attempt < self._max_retries
+                retry = is_transient(exc) and attempt < self._max_retries
                 self._log.warning(
                     "defillama.request.failed",
                     url=url,
@@ -254,6 +244,6 @@ class DefiLlamaDataSource(DataSource):
             )
         except ValueError:
             snippet = response.text.strip()[:200]
-            raise DefiLlamaResponseError(
+            raise DefiLlamaUnreadableError(
                 f"undecodable TVL response for {chain!r}: {snippet!r}"
             ) from None

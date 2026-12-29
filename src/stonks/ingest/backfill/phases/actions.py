@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from datetime import timedelta
 from typing import Any
 
 from stonks.ingest.backfill.base import (
@@ -26,10 +27,16 @@ class ActionsPhase(BackfillPhase):
     order = 30
     title = "Dividends and splits"
     batch_size = 20
+    refresh_after = timedelta(days=7)
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         for ticker, _cls, kind, delisted in instrument_rows(ctx, asset_classes=["equity"]):
-            yield UnitSpec(ticker, exchange_of(ticker), instrument_priority(kind, delisted))
+            yield UnitSpec(
+                ticker,
+                exchange_of(ticker),
+                instrument_priority(kind, delisted),
+                refresh=not delisted,
+            )
 
     def estimate(self, unit: Unit) -> int:
         return 2

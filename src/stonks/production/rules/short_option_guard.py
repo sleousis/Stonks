@@ -13,7 +13,9 @@ An opening unit is dropped when:
 - it sells a call not covered by a long call in the unit or by free
   shares in the book (``naked short call``);
 - it sells a put not covered by a long put in the unit and the cash left
-  cannot secure the strike (``cash_secured`` is on by default);
+  cannot secure the strike (``cash_secured`` is on by default). A long
+  option covers only when it expires on or after the short one
+  (``stonks.options.risk.uncovered_shorts``);
 - its shape needs a higher level than ``approval_level``;
 - a short leg expires in fewer than ``min_dte`` days;
 - it would take the short contracts on one underlying above
@@ -30,7 +32,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.options import OptionContract
-from stonks.options.risk import OptionRiskView
+from stonks.options.risk import OptionRiskView, uncovered_shorts
 from stonks.production.rules import Breach, RiskContext, register_rule
 from stonks.production.rules._options import (
     OptionRiskRule,
@@ -103,21 +105,17 @@ class ShortOptionGuard(OptionRiskRule):
                 )
         covered_calls = True
         for underlying in {c.underlying for c, _ in options}:
-            shorts = sum(
-                -q * c.multiplier
-                for c, q in options
-                if c.underlying == underlying and c.is_call and q < 0
-            )
-            longs = sum(
-                q * c.multiplier
-                for c, q in options
-                if c.underlying == underlying and c.is_call and q > 0
-            )
-            unit_shares = max(positions.get(underlying, 0.0), 0.0)
-            cover = longs + unit_shares + free_cover(book, view, underlying)
-            if shorts > cover + 1e-9:
-                return Breach(f"naked short call on {underlying}", limit=cover, observed=shorts)
-            if shorts > unit_shares + free_cover(book, view, underlying) + 1e-9:
+            legs = [(c, q) for c, q in options if c.underlying == underlying]
+            shorts = sum(-q * c.multiplier for c, q in legs if c.is_call and q < 0)
+            uncovered_calls = sum(units for _, units in uncovered_shorts(legs, "call"))
+            shares = max(positions.get(underlying, 0.0), 0.0) + free_cover(book, view, underlying)
+            if uncovered_calls > shares + 1e-9:
+                return Breach(
+                    f"naked short call on {underlying}",
+                    limit=shorts - uncovered_calls + shares,
+                    observed=shorts,
+                )
+            if shorts > shares + 1e-9:
                 covered_calls = False
             if s.max_short_contracts is not None:
                 held = sum(
@@ -141,20 +139,13 @@ class ShortOptionGuard(OptionRiskRule):
                 observed=float(need),
             )
         if s.cash_secured:
-            uncovered = 0.0
-            for contract, qty in options:
-                if contract.right != "put" or qty >= 0:
-                    continue
-                long_puts = sum(
-                    q
-                    for c, q in options
-                    if c.right == "put"
-                    and q > 0
-                    and c.underlying == contract.underlying
-                    and c.expiry == contract.expiry
+            uncovered = sum(
+                units * contract.strike
+                for underlying in {c.underlying for c, _ in options}
+                for contract, units in uncovered_shorts(
+                    [(c, q) for c, q in options if c.underlying == underlying], "put"
                 )
-                naked = max(-qty - long_puts, 0.0)
-                uncovered += naked * contract.strike * contract.multiplier
+            )
             if uncovered > 0:
                 cost = unit_cost(unit, view) or 0.0
                 free = ctx.portfolio.cash - cost - reserved_for_puts(book, view)

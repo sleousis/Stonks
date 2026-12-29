@@ -69,7 +69,7 @@ class LegSelector:
             iv = model.implied_vol(base, quote.mid)
         if iv is None:
             return None
-        return model.greeks(market.inputs(contract, quote.as_of, spot=spot, vol=iv)).delta
+        return model.delta(market.inputs(contract, quote.as_of, spot=spot, vol=iv))
 
     def by_delta(
         self,

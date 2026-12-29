@@ -24,6 +24,7 @@ the scheduler alerts.
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 from abc import ABC, abstractmethod
@@ -33,6 +34,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from stonks.ingest.run_errors import OUTAGE_MESSAGE
 from stonks.logging import get_logger
 from stonks.scheduling.calendar import universe_trades_on
 from stonks.scheduling.config import (
@@ -59,6 +61,10 @@ if TYPE_CHECKING:
 #: The actor recorded on every scheduled run (see docs/design/accounts-and-modes.md).
 SCHEDULER_ACTOR = "service:scheduler"
 
+#: What an update that stopped because the provider did not answer adds to
+#: its run's detail. The scheduler keeps asking on it (``retry_outages``).
+OUTAGE_DETAIL: dict[str, Any] = {"outage": True, "error": OUTAGE_MESSAGE}
+
 _log = get_logger("stonks.scheduling.jobs")
 
 JobRunStatus = Literal["succeeded", "skipped", "failed"]
@@ -75,6 +81,9 @@ class JobSpec:
     ping_url: str | None = None
     #: Tries after a failed one (idempotent jobs only, REQ-OPS-SCHED-18).
     retries: int = 0
+    #: Keep trying after ``retries`` while the data provider does not answer,
+    #: until the deadline (REQ-OPS-SCHED-18).
+    retry_outages: bool = False
     #: The job's own time limit; the scheduler uses the shorter of this and
     #: ``[scheduler].job_timeout_minutes`` (REQ-OPS-SCHED-19).
     timeout: timedelta | None = None
@@ -633,6 +642,7 @@ def build_job_specs(
                 catch_up=job.catch_up or config.catch_up,
                 ping_url=ping,
                 retries=job.retries,
+                retry_outages=job.retry_outages,
                 timeout=timedelta(minutes=job.timeout_minutes) if job.timeout_minutes else None,
                 lane=job.lane or job_lane(config, job.action),
             )
@@ -652,6 +662,14 @@ def _validate_calendar(trigger: Trigger) -> None:
     name = getattr(trigger, "calendar", None)
     if name:
         get_calendar(name)
+
+
+def cancel_after(ctx: RunContext) -> float:
+    """Seconds an ingest the trading lane waits for may take before the
+    scheduler asks it to stop: the job's own limit. Without one the
+    executor's limit counts."""
+    limit = ctx.spec.timeout
+    return limit.total_seconds() if limit is not None else math.inf
 
 
 def price_source(ctx: RunContext) -> str:
@@ -754,6 +772,19 @@ def backfill_topup_outcome(
     keys = ("stopped", "detail", "phases", "units_done", "units_failed", "units_retry", "calls")
     detail |= {k: result.get(k) for k in keys if k in result}
     return JobOutcome("failed" if result.get("units_failed") else "succeeded", detail)
+
+
+def backfill_refresh_wait(state: str) -> str | None:
+    """Why ``backfill_refresh`` leaves the backfill inside the app alone
+    (``None``: start it). One that runs refreshes by itself, a pause is a
+    person's choice, and the first full fill is started by a person."""
+    return {
+        "off": "backfill_not_in_app",
+        "idle": "backfill_never_started",
+        "running": "backfill_running",
+        "pausing": "backfill_paused",
+        "paused": "backfill_paused",
+    }.get(state)
 
 
 def cleanup_outcome(result: Mapping[str, Any]) -> JobOutcome:

@@ -24,12 +24,16 @@ space). The spot drops by each dividend on its ex-date, so a call can be
 exercised just before it (REQ-ADV-OPTPRICE-8). The rest of
 ``dividend_yield`` (a trailing yield beyond the known dividends) stays a
 continuous yield. The approximations above cannot take a discrete
-dividend, which is why they step aside.
+dividend, which is why they step aside. A grid price takes about sixty
+times as long as an approximation, so with dividends the implied vol starts
+from the approximation's own answer (``solve_implied_vol_near``) and
+``delta`` prices only its two bumps.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Any
 
 import QuantLib as ql
@@ -41,14 +45,20 @@ from stonks.options.pricing.base import (
     Greeks,
     PricingInputs,
     PricingModel,
+    finite_difference_delta,
     register_pricing_model,
     solve_implied_vol,
+    solve_implied_vol_near,
 )
 
 #: Steps of the binomial tree.
 STEPS = 801
 #: Time and space steps of the finite-difference engine (discrete dividends).
 FD_GRID = 200
+#: A price this close to the exercise value carries no usable vol slope.
+_NEAR_INTRINSIC = 1e-3
+#: The vol bump of the slope the implied vol search starts with.
+_VEGA_BUMP = 1e-3
 _EVALUATION_DATE = ql.Date(2, 1, 2001)
 
 
@@ -217,6 +227,28 @@ class _QuantLibAmerican(PricingModel):
         if not math.isfinite(value):  # pragma: no cover - defensive
             value = BlackScholes().price(inputs)
         return max(value, inputs.intrinsic)
+
+    def delta(self, inputs: PricingInputs) -> float:
+        return finite_difference_delta(self.price, inputs)
+
+    def implied_vol(self, inputs: PricingInputs, price: float) -> float | None:
+        near = self._grid_vol(inputs, price) if inputs.cash_dividends else None
+        return near if near is not None else super().implied_vol(inputs, price)
+
+    def _grid_vol(self, inputs: PricingInputs, price: float) -> float | None:
+        """The implied vol on the grid from the approximation's guess.
+        ``None`` near the bounds, where the full search decides."""
+        if not math.isfinite(price) or price <= inputs.intrinsic + _NEAR_INTRINSIC:
+            return None
+        fast, plain = AmericanBaroneAdesiWhaley(), replace(inputs, cash_dividends=())
+        start = fast.implied_vol(plain, price)
+        if start is None or start <= 2 * _VEGA_BUMP:
+            return None
+        up = fast.price(plain.with_vol(start + _VEGA_BUMP))
+        down = fast.price(plain.with_vol(start - _VEGA_BUMP))
+        return solve_implied_vol_near(
+            self.price, inputs, price, start=start, vega=(up - down) / (2 * _VEGA_BUMP)
+        )
 
 
 @register_pricing_model
