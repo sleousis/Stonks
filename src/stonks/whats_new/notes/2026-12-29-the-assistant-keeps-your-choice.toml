@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/assistant"
+
+[title]
+en = "The assistant keeps your last choice"
+el = "Ο βοηθός κρατά την τελευταία σας επιλογή"
+
+[body]
+en = "When you pick another model after one that could not start, the assistant no longer goes back to the first one by itself. Renaming a skill to a name you already use now tells you so. A research session that was cut short says why instead of showing as running forever."
+el = "Όταν επιλέγετε άλλο μοντέλο αφού ένα δεν μπόρεσε να ξεκινήσει, ο βοηθός δεν επιστρέφει πλέον μόνος του στο πρώτο. Αν μετονομάσετε μια δεξιότητα με όνομα που ήδη χρησιμοποιείτε, σας το λέει. Μια έρευνα που διακόπηκε λέει το γιατί, αντί να φαίνεται για πάντα ότι εκτελείται."

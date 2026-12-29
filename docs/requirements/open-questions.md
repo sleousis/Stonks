@@ -23,3 +23,7 @@ The ten questions of [lead.md](lead.md) and [beyond-competitors.md](../design/be
 - **An account at Kraken.** The 30 days with real orders need it (LEAD6, REQ-LEAD-COIN-19).
 - **Bitvavo's written answer.** It must allow a self-hosted app that supports several exchanges (LEAD6, REQ-LEAD-COIN-20).
 - **Saxo's fees, custody cost and terms.** They decide whether Saxo is added (LEAD6, REQ-LEAD-BRK-11).
+
+## FLOW: What still needs a person
+
+- **One paste into TradingView.** Stonks cannot run Pine. After a change to the exporter a person pastes one export into the Pine Editor and compares a few values, as [tradingview.md](../tradingview.md#paste-it-once) says (REQ-FLOW-SHARE-5).

@@ -308,6 +308,10 @@ def _print_sheet(sheet: Any) -> None:
         f"beta {_fmt(ab.beta, '{:+.2f}')}, coverage {_fmt(sheet.coverage, '{:.0%}')}, "
         f"top-bucket turnover {_fmt(sheet.top_quantile_turnover, '{:.2f}')}"
     )
+    if sheet.tied_dates:
+        from stonks.stats.buckets import tied_note
+
+        console.print(tied_note(sheet.tied_dates, sheet.n_dates))
     for key, groups in sheet.ic_by_group.items():
         parts = ", ".join(f"{g.group} {_fmt(g.mean_ic, '{:+.3f}')}" for g in groups)
         console.print(f"IC by {key.replace('_', ' ')}: {parts}")

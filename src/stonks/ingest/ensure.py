@@ -381,7 +381,11 @@ class DataEnsurer:
     def plan(
         self, tickers: Sequence[str], start: date, end: date, interval: Interval = Interval.DAY_1
     ) -> _Plan:
-        tickers = self.stored_keys(tickers, interval)
+        """What :meth:`ensure` would fetch, each ticker under its stored key."""
+        return self._plan(self.stored_keys(tickers, interval), start, end, interval)
+
+    def _plan(self, tickers: list[str], start: date, end: date, interval: Interval) -> _Plan:
+        """:meth:`plan` for tickers already spelled as stored."""
         plan = _Plan()
         if not interval.is_intraday and interval != Interval.DAY_1:
             # sources serve daily and native intraday bars; coarser ones are
@@ -450,7 +454,7 @@ class DataEnsurer:
         with step(
             "coverage", "Checking coverage", total=len(tickers), unit="ticker", weight=1
         ) as coverage:
-            plan = self.plan(tickers, start, end, interval)
+            plan = self._plan(tickers, start, end, interval)
             coverage.update(done=len(tickers), detail=f"{len(plan.gaps)} with gaps")
         report = EnsureReport(
             interval=str(interval),

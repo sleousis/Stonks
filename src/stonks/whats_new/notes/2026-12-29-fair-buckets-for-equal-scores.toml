@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/lab"
+
+[title]
+en = "Fairer results when names score the same"
+el = "Πιο δίκαια αποτελέσματα όταν οι τίτλοι ισοβαθμούν"
+
+[body]
+en = "When you test a factor, Stonks sorts names into groups by score. Names with the same score now count equally in each group they reach, so the order of your list no longer changes the result. The result tells you when there were too few different scores."
+el = "Όταν δοκιμάζετε έναν παράγοντα, το Stonks χωρίζει τους τίτλους σε ομάδες ανάλογα με τη βαθμολογία τους. Όσοι έχουν την ίδια βαθμολογία μετρούν πλέον εξίσου σε κάθε ομάδα που φτάνουν, οπότε η σειρά της λίστας σας δεν αλλάζει το αποτέλεσμα. Το αποτέλεσμα σας λέει πότε οι διαφορετικές βαθμολογίες ήταν πολύ λίγες."

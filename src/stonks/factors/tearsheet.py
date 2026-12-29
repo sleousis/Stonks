@@ -17,7 +17,10 @@ For any :class:`~stonks.factors.base.Factor` over a universe and window:
   today's classification: it has no versions.
 - **Returns per quantile**: mean forward return of each equal-count bucket
   per horizon, the top-minus-bottom spread, and cumulative returns of each
-  bucket held ``every_bars`` bars at a time.
+  bucket held ``every_bars`` bars at a time. Names with the same value share
+  the buckets their ranks cover (:mod:`stonks.stats.buckets`), and
+  ``tied_dates`` counts the dates on which too few distinct values filled
+  every bucket.
 - **Factor alpha and beta**: the long-short book (top minus bottom bucket,
   turned by the factor's ``direction``) regressed on the equal-weight
   universe return over the same non-overlapping periods.
@@ -72,6 +75,7 @@ from stonks.lab.signal_eval import (
     ic_by_date,
 )
 from stonks.logging import get_logger
+from stonks.stats.buckets import bucket_labels, tied_dates
 from stonks.store.corporate_actions import LakeCorporateActions
 
 __all__ = [
@@ -243,6 +247,8 @@ class FactorTearSheet:
     monthly_ic: list[MonthlyIC] = field(default_factory=list)
     score_turnover: float = math.nan
     top_quantile_turnover: float = math.nan
+    #: Sampled dates on which too few distinct values filled every bucket.
+    tied_dates: int = 0
     #: The IC by period against the factor's paper; empty without one.
     periods: list[PeriodIC] = field(default_factory=list)
     #: The long-short book after costs; ``None`` without a cost model.
@@ -511,11 +517,8 @@ def _size_labels(size: pd.DataFrame, n: int) -> Callable[[int], list[str | None]
         row: list[str | None] = [None] * values.shape[1]
         ok = np.nonzero(np.isfinite(values[t]))[0]
         if ok.size >= n:
-            order = np.argsort(values[t, ok], kind="stable")
-            ranks = np.empty(ok.size, dtype=int)
-            ranks[order] = np.arange(ok.size)
-            for j, r in zip(ok, (ranks * n) // ok.size, strict=True):
-                row[int(j)] = names[int(r)]
+            for j, bucket in zip(ok, bucket_labels(values[t, ok], n), strict=True):
+                row[int(j)] = names[int(bucket)]
         rows.append(row)
     return lambda t: rows[t]
 
@@ -754,6 +757,7 @@ def factor_tearsheet(
         monthly_ic=_monthly(main_ic),
         score_turnover=score_turnover,
         top_quantile_turnover=top_turnover,
+        tied_dates=tied_dates(scores.to_numpy(float), opts.n_quantiles, opts.min_names),
         periods=_periods(factor, scores, main_fwd, main_ic, opts, lags),
         spread_after_costs=net,
         evidence=evidence,
