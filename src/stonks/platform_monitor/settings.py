@@ -191,6 +191,8 @@ class MonitorSettings(_Model):
     # ---- host ------------------------------------------------------------------
     #: Disks to watch (mount points or drive roots). Empty: the system disk.
     disks: list[str] = Field(default_factory=list, max_length=16)
+    #: A watched disk that cannot be read warns the admins after this long.
+    disk_missing_hold_seconds: float = Field(default=180.0, ge=0, le=3600)
     #: The WSL VM's process names on Windows.
     vm_process_names: list[str] = Field(default_factory=lambda: ["VmmemWSL", "vmmem"])
     #: Set once the stonks distro runs: a missing VM is then down.
@@ -247,6 +249,9 @@ class MonitorSettings(_Model):
     deploy_state_path: Path | None = None
     #: A deploy phase older than this no longer counts as "updating".
     deploy_state_fresh_seconds: float = Field(default=900.0, ge=30, le=86400)
+    #: A deployer that stopped reporting warns the admins after this long: a
+    #: PC that just woke up shows an old state file for a moment.
+    deploy_silent_hold_seconds: float = Field(default=180.0, ge=0, le=3600)
 
     # ---- tailnet fallback page ------------------------------------------------
     #: Tailnet logins (``Tailscale-User-Login``, as ``tailscale serve`` sets
