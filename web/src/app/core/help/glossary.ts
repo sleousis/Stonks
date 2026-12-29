@@ -599,11 +599,10 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     short: msg("A portfolio stage: orders go to the broker's paper account. No real money."),
   },
   exchange_practice: {
-    term: msg('Practice'),
+    term: msg('Practice stage'),
     short: msg(
       "A portfolio stage for an exchange with no paper account: Stonks fills orders itself at the exchange's current prices. No real money.",
     ),
-    aliases: ['Practice stage'],
   },
   real_money_small: {
     term: msg('Real money, small'),
