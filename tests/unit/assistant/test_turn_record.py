@@ -276,7 +276,7 @@ def _thinks_reads_and_answers(tmp: Path) -> tuple[Harness, str]:
         ]
 
     h, cid = _set(tmp, ClockModel(clock, step), clock=clock, input_kw={"thinking": True})
-    _once(h, cid)
+    _once(h, cid, "look at AAPL.US")
     return h, cid
 
 
@@ -344,7 +344,7 @@ def _alert_made(tmp: Path) -> tuple[Harness, str]:
     alert = call("create_price_alert", {"ticker": "AAPL.US", "above": 5}, id="a1")
     model = FakeChatModel(turns=[Script(calls=(alert,)), Script(text="The alert is set.")])
     h, cid = _set(tmp, model, tools=("alerts",), allow="create_price_alert")
-    _once(h, cid, "alert me")
+    _once(h, cid, "alert me on AAPL.US")
     return h, cid
 
 
@@ -354,7 +354,7 @@ def _alert_asks_first_then_is_remembered(tmp: Path) -> tuple[Harness, str]:
     model = FakeChatModel(turns=[Script(calls=(alert,)), Script(text="Set.")])
     h, cid = _set(tmp, model, tools=("alerts",))
     h.store.update(cid, mode="ask", ask_before_change=1)
-    _once(h, cid, "alert me")
+    _once(h, cid, "alert me on AAPL.US")
     h.store.allow_tool(cid, "create_price_alert")
     _decide(h, cid, "confirm")
     return h, cid
@@ -374,7 +374,7 @@ def _writes_refused(tmp: Path) -> tuple[Harness, str]:
     calls = tuple(call("create_price_alert", {"ticker": f"T{n}"}, id=f"a{n}") for n in (1, 2))
     model = FakeChatModel(turns=[Script(calls=calls), Script(text="Neither ran.")])
     h, cid = _set(tmp, model, tools=("alerts",), allow="create_price_alert", write_check=check)
-    _once(h, cid, "alert me")
+    _once(h, cid, "alert me on T1 and T2")
     return h, cid
 
 
@@ -387,7 +387,7 @@ def _research_only(tmp: Path) -> tuple[Harness, str]:
         ]
     )
     h, cid = _set(tmp, model, tools=("alerts",), gate=Gate(True, True, None, None))
-    _once(h, cid, "alert me")
+    _once(h, cid, "alert me on AAPL.US")
     return h, cid
 
 
@@ -436,7 +436,7 @@ def _tools_that_fail(tmp: Path) -> tuple[Harness, str]:
         ]
     )
     h, cid = _set(tmp, model, bridge=bridge)
-    _once(h, cid)
+    _once(h, cid, "look at CRASH and BUSY")
     return h, cid
 
 
@@ -482,7 +482,7 @@ def _out_of_steps_then_keep_going(tmp: Path) -> tuple[Harness, str]:
         ]
     )
     h, cid = _set(tmp, model, max_steps=2)
-    _once(h, cid)
+    _once(h, cid, "look at $A")
     carried = h.store.turns_of(cid)[-1].extra["flags"].get("carried")
     _then(h, cid, "keep_going", extra_steps=2, carried=carried)
     return h, cid
@@ -496,7 +496,7 @@ def _out_of_time(tmp: Path) -> tuple[Harness, str]:
     h, cid = _set(
         tmp, ClockModel(clock, _reads), clock=clock, bridge=bridge, turn_deadline_seconds=300
     )
-    _once(h, cid)
+    _once(h, cid, "look at T1 T2 T3 T4 T5 T6")
     return h, cid
 
 
@@ -512,7 +512,7 @@ def _out_of_time_in_the_middle_of_a_step(tmp: Path) -> tuple[Harness, str]:
 
     model = ClockModel(clock, step, closing=[ModelError("gone")])
     h, cid = _set(tmp, model, clock=clock, bridge=bridge, turn_deadline_seconds=300)
-    _once(h, cid)
+    _once(h, cid, "look at $A and $B")
     return h, cid
 
 
@@ -554,10 +554,10 @@ def _waits_for_a_job(tmp: Path) -> tuple[Harness, str]:
     return h, cid
 
 
-def _stopped(h: Harness, cid: str, ready: Callable[[], Any]) -> None:
+def _stopped(h: Harness, cid: str, ready: Callable[[], Any], text: str = "hello") -> None:
     async def go() -> None:
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, text)
             await until(ready)
             assert await h.runtime.stop(tid)
 
@@ -601,7 +601,7 @@ def _stopped_while_it_changes_something(tmp: Path) -> tuple[Harness, str]:
         allow="create_price_alert",
         bridge=FakeBridge(write_delay=2.0),
     )
-    _stopped(h, cid, lambda: h.bridge.calls)
+    _stopped(h, cid, lambda: h.bridge.calls, "alert me on AAPL.US")
     return h, cid
 
 
@@ -730,7 +730,7 @@ def _another_persons_book(tmp: Path) -> tuple[Harness, str]:
     calls = tuple(call("get_bars", {"ticker": t}, id=t) for t in ("MINE", "THEIRS", "BREAK"))
     model = FakeChatModel(turns=[Script(calls=calls), Script(text="One was read.")])
     h, cid = _set(tmp, model, turn_kw={"cross_user": cross})
-    _once(h, cid)
+    _once(h, cid, "look at MINE, THEIRS and BREAK")
     return h, cid
 
 
@@ -875,7 +875,7 @@ def _paused_for_an_update_then_finished(tmp: Path) -> tuple[Harness, str]:
 
     async def go() -> None:
         async with h.runtime.serve():
-            tid, _ = h.start(cid, "alert me")
+            tid, _ = h.start(cid, "alert me on AAPL.US")
             await until(lambda: h.bridge.calls)
             h.runtime.begin_drain(0)
             await h.runtime.wait(tid)

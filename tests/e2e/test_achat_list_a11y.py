@@ -335,7 +335,7 @@ def test_e2e_54_viewer_is_research_only(browse, stack, viewport):
     pill = page.locator("app-composer-footer button.mode")
     if pill.count():
         expect(pill).to_contain_text("Research only")
-    send(page, f"Alert me {mark}")
+    send(page, f"Alert me on AAA.US {mark}")
     wait_idle(page)
     expect(page.locator("app-confirm-card")).to_have_count(0)
     expect(page.get_by_text(re.compile("Created price alert"))).to_have_count(0)
@@ -354,7 +354,7 @@ def test_e2e_55_research_mode_refuses_writes(browse, stack, viewport):
     )
     assert resp.ok, resp.text()
     page = open_chat(visit, f"/assistant/{chat}")
-    send(page, f"Alert me {mark}")
+    send(page, f"Alert me on AAA.US {mark}")
     wait_idle(page)
     expect(page.locator("app-confirm-card")).to_have_count(0)
     row = page.locator("app-tool-row").filter(has_text="Create a price alert")

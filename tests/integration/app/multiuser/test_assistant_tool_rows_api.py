@@ -104,7 +104,7 @@ def _alert_turn(app, client, headers, model) -> tuple[str, str]:
     store.update(cid, tool_categories_json=json.dumps(["alerts"]))
     # A price alert asks first unless the person allowed it for this chat.
     store.allow_tool(cid, "create_price_alert")
-    tid = _turn(client, headers, cid, "alert me on apple", 2)
+    tid = _turn(client, headers, cid, "alert me on AAPL", 2)
     _wait(app, tid)
     return cid, tid
 
@@ -155,7 +155,7 @@ def test_a_change_without_an_inverse_cannot_be_undone(app, client, people, model
     alice = people["alice"]["headers"]
     model.turns = [Script(calls=(call("get_bars", {"ticker": "A"}, id="r1"),)), Script(text="x")]
     cid = _chat(client, alice)
-    _wait(app, _turn(client, alice, cid, "bars", 3))
+    _wait(app, _turn(client, alice, cid, "bars of $A", 3))
     resp = client.post(f"{CHATS}/{cid}/tool-calls/r1/undo", headers=alice)
     assert resp.status_code == 409 and resp.json()["code"] == "cannot_undo"
     assert client.post(f"{CHATS}/{cid}/tool-calls/nope/undo", headers=alice).status_code == 404

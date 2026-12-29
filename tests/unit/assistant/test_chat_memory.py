@@ -23,7 +23,7 @@ from .chat_support import StreamModel, harness, run
 # ---- CHAT-MEM-1: the loaded context ------------------------------------------------------
 
 
-def test_the_loaded_context_wins_when_it_is_smaller_than_num_ctx():
+def test_the_models_own_window_wins_when_it_is_smaller_than_num_ctx():
     assert effective_context(32768, None) == 32768
     assert effective_context(32768, 8192) == 8192
     assert effective_context(32768, 65536) == 32768

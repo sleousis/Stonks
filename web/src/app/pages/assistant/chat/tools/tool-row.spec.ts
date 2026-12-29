@@ -189,6 +189,10 @@ describe('tool row', () => {
     expect(reasonLine(row({ meta: { status: 'not_run', reason: 'out_of_time' } as never }))).toBe(
       'Not run: the time for this answer ran out',
     );
+    // CHAT-SAFE-35: a ticker nobody gave
+    expect(reasonLine(row({ meta: { status: 'not_run', reason: 'look_up_first' } as never }))).toBe(
+      'Not run: the ticker has to be looked up first',
+    );
     expect(reasonLine(row({ meta: { status: 'failed', reason: 'no data' } as never }))).toContain(
       'no data',
     );

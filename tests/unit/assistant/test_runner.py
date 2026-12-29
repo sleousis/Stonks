@@ -225,7 +225,7 @@ def test_a_research_write_runs_at_once(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at AAPL.US")
             await h.runtime.wait(tid)
 
     run(go)
@@ -246,7 +246,7 @@ def test_ask_before_change_turns_a_research_write_into_a_card(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at AAPL.US")
             await h.runtime.wait(tid)
 
     run(go)
@@ -287,7 +287,7 @@ def test_the_same_call_three_times_ends_the_turn(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at $A")
             await h.runtime.wait(tid)
         return tid
 
@@ -307,7 +307,7 @@ def test_max_steps_ends_with_a_summary(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at T0 T1 T2 T3 T4 T5 T6")
             await h.runtime.wait(tid)
 
     run(go)
@@ -433,7 +433,7 @@ def test_stop_during_a_write_lets_the_write_finish(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at AAPL.US")
             await until(lambda: bridge.calls)  # the write has started
             await h.runtime.stop(tid)
             return tid

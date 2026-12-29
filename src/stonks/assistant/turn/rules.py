@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from stonks.assistant import catalog, conduct
+from stonks.assistant import catalog, conduct, instruments
 from stonks.assistant.model import ToolCall
 from stonks.assistant.tools import ToolInfo
 from stonks.assistant.turn.arguments import schema_problem, unknown_arguments
@@ -34,13 +34,16 @@ class Rules:
     def _policy_refusal(self, name: str, arguments: dict[str, Any], *, writes: bool) -> str | None:
         """The deterministic checks before a call runs or asks, whatever text
         came from tools, attachments or skills: outside text locks writes
-        (CHAT-SAFE-5), a draft takes only a resolver ticker (CHAT-SAFE-4), and
-        an admin reaches another person's book only by naming them
-        (CHAT-SAFE-9)."""
+        (CHAT-SAFE-5), a draft takes only a resolver ticker (CHAT-SAFE-4),
+        any other call only an instrument somebody gave (CHAT-SAFE-35), and an admin
+        reaches another person's book only by naming them (CHAT-SAFE-9)."""
         if writes and self._offers.external_locked():
             return EXTERNAL_WRITE
         if name == "draft_order" and not self._branch.resolved(arguments):
             return UNRESOLVED
+        unknown = self._branch.unknown_instruments(name, arguments)
+        if unknown:
+            return instruments.refusal(unknown)
         if self._cross_user is not None:
             try:
                 _across, refusal = self._cross_user(name, arguments)
