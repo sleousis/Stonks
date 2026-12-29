@@ -64,6 +64,8 @@ class FakeKraken(BaseAdapter):
     fill_mode: str = "fill"
     register: bytes | None = field(default_factory=register_csv)
     down: bool = False
+    #: The owner deleted the key at Kraken.
+    revoked: bool = False
     lose_answers: bool = False
     orders: dict[str, dict[str, Any]] = field(default_factory=dict)
     trades: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -110,14 +112,14 @@ class FakeKraken(BaseAdapter):
         result = getattr(self, f"_{path}")(fields)
         if isinstance(result, str):
             return _json(request, {"error": [result]})
-        if path == "AddOrder" and self.lose_answers:
+        if path == "AddOrder" and self.lose_answers and "txid" in result:
             raise requests.ConnectionError("Read timed out", request=request)
         return _json(request, {"error": [], "result": result})
 
     def _refused(
         self, request: requests.PreparedRequest, path: str, body: str, fields: dict[str, str]
     ) -> str | None:
-        if request.headers.get("API-Key") != API_KEY:
+        if self.revoked or request.headers.get("API-Key") != API_KEY:
             return "EAPI:Invalid key"
         digest = hashlib.sha256((fields["nonce"] + body).encode()).digest()
         want = hmac.new(base64.b64decode(PRIVATE_KEY), path.encode() + digest, hashlib.sha512)

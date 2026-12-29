@@ -265,7 +265,12 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                 </div>
                 <div class="evidence">
                   @if (e.unavailable) {
-                    <p class="warn">{{ 'It could not be read, so its level says nothing.' | t }}</p>
+                    <p class="warn">
+                      {{
+                        'It could not be read, so its level says nothing. Reload the page to try again.'
+                          | t
+                      }}
+                    </p>
                   }
                   @if (e.fell_short_on; as day) {
                     <p class="warn">

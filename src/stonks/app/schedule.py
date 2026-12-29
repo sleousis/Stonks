@@ -787,8 +787,8 @@ class ScheduleService:
                 return "live_prices_off"
             if settings.streaming.run_in_app:
                 return "checked_in_app"
-        if action == "options_live" and not settings.production.options.live:
-            return "options_off"
+        if action == "options_live" and not facts.get("live_portfolio", True):
+            return "no_live_portfolio" if settings.production.options.live else "options_off"
         if (
             action in ("broker_health", "ibkr_reauth_reminder", "ingest_borrow")
             and not settings.brokers.ibkr.gateways

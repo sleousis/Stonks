@@ -88,8 +88,8 @@ from stonks.connections.route_gate import offered as route_offered
 from stonks.connections.route_gate import read_only_reason, trading_gate
 from stonks.connections.settings import ConnectionsConfig
 from stonks.connections.sync_state import SyncFreshness, sync_freshness
-from stonks.core.clock import FixedClock
 from stonks.connections.words import ACCOUNT_GONE, NOT_FINISHED, connection_words
+from stonks.core.clock import FixedClock
 from stonks.execution.brokers.conformance import guard_route
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError

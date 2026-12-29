@@ -49,7 +49,7 @@ def test_the_hash_ignores_line_ends(tmp_path, monkeypatch):
 
 def test_registered_adapters_name_every_route_that_can_trade():
     names = c.registered_adapters()
-    assert {"simulated", "alpaca", "ibkr", "etoro"} <= set(names)
+    assert {"simulated", "alpaca", "ibkr", "etoro", "kraken"} <= set(names)
     # test doubles move no money and are left out
     assert not any(n.startswith("provider:fake") for n in names)
 
@@ -60,7 +60,7 @@ def test_test_doubles_pass_and_unknown_providers_only_read():
 
 
 def test_the_installed_routes_pass():
-    for adapter in ("simulated", "alpaca", "ibkr", "etoro"):
+    for adapter in ("simulated", "alpaca", "ibkr", "etoro", "kraken"):
         assert c.route_gate(adapter).may_trade, adapter
 
 
@@ -109,12 +109,19 @@ def test_the_guard_covers_option_combos_and_leaves_a_proven_route_alone():
         def place_combo(self, combo):
             self.sent.append(combo)
 
+        def prefund(self, orders, group_id):
+            self.sent.append(group_id)
+
     proven = Combo()
     assert c.guard_route(proven, c.RouteGate("ibkr", True)) is proven
     proven.place_combo("legs")
     stale = c.guard_route(Combo(), c.RouteGate("ibkr", False, c.NOT_PASSED))
     with pytest.raises(LiveTradingRefusedError):
         stale.place_combo("legs")
+    # changing money for a plan's buys is an order at the broker as well
+    with pytest.raises(LiveTradingRefusedError):
+        stale.prefund([], "plan-1")
+    assert stale.sent == []
 
 
 def test_trading_212_never_trades_on_its_own():

@@ -40,7 +40,6 @@ from stonks.execution.drift import fractions_below_one
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_label
 from stonks.insights.returns import twr, unconfirmed
-from stonks.insights.returns import twr
 from stonks.logging import get_logger
 from stonks.options.live.events import settled_fills
 from stonks.production.ledger import ledger_filter
