@@ -185,6 +185,7 @@ export class LiveStageCard {
     const s = this.current();
     return s ? stageStep(s, this.stages()) : -1;
   });
+  protected readonly isNone = (value: string): boolean => value === t('None yet');
   protected readonly figures = computed(() =>
     this.report.hasValue() ? gateFigures(this.report.value()) : [],
   );

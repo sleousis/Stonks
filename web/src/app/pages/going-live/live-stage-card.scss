@@ -126,6 +126,14 @@ p {
     font-variant-numeric: tabular-nums slashed-zero;
     letter-spacing: -0.03em;
   }
+
+  // A missing figure is words, not a figure: words wrap in the narrow cells.
+  dd.none {
+    font-family: inherit;
+    font-size: var(--text-md);
+    letter-spacing: normal;
+    white-space: normal;
+  }
 }
 
 .checks,

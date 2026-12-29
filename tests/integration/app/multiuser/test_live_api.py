@@ -611,7 +611,9 @@ class _Venue:
     def quotes(self, tickers):
         from stonks.execution.brokers.base import Quote
 
-        return {t: Quote(ticker=t, last=50_000.0, bid=49_999.0, ask=50_001.0) for t in tickers}
+        return {
+            t: Quote(t, 50_000.0, 49_999.0, 50_001.0, datetime.now(UTC), False) for t in tickers
+        }
 
     def check_rules(self, order):
         return None

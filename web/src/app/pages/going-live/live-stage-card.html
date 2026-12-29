@@ -76,7 +76,7 @@
             @for (f of figures(); track f.label) {
               <div>
                 <dt>{{ f.label | t }}</dt>
-                <dd class="num">{{ f.value }}</dd>
+                <dd class="num" [class.none]="isNone(f.value)">{{ f.value }}</dd>
               </div>
             }
           </dl>
