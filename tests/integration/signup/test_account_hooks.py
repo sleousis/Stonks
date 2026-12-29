@@ -18,7 +18,9 @@ from stonks.accounts.data_export import DataExportService
 from stonks.accounts.erasure import AccountErasure, ErasureRefused
 from stonks.accounts.hooks.base import AccountDataHook, account_hooks, claimed_tables
 from stonks.app.errors import RateLimitedError
+from stonks.options.live.strategy_runs import start_run
 from stonks.store.state import SqliteState
+from tests.fixtures.option_evidence import write_evidence
 from tests.integration.auth.helpers import add_user
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -202,6 +204,27 @@ def test_every_table_with_a_person_column_belongs_to_a_hook(db):
             if {"user_id", "owner_id"} & cols and row["name"] not in claimed:
                 missing.append(row["name"])
     assert missing == []
+
+
+def test_a_person_who_leaves_has_no_options_strategy_running(db, factory, tmp_path):
+    """REQ-LEAD-OPT-1: the run stops at the request, and the export holds
+    the run, its days and the backtests behind it."""
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        _seed(state, uid)
+        run = start_run(state, "pf_t", "vertical_spread", {}, ["AAPL.US"], actor=f"user:{uid}")
+        write_evidence(
+            state, run.id, "pf_t", uid, run.strategy, dict(run.params), list(run.underlyings)
+        )
+    svc = DataExportService(factory, data_dir=lambda: tmp_path, clock=lambda: NOW)
+    with zipfile.ZipFile(io.BytesIO(svc.build(uid))) as zf:
+        assert [r["id"] for r in json.loads(zf.read("option_strategy_runs.json"))] == [run.id]
+        assert len(json.loads(zf.read("option_strategy_days.json"))) == 20
+        assert len(json.loads(zf.read("option_backtests.json"))) == 1
+    with SqliteState(db) as state:
+        AccountErasure(state, clock=lambda: NOW).erase(uid, actor=f"user:{uid}", by="self")
+        row = state.sql("SELECT status, stop_reason FROM option_strategy_runs")[0]
+        assert tuple(row) == ("stopped", "stopped: the account was deleted")
 
 
 def test_erasure_and_export_call_every_hook(db, factory, tmp_path, monkeypatch):

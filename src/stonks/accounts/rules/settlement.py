@@ -60,11 +60,14 @@ def settlements_enabled(state: SqliteState) -> bool:
 def _unrecorded_fills(state: SqliteState, portfolio_id: str, since: date) -> list[Any]:
     joined = settlements_enabled(state)
     missing = " AND NOT EXISTS (SELECT 1 FROM settlement_ledger s WHERE s.fill_id = f.id)"
+    from stonks.production.live.practice import own_fills  # the live package imports us
+
     rows = state.sql(
         "SELECT f.id, f.ticker, f.quantity, f.price, f.fee, f.fee_currency, f.filled_at, o.side"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         " WHERE f.portfolio_id = ? AND substr(f.filled_at, 1, 10) >= ?"
         + (missing if joined else "")
+        + own_fills(state, portfolio_id)
         + " ORDER BY f.id",
         [portfolio_id, since.isoformat()],
     )

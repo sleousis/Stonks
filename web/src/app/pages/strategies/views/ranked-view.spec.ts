@@ -80,11 +80,10 @@ describe('RankedView (Strategies > Ranked)', () => {
     const fixture = TestBed.createComponent(RankedView);
     fixture.detectChanges();
     const req = await nextRequest(http, '/api/strategies/leaderboard');
-    // By verdict, and never by return alone (REQ-STRAT-INV-8).
+    // By verdict, never by a return or a Sharpe ratio (REQ-STRAT-INV-8, REQ-LEAD-LIB-3).
     expect(req.request.urlWithParams).toContain('sort=verdict');
     expect([...fixture.nativeElement.querySelectorAll('option')].map((o) => o.value)).toEqual([
       'verdict',
-      'sharpe',
       'drawdown',
       'trades',
     ]);
@@ -123,7 +122,7 @@ describe('RankedView (Strategies > Ranked)', () => {
     const fixture = TestBed.createComponent(RankedView);
     fixture.detectChanges();
     (await nextRequest(http, '/api/strategies/leaderboard')).flush({
-      sort: 'sharpe',
+      sort: 'verdict',
       as_of: null,
       rows: [],
     });

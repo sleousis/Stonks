@@ -31,6 +31,30 @@ A paper day is a trading day on which the plan held its mix on paper and no halt
 
 An API token, MCP and the assistant can only draft a change to a plan with real money. The CLI makes a change itself, except one that asks for a second factor: that becomes a draft too. A draft waits on the plan's page until you make it there.
 
+## Your money
+
+Stonks never moves money from a bank or a card. For a date that spends your own money, the page names the amount and the latest day your standing order may leave your bank, 3 business days before the buy.
+
+**The money so far** adds up to the cent: what was invested, the fees, what waits for a buy and what is carried over make the money put in. Below it stands the planned cost of each date beside the real one, and the whole cost so far as a share of all money put in. The planned cost is the fees and what changing money should cost. The real one is what your broker charged. When it does not report what changing money cost, the page says so.
+
+A plan that needs another currency changes money once per currency for all the buys of a date. The page shows the least that costs before the other fees. Fees and changing money above 1% of the amount give a warning, on the form, on the page and on each order ticket. Paper does not charge for changing money, and the page says so.
+
+## One fund as the whole plan
+
+A portfolio has a limit for one ticker. One broad fund may pass it, only when all of this holds:
+
+- The plan is a fixed mix of that one fund.
+- Stonks sees at least 50 names inside it, in a list that is not too old. No part is above your limit for one ticker. The part the list does not explain counts as one name.
+- You said yes once on the plan's page. With real money it asks for a fresh second factor. You can take it back at any time.
+
+Stonks looks inside the fund again before every buy. Every other limit and every halt still holds, and an order you place by hand keeps the limit.
+
+## Your broker's own plan
+
+Interactive Brokers has its own plan for recurring investments. It buys parts of a share, and its API does not. When a few tickers and a small amount would leave a large part of the money waiting for a whole share, Stonks says first that the broker's plan fits better. It gives the amounts to type there. Its smallest amount is 10 euro, and it is open to clients of the Irish company.
+
+Set it up at the broker by hand, then tick that it buys this plan. Stonks then lists each date, fills it in from your synced trades and never sends an order for it. A part below one share is marked **Sell this part at your broker** on Today and on Health, because Stonks can sell whole shares only there.
+
 ## What a plan does when something is wrong
 
 | Case | What happens |
@@ -38,7 +62,8 @@ An API token, MCP and the assistant can only draft a change to a plan with real 
 | The day is a holiday | It moves to the next open day of each ticker's exchange. |
 | Stonks was off | It runs once on return, up to 5 trading days late. A later date is missed, and you can still buy it with one tap. |
 | One share costs more than the money for it | The money is kept until it pays for a share. The page says about how many months that takes before you save the plan. |
-| The money is not at your broker, or your broker does not say how much is free | It looks again on each of 5 trading days, then marks the date missed. It never borrows. |
+| The money is not at your broker, or your broker does not say how much is free | It tells you 3 business days ahead when the money is short. It looks again on each of 5 trading days, then marks the date missed and asks: skip it, invest what arrived, or wait 5 more trading days. No answer is the same as skip. It never borrows. |
+| Your broker login has lapsed | It tells you that day to approve it, looks again on each of 5 trading days and waits for a price of the day. Then the date is missed. Nothing is bought twice. |
 | A ticker is delisted, merged or suspended, or you may not buy it any more | The plan stops buying it, keeps its share of the money and tells you the same day. It never picks something else. You change the mix on the plan's page, under Change how it works. |
 | A split between the list and the purchase | The list is counted again in new shares. If what you type looks like old shares, Stonks asks before it stores it. |
 | Trading is stopped | The plan buys nothing, and its page says so. |

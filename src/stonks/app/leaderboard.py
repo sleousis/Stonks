@@ -3,8 +3,9 @@
 
 The leaderboard ranks every registered strategy by its verdict: approved and
 still passing the go-live check first, then ready to approve, then the ones
-still on trial, then the ones that failed a test (REQ-STRAT-INV-8). It can
-also rank by Sharpe, worst drawdown or trades, never by return alone. The
+still on trial, then the ones that failed a test (REQ-STRAT-INV-8). Equal
+verdicts go by evidence level, then by name (REQ-LEAD-LIB-3). It can also
+rank by worst drawdown or trades, never by a return or a Sharpe ratio. The
 model book the tick keeps for each (``shadow_portfolio_snapshots``) gives the
 value curve, and from it the return, Sharpe, Sortino and worst drawdown.
 Next to it: how to read those figures (``figures``: paper or live, the period,
@@ -42,6 +43,7 @@ from stonks.app.operations import PnlRowView, ShadowDecisionView
 from stonks.app.price_currency import model_book_currencies, price_views
 from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
+from stonks.app.strategy_evidence import EvidenceReader, built_strategy
 from stonks.app.strategy_figures import FigureReader, StrategyFigures, may_read_details
 from stonks.app.strategy_names import StrategyNamed
 from stonks.app.strategy_trials import strategy_trials
@@ -59,6 +61,7 @@ from stonks.config import GoLivePolicy
 from stonks.core.protocols import needed
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
+from stonks.production.evidence_level import LEVELS, EvidenceKey
 from stonks.production.pnl import PnlRow, load_pnl
 from stonks.production.trial_rerun import latest_rerun
 from stonks.registry.reviews import review_states
@@ -68,9 +71,15 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.app.leaderboard")
 
 PERIODS_PER_YEAR = 252
-#: ``return`` is accepted from older clients and answered by verdict: a return
-#: alone never ranks strategies (REQ-STRAT-INV-8).
-SortKey = Literal["verdict", "sharpe", "return", "drawdown", "trades"]
+#: No sort by return or Sharpe ratio, on any route (REQ-LEAD-LIB-3).
+SortKey = Literal["verdict", "drawdown", "trades"]
+#: What older clients still ask for. The answer is the order by verdict.
+_WITHDRAWN_SORTS = ("sharpe", "return")
+
+
+def current_sort(value: object) -> object:
+    """``value`` with a withdrawn sort turned into the order by verdict."""
+    return "verdict" if value in _WITHDRAWN_SORTS else value
 
 
 class PaperFigures(BaseModel):
@@ -111,6 +120,8 @@ class LeaderboardRow(StrategyNamed):
     golive_passed: bool | None
     #: An approved strategy past its periodic review date (REQ-STRAT-MON-4).
     review_due: bool = False
+    #: Its evidence level in the library (REQ-LEAD-LIB-2).
+    level: EvidenceKey = "idea"
     #: The entry listed above that this one is almost the same as, so a list
     #: folds it there (REQ-LEAD-LIB-8); null for an entry of its own.
     almost_same_as: StrategyTwin | None = None
@@ -271,19 +282,23 @@ def _verdict_order(row: LeaderboardRow) -> int:
     return 4 if row.survival_passed < row.survival_total else 3
 
 
-def _sort_key(row: LeaderboardRow, key: SortKey) -> tuple[float, float, str]:
+def _sort_key(row: LeaderboardRow, key: SortKey) -> tuple[float, float, int, str, str]:
     """Ascending: the lowest key is rank 1. A strategy with too few days
-    ranks after every judged one, whatever its few days say."""
+    ranks after every judged one, whatever its few days say. Ties go by
+    evidence level and then by name, never by a return or a ratio."""
     p = row.paper
-    sharpe = -p.sharpe if _judged(row) and p.sharpe is not None else math.inf
+    tie = (
+        -LEVELS.index(row.level),
+        (row.strategy_name or row.strategy_id).casefold(),
+        row.strategy_id,
+    )
+    verdict = float(_verdict_order(row))
     if key == "trades":
-        return (-float(p.trades + row.book_trades), sharpe, row.strategy_id)
+        return (-float(p.trades + row.book_trades), verdict, *tie)
     if key == "drawdown":  # closer to 0 is better
         drop = -p.max_drawdown if _judged(row) and p.max_drawdown is not None else math.inf
-        return (drop, sharpe, row.strategy_id)
-    if key == "sharpe":
-        return (sharpe, _verdict_order(row), row.strategy_id)
-    return (_verdict_order(row), sharpe, row.strategy_id)
+        return (drop, verdict, *tie)
+    return (verdict, 0.0, *tie)
 
 
 class LeaderboardService:
@@ -301,16 +316,15 @@ class LeaderboardService:
     ) -> LeaderboardView:
         """``principal`` is the signed-in caller: only an admin reads why a
         strategy's figures are unavailable."""
-        if sort == "return":
-            sort = "verdict"
         rows: list[LeaderboardRow] = []
         latest: date | None = None
         with self._ctx.state() as state:
             registry = self._ctx.registry_on(state)
             every = registry.list_all()
             handles = [h for h in every if include_retired or h.status != "retired"]
-            record = _track_record(state, registry, every, self._ctx.settings.golive)
+            record = install_track_record(state, registry, every, self._ctx.settings.golive)
             reader = FigureReader(state, self._ctx.settings)
+            evidence = EvidenceReader(state, registry, self._ctx.settings)
             model_trades = _counts(
                 state,
                 "SELECT strategy_id, COUNT(*) AS n FROM shadow_decisions"
@@ -337,6 +351,7 @@ class LeaderboardService:
                 day = row.paper.latest_day
                 if day and (latest is None or day > latest):
                     latest = day
+                row.level = _level(evidence, h)
                 rows.append(row)
         for row in rows:
             if row.status != "retired":
@@ -348,7 +363,7 @@ class LeaderboardService:
             row.rank = i
         by_id = {h.id: h for h in handles}
         try:
-            twins = find_twins([_twin_candidate(by_id[r.strategy_id]) for r in rows])
+            twins = find_twins([twin_candidate(by_id[r.strategy_id]) for r in rows])
         except Exception as exc:  # folding never blanks the board
             _log.warning("leaderboard.twins_failed", error=type(exc).__name__)
             twins = {}
@@ -469,7 +484,15 @@ def _row(
     )
 
 
-def _twin_candidate(handle: StrategyHandle) -> TwinCandidate:
+def _level(reader: EvidenceReader, handle: StrategyHandle) -> EvidenceKey:
+    try:
+        return reader.read(handle, built_strategy(handle.class_path, handle.params)).level
+    except Exception as exc:  # one broken strategy never blanks the board
+        _log.warning("leaderboard.level_failed", strategy_id=handle.id, error=type(exc).__name__)
+        return "idea"
+
+
+def twin_candidate(handle: StrategyHandle) -> TwinCandidate:
     return TwinCandidate(
         strategy_id=handle.id,
         class_path=handle.class_path,
@@ -478,7 +501,7 @@ def _twin_candidate(handle: StrategyHandle) -> TwinCandidate:
     )
 
 
-def _track_record(
+def install_track_record(
     state: SqliteState,
     registry: StrategyRegistry,
     handles: Sequence[StrategyHandle],

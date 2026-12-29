@@ -172,6 +172,24 @@ class _RiskPolicy:
     rules: Any
 
 
+def next_dividends(
+    actions: CorporateActions, underlyings: Sequence[str], day: date
+) -> dict[str, tuple[date, float]]:
+    """The next ex-date and amount per underlying, declared by ``day``."""
+    out: dict[str, tuple[date, float]] = {}
+    for underlying in underlyings:
+        for event in actions.for_ticker(underlying):
+            if (
+                isinstance(event, Dividend)
+                and event.ex_date > day
+                and event.declared_on is not None
+                and event.declared_on <= day
+            ):
+                out[underlying] = (event.ex_date, event.amount)
+                break
+    return out
+
+
 def _dropped(day: date, share: float) -> bool:
     if share <= 0:
         return False
@@ -237,18 +255,22 @@ class OptionsBacktester:
         """The next ex-date and amount per underlying among the dividends
         declared on or before ``day``. A realised ex-date that was not yet
         announced, or has no declaration date, stays unknown (P12)."""
-        out: dict[str, tuple[date, float]] = {}
-        for underlying in self._config.underlyings:
-            for event in self._data.actions.for_ticker(underlying):
-                if (
-                    isinstance(event, Dividend)
-                    and event.ex_date > day
-                    and event.declared_on is not None
-                    and event.declared_on <= day
-                ):
-                    out[underlying] = (event.ex_date, event.amount)
-                    break
-        return out
+        return next_dividends(self._data.actions, self._config.underlyings, day)
+
+    # ---- one day, for a book kept elsewhere ------------------------------------------
+
+    def decide_on(self, ledger: OptionLedger, day: date, equity: float) -> list[ComboOrder]:
+        """The orders the strategy asks for on ``day`` with ``ledger`` as
+        its book. The daily run on paper and live decides with it
+        (``options/live``), so both follow the backtest's code."""
+        return self._build(self._decide(ledger, day, equity), ledger, day, equity)
+
+    def marks_on(
+        self, ledger: OptionLedger, day: date, spots: Mapping[str, float]
+    ) -> dict[str, float]:
+        """Per-share marks of the held options on ``day`` (a model price
+        where the day's chain has no quote)."""
+        return self._marks(ledger, self._quotes(day), spots, day, {}, {})
 
     # ---- the run -----------------------------------------------------------------
 

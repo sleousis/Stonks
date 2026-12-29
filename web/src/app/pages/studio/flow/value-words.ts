@@ -1,6 +1,6 @@
 import type { BlockValue, LimitRow } from '../../../api/models';
 import { formatNumber } from '../../../core/format/format';
-import { t } from '../../../core/i18n/translate';
+import { msg, t } from '../../../core/i18n/translate';
 import { isRow, say } from './flow-model';
 
 /** Trading days in a year: how a daily chart turns into "times a year". */
@@ -67,6 +67,67 @@ export function countText(v: BlockValue | undefined): string {
         unknown: c.unknown,
       })
     : t('Yes for {yes} of {of} stocks', { yes: c.yes, of: c.of });
+}
+
+/**
+ * A small chart in one sentence, for a screen reader (REQ-FLOW-A11Y-3):
+ * "On its chart: between 24.10 and 78.20, now 41.00." or "On its chart: yes
+ * 12 of the last 64 times." Empty when nothing is drawn.
+ */
+export function chartWords(
+  chart: readonly (number | boolean | null)[],
+  kind: BlockValue['kind'],
+): string {
+  if (kind === 'yes_no') {
+    const known = chart.filter((v) => typeof v === 'boolean');
+    if (!known.length) return '';
+    const yes = known.filter(Boolean).length;
+    return t('On its chart: yes {n} of the last {of} times.', { n: yes, of: known.length });
+  }
+  const spread = spreadOf(chart);
+  return spread ? t('On its chart: between {low} and {high}, now {now}.', spread) : '';
+}
+
+/** The lowest, the highest and the last value of a chart, or null with under two. */
+function spreadOf(
+  chart: readonly (number | boolean | null)[],
+): { low: string; high: string; now: string } | null {
+  const nums = chart.filter((v): v is number => typeof v === 'number');
+  if (nums.length < 2) return null;
+  return {
+    low: figure(Math.min(...nums)),
+    high: figure(Math.max(...nums)),
+    now: figure(nums.at(-1)!),
+  };
+}
+
+/** How a limit reads after a comma: "under 30 on 12 days". */
+const PASSED_ON: Readonly<Record<string, string>> = {
+  '<': msg('{spread}, under {limit} on {days}.'),
+  '<=': msg('{spread}, at most {limit} on {days}.'),
+  '>': msg('{spread}, over {limit} on {days}.'),
+  '>=': msg('{spread}, at least {limit} on {days}.'),
+};
+
+/** "RSI was between 24 and 78, now 41, under 30 on 12 days." (REQ-FLOW-A11Y-3) */
+export function limitChartWords(
+  row: LimitRow,
+  reads: string,
+  chart: readonly (number | boolean | null)[],
+  limit: { value: number; words: string },
+  daily: boolean,
+): string {
+  const spread = spreadOf(chart);
+  const passed = PASSED_ON[row.op];
+  if (!spread || !passed) return '';
+  const n = passing(chart, row.op, limit.value).days.filter(Boolean).length;
+  const one = daily ? t('1 day') : t('1 candle');
+  const many = daily ? t('{n} days', { n }) : t('{n} candles', { n });
+  return t(passed, {
+    spread: t('{what} was between {low} and {high}, now {now}', { what: reads, ...spread }),
+    limit: limit.words,
+    days: n === 1 ? one : many,
+  });
 }
 
 export interface Passing {

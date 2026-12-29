@@ -93,7 +93,15 @@ from stonks.app.plain_errors import plain_code_errors, strategy_failure
 from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
-from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
+from stonks.app.studio_flow import (
+    DraftFormat,
+    FlowError,
+    StudioFlow,
+    Text,
+    is_blocks,
+    rules_as_blocks,
+    same_rules,
+)
 from stonks.app.studio_values import (
     RunNames,
     StudioValues,
@@ -750,8 +758,8 @@ class StudioService:
         """Save the fields given. A change that started from an older
         revision is refused (``DraftMovedError``). One that changes nothing
         is accepted and adds no revision, so a save whose answer got lost can
-        be sent again. On a draft made of blocks the name and the rules
-        become edits of its document. A change is kept in the history, and a
+        be sent again. Rules sent to a draft become edits of its document,
+        and on a draft made of blocks so does the name. A change is kept in the history, and a
         rename or a code save writes an ``audit_log`` row (REQ-STRAT-AUD-1)."""
         with self._ctx.state() as state, state.transaction():
             row = self._row(state, draft_id)
@@ -763,7 +771,7 @@ class StudioService:
                 if not body.name.strip():
                     raise ValidationError("name must not be blank")
                 new["name"] = body.name.strip()
-            if body.spec is not None:
+            if body.spec is not None and not same_rules(row, body.spec):
                 new["spec_json"] = json.dumps(to_jsonable(body.spec), sort_keys=True)
             if body.source_code is not None:
                 if not body.source_code.strip():
@@ -784,7 +792,11 @@ class StudioService:
                         name=new.get("name"),
                         spec=body.spec if "spec_json" in new else None,
                     )
-                else:
+                elif not (
+                    row["kind"] == "rule"
+                    and "spec_json" in new
+                    and rules_as_blocks(state, row, name=new.get("name"), spec=body.spec or {})
+                ):
                     columns = ", ".join(f"{column} = ?" for column in new)
                     state.execute(
                         f"UPDATE strategy_drafts SET {columns}, updated_at = ?,"

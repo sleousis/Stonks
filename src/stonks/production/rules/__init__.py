@@ -234,6 +234,11 @@ class RiskContext:
     #: today's manual entries, exits and losses. ``None`` for a strategy's
     #: orders, so the manual discipline rule does nothing there.
     manual: ManualContext | None = None
+    #: The one broad fund that may be the whole of a fixed mix plan, which the
+    #: trader confirmed (decision LEAD4, ``stonks.plans.whole_fund``). Set
+    #: only for that plan's own buys: the cap per ticker leaves it alone and
+    #: every other rule still acts. ``None`` for every other order.
+    whole_fund: str | None = None
     #: Positions in the account the book does not own (the owner's manual
     #: holdings, or their own holdings in a connected account, BE-02): the
     #: book never trades or sizes on them, but the equity curve records the

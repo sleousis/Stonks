@@ -25,6 +25,7 @@ from typing import Any
 
 from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
+from stonks.app import plan_costs
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import OrderHeld
 from stonks.app.errors import BusyError, LakeUnavailableError
@@ -35,7 +36,9 @@ from stonks.logging import get_logger
 from stonks.notify.events import Event
 from stonks.plans.books import AT_BROKER, PlanBook, plan_book, stage_sends
 from stonks.plans.runner import (
+    BrokerTrade,
     Fill,
+    PlannedCost,
     PlanRow,
     PlanStopped,
     PlanWaits,
@@ -44,7 +47,9 @@ from stonks.plans.runner import (
 )
 from stonks.plans.sizing import BuyRules
 from stonks.plans.stops import TickerStop
+from stonks.plans.whole_fund import Broadness, judge, whole_fund
 from stonks.portfolio.lots import LotSettings
+from stonks.production.plan_checks import COST_WARNING_SHARE
 from stonks.scheduling.calendar import (
     MarketCalendar,
     UnknownCalendarError,
@@ -137,6 +142,9 @@ class AppPlanActions:
         with self._ctx.lake() as lake:
             classes = dict(lake.get_asset_classes(list(tickers)))
         lots = LotSettings().rule("whole_shares")
+        if book == "own" and plan.terms.broker_plan:
+            # the broker's own plan buys parts of a share
+            return BuyRules(lots=LotSettings().rule("fractional"), asset_classes=classes)
         if book == "own":
             return BuyRules(lots=lots, asset_classes=classes)
         if book in AT_BROKER:
@@ -290,6 +298,7 @@ class AppPlanActions:
         _, book = self._paper_book(plan)
         if self._state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"):
             raise PlanWaits("a trading run is working. The date is worked at the next run")
+        whole = self.whole_fund(plan, day)
         place, who = self._services.manual_orders.place, Scope.service("plans")
         order = ManualOrderRequest(
             portfolio_id=book,
@@ -302,10 +311,11 @@ class AppPlanActions:
         )
         try:
             try:
-                result = place(who, order)
+                result = place(who, order, whole_fund=whole)
             except LargeOrderUnconfirmedError as exc:
                 amount = exc.large.notional
-                result = place(who, order.model_copy(update={"confirm_amount": amount}))
+                confirmed = order.model_copy(update={"confirm_amount": amount})
+                result = place(who, confirmed, whole_fund=whole)
         except (OrderHeld, BusyError, LakeUnavailableError) as exc:
             raise PlanWaits(str(exc)) from None
         if result.status in ("filled", "partially_filled"):
@@ -377,6 +387,17 @@ class AppPlanActions:
 
         return rate
 
+    def rate_into(self, plan: PlanRow, currency: str, day: date) -> float | None:
+        """Units of the plan's currency per unit of ``currency``."""
+        from stonks.fx import load_fx_rates
+
+        target = plan.terms.currency
+        if currency == target:
+            return 1.0
+        with self._ctx.lake() as lake:
+            rates = load_fx_rates(lake, {currency, target, "USD"}, end=day)
+        return rates.rate(currency, target, day)
+
     # ---- at the broker -----------------------------------------------------------------
 
     def broker_blockers(self, plan: PlanRow) -> Sequence[str]:
@@ -394,9 +415,113 @@ class AppPlanActions:
         reasons: list[str] = []
         if not stage_sends(self._state, account.id):
             reasons.append("the portfolio's live stage sends no orders")
-        reasons += connection_blockers(self._state, account)
+        links = connection_blockers(self._state, account)
+        if not self.login_ok(plan):
+            # a lapsed login also fails the syncs: the date waits for it
+            links = [r for r in links if not r.startswith("the broker connection is ")]
+        reasons += links
         reasons += real_money_blockers(self._state, plan.owner_id)
         return reasons
+
+    def login_ok(self, plan: PlanRow) -> bool:
+        """The gateway's last check (the ``broker_health`` job). A gateway
+        nobody checked yet is tried, never called lapsed."""
+        from stonks.execution.brokers.base import BrokerError
+        from stonks.execution.brokers.ibkr.factory import pick_gateway
+        from stonks.production.broker_health import get_status, status_enabled
+        from stonks.production.plan_login import login_lapsed
+
+        rows = self._state.sql(
+            "SELECT c.provider FROM portfolios p JOIN broker_connections c"
+            " ON c.id = p.broker_connection_id WHERE p.id = ?",
+            [plan.portfolio_id],
+        )
+        if not rows or rows[0]["provider"] != "ibkr" or not status_enabled(self._state):
+            return True
+        try:
+            name, _ = pick_gateway(self._ctx.settings.brokers.ibkr, portfolio_id=plan.portfolio_id)
+        except BrokerError:
+            return True  # not set up: the order path says so
+        status = get_status(self._state, name)
+        return status is None or not login_lapsed(status)
+
+    def planned_cost(
+        self, plan: PlanRow, book: PlanBook, buys: Mapping[str, tuple[float, float]], day: date
+    ) -> PlannedCost | None:
+        """What the buys should cost. Changing money costs nothing on paper,
+        and a list for your own broker knows no fee."""
+        if book == "own":
+            return None
+        with self._ctx.lake() as lake:
+            cost = plan_costs.estimate(
+                self._ctx, lake, plan.terms.currency, buys, day, amount=plan.terms.amount
+            )
+        return PlannedCost(cost.commission, 0.0 if book == "paper" else cost.conversion)
+
+    def conversion_cost(self, plan: PlanRow, due: date) -> float | None:
+        return plan_costs.conversion_paid(self._state, plan, due)
+
+    def broker_trades(self, plan: PlanRow, since: date, until: date) -> Sequence[BrokerTrade]:
+        """The synced buys that are no Stonks fill, in the plan's currency."""
+        from stonks.connections.activity_match import CSV_PROVIDER
+
+        tickers = plan.terms.tickers
+        marks = ",".join("?" for _ in tickers)
+        rows = self._state.sql(
+            "SELECT a.id, a.ticker, a.trade_date, a.quantity, a.price, a.fee, a.currency"
+            " FROM broker_activities a JOIN broker_connections c ON c.id = a.connection_id"
+            " WHERE a.portfolio_id = ? AND a.kind = 'trade' AND a.quantity > 0 AND a.price > 0"
+            f" AND a.ticker IN ({marks}) AND a.trade_date BETWEEN ? AND ? AND c.provider <> ?"
+            " AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.broker_exec_id IS NOT NULL"
+            " AND a.provider_activity_id = 'exec:' || f.broker_exec_id)"
+            " ORDER BY a.trade_date, a.id",
+            [plan.portfolio_id, *tickers, since.isoformat(), until.isoformat(), CSV_PROVIDER],
+        )
+        out: list[BrokerTrade] = []
+        for r in rows:
+            day = date.fromisoformat(str(r["trade_date"])[:10])
+            rate = self._to_plan(plan, r["ticker"], day)(r["currency"])
+            if rate is None:
+                continue  # no rate: the list stays open for the person
+            out.append(
+                BrokerTrade(
+                    id=int(r["id"]),
+                    ticker=r["ticker"],
+                    day=day,
+                    shares=float(r["quantity"]),
+                    price=float(r["price"]) * rate,
+                    fee=abs(float(r["fee"] or 0.0)) * rate,
+                )
+            )
+        return out
+
+    # ---- one broad fund (REQ-PORT-RULE-5) ------------------------------------------------
+
+    def look_through(self, plan: PlanRow, ticker: str, day: date) -> tuple[Broadness, float]:
+        """What Stonks sees inside ``ticker`` on ``day``, judged against the
+        portfolio's own cap per ticker, and that cap."""
+        from stonks.accounts.book import tighter_of
+        from stonks.accounts.users import UserRepository
+        from stonks.funds import safe_fund_snapshots
+
+        account = self._account(plan)
+        cap = tighter_of(
+            self._ctx.settings.production.risk,
+            UserRepository(self._state).risk_policy(account.owner_id) or None,
+            account.risk_policy,
+        ).max_weight_per_ticker
+        with self._ctx.lake() as lake:
+            snapshot = safe_fund_snapshots(lake, [ticker], day).get(ticker)
+        return judge(ticker, snapshot, cap=cap, day=day), cap
+
+    def whole_fund(self, plan: PlanRow, day: date) -> str | None:
+        """The fund the cap per ticker leaves alone for this plan's buys."""
+        return whole_fund(
+            self._state,
+            plan.id,
+            plan.terms,
+            lambda ticker: self.look_through(plan, ticker, day)[0],
+        )
 
     def free_cash(self, plan: PlanRow) -> float | None:
         if self._services is None:
@@ -416,7 +541,41 @@ class AppPlanActions:
             as_of=day,
             reason=f"Regular investing: {plan.label}, date {due.isoformat()}",
             ask=ask,
+            whole_fund=self.whole_fund(plan, day),
+            costs=self._ticket_costs(plan, buys, day),
         )
+
+    def _ticket_costs(
+        self, plan: PlanRow, buys: Mapping[str, float], day: date
+    ) -> Mapping[str, Mapping[str, Any]]:
+        """What each ticket shows of its cost (REQ-LEAD-COST-1): its own
+        commission, its part of the date's one conversion by its money, and
+        both as a share of its money. Empty when it cannot be worked out."""
+        try:
+            quotes = self.prices(list(buys), day, plan.terms.currency)
+            sized = {t: (q, quotes[t][0]) for t, q in buys.items() if t in quotes}
+            with self._ctx.lake() as lake:
+                cost = plan_costs.estimate(
+                    self._ctx, lake, plan.terms.currency, sized, day, amount=plan.terms.amount
+                )
+        except Exception as exc:  # a figure never holds up an order
+            _log.warning("plans.ticket_cost_unknown", plan_id=plan.id, error=type(exc).__name__)
+            return {}
+        money = {t: q * p for t, (q, p) in sized.items()}
+        foreign = {ln.ticker for ln in cost.lines if ln.currency != plan.terms.currency}
+        abroad = sum(money[t] for t in foreign)
+        out: dict[str, Mapping[str, Any]] = {}
+        for ln in cost.lines:
+            part = cost.conversion * money[ln.ticker] / abroad if ln.ticker in foreign else 0.0
+            share = (ln.commission + part) / money[ln.ticker] if money[ln.ticker] else 0.0
+            out[ln.ticker] = {
+                "currency": plan.terms.currency,
+                "commission": round(ln.commission, 2),
+                "conversion": round(part, 2),
+                "share": round(share, 6),
+                "warn": share > COST_WARNING_SHARE,
+            }
+        return out
 
     def outcome(self, plan: PlanRow, ticket_id: str) -> Fill | None:
         from stonks.production.tickets import get_ticket

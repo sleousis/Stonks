@@ -155,6 +155,11 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
         "ORDER BY d.updated_at DESC, d.id DESC",
     ),
     "services.notifications.devices": ("notify/service.py", "ORDER BY created_at, rowid"),
+    # Then the running ones first, a stable sort.
+    "services.option_strategies.runs": (
+        "options/live/strategy_runs.py",
+        "ORDER BY started_at DESC, rowid DESC",
+    ),
     "services.options.underlyings": (
         "options/store.py",
         "GROUP BY underlying ORDER BY underlying",

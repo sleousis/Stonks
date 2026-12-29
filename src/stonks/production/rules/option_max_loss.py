@@ -50,10 +50,15 @@ def free_cover(book: Mapping[str, float], view: OptionRiskView, underlying: str)
 
 
 def incremental_max_loss(
-    positions: Mapping[str, float], book: Mapping[str, float], view: OptionRiskView
+    positions: Mapping[str, float],
+    book: Mapping[str, float],
+    view: OptionRiskView,
+    *,
+    cost: float | None = None,
 ) -> float:
-    """Max loss of ``positions`` given the book's free shares as cover."""
-    base = max_loss(positions, view)
+    """Max loss of ``positions`` given the book's free shares as cover, from
+    ``cost`` (what they cost to open; default: their value at the marks)."""
+    base = max_loss(positions, view, cost=cost)
     if not math.isinf(base):
         return base
     cover: dict[str, float] = {}
@@ -72,7 +77,7 @@ def incremental_max_loss(
     shares_value = current_value(cover, view)
     if shares_value is None:
         return math.inf
-    with_cover = max_loss(covered, view)
+    with_cover = max_loss(covered, view, cost=None if cost is None else cost + shares_value)
     return max(with_cover - shares_value, 0.0)
 
 

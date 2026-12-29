@@ -1,0 +1,22 @@
+event {"input": {"kind": "message", "userMessageId": 1}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_STARTED"}
+event {"runId": "trn#1", "stepName": "step:1", "timestamp": "*", "type": "STEP_STARTED"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"ahead": 0, "phase": "queued", "startedAt": "*"}}
+event {"messageId": 2, "runId": "trn#1", "segment": 0, "timestamp": "*", "type": "REASONING_START"}
+event {"messageId": 2, "runId": "trn#1", "segment": 0, "timestamp": "*", "type": "REASONING_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "thinking", "startedAt": "*", "step": 1}}
+event {"delta": "hm", "messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "REASONING_MESSAGE_CONTENT"}
+event {"name": "stonks.usage", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"completionTokens": 1, "elapsedMs": 0, "estimated": true, "runId": "trn#1", "tokensPerSecond": null}}
+event {"durationMs": 0, "messageId": 2, "runId": "trn#1", "segment": 0, "timestamp": "*", "type": "REASONING_MESSAGE_END"}
+event {"durationMs": 0, "messageId": 2, "runId": "trn#1", "segment": 0, "timestamp": "*", "type": "REASONING_END"}
+event {"messageId": 2, "role": "assistant", "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_START"}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"maxSteps": 8, "phase": "writing", "startedAt": "*", "step": 1}}
+event {"delta": "Partial answer", "messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_CONTENT"}
+event {"name": "stonks.stop_ack", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"runId": "trn#1", "writeRunning": false}}
+event {"name": "stonks.status", "runId": "trn#1", "timestamp": "*", "type": "CUSTOM", "value": {"phase": "stopping", "startedAt": "*"}}
+event {"messageId": 2, "runId": "trn#1", "timestamp": "*", "type": "TEXT_MESSAGE_END"}
+event {"outcome": "success", "result": {"assistantMessageId": 2, "ending": "stopped"}, "runId": "trn#1", "threadId": "cnv#2", "timestamp": "*", "type": "RUN_FINISHED", "usage": {"completionTokens": null, "elapsedMs": 0, "loadMs": null, "modelCalls": 1, "promptTokens": null, "tokensPerSecond": null, "toolMs": 0, "toolSteps": 0}}
+message {"answers": null, "calls": [], "content": "hello", "id": 1, "meta": {}, "parent": null, "reasoning": null, "reasoning_ms": null, "role": "user", "status": "complete", "turn": "trn#1"}
+message {"answers": null, "calls": [], "content": "Partial answer", "id": 2, "meta": {"reasoningSegments": [{"afterPartIndex": -1, "durationMs": 0, "segment": 0, "text": "hm"}]}, "parent": 1, "reasoning": "hm", "reasoning_ms": 0, "role": "assistant", "status": "stopped", "turn": "trn#1"}
+turn {"flags": {"attachment_hashes": [], "context_dropped": 0, "context_truncated": false, "edit": false, "regenerate": false, "stopped": true}, "id": "trn#1", "outcome": "stopped", "status": "stopped", "trace": []}
+chat {"hold": null, "leaf": 2, "tools": []}
+model_was_sent [{"content": "<prompt>\n", "role": "system"}, {"content": "hello", "role": "user"}]

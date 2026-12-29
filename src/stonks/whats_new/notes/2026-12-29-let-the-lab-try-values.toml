@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Let the lab try values for you"
+el = "Αφήστε το εργαστήριο να δοκιμάσει τιμές για εσάς"
+
+[body]
+en = "Not sure which length or limit is right? In the Strategy Studio, open a step and choose Try a range, and the next lab run tries values in between and keeps the best one. Every value it tries counts, because trying more makes a lucky result more likely."
+el = "Στο Στούντιο στρατηγικών ανοίξτε ένα βήμα και επιλέξτε «Δοκιμή εύρους». Η επόμενη εκτέλεση εργαστηρίου δοκιμάζει τιμές ανάμεσα και κρατά την καλύτερη. Κάθε τιμή που δοκιμάζει μετράει, γιατί όσο περισσότερο δοκιμάζετε, τόσο πιο πιθανό είναι ένα τυχερό αποτέλεσμα."

@@ -77,7 +77,7 @@ import importlib
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -87,7 +87,7 @@ from pydantic import Field
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.config import GoLivePolicy
 from stonks.core.protocols import SurvivalReport, needed
-from stonks.insights.track import track_verdict
+from stonks.insights.track import TrackVerdict, track_verdict
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import PnlRow, daily_pnl, load_pnl
 from stonks.production.tca import cost_comparison
@@ -488,14 +488,7 @@ def promotion_checklist(period: PaperPeriod, *, min_sessions: int = 63) -> dict[
     ``None`` for anything not recorded."""
     n_trials = period.meta.get("n_trials_total")
     premortem = period.meta.get("premortem")
-    track = track_verdict(
-        sessions=period.days,
-        min_sessions=min_sessions,
-        result=period.period_return,
-        expected_low=period.metric("mc_trades", "p05_return"),
-        worst_drop=period.max_drawdown,
-        expected_worst_drop=_p95_drawdown(period),
-    )
+    track = paper_track(period, min_sessions=min_sessions)
     return {
         "track": track.words,
         "track_reason": track.reason,
@@ -512,6 +505,34 @@ def promotion_checklist(period: PaperPeriod, *, min_sessions: int = 63) -> dict[
         "min_capital": period.metric("oos", "min_capital"),
         "lot_skipped_share": period.metric("oos", "lot_skipped_share"),
     }
+
+
+def paper_track(period: PaperPeriod, *, min_sessions: int) -> TrackVerdict:
+    """How the paper result reads against its test, by the one rule of
+    REQ-LEAD-GAP-3."""
+    return track_verdict(
+        sessions=period.days,
+        min_sessions=min_sessions,
+        result=period.period_return,
+        expected_low=period.metric("mc_trades", "p05_return"),
+        worst_drop=period.max_drawdown,
+        expected_worst_drop=_p95_drawdown(period),
+    )
+
+
+def robustness_checks(period: PaperPeriod, policy: GoLivePolicy) -> list[GoLiveCheck]:
+    """The part of the gate that says the lab's robustness tests passed,
+    whoever follows the strategy (REQ-LEAD-LIB-2): every test passed, the
+    whole suite is on record and the backtest paid costs. What a book trades
+    is left out, because the answer must not tell what anybody follows."""
+    alone = replace(period, traded=[])
+    strict = policy.model_copy(update={"require_all_survival_passed": True})
+    inc = incubation_policy(policy) or IncubationPolicy()
+    return [
+        _survival_check(alone, strict),
+        _promotion_preset_check(alone, inc),
+        _nonzero_costs_check(alone),
+    ]
 
 
 # ---- legacy checks -----------------------------------------------------------

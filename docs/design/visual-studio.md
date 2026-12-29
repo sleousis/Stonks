@@ -244,6 +244,7 @@ This is the strategy of the sketches:
 }
 ```
 
+- A block keeps the values the lab may try beside its settings: `"try": {"period": [10, 20]}`, or `{"all[0]": [25, 35]}` for the number in a condition. The value in `set` stays what a backtest and the daily run use. A strategy has 3 at most, and they compile to the `tunables` of version 1 rules.
 - A block that takes prices can be connected straight to a Choose from block, which offers both its list and its prices.
 - The meaning hash covers blocks, versions, settings and connections. It leaves out the name, notes, layout and block order.
 - An unfinished document is allowed to exist. Only a test needs a complete one.
@@ -515,9 +516,9 @@ Templates are titled by idea: Buy the dip, Ride the trend, Buy a new high, Good 
 - Every version 1 draft opens as a flow. Nobody has to do anything.
 - Indicators become Measure blocks. Entry and exit trees become Buy when and Sell when. Ranking, stops and slots become Hold and How much.
 - **There is no new engine in stages 1 and 2.** A flow compiles to a version 1 spec and runs on `RuleStrategy`. At least 50 golden specs open as flows and compile back to an equal spec. Same spec and same engine mean the same orders.
-- The version 1 spec stays stored until the owner first edits the strategy as a flow.
+- The version 1 spec stays stored until the owner first edits the strategy as a flow. Whole version 1 rules sent for a draft over the API or MCP are such an edit.
 - **The block engine arrives in stage 3**, with the first blocks version 1 cannot express. Block versions come with it, and a flow that uses only old blocks must give the same orders in both engines before it moves.
-- Registered strategies keep their class, files and status.
+- Registered strategies keep their class, files and status. Their page gains a Rules tab with the map, the steps and the words, to read only.
 - The old form goes away once the step list passes its journey tests.
 
 ## 17. Stages

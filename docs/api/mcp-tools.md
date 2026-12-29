@@ -170,6 +170,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`list_model_candidates`](#list_model_candidates) | read | no |
 | [`list_model_versions`](#list_model_versions) | read | no |
 | [`list_notifications`](#list_notifications) | read | no |
+| [`list_option_runs`](#list_option_runs) | read | no |
 | [`list_option_strategies`](#list_option_strategies) | read | no |
 | [`list_option_structures`](#list_option_structures) | read | no |
 | [`list_option_underlyings`](#list_option_underlyings) | read | no |
@@ -872,7 +873,8 @@ Adds: `preview`, `book`, `outside_text`, `truncated`.
 
 ### `get_leaderboard`
 
-Every strategy ranked by its verdict, with its paper result: total
+Every strategy ranked by its verdict, never by a return or a Sharpe
+ratio, with its evidence ``level`` and its paper result: total
 return, CAGR, Sharpe, Sortino, worst drawdown, trades in the test
 book and in real books, survival tests passed and the approval
 check's verdict. ``figures`` gives the source, period and lab trials
@@ -887,7 +889,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `sort` | "verdict" \| "sharpe" \| "drawdown" \| "trades" | no | `"verdict"` | rank by verdict, paper Sharpe, drawdown or trades |
+| `sort` | "verdict" \| "drawdown" \| "trades" | no | `"verdict"` | rank by verdict, worst drawdown or trades |
 | `include_retired` | boolean | no | `false` | also rank retired strategies |
 
 ### `get_ledger_run`
@@ -1033,7 +1035,8 @@ Adds: `preview`, `book`, `truncated`.
 ### `get_live_stage`
 
 A portfolio's live stage (sim_paper, gateway_readonly, broker_paper, live_small,
-live_scale), its stage changes, and the last sessions' gate metrics:
+live_scale, with exchange_practice in place of broker_paper at an
+exchange with no test account), its stage changes, and the last sessions' gate metrics:
 orders sent, rejected and stuck, fills with no commission, the TCA
 gap, the book's and the test book's returns, and drift.
 
@@ -1263,10 +1266,11 @@ Adds: `preview`, `truncated`.
 
 ### `get_options_live`
 
-Whether an option order may open in a live portfolio (off by
-default), with every reason it may not: the admin's switch, the
-live stage and the options approval level (none, covered, spreads,
-naked). Setting the level needs a fresh second factor in the web app.
+Whether an option order may open in a live portfolio (off until
+its trader sets a level), with every reason it may not: the admin's
+off switch, the live stage and the options approval level (none,
+covered, spreads, naked). Setting the level needs a fresh second
+factor in the web app.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2239,6 +2243,21 @@ Adds: `preview`, `outside_text`, `truncated`.
 | `unread_only` | boolean | no | `false` | leave out what you have read |
 | `limit` | integer | no | `50` | page size |
 | `before_id` | integer \| null | no | `null` | page: only items with a lower id |
+
+### `list_option_runs`
+
+Your options strategies that run each day, on paper or with real
+money: the last days, their orders with the worst loss of each, and
+what is still missing before real money. Read only: starting and
+stopping one is done in the web app.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `book`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string \| null | no | `null` | only this portfolio's runs; all of yours otherwise |
 
 ### `list_option_strategies`
 
@@ -3288,7 +3307,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 |-------|------|----------|---------|-------------|
 | `draft_id` | string | yes |  | a Studio draft id from list_drafts |
 | `revision` | string | yes |  | the revision get_draft_flow or your last change returned |
-| `edits` | list[object] | yes |  | in order, each with op: add_block {block: {id, kind, set, in}}, remove_block {id}, set_fields {id, set} (null is the default), connect {to, input, from}, disconnect {to, input}, set_text {name, description, hypothesis}, set_interval {interval}, set_view {id, view: {x, y, colour, collapsed}} (layout only) |
+| `edits` | list[object] | yes |  | in order, each with op: add_block {block: {id, kind, set, in}}, remove_block {id}, set_fields {id, set} (null is the default), set_try {id, field, low, high} (a range the lab may try, for a setting with can_try or one condition such as all[0]. Leave out low and high to stop), connect {to, input, from}, disconnect {to, input}, set_text {name, description, hypothesis}, set_interval {interval}, set_view {id, view: {x, y, colour, collapsed}} (layout only) |
 
 ### `edit_journal_note`
 

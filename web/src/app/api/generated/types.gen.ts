@@ -4040,6 +4040,12 @@ export type CatalogueSetting = {
      */
     below: number | null;
     /**
+     * Can Try
+     *
+     * The lab may try a range of its values, or of the numbers in its conditions, with the edit `set_try`.
+     */
+    can_try: boolean;
+    /**
      * Choices
      */
     choices: Array<CatalogueChoice> | null;
@@ -4844,6 +4850,18 @@ export type ConfirmKeyLocationsRequest = {
 };
 
 /**
+ * ConfirmWithdrawalOffRequest
+ *
+ * The trader's written word that withdrawal is off for the key.
+ */
+export type ConfirmWithdrawalOffRequest = {
+    /**
+     * Statement
+     */
+    statement: string;
+};
+
+/**
  * Connect
  *
  * Connect a block (``from``) to an input of another, in place of what
@@ -4920,6 +4938,7 @@ export type ConnectionView = {
      * Created At
      */
     created_at: string;
+    exchange?: ExchangeStateView | null;
     /**
      * Id
      */
@@ -9224,6 +9243,44 @@ export type EventAlertSwitchView = {
 };
 
 /**
+ * EvidenceStepView
+ *
+ * One thing a strategy must have shown before real money.
+ */
+export type EvidenceStepView = {
+    /**
+     * Code
+     *
+     * What is there or missing, for a caller to word itself
+     */
+    code: 'done' | 'missing' | 'made_up' | 'few_quotes' | 'failed' | 'waiting';
+    /**
+     * Done
+     */
+    done: boolean;
+    /**
+     * Have
+     */
+    have?: number | null;
+    /**
+     * Id
+     */
+    id: 'backtest' | 'paper_days' | 'expiry';
+    /**
+     * Need
+     */
+    need?: number | null;
+    /**
+     * On
+     */
+    on?: string | null;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
  * EvidenceView
  *
  * How point in time the data behind a result is, per year
@@ -9257,6 +9314,100 @@ export type EvidenceView = {
      * Statements
      */
     statements?: Array<YearGradesView>;
+};
+
+/**
+ * ExchangeEntityView
+ *
+ * The company behind a crypto exchange, as checked against the EU
+ * register of crypto firms (REQ-LEAD-COIN-7).
+ */
+export type ExchangeEntityView = {
+    /**
+     * Authority
+     */
+    authority: string;
+    /**
+     * Checked On
+     */
+    checked_on: string;
+    /**
+     * Confirm Withdrawal
+     */
+    confirm_withdrawal: boolean;
+    /**
+     * Home State
+     */
+    home_state: string;
+    /**
+     * Keys Url
+     */
+    keys_url: string;
+    /**
+     * Legal Entity
+     */
+    legal_entity: string;
+};
+
+/**
+ * ExchangeStateView
+ *
+ * What the checks of a crypto exchange connection last found
+ * (REQ-LEAD-COIN-7 to -9).
+ */
+export type ExchangeStateView = {
+    /**
+     * Confirmed At
+     */
+    confirmed_at: string | null;
+    /**
+     * Home State
+     */
+    home_state: string;
+    /**
+     * Key Checked At
+     */
+    key_checked_at: string | null;
+    /**
+     * Key Outcome
+     */
+    key_outcome: 'ok' | 'withdraw' | 'unanswered' | 'undocumented' | null;
+    /**
+     * Keys Url
+     */
+    keys_url: string;
+    /**
+     * Legal Entity
+     */
+    legal_entity: string;
+    /**
+     * Needs Confirmation
+     */
+    needs_confirmation: boolean;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Register Checked At
+     */
+    register_checked_at: string | null;
+    /**
+     * Register Date
+     */
+    register_date: string | null;
+    /**
+     * Register Outcome
+     */
+    register_outcome: 'listed' | 'left' | 'unread' | null;
+    /**
+     * Remove
+     */
+    remove: Array<string>;
+    /**
+     * Stopped
+     */
+    stopped: 'none' | 'buys' | 'all';
 };
 
 /**
@@ -10292,6 +10443,17 @@ export type FlowBlock = {
         [key: string]: unknown;
     };
     /**
+     * Try
+     *
+     * Values the lab may try: the lowest and the highest, by the name of the setting or the place of the condition (`all[0]`).
+     */
+    try?: {
+        [key: string]: unknown | [
+            number,
+            number
+        ];
+    };
+    /**
      * V
      *
      * Version of the block's maths.
@@ -10360,6 +10522,12 @@ export type FlowChecksView = {
      */
     clean_from: string | null;
     /**
+     * Lockbox Doubts
+     *
+     * Why a final check of the months kept back would not be clean today. Empty when it would be.
+     */
+    lockbox_doubts?: Array<'list_made_later' | 'list_undated' | 'months_seen'>;
+    /**
      * Moves
      *
      * Every move of the practice end, oldest first.
@@ -10372,11 +10540,29 @@ export type FlowChecksView = {
      */
     n_checks: number;
     /**
+     * N Checks Before
+     *
+     * Results already seen of the strategy this one was copied from, when it was copied. 0 for a strategy that is no copy of somebody else's.
+     */
+    n_checks_before?: number;
+    /**
      * N Checks Person
      *
      * Results its maker saw in the last 12 months, over all strategies.
      */
     n_checks_person: number;
+    /**
+     * Names Chosen
+     *
+     * Its names were chosen knowing what happened later.
+     */
+    names_chosen?: boolean;
+    /**
+     * Names Chosen On
+     *
+     * With names_chosen: the day of the list, when it is known.
+     */
+    names_chosen_on?: string | null;
     /**
      * Practice End
      *
@@ -10502,7 +10688,7 @@ export type FlowEditRequest = {
     /**
      * Edits
      */
-    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetText | SetInterval | SetView>;
+    edits: Array<AddBlock | RemoveBlock | SetFields | SetTry | Connect | Disconnect | SetText | SetInterval | SetView>;
     /**
      * Revision
      *
@@ -11365,7 +11551,7 @@ export type GateDayView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Stuck Orders
      */
@@ -11395,7 +11581,7 @@ export type GateReportView = {
     /**
      * From Stage
      */
-    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Metrics
      */
@@ -11417,7 +11603,7 @@ export type GateReportView = {
     /**
      * Target
      */
-    target: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale' | null;
+    target: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale' | null;
 };
 
 /**
@@ -13339,6 +13525,12 @@ export type InsightsView = {
      * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconfirmed Inflows
+     *
+     * Cash that went up at the broker and is not confirmed as a deposit. It is left out of every return, and the returns over its dates are not final (REQ-LEAD-CASH-5).
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
     /**
      * Unconverted
      *
@@ -15546,6 +15738,10 @@ export type LeaderboardRow = {
      */
     golive_passed: boolean | null;
     /**
+     * Level
+     */
+    level?: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
+    /**
      * Live Since
      */
     live_since: string | null;
@@ -15601,7 +15797,7 @@ export type LeaderboardView = {
     /**
      * Sort
      */
-    sort: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
+    sort: 'verdict' | 'drawdown' | 'trades';
     track_record?: TrackRecord | null;
 };
 
@@ -16046,6 +16242,136 @@ export type LegalVersionsView = {
 };
 
 /**
+ * LibraryEntry
+ */
+export type LibraryEntry = {
+    almost_same_as?: StrategyTwin | null;
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'>;
+    /**
+     * Author
+     */
+    author: 'you' | 'member' | 'stonks' | 'unknown';
+    /**
+     * Copying
+     */
+    copying: 'rules' | 'built_in' | 'private_code';
+    /**
+     * Days On Paper
+     */
+    days_on_paper?: number;
+    /**
+     * Failed Tests
+     */
+    failed_tests?: Array<string>;
+    /**
+     * Family
+     */
+    family?: 'trend' | 'reversion' | 'carry' | 'value' | 'quality' | 'growth' | 'sentiment' | 'data_driven' | 'benchmark' | 'other';
+    /**
+     * Fell Short On
+     *
+     * Set while its result reads below what its test suggested: since this day.
+     */
+    fell_short_on?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Idea
+     */
+    idea?: string;
+    /**
+     * Kind
+     */
+    kind: 'strategy' | 'idea';
+    /**
+     * Lab Strategy
+     */
+    lab_strategy?: string | null;
+    /**
+     * Level
+     */
+    level: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
+    /**
+     * Level Words
+     */
+    level_words: string;
+    /**
+     * N Tickers
+     */
+    n_tickers?: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Rhythm
+     *
+     * How often it decides. Null when its code is private.
+     */
+    rhythm?: 'intraday' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'once' | null;
+    /**
+     * Status
+     */
+    status?: string | null;
+    /**
+     * Summary
+     */
+    summary?: string;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string>;
+    /**
+     * Unavailable
+     */
+    unavailable?: boolean;
+};
+
+/**
+ * LibraryLevel
+ */
+export type LibraryLevel = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Level
+     */
+    level: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
+    /**
+     * Words
+     */
+    words: string;
+};
+
+/**
+ * LibraryView
+ *
+ * In library order, best evidence first.
+ */
+export type LibraryView = {
+    /**
+     * Entries
+     */
+    entries: Array<LibraryEntry>;
+    /**
+     * Levels
+     */
+    levels: Array<LibraryLevel>;
+    /**
+     * Total
+     */
+    total: number;
+    track_record?: TrackRecord | null;
+};
+
+/**
  * LimitLineView
  */
 export type LimitLineView = {
@@ -16414,7 +16740,7 @@ export type LivePreviewView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Status
      */
@@ -16556,13 +16882,22 @@ export type LiveStageView = {
      */
     days: Array<GateDayView>;
     /**
+     * First Orders Left
+     */
+    first_orders_left?: number | null;
+    /**
      * History
      */
     history: Array<StageChangeView>;
     /**
      * Next Stage
      */
-    next_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale' | null;
+    next_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale' | null;
+    order_checks?: OrderChecksView | null;
+    /**
+     * Path
+     */
+    path: Array<'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale'>;
     /**
      * Portfolio Id
      */
@@ -16574,7 +16909,7 @@ export type LiveStageView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Warnings
      */
@@ -18791,6 +19126,12 @@ export type MonthlyReturn = {
      */
     month: string;
     /**
+     * Not Final
+     *
+     * The month holds cash not confirmed as a deposit.
+     */
+    not_final?: boolean;
+    /**
      * Start Day
      *
      * The first date the return covers; null without a return.
@@ -18881,6 +19222,15 @@ export type NewBlock = {
      */
     set?: {
         [key: string]: unknown;
+    };
+    /**
+     * Try
+     */
+    try?: {
+        [key: string]: unknown | [
+            number,
+            number
+        ];
     };
     /**
      * V
@@ -19326,6 +19676,50 @@ export type OptionChainView = {
 };
 
 /**
+ * OptionDocumentView
+ *
+ * What is known about the key information document of the options on
+ * one underlying. ``refused``: the broker turned an order down for want
+ * of one.
+ */
+export type OptionDocumentView = {
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * By Broker
+     */
+    by_broker?: boolean;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Status
+     */
+    status: 'known' | 'missing' | 'refused' | 'unknown';
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * OptionDocumentsView
+ */
+export type OptionDocumentsView = {
+    /**
+     * Documents
+     */
+    documents: Array<OptionDocumentView>;
+    /**
+     * Needed
+     */
+    needed: boolean | null;
+};
+
+/**
  * OptionGreekLimitsSettings
  */
 export type OptionGreekLimitsSettings = {
@@ -19560,6 +19954,217 @@ export type OptionQuoteView = {
      * Volume
      */
     volume?: number | null;
+};
+
+/**
+ * OptionRunDayView
+ */
+export type OptionRunDayView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Dropped
+     */
+    dropped?: Array<string>;
+    /**
+     * Equity
+     */
+    equity: number | null;
+    /**
+     * Filled
+     */
+    filled: number;
+    /**
+     * Orders
+     */
+    orders: number;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Status
+     *
+     * Only an ok day counts as evidence
+     */
+    status: 'ok' | 'no_quotes' | 'synthetic' | 'error';
+};
+
+/**
+ * OptionRunOrderView
+ *
+ * An order the strategy asked for. The worst loss is what the ticket
+ * showed before entry.
+ */
+export type OptionRunOrderView = {
+    /**
+     * Combo Id
+     */
+    combo_id: string;
+    /**
+     * Covered By
+     */
+    covered_by: 'cash' | 'shares' | null;
+    /**
+     * Decided On
+     */
+    decided_on: string;
+    /**
+     * Effect
+     */
+    effect: 'open' | 'close';
+    /**
+     * First Expiry
+     */
+    first_expiry: string | null;
+    /**
+     * Max Loss
+     */
+    max_loss: number | null;
+    /**
+     * Max Loss Currency
+     */
+    max_loss_currency: string | null;
+    /**
+     * Max Loss Eur
+     */
+    max_loss_eur: number | null;
+    /**
+     * Status
+     *
+     * The state of its tickets
+     */
+    status: string | null;
+    /**
+     * Structure
+     */
+    structure: string;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * OptionRunView
+ */
+export type OptionRunView = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Days
+     */
+    days?: Array<OptionRunDayView>;
+    /**
+     * Evidence
+     */
+    evidence?: Array<EvidenceStepView>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Orders
+     */
+    orders?: Array<OptionRunOrderView>;
+    /**
+     * Paper
+     */
+    paper: boolean;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
+    /**
+     * Ready For Real Money
+     */
+    ready_for_real_money?: boolean;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Starting Cash
+     */
+    starting_cash?: number | null;
+    /**
+     * Status
+     */
+    status: 'running' | 'stopped';
+    /**
+     * Stop Reason
+     */
+    stop_reason?: string | null;
+    /**
+     * Stopped At
+     */
+    stopped_at?: string | null;
+    /**
+     * Strategy
+     */
+    strategy: string;
+    /**
+     * Underlyings
+     */
+    underlyings: Array<string>;
+};
+
+/**
+ * OptionStrategiesDayRequest
+ */
+export type OptionStrategiesDayRequest = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+};
+
+/**
+ * OptionStrategiesDayView
+ *
+ * One pass of the ``options_strategies`` job.
+ */
+export type OptionStrategiesDayView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Detail
+     */
+    detail?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Failed
+     */
+    failed?: number;
+    /**
+     * Runs
+     */
+    runs: number;
+    /**
+     * Skipped
+     */
+    skipped?: boolean;
 };
 
 /**
@@ -19904,8 +20509,8 @@ export type OptionsLevelView = {
  * OptionsLiveView
  *
  * A portfolio's live options state. ``allowed`` is true only when the
- * switch is on, the stage is ``live_small`` or higher and the level is
- * above ``none``.
+ * level is above ``none``, the stage is ``live_small`` or higher and no
+ * admin turned live options off.
  */
 export type OptionsLiveView = {
     /**
@@ -19923,7 +20528,7 @@ export type OptionsLiveView = {
     /**
      * Enabled
      *
-     * [production.options] live, set by the admin
+     * False when an admin turned live options off for the whole install
      */
     enabled: boolean;
     /**
@@ -20016,6 +20621,67 @@ export type OrderCancelResult = {
      * Status
      */
     status: string;
+};
+
+/**
+ * OrderCheckView
+ */
+export type OrderCheckView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Order Type
+     */
+    order_type: 'market' | 'limit';
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * OrderChecksBody
+ */
+export type OrderChecksBody = {
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+};
+
+/**
+ * OrderChecksView
+ *
+ * The exchange's check-only mode: it reads an order and places
+ * nothing (REQ-LEAD-COIN-18).
+ */
+export type OrderChecksView = {
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Checks
+     */
+    checks: Array<OrderCheckView>;
+    /**
+     * Order Types
+     */
+    order_types: Array<string>;
 };
 
 /**
@@ -21320,6 +21986,28 @@ export type PageModelVersionView = {
      * Items
      */
     items: Array<ModelVersionView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[OptionRunView]
+ */
+export type PageOptionRunView = {
+    /**
+     * Items
+     */
+    items: Array<OptionRunView>;
     /**
      * Limit
      */
@@ -23133,6 +23821,12 @@ export type PeriodPnl = {
      */
     net_flows?: number;
     /**
+     * Not Final
+     *
+     * The return can still change: the period holds unconfirmed_flows.
+     */
+    not_final?: boolean;
+    /**
      * Period
      */
     period: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
@@ -23158,6 +23852,12 @@ export type PeriodPnl = {
      * What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10).
      */
     twr_label?: string | null;
+    /**
+     * Unconfirmed Flows
+     *
+     * Cash that went up at the broker inside the period and is not confirmed as a deposit (REQ-LEAD-CASH-5). In change, never in net_flows or twr.
+     */
+    unconfirmed_flows?: number;
 };
 
 /**
@@ -23593,6 +24293,12 @@ export type PlanBuyLineView = {
      */
     filled_shares?: number | null;
     /**
+     * From Broker Sync
+     *
+     * Your broker's own plan bought it, and its synced trade filled in the line.
+     */
+    from_broker_sync?: boolean;
+    /**
      * Held Back
      *
      * Money of this date kept for the ticker, which cannot be bought.
@@ -23744,6 +24450,68 @@ export type PlanConfirmResult = {
 };
 
 /**
+ * PlanCostDateView
+ */
+export type PlanCostDateView = {
+    /**
+     * Conversion Unknown
+     *
+     * Your broker did not report what changing money cost.
+     */
+    conversion_unknown?: boolean;
+    /**
+     * Due Date
+     */
+    due_date: string;
+    /**
+     * Planned
+     *
+     * What the date was expected to cost.
+     */
+    planned: number | null;
+    /**
+     * Real
+     *
+     * Its commissions and what changing money cost.
+     */
+    real: number;
+};
+
+/**
+ * PlanCostView
+ *
+ * What the plan has really cost so far, beside what was expected.
+ */
+export type PlanCostView = {
+    /**
+     * Conversion Unknown
+     */
+    conversion_unknown?: boolean;
+    /**
+     * Cost
+     */
+    cost: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Dates
+     */
+    dates: Array<PlanCostDateView>;
+    /**
+     * Put In
+     */
+    put_in: number;
+    /**
+     * Share
+     *
+     * cost over all money put in, as a fraction.
+     */
+    share: number | null;
+};
+
+/**
  * PlanCreate
  *
  * A new plan: its terms and the portfolio it puts money into.
@@ -23767,6 +24535,12 @@ export type PlanCreate = {
      * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
      */
     book?: 'paper' | 'broker';
+    /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
     /**
      * Cadence
      */
@@ -23859,6 +24633,12 @@ export type PlanDateView = {
      * Lines
      */
     lines?: Array<PlanBuyLineView>;
+    /**
+     * Money Choice
+     *
+     * The money never reached your broker: asked, or what you chose. No answer is the same as skip.
+     */
+    money_choice?: 'asked' | 'skip' | 'invest_what_arrived' | 'wait' | null;
     /**
      * Reason
      */
@@ -24090,6 +24870,18 @@ export type PlanLineView = {
 };
 
 /**
+ * PlanMoneyChoice
+ *
+ * What to do with a date missed because its money never came.
+ */
+export type PlanMoneyChoice = {
+    /**
+     * Choice
+     */
+    choice?: 'skip' | 'invest_what_arrived' | 'wait';
+};
+
+/**
  * PlanNextView
  *
  * What the next date will do, worked out with today's prices.
@@ -24105,6 +24897,24 @@ export type PlanNextView = {
      * Money earlier dates carry into it.
      */
     carried: number;
+    /**
+     * Conversion Charged
+     *
+     * False on paper, where changing money costs nothing.
+     */
+    conversion_charged?: boolean;
+    /**
+     * Conversion Fee
+     *
+     * What changing money for the listed buys should cost.
+     */
+    conversion_fee?: number | null;
+    /**
+     * Conversions
+     *
+     * Currencies the date changes money into.
+     */
+    conversions?: number;
     /**
      * Currency
      *
@@ -24126,13 +24936,13 @@ export type PlanNextView = {
     /**
      * Fee Share
      *
-     * estimated_fees over the amount.
+     * Every cost of the date over the amount.
      */
     fee_share?: number | null;
     /**
      * Fee Warning
      *
-     * The fees are above 1% of the amount.
+     * The cost is above 1% of the amount.
      */
     fee_warning?: boolean;
     /**
@@ -24140,17 +24950,35 @@ export type PlanNextView = {
      */
     lines?: Array<PlanBuyLineView>;
     /**
+     * Minimum Conversion Fee
+     *
+     * The least those conversions cost, whatever the amount.
+     */
+    minimum_conversion_fee?: number | null;
+    /**
      * Skipped
      *
      * You chose to skip this date.
      */
     skipped: boolean;
     /**
+     * Standing Order By
+     *
+     * The latest day the money should leave your bank. Stonks never moves it. Null while the plan is on paper.
+     */
+    standing_order_by?: string | null;
+    /**
      * Trade Date
      *
      * The day it is worked: the next open day of the tickers.
      */
     trade_date: string;
+    /**
+     * Unknown Currencies
+     *
+     * No exchange rate, so their cost is not known.
+     */
+    unknown_currencies?: Array<string>;
 };
 
 /**
@@ -24194,6 +25022,85 @@ export type PlanOutcomeView = {
 };
 
 /**
+ * PlanOwnPlanLine
+ */
+export type PlanOwnPlanLine = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Below Minimum
+     *
+     * Less than the broker's plan takes.
+     */
+    below_minimum: boolean;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * PlanOwnPlanView
+ *
+ * The broker's own recurring plan, which you set up there by hand. It
+ * buys parts of a share. Stonks sends no order for it.
+ */
+export type PlanOwnPlanView = {
+    /**
+     * Better
+     *
+     * A few tickers, and a large part of each amount would wait for a whole share.
+     */
+    better: boolean;
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Cadence
+     */
+    cadence: 'weekly' | 'monthly' | 'quarterly';
+    /**
+     * Clients Of
+     */
+    clients_of: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * First Date
+     */
+    first_date: string;
+    /**
+     * Idle Share
+     *
+     * The part of a date's money whole shares would leave waiting.
+     */
+    idle_share?: number | null;
+    /**
+     * Lines
+     */
+    lines: Array<PlanOwnPlanLine>;
+    /**
+     * Min Amount
+     */
+    min_amount: number;
+    /**
+     * Min Currency
+     */
+    min_currency: string;
+    /**
+     * Running
+     *
+     * This plan already lists what the broker's plan buys.
+     */
+    running: boolean;
+};
+
+/**
  * PlanPreviewAsk
  *
  * Terms to try before they are saved.
@@ -24217,6 +25124,12 @@ export type PlanPreviewAsk = {
      * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
      */
     book?: 'paper' | 'broker';
+    /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
     /**
      * Cadence
      */
@@ -24277,6 +25190,7 @@ export type PlanPreviewView = {
      */
     limits?: Array<PlanLimitCutView>;
     next?: PlanNextView | null;
+    own_plan?: PlanOwnPlanView | null;
     /**
      * Problems
      *
@@ -24287,6 +25201,7 @@ export type PlanPreviewView = {
      * Saving
      */
     saving?: Array<PlanSavingView>;
+    whole_fund?: PlanWholeFundView | null;
 };
 
 /**
@@ -24598,6 +25513,12 @@ export type PlanTerms = {
      */
     book?: 'paper' | 'broker';
     /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
+    /**
      * Cadence
      */
     cadence: 'weekly' | 'monthly' | 'quarterly';
@@ -24634,6 +25555,80 @@ export type PlanTerms = {
 };
 
 /**
+ * PlanTicketCost
+ *
+ * What a plan's buy should cost, in the plan's currency, worked out when
+ * the ticket was written.
+ */
+export type PlanTicketCost = {
+    /**
+     * Commission
+     */
+    commission: number;
+    /**
+     * Conversion
+     *
+     * Its part of the date's one currency conversion, by its money.
+     */
+    conversion: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Share
+     *
+     * Both over the money of the buy, as a fraction.
+     */
+    share: number;
+    /**
+     * Warn
+     *
+     * The cost is above 1% of the money.
+     */
+    warn: boolean;
+};
+
+/**
+ * PlanTotalsView
+ *
+ * The plan's money so far. ``deposited`` is always invested + fees +
+ * waiting + carried.
+ */
+export type PlanTotalsView = {
+    /**
+     * Carried
+     *
+     * What is left for the next date.
+     */
+    carried: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Deposited
+     *
+     * All money put in by finished dates.
+     */
+    deposited: number;
+    /**
+     * Fees
+     */
+    fees: number;
+    /**
+     * Invested
+     */
+    invested: number;
+    /**
+     * Waiting
+     *
+     * Money of lines that wait for you or for an order.
+     */
+    waiting: number;
+};
+
+/**
  * PlanView
  */
 export type PlanView = {
@@ -24647,6 +25642,7 @@ export type PlanView = {
      * What the plan carries into its next date.
      */
     carried: number;
+    cost?: PlanCostView | null;
     /**
      * Created At
      */
@@ -24690,6 +25686,10 @@ export type PlanView = {
      */
     next_book: 'own' | 'paper' | 'broker_paper' | 'real';
     /**
+     * Only on a portfolio at a broker that has one.
+     */
+    own_plan?: PlanOwnPlanView | null;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -24710,6 +25710,7 @@ export type PlanView = {
      */
     stops?: Array<PlanStopView>;
     terms: PlanTerms;
+    totals?: PlanTotalsView | null;
     /**
      * Updated At
      */
@@ -24718,6 +25719,10 @@ export type PlanView = {
      * Version
      */
     version: number;
+    /**
+     * Only for a fixed mix of one ticker that Stonks buys.
+     */
+    whole_fund?: PlanWholeFundView | null;
 };
 
 /**
@@ -24732,6 +25737,68 @@ export type PlanWeightView = {
      * Target
      */
     target: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * PlanWholeFundAnswer
+ *
+ * Whether this one fund may be the whole of the plan.
+ */
+export type PlanWholeFundAnswer = {
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Yes
+     */
+    yes: boolean;
+};
+
+/**
+ * PlanWholeFundView
+ *
+ * A plan of one fund: whether it may be the whole of the portfolio.
+ */
+export type PlanWholeFundView = {
+    /**
+     * Cap
+     *
+     * The portfolio's limit for one ticker.
+     */
+    cap: number;
+    /**
+     * Confirmed At
+     *
+     * When you said the fund may be the whole mix.
+     */
+    confirmed_at?: string | null;
+    /**
+     * Largest
+     *
+     * Its largest part, as a fraction of the fund.
+     */
+    largest: number;
+    /**
+     * List As Of
+     */
+    list_as_of?: string | null;
+    /**
+     * Names
+     *
+     * Holdings of the fund that Stonks can see.
+     */
+    names: number;
+    /**
+     * Problem
+     *
+     * Why the fund is not broad enough. Null when it is.
+     */
+    problem?: string | null;
     /**
      * Ticker
      */
@@ -25429,6 +26496,10 @@ export type PnlSeries = {
      * Twr
      */
     twr?: number | null;
+    /**
+     * Unconfirmed Inflows
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
 };
 
 /**
@@ -25859,7 +26930,7 @@ export type PortfolioSummaryView = {
     /**
      * Live Stage
      */
-    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Mode
      *
@@ -25904,6 +26975,12 @@ export type PortfolioSummaryView = {
      * What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10).
      */
     total_return_label?: string | null;
+    /**
+     * Total Return Not Final
+     *
+     * total_return can still change: cash went up at the broker and is not confirmed as a deposit (REQ-LEAD-CASH-5).
+     */
+    total_return_not_final?: boolean;
     /**
      * Trading
      */
@@ -26190,6 +27267,12 @@ export type PositionView = {
      * Quantity
      */
     quantity: number;
+    /**
+     * Sell At Broker
+     *
+     * The part below one share that Stonks cannot sell, because the broker's API takes whole shares only. Sell it at the broker (REQ-LEAD-BUY-10). Null: none.
+     */
+    sell_at_broker?: number | null;
     /**
      * Ticker
      */
@@ -27727,6 +28810,7 @@ export type ProviderView = {
      * Enabled
      */
     enabled: boolean;
+    exchange?: ExchangeEntityView | null;
     /**
      * Gateways
      */
@@ -28799,7 +29883,7 @@ export type RealMoneyPathView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -29063,6 +30147,28 @@ export type RecordEventView = {
      * Title
      */
     title: string;
+};
+
+/**
+ * RecordOptionDocument
+ */
+export type RecordOptionDocument = {
+    /**
+     * Known
+     *
+     * True when you found the document at your broker
+     */
+    known: boolean;
+    /**
+     * Note
+     *
+     * Where it is, or why there is none
+     */
+    note: string;
+    /**
+     * Underlying
+     */
+    underlying: string;
 };
 
 /**
@@ -31555,7 +32661,7 @@ export type ScheduledJobView = {
     /**
      * Off Reason
      */
-    off_reason?: 'engine_off' | 'live_prices_off' | 'no_intraday_portfolio' | 'checked_in_app' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'offsite_off' | null;
+    off_reason?: 'engine_off' | 'live_prices_off' | 'no_intraday_portfolio' | 'checked_in_app' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'no_option_strategies' | 'offsite_off' | null;
     /**
      * Trigger
      */
@@ -32490,6 +33596,35 @@ export type SetText = {
      * Op
      */
     op: 'set_text';
+};
+
+/**
+ * SetTry
+ *
+ * Let the lab try a range of values of one setting, or of the number in
+ * one condition (``all[0]``). Leave out ``low`` and ``high`` to stop.
+ */
+export type SetTry = {
+    /**
+     * Field
+     */
+    field: string;
+    /**
+     * High
+     */
+    high?: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Low
+     */
+    low?: number | null;
+    /**
+     * Op
+     */
+    op: 'set_try';
 };
 
 /**
@@ -33632,7 +34767,7 @@ export type StageChangeView = {
     /**
      * From Stage
      */
-    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Gate Report
      */
@@ -33651,7 +34786,7 @@ export type StageChangeView = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -33665,7 +34800,7 @@ export type StageDemoteBody = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -33683,7 +34818,47 @@ export type StagePromoteBody = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
+};
+
+/**
+ * StartPaperRun
+ */
+export type StartPaperRun = {
+    /**
+     * Cash
+     *
+     * US dollars in the new portfolio
+     */
+    cash?: number;
+    /**
+     * Name
+     *
+     * Name of the new portfolio
+     */
+    name?: string | null;
+    /**
+     * Params
+     *
+     * Strategy settings, the defaults otherwise
+     */
+    params?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Portfolio Id
+     *
+     * A simulated portfolio, a new one without it
+     */
+    portfolio_id?: string | null;
+    /**
+     * Strategy
+     */
+    strategy: string;
+    /**
+     * Underlyings
+     */
+    underlyings: Array<string>;
 };
 
 /**
@@ -33706,6 +34881,20 @@ export type StartPortalRequest = {
      * Redirect Uri
      */
     redirect_uri: string;
+};
+
+/**
+ * StartRealRun
+ */
+export type StartRealRun = {
+    /**
+     * Paper Run Id
+     */
+    paper_run_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -34407,6 +35596,16 @@ export type StopGuardSettings = {
      * Window Days
      */
     window_days?: number;
+};
+
+/**
+ * StopRun
+ */
+export type StopRun = {
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -37478,6 +38677,14 @@ export type TestCheck = {
      */
     data_changed?: boolean;
     /**
+     * Lockbox Doubts
+     */
+    lockbox_doubts?: Array<'list_made_later' | 'list_undated' | 'months_seen'>;
+    /**
+     * Lockbox Opened
+     */
+    lockbox_opened?: boolean;
+    /**
      * N Checks
      */
     n_checks?: number;
@@ -37485,6 +38692,14 @@ export type TestCheck = {
      * N Tries
      */
     n_tries?: number;
+    /**
+     * Names Chosen
+     */
+    names_chosen?: boolean;
+    /**
+     * Names Chosen On
+     */
+    names_chosen_on?: string | null;
     /**
      * New Check
      */
@@ -37999,9 +39214,19 @@ export type TicketView = {
      */
     notional: number | null;
     /**
+     * Option Strategy
+     *
+     * The options strategy that asked for it (REQ-LEAD-OPT-1).
+     */
+    option_strategy?: string | null;
+    /**
      * Order Type
      */
     order_type: string;
+    /**
+     * Only on a regular investing plan's buy (REQ-LEAD-COST-1).
+     */
+    plan_cost?: PlanTicketCost | null;
     /**
      * Portfolio Id
      */
@@ -38098,6 +39323,10 @@ export type TicketView = {
     what_if: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Set on an order an options strategy opens.
+     */
+    worst_loss?: WorstLoss | null;
 };
 
 /**
@@ -39132,7 +40361,7 @@ export type TradingModeView = {
      *
      * Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale.
      */
-    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Mode
      *
@@ -39681,6 +40910,26 @@ export type UnbuyableName = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * UnconfirmedInflow
+ *
+ * Cash that went up at the broker with no listed reason. Only the
+ * broker's own sync or a statement file from the broker makes it a deposit
+ * (REQ-LEAD-CASH-5).
+ */
+export type UnconfirmedInflow = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Day
+     *
+     * The day of the sync that saw it.
+     */
+    day: string;
 };
 
 /**
@@ -41344,6 +42593,34 @@ export type WorkerStopped = {
 };
 
 /**
+ * WorstLoss
+ *
+ * The most the position an options strategy opens can lose, known
+ * before entry (REQ-LEAD-OPT-3). One figure for the whole order: every
+ * leg's ticket carries the same one.
+ */
+export type WorstLoss = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Covered By
+     *
+     * What pays for it: free cash, or the shares the account holds.
+     */
+    covered_by: 'cash' | 'shares';
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Eur
+     */
+    eur: number;
+};
+
+/**
  * WriteRefView
  */
 export type WriteRefView = {
@@ -42122,6 +43399,12 @@ export type InsightsViewWritable = {
      * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconfirmed Inflows
+     *
+     * Cash that went up at the broker and is not confirmed as a deposit. It is left out of every return, and the returns over its dates are not final (REQ-LEAD-CASH-5).
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
     /**
      * Unconverted
      *
@@ -53236,6 +54519,52 @@ export type ListConnectionAccountsResponses = {
 
 export type ListConnectionAccountsResponse = ListConnectionAccountsResponses[keyof ListConnectionAccountsResponses];
 
+export type CheckConnectionKeyData = {
+    body?: never;
+    path: {
+        /**
+         * Connection Id
+         */
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/connections/{connection_id}/key-check';
+};
+
+export type CheckConnectionKeyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckConnectionKeyError = CheckConnectionKeyErrors[keyof CheckConnectionKeyErrors];
+
+export type CheckConnectionKeyResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectionView;
+};
+
+export type CheckConnectionKeyResponse = CheckConnectionKeyResponses[keyof CheckConnectionKeyResponses];
+
 export type LinkConnectionAccountData = {
     body: LinkAccountRequest;
     path: {
@@ -53327,6 +54656,52 @@ export type SyncConnectionResponses = {
 };
 
 export type SyncConnectionResponse = SyncConnectionResponses[keyof SyncConnectionResponses];
+
+export type ConfirmWithdrawalOffData = {
+    body: ConfirmWithdrawalOffRequest;
+    path: {
+        /**
+         * Connection Id
+         */
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/connections/{connection_id}/withdrawal-off';
+};
+
+export type ConfirmWithdrawalOffErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmWithdrawalOffError = ConfirmWithdrawalOffErrors[keyof ConfirmWithdrawalOffErrors];
+
+export type ConfirmWithdrawalOffResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectionView;
+};
+
+export type ConfirmWithdrawalOffResponse = ConfirmWithdrawalOffResponses[keyof ConfirmWithdrawalOffResponses];
 
 export type StreamConsoleEventsData = {
     body?: never;
@@ -63531,6 +64906,239 @@ export type GetOptionPayoffResponses = {
 
 export type GetOptionPayoffResponse = GetOptionPayoffResponses[keyof GetOptionPayoffResponses];
 
+export type ListOptionRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id?: string | null;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/options/runs';
+};
+
+export type ListOptionRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListOptionRunsError = ListOptionRunsErrors[keyof ListOptionRunsErrors];
+
+export type ListOptionRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageOptionRunView;
+};
+
+export type ListOptionRunsResponse = ListOptionRunsResponses[keyof ListOptionRunsResponses];
+
+export type StartOptionPaperRunData = {
+    body: StartPaperRun;
+    path?: never;
+    query?: never;
+    url: '/api/options/runs';
+};
+
+export type StartOptionPaperRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartOptionPaperRunError = StartOptionPaperRunErrors[keyof StartOptionPaperRunErrors];
+
+export type StartOptionPaperRunResponses = {
+    /**
+     * Successful Response
+     */
+    201: OptionRunView;
+};
+
+export type StartOptionPaperRunResponse = StartOptionPaperRunResponses[keyof StartOptionPaperRunResponses];
+
+export type EvaluateOptionRunsData = {
+    /**
+     * Body
+     */
+    body?: OptionStrategiesDayRequest | null;
+    path?: never;
+    query?: never;
+    url: '/api/options/runs/evaluate';
+};
+
+export type EvaluateOptionRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type EvaluateOptionRunsError = EvaluateOptionRunsErrors[keyof EvaluateOptionRunsErrors];
+
+export type EvaluateOptionRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionStrategiesDayView;
+};
+
+export type EvaluateOptionRunsResponse = EvaluateOptionRunsResponses[keyof EvaluateOptionRunsResponses];
+
+export type GetOptionRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/options/runs/{run_id}';
+};
+
+export type GetOptionRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionRunError = GetOptionRunErrors[keyof GetOptionRunErrors];
+
+export type GetOptionRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionRunView;
+};
+
+export type GetOptionRunResponse = GetOptionRunResponses[keyof GetOptionRunResponses];
+
+export type StopOptionRunData = {
+    body: StopRun;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/options/runs/{run_id}/stop';
+};
+
+export type StopOptionRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopOptionRunError = StopOptionRunErrors[keyof StopOptionRunErrors];
+
+export type StopOptionRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionRunView;
+};
+
+export type StopOptionRunResponse = StopOptionRunResponses[keyof StopOptionRunResponses];
+
 export type ListOptionStrategiesData = {
     body?: never;
     path?: never;
@@ -65322,6 +66930,56 @@ export type MarkPlanLineResponses = {
 
 export type MarkPlanLineResponse = MarkPlanLineResponses[keyof MarkPlanLineResponses];
 
+export type ChoosePlanMoneyData = {
+    body: PlanMoneyChoice;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+        /**
+         * Due Date
+         */
+        due_date: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/dates/{due_date}/money';
+};
+
+export type ChoosePlanMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChoosePlanMoneyError = ChoosePlanMoneyErrors[keyof ChoosePlanMoneyErrors];
+
+export type ChoosePlanMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDateView;
+};
+
+export type ChoosePlanMoneyResponse = ChoosePlanMoneyResponses[keyof ChoosePlanMoneyResponses];
+
 export type DraftPlanChangeData = {
     body: PlanDraftCreate;
     path: {
@@ -65572,6 +67230,52 @@ export type ReplayPlanResponses = {
 };
 
 export type ReplayPlanResponse = ReplayPlanResponses[keyof ReplayPlanResponses];
+
+export type SetPlanWholeFundData = {
+    body: PlanWholeFundAnswer;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/whole-fund';
+};
+
+export type SetPlanWholeFundErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPlanWholeFundError = SetPlanWholeFundErrors[keyof SetPlanWholeFundErrors];
+
+export type SetPlanWholeFundResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanView;
+};
+
+export type SetPlanWholeFundResponse = SetPlanWholeFundResponses[keyof SetPlanWholeFundResponses];
 
 export type GetPlatformData = {
     body?: never;
@@ -67248,6 +68952,190 @@ export type SetOptionsApprovalResponses = {
 };
 
 export type SetOptionsApprovalResponse = SetOptionsApprovalResponses[keyof SetOptionsApprovalResponses];
+
+export type GetOptionDocumentsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/documents';
+};
+
+export type GetOptionDocumentsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionDocumentsError = GetOptionDocumentsErrors[keyof GetOptionDocumentsErrors];
+
+export type GetOptionDocumentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionDocumentsView;
+};
+
+export type GetOptionDocumentsResponse = GetOptionDocumentsResponses[keyof GetOptionDocumentsResponses];
+
+export type RecordOptionDocumentData = {
+    body: RecordOptionDocument;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/documents';
+};
+
+export type RecordOptionDocumentErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RecordOptionDocumentError = RecordOptionDocumentErrors[keyof RecordOptionDocumentErrors];
+
+export type RecordOptionDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionDocumentsView;
+};
+
+export type RecordOptionDocumentResponse = RecordOptionDocumentResponses[keyof RecordOptionDocumentResponses];
+
+export type StartOptionRealRunData = {
+    body: StartRealRun;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/strategy';
+};
+
+export type StartOptionRealRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartOptionRealRunError = StartOptionRealRunErrors[keyof StartOptionRealRunErrors];
+
+export type StartOptionRealRunResponses = {
+    /**
+     * Successful Response
+     */
+    201: OptionRunView;
+};
+
+export type StartOptionRealRunResponse = StartOptionRealRunResponses[keyof StartOptionRealRunResponses];
+
+export type CheckLiveOrdersData = {
+    body: OrderChecksBody;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/order-checks';
+};
+
+export type CheckLiveOrdersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckLiveOrdersError = CheckLiveOrdersErrors[keyof CheckLiveOrdersErrors];
+
+export type CheckLiveOrdersResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveStageView;
+};
+
+export type CheckLiveOrdersResponse = CheckLiveOrdersResponses[keyof CheckLiveOrdersResponses];
 
 export type GetLivePathData = {
     body?: never;
@@ -72232,9 +74120,9 @@ export type GetLeaderboardData = {
         /**
          * Sort
          *
-         * rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)
+         * rank by verdict, worst drawdown or trades
          */
-        sort?: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
+        sort?: 'verdict' | 'drawdown' | 'trades';
         /**
          * Include Retired
          *
@@ -72278,6 +74166,84 @@ export type GetLeaderboardResponses = {
 };
 
 export type GetLeaderboardResponse = GetLeaderboardResponses[keyof GetLeaderboardResponses];
+
+export type GetStrategyLibraryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * words of a name, a ticker or an idea
+         */
+        q?: string | null;
+        /**
+         * Family
+         *
+         * the family of ideas
+         */
+        family?: 'trend' | 'reversion' | 'carry' | 'value' | 'quality' | 'growth' | 'sentiment' | 'data_driven' | 'benchmark' | 'other' | null;
+        /**
+         * Asset Class
+         *
+         * what it trades
+         */
+        asset_class?: 'equity' | 'crypto' | 'commodity' | 'bond' | null;
+        /**
+         * Rhythm
+         *
+         * how often it decides
+         */
+        rhythm?: 'intraday' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'once' | null;
+        /**
+         * Author
+         *
+         * you, member (somebody else here), stonks or unknown
+         */
+        author?: 'you' | 'member' | 'stonks' | 'unknown' | null;
+        /**
+         * Level
+         *
+         * one evidence level
+         */
+        level?: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper' | null;
+    };
+    url: '/api/strategies/library';
+};
+
+export type GetStrategyLibraryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStrategyLibraryError = GetStrategyLibraryErrors[keyof GetStrategyLibraryErrors];
+
+export type GetStrategyLibraryResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryView;
+};
+
+export type GetStrategyLibraryResponse = GetStrategyLibraryResponses[keyof GetStrategyLibraryResponses];
 
 export type GetStrategySummaryData = {
     body?: never;

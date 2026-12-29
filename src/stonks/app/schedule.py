@@ -113,13 +113,22 @@ JobOffReason = Literal[
     "no_live_portfolio",
     "no_connections",
     "no_learning_strategies",
+    "no_option_strategies",
     "offsite_off",
 ]
 
 #: Jobs that trade: a restart never falls inside one or just before one
 #: (docs/design/auto-deploy.md section 12.5).
 TRADING_ACTIONS = frozenset(
-    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "engine_start"}
+    {
+        "tick",
+        "live_submit",
+        "live_stops",
+        "algo_slices",
+        "options_live",
+        "options_strategies",
+        "engine_start",
+    }
 )
 
 #: Jobs that need ``[backup.offsite]`` on. The restore drill is not one:
@@ -137,6 +146,7 @@ _LIVE_ACTIONS = frozenset(
         "live_margin",
         "algo_slices",
         "halt_cancels",
+        "options_live",
     }
 )
 
@@ -735,6 +745,10 @@ class ScheduleService:
                     )
                 if "model_retrain" in actions:
                     facts["learning"] = self._has_learning_strategy(state)
+                if "options_strategies" in actions:
+                    from stonks.options.live.strategies import day_runs
+
+                    facts["option_strategies"] = bool(day_runs(state))
         except Exception as exc:
             _log.warning("schedule.install_facts_failed", error_type=type(exc).__name__)
         return facts
@@ -773,8 +787,8 @@ class ScheduleService:
                 return "live_prices_off"
             if settings.streaming.run_in_app:
                 return "checked_in_app"
-        if action == "options_live" and not settings.production.options.live:
-            return "options_off"
+        if action == "options_live" and not facts.get("live_portfolio", True):
+            return "no_live_portfolio" if settings.production.options.live else "options_off"
         if (
             action in ("broker_health", "ibkr_reauth_reminder", "ingest_borrow")
             and not settings.brokers.ibkr.gateways
@@ -786,6 +800,8 @@ class ScheduleService:
             return "no_connections"
         if action == "model_retrain" and not facts.get("learning", True):
             return "no_learning_strategies"
+        if action == "options_strategies" and not facts.get("option_strategies", True):
+            return "no_option_strategies"
         if action in _OFFSITE_ACTIONS and not settings.backup.offsite.enabled:
             return "offsite_off"
         return None

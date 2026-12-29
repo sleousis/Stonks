@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "New cash at your broker is never counted as profit"
+el = "Τα νέα μετρητά στον χρηματιστή σας δεν μετρούν ποτέ ως κέρδος"
+
+[body]
+en = "Sometimes a broker shows more cash without saying it is a deposit. Stonks now tells you, leaves it out of your profit and marks the return as not final. Add your broker's statement file to settle it."
+el = "Μερικές φορές ο χρηματιστής δείχνει περισσότερα μετρητά χωρίς να λέει ότι είναι κατάθεση. Το Stonks πλέον σας το λέει, δεν τα μετρά στο κέρδος σας και σημειώνει ότι η απόδοση δεν είναι οριστική. Προσθέστε το αρχείο κινήσεων του χρηματιστή σας για να ξεκαθαρίσει."

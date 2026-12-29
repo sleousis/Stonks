@@ -251,6 +251,8 @@ def ready(world, monkeypatch):
     connection and account checks are clear."""
     monkeypatch.setattr("stonks.accounts.subscriptions.connection_blockers", lambda s, p: [])
     monkeypatch.setattr("stonks.accounts.real_money.real_money_blockers", lambda s, u, *a: [])
+    # the broker sells only the real share, so it has nothing to say about the mix
+    monkeypatch.setattr(world.execution, "plan_instruments", lambda _pid, _tickers: {})
     pid = world.portfolio("Broker")
     world.at(START)
     plan = world.plan(pid, MIX, amount=300.0)

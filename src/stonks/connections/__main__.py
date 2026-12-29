@@ -17,6 +17,9 @@ Commands::
     callback CONNECTION --state S [--outcome O]   finish a portal connection
     link CONNECTION ACCOUNT [--portfolio ID] [--name N]
     sync [CONNECTION] [--due|--all]  sync one connection now, every due one, or all of yours
+    check-key CONNECTION           ask a crypto exchange again what the key may do
+    confirm-withdrawal-off CONNECTION --statement "WITHDRAWAL IS OFF"
+                                   only for an exchange that cannot be asked
     disconnect CONNECTION --yes
     import-env                     [brokers].kind = alpaca: make pf_default mirror it
     rotate-keys                    re-seal credentials under the active master key
@@ -90,6 +93,13 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("connection", nargs="?")
     s.add_argument("--due", action="store_true", help="every due connection (scheduler pass)")
     s.add_argument("--all", action="store_true", help="every connection of the --as user")
+    k = sub.add_parser("check-key", help="ask a crypto exchange again what the key may do")
+    k.add_argument("connection")
+    w = sub.add_parser(
+        "confirm-withdrawal-off", help="your word that withdrawal is off for the key"
+    )
+    w.add_argument("connection")
+    w.add_argument("--statement", required=True, help="WITHDRAWAL IS OFF")
     d = sub.add_parser("disconnect")
     d.add_argument("connection")
     d.add_argument("--yes", action="store_true")
@@ -189,6 +199,12 @@ def _dispatch(
         result = service.sync(scope, args.connection)
         _print_sync(args, [result])
         return 0 if result.ok else 1
+    if cmd == "check-key":
+        service.check_exchange(scope, args.connection)
+        return _print_exchange(args, service, service.get(scope, args.connection))
+    if cmd == "confirm-withdrawal-off":
+        service.confirm_withdrawal_off(scope, args.connection, args.statement)
+        return _print_exchange(args, service, service.get(scope, args.connection))
     if cmd == "disconnect":
         if not args.yes:
             raise _UsageError("disconnect deletes stored credentials and activities; add --yes")
@@ -228,6 +244,22 @@ def _connect(
     )
     _say(f"connection {rec.id} {rec.status}")
     return 0
+
+
+def _print_exchange(args: argparse.Namespace, service: ConnectionService, record: Any) -> int:
+    """The checks of a crypto exchange connection. 1 while orders are held."""
+    found = service.exchange_state(record)
+    if found is None:
+        raise _UsageError(f"{record.provider} is not a crypto exchange")
+    if args.json:
+        _emit_json(asdict(found))
+    else:
+        _say(f"{record.id}\t{found.legal_entity} ({found.home_state})")
+        _say(f"  key: {found.key_outcome or 'not checked'}")
+        _say(f"  EU register: {found.register_outcome or 'not read yet'}")
+        for reason in found.reasons:
+            _say(f"  held: {reason}")
+    return 0 if found.stopped == "none" else 1
 
 
 def _field(name: str) -> str:

@@ -34,6 +34,8 @@ from stonks.app.tearsheets import (
 from stonks.core.types import Portfolio
 from stonks.lab.backtesting import LAB_INITIAL_CASH
 from stonks.lab.lineage import LineageStore
+from stonks.lab.lockbox_answers import rules_key
+from stonks.strategies.flow import open_rules
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES
 from tests.integration.app.conftest import AUTH
@@ -116,6 +118,10 @@ def test_a_studio_backtest(services, studio):
         "data_changed": False,
         "n_checks": 1,
         "n_tries": 1,
+        "names_chosen": False,
+        "names_chosen_on": None,
+        "lockbox_opened": False,
+        "lockbox_doubts": [],
     }
     _only(services, "backtest")
     (row,) = studio.backtests(draft.id, limit=5, offset=0).items
@@ -469,6 +475,122 @@ def test_an_admin_can_still_open_the_lockbox_for_a_lab_run(services, studio):
     assert view.clean_from == date(2027, 4, 2)
     with services.context.state() as state:
         assert state.sql("SELECT lockbox_opened_at FROM flow_lineages")[0][0]
+
+
+def _answers(services) -> list[tuple]:
+    with services.context.state() as state:
+        rows = state.sql("SELECT * FROM lab_lockbox_answers ORDER BY id")
+    return [(r["rules_key"], r["lockbox_start"], r["window_end"], r["answer"]) for r in rows]
+
+
+def test_a_run_that_opened_the_lockbox_keeps_what_it_said(services, studio):
+    """REQ-LEAD-LIB-2: the answer is on record for these rules, whoever runs
+    them, and a run that stayed out of the lockbox answers nothing."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    _done(services, studio.submit_lab_run(draft.id, DraftLabRunRequest(**WINDOW, **LAB)))
+    assert _answers(services) == []
+    request = DraftLabRunRequest(**WINDOW, **LAB, open_lockbox_reason="the final check")
+    _done(services, studio.submit_lab_run(draft.id, request))
+    key = rules_key(RuleStrategy({"spec": TREND | {"name": "typed again"}}))
+    # a few weeks of a test year are too little to tell
+    assert _answers(services) == [(key, "2026-01-15", "2026-04-01", "too_little")]
+
+
+def _typed(day: str) -> dict:
+    """The trend rules on a typed list, as blocks."""
+    spec = copy.deepcopy(TREND) | {
+        "universe": {"asset_classes": ["equity"], "tickers": ["UP.US", "DOWN.US"]}
+    }
+    return open_rules(spec, made_on=day).document.as_json()
+
+
+def _final_check(services, studio, draft_id: str) -> dict:
+    request = DraftLabRunRequest(**WINDOW, **LAB, open_lockbox_reason="the final check")
+    return _done(services, studio.submit_lab_run(draft_id, request)).result["checks"]
+
+
+def _date_list(services, draft_id: str, day: str) -> None:
+    """The draft as if its list was typed on ``day``."""
+    with services.context.state() as state:
+        state.execute(
+            "UPDATE strategy_drafts SET flow_json = ? WHERE id = ?",
+            [json.dumps(_typed(day)), draft_id],
+        )
+
+
+def test_a_result_on_chosen_names_says_so_with_the_day(services, studio):
+    """REQ-FLOW-BLOCK-16, beside every result."""
+    draft = studio.create_draft(DraftCreate(name="t", flow=_typed("2025-01-01")))
+    _date_list(services, draft.id, "2025-03-04")
+    checks = _done(
+        services, studio.submit_backtest(draft.id, DraftBacktestRequest(**WINDOW))
+    ).result["checks"]
+    assert (checks["names_chosen"], checks["names_chosen_on"]) == (True, "2025-03-04")
+    view = studio.checks(draft.id)
+    assert (view.names_chosen, view.names_chosen_on) == (True, date(2025, 3, 4))
+    # rules sent without a draft have no day to say
+    rules = json.loads(json.dumps(studio.get_draft(draft.id).spec))
+    ref = StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": rules})
+    job = services.lab.submit_backtest(BacktestRequest(strategy=ref, **WINDOW))
+    checks = _done(services, job).result["checks"]
+    assert (checks["names_chosen"], checks["names_chosen_on"]) == (True, None)
+
+
+def test_a_list_made_after_the_practice_end_gives_no_clean_check(services, studio):
+    """REQ-FLOW-BLOCK-16."""
+    draft = studio.create_draft(DraftCreate(name="t", flow=_typed("2025-01-01")))
+    assert studio.checks(draft.id).lockbox_doubts == ["list_made_later"]  # typed today
+    result = _final_check(services, studio, draft.id)
+    assert result["lockbox_opened"] is True
+    assert result["lockbox_doubts"] == ["list_made_later"]
+
+
+def test_a_final_check_is_clean_once_and_months_seen_cannot_be_clean(services, studio):
+    """REQ-FLOW-MIG-5: the second look at the same months is not clean."""
+    draft = studio.create_draft(DraftCreate(name="t", flow=_typed("2025-01-01")))
+    _date_list(services, draft.id, "2025-03-04")
+    assert studio.checks(draft.id).lockbox_doubts == []
+    first = _final_check(services, studio, draft.id)
+    assert (first["lockbox_opened"], first["lockbox_doubts"]) == (True, [])
+    assert studio.checks(draft.id).lockbox_doubts == ["months_seen"]
+    assert _final_check(services, studio, draft.id)["lockbox_doubts"] == ["months_seen"]
+
+
+def test_months_seen_are_new_again_after_the_wait(services, studio, monkeypatch):
+    """REQ-FLOW-MIG-5: twelve months of new data end the doubt."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    _final_check(services, studio, draft.id)
+    clean_from = studio.checks(draft.id).clean_from
+    assert clean_from == date(2027, 4, 2)
+    for day, doubts in ((date(2027, 4, 1), ["months_seen"]), (clean_from, [])):
+        monkeypatch.setattr("stonks.app.lab_lockbox._today", lambda day=day: day)
+        assert studio.checks(draft.id).lockbox_doubts == doubts
+
+
+def test_going_back_to_a_version_keeps_what_was_seen(services, studio, monkeypatch):
+    """REQ-FLOW-HONEST-3: a restore changes the rules and none of the count,
+    the practice end with its moves, or the opened lockbox."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    _done(services, studio.submit_backtest(draft.id, DraftBacktestRequest(**WINDOW)))
+    monkeypatch.setattr("stonks.app.lab_lockbox._today", lambda: date(2027, 3, 15))
+    studio.move_practice_end(draft.id, PracticeEndUpdate(practice_end=date(2026, 2, 1)))
+    _final_check(services, studio, draft.id)
+    slower = copy.deepcopy(TREND)
+    slower["indicators"][1]["period"] = 30
+    studio.update_draft(draft.id, DraftUpdate(spec=slower))
+    _done(services, studio.submit_backtest(draft.id, DraftBacktestRequest(**WINDOW)))
+    before = studio.checks(draft.id)
+    (lineage,) = _lineages(services)
+    assert before.n_checks >= 3 and before.moves and before.seen_until
+
+    restored = studio.restore_revision(draft.id, 1)
+    assert restored.spec["indicators"][1]["period"] == 20
+    assert studio.checks(draft.id) == before
+    assert _lineages(services) == [lineage]
+    assert lineage["lockbox_opened_at"]
+    # the old rules again: the same result was seen before
+    again = _done(services, studio.submit_backtest(draft.id, DraftBacktestRequest(**WINDOW)))
+    assert again.params["end"] == "2026-02-01"
 
 
 def test_a_reason_on_a_window_before_the_lockbox_opens_nothing(services, studio, monkeypatch):
