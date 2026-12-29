@@ -43,7 +43,7 @@ from typing import Any, Literal
 import anyio
 
 from stonks.assistant import catalog, disclaimer
-from stonks.assistant.context import Shortened, shorten
+from stonks.assistant.context import Shortened, shorten_result
 from stonks.assistant.grounding import (
     check_grounding,
     flag_note,
@@ -66,7 +66,6 @@ from stonks.assistant.store import ConversationStore, PendingAction, ThinkingRec
 from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
 from stonks.features.forecasters.runtime import mark_assistant_active
 from stonks.logging import get_logger
-from stonks.mcp.series_order import newest_last
 
 _log = get_logger("stonks.assistant.loop")
 
@@ -786,7 +785,7 @@ class AgentLoop:
 
     def _short(self, tool: str, value: Any) -> Shortened:
         """A tool's result within the limit. A time series keeps its newest rows."""
-        return shorten(value, self._config.max_tool_result_chars, newest=newest_last(tool))
+        return shorten_result(tool, value, self._config.max_tool_result_chars)
 
     def _answer(self, conversation_id: str, tool_call: ToolCall, payload: dict[str, Any]) -> None:
         text = self._short(tool_call.name, payload).text

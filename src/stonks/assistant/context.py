@@ -25,7 +25,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from stonks.assistant.model import ChatMessage, ModelError, ToolSpec
-from stonks.mcp.series_order import keep_rows
+from stonks.mcp.series_order import keep_rows, newest_last
 
 CHARS_PER_TOKEN = 3.6
 #: An image costs about as much as a short page of text.
@@ -173,6 +173,11 @@ def shorten(value: Any, max_chars: int, *, newest: Collection[str] = ()) -> Shor
         text = _dumps({"truncated": True, "total_chars": len(full), "head": full[: max_chars // 2]})
         cut = ["$"]
     return Shortened(text, len(text), len(full), tuple(cut))
+
+
+def shorten_result(tool: str, value: Any, max_chars: int) -> Shortened:
+    """A tool's result as the model reads it: a time series keeps its newest rows."""
+    return shorten(value, max_chars, newest=newest_last(tool))
 
 
 def short_result(content: str) -> str:

@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from stonks.assistant import catalog, widgets
-from stonks.assistant.context import shorten
+from stonks.assistant.context import shorten_result
 from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.model import ToolCall
 from stonks.assistant.privacy import arguments_hash
@@ -23,7 +23,6 @@ from stonks.assistant.turn.words import (
     STORE_BUSY,
     STORE_BUSY_REASON,
 )
-from stonks.mcp.series_order import newest_last
 
 
 def _partial_hint(widget: dict[str, Any] | None) -> str | None:
@@ -65,8 +64,7 @@ class Results:
     ) -> None:
         """The tool row the model sees, its events, the audit row."""
         s = self.ctx.state
-        limit = self.ctx.cfg.max_tool_result_chars
-        short = shorten(payload, limit, newest=newest_last(call.name))
+        short = shorten_result(call.name, payload, self.ctx.cfg.max_tool_result_chars)
         mid = self.ctx.store.add_message(
             self.ctx.input.conversation_id,
             "tool",
