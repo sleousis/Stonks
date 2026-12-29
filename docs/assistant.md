@@ -122,6 +122,13 @@ flowchart LR
   for example "it is in the lab category, which is off in this chat". The
   model's tool search finds a tool by its own name and says whether its
   category is on.
+- The assistant never uses a ticker from memory. A tool runs for a ticker you
+  wrote (`NVDA` or `NVDA.US`), attached with @ or picked, or for one a Stonks
+  result in the chat holds, such as a holding. For any other it searches
+  first or asks you, and the tool row says "Not run: the ticker has to be
+  looked up first". A company name or a code in small letters is searched. A
+  ticker in the news never counts. A suggested order is stricter: it takes
+  only a search result or an @ ticker.
 - A change with arguments its tool does not take is refused before any
   card reaches you, so a card never shows a call that cannot do what it says.
 - Asked to improve a Python strategy, the assistant tunes that strategy's
@@ -160,6 +167,11 @@ that turn and the files you attached.
 - A figure marked "Not from Stonks data" offers "Compute it". It asks the
   assistant to work the figure out with `compute_figure`, which does the sum
   in Stonks over values a tool returned in that turn.
+- `compute_figure` knows sixteen sums by name, for example yearly return,
+  P/E, dividend yield, market cap, net margin, free cash flow and risk to
+  reward. It traces each input to a value in the turn's results that is
+  called that, and refuses a made-up one, a P/E given as a price, or inputs
+  of two companies, two currencies or two reporting periods.
 - When more than a third of the numbers are not checked, the answer opens
   with "Most numbers here are not checked against Stonks data".
 - A figure of a ticker with prices set aside by the data checks, or of a lab

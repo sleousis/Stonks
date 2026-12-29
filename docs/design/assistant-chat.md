@@ -232,8 +232,10 @@ The source beside the figure still names what the data calls it.
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks
 for `compute_figure`, a meta tool the loop answers itself (`assistant/compute.py`).
-It refuses an input that no tool result of the turn or message of the
-person holds, so its result is a tool value the check can match.
+It refuses an input that no tool result of the turn holds under a fitting
+name (`compute.sources`), so its result is a tool value the check can match.
+A sum is one entry of `SUMS`: its inputs, what each may be, and the work. Only
+an input marked `said` may come from the person's message.
 
 `cutoff` lists each backtest or lab window of the turn against the model's
 training cutoff. A window that starts before it opens the answer with a

@@ -154,10 +154,11 @@ def test_probe_when_down_is_unreachable_not_raising():
 def test_warm_loads_with_an_empty_generate():
     fake = FakeOllama()
     probe = OllamaProbe("http://x", transport=fake.transport())
-    assert run(lambda: probe.warm(MODEL, "30m"))
+    assert run(lambda: probe.warm(MODEL, "30m", num_ctx=32768))
     path, body = fake.requests[-1]
-    assert path == "/api/generate" and body == {"model": MODEL, "keep_alive": "30m"}
-    assert MODEL in fake.loaded
+    assert path == "/api/generate" and "prompt" not in body
+    assert body == {"model": MODEL, "keep_alive": "30m", "options": {"num_ctx": 32768}}
+    assert fake.loaded[MODEL]["context_length"] == 32768
 
 
 def test_version_compare():
@@ -175,7 +176,7 @@ def test_gemma_style_tool_text_runs_through_the_chat_loop(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "how is AAPL.US doing?")
             await h.runtime.wait(tid)
 
     run(go)

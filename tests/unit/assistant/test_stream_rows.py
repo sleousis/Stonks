@@ -116,7 +116,7 @@ def test_keep_going_counts_its_extra_steps_on_the_status_line(tmp_path):
     model = FakeChatModel(turns=[*turns, Script(text="Found it.")])
     h = harness(tmp_path, model, max_steps=2)
     cid = h.conversation()
-    _go(h, cid, "dig", extra={"extra_steps": 2})
+    _go(h, cid, "look at T0 T1 T2 T3 T4 T5 T6", extra={"extra_steps": 2})
 
     wire = h.wire(cid)
     statuses = [w["value"] for w in wire if w.get("name") == "stonks.status"]
@@ -132,5 +132,5 @@ def test_an_answered_turn_counts_only_its_tool_steps(tmp_path):
     model = FakeChatModel(turns=[Script(calls=(call("get_bars", {"ticker": "A"}),)), Script("ok")])
     h = harness(tmp_path, model)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, "look at $A")
     assert _last(h.wire(cid))["usage"]["toolSteps"] == 1

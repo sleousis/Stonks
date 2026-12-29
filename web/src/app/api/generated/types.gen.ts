@@ -12306,6 +12306,35 @@ export type HoldingAgreement = {
 };
 
 /**
+ * HoldingChangeView
+ */
+export type HoldingChangeView = {
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * End Value
+     *
+     * Null when it had no price or rate.
+     */
+    end_value: number | null;
+    parts: ValuePartsView;
+    /**
+     * Start Value
+     *
+     * Null when it had no price or rate.
+     */
+    start_value: number | null;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
  * HoldingRisk
  */
 export type HoldingRisk = {
@@ -39227,6 +39256,129 @@ export type ValidationIssue = {
 };
 
 /**
+ * ValueChangeView
+ */
+export type ValueChangeView = {
+    /**
+     * What belongs to no holding. The holdings and this row add up to the change.
+     */
+    account: ValuePartsView | null;
+    /**
+     * Change
+     *
+     * end_value less start_value: the sum of the parts.
+     */
+    change: number | null;
+    costs: ValueCostsView | null;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Currency Not Counted
+     *
+     * True when a paper portfolio holds shares in another currency: it counts them one for one, so currency moves are not in its value.
+     */
+    currency_not_counted?: boolean;
+    /**
+     * End Day
+     */
+    end_day: string | null;
+    /**
+     * End Value
+     */
+    end_value: number | null;
+    /**
+     * Fx Missing
+     *
+     * Currencies with no rate.
+     */
+    fx_missing?: Array<string>;
+    /**
+     * Gain
+     *
+     * The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved.
+     */
+    gain: number | null;
+    /**
+     * Holdings
+     *
+     * One row per holding, the largest effect first.
+     */
+    holdings?: Array<HoldingChangeView>;
+    /**
+     * Notes
+     */
+    notes?: Array<string>;
+    parts: ValuePartsView | null;
+    /**
+     * Period
+     */
+    period: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Series
+     *
+     * paper, or live (real money).
+     */
+    series: 'paper' | 'live';
+    /**
+     * Start Day
+     *
+     * Null when the history does not reach back so far.
+     */
+    start_day: string | null;
+    /**
+     * Start Value
+     */
+    start_value: number | null;
+    unexplained: ValueUnexplainedView | null;
+    /**
+     * Unpriced
+     *
+     * Holdings with no price or rate, left out of the split.
+     */
+    unpriced?: Array<string>;
+};
+
+/**
+ * ValueCostsView
+ *
+ * The costs part by kind, negative when paid.
+ */
+export type ValueCostsView = {
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Fees
+     *
+     * Fees of the trades.
+     */
+    fees: number;
+    /**
+     * Other
+     *
+     * Borrow fees, debit interest and fees of no trade.
+     */
+    other: number;
+    /**
+     * Slippage
+     *
+     * Fill price against the market price when the order arrived. 0 when no arrival price was recorded.
+     */
+    slippage: number;
+};
+
+/**
  * ValueCount
  */
 export type ValueCount = {
@@ -39260,6 +39412,74 @@ export type ValueName = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * ValuePartsView
+ *
+ * What each cause added to the value, or took from it when negative.
+ */
+export type ValuePartsView = {
+    /**
+     * Cash
+     *
+     * Interest and other cash entries.
+     */
+    cash: number;
+    /**
+     * Costs
+     *
+     * Fees, slippage and financing, negative when paid.
+     */
+    costs: number;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Deposits
+     *
+     * Deposits less withdrawals. Money moved, never a gain.
+     */
+    deposits: number;
+    /**
+     * Dividends
+     *
+     * Dividends received, net of withholding.
+     */
+    dividends: number;
+    /**
+     * Exchange Rates
+     *
+     * What moves of exchange rates added.
+     */
+    exchange_rates: number;
+    /**
+     * Price
+     *
+     * Price moves of the shares held at the start, up to the end or their sale.
+     */
+    price: number;
+    /**
+     * Total
+     *
+     * The sum of the parts.
+     */
+    total: number;
+    /**
+     * Trades
+     *
+     * What the shares bought (or sold short) in the period made since. The money a purchase cost is not a loss and is not in here.
+     */
+    trades: number;
+    /**
+     * Unexplained
+     *
+     * What is left over, never folded into another part.
+     */
+    unexplained: number;
 };
 
 /**
@@ -39300,6 +39520,38 @@ export type ValueSourceView = {
      * Statement
      */
     statement: string;
+};
+
+/**
+ * ValueUnexplainedView
+ *
+ * Where the left over amount was found. The three can cancel.
+ */
+export type ValueUnexplainedView = {
+    /**
+     * Cash
+     *
+     * Cash that moved with no entry behind it.
+     */
+    cash: number;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Prices
+     *
+     * The snapshots' own values against the prices known now: a price corrected later, a holding with no price, or a split booked late.
+     */
+    prices: number;
+    /**
+     * Shares
+     *
+     * Shares held at the end that no trade or split accounts for, at the end price.
+     */
+    shares: number;
 };
 
 /**
@@ -56758,6 +57010,60 @@ export type GetInsightsTotalsResponses = {
 };
 
 export type GetInsightsTotalsResponse = GetInsightsTotalsResponses[keyof GetInsightsTotalsResponses];
+
+export type GetValueChangeData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Period
+         *
+         * The same periods as pnl in GET /api/insights.
+         */
+        period?: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/insights/value-change';
+};
+
+export type GetValueChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetValueChangeError = GetValueChangeErrors[keyof GetValueChangeErrors];
+
+export type GetValueChangeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ValueChangeView;
+};
+
+export type GetValueChangeResponse = GetValueChangeResponses[keyof GetValueChangeResponses];
 
 export type ListJobsData = {
     body?: never;

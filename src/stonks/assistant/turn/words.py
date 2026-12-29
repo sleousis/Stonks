@@ -15,6 +15,9 @@ EXTERNAL_WRITE = (
     "Not run: this turn read text from an outside source, so it only reads from now on."
     " Ask for the change in your own message."
 )
+#: The card's reason for a call with an instrument nobody gave (CHAT-SAFE-35):
+#: the model reads what to do, the console says it in the person's language.
+LOOK_UP_REASON = "look_up_first"
 CANCELLED = {"ok": False, "error": "cancelled"}
 #: How every refusal sentence starts; the tool row's reason leaves it out.
 NOT_RUN = "Not run: "
