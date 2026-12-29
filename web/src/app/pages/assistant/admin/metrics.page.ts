@@ -198,7 +198,7 @@ export function evalPill(s: AssistantStatusView): { status: string; label: strin
           [message]="'Figures appear after the first answers.' | t"
         />
       } @else {
-        <div class="table-wrap">
+        <div class="table-wrap" role="group" tabindex="0" aria-labelledby="figures-title">
           <table class="table">
             <caption class="visually-hidden">
               {{
@@ -245,7 +245,7 @@ export function evalPill(s: AssistantStatusView): { status: string; label: strin
               | t
           }}
         </p>
-        <div class="table-wrap">
+        <div class="table-wrap" role="group" tabindex="0" aria-labelledby="people-title">
           <table class="table">
             <caption class="visually-hidden">
               {{
@@ -307,7 +307,7 @@ export function evalPill(s: AssistantStatusView): { status: string; label: strin
           [message]="'Run the checks against a model from the server, then come back.' | t"
         />
       } @else {
-        <div class="table-wrap">
+        <div class="table-wrap" role="group" tabindex="0" aria-labelledby="default-title">
           <table class="table" data-testid="candidates">
             <caption class="visually-hidden">
               {{
@@ -454,7 +454,10 @@ export function evalPill(s: AssistantStatusView): { status: string; label: strin
     .page-section + .page-section {
       margin-block-start: var(--space-7);
     }
+    /* Positioned, so the hidden words in a heading scroll with their table
+       and cannot widen the page on a phone. */
     .table-wrap {
+      position: relative;
       overflow-x: auto;
     }
     .flagged {
