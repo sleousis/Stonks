@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from stonks.app.serialize import FiniteFloat, UtcDatetime
 from stonks.backtest.benchmark import BenchmarkResult
 from stonks.backtest.costs_paid import CostSource, CostsPaid
+from stonks.backtest.market_taxes import TaxGap
 
 
 class EquityPoint(BaseModel):
@@ -59,6 +60,27 @@ class BenchmarkStatsView(BaseModel):
         )
 
 
+class MarketTaxPaidView(BaseModel):
+    """What one market took as tax from a backtest's trades."""
+
+    name: str = Field(description="The tax, such as uk_stamp_duty.")
+    label: str = Field(description="Its name in English.")
+    country: str = Field(description="The country of the companies it covers, as an ISO code.")
+    amount: FiniteFloat = Field(description="The money it took.")
+    sources: list[str] = Field(description="The official pages of the rates that were charged.")
+
+
+class MarketTaxGapView(BaseModel):
+    """A traded ticker whose tax rests on something the data lacks."""
+
+    ticker: str
+    reason: TaxGap = Field(
+        description="company_unknown: nothing says where the company is based, so no tax was "
+        "charged. size_unknown: small companies are spared and this one's value is not known, so "
+        "it was charged. kind_unknown: nothing says it is a share, so it was charged."
+    )
+
+
 class BacktestCostsView(BaseModel):
     """What a backtest's trades cost and which fee rules priced them."""
 
@@ -81,6 +103,14 @@ class BacktestCostsView(BaseModel):
     )
     total: FiniteFloat = Field(description="Everything the trades cost.")
     fees: FiniteFloat = Field(description="Commissions, percentage fees and regulatory fees.")
+    taxes: list[MarketTaxPaidView] = Field(
+        default=[],
+        description="Taxes markets took on the trades, such as UK stamp duty, largest first. "
+        "They are in the total and not in the fees.",
+    )
+    tax_gaps: list[MarketTaxGapView] = Field(
+        default=[], description="Traded tickers whose tax rests on something the data lacks."
+    )
     spread_and_impact: FiniteFloat = Field(
         description="What the spread and the price impact of the orders took."
     )
@@ -97,6 +127,17 @@ class BacktestCostsView(BaseModel):
             currency=currency,
             total=paid.total,
             fees=paid.fees,
+            taxes=[
+                MarketTaxPaidView(
+                    name=t.tax.name,
+                    label=t.tax.label,
+                    country=t.tax.country,
+                    amount=t.amount,
+                    sources=list(t.sources),
+                )
+                for t in paid.taxes
+            ],
+            tax_gaps=[MarketTaxGapView(ticker=t, reason=r) for t, r in paid.tax_gaps],
             spread_and_impact=paid.spread_and_impact,
             share_of_start=paid.share_of_start,
         )

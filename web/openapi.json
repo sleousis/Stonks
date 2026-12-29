@@ -2945,6 +2945,24 @@
             "description": "What the spread and the price impact of the orders took.",
             "title": "Spread And Impact"
           },
+          "tax_gaps": {
+            "default": [],
+            "description": "Traded tickers whose tax rests on something the data lacks.",
+            "items": {
+              "$ref": "#/components/schemas/MarketTaxGapView"
+            },
+            "title": "Tax Gaps",
+            "type": "array"
+          },
+          "taxes": {
+            "default": [],
+            "description": "Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees.",
+            "items": {
+              "$ref": "#/components/schemas/MarketTaxPaidView"
+            },
+            "title": "Taxes",
+            "type": "array"
+          },
           "total": {
             "anyOf": [
               {
@@ -9938,6 +9956,14 @@
               "b1": 0.98,
               "periods_per_year": 252.0,
               "pov": 0.1
+            }
+          },
+          "market_taxes": {
+            "$ref": "#/components/schemas/MarketTaxSettings",
+            "default": {
+              "enabled": false,
+              "exempt": [],
+              "facts": {}
             }
           },
           "max_half_spread_bps": {
@@ -31347,6 +31373,120 @@
         "title": "MarketSessionsView",
         "type": "object"
       },
+      "MarketTaxGapView": {
+        "description": "A traded ticker whose tax rests on something the data lacks.",
+        "properties": {
+          "reason": {
+            "description": "company_unknown: nothing says where the company is based, so no tax was charged. size_unknown: small companies are spared and this one's value is not known, so it was charged. kind_unknown: nothing says it is a share, so it was charged.",
+            "enum": [
+              "company_unknown",
+              "size_unknown",
+              "kind_unknown"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "reason"
+        ],
+        "title": "MarketTaxGapView",
+        "type": "object"
+      },
+      "MarketTaxPaidView": {
+        "description": "What one market took as tax from a backtest's trades.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The money it took.",
+            "title": "Amount"
+          },
+          "country": {
+            "description": "The country of the companies it covers, as an ISO code.",
+            "title": "Country",
+            "type": "string"
+          },
+          "label": {
+            "description": "Its name in English.",
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "description": "The tax, such as uk_stamp_duty.",
+            "title": "Name",
+            "type": "string"
+          },
+          "sources": {
+            "description": "The official pages of the rates that were charged.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "country",
+          "amount",
+          "sources"
+        ],
+        "title": "MarketTaxPaidView",
+        "type": "object"
+      },
+      "MarketTaxSettings": {
+        "additionalProperties": false,
+        "description": "``[backtest.costs.market_taxes]``: taxes on share trades, by the country of the company.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "exempt": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Exempt",
+            "type": "array"
+          },
+          "facts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TaxFacts"
+            },
+            "title": "Facts",
+            "type": "object"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On"
+          }
+        },
+        "title": "MarketTaxSettings",
+        "type": "object"
+      },
       "MaxHoldingSettings": {
         "additionalProperties": false,
         "properties": {
@@ -35256,8 +35396,14 @@
             "title": "Spread And Impact",
             "type": "number"
           },
+          "taxes": {
+            "default": 0.0,
+            "description": "Taxes the market takes on the trade, such as UK stamp duty.",
+            "title": "Taxes",
+            "type": "number"
+          },
           "total": {
-            "description": "spread_and_impact plus fees.",
+            "description": "spread_and_impact plus fees plus taxes.",
             "title": "Total",
             "type": "number"
           }
@@ -62597,6 +62743,55 @@
           "applied_at"
         ],
         "title": "TaxActionView",
+        "type": "object"
+      },
+      "TaxFacts": {
+        "additionalProperties": false,
+        "description": "What the lake knows about one instrument that decides its tax.",
+        "properties": {
+          "company_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Country"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "listed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listed On"
+          },
+          "values_eur": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Values Eur",
+            "type": "object"
+          }
+        },
+        "title": "TaxFacts",
         "type": "object"
       },
       "TaxFileView": {

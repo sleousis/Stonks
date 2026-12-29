@@ -51,6 +51,10 @@ Implementations
     ``ibkr_tiered``) and the US regulatory fees (``us_sell_fees``), added to
     the fee (:mod:`stonks.backtest.commissions`, roadmap 23.2). Both are off
     by default; ``CostModelSettings.ibkr()`` turns them on for equities.
+  * taxes a market takes on share trades (``market_taxes``, off by default):
+    the country, the day and the exemptions decide the rate
+    (:mod:`stonks.backtest.market_taxes`). The tax is part of the fee and
+    also apart in ``TradeCost.tax``;
   * the execution algo assumption (``exec_algo``, roadmap 23.16, off by
     default): the half spread and the impact are scaled by the algo's
     ``spread_factor`` and ``impact_factor`` and its ``timing_bps`` is added
@@ -67,6 +71,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -79,6 +84,7 @@ from stonks.backtest.commissions import (
     regulatory_fee,
 )
 from stonks.backtest.fill_settings import MarketStatsSpec
+from stonks.backtest.market_taxes import MarketTaxSettings
 from stonks.core.types import AssetClass, OrderSide
 
 if TYPE_CHECKING:
@@ -115,12 +121,18 @@ class Trade:
     #: (``backtest.calendar``), to annualise ``sigma_daily``; ``None`` falls
     #: back to ``IStarSettings.periods_per_year``.
     periods_per_year: float | None = None
+    #: The day of the trade, which picks a market tax's rate. ``None``: the
+    #: day in ``MarketTaxSettings.on``.
+    day: date | None = None
 
 
 @dataclass(frozen=True)
 class TradeCost:
     fill_price: float
+    #: Everything charged in cash, ``tax`` included.
     fee: float
+    #: The part of ``fee`` a market takes as tax.
+    tax: float = 0.0
 
 
 @runtime_checkable
@@ -232,6 +244,8 @@ class CostModelSettings(BaseModel):
     istar: IStarSettings = IStarSettings()
     #: Rates of the commission schedules and regulatory fees (23.2).
     commissions: CommissionSettings = CommissionSettings()
+    #: Taxes on share trades, such as UK stamp duty (REQ-LAB-DATA-21).
+    market_taxes: MarketTaxSettings = MarketTaxSettings()
     half_spread_model: HalfSpreadModel = "class"
     #: Cap on a per-ticker half-spread estimate, in bps.
     max_half_spread_bps: float = Field(default=200.0, ge=0.0)
@@ -261,7 +275,8 @@ class CostModelSettings(BaseModel):
     def one_way_cost_bps(self, asset_class: AssetClass, notional: float | None = None) -> float:
         """Cost of one small trade in bps of its notional: the class's
         half-spread plus ``fee_bps``. With a ``notional`` the flat fee and
-        the least fee count too. Impact is left out (it depends on size).
+        the least fee count too. Impact is left out (it depends on size)
+        and so is a market tax (it depends on the company).
         Used for a rule's cost in Sharpe units (roadmap 22.7)."""
         costs = self.for_asset_class(asset_class)
         size = notional if notional is not None and notional > 0 else None
@@ -296,7 +311,8 @@ class CostModelSettings(BaseModel):
         ``half_spread_bps`` per class, the impact coefficients
         (``impact_bps``, ``impact_gamma`` and
         ``istar.a1``) and ``commissions.commission_multiplier``, which the
-        commission schedules and the US regulatory fees read. Every other
+        commission schedules, the US regulatory fees and the market taxes
+        read. Every other
         setting (impact model, spread model, windows, schedules, exec algo)
         is kept. ``max_impact_bps`` scales too, but stays below the bound
         that keeps sell fills at a positive price. ``scaled(1.0)`` costs
@@ -344,12 +360,15 @@ class CostModelSettings(BaseModel):
 
     def charges_nothing(self) -> bool:
         """True when no trade can cost anything: no fee, spread, impact,
-        commission, regulatory fee or exec algo cost. A commission schedule
-        or ``us_sell_fees`` alone is a cost."""
+        commission, regulatory fee, market tax or exec algo cost. A
+        commission schedule or ``us_sell_fees`` alone is a cost. Market taxes
+        are one once they cover a ticker (``MarketTaxSettings.charges``)."""
         algo = _algo_assumption(self.exec_algo)
         if algo is not None and algo.timing_bps != 0:
             return False
         commissions_off = self.commissions.commission_multiplier == 0
+        if self.market_taxes.charges and not commissions_off:
+            return False
         for c in (self.default, *self.asset_classes.values()):
             if c.fee_flat > 0 or c.fee_bps > 0 or c.fee_min > 0 or c.half_spread_bps > 0:
                 return False
@@ -385,6 +404,7 @@ class CostModelSettings(BaseModel):
             },
             impact_bps=100.0,
             max_impact_bps=500.0,
+            market_taxes=MarketTaxSettings(enabled=True),
         )
 
     @classmethod
@@ -471,7 +491,12 @@ class AssetClassCostModel:
             fee += regulatory_fee(
                 trade, fill_price, rates.us_regulatory, rates.commission_multiplier
             )
-        return TradeCost(fill_price=fill_price, fee=fee)
+        tax = 0.0
+        taxes = self._settings.market_taxes
+        if taxes.charges and trade.asset_class == "equity":
+            rate = taxes.bps(trade.ticker, trade.side, trade.day)
+            tax = fill_price * trade.quantity * rate / _BPS * rates.commission_multiplier
+        return TradeCost(fill_price=fill_price, fee=fee + tax, tax=tax)
 
     def impact_components(self, trade: Trade) -> tuple[float, float]:
         """``(temporary, permanent)`` impact in bps, capped together at

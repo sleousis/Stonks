@@ -1968,6 +1968,8 @@ What a backtest's trades cost and which fee rules priced them.
 | `share_of_start` | number \| null | yes | The total as a share of the starting cash (0.01 is 1%). |
 | `source` | "configured" \| "preset" \| "flat" \| "custom" | yes | Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request). |
 | `spread_and_impact` | number \| null | yes | What the spread and the price impact of the orders took. |
+| `tax_gaps` | list[[MarketTaxGapView](#markettaxgapview)] | no | Traded tickers whose tax rests on something the data lacks. |
+| `taxes` | list[[MarketTaxPaidView](#markettaxpaidview)] | no | Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees. |
 | `total` | number \| null | yes | Everything the trades cost. |
 
 ### BacktestRequest
@@ -3290,6 +3292,7 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `impact_gamma` | number | no |  |
 | `impact_model` | "sqrt" \| "sqrt_vol" \| "istar" | no |  |
 | `istar` | [IStarSettings](#istarsettings) | no |  |
+| `market_taxes` | [MarketTaxSettings](#markettaxsettings) | no |  |
 | `max_half_spread_bps` | number | no |  |
 | `max_impact_bps` | number | no |  |
 | `spread_window` | integer | no |  |
@@ -7353,6 +7356,38 @@ The history the lake holds for one market.
 | `time_zone` | string | no |  |
 | `today` | [SessionTimesView](#sessiontimesview) \| null | yes |  |
 
+### MarketTaxGapView
+
+A traded ticker whose tax rests on something the data lacks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | "company_unknown" \| "size_unknown" \| "kind_unknown" | yes | company_unknown: nothing says where the company is based, so no tax was charged. size_unknown: small companies are spared and this one's value is not known, so it was charged. kind_unknown: nothing says it is a share, so it was charged. |
+| `ticker` | string | yes |  |
+
+### MarketTaxPaidView
+
+What one market took as tax from a backtest's trades.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number \| null | yes | The money it took. |
+| `country` | string | yes | The country of the companies it covers, as an ISO code. |
+| `label` | string | yes | Its name in English. |
+| `name` | string | yes | The tax, such as uk_stamp_duty. |
+| `sources` | list[string] | yes | The official pages of the rates that were charged. |
+
+### MarketTaxSettings
+
+``[backtest.costs.market_taxes]``: taxes on share trades, by the country of the company.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `enabled` | boolean | no |  |
+| `exempt` | list[string] | no |  |
+| `facts` | dict[str, [TaxFacts](#taxfacts)] | no |  |
+| `on` | date \| null | no |  |
+
 ### MaxHoldingSettings
 
 | Field | Type | Required | Description |
@@ -8149,7 +8184,8 @@ What one order should cost, in the portfolio's currency.
 | `fees` | number | yes | Commissions and fees. |
 | `model` | "cost_model" \| "flat" | yes | cost_model: the [backtest.costs] model; flat: the legacy slippage and fee. |
 | `spread_and_impact` | number | yes | Money lost to the bid-ask spread and market impact (slippage). |
-| `total` | number | yes | spread_and_impact plus fees. |
+| `taxes` | number | no | Taxes the market takes on the trade, such as UK stamp duty. |
+| `total` | number | yes | spread_and_impact plus fees plus taxes. |
 
 ### OrderDraftApproval
 
@@ -13731,6 +13767,17 @@ A corporate action a year's files leave out, or took in on a rebuild.
 | `kind` | "split" \| "dividend" | yes |  |
 | `per_share` | number | yes | New shares per old share for a split, cash per share in the instrument's currency for a dividend. |
 | `ticker` | string | yes |  |
+
+### TaxFacts
+
+What the lake knows about one instrument that decides its tax.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `company_country` | string \| null | no |  |
+| `kind` | string \| null | no |  |
+| `listed_on` | date \| null | no |  |
+| `values_eur` | dict[str, number] | no |  |
 
 ### TaxFileView
 

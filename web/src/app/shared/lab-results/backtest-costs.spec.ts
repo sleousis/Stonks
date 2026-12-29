@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { BacktestCostsView } from '../../api/models';
 import { BACKTEST_RESULT, BACKTEST_RESULT_FULL } from '../../../testing/lab-fixtures';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
-import { costFigures, costRulesText } from './backtest-costs';
+import { BacktestCosts, costFigures, costRulesText, taxNotes } from './backtest-costs';
 import { BacktestResultView } from './backtest-result';
 
 const PAID: BacktestCostsView = {
@@ -59,6 +59,57 @@ describe('what a backtest cost', () => {
     expect(total).toMatchObject({ value: '$12.40', unit: '0.12% of the starting cash' });
     expect(fees.value).toBe('$10.00');
     expect(spread.value).toBe('$2.40');
+  });
+
+  it('puts the market taxes on their own line, with the official rate (REQ-LAB-DATA-22)', () => {
+    const source = 'https://www.legislation.gov.uk/ukpga/1996/8/section/194';
+    const costs: BacktestCostsView = {
+      ...PAID,
+      total: 17.4,
+      taxes: [
+        {
+          name: 'uk_stamp_duty',
+          label: 'UK stamp duty',
+          country: 'GB',
+          amount: 4,
+          sources: [source],
+        },
+        { name: 'new_tax', label: 'A new tax', country: 'XX', amount: 1, sources: [] },
+      ],
+      tax_gaps: [{ ticker: 'X.LSE', reason: 'company_unknown' }],
+    };
+    expect(costFigures(costs, 'USD').map((f) => [f.label, f.value])).toEqual([
+      ['Total cost', '$17.40'],
+      ['Fees', '$10.00'],
+      ['Market taxes', '$5.00'],
+      ['Spread and price impact', '$2.40'],
+    ]);
+    const fixture = TestBed.createComponent(BacktestCosts);
+    fixture.componentRef.setInput('costs', costs);
+    fixture.componentRef.setInput('currency', 'USD');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const rows = [...el.querySelectorAll('li')].map((li) => li.textContent?.trim());
+    expect(rows[0]).toContain('UK stamp duty');
+    expect(rows[0]).toContain('$4.00');
+    expect(rows[1]).toContain('A new tax');
+    expect(el.querySelector('li a')?.getAttribute('href')).toBe(source);
+    expect(el.textContent).toContain('no market tax was charged: X.LSE.');
+  });
+
+  it('says what the data lacked, once per reason', () => {
+    const gaps = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((t) => ({
+      ticker: `${t}.PA`,
+      reason: 'size_unknown' as const,
+    }));
+    expect(taxNotes(PAID)).toEqual([]);
+    const [note, ...rest] = taxNotes({ ...PAID, tax_gaps: gaps });
+    expect(note).toContain('A.PA, B.PA, C.PA, D.PA, E.PA and 2 more.');
+    expect(rest).toEqual([]);
+  });
+
+  it('shows no tax line when no market took one', () => {
+    expect(costFigures({ ...PAID, taxes: [] }, 'USD')).toHaveLength(3);
   });
 
   it('stays out of a result made before it, and of one that traded nothing', async () => {

@@ -1713,6 +1713,18 @@ export type BacktestCostsView = {
      */
     spread_and_impact: number | null;
     /**
+     * Tax Gaps
+     *
+     * Traded tickers whose tax rests on something the data lacks.
+     */
+    tax_gaps?: Array<MarketTaxGapView>;
+    /**
+     * Taxes
+     *
+     * Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees.
+     */
+    taxes?: Array<MarketTaxPaidView>;
+    /**
      * Total
      *
      * Everything the trades cost.
@@ -5347,6 +5359,7 @@ export type CostModelSettings = {
      */
     impact_model?: 'sqrt' | 'sqrt_vol' | 'istar';
     istar?: IStarSettings;
+    market_taxes?: MarketTaxSettings;
     /**
      * Max Half Spread Bps
      */
@@ -16994,6 +17007,88 @@ export type MarketSessionsView = {
 };
 
 /**
+ * MarketTaxGapView
+ *
+ * A traded ticker whose tax rests on something the data lacks.
+ */
+export type MarketTaxGapView = {
+    /**
+     * Reason
+     *
+     * company_unknown: nothing says where the company is based, so no tax was charged. size_unknown: small companies are spared and this one's value is not known, so it was charged. kind_unknown: nothing says it is a share, so it was charged.
+     */
+    reason: 'company_unknown' | 'size_unknown' | 'kind_unknown';
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * MarketTaxPaidView
+ *
+ * What one market took as tax from a backtest's trades.
+ */
+export type MarketTaxPaidView = {
+    /**
+     * Amount
+     *
+     * The money it took.
+     */
+    amount: number | null;
+    /**
+     * Country
+     *
+     * The country of the companies it covers, as an ISO code.
+     */
+    country: string;
+    /**
+     * Label
+     *
+     * Its name in English.
+     */
+    label: string;
+    /**
+     * Name
+     *
+     * The tax, such as uk_stamp_duty.
+     */
+    name: string;
+    /**
+     * Sources
+     *
+     * The official pages of the rates that were charged.
+     */
+    sources: Array<string>;
+};
+
+/**
+ * MarketTaxSettings
+ *
+ * ``[backtest.costs.market_taxes]``: taxes on share trades, by the country of the company.
+ */
+export type MarketTaxSettings = {
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Exempt
+     */
+    exempt?: Array<string>;
+    /**
+     * Facts
+     */
+    facts?: {
+        [key: string]: TaxFacts;
+    };
+    /**
+     * On
+     */
+    on?: string | null;
+};
+
+/**
  * MaxHoldingSettings
  */
 export type MaxHoldingSettings = {
@@ -19147,9 +19242,15 @@ export type OrderCostEstimate = {
      */
     spread_and_impact: number;
     /**
+     * Taxes
+     *
+     * Taxes the market takes on the trade, such as UK stamp duty.
+     */
+    taxes?: number;
+    /**
      * Total
      *
-     * spread_and_impact plus fees.
+     * spread_and_impact plus fees plus taxes.
      */
     total: number;
 };
@@ -34477,6 +34578,32 @@ export type TaxActionView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * TaxFacts
+ *
+ * What the lake knows about one instrument that decides its tax.
+ */
+export type TaxFacts = {
+    /**
+     * Company Country
+     */
+    company_country?: string | null;
+    /**
+     * Kind
+     */
+    kind?: string | null;
+    /**
+     * Listed On
+     */
+    listed_on?: string | null;
+    /**
+     * Values Eur
+     */
+    values_eur?: {
+        [key: string]: number;
+    };
 };
 
 /**

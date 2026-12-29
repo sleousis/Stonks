@@ -466,7 +466,7 @@ export class SuggestedOrders {
       },
       { label: t('Last close'), value: formatPrice(d.reference_price, currency) },
       { label: t('About'), value: formatMoney(d.notional, { currency }) },
-      costsLine(d.estimated_costs?.total ?? null, currency),
+      costsLine(d.estimated_costs?.total ?? null, currency, d.estimated_costs?.taxes),
     ];
   }
 

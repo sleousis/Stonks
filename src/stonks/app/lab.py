@@ -79,6 +79,7 @@ from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
 from stonks.backtest.report import BacktestReport
 from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.backtest.tax_facts import with_tax_facts
 from stonks.backtest.trades import with_trades
 from stonks.core.interval import Interval
 from stonks.core.progress import WorkerMessage, current, plan, step
@@ -1048,6 +1049,21 @@ def lab_costs(settings: Any, option: CostModelOption | None) -> CostModelSetting
     return _cost_settings(option) if option is not None else settings.backtest.costs
 
 
+def taxed_lab_costs(settings: Any, request: Any, lake: Any) -> CostModelSettings:
+    """:func:`lab_costs` with the market taxes of the request's names over
+    its window (:mod:`stonks.backtest.tax_facts`)."""
+    costs = lab_costs(settings, request.cost_model)
+    if lake is None or not costs.market_taxes.enabled:
+        return costs
+    return with_tax_facts(
+        costs,
+        lake,
+        _requested_universe(request, lake),
+        start=request.start,
+        end=request.end,
+    )
+
+
 def execute_lab_run(
     settings: Any,
     cls: type[Strategy],
@@ -1429,7 +1445,7 @@ def lab_dataset(
             end=request.end,
             train_ratio=request.train_ratio,
             interval=interval or _parse_interval(request.interval),
-            costs=lab_costs(settings, request.cost_model),
+            costs=taxed_lab_costs(settings, request, lake),
             benchmark=lab_benchmark(settings, request.benchmark),
             embargo_bars=settings.lab.embargo_bars if embargo is None else embargo,
             execution=settings.backtest.execution,
@@ -1595,8 +1611,11 @@ def backtest_report(
     :class:`BacktestOptions`; the report has its trade ledger attached."""
     interval = _parse_interval(request.interval)
     # 22.10: a cost-aware strategy decides with the costs this backtest charges
-    bind_costs(strategy, lab_costs(settings, request.cost_model))
+    costs = taxed_lab_costs(settings, request, lake)
+    bind_costs(strategy, costs)
     rules = _cost_rules(settings, request)
+    if rules.settings is not None:
+        rules = replace(rules, settings=costs)
     if _backtest_costs_zero(settings, request):
         _log.warning(
             "backtest.zero_costs",

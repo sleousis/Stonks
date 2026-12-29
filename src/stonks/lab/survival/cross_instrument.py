@@ -34,11 +34,13 @@ via ``_reruns``); nothing is random, so the report does not depend on
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.backtest.tax_facts import with_tax_facts
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.survival._reruns import Rerun, RerunResult, run_reruns
 from stonks.logging import get_logger
@@ -128,7 +130,7 @@ class CrossInstrumentTest:
         ]
         results = run_reruns(
             strategy,
-            context,
+            _with_market_taxes(context, held_out),
             reruns,
             max_workers=opts.max_workers,
             log_prefix="cross_instrument",
@@ -207,6 +209,17 @@ class CrossInstrumentTest:
             )
             kept += list(frame["id"])[: opts.held_out_auto]
         return kept, dropped
+
+
+def _with_market_taxes(context: Any, tickers: list[str]) -> Any:
+    """``context`` with the market taxes of the held-out tickers too, which
+    the run did not look up."""
+    costs = getattr(context, "costs", None)
+    if costs is None or not tickers:
+        return context
+    start, end = context.val_window
+    taxed = with_tax_facts(costs, context.lake, tickers, start=start, end=end)
+    return context if taxed is costs else dataclasses.replace(context, costs=taxed)
 
 
 def _asset_classes(lake: Any, tickers: list[str]) -> dict[str, str]:

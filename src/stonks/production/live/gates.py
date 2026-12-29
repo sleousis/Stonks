@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 
+from stonks.backtest.market_taxes import MarketTaxSettings
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
 from stonks.execution.brokers.base import StopSupport
@@ -415,6 +416,8 @@ class GateFacts:
     #: Checks the service layer ran itself and every promotion needs, such
     #: as the replay of recent sessions (roadmap 23.15).
     extra_checks: tuple[GateCheck, ...] = ()
+    #: The market taxes of what the portfolio traded, for its yearly cost.
+    market_taxes: MarketTaxSettings = field(default_factory=MarketTaxSettings)
 
 
 @dataclass(frozen=True)
@@ -802,6 +805,7 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
             since=stage_since(g.state, g.portfolio_id),
             sessions=int(metrics["sessions"]),
             settings=settings,
+            taxes=g.facts.market_taxes,
         ),
     ]
 

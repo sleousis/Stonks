@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-import type { BacktestCostsView } from '../../api/models';
+import type { BacktestCostsView, MarketTaxGapView } from '../../api/models';
 import { formatMoney, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { NA } from '../metrics';
-import { presetWord } from '../cost-words';
+import { presetWord, taxWord } from '../cost-words';
 import { type Figure, FigureGrid } from './result-figures';
 
 /**
@@ -72,6 +72,15 @@ export function costFigures(c: BacktestCostsView, currency: string | null | unde
           : t('{share} of the starting cash', { share: formatPercent(c.share_of_start) }),
     },
     { label: msg('Fees'), value: money(c.fees), unit: msg('commissions and other charges') },
+    ...(c.taxes?.length
+      ? [
+          {
+            label: msg('Market taxes'),
+            value: money(c.taxes.reduce((sum, tax) => sum + (tax.amount ?? 0), 0)),
+            unit: msg('charged by the country of the company'),
+          },
+        ]
+      : []),
     {
       label: msg('Spread and price impact'),
       value: money(c.spread_and_impact),
@@ -81,9 +90,37 @@ export function costFigures(c: BacktestCostsView, currency: string | null | unde
   ];
 }
 
+/** Tickers named in a note before "and N more". */
+const NAMED = 5;
+
+const GAPS: Record<MarketTaxGapView['reason'], string> = {
+  company_unknown: msg(
+    'The data does not say where the company is based, so no market tax was charged: {names}.',
+  ),
+  size_unknown: msg(
+    'Shares of small companies are not taxed. The size of these is not known, so the tax was charged: {names}.',
+  ),
+  kind_unknown: msg(
+    'The data does not say if this is a share or a fund, so it was taxed as a share: {names}.',
+  ),
+};
+
+/** One sentence per thing the data lacked to tax a trade for certain. */
+export function taxNotes(c: BacktestCostsView): string[] {
+  return (Object.keys(GAPS) as MarketTaxGapView['reason'][]).flatMap((reason) => {
+    const tickers = (c.tax_gaps ?? []).filter((g) => g.reason === reason).map((g) => g.ticker);
+    if (!tickers.length) return [];
+    const shown = tickers.slice(0, NAMED).join(', ');
+    const n = tickers.length - NAMED;
+    const names = n > 0 ? t('{names} and {n} more', { names: shown, n }) : shown;
+    return [t(GAPS[reason], { names })];
+  });
+}
+
 /**
  * What the trades of a backtest cost: the fee rules by name, then the money
- * and its share of the starting cash.
+ * and its share of the starting cash. Each market tax is named with the
+ * official page its rate comes from (REQ-LAB-DATA-22).
  *
  *   <app-backtest-costs [costs]="r.costs" [currency]="r.currency" />
  */
@@ -95,6 +132,25 @@ export function costFigures(c: BacktestCostsView, currency: string | null | unde
     <h3>{{ 'Trading costs' | t }}</h3>
     <p class="muted">{{ rules() }}</p>
     <app-figure-grid [label]="'Trading costs' | t" [figures]="figures()" />
+    @if (taxes().length) {
+      <ul [attr.aria-label]="'Market taxes' | t">
+        @for (tax of taxes(); track tax.name) {
+          <li>
+            <span>{{ tax.word }}</span>
+            <span class="num">{{ tax.amount }}</span>
+            @for (source of tax.sources; track source) {
+              <a [href]="source" target="_blank" rel="noopener noreferrer"
+                >{{ 'Official rate' | t
+                }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
+              >
+            }
+          </li>
+        }
+      </ul>
+    }
+    @for (note of notes(); track note) {
+      <p class="muted after">{{ note }}</p>
+    }
   `,
   styles: `
     :host {
@@ -111,6 +167,27 @@ export function costFigures(c: BacktestCostsView, currency: string | null | unde
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
+    p.after {
+      margin: var(--space-2) 0 0;
+    }
+    ul {
+      display: grid;
+      margin: var(--space-2) 0 0;
+      padding: 0;
+      list-style: none;
+      font-size: var(--text-sm);
+    }
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: var(--space-3);
+    }
+    li a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--touch-min);
+    }
   `,
 })
 export class BacktestCosts {
@@ -118,5 +195,14 @@ export class BacktestCosts {
   readonly currency = input<string | null | undefined>(null);
 
   protected readonly rules = computed(() => costRulesText(this.costs(), this.currency()));
+  protected readonly taxes = computed(() =>
+    (this.costs().taxes ?? []).map((tax) => ({
+      name: tax.name,
+      word: taxWord(tax.name, tax.label),
+      amount: tax.amount === null ? NA : formatMoney(tax.amount, { currency: this.currency() }),
+      sources: tax.sources,
+    })),
+  );
+  protected readonly notes = computed(() => taxNotes(this.costs()));
   protected readonly figures = computed(() => costFigures(this.costs(), this.currency()));
 }

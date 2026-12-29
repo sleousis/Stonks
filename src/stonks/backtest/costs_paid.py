@@ -3,8 +3,8 @@
 ``TradeStats.costs_paid`` is one number. A person who picks "IBKR tiered
 fees" also needs to see that those fees were charged, so :func:`costs_paid`
 names where the rules came from (:class:`CostRules`), the broker schedules
-that priced a trade, and splits the money into fees and into what the spread
-and the price impact took.
+that priced a trade, and splits the money into fees, the taxes markets took
+and what the spread and the price impact took.
 """
 
 from __future__ import annotations
@@ -13,11 +13,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from stonks.backtest.costs import CostModelSettings
+from stonks.backtest.market_taxes import MarketTax, TaxGap, market_taxes
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.trades import fill_slippage
 from stonks.core.types import AssetClass
 
-__all__ = ["CostRules", "CostSource", "CostsPaid", "costs_paid"]
+__all__ = ["CostRules", "CostSource", "CostsPaid", "TaxPaid", "costs_paid"]
 
 #: ``configured``: the ``[backtest.costs]`` an admin set. ``preset``: a named
 #: cost model. ``flat``: a flat slippage and fee per trade. ``custom``: cost
@@ -37,6 +38,16 @@ class CostRules:
 
 
 @dataclass(frozen=True)
+class TaxPaid:
+    """One market's tax over the whole test."""
+
+    tax: MarketTax
+    amount: float
+    #: The official pages of the rates that were charged, oldest first.
+    sources: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CostsPaid:
     source: CostSource
     preset: str | None
@@ -48,27 +59,65 @@ class CostsPaid:
     spread_and_impact: float
     #: ``total`` over the starting cash.
     share_of_start: float
+    #: What each market took as tax, largest first. Not part of ``fees``.
+    taxes: tuple[TaxPaid, ...] = ()
+    #: Traded tickers whose tax rests on something the lake lacks.
+    tax_gaps: tuple[tuple[str, TaxGap], ...] = ()
+
+    @property
+    def tax(self) -> float:
+        return sum(t.amount for t in self.taxes)
 
     @property
     def total(self) -> float:
-        return self.fees + self.spread_and_impact
+        return self.fees + self.tax + self.spread_and_impact
 
 
 def costs_paid(broker: SimulatedBroker, rules: CostRules, *, start: float) -> CostsPaid:
     """What ``broker``'s fills cost under ``rules``, for a book that started
     with ``start`` in cash."""
     fills = broker.fills
-    fees = float(sum(f.fee for f in fills))
+    charged = float(sum(f.fee for f in fills))
     adverse = float(sum(fill_slippage(f, broker.reference_price) for f in fills))
     schedules: set[str] = set()
     if rules.settings is not None:
         traded: set[AssetClass] = {broker.asset_class(f.ticker) for f in fills}
         schedules = {rules.settings.for_asset_class(c).commission for c in traded} - {"none"}
+    taxes, gaps = _taxes_paid(broker, rules.settings)
     return CostsPaid(
         source=rules.source,
         preset=rules.preset,
         schedules=tuple(sorted(schedules)),
-        fees=fees,
+        fees=charged - sum(t.amount for t in taxes),
         spread_and_impact=adverse,
-        share_of_start=(fees + adverse) / start if start > 0 else 0.0,
+        share_of_start=(charged + adverse) / start if start > 0 else 0.0,
+        taxes=taxes,
+        tax_gaps=gaps,
     )
+
+
+def _taxes_paid(
+    broker: SimulatedBroker, settings: CostModelSettings | None
+) -> tuple[tuple[TaxPaid, ...], tuple[tuple[str, TaxGap], ...]]:
+    if settings is None or not settings.market_taxes.charges:
+        return (), ()
+    rules = settings.market_taxes
+    amounts: dict[str, float] = {}
+    pages: dict[str, dict[str, None]] = {}
+    gaps: dict[tuple[str, TaxGap], None] = {}
+    for fill in broker.fills:
+        day = fill.filled_at.date()
+        gap = rules.gap(fill.ticker, fill.side, day)
+        if gap is not None:
+            gaps[(fill.ticker, gap)] = None
+        paid = broker.tax_paid(fill.order_client_id)
+        tax = rules.tax_of(fill.ticker)
+        rate = tax.rate_on(day) if tax is not None else None
+        if paid and tax is not None and rate is not None:
+            amounts[tax.country] = amounts.get(tax.country, 0.0) + paid
+            pages.setdefault(tax.country, {})[rate.source] = None
+    known = market_taxes()
+    paid_by_market = [
+        TaxPaid(tax=known[c], amount=a, sources=tuple(pages[c])) for c, a in amounts.items()
+    ]
+    return tuple(sorted(paid_by_market, key=lambda t: -t.amount)), tuple(sorted(gaps))

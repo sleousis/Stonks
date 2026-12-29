@@ -240,6 +240,10 @@ def costs_toml(settings: CostModelSettings, *, header: Sequence[str] = ()) -> st
     lines += ["", *_table("backtest.costs.istar", dumped["istar"])]
     for cls in sorted(dumped["asset_classes"]):
         lines += ["", *_table(f"backtest.costs.asset_classes.{cls}", dumped["asset_classes"][cls])]
+    taxes = settings.market_taxes  # the facts come from the lake, never from a file
+    lines += ["", "[backtest.costs.market_taxes]", f"enabled = {_value(taxes.enabled)}"]
+    if taxes.exempt:
+        lines.append(f"exempt = [{', '.join(_value(t) for t in taxes.exempt)}]")
     algo = dumped.get("exec_algo")
     if algo:  # roadmap 23.16: the execution algo the fills assume
         lines += ["", *_table("backtest.costs.exec_algo", {"name": algo["name"]})]
