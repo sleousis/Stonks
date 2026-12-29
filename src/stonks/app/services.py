@@ -21,6 +21,7 @@ from stonks.app.backfill_topup import BackfillTopupService
 from stonks.app.backups import BackupService
 from stonks.app.briefings import BriefingService
 from stonks.app.brokers import BrokerConnector, BrokerService
+from stonks.app.buyable import BuyableService
 from stonks.app.calendar_feeds import CalendarFeedService
 from stonks.app.calendar_push import CalendarPushService
 from stonks.app.calendars import CalendarService
@@ -41,6 +42,7 @@ from stonks.app.indices import IndexService
 from stonks.app.ingest import IngestService
 from stonks.app.insights import InsightsService
 from stonks.app.instrument import InstrumentService
+from stonks.app.intraday_setup import IntradaySetupService
 from stonks.app.jobs import Job, JobRunner, JobStore
 from stonks.app.lab import LabService, lab_objectives
 from stonks.app.lab_verify import LabVerifyService
@@ -68,6 +70,8 @@ from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
 from stonks.app.real_money import RealMoneyService
+from stonks.app.records import RecordService
+from stonks.app.reruns import RerunService
 from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.sample_checks import SampleCheckService
 from stonks.app.schedule import ScheduleService
@@ -317,6 +321,7 @@ class Services:
     execution: ExecutionService
     price_alerts: PriceAlertService
     plans: PlanService
+    buyable: BuyableService
     retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
@@ -325,6 +330,8 @@ class Services:
     operations: OperationsService
     price_checks: PriceCheckService
     sample_checks: SampleCheckService
+    reruns: RerunService
+    records: RecordService
     brokers: BrokerService
     studio: StudioService
     alerts: AlertService
@@ -395,6 +402,7 @@ class Services:
     chart_fetch: ChartFetchService = field(init=False)
     #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
     engine_host: EngineHostService = field(init=False)
+    intraday_setup: IntradaySetupService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -522,6 +530,7 @@ class Services:
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context, runner=runner),
             plans=PlanService(context),
+            buyable=BuyableService(context),
             retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),
@@ -533,6 +542,8 @@ class Services:
             ),
             price_checks=PriceCheckService(context),
             sample_checks=SampleCheckService(context),
+            reruns=RerunService(context),
+            records=RecordService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
             ),
@@ -603,8 +614,11 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        host = services.stream_host
+        services.engine_host = EngineHostService(context, host.feed)
+        services.intraday_setup = IntradaySetupService(context, live_prices=lambda: host.state)
+        services.price_alerts.live_prices = lambda: host.state
         services.chart_fetch = ChartFetchService(context, runner)
-        services.engine_host = EngineHostService(context, runner)
         return services
 
     def start(self, *, need_lake: bool = False) -> None:
@@ -652,8 +666,9 @@ class Services:
             _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
-        # the engine and the stream write their finished bars and the
-        # backfill its batch in flight first, all through the lane
+        # the engine ends its run first, while its prices still come. Then
+        # the stream writes its finished bars and the backfill its batch in
+        # flight, both through the lane
         self.engine_host.stop_hosted()
         self.stream_host.stop_hosted()
         self.backfill.stop_hosted()

@@ -21,6 +21,7 @@ import { nextTradingRun } from '../../core/schedule/job-labels';
 import { runWord } from '../../core/schedule/run-status';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { liveReads } from '../../shared/live-reads';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { HaltNote } from '../../shared/ui/halt-note';
@@ -360,6 +361,8 @@ export class HomePage {
 
   constructor() {
     this.store.need('portfolio', 'follows', 'runs', 'waiting');
+    // A follow changed elsewhere shows within seconds (REQ-QUAL-LIFT-5).
+    liveReads('follows', () => [this.store.subs]);
   }
 
   /** The strategy switches stay fresh too (UX-12). */

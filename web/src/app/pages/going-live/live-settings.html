@@ -224,6 +224,52 @@
               [(value)]="clientClass"
             />
           </div>
+          @if (accountType() === 'margin') {
+            <div class="form-grid form-grid-2" data-testid="day-trading">
+              <div class="field">
+                <label for="day-trading-rule">{{ 'Day trading rule at your broker' | t }}</label>
+                <select
+                  id="day-trading-rule"
+                  class="input"
+                  aria-describedby="day-trading-hint"
+                  [disabled]="!canManage()"
+                  (change)="dayTradingRule.set($any($event.target).value)"
+                >
+                  @for (o of dayTradingRules; track o.value) {
+                    <option [value]="o.value" [selected]="o.value === dayTradingRule()">
+                      {{ o.label | t }}
+                    </option>
+                  }
+                </select>
+                <span id="day-trading-hint" class="hint">{{ dayTradingHint() | t }}</span>
+              </div>
+              @if (dayTradingRule()) {
+                <div class="field">
+                  <label for="day-trading-confirmed">{{
+                    'The day your broker told you' | t
+                  }}</label>
+                  <input
+                    id="day-trading-confirmed"
+                    class="input num"
+                    type="date"
+                    [max]="today"
+                    [disabled]="!canManage()"
+                    [attr.aria-invalid]="confirmedOnError() ? true : null"
+                    [attr.aria-describedby]="
+                      confirmedOnError() ? 'day-trading-confirmed-error' : null
+                    "
+                    [value]="dayTradingConfirmedOn()"
+                    (input)="dayTradingConfirmedOn.set($any($event.target).value)"
+                  />
+                  @if (confirmedOnError(); as e) {
+                    <span id="day-trading-confirmed-error" class="error" role="alert">{{
+                      e | t
+                    }}</span>
+                  }
+                </div>
+              }
+            </div>
+          }
           <ul class="notes" [attr.aria-label]="'What this profile means' | t">
             @for (n of notes(); track n) {
               <li>{{ n | t }}</li>

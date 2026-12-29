@@ -100,8 +100,14 @@ def scheduled_source_id(cfg: SourcesConfig) -> str:
     the default once it is set up (EODHD with its key), else Yahoo. So an
     install with no key keeps its daily bars fresh instead of failing every
     day. Building a source makes no network call."""
+    return DEFAULT_SOURCE_ID if source_ready(DEFAULT_SOURCE_ID, cfg) else KEYLESS_SOURCE_ID
+
+
+def source_ready(source_id: str, cfg: SourcesConfig) -> bool:
+    """Whether ``source_id`` is set up (EODHD with its key), so a scheduled
+    job can skip instead of failing every day. Makes no network call."""
     try:
-        build_source(DEFAULT_SOURCE_ID, cfg)
+        build_source(source_id, cfg)
     except SourceConfigError:
-        return KEYLESS_SOURCE_ID
-    return DEFAULT_SOURCE_ID
+        return False
+    return True

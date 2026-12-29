@@ -488,16 +488,16 @@ _INTRADAY: tuple[EditableSetting, ...] = (
     EditableSetting(
         "streaming.enabled",
         "intraday",
-        "Price streams on",
-        "Streams prices into 1 minute bars. The stream process reads it when it starts.",
-        "restart",
+        "Real-time prices on",
+        "Streams real-time prices for the holder of the data key: screens, price alerts and "
+        "intraday portfolios. Off, everything runs on end-of-day prices.",
     ),
     EditableSetting(
         "engine.enabled",
         "intraday",
-        "Intraday engine on",
-        "Lets the scheduler start the intraday engine before the open. A running engine "
-        "stops at its own time.",
+        "Intraday trading on",
+        "Lets people's intraday portfolios trade. Off, none of them starts before the next "
+        "open. One that already runs today stops at its own time.",
     ),
     EditableSetting(
         "production.options.live",

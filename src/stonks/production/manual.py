@@ -78,6 +78,7 @@ from stonks.execution.brokers.base import (
 from stonks.execution.order_state import mark_unknown, unknown_orders, write_state
 from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
+from stonks.execution.refusals import rejection_words
 from stonks.fx import load_fx_rates
 from stonks.fx.book import BookFx, load_book_fx
 from stonks.logging import get_logger
@@ -99,6 +100,7 @@ from stonks.production.live.downtime import real_money_hold
 from stonks.production.live.paper_controls import paper_controls
 from stonks.production.manual_history import manual_context
 from stonks.production.manual_stops import sync_manual_stops, working_manual_stop
+from stonks.production.not_trading import fetched_every_evening, find_not_trading
 from stonks.production.order_overrides import (
     OrderOverride,
     OverrideRefused,
@@ -381,6 +383,7 @@ def place_manual_order(
         portfolio = _load_or_seed_portfolio(state, book.initial_cash, book.portfolio_id)
 
     _check_scope(order, book, portfolio, _asset_classes(lake, [order.ticker]))
+    _check_trading(order, portfolio, lake, tick, now)
     held = [t for t, q in portfolio.positions.items() if abs(q) > _QTY_EPS]
     priced = load_prices(
         lake, [order.ticker], held, as_of, max_staleness_days=tick.max_price_staleness_days
@@ -688,6 +691,21 @@ def _check_scope(
         raise ManualOrderRefused(why, field="ticker")
 
 
+def _check_trading(
+    order: ManualOrder, portfolio: Portfolio, lake: DuckDBLake, tick: TickSettings, now: datetime
+) -> None:
+    """A name that no longer trades is never bought (REQ-LEAD-BRK-14). An
+    order that only closes a position passes."""
+    held = float(portfolio.positions.get(order.ticker, 0.0))
+    if order.quantity <= (held if order.side == "sell" else -held) + _QTY_EPS:
+        return
+    day = now.date()
+    daily = fetched_every_evening(lake, tick.fetched_daily, day)
+    found = find_not_trading(lake, [order.ticker], day, daily=daily, now=now).get(order.ticker)
+    if found is not None:
+        raise ManualOrderRefused(f"{found.why}. Stonks buys no more of it", field="ticker")
+
+
 def _no_price(ticker: str, last: date | None, tick: TickSettings) -> ManualOrderRefused:
     """No close fresh enough to trade at (REQ-EXEC-MAN-16): the refusal
     names the date of the last close, or says there is none."""
@@ -976,10 +994,10 @@ def _place_at_broker(
     try:
         broker.place_order(decided)
     except OrderRejectedError as exc:
-        _record_order(
-            state, decided, status="rejected", reason=str(exc), portfolio_id=book.portfolio_id
-        )
-        return replace(result, status="rejected", reason=str(exc))
+        _log.warning("manual_order.rejected", client_id=decided.client_id, error=str(exc))
+        why = rejection_words(exc)
+        _record_order(state, decided, status="rejected", reason=why, portfolio_id=book.portfolio_id)
+        return replace(result, status="rejected", reason=why)
     except Exception as exc:
         # It may or may not have reached the broker: the row turns
         # ``unknown`` and the reconciliation gate stays shut until the next

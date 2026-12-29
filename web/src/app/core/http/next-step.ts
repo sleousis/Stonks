@@ -105,6 +105,14 @@ export function saysNextStep(text: string): boolean {
   return STEP.test(text);
 }
 
+/**
+ * A sentence of the server's in the console language when the catalogue has
+ * it, and what to do next when its English does not say.
+ */
+export function translatedWithNextStep(text: string, step: string): string {
+  return saysNextStep(text) ? t(text) : withNextStep(t(text), step);
+}
+
 /** "strategy is already active" and a step as two sentences. */
 export function withNextStep(text: string, step: string): string {
   const plain = text.trim();

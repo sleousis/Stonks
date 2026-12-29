@@ -35,6 +35,7 @@ from stonks.execution.order_state import (
     write_state,
 )
 from stonks.execution.reconcile import reconcile_order
+from stonks.execution.refusals import rejection_words
 from stonks.logging import get_logger
 from stonks.options.live.orders import combo_from_legs, combo_size
 from stonks.production.tickets import Ticket, set_ticket_status
@@ -91,21 +92,26 @@ def no_answer_reason(tickets: Sequence[Ticket]) -> str:
     return NO_ANSWER_REASON.format(underlying=", ".join(sorted(_underlyings(tickets))))
 
 
+def _instrument(ticker: str) -> str:
+    """What waits together while an order has no answer: the options of one
+    underlying, and each share on its own."""
+    if is_option_id(ticker):
+        return f"options on {parse_contract_id(ticker).underlying}"
+    return ticker
+
+
 def held_by_unknown(state: SqliteState, portfolio_id: str, tickets: Sequence[Ticket]) -> str | None:
-    """The underlying of ``tickets`` (one option order) that has another
-    option order in the ``unknown`` state, or ``None`` when it may go out."""
-    wanted = _underlyings(tickets)
-    unknown = unknown_orders(state, portfolio_id) if wanted else ()
+    """The instrument of ``tickets`` (one order: a share, or the legs of an
+    option order) that has another order in the ``unknown`` state, or
+    ``None`` when it may go out (REQ-LEAD-BRK-4, REQ-ADV-OPTLIVE-17)."""
+    unknown = unknown_orders(state, portfolio_id)
     if not unknown:
         return None
+    wanted = {_instrument(t.ticker) for t in tickets}
     own = {t.client_id for t in tickets}
     marks = ",".join("?" for _ in unknown)
     rows = state.sql(f"SELECT client_id, ticker FROM orders WHERE client_id IN ({marks})", unknown)
-    blocked = {
-        parse_contract_id(r["ticker"]).underlying
-        for r in rows
-        if is_option_id(r["ticker"]) and r["client_id"] not in own
-    }
+    blocked = {_instrument(str(r["ticker"])) for r in rows if r["client_id"] not in own}
     return min(wanted & blocked, default=None)
 
 
@@ -152,11 +158,12 @@ def send_combo(
         broker.place_combo(combo)
     except OrderRejectedError as exc:
         _log.warning("submit.combo_rejected", combo_id=combo.client_id, error=str(exc))
+        why = rejection_words(exc)
         with state.transaction():
             for t in legs:
                 revive_never_arrived(state, t.client_id, now())
-                write_state(state, t.client_id, "rejected", reason=str(exc)[:500], clock=clock)
-                set_ticket_status(state, t.id, "failed", now=now(), reason=str(exc))
+                write_state(state, t.client_id, "rejected", reason=why, clock=clock)
+                set_ticket_status(state, t.id, "failed", now=now(), reason=why)
         return "failed"
     except Exception as exc:
         _log.warning("submit.combo_no_answer", combo_id=combo.client_id, error=str(exc))

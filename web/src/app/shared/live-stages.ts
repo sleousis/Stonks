@@ -156,6 +156,10 @@ const CHECK_LABELS: Record<string, string> = {
   uptime: msg('Broker link up in submit windows'),
   algos_in_paper: msg('Algos tried in paper'),
   preopen_quotes: msg('Pre-open prices from the broker'),
+  intraday_sessions: msg('Practice days on real-time prices'),
+  intraday_orders: msg('Practice orders filled'),
+  intraday_no_drift: msg('Decides the same when replayed'),
+  intraday_fill_cost: msg('Practice costs near the backtest'),
 };
 
 export function checkLabel(name: string): string {

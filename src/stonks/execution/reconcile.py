@@ -53,10 +53,14 @@ from stonks.core.clock import SYSTEM_CLOCK, Clock, FixedClock
 from stonks.core.protocols import Broker
 from stonks.core.types import Fill, Order
 from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
     QTY_EPSILON,
     BrokerOrderState,
     Execution,
     ExecutionSource,
+    LookupPlace,
+    OpenOrderSource,
+    OrderLookupScope,
     OrderState,
     OrderStateSource,
     PastExecutionSource,
@@ -71,6 +75,8 @@ from stonks.execution.order_state import (
     state_from_status,
     unknown_orders,
 )
+from stonks.execution.refusals import refusal_sentence
+from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.state import SqliteState
@@ -235,7 +241,7 @@ def reconcile_order(
     broker_state = broker.get_order_state(client_id)
     if broker_state is None:
         _log.warning("reconcile.order_unknown_to_broker", client_id=client_id)
-        rejected = reject_unknown and _reject_never_received(state, client_id, now)
+        rejected = reject_unknown and _reject_absent(broker, state, client_id, now)
         return OrderSync(unknown=True, updated=rejected)
 
     current = current_state(state, client_id)
@@ -296,7 +302,24 @@ def reconcile_order(
                 [status, broker_state.broker_order_id, _iso(now), client_id, status,
                  broker_state.broker_order_id],
             )  # fmt: skip
+        if target == "rejected":
+            _explain_rejection(state, broker_state)
     return OrderSync(updated=revived or cur.rowcount > 0, fill_inserted=fill is not None)
+
+
+def _explain_rejection(state: SqliteState, broker_state: BrokerOrderState) -> None:
+    """Say why the broker rejected an order it had taken first, once, in
+    plain words (REQ-LEAD-BRK-9). A reason already stored stays."""
+    cur = state.execute(
+        "UPDATE orders SET status_reason = ? WHERE client_id = ? AND status_reason IS NULL",
+        [refusal_sentence(broker_state.reason, broker_state.refusal), broker_state.client_id],
+    )
+    if cur.rowcount:
+        _log.warning(
+            "reconcile.rejected_by_broker",
+            client_id=broker_state.client_id,
+            error=redact_secrets(broker_state.reason or ""),
+        )
 
 
 def never_arrived(state: SqliteState, client_id: str) -> bool:
@@ -334,8 +357,44 @@ def broker_target(broker_state: BrokerOrderState, current: OrderState | None) ->
     return current
 
 
+def unsearched_places(broker: object, client_id: str, now: datetime) -> tuple[LookupPlace, ...]:
+    """The places that do not prove ``client_id`` absent at ``broker``:
+    those its lookup does not cover and it cannot list, and those whose
+    list does hold the order (REQ-LEAD-BRK-4). Empty: the order is in none
+    of the open orders, the ended orders and the fills."""
+    covered: set[LookupPlace] = (
+        set(broker.order_lookup_covers) if isinstance(broker, OrderLookupScope) else set()
+    )
+    found: list[LookupPlace] = []
+    if isinstance(broker, OpenOrderSource):
+        covered.add("open")
+        if any(o.client_id == client_id for o in broker.open_orders()):
+            found.append("open")
+    if isinstance(broker, ExecutionSource):
+        covered.add("fills")
+        if any(e.client_id == client_id for e in broker.executions(now - EXECUTIONS_LOOKBACK)):
+            found.append("fills")
+    return tuple(p for p in LOOKUP_PLACES if p not in covered or p in found)
+
+
 def _has_state(state: SqliteState) -> bool:
     return "state" in ledger_columns(state, "orders")
+
+
+def _reject_absent(broker: object, state: SqliteState, client_id: str, now: datetime) -> bool:
+    """Reject an order its broker does not know as never received. A send
+    with no answer (``unknown``) counts as never received only once the
+    broker's open orders, ended orders and fills were all searched
+    (REQ-LEAD-BRK-4). Until then it stays unknown and the submit window
+    stays shut."""
+    if current_state(state, client_id) == "unknown":
+        missing = unsearched_places(broker, client_id, now)
+        if missing:
+            _log.warning(
+                "reconcile.unknown_not_proven_absent", client_id=client_id, missing=missing
+            )
+            return False
+    return _reject_never_received(state, client_id, now)
 
 
 def _reject_never_received(state: SqliteState, client_id: str, now: datetime) -> bool:
@@ -546,7 +605,7 @@ def _reconcile_by_executions(
         )
         still_open = set(_open_client_ids(state, portfolio_id))
         unknown = tuple(c for c in synced.unknown_orders if c in still_open)
-        rejected = sum(_reject_never_received(state, c, now) for c in unknown)
+        rejected = sum(_reject_absent(broker, state, c, now) for c in unknown)
         return ReconcileSummary(
             orders_checked=synced.orders_checked,
             orders_updated=synced.orders_updated
@@ -633,11 +692,25 @@ def _reconcile_by_fill_list(
             if not _fill_exists(state, fill):
                 _insert_fill(state, fill)
                 inserted += 1
-            cur = state.execute(
-                "UPDATE orders SET status = 'filled', updated_at = ?"
-                " WHERE client_id = ? AND status IS NOT 'filled'",
-                [_iso(now), client_id],
-            )
+            if _has_state(state):
+                # the fine state moves with the status (found by the broker
+                # conformance suite, REQ-LEAD-BRK-2): a working order whose
+                # fill arrived is filled, an ended one keeps its state
+                working = "('pending', 'submitted', 'accepted', 'partially_filled', 'unknown')"
+                cur = state.execute(
+                    "UPDATE orders SET status = 'filled', updated_at = ?,"
+                    f" state = CASE WHEN COALESCE(state, 'pending') IN {working}"
+                    " THEN 'filled' ELSE state END"
+                    " WHERE client_id = ? AND (status IS NOT 'filled'"
+                    f" OR COALESCE(state, 'pending') IN {working})",
+                    [_iso(now), client_id],
+                )
+            else:  # pragma: no cover - a state DB before migration 028
+                cur = state.execute(
+                    "UPDATE orders SET status = 'filled', updated_at = ?"
+                    " WHERE client_id = ? AND status IS NOT 'filled'",
+                    [_iso(now), client_id],
+                )
             updated += cur.rowcount
     return ReconcileSummary(
         orders_checked=len(checked),

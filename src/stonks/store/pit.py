@@ -212,6 +212,7 @@ class PitSession:
 _READERS: Mapping[str, str] = {
     "get_bars": "get_bars",
     "get_prices": "get_prices",
+    "stream_coverage": "stream_coverage",
     "get_statement_history": "get_statement_history",
     "get_statements_as_of": "get_statements_as_of",
     "get_income_statement": "get_income_statement",
@@ -350,6 +351,14 @@ class PointInTimeLake:
         if start is not None:
             mask &= stamps >= pd.Timestamp(as_datetime(start))
         return _rows(full, mask)
+
+    def _read_stream_coverage(
+        self, ticker: str, interval: Interval, start: Any, end: Any
+    ) -> dict[datetime, str]:
+        """What the streamed bars of a series cover, up to the last bar this
+        view may read."""
+        last = min(self.bar_cutoff(interval), as_datetime(end))
+        return self._lake.stream_coverage(ticker, interval, start, last)
 
     def _read_get_prices(self, ticker: str, start: Any, end: Any) -> pd.DataFrame:
         last = self.bar_cutoff(Interval.DAY_1).date()

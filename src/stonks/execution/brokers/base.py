@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from stonks.core.types import Fill, Order, OrderSide, OrderStatus, TimeInForce
+from stonks.execution.refusals import RefusalReason
 
 if TYPE_CHECKING:
     from stonks.execution.borrow import BorrowSource
@@ -65,14 +66,27 @@ class LiveTradingRefusedError(RuntimeError):
 
 
 class OrderRejectedError(BrokerError):
-    """A pre-trade check refused the order before it was sent (blocked
-    account, untradable asset, quantity below the broker minimum, ...)."""
+    """The order was refused: by a pre-trade check before it was sent
+    (blocked account, untradable asset, quantity below the broker minimum)
+    or by the broker's answer. The message is for the log. ``reason`` names
+    why when the adapter knows it, and people read the plain sentence for it
+    (``execution.refusals.rejection_words``, REQ-LEAD-BRK-9)."""
+
+    def __init__(self, message: str = "", *, reason: RefusalReason | None = None) -> None:
+        self.reason: RefusalReason | None = reason
+        super().__init__(message)
 
 
 class StageRefusedError(OrderRejectedError, LiveTradingRefusedError):
     """The portfolio's live stage refuses an opening real-money order
     (roadmap 19.9). Raised before anything is sent, so every order path
     records it as rejected, never as an unknown outcome."""
+
+
+class RouteNotProvenError(OrderRejectedError, LiveTradingRefusedError):
+    """The broker's adapter has not passed the broker checks in this version
+    (REQ-LEAD-BRK-5). Raised before anything is sent, so the order is
+    recorded as rejected with the reason."""
 
 
 class BrokerUnavailableError(BrokerError):
@@ -142,6 +156,11 @@ class BrokerOrderState:
     state: OrderState | None = None
     #: The order's cumulative fee, when the broker reports it with the state.
     fee: float = 0.0
+    #: Why the broker rejected the order, in its own words (for the log).
+    #: Only read when the order is rejected.
+    reason: str | None = None
+    #: The same as a :data:`RefusalReason`, when the adapter knows it.
+    refusal: RefusalReason | None = None
 
 
 QTY_EPSILON = 1e-9
@@ -189,6 +208,23 @@ class OrderStateSource(Protocol):
     """
 
     def get_order_state(self, client_id: str) -> BrokerOrderState | None: ...
+
+
+#: Where a broker keeps an order: still working, ended (filled, cancelled,
+#: rejected, expired) or only as fills (REQ-LEAD-BRK-4).
+LookupPlace = Literal["open", "closed", "fills"]
+LOOKUP_PLACES: tuple[LookupPlace, ...] = ("open", "closed", "fills")
+
+
+@runtime_checkable
+class OrderLookupScope(Protocol):
+    """Optional capability: the places ``get_order_state`` searches by
+    client id. A send with no answer becomes ``unknown``, and reconciliation
+    calls it never received only when every place in
+    :data:`LOOKUP_PLACES` was searched, by this lookup or by the broker's
+    open orders and executions (``execution.reconcile``)."""
+
+    order_lookup_covers: frozenset[LookupPlace]
 
 
 @runtime_checkable

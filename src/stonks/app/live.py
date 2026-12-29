@@ -50,6 +50,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from stonks.accounts import NotFound, owned_portfolio, tighter_of
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Portfolio
 from stonks.accounts.rules import AccountProfile, registered_account_rules
+from stonks.accounts.rules.day_trading import DayTradingRule, day_trading_rule, rule_confirmed
 from stonks.accounts.rules.profiles import ProfileError, get_profile, set_profile
 from stonks.app.actors import actor_names
 from stonks.app.book_stamp import BookStamped
@@ -61,6 +62,7 @@ from stonks.app.portfolio import PortfolioView
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Portfolio as Book
 from stonks.execution.brokers.base import AccountReader, LiveAccountState, StopSupport
@@ -163,6 +165,13 @@ class _AccountProfileFields(BaseModel):
     fx_policy: Literal["refuse", "convert"] = "refuse"
     wash_sale_mode: Literal["warn", "block"] = "warn"
     allow_short: bool = False
+    #: The day trading rule the broker applies to this margin account: the
+    #: old 25,000 USD count, the intraday margin standard that replaced it
+    #: on 2026-06-04, or none. ``null``: not confirmed, so the old count
+    #: holds.
+    day_trading_rule: DayTradingRule | None = None
+    #: The day the broker confirmed that rule.
+    day_trading_confirmed_on: date | None = None
 
     @field_validator("base_currency")
     @classmethod
@@ -208,7 +217,12 @@ class MarginAccountView(BaseModel):
 
 
 class PdtView(BaseModel):
-    #: The pattern day trader rule binds: a US margin account under the threshold.
+    #: The day trading rule that holds for the account today (``null``: a
+    #: cash account or no profile).
+    rule: DayTradingRule | None
+    #: The broker confirmed that rule and the owner recorded it.
+    confirmed: bool
+    #: The old pattern day trader rule binds: a margin account under the threshold.
     applies: bool
     equity_threshold: float
     max_day_trades: int
@@ -700,8 +714,13 @@ class LiveService:
         self, principal: Principal, portfolio_id: str, body: AccountProfileBody
     ) -> AccountProfileView:
         require(principal, Permission.LIVE_MANAGE)
-        fields = body.model_dump(exclude={"acknowledge_margin_risks"})
-        profile = AccountProfile(portfolio_id=portfolio_id, **fields)
+        fields = body.model_dump(exclude={"acknowledge_margin_risks", "day_trading_confirmed_on"})
+        on = body.day_trading_confirmed_on
+        profile = AccountProfile(
+            portfolio_id=portfolio_id,
+            day_trading_confirmed_on=None if on is None else on.isoformat(),
+            **fields,
+        )
         with self._ctx.state() as state:
             portfolio = self._portfolio(state, principal, portfolio_id)
             stage = get_stage(state, portfolio_id)
@@ -897,11 +916,7 @@ class LiveService:
                 reported_type=account.reported_type,
                 day_trades_remaining=account.day_trades_remaining,
             )
-        us_margin = (
-            profile is not None
-            and profile.jurisdiction == "us"
-            and profile.account_type == "margin"
-        )
+        rule = day_trading_rule(profile, SYSTEM_CLOCK.now().date())
         return MarginView(
             portfolio_id=portfolio_id,
             profile_type=None if profile is None else profile.account_type,
@@ -913,7 +928,9 @@ class LiveService:
             reduce_cushion=call.reduce_cushion,
             restore_cushion=call.restore_cushion,
             pdt=PdtView(
-                applies=us_margin
+                rule=rule,
+                confirmed=rule is not None and rule_confirmed(profile),
+                applies=rule == "pattern_day_trader"
                 and (account is None or account.equity < accounts.pdt_equity_threshold),
                 equity_threshold=accounts.pdt_equity_threshold,
                 max_day_trades=accounts.pdt_max_day_trades,
@@ -1497,8 +1514,24 @@ class LiveService:
             stops_on=stop_settings_for(state, settings.production.risk, portfolio.id)(None).enabled,
             stop_support=portfolio_stop_support(state, settings, portfolio.id),
             route=portfolio_route(state, settings, portfolio.id),
-            extra_checks=(self._replay(state, portfolio.id), *self._buyable(state, portfolio)),
+            extra_checks=(
+                self._replay(state, portfolio.id),
+                *self._buyable(state, portfolio),
+                *self._intraday(state, portfolio.id),
+            ),
         )
+
+    def _intraday(self, state: SqliteState, portfolio_id: str) -> tuple[GateCheck, ...]:
+        """REQ-LEAD-INTRA-4: what an intraday portfolio shows on paper
+        before it trades real money."""
+        from stonks.production.live.intraday_gate import intraday_checks
+        from stonks.production.live.stages import REAL_MONEY
+
+        target = next_stage(get_stage(state, portfolio_id))
+        books = {b.portfolio_id for b in self._ctx.settings.engine.books}
+        if portfolio_id not in books or target not in REAL_MONEY:
+            return ()
+        return tuple(intraday_checks(state, portfolio_id))
 
     def _buyable(self, state: SqliteState, portfolio: Portfolio) -> tuple[GateCheck, ...]:
         """REQ-LEAD-START-3: on the way into broker paper or practice, every instrument
@@ -1516,6 +1549,7 @@ class LiveService:
         from stonks.accounts.rules.buyable import strategy_choices, unbuyable
         from stonks.accounts.rules.inputs import kid_flags, restricted_tickers
         from stonks.app.replay import book_strategies
+        from stonks.plans.books import mix_tickers
         from stonks.production.live.context import instrument_facts
         from stonks.production.live.gates import buyable_check
         from stonks.production.universe import EmptyUniverseError, production_tickers
@@ -1537,6 +1571,8 @@ class LiveService:
                 for sid in book_strategies(state, portfolio.id)
                 if sid in handles
             }
+            if tickers := mix_tickers(state, portfolio.id):  # REQ-LEAD-COST-5
+                choices["the plan"] = tickers
             facts = instrument_facts(lake, sorted({t for c in choices.values() for t in c}))
         inputs = AccountRuleInputs(
             profile=profile,
@@ -1549,9 +1585,13 @@ class LiveService:
 
     def _replay(self, state: SqliteState, portfolio_id: str) -> GateCheck:
         """Roadmap 23.15: the book's strategies replayed over the last
-        sessions. Blocks on no decision or all errors, never on P&L."""
+        sessions. Blocks on no decision or all errors, never on P&L. A
+        fixed mix plan has no strategy whose decisions could be replayed."""
         from stonks.app.replay import book_strategies, replay_gate_check, run_replay
+        from stonks.plans.books import mix_plan_running
 
+        if mix_plan_running(state, portfolio_id) is not None:
+            return GateCheck("recent_replay", True, "a fixed mix has no strategy to replay")
         try:
             report = run_replay(self._ctx, state, book_strategies(state, portfolio_id))
         except Exception as exc:  # a replay that cannot run is shown, not hidden
@@ -1642,6 +1682,10 @@ def _profile_view(p: AccountProfile) -> AccountProfileView:
         fx_policy=p.fx_policy,
         wash_sale_mode=p.wash_sale_mode,
         allow_short=p.allow_short,
+        day_trading_rule=p.day_trading_rule,
+        day_trading_confirmed_on=None
+        if p.day_trading_confirmed_on is None
+        else date.fromisoformat(p.day_trading_confirmed_on),
     )
 
 

@@ -364,6 +364,14 @@ enabled = true
 fills = 20                         # newest filled real-money orders measured
 band_bps = 5.0                     # bps of traded value that are still fine
 
+[production.live.return_gap_alert]
+# Tell a portfolio's owner when the part of the gap between its real result
+# and its replayed test that no cause explains passes limit_pct of its value
+# over a run of sessions. An alarm only, trading goes on (REQ-LEAD-GAP-11).
+enabled = true
+sessions = 20                      # sessions added up
+limit_pct = 0.5                    # percent of the value at the start of the run
+
 [production.live.reconcile]
 # The end-of-day check's cash and statement comparisons (roadmap 19.15).
 compare_cash = true
@@ -748,6 +756,17 @@ timeout_seconds = 10.0
 retry_minutes = 60
 due_hours = 24
 
+[records.publish]
+# Where the public files of a published record go (docs/public-records.md).
+# This only names the place. Publishing stays off until an admin records a
+# passed legal check and turns the switch on, and then each record waits
+# for its own owner. The folder host writes static files into `folder`,
+# which a web host apart from Stonks serves at `base_url`. The address must
+# be https and must not carry an account's name (never *.github.io).
+host = "folder"
+folder = ""
+base_url = ""
+
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
 # rule keeps more than max_candidates fails with a message on how to narrow it.
@@ -780,11 +799,14 @@ timeout_seconds = 10.0
 
 [streaming]
 # Live price streams into 1m bars (roadmap 21.1, docs/design/intraday.md).
-# Off by default. Run with `python -m stonks.streaming run`. The EODHD key
-# comes from EODHD_API_KEY, never from here.
-enabled = false
+# On by default and run by `stonks serve`, which picks the symbols itself:
+# the key holder's open orders, holdings, intraday portfolios, price alerts
+# and watchlists. A key without the live stream gives end-of-day prices.
+# The switch is also an admin setting in the console. The EODHD key comes
+# from EODHD_API_KEY, never from here.
+enabled = true
 source = "eodhd"          # eodhd | ibkr | replay
-tickers = []
+tickers = []              # streamed besides the ones picked by the app
 calendar = "XNYS"         # the startup gap, and tickers whose exchange has no known calendar
 bar_mode = "auto"         # auto | trades | quotes
 accept_delayed_quotes = false  # bars from delayed quotes (IBKR paper), kept out of the lake
@@ -802,7 +824,7 @@ write_retry = { initial_seconds = 5, multiplier = 2, max_seconds = 60, jitter = 
 # hours after the gap it is tried. The status counts the gap as open until filled.
 refill_retry = { initial_seconds = 120, multiplier = 2, max_seconds = 900, jitter = 0 }
 refill_retry_hours = 8
-run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
+run_in_app = true         # false: `python -m stonks.streaming run` owns the lake instead
 
 [streaming.record]
 # Save every stream event to Parquet, one folder per UTC day. A full disk
@@ -812,20 +834,22 @@ dir = "data/streams"
 retain_days = 30          # remove day folders older than this (0 keeps all)
 
 [engine]
-# The intraday engine process (roadmap 21.2.5, docs/design/intraday.md).
-# Off by default: the engine_start and engine_stop jobs skip. Run it by hand
-# with `python -m stonks.engine run` or replay a recording with `replay`.
-# Books are listed as [[engine.books]] (id, portfolio_id, strategies,
+# The intraday engine (roadmap 21.2.5, docs/design/intraday.md). On by
+# default, and it only runs on days with an intraday portfolio: people set
+# theirs up in the console, on their own paper portfolios. Inside `stonks
+# serve` it runs on a thread of the app. Without the app, run it with
+# `python -m stonks.engine run`, or replay a recording with `replay`.
+# More books can be listed as [[engine.books]] (id, portfolio_id, strategies,
 # broker = "simulated" | "ibkr", initial_cash, sessions, tickers). A book on
 # a portfolio the daily trading run also trades must name its tickers: the
 # engine owns those and the daily run never trades them (ADV10). A book on a
 # real-money portfolio refuses [streaming] accept_delayed_quotes (ADV5).
-# A book on a US margin account under the pattern day trader threshold
-# ([production.risk.rules.account_rules] pdt_equity_threshold) is refused when
-# the engine is turned on and when it starts.
+# A margin account that falls under the old day trading count and holds less
+# than [production.risk.rules.account_rules] pdt_equity_threshold is refused
+# when the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
-enabled = false
-run_in_app = false                 # run inside `stonks serve`: reads the lake through the app, writes bars through the lake_write lane
+enabled = true
+run_in_app = true                  # false: `python -m stonks.engine run` runs it instead, in its own process
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"

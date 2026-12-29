@@ -20,14 +20,33 @@ export function providerGives(provider: ProviderView): string {
 }
 
 /**
+ * Why a broker that could trade only reads here (REQ-LEAD-BRK-5, -7). The
+ * server sends one of these sentences; each is marked so it has Greek.
+ */
+export const READ_ONLY_REASONS: readonly string[] = [
+  msg('Stonks has no broker checks for this route yet, so it only reads.'),
+  msg(
+    'This route changed since it last passed the broker checks, so it only reads until it passes them again.',
+  ),
+  msg(
+    "Trading 212's API terms (sections 4.2(a), 6.2 and 6.3) forbid automated trading, so Stonks never places orders there on its own until Trading 212 agrees in writing.",
+  ),
+];
+
+/**
  * Whether Stonks ever places orders through this broker (F53): a provider
  * that can trade places orders only when you allow it, one that cannot
- * only reads.
+ * only reads. A broker that could trade but has not passed the broker
+ * checks, or whose terms forbid it, says why (REQ-LEAD-BRK-5).
  */
-export function providerReach(provider: Pick<ProviderView, 'can_trade'>): string {
-  return provider.can_trade
-    ? t('Reads, and places orders when you allow it.')
-    : t('Reads only. It never places an order there.');
+export function providerReach(
+  provider: Pick<ProviderView, 'can_trade'> & Partial<Pick<ProviderView, 'read_only_reason'>>,
+): string {
+  if (provider.can_trade) return t('Reads, and places orders when you allow it.');
+  if (provider.read_only_reason) {
+    return `${t('Reads only for now.')} ${t(provider.read_only_reason)}`;
+  }
+  return t('Reads only. It never places an order there.');
 }
 
 /** How the trader connects: typing keys here, or signing in on the provider's site. */

@@ -122,6 +122,8 @@ p {
     margin: var(--space-1) 0 0;
     font-family: var(--font-mono);
     font-size: var(--text-stat);
+    // "None yet" is words, and longer in Greek: it wraps in its own cell.
+    white-space: normal;
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums slashed-zero;
     letter-spacing: -0.03em;

@@ -103,7 +103,7 @@ export function idleState(
       kind: 'off',
       title: t('The intraday engine is turned off'),
       message: t(
-        'This is the default, and nothing is wrong. Daily trading runs do not need it. The steps below turn it on.',
+        'Nothing is wrong. Daily trading runs do not need it. The steps below turn it on.',
       ),
     };
   }
