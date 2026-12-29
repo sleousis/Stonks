@@ -254,7 +254,9 @@
       <li class="stage">
         <h3>{{ 'Lab' | t }}</h3>
         <p>
-          {{ 'Backtest an idea and run it through the survival tests. Most ideas stop here.' | t }}
+          {{
+            'Backtest an idea and run it through the robustness tests. Most ideas stop here.' | t
+          }}
         </p>
       </li>
       <li class="stage">
@@ -265,7 +267,7 @@
       </li>
       <li class="stage">
         <h3>{{ 'Live' | t }} <app-mode-stamp [live]="true" size="sm" /></h3>
-        <p>{{ 'Real orders, behind stage gates, risk rules and the Stop trading switch.' | t }}</p>
+        <p>{{ 'Real orders, behind stage checks, risk rules and the Stop trading switch.' | t }}</p>
       </li>
     </ol>
   </section>

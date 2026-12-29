@@ -12,6 +12,7 @@ import {
   output,
   signal,
   untracked,
+  viewChildren,
 } from '@angular/core';
 import { Router } from '@angular/router';
 
@@ -253,6 +254,7 @@ export class Transcript {
   private readonly router = inject(Router, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly answers = viewChildren(MessageAnswer);
   /** Text an edit reopens with after it could not be sent (CHAT-CONV-19). */
   protected readonly reopenText = signal<string | null>(null);
 
@@ -538,10 +540,17 @@ export class Transcript {
     if (link.startsWith('/')) void this.router?.navigateByUrl(link);
   }
 
+  /** Open the card of a tool call, unfolding what hides it, and go to it. */
   protected showStep(toolCallId: string): void {
+    for (const answer of this.answers()) answer.reveal(toolCallId);
+    afterNextRender(() => this.openCard(toolCallId), { injector: this.injector });
+  }
+
+  private openCard(toolCallId: string): void {
     const el = this.host.nativeElement.querySelector<HTMLElement>(
       `button[data-tool-call="${CSS.escape(toolCallId)}"]`,
     );
+    if (el?.getAttribute('aria-expanded') === 'false') el.click();
     el?.scrollIntoView({ block: 'center' });
     el?.focus();
   }

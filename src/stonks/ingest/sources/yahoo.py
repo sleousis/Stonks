@@ -65,8 +65,10 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
+from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
+from stonks.features.price_adjustment import later_split_ratio
 from stonks.ingest.metadata_bundle import MetadataBundle
 from stonks.ingest.schemas import (
     DividendRow,
@@ -327,11 +329,8 @@ def _unsplit(frame: pd.DataFrame, splits: pd.Series | None) -> pd.DataFrame:
 def _later_splits(index: pd.DatetimeIndex, splits: pd.Series) -> np.ndarray:
     """For each stamp of ``index`` the product of every split ratio whose
     ex-date falls after its exchange-local date."""
-    days = _local_dates(index)
-    factor = np.ones(len(days))
-    for day, ratio in _events(splits):
-        factor = np.where(days < pd.Timestamp(day), factor * ratio, factor)
-    return factor
+    events = [Split("", day, ratio) for day, ratio in _events(splits)]
+    return later_split_ratio(_to_local_dates(index), events)
 
 
 def _events(series: pd.Series) -> list[tuple[date, float]]:

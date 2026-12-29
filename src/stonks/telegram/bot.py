@@ -5,7 +5,8 @@ offset (``telegram_bot_state``), answers each message through the
 :class:`~stonks.telegram.commands.CommandHandler`, and stores the next
 offset after each one. A pressed button goes to the
 :class:`~stonks.telegram.buttons.ButtonHandler` instead. A restart therefore never answers a message twice.
-One bad update is logged and skipped, never fatal.
+One bad update is logged and skipped, never fatal. An update the bot cannot
+read (a photo, a sticker) gets no answer, and the offset moves past it too.
 
 :class:`HostedTelegramBot` runs the loop on a daemon thread inside
 ``stonks serve`` when ``[telegram].enabled`` is true and the token is set.
@@ -58,8 +59,8 @@ class TelegramBot:
         with self._ctx.state() as state:
             offset = LinkStore(state).get_offset()
         wait = self._config.poll_timeout_seconds if timeout is None else timeout
-        updates = self._api.get_updates(offset, wait)
-        for update in sorted(updates, key=lambda u: u.update_id):
+        batch = self._api.get_updates(offset, wait)
+        for update in sorted(batch.updates, key=lambda u: u.update_id):
             if offset is not None and update.update_id < offset:
                 continue
             try:
@@ -71,10 +72,19 @@ class TelegramBot:
                     error_type=type(exc).__name__,
                     error=self._redact(str(exc)),
                 )
-            offset = update.update_id + 1
-            with self._ctx.state() as state:
-                LinkStore(state).set_offset(offset)
-        return len(updates)
+            offset = self._confirm(update.update_id)
+        # Telegram sends an update again until it is confirmed, so the ones
+        # the bot could not read are confirmed too.
+        if batch.last_id is not None and (offset is None or batch.last_id >= offset):
+            self._confirm(batch.last_id)
+        return len(batch.updates)
+
+    def _confirm(self, update_id: int) -> int:
+        """Store and return the offset that confirms ``update_id``."""
+        offset = update_id + 1
+        with self._ctx.state() as state:
+            LinkStore(state).set_offset(offset)
+        return offset
 
     def _answer(self, update: TelegramUpdate) -> None:
         if update.button is not None:

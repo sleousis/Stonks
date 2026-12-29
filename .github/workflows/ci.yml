@@ -188,6 +188,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # HEAD^1, for the threat model check
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
@@ -241,6 +243,14 @@ jobs:
       # REQ-QUAL-THR-3: each threat names a real test or a listed gap.
       - name: Threat model is whole
         run: uv run python -m tools.threat_check
+      # REQ-QUAL-THR-5: a pull request that adds an open route, an outside
+      # data source, a secret or a way to place an order updates the threat
+      # model too. The checkout is the merge commit, so HEAD^1 is the base it
+      # was merged into and the diff is the pull request's own change, also
+      # when main moved on since.
+      - name: Threat model follows the change
+        if: github.event_name == 'pull_request'
+        run: uv run python -m tools.threat_check --changed HEAD^1
       # REQ-OPS-CI-21: nothing that ships is GPL, AGPL, SSPL or Commons
       # Clause, no copyleft code sits in src/, and third_party/ is complete.
       - name: Licences of what ships

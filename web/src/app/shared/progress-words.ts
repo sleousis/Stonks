@@ -72,6 +72,7 @@ const JOB_KINDS: Readonly<Record<string, string>> = {
   options_backtest: msg('Options backtest'),
   lab_sweep: msg('Sweep'),
   lab_ensure: msg('Fetching missing data'),
+  chart_fetch: msg('Fetching missing data'),
   universe_ensure: msg('Fetching missing data'),
   ingest: msg('Data update'),
   signal_ic: msg('Signal check'),

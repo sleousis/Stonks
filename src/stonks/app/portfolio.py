@@ -684,6 +684,34 @@ class PortfolioService:
                 raise ConflictError(str(exc)) from None
         return self._summary(principal, portfolio_id)
 
+    def close(self, principal: Principal, portfolio_id: str) -> None:
+        """Archive one of your portfolios (REQ-API-WRITE-8). Nothing is
+        erased: the ledger is the record for tax and the audit log. A
+        portfolio already archived is left as it is, so a second delete
+        succeeds too. ``ConflictError`` while business is open (REQ-EXEC-X-11)
+        and for the default portfolio, which promotions follow."""
+        require(principal, Permission.PAPER_MANAGE)
+        from stonks.accounts.portfolios import ArchiveRefused
+
+        with self._ctx.state() as state:
+            repo = PortfolioRepository(state)
+            try:
+                book = repo.get(principal.scope, portfolio_id)
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+            if book.kind == "broker":
+                require(principal, Permission.PORTFOLIO_MANAGE)
+            if book.status == "archived":
+                return
+            if book.id == DEFAULT_PORTFOLIO_ID:
+                raise ConflictError("the default portfolio cannot be closed")
+            try:
+                repo.set_status(principal.scope, portfolio_id, "archived")
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+            except ArchiveRefused as exc:
+                raise ConflictError(str(exc)) from None
+
     def _summary(self, principal: Principal, portfolio_id: str) -> PortfolioSummaryView:
         for view in self.list_mine(principal):
             if view.id == portfolio_id:

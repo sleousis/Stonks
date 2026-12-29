@@ -232,7 +232,7 @@ def test_an_export_holds_the_persons_rows_without_secrets(db, factory, tmp_path)
     with pytest.raises(NotFoundError):
         svc.download(other, info.id)
     clock["now"] = NOW + timedelta(days=8)
-    assert svc.expire() == 1
+    assert svc.expire() == {"expired": 1, "failed": 0}
     assert not path.exists()
 
 

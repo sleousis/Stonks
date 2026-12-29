@@ -10,6 +10,7 @@ from fastapi import APIRouter, Path, Query, Request
 
 from stonks.api.deps import PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.engine_books import (
     EngineBooksService,
@@ -149,3 +150,7 @@ def list_engine_history(
     return EngineControlService(services.context).history(
         principal, limit=limit, before_id=before_id
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

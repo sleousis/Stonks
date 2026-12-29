@@ -1552,6 +1552,20 @@ class AuthService:
                 principal.user_id, language, actor=principal.actor
             )
 
+    def set_number_locale(self, principal: Principal, locale: str | None) -> User:
+        """The signed-in person's region format for figures and dates, kept
+        on the account (REQ-QUAL-I18N-4)."""
+        from stonks.accounts.users import valid_number_locale
+
+        if locale is not None and not valid_number_locale(locale):
+            raise FieldError(
+                "number_locale", "locale_unknown", "pick a region format from the list"
+            )
+        with self._state() as state:
+            return UserRepository(state).set_number_locale(
+                principal.user_id, locale, actor=principal.actor
+            )
+
     def set_timezone(self, principal: Principal, timezone: str, *, only_if_unset: bool) -> User:
         """The signed-in person's IANA time zone, kept on the account."""
         if known_zone(timezone) is None:
@@ -1625,12 +1639,20 @@ class AuthService:
         self._hasher.burn(password)
 
     def set_password_after_reset(
-        self, state: SqliteState, user_id: str, password_hash: str, *, actor: str
+        self,
+        state: SqliteState,
+        user_id: str,
+        password_hash: str,
+        *,
+        actor: str,
+        notice: bool = True,
     ) -> None:
         """A self-service reset, inside the caller's transaction: set the
         hash, sign out every session, revoke every API token and drop the
-        Telegram link (as an admin reset does)."""
-        self._notify(state, SecurityNotice(user_id, "password_reset"))
+        Telegram link (as an admin reset does). ``notice=False`` tells
+        nobody: a sign-up repeated before the mailbox was proved."""
+        if notice:
+            self._notify(state, SecurityNotice(user_id, "password_reset"))
         self._set_password(state, user_id, password_hash, own=True)
         self._revoke_tokens(state, user_id)
         self._drop_telegram(state, user_id, actor=actor, reason="password_reset")

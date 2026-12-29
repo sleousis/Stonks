@@ -50,3 +50,21 @@ def register(t: ToolContext) -> None:
             )
         result = await t.post(f"/api/connections/{cid}/sync")
         return applied(result=result)
+
+    @server.tool(annotations=SYNC)
+    async def sync_all_connections(confirm: Confirm = False) -> dict[str, Any]:
+        """Sync every one of your connections now (read-only at the
+        providers). The answer lists the syncs that worked under ok and the
+        connections that could not sync under failed, each with a reason.
+        Without confirm=true returns a preview and syncs nothing."""
+        connections = items(await t.get("/api/connections"))["items"]
+        if not confirm:
+            return preview(
+                connections=connections,
+                warnings=[
+                    "reads from every connected provider (read-only there) and replaces "
+                    "today's synced snapshot of every linked portfolio"
+                ],
+            )
+        result = await t.post("/api/connections/sync")
+        return applied(result=result)
