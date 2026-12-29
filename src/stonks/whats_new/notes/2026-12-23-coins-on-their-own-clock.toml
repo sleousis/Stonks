@@ -1,0 +1,11 @@
+kind = "better"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Coins trade on their own clock"
+el = "Τα κρυπτονομίσματα έχουν το δικό τους ωράριο"
+
+[body]
+en = "Orders for coins now go out just after midnight UTC on every day, and the checks on real money in coins run on weekends and holidays too. Orders for shares still go out before the market opens, so neither waits for the other. Coins are traded only as coins, never as futures."
+el = "Οι εντολές για κρυπτονομίσματα στέλνονται πλέον λίγο μετά τα μεσάνυχτα UTC κάθε μέρα, και οι έλεγχοι γίνονται και τα σαββατοκύριακα και τις αργίες. Οι εντολές για μετοχές στέλνονται όπως πριν, πριν ανοίξει η αγορά, και καμία δεν περιμένει την άλλη. Τα κρυπτονομίσματα δεν διαπραγματεύονται ποτέ ως συμβόλαια μελλοντικής εκπλήρωσης."

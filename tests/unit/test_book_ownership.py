@@ -22,6 +22,8 @@ from stonks.production.ownership import (
 )
 from stonks.store.state import SqliteState
 
+ON = date(2026, 3, 20)
+
 
 @pytest.fixture
 def state(tmp_path):
@@ -55,20 +57,20 @@ def test_owned_positions_nets_the_books_fills_in_its_portfolio_only(state):
     _fill(state, "b", "UP.US", "sell", 4, "2026-03-03")
     _fill(state, "c", "DN.US", "sell", 3, "2026-03-03")  # a short
     _fill(state, "d", "UP.US", "buy", 99, "2026-03-03", portfolio_id="pf_other")
-    assert owned_positions(state, "pf_b") == {"UP.US": 6.0, "DN.US": -3.0}
+    assert owned_positions(state, "pf_b", None, on=ON) == {"UP.US": 6.0, "DN.US": -3.0}
 
 
 def test_owned_positions_follow_splits_after_the_fill(state):
     _fill(state, "a", "UP.US", "buy", 10, "2026-03-02")
     _fill(state, "b", "UP.US", "buy", 1, "2026-03-10")
     actions = CorporateActions.from_events([Split("UP.US", date(2026, 3, 5), 2.0)])
-    assert owned_positions(state, "pf_b", actions) == {"UP.US": 21.0}
+    assert owned_positions(state, "pf_b", actions, on=ON) == {"UP.US": 21.0}
 
 
 def test_a_flat_ticker_is_not_owned(state):
     _fill(state, "a", "UP.US", "buy", 10, "2026-03-02")
     _fill(state, "b", "UP.US", "sell", 10, "2026-03-03")
-    assert owned_positions(state, "pf_b") == {}
+    assert owned_positions(state, "pf_b", None, on=ON) == {}
 
 
 def test_managed_view_keeps_only_the_owned_part_of_each_holding():
@@ -106,7 +108,7 @@ def _manual(state, cid, ticker, side, qty, day, portfolio_id="pf_b"):
 def test_manual_fills_are_not_owned_by_the_book(state):
     _fill(state, "a", "UP.US", "buy", 10, "2026-03-02")
     _manual(state, "m", "UP.US", "buy", 4, "2026-03-03")
-    assert owned_positions(state, "pf_b") == {"UP.US": 10.0}
+    assert owned_positions(state, "pf_b", None, on=ON) == {"UP.US": 10.0}
 
 
 def test_manual_positions_net_only_manual_fills(state):
@@ -115,7 +117,7 @@ def test_manual_positions_net_only_manual_fills(state):
     _manual(state, "m2", "FLAT.US", "buy", 5, "2026-03-03")
     _manual(state, "m3", "FLAT.US", "sell", 5, "2026-03-04")
     _manual(state, "m4", "DN.US", "buy", 2, "2026-03-03", portfolio_id="pf_other")
-    assert manual_positions(state, "pf_b") == {"UP.US": 4.0}
+    assert manual_positions(state, "pf_b", None, on=ON) == {"UP.US": 4.0}
 
 
 def test_without_manual_holdings_the_view_keeps_everything():

@@ -22,10 +22,11 @@ def all_phases() -> list[BackfillPhase]:
 
 
 def select_phases(ids: Collection[str] | None) -> list[BackfillPhase]:
-    """The phases named in ``ids`` (``None`` or empty: all), in run order."""
+    """The phases named in ``ids``, in run order. ``None`` or empty: all but
+    the ones that run on request only."""
     phases = all_phases()
     if not ids:
-        return phases
+        return [p for p in phases if not p.on_request]
     known = {p.phase_id for p in phases}
     unknown = sorted(set(ids) - known)
     if unknown:

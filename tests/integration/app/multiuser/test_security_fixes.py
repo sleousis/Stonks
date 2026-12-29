@@ -248,7 +248,7 @@ def test_as07_universe_writes_run_on_the_lake_write_lane(client, app, monkeypatc
         headers=AUTH,
     )
     assert imported.status_code == 200, imported.text
-    assert client.delete("/api/universes/mine", headers=AUTH).status_code == 200
+    assert client.delete("/api/universes/mine", headers=AUTH).status_code == 204
     assert lanes == ["lake_write"] * 3
 
 
@@ -263,7 +263,7 @@ def test_as07_a_universe_cannot_be_deleted_while_its_refresh_is_pending(client, 
     resp = client.delete("/api/universes/busy", headers=AUTH)
     assert resp.status_code == 409 and queued.id in resp.json()["detail"]
     store.cancel(queued.id)
-    assert client.delete("/api/universes/busy", headers=AUTH).status_code == 200
+    assert client.delete("/api/universes/busy", headers=AUTH).status_code == 204
 
 
 # ---- AS-09 / AS-19 read-permission POSTs for viewers --------------------------------

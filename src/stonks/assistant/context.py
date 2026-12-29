@@ -6,8 +6,9 @@
   their first rows plus ``{"truncated": true, "total": n, "shown": k}``,
   long strings keep their start; the JSON stays valid (CHAT-MEM-4).
 - :func:`fit_history`: whole turns dropped oldest first until the prompt
-  fits 80% of the context window (CHAT-MEM-3). A newest turn that cannot
-  fit on its own raises :class:`ContextOverflow` instead (CHAT-MEM-2).
+  fits 80% of the context window (CHAT-MEM-3). In a newest turn that is too
+  long on its own the oldest tool results become short notes (CHAT-FAIL-35),
+  and one that still cannot fit raises :class:`ContextOverflow` (CHAT-MEM-2).
 - :func:`effective_context`: the window really loaded (CHAT-MEM-1).
 - :func:`summary_due`: past 70% of the budget, a summary starts (CHAT-MEM-6).
 - :func:`truncated_prompt`: the server read fewer tokens than were sent
@@ -19,7 +20,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from stonks.assistant.model import ChatMessage, ModelError, ToolSpec
@@ -35,6 +36,9 @@ PROMPT_SHARE = 0.8
 SUMMARY_SHARE = 0.7
 #: A reported prompt under this share of the estimate was cut by the server.
 TRUNCATED_SHARE = 0.5
+#: What stays of a tool result that made room for newer ones, and the note.
+NOTE_CHARS = 300
+ROOM_NOTE = "...[the rest was left out to make room, call the tool again if you need it]"
 
 
 class ContextOverflow(ModelError):
@@ -151,6 +155,31 @@ def shorten(value: Any, max_chars: int) -> Shortened:
     return Shortened(text, len(text), len(full), tuple(cut))
 
 
+def short_result(content: str) -> str:
+    """A tool message with only the start of its result. Its first and last
+    line, which mark the result as untrusted, stay."""
+    first, _, rest = content.partition("\n")
+    body, _, last = rest.rpartition("\n")
+    if len(body) <= NOTE_CHARS + len(ROOM_NOTE):
+        return content
+    return f"{first}\n{body[:NOTE_CHARS]}{ROOM_NOTE}\n{last}"
+
+
+def make_room(turn: Sequence[ChatMessage], budget: int, ratio: float = 1.0) -> list[ChatMessage]:
+    """``turn`` with its tool results cut to short notes, oldest first, until
+    it fits ``budget`` tokens. The newest results are the last to go."""
+    out = list(turn)
+    used = sum(message_tokens(m, ratio) for m in out)
+    for i, m in enumerate(out):
+        if used <= budget:
+            break
+        if m.role != "tool":
+            continue
+        out[i] = replace(m, content=short_result(m.content))
+        used += message_tokens(out[i], ratio) - message_tokens(m, ratio)
+    return out
+
+
 def fit_history(
     fixed_tokens: int,
     turns: Sequence[Sequence[ChatMessage]],
@@ -162,7 +191,8 @@ def fit_history(
     """The newest whole turns that fit; ``(messages, turns dropped)``.
 
     The prompt never passes 80% of the context, and the rest must hold the
-    answer reserve. The newest turn (the new message) always stays, and
+    answer reserve. The newest turn (the new message) always stays, with its
+    oldest tool results cut short when it is too long (:func:`make_room`), and
     when it cannot fit with the fixed part, :class:`ContextOverflow`."""
     total = prompt_budget(context_tokens, reserve_tokens)
     budget = total - fixed_tokens
@@ -170,6 +200,9 @@ def fit_history(
     used = 0
     for i, turn in enumerate(reversed(turns)):
         cost = sum(message_tokens(m, ratio) for m in turn)
+        if i == 0 and cost > budget:
+            turn = make_room(turn, budget, ratio)
+            cost = sum(message_tokens(m, ratio) for m in turn)
         if i == 0 and cost > budget:
             raise ContextOverflow(fixed_tokens + cost, total)
         if i > 0 and used + cost > budget:

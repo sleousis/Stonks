@@ -69,6 +69,7 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
     QuoteSource,
 )
+from stonks.execution.brokers.symbols import is_crypto_ticker
 from stonks.execution.cancel import working_order_ids
 from stonks.execution.drift import (
     WORKING,
@@ -80,6 +81,7 @@ from stonks.execution.drift import (
     cash_drift,
     cash_tolerance,
     eod_items,
+    fractions_below_one,
     order_drift,
     position_drift,
     report_status,
@@ -109,7 +111,7 @@ from stonks.production.auto_pause import (
 from stonks.production.halts import active_halts, halts_enabled, notify_trip, trip_halt
 from stonks.production.ledger import ledger_columns
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
-from stonks.production.ownership import owned_positions
+from stonks.production.ownership import owned_positions, traded_tickers
 from stonks.production.rules._account_settings import AccountRulesSettings
 from stonks.production.trading_moments import session_over
 from stonks.scheduling.calendar import UnknownCalendarError, calendar_for_ticker
@@ -454,13 +456,13 @@ def _inspect(
         _cancel_old_orders(state, broker, portfolio_id, clock, taken)
     allow_manual = settings.allow_manual_trades
     siblings = [p for p in account.portfolios if p != portfolio_id]
-    items, external = _diff(state, broker, portfolio_id, allow_manual, actions, siblings)
+    items, external = _diff(state, broker, portfolio_id, allow_manual, actions, day, siblings)
     if any(i.material for i in items):
         # a fill or a state change may have landed between the reads:
         # reconcile once more and look again before calling it drift
         again = reconcile_orders(broker, state, now=clock.now(), portfolio_id=portfolio_id)
         summary["recheck"] = _summary_dict(again)
-        items, external = _diff(state, broker, portfolio_id, allow_manual, actions, siblings)
+        items, external = _diff(state, broker, portfolio_id, allow_manual, actions, day, siblings)
     items += _reconcile_findings(state, start.summary)
     if kind == "eod":
         items += eod_items(
@@ -510,7 +512,7 @@ def _rules_items(
             state, pid, day, rules, account=live, currency_of=lambda _t: live.currency
         )
         if inputs is not None:
-            unsettled += inputs.unsettled_sales()
+            unsettled += sum(entry.amount for entry in inputs.unsettled())
             day_trades += len(inputs.day_trades)
     settled: tuple[float, float] | None = None
     if profile.account_type == "cash":
@@ -787,7 +789,9 @@ def _cash_items(
     start_day = date.fromisoformat(str(before["as_of"]))
     trades, fees = _fill_cash(state, account.portfolios, since, now)
     settled_trades = _settled_fill_cash(state, account, live.currency, start_day, day)
-    owned = {_root(t) for pid in account.portfolios for t in owned_positions(state, pid, actions)}
+    owned = {
+        _root(t) for pid in account.portfolios for t in owned_positions(state, pid, actions, on=day)
+    }
     refs = _order_refs(state, account.portfolios)
     booked = {b.exec_id for b in _booked_fills(state, account.portfolios)}
     known = _statement_flows(statements, live.currency, start_day, day, owned, refs, booked)
@@ -978,16 +982,24 @@ def _diff(
     portfolio_id: str,
     allow_manual: bool,
     actions: CorporateActions | None,
+    day: date,
     siblings: Sequence[str] = (),
 ) -> tuple[list[DriftItem], dict[str, Any]]:
     """Diff ``portfolio_id`` against the broker. ``siblings``: the other
     portfolios on the same account (a shared gateway). What their ledgers
     hold and their working orders are theirs, never this portfolio's drift
     or external holdings."""
-    held = without_siblings(state, broker.fetch_portfolio().positions, siblings, actions)
-    owned = owned_positions(state, portfolio_id, actions)
-    items, external_positions = position_drift(owned, held, allow_manual=allow_manual)
-    external: dict[str, Any] = {"positions": external_positions, "orders": []}
+    held = without_siblings(state, broker.fetch_portfolio().positions, siblings, actions, on=day)
+    owned = owned_positions(state, portfolio_id, actions, on=day)
+    whole = whole_share_tickers(broker, held)
+    items, external_positions = position_drift(
+        owned, held, allow_manual=allow_manual, whole_shares=whole
+    )
+    external: dict[str, Any] = {
+        "positions": external_positions,
+        "orders": [],
+        "fractions": fractions_below_one(held, whole),
+    }
     if isinstance(broker, OpenOrderSource):
         working = _drop_sibling_orders(state, list(broker.open_orders()), siblings)
         ids = [o.client_id for o in working if o.client_id is not None]
@@ -1011,6 +1023,21 @@ def _diff(
     return items + order_items, external
 
 
+def whole_shares_only(broker: object) -> bool:
+    """Whether the broker's API takes whole shares only, so any fraction it
+    holds was bought outside Stonks (REQ-LEAD-BUY-10). A broker says so
+    with ``whole_shares_only = True``."""
+    return getattr(broker, "whole_shares_only", False) is True
+
+
+def whole_share_tickers(broker: object, tickers: Iterable[str]) -> frozenset[str]:
+    """The holdings the broker takes whole shares of only. A part of a coin
+    is normal, so a coin is compared to the last unit at every broker."""
+    if not whole_shares_only(broker):
+        return frozenset()
+    return frozenset(t for t in tickers if not is_crypto_ticker(t))
+
+
 def _served(broker: Broker) -> tuple[str, ...]:
     """The portfolios the broker's account serves, when it says (an IBKR
     gateway listed in ``[brokers.ibkr.gateways]``)."""
@@ -1025,14 +1052,19 @@ def without_siblings(
     held: Mapping[str, float],
     siblings: Sequence[str],
     actions: CorporateActions | None,
+    *,
+    on: date,
 ) -> dict[str, float]:
-    """The account's positions less what the other portfolios on it hold by
-    their ledgers (their own and their manual fills)."""
+    """The account's positions on day ``on`` less what the other portfolios
+    on it hold by their ledgers (their own and their manual fills)."""
     from stonks.production.ownership import manual_positions
 
     out = {t: float(q) for t, q in held.items()}
     for pid in siblings:
-        for part in (owned_positions(state, pid, actions), manual_positions(state, pid, actions)):
+        for part in (
+            owned_positions(state, pid, actions, on=on),
+            manual_positions(state, pid, actions, on=on),
+        ):
             for ticker, qty in part.items():
                 rest = out.get(ticker, 0.0) - qty
                 if abs(rest) > 1e-9:
@@ -1651,7 +1683,10 @@ def run_gateway_checks(
             for portfolio_id in wanted:
                 actions = None
                 if actions_for is not None:
-                    actions = actions_for(sorted(owned_positions(state, portfolio_id)))
+                    # the other portfolios of the account are read too
+                    actions = actions_for(
+                        traded_tickers(state, {portfolio_id, *gateway.portfolios})
+                    )
                 results.append(
                     run_check(
                         state,

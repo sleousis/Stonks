@@ -38,7 +38,7 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
  *
  * - Stonks itself is gone or too busy to answer, and from when the figures
  *   on the page are (REQ-QUAL-RES-12). It stays in view while scrolling.
- * - Stonks is back, but the page was left alone because someone was typing:
+ * - Stonks is back, but the page was left alone because someone worked on it:
  *   its figures may still be old, with Reload.
  * - Stonks is about to update (REQ-OPS-CD-30): the deployer says so about a
  *   minute ahead. While it is away for that update the lost line says it is
@@ -62,7 +62,7 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
       } @else if (shown().stale) {
         <p class="notice lost" data-notice="stale">
           <span>{{
-            'Stonks answers again. This page was kept because you are typing, so its figures may be old.'
+            'Stonks answers again. This page was kept as you left it, so its figures may be old.'
               | t
           }}</span>
           <button type="button" class="btn btn-compact" (click)="reload()">
@@ -121,7 +121,7 @@ export class ShellNotices {
   private readonly outages = inject(OutagesService);
   private readonly update = inject(UpdateBannerService);
   protected readonly reload = inject(RELOAD_PAGE);
-  /** Stonks came back while someone was typing: the page was not read again. */
+  /** Stonks came back to a page someone worked on: it was not read again. */
   readonly stale = input(false);
   protected readonly text = outageText;
 

@@ -59,6 +59,31 @@ def test_per_asset_class_fee_is_flat_plus_bps_of_notional():
     assert cost.fee == pytest.approx(1.0 + 0.001 * 1_000.0)
 
 
+def test_a_small_order_pays_the_least_fee():
+    model = _settings(default=AssetClassCosts(fee_bps=0.5, fee_min=1.0)).build()
+    # 0.5 bps of 1,000 is 0.05, below the least fee of an order
+    assert model.cost(_trade(quantity=10.0, price=100.0)).fee == pytest.approx(1.0)
+    # 0.5 bps of 100,000 is 5, above it
+    assert model.cost(_trade(quantity=1_000.0, price=100.0)).fee == pytest.approx(5.0)
+
+
+def test_the_least_fee_never_takes_more_than_its_share_of_the_trade():
+    model = _settings(default=AssetClassCosts(fee_bps=0.5, fee_min=1.0)).build()
+    assert model.cost(_trade(quantity=0.2, price=100.0)).fee == pytest.approx(0.2)  # 1% of 20
+    dearer = _settings(default=AssetClassCosts(fee_min=1.0, fee_min_share=0.05)).build()
+    assert dearer.cost(_trade(quantity=0.2, price=100.0)).fee == pytest.approx(1.0)
+
+
+def test_the_least_fee_counts_the_flat_fee_and_the_percentage_together():
+    model = _settings(default=AssetClassCosts(fee_flat=0.8, fee_bps=5.0, fee_min=1.0)).build()
+    assert model.cost(_trade(quantity=10.0, price=100.0)).fee == pytest.approx(1.3)
+
+
+def test_no_least_fee_unless_one_is_set():
+    model = _settings(default=AssetClassCosts(fee_bps=0.5)).build()
+    assert model.cost(_trade(quantity=10.0, price=100.0)).fee == pytest.approx(0.05)
+
+
 def test_half_spread_is_paid_in_the_adverse_direction():
     model = _settings(default=AssetClassCosts(half_spread_bps=5.0)).build()
     assert model.cost(_trade(side="buy")).fill_price == pytest.approx(100.05)
@@ -114,11 +139,11 @@ def test_unknown_volume_has_no_impact():
 
 def test_costs_are_nondecreasing_in_quantity():
     model = _settings(
-        default=AssetClassCosts(fee_flat=1.0, fee_bps=5.0, half_spread_bps=2.0),
+        default=AssetClassCosts(fee_flat=1.0, fee_bps=5.0, half_spread_bps=2.0, fee_min=3.0),
         impact_bps=80.0,
     ).build()
     prev = None
-    for q in (1.0, 10.0, 100.0, 1_000.0, 10_000.0):
+    for q in (0.5, 1.0, 10.0, 100.0, 1_000.0, 10_000.0):
         c = model.cost(_trade(quantity=q, bar_volume=5_000.0))
         if prev is not None:
             assert c.fill_price >= prev.fill_price
@@ -129,7 +154,7 @@ def test_costs_are_nondecreasing_in_quantity():
 # ---- settings validation ----------------------------------------------------
 
 
-@pytest.mark.parametrize("field", ["fee_flat", "fee_bps", "half_spread_bps"])
+@pytest.mark.parametrize("field", ["fee_flat", "fee_bps", "half_spread_bps", "fee_min"])
 def test_asset_class_costs_reject_negatives(field):
     with pytest.raises(ValidationError):
         AssetClassCosts(**{field: -1.0})
@@ -157,11 +182,63 @@ def test_realistic_preset_charges_every_asset_class():
     assert crypto.fee > equity.fee
 
 
+@pytest.mark.parametrize("asset_class", ["equity", "bond"])
+def test_the_typical_costs_charge_a_least_fee_on_shares_and_bonds(asset_class):
+    """A 200 order costs 1.00 at a typical broker, not one cent."""
+    model = CostModelSettings.realistic().build()
+    small = model.cost(_trade(asset_class=asset_class, quantity=2.0, price=100.0))
+    assert small.fee == pytest.approx(1.0)
+    tiny = model.cost(_trade(asset_class=asset_class, quantity=0.1, price=100.0))
+    assert tiny.fee == pytest.approx(0.01 * tiny.fill_price * 0.1)
+
+
+def test_the_typical_costs_leave_crypto_fees_a_percentage():
+    crypto = CostModelSettings.realistic().build().cost(_trade(asset_class="crypto", quantity=0.1))
+    assert crypto.fee == pytest.approx(0.008 * crypto.fill_price * 0.1)
+
+
+def test_ibkr_costs_use_the_schedules_own_minimum_on_shares():
+    equity = CostModelSettings.ibkr("tiered").for_asset_class("equity")
+    assert equity.fee_min == 0.0
+    fee = CostModelSettings.ibkr("fixed").build().cost(_trade(quantity=2.0, price=200.0)).fee
+    assert fee == pytest.approx(1.0, abs=0.001)  # once, not twice
+
+
 def test_one_way_cost_bps_is_half_spread_plus_fee_bps_per_class():
     s = CostModelSettings.realistic()
     assert s.one_way_cost_bps("equity") == pytest.approx(2.5)
-    assert s.one_way_cost_bps("crypto") == pytest.approx(15.0)
+    # 5 bps half spread plus Kraken's 80 bps first-tier taker (REQ-LEAD-COIN-1)
+    assert s.one_way_cost_bps("crypto") == pytest.approx(85.0)
     # a flat fee needs a notional to count
     assert s.one_way_cost_bps("commodity") == pytest.approx(3.0)
     assert s.one_way_cost_bps("commodity", notional=10_000.0) == pytest.approx(4.0)
     assert CostModelSettings().one_way_cost_bps("bond") == 0.0
+
+
+def test_one_way_cost_bps_counts_the_least_fee_of_a_known_amount():
+    s = CostModelSettings.realistic()
+    assert s.one_way_cost_bps("equity", notional=1_000.0) == pytest.approx(2.0 + 10.0)
+    assert s.one_way_cost_bps("equity", notional=50.0) == pytest.approx(2.0 + 100.0)
+    assert s.one_way_cost_bps("equity", notional=1_000_000.0) == pytest.approx(2.5)
+
+
+def test_scaled_costs_scale_the_least_fee_and_its_cap():
+    base = CostModelSettings.realistic()
+    double = base.scaled(2.0)
+    for quantity in (0.1, 2.0, 5_000.0):
+        trade = _trade(quantity=quantity, price=100.0)
+        fee = base.build().cost(trade).fee
+        assert double.build().cost(trade).fee == pytest.approx(2.0 * fee, rel=1e-3)
+
+
+def test_a_least_fee_alone_is_a_cost():
+    assert not CostModelSettings(default=AssetClassCosts(fee_min=1.0)).charges_nothing()
+
+
+def test_settings_stored_before_the_least_fee_still_cost_the_same():
+    """A stored lab run is scored again with the costs its manifest holds."""
+    old = CostModelSettings.model_validate(
+        {"asset_classes": {"equity": {"fee_bps": 0.5, "half_spread_bps": 2.0}}}
+    )
+    fee = old.build().cost(_trade(quantity=10.0, price=100.0)).fee
+    assert fee == pytest.approx(0.5e-4 * 1_000.2)

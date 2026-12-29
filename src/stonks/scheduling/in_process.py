@@ -42,6 +42,7 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     briefing_outcome,
     build_job_specs,
+    cleanup_outcome,
     closed_day_outcome,
     estimates_body,
     fund_lists_body,
@@ -412,6 +413,13 @@ def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@IN_PROCESS_ACTIONS.register("plans")
+def in_process_plans(ctx: RunContext) -> JobOutcome:
+    """Every due plan date of every person (REQ-LEAD-PLAN-2)."""
+    out = _executor(ctx).services.plans.run(as_of=ctx.fire.as_of)
+    return JobOutcome("succeeded", out.as_dict())
+
+
 @IN_PROCESS_ACTIONS.register("record_timestamps")
 def in_process_record_timestamps(ctx: RunContext) -> JobOutcome:
     """Outside timestamps of sealed records on the server's state file
@@ -426,7 +434,7 @@ def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping on the server's state file."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(_executor(ctx).services.context.settings))
+    return cleanup_outcome(run_cleanup(_executor(ctx).services.context.settings))
 
 
 @IN_PROCESS_ACTIONS.register("retention")
@@ -527,6 +535,20 @@ def in_process_lab_verify(ctx: RunContext) -> JobOutcome:
     if status != "succeeded" or result is None:
         return JobOutcome("failed", {"job_id": job_id, "error": error})
     return verify_outcome(result, job_id)
+
+
+@IN_PROCESS_ACTIONS.register("ideas_recheck")
+def in_process_ideas_recheck(ctx: RunContext) -> JobOutcome:
+    """Check the due built-in ideas on the server's JobRunner (REQ-LEAD-IDEA-3)."""
+    from stonks.app.ideas_recheck import RECHECK_JOB, RecheckRequest, RecheckResultView
+    from stonks.scheduling.jobs import recheck_body, recheck_outcome
+
+    ex = _executor(ctx)
+    job = ex.services.ideas_recheck.submit(RecheckRequest.model_validate(recheck_body(ctx)))
+    status, error, result, job_id = ex.run_job(job, RECHECK_JOB, RecheckResultView)
+    if status != "succeeded" or result is None:
+        return JobOutcome("failed", {"job_id": job_id, "error": error})
+    return recheck_outcome(result, job_id)
 
 
 @IN_PROCESS_ACTIONS.register("connections_sync")
@@ -701,7 +723,7 @@ def in_process_options_live(ctx: RunContext) -> JobOutcome:
 
 @IN_PROCESS_ACTIONS.register("stop_watch")
 def in_process_stop_watch(ctx: RunContext) -> JobOutcome:
-    """The check for entries with no stop reads the state DB only, so every
+    """The check for entries with no stop reads the state DB and the splits, so every
     backend runs it the same way (REQ-EXEC-DOWN-4)."""
     from stonks.scheduling.local import stop_watch_action
 
@@ -729,7 +751,7 @@ def in_process_algo_slices(ctx: RunContext) -> JobOutcome:
 @IN_PROCESS_ACTIONS.register("live_stops")
 def in_process_live_stops(ctx: RunContext) -> JobOutcome:
     """Protective stops live in the state DB and at the broker, so every
-    backend syncs them the same way (the lake only for the ATR, read only)."""
+    backend syncs them the same way (the lake only for the ATR and splits, read only)."""
     from stonks.scheduling.local import live_stops_action
 
     return live_stops_action(ctx)

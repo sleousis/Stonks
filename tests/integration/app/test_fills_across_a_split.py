@@ -16,7 +16,9 @@ from stonks.core.entries import replay_fills
 from stonks.journal.trips import load_ledger
 from stonks.production.corporate_actions import adjust_orders_for_splits
 from stonks.production.entries import ledger_entry_fills
+from stonks.production.live.broker_month import load_ledger as load_month_ledger
 from stonks.production.live.checks import _booked_fills
+from stonks.production.live.downtime import changes_while_off
 from stonks.production.ownership import manual_positions, owned_positions
 from stonks.records.ledger import _fills as recorded_fills
 
@@ -25,6 +27,7 @@ PF = "pf_default"
 TICKER = "PART.US"
 EX = date(2026, 3, 18)
 SPLIT = Split(TICKER, EX, 4.0)
+ON = date(2026, 3, 19)
 ORDER = f"2026-03-17:x:{TICKER}:buy"
 ACTIONS = CorporateActions.from_events([SPLIT])
 
@@ -80,9 +83,9 @@ def test_the_order_and_its_fill_count_in_the_same_shares(crossed):
 
 def test_the_book_owns_the_shares_once(crossed, origin):
     positions = owned_positions if origin == "strategy" else manual_positions
-    assert positions(crossed, PF, ACTIONS)[TICKER] == 16.0
+    assert positions(crossed, PF, ACTIONS, on=ON)[TICKER] == 16.0
     # a caller that cannot read the splits gets what the order says
-    assert positions(crossed, PF)[TICKER] == 16.0
+    assert positions(crossed, PF, None, on=ON)[TICKER] == 16.0
 
 
 def test_the_average_cost_follows_the_split_once(crossed, services):
@@ -125,6 +128,19 @@ def test_the_statement_check_reads_the_shares_traded(crossed):
     assert (booked.exec_id, booked.quantity) == ("e1", 4.0)
 
 
+def test_the_monthly_statement_check_reads_the_shares_traded(crossed):
+    assert _of_ticker(load_month_ledger(crossed, PF).fills) == [(4.0, 100.0)]
+
+
+def test_the_time_off_list_shows_the_trade_as_it_was_made(crossed):
+    changes = changes_while_off(crossed, PF, datetime(2026, 3, 17, tzinfo=UTC))
+    assert [
+        (c["quantity"], c["price"])
+        for c in changes
+        if c["kind"] == "fill" and c["ticker"] == TICKER
+    ] == [(4.0, 100.0)]
+
+
 def test_a_sealed_day_keeps_the_trade_as_it_was_made(crossed):
     [fill] = [f for f in recorded_fills(crossed, PF, date(2026, 3, 17)) if f["ticker"] == TICKER]
     assert (fill["quantity"], fill["price"]) == (4.0, 100.0)
@@ -141,4 +157,4 @@ def test_a_fill_booked_on_the_ex_date_is_in_new_shares_already(services):
             "SELECT quantity, price FROM fills WHERE order_client_id = ? ORDER BY id", [ORDER]
         )
         assert [(r["quantity"], r["price"]) for r in rows] == [(16.0, 25.0), (8.0, 25.0)]
-        assert owned_positions(state, PF, ACTIONS)[TICKER] == 24.0
+        assert owned_positions(state, PF, ACTIONS, on=ON)[TICKER] == 24.0

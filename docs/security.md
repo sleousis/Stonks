@@ -89,6 +89,7 @@ Every route that changes something names one permission. A test walks the route 
 | `risk.override` | trader, admin | trade, fresh second factor, browser only | let one blocked manual order of your own portfolio through once: one named pre-trade limit is left out for that order, with a reason, audited, and the limit never changes (REQ-PORT-PRE-11) |
 | `orders.live` | trader, admin | trade, step-up | a manual order on a book that trades real money (checked by the service on top of `portfolio.trade`) |
 | `subscription.auto_enable` | trader, admin | trade, step-up | switch a subscription to auto |
+| `plan.raise` | trader, admin | trade, step-up | put more at stake on a real-money plan: make it, raise its amount, buy more often, change its mix, currency or portfolio, or move it to Automatic. Pausing, lowering or ending it never needs it (REQ-LEAD-PLAN-8) |
 | `connection.manage` | trader, admin | trade, step-up | connect or delete a broker |
 | `trading.stop` | trader, admin, deputy | trade or stop | press Stop trading: your books, or every book with `trading.stop_all` |
 | `trading.stop_all` | admin, deputy | admin or stop | stop every book (checked by the service) |
@@ -351,6 +352,12 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 - It can only turn email off. It cannot sign in, read anything or turn anything on. Each use writes an `audit_log` row.
 - A GET changes nothing, since mail scanners open every link. The request log keeps paths only, so a token is never logged.
 - Links do not expire. Dropping the key that sealed them ends them.
+
+## Reporting a vulnerability
+
+- `GET /.well-known/security.txt` (RFC 9116) takes no sign-in. It lists where to report a vulnerability and the disclosure policy in [SECURITY.md](../SECURITY.md).
+- Its first contact is the admin's address from System settings (`accounts.signup.contact_email`, the same as the contact page), when one is set. The project's private GitHub advisory form is always listed too. No address is written in the repository.
+- The expiry date is always 180 days ahead, because the file is made on each request. `/security.txt` redirects to it.
 
 ## Telegram bot
 

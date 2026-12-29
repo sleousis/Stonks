@@ -50,6 +50,8 @@ export function engine(over: Partial<EngineView> = {}): EngineView {
       late_ticks: 4,
       write_errors: 0,
       gaps: 1,
+      gaps_open: 0,
+      silent_feeds: [],
       backfills_ok: 1,
       backfills_failed: 0,
       last_error: null,

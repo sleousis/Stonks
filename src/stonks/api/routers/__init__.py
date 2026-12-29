@@ -1,212 +1,40 @@
-"""One router module per domain. Adding a domain = one module + one entry
-in :data:`API_ROUTERS`; every entry is mounted behind :func:`authorize`."""
+"""One router module per domain, discovered (REQ-API-CORE-11).
+
+Adding a domain is one new module here that declares
+``MOUNTS = (Mount(router),)``; no list is edited. A ``Mount`` names the
+auth group the router sits behind (:mod:`stonks.api.mounts`). The group
+lists below are built from the modules, for the app and for the tests
+that walk every route.
+"""
 
 from __future__ import annotations
 
 from fastapi import APIRouter
 
-from stonks.api.routers import (
-    access_requests,
-    account,
-    alert_triggers,
-    alerts,
-    assistant,
-    assistant_chat,
-    audit,
-    auth,
-    backups,
-    books_history,
-    brokers,
-    calendars,
-    cash_flows,
-    catalog,
-    charts,
-    connections,
-    console_events,
-    controls_review,
-    data_rules,
-    decisions,
-    demo,
-    deploys,
-    execution,
-    exports,
-    factors,
-    first_screen,
-    golive,
-    halts,
-    health,
-    ingest,
-    insights,
-    jobs,
-    journal,
-    key_locations,
-    lab,
-    lab_verify,
-    lab_worker,
-    ledger,
-    live,
-    manual_orders,
-    market,
-    model_versions,
-    notifications,
-    onboarding,
-    ops_drain,
-    ops_logs,
-    options,
-    order_drafts,
-    orders,
-    people,
-    platform,
-    pnl,
-    portfolio,
-    portfolios,
-    price_alerts,
-    ranking,
-    reconcile,
-    requests,
-    retirement_choices,
-    risk,
-    schedule,
-    screen_alerts,
-    screener,
-    shadow,
-    signals,
-    sources,
-    starter,
-    statement_imports,
-    statements,
-    status,
-    strategies,
-    stream,
-    studio,
-    symbol_changes,
-    system_settings,
-    tax,
-    tca,
-    telegram,
-    tickets,
-    ticks,
-    universes,
-    watchlists,
-    whats_new,
-)
+from stonks.api.mounts import AuthGroup, Mount, discover_mounts
+
+#: Every router and its auth group, in mount order.
+MOUNTS: list[Mount] = discover_mounts(__name__)
+
+
+def _group(group: AuthGroup) -> list[APIRouter]:
+    return [m.router for m in MOUNTS if m.group == group]
+
 
 #: Routers mounted behind the auth dependency.
-API_ROUTERS: list[APIRouter] = [
-    portfolio.router,
-    portfolios.router,
-    portfolios.subscriptions_router,
-    cash_flows.router,
-    books_history.router,
-    strategies.router,
-    golive.router,
-    model_versions.router,
-    lab_verify.router,
-    market.router,
-    ingest.router,
-    orders.router,
-    order_drafts.router,
-    tickets.router,
-    execution.router,
-    manual_orders.router,
-    retirement_choices.router,
-    ticks.router,
-    lab.router,
-    lab_worker.router,
-    ledger.router,
-    catalog.router,
-    jobs.router,
-    studio.router,
-    sources.router,
-    risk.router,
-    halts.router,
-    console_events.router,
-    first_screen.router,
-    controls_review.router,
-    key_locations.router,
-    data_rules.router,
-    symbol_changes.router,
-    reconcile.router,
-    shadow.router,
-    pnl.router,
-    decisions.router,
-    deploys.router,
-    deploys.agent_router,
-    ops_drain.router,
-    ops_logs.router,
-    health.report_router,
-    brokers.router,
-    alerts.router,
-    alert_triggers.router,
-    connections.router,
-    notifications.push_router,
-    notifications.router,
-    schedule.router,
-    signals.router,
-    # before factors: /api/factors/rankings is not a factor id
-    ranking.router,
-    factors.router,
-    options.router,
-    universes.router,
-    statements.router,
-    backups.router,
-    tca.router,
-    journal.router,
-    insights.router,
-    onboarding.router,
-    watchlists.router,
-    whats_new.router,
-    price_alerts.router,
-    charts.router,
-    exports.router,
-    assistant.router,
-    assistant_chat.router,
-    telegram.router,
-    tax.router,
-    tax.fx_router,
-    live.router,
-    calendars.router,
-    screener.router,
-    screen_alerts.router,
-    demo.router,
-    statement_imports.router,
-    starter.router,
-    stream.router,
-    system_settings.router,
-    status.page_router,
-    platform.router,
-]
+API_ROUTERS: list[APIRouter] = _group("api")
 
 #: Routers that always need a principal, even for reads on loopback.
-TOKEN_ROUTERS: list[APIRouter] = [
-    auth.router,
-    status.router,
-    account.router,
-    audit.router,
-    people.router,
-    access_requests.router,
-    requests.router,
-]
+TOKEN_ROUTERS: list[APIRouter] = _group("token")
 
 #: Routers that run their own auth dependency instead of :func:`authorize`
 #: (the job event stream also accepts a job-scoped ``?token=``).
-STREAM_ROUTERS: list[APIRouter] = [
-    jobs.events_router,
-]
+STREAM_ROUTERS: list[APIRouter] = _group("stream")
 
 #: Routers that stay open (liveness and readiness probes, sign-in, which
 #: checks its own credentials, the market hours the landing page shows, and
-#: the calendar feed behind its token).
-PUBLIC_ROUTERS: list[APIRouter] = [
-    health.router,
-    schedule.probes_router,
-    schedule.public_router,
-    auth.public_router,
-    # the iCalendar feed: its path token is the only credential (REQ-UNIV-CAL-17)
-    calendars.feed_router,
-    # one-click email unsubscribe: the token is the only credential (RFC 8058)
-    notifications.unsubscribe_router,
-]
+#: the token links: the calendar feed and one-click unsubscribe).
+PUBLIC_ROUTERS: list[APIRouter] = _group("public")
 
 #: ``GET /metrics``: the scrape token or a loopback peer (``authorize_metrics``).
-METRICS_ROUTERS: list[APIRouter] = [schedule.metrics_router]
+METRICS_ROUTERS: list[APIRouter] = _group("metrics")

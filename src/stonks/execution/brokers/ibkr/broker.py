@@ -160,6 +160,9 @@ class IbkrBroker:
     #: The execution algos IBKR runs itself (roadmap 23.16,
     #: ``NativeAlgoBroker``): the order goes out with ``algoStrategy``.
     native_algos: frozenset[str] = frozenset({"adaptive", "twap", "vwap"})
+    #: The API takes whole shares only from retail clients, so a fraction
+    #: held here was bought outside Stonks (REQ-LEAD-BUY-10).
+    whole_shares_only: bool = True
     #: ``ProtectiveStopHolder``: a ``gtc`` stop order waits at IBKR.
     stop_support = StopSupport("Interactive Brokers", holds=True)
 
@@ -394,12 +397,26 @@ class IbkrBroker:
         for p in self._guard("positions", lambda: self.client.positions(account)):
             if abs(p.position) < 1e-12 or (p.account and p.account != account):
                 continue
-            if p.contract.sec_type == fx_broker.CASH:
+            if p.contract.is_currency:
                 continue  # currency, not a holding (conversions, REQ-EXEC-SAFE-16)
             ticker = self._ticker_of(p.contract)
             positions[ticker] = positions.get(ticker, 0.0) + p.position
         cash = self.fetch_account().cash
         return Portfolio(cash=cash, positions=positions)
+
+    def prefund(self, orders: Sequence[Order], group_id: str) -> None:
+        """Convert once per currency for every buy of ``orders`` before they
+        go out (a plan date, REQ-LEAD-COST-3). Nothing happens without the
+        portfolio's ``convert`` policy. The same stage and account guards as
+        an order come first, so a refused buy never converts."""
+        account = self._ensure_may_trade()
+        self._ensure_not_read_only()
+        buys = [o for o in orders if o.side == "buy" and not is_option_id(o.ticker)]
+        if self.fx_funding is None or not buys:
+            return
+        for order in buys:
+            self._ensure_stage_allows(order)
+        fx_broker.fund_batch(self, buys, group_id, account)
 
     def broker_ref(self, client_id: str) -> str:
         """The ``orderRef`` sent for ``client_id`` (stored in ``orders.broker_ref``)."""
@@ -695,7 +712,7 @@ class IbkrBroker:
         for t in self._open_trades():
             if t.account and t.account != account:
                 continue
-            if t.contract.sec_type == fx_broker.CASH:
+            if t.contract.is_currency:
                 continue  # a currency conversion, not a ledger order
             state = self._state_of(t, t.filled)
             if state in TERMINAL:
@@ -1020,7 +1037,7 @@ class IbkrBroker:
                 continue  # placed by hand: not ours (ownership by attribution)
             if e.account and e.account != account:
                 continue
-            if e.contract.sec_type == fx_broker.CASH:
+            if e.contract.is_currency:
                 continue  # a currency conversion, not a fill of a ledger order
             out.append(self._to_execution(e))
         return out

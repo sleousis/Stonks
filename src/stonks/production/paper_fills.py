@@ -41,11 +41,12 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.backtest.fills import MarketStats, lagged_market_stats, market_stats_from_row
-from stonks.core.corporate_actions import CorporateActions, Split
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.timeutil import day_start
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
+from stonks.production.share_basis import order_in_new_shares
 from stonks.store.bars import bars_relation
 
 if TYPE_CHECKING:
@@ -191,15 +192,8 @@ def _split_adjusted(
 ) -> Order:
     if actions is None:
         return order
-    ratio = 1.0
-    for event in actions.by_ticker.get(order.ticker, ()):
-        if isinstance(event, Split) and decided_on < event.ex_date <= fill_day:
-            ratio *= event.ratio
-    if ratio == 1.0:
-        return order
-    limit = order.limit_price / ratio if order.limit_price is not None else None
-    stop = order.stop_price / ratio if order.stop_price is not None else None
-    return replace(order, quantity=order.quantity * ratio, limit_price=limit, stop_price=stop)
+    factor = actions.split_factor(order.ticker, after=decided_on, through=fill_day)
+    return order_in_new_shares(order, factor)
 
 
 # ---- the ledger ------------------------------------------------------------------------

@@ -20,9 +20,14 @@ bar the batch shows to be a spike is moved there too. A failed quarantine
 write is counted in :attr:`BarWriter.quarantine_errors` and never blocks
 the clean bars.
 
-A failed write keeps the buffer, so the next flush tries again and no bar
-is lost to a short store error. Timestamps are stored as naive UTC, like
-every other bar.
+A failed write keeps the buffer, so no bar is lost to a store error. The
+next try waits a little (``[streaming] write_retry``, 5 s doubling to 60 s,
+counted from the first look after the failure), so a busy store is not asked
+again on every tick. Timestamps are stored as naive UTC, like every other bar.
+
+:meth:`BarWriter.flush` may run on another thread than
+:meth:`BarWriter.add`: a bar that closes during a write is kept for the next
+one. Only one flush runs at a time (the stream runner sees to that).
 
 DuckDB allows one writing process per lake file. Run the writer in the
 process that owns the lake, or point it at the Parquet bar store, which
@@ -31,6 +36,7 @@ other processes can read while it writes.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
@@ -40,8 +46,10 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar
 from stonks.logging import get_logger
-from stonks.store.bar_writes import STREAM_SOURCE, write_tag
+from stonks.store.bar_writes import stream_tag
 from stonks.store.bars import BAR_COLUMNS
+from stonks.streaming.backoff import Backoff
+from stonks.streaming.settings import StreamBackoffSettings, StreamingSettings
 
 if TYPE_CHECKING:
     from stonks.streaming.quality import QualitySplit, StreamQualityGate
@@ -52,7 +60,10 @@ _log = get_logger("stonks.streaming.writer")
 class BarSink(Protocol):
     """Where the writer puts bars: a :class:`~stonks.store.bars.BarStore`,
     or :class:`~stonks.streaming.lane.LaneBarSink`, which writes through the
-    app's ``lake_write`` lane."""
+    app's ``lake_write`` lane.
+
+    A sink that sets ``waits = True`` can block for a while and works from
+    any thread, so the stream runner writes to it beside the tick loop."""
 
     def upsert(self, frame: pd.DataFrame) -> int: ...
 
@@ -68,6 +79,7 @@ class BarWriter:
         flush_bars: int = 500,
         flush_every: timedelta = timedelta(seconds=5),
         quality: StreamQualityGate | None = None,
+        retry: StreamBackoffSettings | None = None,
     ) -> None:
         self.store = store
         self.quality = quality
@@ -75,7 +87,16 @@ class BarWriter:
         self.flush_bars = max(1, flush_bars)
         self.flush_every = flush_every
         self._buffer: dict[tuple[str, datetime], StreamBar] = {}
+        #: Guards the buffer: a flush on another thread beside :meth:`add`.
+        self._lock = threading.Lock()
         self._last_flush: datetime | None = None
+        self._backoff = Backoff(retry or StreamingSettings().write_retry)
+        #: Why the last failed write failed.
+        self.last_error: str | None = None
+        #: After a failed write: how long to wait, and until when once a look
+        #: at the clock started the wait.
+        self._wait: timedelta | None = None
+        self._retry_at: datetime | None = None
         self.bars_written = 0
         self.flushes = 0
         self.failed_flushes = 0
@@ -88,46 +109,64 @@ class BarWriter:
         return len(self._buffer)
 
     def add(self, bars: Iterable[StreamBar]) -> None:
-        for bar in bars:
-            if bar.interval != self.interval:
-                raise ValueError(
-                    f"this writer stores {self.interval.code} bars, got {bar.interval.code}"
-                )
-            if bar.delayed:
-                self.delayed_skipped += 1
-                continue
-            self._buffer[(bar.ticker, bar.timestamp)] = bar
+        with self._lock:
+            for bar in bars:
+                if bar.interval != self.interval:
+                    raise ValueError(
+                        f"this writer stores {self.interval.code} bars, got {bar.interval.code}"
+                    )
+                if bar.delayed:
+                    self.delayed_skipped += 1
+                    continue
+                self._buffer[(bar.ticker, bar.timestamp)] = bar
 
-    def maybe_flush(self, now: datetime) -> int:
-        """Flush when ``flush_bars`` are waiting or ``flush_every`` passed
-        since the last flush. Returns how many bars were written."""
+    def due(self, now: datetime) -> bool:
+        """Whether to write now: ``flush_bars`` are waiting or ``flush_every``
+        passed since the last write, and after a failed one its wait is over."""
         if self._last_flush is None:
             self._last_flush = now
-        if self.pending >= self.flush_bars or (
-            self._buffer and now - self._last_flush >= self.flush_every
-        ):
-            written = self.flush()
-            self._last_flush = now
-            return written
-        return 0
+        if not self._buffer:
+            return False
+        if self._wait is not None:
+            # counted from here: a write can fail long after it began
+            if self._retry_at is None:
+                self._retry_at = now + self._wait
+            return now >= self._retry_at
+        return self.pending >= self.flush_bars or now - self._last_flush >= self.flush_every
+
+    def maybe_flush(self, now: datetime) -> int:
+        """Flush when it is :meth:`due`. Returns how many bars were written."""
+        if not self.due(now):
+            return 0
+        self._last_flush = now
+        return self.flush()
 
     def flush(self) -> int:
-        """Write every buffered bar. Raises the store's error and keeps the
-        buffer when the write fails."""
-        if not self._buffer:
+        """Write every buffered bar, due or not. Raises the store's error and
+        keeps the buffer when the write fails."""
+        with self._lock:
+            batch = dict(self._buffer)
+        if not batch:
             return 0
-        bars = list(self._buffer.values())
-        frame = bars_frame(bars, self.interval)
-        split = self.quality.split(frame, self.interval) if self.quality is not None else None
-        clean = split.clean if split is not None else frame
         try:
+            frame = bars_frame(batch.values(), self.interval)
+            split = self.quality.split(frame, self.interval) if self.quality is not None else None
+            clean = split.clean if split is not None else frame
             if not clean.empty:
-                with write_tag(self.store, STREAM_SOURCE):
+                with stream_tag(self.store):
                     self.store.upsert(clean)
-        except Exception:
+        except Exception as exc:
             self.failed_flushes += 1
+            self.last_error = str(exc) or type(exc).__name__
+            self._wait = timedelta(seconds=self._backoff.next_delay())
+            self._retry_at = None
             raise
-        self._buffer.clear()
+        self._backoff.reset()
+        self._wait = self._retry_at = None
+        with self._lock:
+            for key, bar in batch.items():
+                if self._buffer.get(key) is bar:  # a newer one waits for the next write
+                    del self._buffer[key]
         self.flushes += 1
         self.bars_written += len(clean)
         if split is not None:

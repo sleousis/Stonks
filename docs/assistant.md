@@ -19,7 +19,8 @@ an order: at most it suggests one, and you approve it in Approvals.
   period in Settings with a reason. A suggestion stays in Approvals until
   it expires, whatever you send next.
 - Follow a skill: named instructions such as `portfolio-review`. Six ship
-  built in. You can write your own or import a `SKILL.md` file.
+  built in. You can write your own or import a `SKILL.md` file. A skill that
+  lists tools turns those tools on while it is picked, and uses no others.
 - Remember a note when you ask: type `/remember` and the note, or add one
   in Assistant settings. Every chat reads your notes as data, never as
   orders, unless you turn memory off for that chat. The assistant never
@@ -107,11 +108,16 @@ flowchart LR
 ## Checked numbers
 
 After each answer Stonks checks its figures against the tool results of
-that turn.
+that turn and the files you attached.
 
-- A figure a tool returned gets a small dot. The dot names the tool, what
-  it was about (a ticker or a portfolio) and when the data was true, and
-  opens that tool's card.
+- A figure gets a small dot when the data holds it for the same ticker,
+  measure, unit, sign and day. Tap the dot to see the source beside the
+  figure, for example "Source: Company figures, AAPL.US, P/E, as of 5 Dec,
+  22:00". "Show data" opens that tool's card.
+- A figure the data holds as something else is underlined, and a tap says
+  what it is: "Unverified figure. In the data this is KO.US, P/E." So a P/E
+  of the wrong company, a P/E written as a price or a loss written as a gain
+  does not pass as checked.
 - A figure no tool returned is underlined and says "Unverified". A money or
   return figure the model worked out itself says "Not from Stonks data". A
   total that adds a PAPER and a LIVE book says they are kept apart.
@@ -151,9 +157,27 @@ that turn.
 ## Never stuck
 
 Every model call has three time limits: to connect, to the first token, and
-between tokens. A turn also has a deadline. When one is hit the chat says
-what happened and offers Retry. A tool that hangs is cut off after
-`tool_timeout_seconds` and the model is told it timed out.
+between tokens. When one is hit the chat says what happened and offers Retry.
+A tool that hangs is cut off after `tool_timeout_seconds` and the model is
+told it timed out.
+
+A turn also has a deadline, and its last minute (`answer_reserve_seconds`) is
+kept for the answer. When the time for work is over, no more tools start and
+the model writes what it found and what is missing. If the model gives
+nothing, Stonks writes a short answer itself, in English or Greek. The answer
+says that the time ran out and offers Keep going. The same happens when a turn
+runs out of steps or repeats itself. A wait for the model behind somebody
+else's answer does not count.
+
+A job can take minutes, so the assistant waits for it in short steps and
+shows its progress. It can wait again for a job that still runs. The wait ends
+early when the answer is due, when you send a new message with Send now, or
+when Stonks restarts. The job itself goes on, and its result is on the Jobs
+page.
+
+A turn that reads a lot fills the model's memory. Then the oldest tool
+results of that turn are cut to a short note, so the turn can go on. The
+number check still uses the full results.
 
 Only one model fits the GPU. While the server switches models, a turn waits
 and the chat shows each step: waiting, "Starting the model" with a timer,

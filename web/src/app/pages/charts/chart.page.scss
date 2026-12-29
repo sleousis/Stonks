@@ -269,6 +269,40 @@ a.chip:hover:not([aria-current='page']) {
   gap: var(--space-2);
 }
 
+/* The newest bar's date under the chart; a stale series is a warning band. */
+.freshness {
+  margin-top: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+
+  &.callout {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+.fetch-note:empty {
+  display: none;
+}
+
+/* The bars as a table: closed by default, a native disclosure for keyboards. */
+.bars-table {
+  margin-top: var(--space-4);
+
+  > summary {
+    width: fit-content;
+    min-height: var(--touch-min);
+    display: flex;
+    align-items: center;
+    color: var(--accent);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  &[open] > summary {
+    margin-bottom: var(--space-3);
+  }
+}
+
 .mark.dot {
   width: 8px;
   height: 8px;

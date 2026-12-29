@@ -6,9 +6,9 @@
 // is a copy of the rules to study, not advice, and nothing here reaches Stonks or a
 // broker.
 //
-// To use it: open a chart of 4 hours, open the Pine Editor, paste all of this and press
-// Add to chart. Each candle decides at its close and the order fills at the next open, as
-// in Stonks.
+// To use it: open a chart with candles of 4 hours, open the Pine Editor, paste all of this
+// and press Add to chart. Each candle decides at its close and the order fills at the next
+// open, as in Stonks.
 //
 // Not in this script:
 // - Choosing between stocks. Stonks compares every name on its list each time and buys the

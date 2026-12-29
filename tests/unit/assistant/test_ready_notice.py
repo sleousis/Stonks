@@ -46,7 +46,7 @@ def _end(n: ReadyNotices, **over: object) -> Event | None:
         ("answered", 2, "draft"),
         ("stopped", 0, None),
         ("refused", 0, None),
-        ("deadline", 0, None),
+        ("deadline", 0, "answer"),
     ],
 )
 def test_which_turn_endings_send_a_notice(ending: str, drafts: int, kind: str | None) -> None:
