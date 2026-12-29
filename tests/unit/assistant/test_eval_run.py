@@ -95,7 +95,11 @@ def test_a_stopped_run_goes_on_from_its_file(tmp_path):
     first.add(good)
     with path.open("a", encoding="utf-8") as f:
         f.write('{"name": "b", "pas')  # killed while writing
-    assert _progress(path).load() == {"a": good}
+    again = _progress(path)
+    assert again.load() == {"a": good}
+    # the case that was cut short runs again and is kept this time
+    again.add(EvalOutcome("b", True))
+    assert set(_progress(path).load()) == {"a", "b"}
 
 
 @pytest.mark.parametrize("other", [{"digest": "g2"}, {"model": "x"}, {"thinking": True}])

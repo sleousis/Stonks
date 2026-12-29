@@ -70,10 +70,21 @@ export function evalWords(s: AssistantStatusView): string {
   const score = pct(e.passRate);
   return e.verified
     ? t('Checked on {when}: {score} of the checks passed.', { when, score })
-    : t('Not checked since the model changed. The last check, on {when}, passed {score}.', {
+    : t('This version has not passed the check. The last one, on {when}, passed {score}.', {
         when,
         score,
       });
+}
+
+/**
+ * The pill next to those words. "Passed" is only for a full score: a model
+ * can be checked, and no worse than before, with some checks missed.
+ */
+export function evalPill(s: AssistantStatusView): { status: string; label: string } {
+  if (!s.eval?.verified) return { status: 'warn', label: t('Needs a check') };
+  return s.eval.passRate === 1
+    ? { status: 'pass', label: t('Passed its checks') }
+    : { status: 'not_yet', label: t('Missed some checks') };
 }
 
 /**
@@ -163,10 +174,7 @@ export function evalWords(s: AssistantStatusView): string {
           </div>
         </dl>
         <p class="check" data-testid="model-check">
-          <app-status-pill
-            [status]="s.eval?.verified ? 'pass' : 'warn'"
-            [label]="s.eval?.verified ? ('Passed its checks' | t) : ('Not checked' | t)"
-          />
+          <app-status-pill [status]="evalPill(s).status" [label]="evalPill(s).label" />
           <span>{{ evalWords(s) }}</span>
         </p>
       }
@@ -328,7 +336,7 @@ export function evalWords(s: AssistantStatusView): string {
                     @if (c.current) {
                       <app-status-pill status="active" [label]="'Default' | t" />
                     } @else if (!c.passes) {
-                      <span class="muted">{{ 'Scores lower' | t }}</span>
+                      <span class="muted">{{ 'Below the default' | t }}</span>
                     } @else {
                       <button
                         type="button"
@@ -556,6 +564,7 @@ export class AssistantMetricsPage {
   protected readonly secs = secs;
   protected readonly tokens = tokens;
   protected readonly evalWords = evalWords;
+  protected readonly evalPill = evalPill;
   protected readonly roleWords = roleWords;
   protected readonly caseWords = caseWords;
 

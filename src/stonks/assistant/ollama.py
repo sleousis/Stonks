@@ -316,8 +316,10 @@ class OllamaProbe:
                     # is looked up in the list (CHAT-OBS-9)
                     tags = await http.get(f"{self.base_url}/api/tags")
                     if tags.status_code == 200:
+                        # a name without a tag is listed as ``name:latest``
+                        names = {model, f"{model}:latest"}
                         for entry in tags.json().get("models") or []:
-                            if entry.get("name") == model or entry.get("model") == model:
+                            if names & {entry.get("name"), entry.get("model")}:
                                 out.digest = entry.get("digest")
         except httpx2.HTTPError as exc:
             out.error = type(exc).__name__

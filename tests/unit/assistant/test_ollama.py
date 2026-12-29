@@ -193,3 +193,12 @@ def test_the_digest_of_an_idle_model_comes_from_the_list():
     )
     assert info.installed and not info.loaded
     assert info.digest == "d2"
+
+
+def test_a_name_without_a_tag_finds_its_latest_digest():
+    fake = FakeOllama(models={"own": {"capabilities": []}}, listed_as={"own": "own:latest"})
+    fake.tag_digests = {"own": "d3"}
+    info = run(
+        lambda: OllamaProbe("http://ollama.lan:11434", transport=fake.transport()).info("own")
+    )
+    assert info.digest == "d3"

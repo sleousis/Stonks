@@ -167,7 +167,8 @@ class Progress:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._write(self._run, "x")
             return {}
-        lines = self.path.read_text(encoding="utf-8").splitlines()
+        text = self.path.read_text(encoding="utf-8")
+        lines = text.splitlines()
         try:
             head = json.loads(lines[0])
         except (IndexError, ValueError):
@@ -184,6 +185,9 @@ class Progress:
             except (ValueError, TypeError):
                 continue  # a line cut short by a stop: that case runs again
             done[outcome.name] = outcome
+        if not text.endswith("\n"):  # or the next case would join the cut line
+            with self.path.open("a", encoding="utf-8") as f:
+                f.write("\n")
         return done
 
     def add(self, outcome: EvalOutcome) -> None:

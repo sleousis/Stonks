@@ -135,8 +135,8 @@ def eval_status(
 
     Verified needs a recorded eval of this very model, with this digest when
     the server reports one, that is no worse than the model's previous eval.
-    A new digest after ``ollama pull`` is unverified until it is evaluated. The time and rate are those of the model's latest eval of
-    any digest, so the status shows when it was last checked."""
+    A new digest after ``ollama pull`` is unverified until it is evaluated.
+    The time and rate are those of the model's latest eval of any digest, so the status shows when it was last checked."""
     mine = [e for e in entries if e.get("model") == model and e.get("source") != "fake"]
     last = latest(mine)
     if last is None:

@@ -10,6 +10,7 @@ from stonks.assistant.eval_gate import (
     RETIRED_CASES,
     baseline_allows,
     eval_status,
+    latest,
     load_baseline,
     missing_cases,
     newly_failing,
@@ -71,13 +72,24 @@ def test_every_real_result_holds_the_whole_set_it_was_run_on():
 
 
 def test_the_default_model_scores_no_lower_than_its_last_result():
-    model = AssistantConfig().model_name
-    mine = sorted(
-        (e for e in load_baseline(BASELINE_PATH) if e["model"] == model),
-        key=lambda e: e["run_at"],
-    )
-    for before, after in pairwise(mine[-2:]):
+    runs = _runs(load_baseline(BASELINE_PATH), AssistantConfig().model_name)
+    assert runs, "the default model has no stored result"
+    for before, after in pairwise(runs[-2:]):
         assert worse(after, before) is None, newly_failing(after, before)
+
+
+def _runs(entries: list[dict], model: str) -> list[dict]:
+    """One result per run, oldest first. A matrix run stores two at the same
+    time, thinking off and on: they are one run, not a later and an earlier."""
+    mine = [e for e in entries if e["model"] == model]
+    found = [latest([e for e in mine if e["run_at"] == at]) for at in {e["run_at"] for e in mine}]
+    return sorted((e for e in found if e is not None), key=lambda e: e["run_at"])
+
+
+def test_the_two_results_of_a_matrix_run_are_one_run():
+    off, on = _entry("m", "abcd"), _entry("m", "abcd", "d")
+    later = _entry("m", "abcd", "d", at="2026-12-02")
+    assert [r["pass_rate"] for r in _runs([off, on, later], "m")] == [0.75, 0.75]
 
 
 def test_the_default_model_has_a_live_eval_once_any_is_recorded():
