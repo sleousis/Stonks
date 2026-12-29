@@ -63,7 +63,7 @@ from stonks.assistant.model import (
 from stonks.assistant.prompt import PROMPT_VERSION, system_prompt
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.store import ConversationStore, PendingAction, ThinkingRecord, WriteCheck
-from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
+from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome, draft_retry_key
 from stonks.features.forecasters.runtime import mark_assistant_active
 from stonks.logging import get_logger
 
@@ -179,6 +179,8 @@ class AgentLoop:
         self._trace: list[dict[str, Any]] = []
         self._draft_ids: list[str] = []
         self._final_text = ""
+        #: The stored message whose tool calls run now.
+        self._asked_by = 0
         #: "Answer now" was pressed (CHAT-THINK-5).
         self._answer_now = answer_now or (lambda: False)
         self._model_id = model_id
@@ -326,7 +328,7 @@ class AgentLoop:
                 )
                 yield self._done(conversation_id, step)
                 return
-            self._store.add_message(
+            self._asked_by = self._store.add_message(
                 conversation_id,
                 ChatMessage(role="assistant", content=turn.text, tool_calls=turn.tool_calls),
             )
@@ -511,7 +513,9 @@ class AgentLoop:
             outcome = ToolOutcome(ok=False, error=instruments.refusal(unknown))
         elif runs_at_once:
             if name == "draft_order":
-                arguments["retry_key"] = f"{conversation_id}:{tool_call.id}"
+                arguments["retry_key"] = draft_retry_key(
+                    conversation_id, self._asked_by, tool_call.id
+                )
             reserved: PendingAction | None = None
             if writes:
                 # counted before it runs, in one transaction with the check

@@ -275,7 +275,7 @@ class Results:
 
     def _holder(self, call: ToolCall) -> int | None:
         """The assistant message that made the call."""
-        return self.ctx.calls.parent.get(call.id) or self._branch.caller_of(call.id)
+        return self._branch.message_of(call.id)
 
     def refuse(
         self,

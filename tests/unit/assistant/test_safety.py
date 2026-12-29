@@ -221,7 +221,9 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     results = [e.data for e in events if e.kind == "tool_result"]
     assert results[0]["error"] == UNRESOLVED
     ran = [a for n, a in bridge.calls if n == "draft_order"]
-    assert ran == [{**draft.arguments, "retry_key": f"{conv.id}:d2"}]
+    # Stonks makes the key, whatever the model sent
+    assert len(ran) == 1 and ran[0].pop("retry_key") not in ("mine", "", None)
+    assert ran == [draft.arguments]
     turns = store.turns(conv.id)
     assert turns[-1]["draft_ids"] and turns[-1]["prompt_version"] == PROMPT_VERSION
     assert (
@@ -233,6 +235,24 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
         "search_instruments",
         "draft_order",
     ]
+
+
+def test_two_drafts_of_one_chat_never_share_a_retry_key(store):
+    """Some servers number calls from zero in every answer."""
+    conv = store.create(OWNER)
+    buy = {"ticker": "AAPL.US", "side": "buy", "quantity": 1}
+    loop, _, bridge = _loop(
+        store,
+        [
+            Script(calls=(call("search_instruments", {"q": "apple"}, id="call_0"),)),
+            Script(calls=(call("draft_order", buy, id="call_0"),)),
+            Script(calls=(call("draft_order", {**buy, "quantity": 2}, id="call_0"),)),
+            Script(text="drafted"),
+        ],
+    )
+    _run(loop.send(conv.id, "draft 1 apple, then 2"))
+    keys = [a["retry_key"] for n, a in bridge.calls if n == "draft_order"]
+    assert len(keys) == 2 and len(set(keys)) == 2
 
 
 def test_tool_results_reach_the_model_as_untrusted_data(store):

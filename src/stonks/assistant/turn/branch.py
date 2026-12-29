@@ -199,6 +199,10 @@ class Branch:
                     chosen.update(str(x).upper() for x in picks)  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
         return shown, listings.chosen_in(texts) | chosen
 
+    def message_of(self, tool_call_id: str) -> int | None:
+        """The assistant message that made the call, in this run or before."""
+        return self.ctx.calls.parent.get(tool_call_id) or self.caller_of(tool_call_id)
+
     def caller_of(self, tool_call_id: str) -> int | None:
         for m in reversed(
             self.ctx.store.path(self.ctx.input.conversation_id, self.ctx.state.leaf_id)
