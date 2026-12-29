@@ -10,8 +10,7 @@ in it says why.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
@@ -20,6 +19,8 @@ from stonks.app.context import AppContext
 from stonks.app.errors import FieldError, NotFoundError
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.clock import today as clock_today
 from stonks.production.filing_review import filing_url
 from stonks.store.filed_accounts import AccountFiling, AccountPeriod, TrailingYear, filed_accounts
 from stonks.store.pit import PointInTimeLake
@@ -61,12 +62,8 @@ class CompanyFiledAccounts(BaseModel):
     filings: list[CompanyFiling] = []
 
 
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
-
-
 class FiledAccountsService:
-    def __init__(self, context: AppContext, *, clock: Callable[[], datetime] = _utcnow) -> None:
+    def __init__(self, context: AppContext, *, clock: Clock = SYSTEM_CLOCK) -> None:
         self._ctx = context
         self._clock = clock
 
@@ -81,11 +78,11 @@ class FiledAccountsService:
     ) -> CompanyFiledAccounts:
         """The accounts of ``ticker`` as filed, known on ``as_of``."""
         require(principal, Permission.READ)
-        today = self._clock().date()
+        today = clock_today(self._clock)
         if as_of is not None and as_of > today:
-            raise FieldError("as_of", "in_future", "Pick today or a day before it.")
+            raise FieldError("as_of", "invalid", "Pick today or a day before it.")
         if as_of is not None and as_of < FIRST_DAY:
-            raise FieldError("as_of", "too_early", "Pick a day from 1900 on.")
+            raise FieldError("as_of", "invalid", "Pick a day from 1900 on.")
         day = as_of or today
         out = CompanyFiledAccounts(ticker=ticker, as_of=day)
         with self._ctx.lake() as lake:
