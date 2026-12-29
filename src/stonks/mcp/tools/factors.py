@@ -17,6 +17,7 @@ from stonks.mcp.tools.common import (
     JOB,
     READ,
     WRITE,
+    BarInterval,
     Confirm,
     IsoDate,
     Ticker,
@@ -63,7 +64,10 @@ def register(t: ToolContext) -> None:
     async def list_factors(
         family: Annotated[str | None, Field(description="e.g. momentum, value, kbar")] = None,
         set: Annotated[str | None, Field(description="alpha158, classic or fundamentals")] = None,
-        kind: Literal["expression", "fundamental"] | None = None,
+        kind: Annotated[
+            Literal["expression", "fundamental"] | None,
+            Field(description="only formulas (expression) or only fundamentals scores"),
+        ] = None,
     ) -> dict[str, Any]:
         """The factor library: every factor with its family, direction,
         formula and hypothesis, plus the sets and families to filter by."""
@@ -72,14 +76,25 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def get_factor(factor_id: str) -> dict[str, Any]:
+    async def get_factor(
+        factor_id: Annotated[
+            str, Field(description="a factor id from list_factors, e.g. mom_12_1")
+        ],
+    ) -> dict[str, Any]:
         """One library factor: formula, family, direction, hypothesis and
         warm-up in bars."""
         return await t.get(f"/api/factors/{seg(factor_id)}")
 
     @server.tool(annotations=READ)
     async def check_factor_expression(
-        expression: Annotated[str, Field(min_length=1, max_length=2000)],
+        expression: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=2000,
+                description="the formula, e.g. Mean($close, 5) / $close",
+            ),
+        ],
     ) -> dict[str, Any]:
         """Check a formula in the factor expression language: whether it
         parses and is point in time (no future reads, no raw price levels
@@ -129,13 +144,18 @@ def register(t: ToolContext) -> None:
         end: IsoDate,
         universe: Universe = None,
         universe_id: UniverseId = None,
-        interval: str = "1d",
+        interval: BarInterval = "1d",
         horizons: Annotated[
             list[int] | None,
             Field(description="forward-return horizons in bars; default [1, 5, 21]"),
         ] = None,
         every_bars: Annotated[int, Field(ge=1, description="sample every N bars")] = 5,
-        n_quantiles: Annotated[int, Field(ge=2, le=20)] = 5,
+        n_quantiles: Annotated[
+            int,
+            Field(
+                ge=2, le=20, description="how many equal groups to split the ranked tickers into"
+            ),
+        ] = 5,
     ) -> dict[str, Any]:
         """Queue a factor tear sheet: IC per horizon and by sector, asset
         class and size, returns per quantile, factor alpha and beta, a
@@ -163,13 +183,20 @@ def register(t: ToolContext) -> None:
         return items(await t.get(_RANKINGS, params={"limit": 500}))
 
     @server.tool(annotations=READ)
-    async def get_ranking_system(ranking_id: str) -> dict[str, Any]:
+    async def get_ranking_system(
+        ranking_id: Annotated[
+            str, Field(description="a ranking system id from list_ranking_systems")
+        ],
+    ) -> dict[str, Any]:
         """One of your ranking systems with its tree."""
         return await t.get(f"{_RANKINGS}/{seg(ranking_id)}")
 
     @server.tool(annotations=WRITE)
     async def create_ranking_system(
-        name: Annotated[str, Field(min_length=1, max_length=80)], spec: RankingTree
+        name: Annotated[
+            str, Field(min_length=1, max_length=80, description="its name, unique among yours")
+        ],
+        spec: RankingTree,
     ) -> dict[str, Any]:
         """Save a ranking system under a name, unique per person: up to 50
         factors or formulas with weights, groups and directions."""
@@ -177,16 +204,31 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=EDIT)
     async def update_ranking_system(
-        ranking_id: str,
-        name: Annotated[str | None, Field(min_length=1, max_length=80)] = None,
-        spec: RankingTree | None = None,
+        ranking_id: Annotated[
+            str, Field(description="a ranking system id from list_ranking_systems")
+        ],
+        name: Annotated[
+            str | None,
+            Field(min_length=1, max_length=80, description="the new name; left out: unchanged"),
+        ] = None,
+        spec: Annotated[
+            RankingTree | None,
+            Field(
+                description="the new tree, shaped as in create_ranking_system; left out: unchanged"
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Rename one of your ranking systems, replace its tree, or both."""
         body = drop_none({"name": name, "spec": spec})
         return await t.patch(f"{_RANKINGS}/{seg(ranking_id)}", body)
 
     @server.tool(annotations=RANKING_DELETE)
-    async def delete_ranking_system(ranking_id: str, confirm: Confirm = False) -> dict[str, Any]:
+    async def delete_ranking_system(
+        ranking_id: Annotated[
+            str, Field(description="a ranking system id from list_ranking_systems")
+        ],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
         """Delete one of your ranking systems. Without confirm=true returns
         a preview."""
         rid = seg(ranking_id)
@@ -202,7 +244,9 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_ranking_scores(
-        ranking_id: str,
+        ranking_id: Annotated[
+            str, Field(description="a ranking system id from list_ranking_systems")
+        ],
         as_of: IsoDate,
         universe: Universe = None,
         universe_id: UniverseId = None,

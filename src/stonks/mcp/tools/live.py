@@ -22,7 +22,10 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def get_live_stage(portfolio_id: LivePortfolio, days: int = 30) -> dict[str, Any]:
+    async def get_live_stage(
+        portfolio_id: LivePortfolio,
+        days: Annotated[int, Field(description="how many of the latest sessions to report")] = 30,
+    ) -> dict[str, Any]:
         """A portfolio's live stage (sim_paper, gateway_readonly, broker_paper, live_small,
         live_scale), its stage changes, and the last sessions' gate metrics:
         orders sent, rejected and stuck, fills with no commission, the TCA
