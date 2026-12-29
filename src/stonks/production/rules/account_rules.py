@@ -62,7 +62,7 @@ class AccountRules(RiskRule):
             if ref is not None:
                 prices[order.ticker] = ref.price
         kept, verdicts = run_account_rules(
-            orders, inputs, settings, prices, ctx.portfolio.positions
+            orders, inputs, settings, prices, ctx.portfolio.positions, fx=ctx.fx
         )
         return kept, [_adjustment(v, orders) for v in verdicts]
 

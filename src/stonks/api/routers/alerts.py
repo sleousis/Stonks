@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.alerts import AlertView
 from stonks.app.pagination import Page
@@ -35,3 +36,7 @@ def list_alerts(
     return services.alerts.list(
         principal, level=level, categories=category, limit=page.limit, offset=page.offset
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -322,7 +322,9 @@ class ValueChangeService:
                 currency = None
                 if symbol in shot.broker:
                     quantity, value, currency = shot.broker[symbol]
-                    if value is not None and quantity:
+                    if value is None:
+                        currency = None  # Stonks' own close, in the currency of that close
+                    elif quantity:
                         price = value / quantity
                 rate = rates.of(symbol, currency, shot.day, needed=quantity != 0)
                 out[symbol] = Line(quantity, price, rate)

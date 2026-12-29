@@ -229,6 +229,28 @@ def test_other_peoples_values_are_not_found(client, people, synced, who):
     assert "UP.US" not in resp.text
 
 
+def test_a_row_the_broker_left_unpriced_takes_the_close_in_its_own_currency(
+    client, settings, people, synced
+):
+    """The row says EUR, the close Stonks has is in dollars."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "UPDATE broker_positions SET price = NULL, market_value = NULL, currency = 'EUR'"
+        )
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'UP.US'")
+        close = lake.sql(
+            "SELECT close FROM prices WHERE ticker = 'UP.US' AND date <= '2026-03-20'"
+            " ORDER BY date DESC LIMIT 1"
+        )["close"].iloc[0]
+    body = client.get(
+        URL, params={"portfolio_id": synced}, headers=people["alice"]["headers"]
+    ).json()
+    adds_up(body)
+    [held] = body["holdings"]
+    assert held["end_value"] == pytest.approx(15 * close * 0.625)
+
+
 def test_a_simulated_book_says_when_it_ignores_currency(services, settings):
     """The service, without HTTP: a EUR paper book counts dollars as euros."""
     path = settings.state.path

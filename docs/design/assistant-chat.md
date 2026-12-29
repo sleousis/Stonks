@@ -125,7 +125,9 @@ RUN_FINISHED, so the page never misses the end.
    If a turn runs, the message joins the queue (`message` is null).
 2. The runner takes the model slot and runs `ChatTurn`.
 3. Each model call has a connect, first-token and idle timeout, and the
-   turn has a deadline. A timeout ends the turn with a plain error code.
+   turn has a deadline. A model timeout ends the turn with a plain error
+   code. At the deadline the turn ends with a last answer instead
+   (`assistant/turn_time.py`, `assistant/last_answer.py`).
 4. A tool call goes through the guards: loop (the same call three times),
    offered tools only, schema, research only, confirm. Writes run shielded,
    so Stop never cuts one in half.
@@ -151,12 +153,57 @@ the console marks every figure as not checked. The value is kept as
 
 | Status | When |
 |---|---|
-| `verified` | A tool value matches within rounding. The source names the tool, the key argument and the row's as-of time. |
-| `unverified` | No tool value matches, or it is the length of a cut or paged list. |
+| `verified` | A tool value matches within rounding and the text says of it what the data says. The source names the tool or the file, the ticker, measure, unit, day and value, and the row's as-of time. |
+| `unverified` | No tool value matches, it is the length of a cut or paged list, or the data holds the value as something else. Then `mismatch` says what differs (`ticker`, `measure`, `unit`, `sign`, `date` or `row`) and `source` where it was found. |
 | `not_from_stonks` | No match, and it is money or a return: a currency sign or a money word before it. |
 | `mixed_modes` | No match, and it equals a PAPER figure plus a LIVE figure. |
 | `mixed_currency` | It adds figures of two currencies, or it matches a figure of another currency than it is written with, or it names no currency while the turn's data mixes currencies. |
 | `data_quality` | It matches a figure of a ticker the turn shows with set-aside bars, or of a tool call whose preflight reported a warning or an error. It carries `reason` and `link`. |
+
+`assistant/figures/` ties each figure to one value. The model does no extra
+work: the check reads the finished text.
+
+```mermaid
+flowchart LR
+  T[Tool results and attached files] -->|facts.py, files.py, told.py| F[Facts: value, ticker, measure, unit, sign, day]
+  A[The answer] -->|claims.py, tables.py| C[Claims: what the text says of each figure]
+  F --> B{binding.py}
+  C --> B
+  B -->|nothing contradicts| V[verified, with its source]
+  B -->|one thing differs| M[unverified, with the mismatch]
+  B -->|no value| N[unverified or not from Stonks]
+```
+
+- The value finds the candidates, the words near the figure choose between
+  them. A candidate is refused only for what the text clearly says against
+  it. Two or more differences at once are a chance match and no mix-up.
+- `measures.py` lists the measures in one place: their names in English and
+  Greek, the result keys that hold them, their unit and which one is a kind of
+  another. A word for many things ("cost", "value") counts against a figure only
+  when the data also holds that measure. Two cases need no better figure in the
+  data: "lost 12,345" is never a level such as cash or a price, and "12,345
+  trades" is never money.
+- A sentence, title or note in a tool result is read with the same reader as the
+  answer (`told.py`), so a figure a tool also says in words cannot be mixed up
+  either. A sentence that is not clear holds nothing against a figure.
+- A table is read by its header, its row labels and its first column.
+- A rounded figure that fits some row of a long list must say which row: a
+  day, a ticker, or "the highest". The newest price needs none.
+- `tests/unit/assistant/test_figures_measured.py` counts the errors both ways.
+  A new form of an answer goes into `figure_answers_more.py`, with its true
+  figures and its planted errors, before the reader changes.
+- Many results hold only `KO.US` while the answer says "Coca-Cola". The loop asks
+  the lake for the names of the turn's tickers (`app/assistant_names.py`), for one
+  second at most. With no answer the check runs with the codes, and is less sharp
+  but never stricter.
+- A key no measure knows still has a sign when the data has a minus under it, and it
+  is not taken for a measure the same result holds by name.
+
+Known gaps are listed in that file as `KNOWN_GAPS`: an estimate given as the
+reported figure, two sector weights swapped in Greek, the wrong tax lot of one
+ticker, a yearly sum given as one dividend or as its tax, and a mix-up inside a
+news sentence about something `measures.py` has no word for, such as inflation.
+The source beside the figure still names what the data calls it.
 
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks

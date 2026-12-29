@@ -38,6 +38,7 @@ import {
   type ChatState,
   type ContextRefChip,
   type DetailLike,
+  type LocalSendState,
   addLocalQueueItem,
   addLocalUser,
   fromDetail,
@@ -58,7 +59,9 @@ import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
 import { quoteBlock } from './ask-about';
 import { t } from '../../../core/i18n/translate';
-import { jsonCodec, writeStored } from '../../../core/storage/stored';
+import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
+import { ToastService } from '../../../core/notify/toast.service';
+import { DraftStore } from './draft-store';
 
 /** Frame scheduler for the event batcher (tests pass a synchronous one). */
 export const CHAT_FRAME_SCHEDULER = new InjectionToken<FrameScheduler>('CHAT_FRAME_SCHEDULER', {
@@ -141,17 +144,74 @@ export interface Returned {
   suggestion?: boolean;
 }
 
+/** What a new chat is made with: what its composer showed. */
+interface NewChat {
+  thinking: boolean;
+  model: string | null;
+  mode: ChatMode;
+  temporary: boolean;
+}
+
+/**
+ * One chat. The session shows one at a time, so everything that waits or
+ * answers later carries the chat it is for, and never uses the one open then.
+ */
+interface Chat {
+  /** Null until a new chat is stored. */
+  id: string | null;
+  readonly draftKey: string;
+  /** For a new chat that is not on screen any more. */
+  settings: NewChat | null;
+}
+
+/** The composer (its text and files) a chat uses: the page names it the same way. */
+const composerKey = (chat: Chat) => chat.id ?? chat.draftKey;
+
+/** Those settings as the composer reads them. */
+const asSet = ({ thinking, model, mode }: NewChat) => ({
+  thinking,
+  model,
+  mode,
+  askBeforeChange: mode === 'ask',
+});
+
 interface Pending {
   clientMessageId: string;
   out: Outgoing;
   heldAt: number;
   kind: 'uploads' | 'offline' | 'model';
+  chat: Chat;
+  /** The composer its files upload in. */
+  filesKey: string;
+  /** The model it waits for, by name. */
+  heldFor?: string;
 }
 
-/** Sends held while offline, kept in sessionStorage per chat (write only). */
+const HELD_AS = {
+  uploads: 'held_uploads',
+  offline: 'held_offline',
+  model: 'held_model',
+} as const satisfies Record<Pending['kind'], LocalSendState>;
+
+/** Messages that wait, as this tab keeps them over a reload (CHAT-CONV-24). */
 const HELD = jsonCodec<readonly Pending[]>((v) =>
-  Array.isArray(v) ? (v as Pending[]) : undefined,
+  Array.isArray(v) ? v.filter(isPending) : undefined,
 );
+
+function isPending(v: unknown): v is Pending {
+  const p = v as Partial<Pending> | null;
+  return (
+    typeof p?.clientMessageId === 'string' &&
+    typeof p.heldAt === 'number' &&
+    typeof p.kind === 'string' &&
+    p.kind in HELD_AS &&
+    typeof p.out?.text === 'string' &&
+    Array.isArray(p.out.attachmentIds) &&
+    Array.isArray(p.out.contextRefs) &&
+    typeof p.chat?.draftKey === 'string' &&
+    (typeof p.chat.id === 'string' || (p.chat.id === null && !!p.chat.settings))
+  );
+}
 
 /** The return lines of an opened chat, or null when nothing happened (CHAT-FAIL-25). */
 function awayOf(detail: ConversationDetailView): WhileAwayView | null {
@@ -180,6 +240,8 @@ export class ChatSession {
   private readonly announcer = inject(ANNOUNCER);
   private readonly schedule = inject(CHAT_FRAME_SCHEDULER);
   private readonly model = inject(MODEL_PORT);
+  private readonly drafts = inject(DraftStore);
+  private readonly toasts = inject(ToastService);
 
   private readonly _state = signal<ChatState>(initialState(null));
   readonly state = this._state.asReadonly();
@@ -191,10 +253,15 @@ export class ChatSession {
   readonly loading = signal(false);
   /** Set when a new chat was stored on its first send (CHAT-CONV-20). */
   readonly created = signal<string | null>(null);
+  /** Set when a new chat was stored after you had opened another one: the list shows it. */
+  readonly stored = signal<string | null>(null);
   readonly title = signal<string | null>(null);
   /** The chat this one was branched from (CHAT-QUEUE-10). */
   readonly source = signal<{ conversationId: string; messageId: number | null } | null>(null);
-  /** Messages held for uploads or the connection (CHAT-FAIL-27, CHAT-CONV-24). */
+  /**
+   * Messages of every chat that wait for their uploads, the connection or the
+   * model (CHAT-FAIL-27, CHAT-CONV-24, CHAT-MODEL-8).
+   */
   readonly pending = signal<readonly Pending[]>([]);
   /** Text handed back to the composer; the view consumes and clears it. */
   readonly returned = signal<Returned | null>(null);
@@ -283,8 +350,13 @@ export class ChatSession {
   );
   readonly pendingInterrupt = computed<Interrupt | null>(() => this._state().interrupts[0] ?? null);
 
-  private conversationId: string | null = null;
-  private draftKey = 'new';
+  private chat: Chat = { id: null, draftKey: 'new', settings: null };
+  private get conversationId(): string | null {
+    return this.chat.id;
+  }
+  private get draftKey(): string {
+    return composerKey(this.chat);
+  }
   private handle: StreamHandle | null = null;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -397,6 +469,7 @@ export class ChatSession {
         );
       });
     });
+    this.watchWho();
     // A pick made during an answer starts when the answer ends (CHAT-MODEL-9).
     effect(() => {
       const running = this.isRunning();
@@ -406,6 +479,18 @@ export class ChatSession {
       untracked(() => {
         this.model.setAfterAnswer(key, null);
         void this.model.pick(after);
+      });
+    });
+  }
+
+  /** Stonks said who is there only after the chat opened (a start without a network). */
+  private watchWho(): void {
+    effect(() => {
+      if (!this.drafts.heldKey()) return;
+      untracked(() => {
+        if (!this.opened) return; // `open` takes them up
+        this.takeUpHeld();
+        this.showHeld();
       });
     });
   }
@@ -437,15 +522,9 @@ export class ChatSession {
   }
 
   private releaseModelHolds(ready: boolean): void {
-    const held = this.pending().filter((p) => p.kind === 'model');
-    for (const p of held) {
-      this.dropPending(p.clientMessageId);
-      if (ready) {
-        void this.post(p.clientMessageId, p.out);
-      } else {
-        this._state.update((st) => removeLocal(st, p.clientMessageId));
-        this.giveBack({ text: p.out.text, attachmentIds: [...p.out.attachmentIds] });
-      }
+    for (const p of this.pending().filter((x) => x.kind === 'model')) {
+      if (ready) void this.sendHeld(p);
+      else this.unsend(p);
     }
   }
 
@@ -462,14 +541,19 @@ export class ChatSession {
     focusMessageId: number | null = null,
   ): Promise<void> {
     this.closeStream();
-    this.conversationId = conversationId;
-    this.draftKey = draftKey;
-    this._state.set(initialState(conversationId));
+    this.opened = true;
+    const chat = this.enter(conversationId, draftKey);
+    this._state.set(this.freshState(chat));
     this.away.set(null);
     this.loadError.set(null);
     this.hasMore.set(false);
+    this.olderError.set(null);
+    this.loadingOlder.set(false);
+    this.created.set(null);
+    this.loading.set(conversationId !== null);
+    this.takeUpHeld();
+    this.showHeld();
     if (!conversationId) return;
-    this.loading.set(true);
     try {
       const detail = await withTimeout(
         this.api.detail(conversationId, {
@@ -477,21 +561,69 @@ export class ChatSession {
           ...(focusMessageId ? { focus_message_id: focusMessageId } : {}),
         }),
       );
-      if (this.conversationId !== conversationId) return;
+      if (this.chat !== chat) return;
       this.applyDetail(detail);
+      this.showHeld();
       this.away.set(awayOf(detail));
       this.markSeen();
       this.connect();
     } catch (e) {
-      if (isUnauthorized(e) && (await this.sessionPort.reauthenticate())) {
-        return this.open(conversationId, draftKey, focusMessageId);
-      }
+      if (this.chat !== chat) return;
+      const again = isUnauthorized(e) && (await this.sessionPort.reauthenticate());
+      if (this.chat !== chat) return;
+      if (again) return this.open(conversationId, draftKey, focusMessageId);
       this.loadError.set(
         e instanceof ApiError ? e.message : t('Cannot load this chat. Try again.'),
       );
     } finally {
-      this.loading.set(false);
+      if (this.chat === chat) this.loading.set(false);
     }
+  }
+
+  /**
+   * Show another chat. It is a new object each time, so an answer that comes
+   * late for the last one is told apart from it. Only a new chat that messages
+   * still wait for stays the same one, so they all go to one chat.
+   */
+  private enter(id: string | null, draftKey: string): Chat {
+    this.keepSettings(this.chat);
+    const waiting = this.pending().find((p) => p.chat.id === null && p.chat.draftKey === draftKey);
+    this.chat = (id === null && waiting?.chat) || { id, draftKey, settings: null };
+    return this.chat;
+  }
+
+  /** An empty screen for `chat`. A new chat you come back to is set as you left it. */
+  private freshState(chat: Chat): ChatState {
+    const s = initialState(chat.id);
+    if (chat.id !== null || !chat.settings) return s;
+    return { ...s, conversation: { ...s.conversation, ...asSet(chat.settings) } };
+  }
+
+  /** `chat` is the one on screen. */
+  private shown(chat: Chat): boolean {
+    if (this.disposed) return false;
+    return chat === this.chat || (chat.id !== null && chat.id === this.chat.id);
+  }
+
+  /** Change what the screen says about `chat`; nothing when another one is open. */
+  private change(chat: Chat, update: (s: ChatState) => ChatState): void {
+    if (this.shown(chat)) this._state.update(update);
+  }
+
+  /** A message was written in this new chat: it is made as it was set then, also after you leave. */
+  private keepSettings(chat: Chat): void {
+    if (chat.id === null && this.shown(chat)) chat.settings = this.newChatSettings(chat);
+  }
+
+  /** What a new chat on screen would be made with. Temporary once is temporary for good. */
+  private newChatSettings(chat: Chat): NewChat {
+    const { thinking, model } = this._state().conversation;
+    return {
+      thinking: thinking ?? false,
+      model: model ?? null,
+      mode: this.createMode ?? this.mode(),
+      temporary: this.createTemporary || !!chat.settings?.temporary,
+    };
   }
 
   private applyDetail(detail: ConversationDetailView): void {
@@ -853,7 +985,8 @@ export class ChatSession {
 
   /** Older messages for the top loader (CHAT-STATE-5). */
   async loadOlder(): Promise<void> {
-    const id = this.conversationId;
+    const chat = this.chat;
+    const id = chat.id;
     const first = this._state().messages.find((m) => m.id !== null);
     if (!id || !first?.id || this.loadingOlder()) return;
     this.loadingOlder.set(true);
@@ -862,15 +995,17 @@ export class ChatSession {
       const detail = await withTimeout(
         this.api.detail(id, { before_id: first.id, limit: PAGE_SIZE }),
       );
+      if (this.chat !== chat) return;
       const older = fromDetail(detail as unknown as DetailLike);
       this._state.update((s) => prependPage(s, older));
       this.hasMore.set(!!detail.hasMore);
     } catch (e) {
+      if (this.chat !== chat) return;
       this.olderError.set(
         e instanceof ApiError ? e.message : t('Cannot load older messages. Try again.'),
       );
     } finally {
-      this.loadingOlder.set(false);
+      if (this.chat === chat) this.loadingOlder.set(false);
     }
   }
 
@@ -879,7 +1014,8 @@ export class ChatSession {
   /**
    * Send a message. The bubble shows at once (CHAT-CONV-19); while a turn runs
    * it joins the queue instead (CHAT-QUEUE-1). Uploads still running hold it
-   * (CHAT-FAIL-27); offline holds it for 5 minutes (CHAT-CONV-24).
+   * (CHAT-FAIL-27); offline holds it for 5 minutes (CHAT-CONV-24). It goes to
+   * the chat it was written in, whichever one is open by then.
    */
   async send(out: Outgoing, clientMessageId = newClientId()): Promise<void> {
     this.dismissAway();
@@ -895,7 +1031,7 @@ export class ChatSession {
       this.hold(clientMessageId, out, 'offline');
       return;
     }
-    await this.post(clientMessageId, out);
+    await this.post(this.chat, clientMessageId, out);
   }
 
   /**
@@ -906,102 +1042,163 @@ export class ChatSession {
   async sendNow(out: Outgoing, clientMessageId = newClientId()): Promise<void> {
     if (!this.isRunning()) return this.send(out, clientMessageId);
     this.announcer.announce(KEYS_COPY['C-KEY-7']);
-    await this.post(clientMessageId, { ...out, deliver: 'steer' });
+    await this.post(this.chat, clientMessageId, { ...out, deliver: 'steer' });
   }
 
   private hold(clientMessageId: string, out: Outgoing, kind: Pending['kind']): void {
-    this._state.update((s) =>
-      addLocalUser(s, {
-        clientMessageId,
-        text: out.text,
-        attachmentIds: [...out.attachmentIds],
-        contextRefs: [...out.contextRefs],
-        at: this.now(),
-        local:
-          kind === 'uploads' ? 'held_uploads' : kind === 'model' ? 'held_model' : 'held_offline',
-        parentId: out.parentId ?? null,
-        replaceFromId: out.editOf ?? null,
-        heldFor: kind === 'model' ? (this.switchingToMine()?.toLabel ?? undefined) : undefined,
-      }),
-    );
-    this.pending.update((p) => [...p, { clientMessageId, out, heldAt: Date.now(), kind }]);
+    const chat = this.chat;
+    this.keepSettings(chat);
+    const p: Pending = {
+      clientMessageId,
+      out,
+      heldAt: Date.now(),
+      kind,
+      chat,
+      filesKey: this.draftKey,
+      heldFor: kind === 'model' ? this.switchingToMine()?.toLabel : undefined,
+    };
+    this.pending.update((list) => [...list, p]);
+    this.showHeld();
+    this.keepHeld();
     if (kind === 'offline') {
       this.announcer.announce(COPY['C-A11Y-15']);
-      this.persistOffline();
-      this.offlineTimers.set(
-        clientMessageId,
-        setTimeout(() => this.giveUpOffline(clientMessageId), OFFLINE_HOLD_MS),
-      );
+      this.watchOffline(p);
     } else if (kind === 'uploads') {
       this.watchUploads();
+    }
+  }
+
+  /** The waiting messages of the chat on screen, each as a bubble with Cancel. */
+  private showHeld(): void {
+    for (const p of this.pending()) {
+      this.change(p.chat, (s) =>
+        addLocalUser(s, {
+          clientMessageId: p.clientMessageId,
+          text: p.out.text,
+          attachmentIds: [...p.out.attachmentIds],
+          contextRefs: [...p.out.contextRefs],
+          at: p.heldAt + s.offsetMs,
+          local: HELD_AS[p.kind],
+          parentId: p.out.parentId ?? null,
+          replaceFromId: p.out.editOf ?? null,
+          heldFor: p.heldFor,
+        }),
+      );
     }
   }
 
   private watchUploads(): void {
     if (this.uploadWatch) return;
     this.uploadWatch = setInterval(() => {
-      if (this.attachments.pendingCount(this.draftKey)() > 0) return;
+      const held = this.pending().filter((p) => p.kind === 'uploads');
+      for (const key of new Set(held.map((p) => p.filesKey))) {
+        if (this.attachments.pendingCount(key)() > 0) continue;
+        const ids = this.attachments.takeReady(key);
+        for (const p of held.filter((x) => x.filesKey === key)) void this.sendHeld(p, ids);
+      }
+      if (this.pending().some((p) => p.kind === 'uploads')) return;
       clearInterval(this.uploadWatch!);
       this.uploadWatch = null;
-      const ready = this.pending().filter((p) => p.kind === 'uploads');
-      const ids = [...this.attachments.takeReady(this.draftKey)];
-      for (const p of ready) {
-        this.pending.update((list) => list.filter((x) => x.clientMessageId !== p.clientMessageId));
-        void this.post(p.clientMessageId, {
-          ...p.out,
-          attachmentIds: [...p.out.attachmentIds, ...ids],
-        });
-      }
     }, 200);
+  }
+
+  private watchOffline(p: Pending): void {
+    this.offlineTimers.set(
+      p.clientMessageId,
+      setTimeout(() => this.giveUpOffline(p), Math.max(0, p.heldAt + OFFLINE_HOLD_MS - Date.now())),
+    );
+  }
+
+  /** The wait is over: send it to its own chat, once. */
+  private async sendHeld(p: Pending, files: readonly string[] = []): Promise<void> {
+    if (this.disposed || !this.pending().includes(p)) return;
+    this.dropPending(p);
+    const attachmentIds = [...p.out.attachmentIds, ...files];
+    return this.post(p.chat, p.clientMessageId, { ...p.out, attachmentIds });
+  }
+
+  /** It will not be sent: its text and chips go back to the composer of its chat. */
+  private unsend(p: Pending): void {
+    this.dropPending(p);
+    this.change(p.chat, (s) => removeLocal(s, p.clientMessageId));
+    this.giveBack(p.chat, { text: p.out.text, attachmentIds: [...p.out.attachmentIds] });
   }
 
   /** Cancel a held message: its text and chips go back to the composer. */
   cancelHeld(clientMessageId: string): void {
     const p = this.pending().find((x) => x.clientMessageId === clientMessageId);
-    if (!p) return;
-    this.dropPending(clientMessageId);
-    this._state.update((s) => removeLocal(s, clientMessageId));
-    this.giveBack({ text: p.out.text, attachmentIds: [...p.out.attachmentIds] });
+    if (p) this.unsend(p);
   }
 
-  private dropPending(clientMessageId: string): void {
-    this.pending.update((list) => list.filter((x) => x.clientMessageId !== clientMessageId));
-    const t = this.offlineTimers.get(clientMessageId);
-    if (t) clearTimeout(t);
-    this.offlineTimers.delete(clientMessageId);
-    this.persistOffline();
+  private dropPending(p: Pending): void {
+    this.pending.update((list) => list.filter((x) => x.clientMessageId !== p.clientMessageId));
+    clearTimeout(this.offlineTimers.get(p.clientMessageId));
+    this.offlineTimers.delete(p.clientMessageId);
+    this.keepHeld();
   }
 
-  private giveUpOffline(clientMessageId: string): void {
-    const p = this.pending().find((x) => x.clientMessageId === clientMessageId);
-    if (!p) return;
-    this.dropPending(clientMessageId);
-    this._state.update((s) => removeLocal(s, clientMessageId));
-    this.giveBack({ text: p.out.text, attachmentIds: [...p.out.attachmentIds] });
+  private giveUpOffline(p: Pending): void {
+    if (!this.pending().includes(p)) return;
+    this.unsend(p);
     this.announcer.announce(COPY['C-STAT-12']);
   }
 
   /** Send offline holds once with their ids when the connection returns. */
   async flushOffline(): Promise<void> {
     for (const p of this.pending().filter((x) => x.kind === 'offline')) {
-      if (Date.now() - p.heldAt > OFFLINE_HOLD_MS) {
-        this.giveUpOffline(p.clientMessageId);
-        continue;
-      }
-      this.dropPending(p.clientMessageId);
-      await this.post(p.clientMessageId, p.out);
+      if (Date.now() - p.heldAt > OFFLINE_HOLD_MS) this.giveUpOffline(p);
+      else await this.sendHeld(p);
     }
   }
 
-  private persistOffline(): void {
-    const held = this.pending().filter((p) => p.kind === 'offline');
-    // Storage full or blocked: the in-memory hold still works.
-    writeStored(
-      `stonks.assistant.held.${this.draftKey}`,
-      held.length ? held : null,
-      HELD,
-      'session',
-    );
+  /** Keep the waiting messages in this tab. Storage full or blocked: they still wait here. */
+  private keepHeld(): void {
+    const key = this.drafts.heldKey();
+    const held = this.pending();
+    if (key) writeStored(key, held.length ? held : null, HELD, 'session');
+  }
+
+  /** A chat was opened: before that, kept messages wait for it. */
+  private opened = false;
+  /** Whose kept messages were read already. */
+  private heldFrom: string | null = null;
+
+  /**
+   * Take up the messages this tab kept when the page went away or loaded
+   * again, once (CHAT-CONV-24). One held offline waits on, or goes now. One
+   * that waited for the model or its files is unsent text again.
+   */
+  private takeUpHeld(): void {
+    const key = this.drafts.heldKey();
+    if (!key || key === this.heldFrom) return;
+    this.heldFrom = key;
+    const known = new Set(this.pending().map((p) => p.clientMessageId));
+    // Messages of one new chat share it again, so it is made once.
+    const chats = new Map<string, Chat>();
+    if (this.chat.id === null) chats.set(this.chat.draftKey, this.chat);
+    const kept = readStored(key, HELD, [], 'session')
+      .filter((p) => !known.has(p.clientMessageId))
+      .map((p): Pending => {
+        const at = composerKey(p.chat);
+        const chat = chats.get(at) ?? p.chat;
+        chats.set(at, chat);
+        if (chat.id === null && !chat.settings) {
+          const settings = p.chat.settings!;
+          chat.settings = settings;
+          this.change(chat, (s) => ({
+            ...s,
+            conversation: { ...s.conversation, ...asSet(settings) },
+          }));
+        }
+        return { ...p, chat };
+      });
+    this.pending.update((list) => [...kept, ...list]);
+    this.keepHeld();
+    for (const p of kept) {
+      if (p.kind === 'offline') this.watchOffline(p);
+      else this.unsend(p);
+    }
+    if (typeof navigator === 'undefined' || navigator.onLine) void this.flushOffline();
   }
 
   /** Include again: earlier images go back in this chat's composer (CHAT-ATT-12). */
@@ -1038,9 +1235,19 @@ export class ChatSession {
     );
   }
 
-  private giveBack(r: Returned): void {
+  /**
+   * Text back in the composer of `chat`. While another chat is open it goes to
+   * the kept draft there, and a toast says so: nothing on screen would.
+   */
+  private giveBack(chat: Chat, r: Returned): void {
+    const key = composerKey(chat);
+    if (!this.shown(chat)) {
+      this.drafts.giveBack(key, r);
+      this.toasts.info(COPY['C-STAT-not-sent-elsewhere']);
+      return;
+    }
     const prev = this.returned();
-    if (r.attachmentIds.length) this.attachments.restore(this.draftKey, r.attachmentIds);
+    if (r.attachmentIds.length) this.attachments.restore(key, r.attachmentIds);
     this.returned.set(
       prev
         ? {
@@ -1051,25 +1258,31 @@ export class ChatSession {
     );
   }
 
-  private async ensureConversation(): Promise<string> {
-    if (this.conversationId) return this.conversationId;
-    const thinking = this._state().conversation.thinking ?? false;
-    const model = this._state().conversation.model ?? null;
+  /** The id of `chat`, stored on its first message (CHAT-CONV-20). */
+  private async ensureConversation(chat: Chat): Promise<string> {
+    if (chat.id) return chat.id;
     // The chat starts in the mode its pill shows (spec 5.5: Ask before
     // changes). A mode the server does not open to this person (a viewer, a
     // halt) is refused with 409; the chat is then made with the server's own.
-    const mode = this.createMode ?? this.mode();
-    const temporary = this.createTemporary ? { temporary: true } : {};
-    const body = model ? { thinking, model, mode, ...temporary } : { thinking, mode, ...temporary };
-    const created = await withTimeout(this.api.create(body)).catch((e: unknown) => {
-      if (e instanceof ApiError && e.status === 409) {
-        return withTimeout(
-          this.api.create(model ? { thinking, model, ...temporary } : { thinking, ...temporary }),
-        );
-      }
-      throw e;
-    });
-    this.conversationId = created.id;
+    const own = (!this.shown(chat) && chat.settings) || this.newChatSettings(chat);
+    const rest = {
+      thinking: own.thinking,
+      ...(own.model ? { model: own.model } : {}),
+      ...(own.temporary ? { temporary: true } : {}),
+    };
+    const created = await withTimeout(this.api.create({ ...rest, mode: own.mode })).catch(
+      (e: unknown) => {
+        if (e instanceof ApiError && e.status === 409) return withTimeout(this.api.create(rest));
+        throw e;
+      },
+    );
+    chat.id = created.id;
+    this.keepHeld(); // Its other waiting messages go to this chat, also after a reload.
+    if (!this.shown(chat)) {
+      // You opened another chat meanwhile: this one joins the list and you stay.
+      this.stored.set(created.id);
+      return created.id;
+    }
     this._state.update((s) => ({
       ...s,
       conversationId: created.id,
@@ -1087,9 +1300,10 @@ export class ChatSession {
   /** Rows being handed back by queue Escape: the server's echo must not show them again. */
   private readonly returning = new Set<string>();
 
-  private post(clientMessageId: string, out: Outgoing): Promise<void> {
-    const queued = this.isRunning() && out.editOf == null;
-    const done = this.postNow(clientMessageId, out, queued);
+  private post(chat: Chat, clientMessageId: string, out: Outgoing): Promise<void> {
+    this.keepSettings(chat);
+    const queued = this.shown(chat) && this.isRunning() && out.editOf == null;
+    const done = this.postNow(chat, clientMessageId, out, queued);
     if (queued) {
       this.inflight.set(clientMessageId, done);
       void done.finally(() => this.inflight.delete(clientMessageId));
@@ -1100,9 +1314,14 @@ export class ChatSession {
   /** The last send in flight; the next one waits for it (CHAT-QUEUE-1). */
   private sendOrder: Promise<void> = Promise.resolve();
 
-  private async postNow(clientMessageId: string, out: Outgoing, queued: boolean): Promise<void> {
+  private async postNow(
+    chat: Chat,
+    clientMessageId: string,
+    out: Outgoing,
+    queued: boolean,
+  ): Promise<void> {
     if (queued) {
-      this._state.update((s) =>
+      this.change(chat, (s) =>
         addLocalQueueItem(s, {
           id: `local:${clientMessageId}`,
           clientMessageId,
@@ -1115,7 +1334,7 @@ export class ChatSession {
       );
       this.announcer.announce(COPY['C-A11Y-9']);
     } else {
-      this._state.update((s) =>
+      this.change(chat, (s) =>
         addLocalUser(s, {
           clientMessageId,
           text: out.text,
@@ -1138,7 +1357,7 @@ export class ChatSession {
       let result: Awaited<ReturnType<AssistantChatService['send']>>;
       try {
         await prior;
-        const id = await this.ensureConversation();
+        const id = await this.ensureConversation(chat);
         result = await withTimeout(
           this.api.send(id, {
             clientMessageId,
@@ -1160,7 +1379,7 @@ export class ChatSession {
         const back = this.returning.has(clientMessageId) || removed;
         const edited = this.pendingEdits.get(clientMessageId);
         this.pendingEdits.delete(clientMessageId);
-        this._state.update((s) => {
+        this.change(chat, (s) => {
           const without = removeLocal(s, clientMessageId);
           if (!back) return settleQueueItem(without, result.queueItem as QueueItem);
           const items = without.queue.items.filter((q) => q.clientMessageId !== clientMessageId);
@@ -1169,16 +1388,16 @@ export class ChatSession {
         const item = result.queueItem as QueueItem;
         if (removed) {
           // Removed while it was still local: the server has it now, so remove it there too.
-          const id = this.conversationId;
+          const id = chat.id;
           if (id)
             void withTimeout(this.api.removeQueueItem(id, item.id)).catch(() => this.refetch());
         } else if (edited !== undefined && !back && edited !== item.text) {
-          void this.editQueueItem(item.id, edited);
+          void this.editQueueItem(item.id, edited, chat);
         }
       } else {
         this.pendingRemovals.delete(clientMessageId);
         // The turn shows at once, before its first stream event (CHAT-STREAM-4).
-        this._state.update((s) =>
+        this.change(chat, (s) =>
           startSentRun(
             setLocal(s, clientMessageId, null, result.message?.id),
             result.turn,
@@ -1186,29 +1405,29 @@ export class ChatSession {
             this.now(),
           ),
         );
-        this.watchStall(true);
+        if (this.shown(chat)) this.watchStall(true);
       }
     } catch (e) {
       if (out.deliver === 'steer' && e instanceof ApiError && e.status === 422) {
         // A server without send-now: the message waits in the queue instead.
-        this._state.update((s) => ({
+        this.change(chat, (s) => ({
           ...s,
           queue: {
             ...s.queue,
             items: s.queue.items.filter((q) => q.clientMessageId !== clientMessageId),
           },
         }));
-        return this.postNow(clientMessageId, { ...out, deliver: 'queue' }, queued);
+        return this.postNow(chat, clientMessageId, { ...out, deliver: 'queue' }, queued);
       }
       if (isUnauthorized(e)) {
         // Keep the message and send it after sign-in (CHAT-FAIL-13, CHAT-FAIL-26).
         if (await this.sessionPort.reauthenticate()) {
           this.reconnectNow();
-          return this.post(clientMessageId, out);
+          return this.post(chat, clientMessageId, out);
         }
       }
       if (queued) {
-        this._state.update((s) => ({
+        this.change(chat, (s) => ({
           ...s,
           queue: {
             ...s.queue,
@@ -1217,9 +1436,12 @@ export class ChatSession {
         }));
         // A row the person removed while it was sent does not come back.
         if (this.pendingRemovals.delete(clientMessageId)) return;
-        this.giveBack({ text: out.text, attachmentIds: [...out.attachmentIds] });
+        this.giveBack(chat, { text: out.text, attachmentIds: [...out.attachmentIds] });
         const reason = e instanceof ApiError ? e.message : t('the server did not answer');
         this.announcer.announce(COPY['C-QUEUE-bounced'](reason));
+      } else if (!this.shows(chat, clientMessageId)) {
+        // You left its chat, so no bubble can say Not sent: the text waits in its box.
+        this.giveBack(chat, { text: out.text, attachmentIds: [...out.attachmentIds] });
       } else if (out.editOf != null) {
         // An edit that failed: the old branch comes back and the edit reopens (CHAT-CONV-19).
         this._state.update((s) => removeLocal(s, clientMessageId));
@@ -1234,6 +1456,13 @@ export class ChatSession {
     }
   }
 
+  /** The bubble of this message is on screen. */
+  private shows(chat: Chat, clientMessageId: string): boolean {
+    return (
+      this.shown(chat) && this._state().messages.some((m) => m.clientMessageId === clientMessageId)
+    );
+  }
+
   /** Outgoing bodies of failed sends, for Retry with the same id (CHAT-FAIL-7). */
   readonly failed = signal<Record<string, Outgoing>>({});
 
@@ -1243,7 +1472,7 @@ export class ChatSession {
     const { [clientMessageId]: _drop, ...rest } = this.failed();
     void _drop;
     this.failed.set(rest);
-    await this.post(clientMessageId, out);
+    await this.post(this.chat, clientMessageId, out);
   }
 
   /** Edit on a failed bubble: its text goes back to the composer. */
@@ -1254,7 +1483,7 @@ export class ChatSession {
     void _drop;
     this.failed.set(rest);
     this._state.update((s) => removeLocal(s, clientMessageId));
-    this.giveBack({ text: out.text, attachmentIds: [...out.attachmentIds] });
+    this.giveBack(this.chat, { text: out.text, attachmentIds: [...out.attachmentIds] });
   }
 
   // ---- Turn controls -------------------------------------------------------------
@@ -1314,7 +1543,8 @@ export class ChatSession {
    * reached the rows stay queued and that is said.
    */
   async returnQueue(): Promise<boolean> {
-    const id = this.conversationId;
+    const chat = this.chat;
+    const id = chat.id;
     const items = this._state().queue.items;
     if (!items.length) return false;
     // A row still marked local has its POST in flight: the server may already hold it.
@@ -1333,7 +1563,7 @@ export class ChatSession {
           confirmed = (await withTimeout(this.api.returnQueue(id))) as unknown as QueueItem[];
         } catch {
           const remote = items.filter((q) => !q.id.startsWith('local:'));
-          this._state.update((s) => ({
+          this.change(chat, (s) => ({
             ...s,
             queue: { ...s.queue, items: s.queue.items.length ? s.queue.items : remote },
           }));
@@ -1347,13 +1577,13 @@ export class ChatSession {
     }
     // A server snapshot sent before the return can show the rows again: drop them.
     const gone = new Set(confirmed.map((q) => q.clientMessageId));
-    this._state.update((s) => ({
+    this.change(chat, (s) => ({
       ...s,
       queue: { ...s.queue, items: s.queue.items.filter((q) => !gone.has(q.clientMessageId)) },
     }));
     const returned = confirmed;
     if (!returned.length) return true;
-    this.giveBack({
+    this.giveBack(chat, {
       text: returned
         .map((q) => q.text)
         .filter(Boolean)
@@ -1367,13 +1597,25 @@ export class ChatSession {
   /** Edits saved while a row was still local, by client id: sent once the server has it. */
   private readonly pendingEdits = new Map<string, string>();
 
-  async editQueueItem(itemId: string, text: string): Promise<void> {
-    const id = this.conversationId;
+  /**
+   * The id a row goes by now. A press can still carry the local id just after
+   * the server confirmed the row, before the page drew it again.
+   */
+  private currentQueueId(itemId: string): string {
+    if (!itemId.startsWith('local:')) return itemId;
+    const clientMessageId = itemId.slice('local:'.length);
+    const row = this._state().queue.items.find((q) => q.clientMessageId === clientMessageId);
+    return row?.id ?? itemId;
+  }
+
+  async editQueueItem(rowId: string, text: string, chat = this.chat): Promise<void> {
+    const itemId = this.currentQueueId(rowId);
+    const id = chat.id;
     if (itemId.startsWith('local:')) {
       // The server does not have the row yet: the edit goes once it does.
       this.pendingEdits.set(itemId.slice('local:'.length), text);
     }
-    this._state.update((s) => ({
+    this.change(chat, (s) => ({
       ...s,
       queue: {
         ...s.queue,
@@ -1393,7 +1635,8 @@ export class ChatSession {
   /** Rows removed while still local, by client id: removed on the server once it has them. */
   private readonly pendingRemovals = new Set<string>();
 
-  async removeQueueItem(itemId: string): Promise<void> {
+  async removeQueueItem(rowId: string): Promise<void> {
+    const itemId = this.currentQueueId(rowId);
     const id = this.conversationId;
     if (itemId.startsWith('local:')) {
       // The server does not have the row yet: it is removed there once it does.
@@ -1449,7 +1692,7 @@ export class ChatSession {
 
   /** Text for the composer (a queued row that started while it was edited). */
   handBack(text: string, announce: string | null = null): void {
-    this.giveBack({ text, attachmentIds: [] });
+    this.giveBack(this.chat, { text, attachmentIds: [] });
     if (announce) this.announcer.announce(announce);
   }
 
@@ -1731,7 +1974,7 @@ export class ChatSession {
           // Falls through to the revert below.
         }
       }
-      this.applyMode(before);
+      if (this.conversationId === id) this.applyMode(before);
       this.announcer.announce(
         e instanceof ApiError && e.status !== 422
           ? e.message

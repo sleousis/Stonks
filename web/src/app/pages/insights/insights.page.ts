@@ -37,7 +37,6 @@ import { firstRunText } from '../../core/schedule/first-run';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
-import { baseCurrencyLine } from '../../shared/base-currency';
 import { ratesLine, returnCovers } from '../../shared/returns';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -52,7 +51,7 @@ import { StatTile } from '../../shared/ui/stat-tile';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
-import { unpricedText } from './unpriced';
+import { leftOutTexts, otherNotes } from './unpriced';
 import { ValueChange } from './value-change';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -339,9 +338,9 @@ export class InsightsPage {
       : [],
   );
   protected readonly staleRate = STALE_RATE;
-  /** Holdings left out for want of a price: how many, and which (REQ-BOOKS-ST-2). */
+  /** Holdings left out for want of a price or an exchange rate: how many, and which. */
   protected readonly partial = computed(() =>
-    this.insights.hasValue() ? unpricedText(this.insights.value().unpriced) : null,
+    this.insights.hasValue() ? leftOutTexts(this.insights.value()) : [],
   );
   protected readonly totalsPartial = (missing: readonly string[]) =>
     t('Holdings in {currencies} are left out: no exchange rate converts them.', {
@@ -453,20 +452,9 @@ export class InsightsPage {
       ? msg('Money-weighted, since the start')
       : msg('Money-weighted, per year');
 
-  /** The value in the portfolio's base currency, when it differs (or why it is missing). */
-  protected readonly baseLine = computed(() => {
-    if (!this.insights.hasValue()) return null;
-    return baseCurrencyLine(this.insights.value(), this.portfolioCtx.current()?.base_currency);
-  });
-  /** The API's notes, less the exchange-rate one when the base line already says it. */
-  protected readonly notes = computed(() => {
-    if (!this.insights.hasValue()) return [];
-    const v = this.insights.value();
-    const missing = v.fx_missing ?? [];
-    if (!this.baseLine() || !missing.length) return v.notes;
-    const fx = `${missing.join(', ')} holdings are left out`;
-    return v.notes.filter((n) => !n.startsWith(fx));
-  });
+  protected readonly notes = computed(() =>
+    this.insights.hasValue() ? otherNotes(this.insights.value()) : [],
+  );
   /** A loss as a positive share with one decimal, the same on the Risk page. */
   protected readonly loss = (value: number | null | undefined) =>
     formatPercent(value == null ? value : Math.abs(value), { digits: 1 });

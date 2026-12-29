@@ -6,8 +6,8 @@ whether the edge survives:
 
 - Multipliers ``{0, 1, 2, 3}`` by default. A multiplier scales every cost
   of the dataset's ``CostModelSettings`` on a copy
-  (``CostModelSettings.scaled``): ``fee_flat``, ``fee_bps`` and
-  ``half_spread_bps`` per asset class, the impact coefficients
+  (``CostModelSettings.scaled``): ``fee_flat``, ``fee_bps``, the least fee
+  and ``half_spread_bps`` per asset class, the impact coefficients
   (``impact_bps``, ``impact_gamma``, ``istar.a1``), commissions and US
   regulatory fees (``commission_multiplier``), and ``max_impact_bps`` so the
   impact cap does not swallow the stress. Every other setting is kept, so

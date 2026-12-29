@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "See where the prices come from"
+el = "Δείτε από πού έρχονται οι τιμές"
+
+[body]
+en = "The bottom of every page now names the company that supplies the prices and company figures you see in Stonks."
+el = "Στο κάτω μέρος κάθε σελίδας φαίνεται πλέον η εταιρεία που δίνει τις τιμές και τα στοιχεία εταιρειών που βλέπετε στο Stonks."

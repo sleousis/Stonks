@@ -103,7 +103,10 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def get_behaviour_report(
         portfolio_id: PortfolioId = None,
-        since: Annotated[str | None, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] = None,
+        since: Annotated[
+            str | None,
+            Field(pattern=r"^\d{4}-\d{2}-\d{2}$", description="YYYY-MM-DD; first day to include"),
+        ] = None,
     ) -> dict[str, Any]:
         """How you trade by hand in one of your portfolios: manual and synced
         broker trades as round trips, with P&L by holding time and weekday,
