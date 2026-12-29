@@ -3,8 +3,8 @@
 A cost model option: an asset class in ``[backtest.costs.asset_classes.*]``
 names its ``commission`` schedule and whether it pays ``us_sell_fees``.
 Both default off, so existing costs do not change. The fee of a fill is
-then ``fee_flat + fee_bps`` (as before) plus the schedule's commission plus
-the regulatory fees. The lab, the paper books and TCA's expected cost all
+then ``fee_flat + fee_bps`` (at least ``fee_min``) plus the schedule's
+commission plus the regulatory fees. The lab, the paper books and TCA's expected cost all
 price through the same :class:`~stonks.backtest.costs.AssetClassCostModel`,
 so all three see the same fees.
 

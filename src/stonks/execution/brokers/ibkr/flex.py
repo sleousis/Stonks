@@ -27,6 +27,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from stonks.core.options import format_number
+from stonks.execution.brokers.ibkr.client import OPTION_TYPES, IbContract
 from stonks.execution.brokers.ibkr.settings import IbkrFlexSettings
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
@@ -75,6 +77,33 @@ class FlexTrade:
     commission_currency: str | None = None
     order_ref: str | None = None
     description: str | None = None
+    #: Option fields, when the query has them (``put_call`` is ``C`` or ``P``).
+    underlying_symbol: str | None = None
+    expiry: date | None = None
+    put_call: str | None = None
+    strike: float | None = None
+    multiplier: float | None = None
+
+    @property
+    def contract(self) -> IbContract:
+        """What was traded, as the socket names it."""
+        sec_type = (self.asset_class or "STK").upper()
+        if sec_type in OPTION_TYPES:
+            return option_contract(self, sec_type)
+        return IbContract(
+            con_id=self.con_id or 0,
+            symbol=self.symbol,
+            sec_type=sec_type,
+            currency=self.currency or "",
+            primary_exchange=self.listing_exchange,
+        )
+
+    @property
+    def cash(self) -> float:
+        """What the trade paid in (positive) or out, before its commission."""
+        if self.proceeds is not None:
+            return self.proceeds
+        return -self.quantity * self.price * self.contract.units
 
 
 @dataclass(frozen=True)
@@ -120,6 +149,21 @@ class FlexOptionEvent:
         contract, day and kind are enough."""
         day = self.date.isoformat() if self.date else ""
         return f"flex:{self.con_id}:{day}:{self.kind}"
+
+
+def option_contract(row: FlexTrade | FlexOptionEvent, sec_type: str = "OPT") -> IbContract:
+    """The option a statement row names. With a field missing it has no name
+    of ours (``option_id_for_contract``)."""
+    return IbContract(
+        con_id=row.con_id or 0,
+        symbol=row.underlying_symbol or "",
+        sec_type=sec_type,
+        currency=row.currency or "USD",
+        last_trade_date=f"{row.expiry:%Y%m%d}" if row.expiry is not None else None,
+        strike=row.strike,
+        right=row.put_call or None,
+        multiplier=format_number(row.multiplier) if row.multiplier else None,
+    )
 
 
 #: ``OptionEAE`` transaction types -> our event kinds. ``Buy`` and ``Sell``
@@ -186,7 +230,7 @@ def _option_event(r: ET.Element) -> FlexOptionEvent | None:
         account_id=r.get("accountId") or "",
         kind=kind,
         con_id=_int(r.get("conid")),
-        underlying_symbol=(r.get("underlyingSymbol") or r.get("symbol") or "").split(" ")[0],
+        underlying_symbol=_text(r.get("underlyingSymbol")) or (r.get("symbol") or "").split(" ")[0],
         expiry=_date(r.get("expiry")),
         put_call=(r.get("putCall") or "").upper()[:1],
         strike=strike,
@@ -247,6 +291,11 @@ def _trade(r: ET.Element) -> FlexTrade | None:
         commission_currency=_text(r.get("ibCommissionCurrency")),
         order_ref=_text(r.get("orderReference")),
         description=_text(r.get("description")),
+        underlying_symbol=_text(r.get("underlyingSymbol")),
+        expiry=_date(r.get("expiry")),
+        put_call=(r.get("putCall") or "").upper()[:1] or None,
+        strike=_num(r.get("strike")),
+        multiplier=_num(r.get("multiplier")),
     )
 
 

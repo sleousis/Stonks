@@ -348,17 +348,17 @@ def test_golden_bar_fills_with_istar_and_corwin_schultz(tmp_path):
     assert (equity, fills) == again  # deterministic
     # pinned: the buy is capped at 10% of a 1,000 / 500 share bar, waits
     # out a zero-volume bar (part ~3 never fills), and its last part is
-    # scaled to the remaining cash
+    # scaled to the remaining cash. Each part pays the least fee of 1.00
     assert [cid.partition("~")[2] or "1" for cid, _, _ in fills] == _GOLDEN_PARTS
     assert [q for _, q, _ in fills] == pytest.approx(_GOLDEN_QTYS, rel=1e-9)
     assert [p for _, _, p in fills] == pytest.approx(_GOLDEN_PRICES, rel=1e-9)
-    assert equity[-1] == pytest.approx(8732.100029864589, rel=1e-9)
+    assert equity[-1] == pytest.approx(8729.855100540699, rel=1e-9)
     lake.close()
 
 
 _GOLDEN_PARTS = ["1", "2", "4"]
-_GOLDEN_QTYS = [100.0, 50.0, 43.61555003890425]
-_GOLDEN_PRICES = [52.11387451287523, 52.00487954449391, 50.162581797890766]
+_GOLDEN_QTYS = [100.0, 50.0, 43.565773556230354]
+_GOLDEN_PRICES = [52.11387451287523, 52.00487954449391, 50.162510454844245]
 
 
 @pytest.mark.parametrize("backend", ["duckdb", "parquet"])
