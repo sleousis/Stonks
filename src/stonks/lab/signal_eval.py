@@ -25,8 +25,11 @@ scored across its universe, before sizing and costs mix into a backtest:
   standard error is reported next to it.
 - **Decay**: the mean IC at each horizon (the list of horizons is it).
 - **Quantile spread**: per date the names are split into ``n_quantiles``
-  equal-count buckets by score; the mean forward return of each bucket,
-  averaged over dates, and the top-minus-bottom spread (with its HAC t).
+  equal-count buckets by score (:mod:`stonks.stats.buckets`: tied names
+  share the buckets their ranks cover); the mean forward return of each
+  bucket, averaged over dates, and the top-minus-bottom spread (with its
+  HAC t). ``tied_dates`` counts the dates on which too few distinct scores
+  filled every bucket.
 - **Turnover**: ``1 -`` the mean rank autocorrelation of scores between
   consecutive sampled dates, and the mean share of the top bucket that is
   replaced from one sampled date to the next.
@@ -79,6 +82,7 @@ from stonks.lab.parallel import (
     run_tasks,
 )
 from stonks.logging import get_logger
+from stonks.stats.buckets import bucket_shares, tied_dates, tied_note
 from stonks.stats.hac import newey_west_se
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
@@ -431,18 +435,9 @@ def _quantile_returns(
         ok = np.isfinite(scores[t]) & np.isfinite(fwd[t])
         if ok.sum() < need:
             continue
-        buckets = _buckets(scores[t, ok], n_quantiles)
-        r = fwd[t, ok]
-        out[t] = [r[buckets == q].mean() for q in range(n_quantiles)]
+        shares = bucket_shares(scores[t, ok], n_quantiles)
+        out[t] = fwd[t, ok] @ shares / shares.sum(axis=0)
     return out
-
-
-def _buckets(values: np.ndarray, n_quantiles: int) -> np.ndarray:
-    """Equal-count bucket 0..n-1 of each value by rank (ties by position)."""
-    order = np.argsort(values, kind="stable")
-    ranks = np.empty(len(values), dtype=int)
-    ranks[order] = np.arange(len(values))
-    return (ranks * n_quantiles) // len(values)
 
 
 def _turnover(scores: np.ndarray, n_quantiles: int, min_names: int) -> tuple[float, float]:
@@ -467,14 +462,18 @@ def _turnover(scores: np.ndarray, n_quantiles: int, min_names: int) -> tuple[flo
     )
 
 
-def _top(row: np.ndarray, n_quantiles: int) -> set[int]:
-    idx = np.nonzero(np.isfinite(row))[0]
-    buckets = _buckets(row[idx], n_quantiles)
-    return set(idx[buckets == n_quantiles - 1].tolist())
+def _top(row: np.ndarray, n_quantiles: int) -> np.ndarray:
+    """Each name's share of the top bucket, 0 for a name with no score."""
+    out = np.zeros(len(row))
+    known = np.isfinite(row)
+    out[known] = bucket_shares(row[known], n_quantiles)[:, -1]
+    return out
 
 
-def _overlap(before: set[int], after: set[int]) -> float:
-    return len(before & after) / len(after) if after else 1.0
+def _overlap(before: np.ndarray, after: np.ndarray) -> float:
+    """The part of ``after`` that ``before`` held already."""
+    size = float(after.sum())
+    return float(np.minimum(before, after).sum()) / size if size else 1.0
 
 
 # ---- results ----------------------------------------------------------------
@@ -515,6 +514,8 @@ class SignalICResult:
     horizons: list[HorizonIC] = field(default_factory=list)
     score_turnover: float = math.nan
     top_quantile_turnover: float = math.nan
+    #: Sampled dates on which too few distinct scores filled every bucket.
+    tied_dates: int = 0
     ic_horizon: int | None = None
     ic_estimate: float = math.nan
 
@@ -648,6 +649,7 @@ def signal_ic(
         horizons=per_h,
         score_turnover=turnover,
         top_quantile_turnover=top_turnover,
+        tied_dates=tied_dates(s, n_quantiles, min_names),
         ic_horizon=ic_h,
         ic_estimate=next(x.mean_ic for x in per_h if x.horizon == ic_h),
     )
@@ -759,6 +761,8 @@ def _summary(result: SignalICResult) -> str:
         f"{result.top_quantile_turnover:.3f}; ic_estimate {result.ic_estimate:+.4f} "
         f"(h={result.ic_horizon})"
     )
+    if result.tied_dates:
+        lines.append(tied_note(result.tied_dates, result.n_dates))
     return "\n".join(lines)
 
 

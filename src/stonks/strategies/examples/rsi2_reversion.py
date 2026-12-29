@@ -34,7 +34,7 @@ from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import AssetClass, Features, Order, Portfolio
 from stonks.features.library import rsi
-from stonks.strategies._common import LakeBarCaches, equal_weight_new_picks
+from stonks.strategies._common import LakeBarCaches, equal_weight_new_picks, is_fresh
 from stonks.strategies.base import BaseStrategy
 
 #: Extra bars read past the trend average before the window is widened.
@@ -144,6 +144,8 @@ class Rsi2Reversion(BaseStrategy):
         if lake is None:
             return None
         cache = self._bar_caches.for_lake(lake)
+        if not is_fresh(cache, ticker, as_of):
+            return None  # it stopped trading: its last dip never bounces
         trend = int(self.params["trend_bars"])
         n = trend + _FIRST_EXTRA
         while True:

@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
 
 def _intraday_start() -> dict[str, date]:
@@ -52,6 +52,11 @@ class BackfillSettings(BaseModel):
     extra_exchanges: list[str] = Field(default_factory=list)
     #: Days before the exchanges and their symbol lists are listed again.
     symbols_relist_days: int = Field(default=7, ge=1)
+
+    #: Days before a phase fetches its units again, by phase id, in place of
+    #: the phase's own interval (docs/backfill.md, "Keeping it current").
+    #: 0 turns the refresh of that phase off.
+    refresh_days: dict[str, NonNegativeInt] = Field(default_factory=dict)
 
     #: Run the full backfill inside the app (``stonks serve``), so the app
     #: stays the lake's one writer while people use it. Off: the backfill runs

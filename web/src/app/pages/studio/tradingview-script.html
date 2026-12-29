@@ -1,0 +1,106 @@
+<section class="panel" aria-labelledby="tradingview-title">
+  <div class="panel-head">
+    <h2 id="tradingview-title">{{ 'TradingView script' | t }}</h2>
+  </div>
+
+  <div class="panel-body body">
+    <p class="lead">
+      {{
+        'Take these rules to a TradingView chart as a file. You paste it there yourself: Stonks sends nothing to TradingView.'
+          | t
+      }}
+    </p>
+
+    @if (!wasAsked()) {
+      <button
+        type="button"
+        class="btn"
+        [disabled]="preparing()"
+        [attr.aria-busy]="preparing()"
+        (click)="make()"
+      >
+        {{ preparing() ? ('Saving your changes…' | t) : ('Make the script' | t) }}
+      </button>
+    } @else if (result.error(); as err) {
+      <app-error-state
+        [title]="'Could not make the script' | t"
+        [error]="err"
+        (retry)="result.reload()"
+      />
+    } @else if (!result.hasValue()) {
+      <app-loading-state [label]="'Making the script' | t" [rows]="2" />
+    } @else {
+      @let r = result.value();
+      @if (r.script; as script) {
+        <div class="file" role="status">
+          <span class="name">{{ r.filename }}</span>
+          <span class="which">{{ which() }}</span>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" (click)="download(r.filename, script)">
+            {{ 'Download the script' | t }}
+          </button>
+          <app-copy-button [text]="script" [label]="'script' | t" />
+        </div>
+
+        <div class="notes">
+          <section aria-labelledby="tv-missing">
+            <h3 id="tv-missing">{{ 'Not in the script' | t }}</h3>
+            <ul>
+              @for (note of r.missing; track note.id) {
+                <li>{{ say(note.text) }}</li>
+              }
+            </ul>
+          </section>
+          <section aria-labelledby="tv-different">
+            <h3 id="tv-different">{{ 'Different from Stonks' | t }}</h3>
+            <ul>
+              @for (note of r.different; track note.id) {
+                <li>{{ say(note.text) }}</li>
+              }
+            </ul>
+          </section>
+        </div>
+
+        <div class="steps">
+          <h3>{{ 'On TradingView' | t }}</h3>
+          <ol>
+            <li>{{ 'Open a chart of one of your stocks.' | t }}</li>
+            <li>{{ 'Open the Pine Editor, clear it and paste the script.' | t }}</li>
+            <li>{{ 'Press Add to chart. The trades show on the chart.' | t }}</li>
+          </ol>
+          <p class="hint">
+            {{
+              'Stonks checks the formulas against its own, but it cannot run the script on TradingView. Compare a few values and trades before you trust it.'
+                | t
+            }}
+          </p>
+        </div>
+
+        <details class="read">
+          <summary>
+            <span class="disclosure-chev" aria-hidden="true"></span>
+            {{ 'Read the script' | t }}
+            <span class="count num">{{ 'Lines: {n}' | t: { n: lines().length } }}</span>
+          </summary>
+          <pre
+            class="code"
+            tabindex="0"
+            role="group"
+            dir="ltr"
+            lang="en"
+            translate="no"
+            [attr.aria-label]="'The script' | t"
+          ><code>@for (line of lines(); track $index) {<span [class.note]="line.trimStart().startsWith('//')">{{ line + '\n' }}</span>}</code></pre>
+        </details>
+      } @else {
+        <div class="callout" data-tone="warn" role="status">
+          <p class="callout-title">{{ 'These rules cannot become a TradingView script' | t }}</p>
+          @for (note of r.refused; track note.id) {
+            <p>{{ say(note.text) }}</p>
+          }
+        </div>
+      }
+    }
+  </div>
+</section>

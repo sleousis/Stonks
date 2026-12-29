@@ -74,7 +74,8 @@ class TickSummary(BaseModel):
     deferred_corporate_actions: list[dict[str, Any]] = []
     risk_adjustments: list[RiskAdjustmentView] = []
     #: The risk limits the book applied (REQ-PORT-RULE-21): ``policy`` is the
-    #: book's merged policy, ``strategies`` each strategy slice's.
+    #: book's merged policy, ``strategies`` each strategy slice's. Null in
+    #: the list of runs: read the one run for it.
     risk_limits: dict[str, Any] | None = None
     shadow: list[ShadowOutcomeView] = []
     shadow_error: str | None = None

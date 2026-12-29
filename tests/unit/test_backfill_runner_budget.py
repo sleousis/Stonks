@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
@@ -157,3 +157,118 @@ def test_a_source_rate_limit_pauses_without_counting_an_attempt(state):
     assert slept == [60.0]
     row = state.sql("SELECT status, attempts FROM backfill_units")[0]
     assert (row["status"], row["attempts"]) == ("done", 0)
+
+
+class _AlwaysRefused(_RefusedOnce):
+    """A free source that refuses one unit, or all of them, every time."""
+
+    only: str | None = None
+
+    def fetch(self, ctx: BackfillContext, unit: Unit) -> Any:
+        from stonks.ingest.sources.base import RateLimitedError
+
+        if self.only in (None, unit.key):
+            raise RateLimitedError("EDGAR answered 403")
+        return unit.key
+
+
+class _Other(_ToyPhase):
+    phase_id = "other"
+    order = 2
+
+
+def _refused_run(state, only: str | None, units: int = 6) -> tuple[Any, Any, list[float]]:
+    budget = _budget()
+    phase = _AlwaysRefused(budget, units)
+    phase.only = only
+    now = [NOW]
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += timedelta(seconds=seconds)
+        assert len(slept) < 200, "the run never gets past the refusals"
+
+    bstate = BackfillState(state, clock=lambda: now[0])
+    ctx = BackfillContext(
+        source=None,  # type: ignore[arg-type]
+        lake=None,  # type: ignore[arg-type]
+        state=bstate,
+        settings=BackfillSettings(network_threads=1),
+        make_pipeline=lambda source: None,  # type: ignore[arg-type,return-value]
+        clock=lambda: now[0],
+    )
+    runner = BackfillRunner(
+        ctx,
+        [phase, _Other(budget, 2)],
+        budget,
+        until_budget=True,
+        clock=lambda: now[0],
+        sleep=sleep,
+    )
+    return runner.run(), bstate, slept
+
+
+def test_one_unit_that_is_always_refused_does_not_hold_the_others(state):
+    report, bstate, _ = _refused_run(state, "U00")
+    summary = bstate.summary()
+    assert summary["toy"].done == 5
+    assert summary["other"].done == 2
+    row = state.sql("SELECT * FROM backfill_units WHERE unit_key = 'U00' AND phase = 'toy'")[0]
+    assert row["status"] == "retry"
+    assert "403" in row["last_error"]
+    assert report.stopped == "waiting"
+
+
+def test_a_source_that_refuses_everything_gives_way_to_the_next_phase(state):
+    report, bstate, slept = _refused_run(state, None)
+    summary = bstate.summary()
+    assert summary["other"].done == 2
+    # nothing of the refusing source reads as done or as given up
+    assert (summary["toy"].done, summary["toy"].failed) == (0, 0)
+    assert summary["toy"].remaining == 6
+    assert sum(slept) <= 3600
+    assert "toy" in report.detail
+
+
+class _RefusedBetweenSteps(_RefusedOnce):
+    """A unit of four steps, each refused once before it is answered."""
+
+    asked = 0
+
+    def fetch(self, ctx: BackfillContext, unit: Unit) -> Any:
+        from stonks.ingest.sources.base import RateLimitedError
+
+        self.asked += 1
+        if self.asked % 2:
+            raise RateLimitedError("EDGAR answered 403")
+        return unit.key
+
+    def write(self, ctx: BackfillContext, fetched: Any) -> dict[str, Outcome]:
+        done = self.asked >= 8
+        return {
+            u.key: Outcome(rows=1, finished=done, cursor=None if done else str(self.asked))
+            for u, _ in fetched
+        }
+
+
+def test_refusals_with_answers_between_them_do_not_add_up(state):
+    budget = _budget()
+    now = [NOW]
+
+    def sleep(seconds: float) -> None:
+        now[0] += timedelta(seconds=seconds)
+
+    ctx = BackfillContext(
+        source=None,  # type: ignore[arg-type]
+        lake=None,  # type: ignore[arg-type]
+        state=BackfillState(state, clock=lambda: now[0]),
+        settings=BackfillSettings(network_threads=1),
+        make_pipeline=lambda source: None,  # type: ignore[arg-type,return-value]
+        clock=lambda: now[0],
+    )
+    phase = _RefusedBetweenSteps(budget, 1)
+    runner = BackfillRunner(
+        ctx, [phase], budget, until_budget=True, clock=lambda: now[0], sleep=sleep
+    )
+    assert runner.run().stopped == "finished"

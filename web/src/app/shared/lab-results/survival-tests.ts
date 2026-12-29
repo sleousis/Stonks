@@ -206,7 +206,7 @@ export const SURVIVAL_TESTS: readonly SurvivalTestInfo[] = [
     id: 'lookahead',
     label: msg('No peeking ahead'),
     hint: msg(
-      'Guards against a strategy that sees the future: cuts the data at each decision and checks its signals stay the same.',
+      'Guards against a strategy that sees the future or answers at random: hides the data after a few of its decisions, asks again and checks its signals stay the same.',
     ),
   },
   // Legacy alias of `mcpt`, still in stored reports.
@@ -280,6 +280,32 @@ const NOTE_WORDS: readonly [RegExp, (m: RegExpExecArray) => string][] = [
   [/positive_share/, () => t('Too few of the retests made money.')],
   [/oos_score_mean/, () => t('On average the retests lost money.')],
   [/^wfe /, () => t('It kept too little of its past return in the retests.')],
+  [/^No look-ahead:/, () => t('Its signals stayed the same with the later data hidden.')],
+  [
+    /^Look-ahead found:/,
+    () =>
+      t(
+        'Its signals changed when the later data was hidden, so it used something it could not have known on the day.',
+      ),
+  ],
+  [
+    /^Random results:/,
+    () =>
+      t(
+        'It gave different signals for the same day and the same data, so its result is partly chance. Give it a fixed seed, then test it again.',
+      ),
+  ],
+  [
+    /^No signals on the /,
+    () => t('It gave no signal on the days we checked, so we could not tell. Try a longer window.'),
+  ],
+  [
+    /^warm-up: \d+ of \d+ signals changed/,
+    () =>
+      t(
+        'Some of its signals change with less history, so its result also depends on where the data starts.',
+      ),
+  ],
   [/^matrix/, () => t('It did not hold up across different retest lengths.')],
 ];
 

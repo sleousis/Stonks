@@ -10,10 +10,23 @@ from typing import Any
 from stonks.platform_monitor.readings import SourceReading
 from stonks.platform_monitor.sources.base import ResourceSource
 
-__all__ = ["UPDATING_PHASES", "DeploySource"]
+__all__ = ["LONG_PHASES", "UPDATING_PHASES", "DeploySource"]
 
 #: Deployer phases in which the app may be stopped on purpose.
 UPDATING_PHASES = frozenset({"draining", "backing_up", "swapping", "gate", "rolling_back"})
+
+#: Phases whose one step may write no state for a while, and for how long at
+#: most (seconds): the time limits of the commands and waits in it.
+#: Everything else reports at least every few minutes.
+LONG_PHASES = {
+    "building": 3 * 3600.0,
+    "rehearsing": 3600.0,
+    "draining": 3600.0,
+    "backing_up": 2 * 3600.0,
+    "swapping": 3600.0,
+    "gate": 3600.0,
+    "rolling_back": 7 * 3600.0,
+}
 
 
 def _epoch(text: Any) -> float | None:
@@ -54,12 +67,20 @@ class DeploySource(ResourceSource):
             return SourceReading(source=self.key, measured_at=now, ok=False, error="bad state file")
         phase = str(data.get("phase") or "idle")
         updated = _epoch(data.get("updated_at"))
-        fresh = updated is not None and now - updated <= self.settings.deploy_state_fresh_seconds
+        age = float("inf") if updated is None else now - updated
+        fresh = age <= self.settings.deploy_state_fresh_seconds
+        silent = age > max(self.settings.deploy_state_fresh_seconds, LONG_PHASES.get(phase, 0.0))
         updating = fresh and phase in UPDATING_PHASES
         paused = data.get("paused") is not None
         return SourceReading(
             source=self.key,
             measured_at=now,
             metrics={"deploy.updating": 1.0 if updating else 0.0},
-            detail={"phase": phase, "updating": updating, "fresh": fresh, "paused": paused},
+            detail={
+                "phase": phase,
+                "updating": updating,
+                "fresh": fresh,
+                "silent": silent,
+                "paused": paused,
+            },
         )

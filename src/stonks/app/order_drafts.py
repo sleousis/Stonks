@@ -23,7 +23,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -43,6 +43,7 @@ from stonks.app.manual_orders import (
     OrderBusyError,
     OrderRefusedError,
 )
+from stonks.app.order_costs import order_costs
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.assistant.guard import gate_for
@@ -792,7 +793,7 @@ class OrderDraftService:
             if self._sweep(state, drafts, now, notes):
                 drafts = list_drafts(state, principal.user_id, status=status, now=now)
             held = holding_halts(state, (d.portfolio_id for d in drafts), now=now)
-            costs = self._costs()
+            costs = self._costs(drafts)
             stamps = BookStamps(state, self._ctx.settings)
             views = [draft_view(d, costs, held.get(d.portfolio_id), stamps=stamps) for d in drafts]
             price_views(self._ctx, views)
@@ -939,13 +940,15 @@ class OrderDraftService:
 
     def _view(self, draft: Draft) -> OrderDraftView:
         with self._ctx.state() as state:
-            view = draft_view(draft, self._costs(), stamps=BookStamps(state, self._ctx.settings))
+            view = draft_view(
+                draft, self._costs([draft]), stamps=BookStamps(state, self._ctx.settings)
+            )
         price_views(self._ctx, [view])
         return view
 
-    def _costs(self) -> OrderCostEstimator:
+    def _costs(self, drafts: Sequence[Draft]) -> OrderCostEstimator:
         """The cost model the drafts' estimates come from."""
-        return OrderCostEstimator.from_settings(self._ctx.settings)
+        return order_costs(self._ctx, {d.ticker for d in drafts}, self._clock().date())
 
     def _halted_or_staged(self, state: Any, portfolio_id: str, side: str, now: datetime) -> None:
         """Refuse an assistant draft for a portfolio a halt covers, with the

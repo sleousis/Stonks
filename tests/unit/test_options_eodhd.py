@@ -172,6 +172,15 @@ def test_source_pages_through_the_eod_endpoint():
     assert session.calls[1][1]["page[offset]"] == "2"
 
 
+def test_a_load_that_reaches_the_page_cap_fails(monkeypatch):
+    """The rows past the cap were never read, so the load is not complete."""
+    monkeypatch.setattr("stonks.ingest.sources.eodhd_options.MAX_PAGES", 2)
+    session = _Session([page([attrs(strike=150 + 5 * i)], i, 3) for i in range(3)])
+    src = EodhdDataSource("KEY", session=session)  # type: ignore[arg-type]
+    with pytest.raises(DataSourceError, match="2 pages"):
+        list(src.fetch_option_quotes("AAPL.US", date(2025, 10, 1), date(2025, 10, 3)))
+
+
 def test_other_sources_do_not_serve_options():
     class Plain(DataSource):
         source_id = "plain"

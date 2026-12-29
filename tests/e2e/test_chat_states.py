@@ -117,3 +117,18 @@ def test_viewer_is_research_only(browse, stack, viewport):
     expect(
         page.get_by_role("button", name="What the assistant can do: Research only")
     ).to_be_visible()
+
+
+def test_assistant_quality_lists_the_checked_models(browse, stack, viewport):
+    """CHAT-OBS-8 and CHAT-OBS-9: the shipped result fills the table, which
+    scrolls inside the page on a phone, and a part score is not "passed"."""
+    visit = browse(chat_person(stack, viewport, "state-quality", role="admin"))
+
+    def checked(s: dict[str, Any]) -> None:
+        s["eval"] = {"verified": True, "lastRunAt": "2026-12-29T02:04:58Z", "passRate": 0.8125}
+
+    patch_status(visit.page, checked)
+    page = visit.go("/assistant/admin")
+    expect(page.get_by_test_id("candidates").locator("tbody tr").first).to_be_visible()
+    expect(page.get_by_test_id("model-check")).to_contain_text("Missed some checks")
+    visit.check_page("Assistant quality", live=True)

@@ -1113,6 +1113,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/revisions` | List Draft Revisions | sign-in |  | [DraftRevisions](#draftrevisions) |
 | POST | `/api/studio/drafts/{draft_id}/revisions/{number}/restore` | Restore Draft Revision | `lab.run` |  | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/tradingview` | Draft Tradingview | sign-in |  | [TradingViewScript](#tradingviewscript) |
 | GET | `/api/studio/drafts/{draft_id}/trial-check` | Get Draft Trial Check | `lab.run` |  | [TrialCheckView](#trialcheckview) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
 | POST | `/api/studio/first-visit` | First Visit | `lab.run` |  | [FirstVisit](#firstvisit) |
@@ -1121,6 +1122,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
 | POST | `/api/studio/spec/validate` | Validate Spec | `lab.run` | [SpecValidateRequest](#specvalidaterequest) | [DraftValidation](#draftvalidation) |
 | GET | `/api/studio/strategies/{strategy_id}/flow` | Strategy Flow | sign-in |  | [StrategyFlow](#strategyflow) |
+| GET | `/api/studio/strategies/{strategy_id}/tradingview` | Strategy Tradingview | sign-in |  | [TradingViewScript](#tradingviewscript) |
 | GET | `/api/studio/templates` | Templates | sign-in |  | list[[RuleTemplateView](#ruletemplateview)] |
 
 ## subscriptions endpoints
@@ -1895,8 +1897,11 @@ A part of a phase given up on after its last attempt.
 | `calls_left` | integer \| null | yes |  |
 | `done` | integer | yes |  |
 | `failed` | integer | yes |  |
+| `fetched_at` | date-time \| null | no |  |
 | `listed` | boolean | yes |  |
 | `phase` | string | yes |  |
+| `refresh_days` | number \| null | no |  |
+| `refresh_left` | integer | no |  |
 | `remaining` | integer | yes |  |
 | `retry` | integer | yes |  |
 | `rows` | integer | yes |  |
@@ -2020,6 +2025,8 @@ What a backtest's trades cost and which fee rules priced them.
 | `share_of_start` | number \| null | yes | The total as a share of the starting cash (0.01 is 1%). |
 | `source` | "configured" \| "preset" \| "flat" \| "custom" | yes | Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request). |
 | `spread_and_impact` | number \| null | yes | What the spread and the price impact of the orders took. |
+| `tax_gaps` | list[[MarketTaxGapView](#markettaxgapview)] | no | Traded tickers whose tax rests on something the data lacks. |
+| `taxes` | list[[MarketTaxPaidView](#markettaxpaidview)] | no | Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees. |
 | `total` | number \| null | yes | Everything the trades cost. |
 
 ### BacktestRequest
@@ -2487,7 +2494,8 @@ One broker capability the portfolio needs (REQ-EXEC-BRK-18).
 | `credentials_configured` | boolean | yes |  |
 | `kind` | "simulated" \| "alpaca" \| "ibkr" | yes |  |
 | `paper` | boolean | yes |  |
-| `real_money_books` | integer | no |  |
+| `real_money_books` | integer \| null | yes |  |
+| `trades_real_money` | boolean \| null | yes | Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money. |
 
 ### BrokerPreviewView
 
@@ -3414,6 +3422,7 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `impact_gamma` | number | no |  |
 | `impact_model` | "sqrt" \| "sqrt_vol" \| "istar" | no |  |
 | `istar` | [IStarSettings](#istarsettings) | no |  |
+| `market_taxes` | [MarketTaxSettings](#markettaxsettings) | no |  |
 | `max_half_spread_bps` | number | no |  |
 | `max_impact_bps` | number | no |  |
 | `spread_window` | integer | no |  |
@@ -4897,6 +4906,7 @@ Where the statement values behind one factor value came from (REQ-LEAD-HIST-12).
 | `size_basis` | string | no |  |
 | `spread_after_costs` | [SpreadAfterCostsView](#spreadaftercostsview) \| null | no |  |
 | `status` | string | yes |  |
+| `tied_dates` | integer | no |  |
 | `top_quantile_turnover` | number \| null | no |  |
 | `universe_id` | string \| null | no |  |
 | `window` | list[any] | yes |  |
@@ -6010,6 +6020,7 @@ A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was
 |-------|------|----------|-------------|
 | `events_unread` | list[string] | no |  |
 | `kind` | string | yes |  |
+| `outage` | boolean | no |  |
 | `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
 | `run_id` | integer | yes |  |
 | `status` | string | yes |  |
@@ -7527,6 +7538,49 @@ The history the lake holds for one market.
 | `time_zone` | string | no |  |
 | `today` | [SessionTimesView](#sessiontimesview) \| null | yes |  |
 
+### MarketTaxGapView
+
+A traded ticker whose tax rests on something the data lacks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | "company_unknown" \| "size_unknown" \| "kind_unknown" | yes | company_unknown: nothing says where the company is based, so no tax was charged. size_unknown: small companies are spared and this one's value is not known, so it was charged. kind_unknown: nothing says it is a share, so it was charged. |
+| `ticker` | string | yes |  |
+
+### MarketTaxPaidView
+
+What one market took as tax from a backtest's trades.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number \| null | yes | The money it took. |
+| `country` | string | yes | The country of the companies it covers, as an ISO code. |
+| `currency` | string \| null | yes | Of amount, null when it is not known. |
+| `label` | string | yes | Its name in English. |
+| `name` | string | yes | The tax, such as uk_stamp_duty. |
+| `rates` | list[[MarketTaxRateView](#markettaxrateview)] | yes | The rates that were charged, oldest first. |
+
+### MarketTaxRateView
+
+A market tax's rate from the day it started.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bps` | number | yes | The rate in basis points of the trade, 50 for 0.5%. |
+| `since` | date | yes |  |
+| `source` | string | yes | The official page the rate was read from. |
+
+### MarketTaxSettings
+
+``[backtest.costs.market_taxes]``: taxes on share trades, by the country of the company.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `enabled` | boolean | no |  |
+| `exempt` | list[string] | no |  |
+| `facts` | dict[str, [TaxFacts](#taxfacts)] | no |  |
+| `on` | date \| null | no |  |
+
 ### MaxHoldingSettings
 
 | Field | Type | Required | Description |
@@ -8350,7 +8404,8 @@ What one order should cost, in the portfolio's currency.
 | `fees` | number | yes | Commissions and fees. |
 | `model` | "cost_model" \| "flat" | yes | cost_model: the [backtest.costs] model; flat: the legacy slippage and fee. |
 | `spread_and_impact` | number | yes | Money lost to the bid-ask spread and market impact (slippage). |
-| `total` | number | yes | spread_and_impact plus fees. |
+| `taxes` | number | no | Taxes the market takes on the trade, such as UK stamp duty. |
+| `total` | number | yes | spread_and_impact plus fees plus taxes. |
 
 ### OrderDraftApproval
 
@@ -10068,10 +10123,12 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `corrections` | list[[PnlCorrectionView](#pnlcorrectionview)] | no |  |
 | `costs` | [PnlCostSplitView](#pnlcostsplitview) \| null | no |  |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
+| `first_day` | date \| null | no |  |
 | `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `fx_stale_day` | date \| null | no |  |
 | `live` | boolean \| null | no |  |
+| `max_drawdown` | number \| null | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |
@@ -12333,6 +12390,13 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 | `universe` | [UniverseView](#universeview) | yes |  |
 | `warnings` | list[string] | no |  |
 
+### ScriptNote
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes | A stable name for the note, such as `ranking`. |
+| `text` | [Text](#text) | yes |  |
+
 ### SearchHitView
 
 | Field | Type | Required | Description |
@@ -12678,6 +12742,7 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 | `score_turnover` | number \| null | no |  |
 | `status` | string | yes |  |
 | `strategy_id` | string | yes |  |
+| `tied_dates` | integer | no |  |
 | `top_quantile_turnover` | number \| null | no |  |
 | `window` | list[any] | yes |  |
 
@@ -13967,6 +14032,17 @@ A corporate action a year's files leave out, or took in on a rebuild.
 | `per_share` | number | yes | New shares per old share for a split, cash per share in the instrument's currency for a dividend. |
 | `ticker` | string | yes |  |
 
+### TaxFacts
+
+What the lake knows about one instrument that decides its tax.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `company_country` | string \| null | no |  |
+| `kind` | string \| null | no |  |
+| `listed_on` | date \| null | no |  |
+| `values_eur` | dict[str, number] | no |  |
+
 ### TaxFileView
 
 A tax file as it was made.
@@ -14811,6 +14887,22 @@ Replaces the scope. A null list is no limit.
 | `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | yes | The asset classes the portfolio may open. Null is every one. |
 | `markets` | list[string] \| null | yes | The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one. |
 | `portfolio_id` | string | yes |  |
+
+### TradingViewScript
+
+The rules as a Pine Script file, or the reasons there is none.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `different` | list[[ScriptNote](#scriptnote)] | yes | What the script does in another way than Stonks. Also in the file. |
+| `filename` | string | yes |  |
+| `made_on` | date | yes |  |
+| `missing` | list[[ScriptNote](#scriptnote)] | yes | What Stonks does that the script does not. Also in the file. |
+| `name` | string | yes |  |
+| `pine_version` | integer | yes |  |
+| `refused` | list[[ScriptNote](#scriptnote)] | yes | Why there is no script. Empty when there is. |
+| `script` | string \| null | yes | The whole file. Null when `refused` has a reason. |
+| `version` | string | yes | Which rules these are, as the script's header says it: `draft, version 3`, or `strategy` and its id. |
 
 ### TrialCheckView
 

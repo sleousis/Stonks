@@ -33,7 +33,9 @@ worker processes alike. A strategy that could not be scored at all (it did
 not load, its sandbox worker stopped, it raised on every ticker) is left out
 of ``scores`` and named in :attr:`SignalSet.unscored`, and one that raised on
 some tickers is in both, so whoever decides holds those positions
-(:mod:`stonks.portfolio.unscored`).
+(:mod:`stonks.portfolio.unscored`). The same holds when the prices of every
+name stopped: that is a price update that failed, not a market where every
+name stopped trading, so no strategy is scored on it.
 
 Shorts (roadmap 16.3): with ``allow_short`` the ranker also keeps the
 negative scores (``score < -threshold``) of strategies that support shorts,
@@ -52,14 +54,17 @@ from datetime import date
 from functools import partial
 from typing import Any, Literal
 
+import pandas as pd
+
 from stonks.backtest.costs import CostModelSettings
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
+from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession, PointInTimeLake
-from stonks.strategies._common import strategy_view
+from stonks.strategies._common import is_recent, strategy_view
 from stonks.strategies.costs import bind_costs
 from stonks.strategies.soft_fail import ScoreFailure, TickerScorer, score_tickers
 
@@ -263,8 +268,14 @@ class Ranker:
                 continue
             views[sid] = by_names.setdefault(own.listed, own)
             instances[sid] = bind_costs(strategy, self._costs)
-        parallel = self._score_parallel(instances, as_of, asset_classes, universe, views)
+        outage = self._prices_stopped(universe, as_of) if instances else None
+        parallel = (
+            {} if outage else self._score_parallel(instances, as_of, asset_classes, universe, views)
+        )
         for sid, strategy in instances.items():
+            if outage is not None:
+                unscored[sid] = outage
+                continue
             short: dict[str, float] = {}
             if sid in parallel:
                 longs, failure = parallel[sid]
@@ -291,6 +302,26 @@ class Ranker:
             views=views,
         )
         return self.signals.ranked()
+
+    def _prices_stopped(self, universe: Sequence[str], as_of: date) -> ScoreFailure | None:
+        """The failure of every strategy when several names of the universe
+        have daily bars and none has a recent one. ``None`` while one of them
+        still trades. One name alone may well have stopped trading, so it is
+        scored, and what it held can still be sold."""
+        if len(universe) < 2:
+            return None
+        rows = self._lake.sql(
+            "SELECT count(DISTINCT ticker) AS names, max(date) AS last"
+            f" FROM {prices_relation(self._lake, universe)}"
+            " WHERE ticker = ANY(?) AND date <= ?",
+            [list(universe), as_of],
+        )
+        last = rows["last"].iloc[0]
+        if int(rows["names"].iloc[0]) < 2 or is_recent(pd.Timestamp(last), as_of):
+            return None
+        day = pd.Timestamp(last).date().isoformat()
+        _log.warning("ranker.prices_stopped", last_bar=day, as_of=as_of.isoformat())
+        return ScoreFailure(error=f"no daily price of any name since {day}")
 
     def _members(self, view: Any, as_of: date) -> list[str]:
         """The universe, less names that are not members of ``universe_id``
