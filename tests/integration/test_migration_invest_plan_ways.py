@@ -39,7 +39,7 @@ def old(tmp_path, monkeypatch):
     path = tmp_path / "old.sqlite"
     real = state_module.migration_files
     monkeypatch.setattr(
-        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 163]
+        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 164]
     )
     with SqliteState(path) as state:
         state.migrate()
