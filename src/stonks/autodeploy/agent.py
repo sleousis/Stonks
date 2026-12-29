@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -64,6 +64,14 @@ from stonks.autodeploy.selfupdate import SelfUpdate
 from stonks.autodeploy.settings import DeploySettings, read_env_file
 from stonks.autodeploy.swap import Swapper
 from stonks.autodeploy.system import Machine
+from stonks.autodeploy.watchdog import (
+    DEPLOY_LIMIT_S,
+    IDLE_LIMIT_S,
+    Watchdog,
+    WatchedClock,
+    WatchedHttp,
+    WatchedShell,
+)
 
 WATCH_FILE = "watch.json"
 MIRROR_DIR = "mirror.git"
@@ -91,6 +99,11 @@ class Parts:
     inbox: Inbox
     selfupdate: SelfUpdate
     pipeline: Pipeline
+    watchdog: Watchdog = field(default_factory=Watchdog)
+
+
+#: Phases in which no deploy step runs.
+_BETWEEN_DEPLOYS = frozenset({"idle", "waiting_checks", "quiet", "deferred", "failed_down"})
 
 
 def _env(settings: DeploySettings) -> dict[str, str]:
@@ -108,8 +121,14 @@ def build_parts(
     http: Http | None = None,
     runner: AppRunner | None = None,
 ) -> Parts:
+    watchdog = Watchdog()
     machine = machine or Machine()
-    http = http or UrllibHttp()
+    machine = Machine(
+        clock=WatchedClock(machine.clock, watchdog),
+        shell=WatchedShell(machine.shell, watchdog),
+        probe=machine.probe,
+    )
+    http = WatchedHttp(http or UrllibHttp(), watchdog)
     env = _env(settings)
     clock, shell, probe = machine.clock, machine.shell, machine.probe
     app = AppClient(http, settings.app_url, env.get(DEPLOY_TOKEN_ENV), settings.app_timeout_seconds)
@@ -198,6 +217,7 @@ def build_parts(
         inbox=Inbox(home),
         selfupdate=selfupdate,
         pipeline=pipeline,
+        watchdog=watchdog,
     )
 
 
@@ -243,6 +263,9 @@ class Agent:
         self.write_state()
 
     def write_state(self) -> None:
+        idle = self.phase in _BETWEEN_DEPLOYS
+        self.p.watchdog.limit_s = IDLE_LIMIT_S if idle else DEPLOY_LIMIT_S
+        self.p.watchdog.beat()
         current = self.p.swapper.pointers.current()
         running = (
             RunningRelease(sha=current.sha, since=current.since, pr=current.pr, title=current.title)
@@ -336,6 +359,7 @@ class Agent:
         """Until a self-update (exit code 3) or a fatal error."""
         instance = InstanceLock(self.p.home, self.p.machine.probe)
         instance.acquire()
+        self.p.watchdog.start()
         try:
             write_app_env(self.p.home, self.s)
             self.recover()
@@ -349,6 +373,7 @@ class Agent:
                 self.clock.sleep(self.s.poll_seconds)
             return self.exit_code
         finally:
+            self.p.watchdog.stop()
             instance.release()
 
     def recover(self) -> None:

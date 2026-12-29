@@ -396,6 +396,23 @@ def test_idle_or_stale_deploy_state_is_not_updating(tmp_path, phase, age):
     assert _deploy(tmp_path, phase, age).detail["updating"] is False
 
 
+@pytest.mark.parametrize(
+    ("phase", "age", "silent"),
+    [
+        ("idle", 60, False),
+        ("idle", 1000, True),
+        ("deferred", 1000, True),
+        ("building", 9000, False),  # one long step writes nothing for a while
+        ("building", 3 * 86400, True),
+        ("rolling_back", 6 * 3600, False),
+        ("rolling_back", 8 * 3600, True),
+        ("made_up", 1000, True),
+    ],
+)
+def test_a_deployer_that_stopped_reporting_is_silent(tmp_path, phase, age, silent):
+    assert _deploy(tmp_path, phase, age).detail["silent"] is silent
+
+
 def test_no_deploy_state_file_is_unavailable_not_failed(tmp_path):
     reading = DeploySource(_settings(tmp_path, deploy_state_path=tmp_path / "none.json")).collect(
         1.0

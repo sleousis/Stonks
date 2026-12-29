@@ -60,7 +60,7 @@ import json
 import os
 import socket
 import uuid
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -76,6 +76,7 @@ from stonks.accounts.retirement import ChoiceState, stopped_follows
 from stonks.backtest.costs import CostModel, CostModelSettings, FixedCostModel
 from stonks.backtest.fills import ExecutionSettings
 from stonks.backtest.simulated_broker import FinancingEvent, SimulatedBroker
+from stonks.backtest.tax_facts import with_tax_facts
 from stonks.config_overrides.fingerprint import settings_fingerprint
 from stonks.config_overrides.store import OverrideStore
 from stonks.core.clock import SYSTEM_CLOCK
@@ -474,6 +475,15 @@ class TickSettings:
         if self.costs is not None:
             return self.costs.build()
         return FixedCostModel(self.slippage_bps, self.fee_per_trade)
+
+    def with_market_taxes(self, lake: Any, tickers: Iterable[str], as_of: date) -> TickSettings:
+        """These settings with what decides the market tax of ``tickers``
+        on ``as_of``, so paper fills, cash checks and TCA charge what a
+        backtest charges."""
+        if self.costs is None:
+            return self
+        costs = with_tax_facts(self.costs, lake, tickers, end=as_of)
+        return self if costs is self.costs else replace(self, costs=costs)
 
     def lot_rule(self, *, external: bool) -> LotRule:
         """The lot rule of a book: its broker's profile at a real broker
@@ -963,6 +973,18 @@ def _pit_session(settings: TickSettings, lake: DuckDBLake, as_of: date) -> PitSe
     return PitSession(lake, listed=listed_tickers(traded, settings.benchmark), traded=traded)
 
 
+def _priced_names(state: SqliteState, settings: TickSettings, plan: TickPlan) -> set[str]:
+    """Every name the tick may buy: the universes, the strategies' own lists
+    and the waiting orders."""
+    names = set(settings.names())
+    for book in plan.books:
+        names.update(book.spec.universe or ())
+    waiting = state.sql(
+        "SELECT DISTINCT ticker FROM orders WHERE status IN ('pending', 'partially_filled')"
+    )
+    return names | {str(r["ticker"]) for r in waiting}
+
+
 def _run_tick_body(
     state: SqliteState,
     lake: DuckDBLake,
@@ -986,6 +1008,7 @@ def _run_tick_body(
     if settings.own_lists is None:
         only = settings.universe if settings.scoped else None
         settings = replace(settings, own_lists=own_lists(registry, lake, as_of, tickers=only))
+    settings = settings.with_market_taxes(lake, _priced_names(state, settings, plan), as_of)
     pit = _pit_session(settings, lake, as_of)
     # 1. signal phase: every active strategy scored once.
     with TickDeadline(

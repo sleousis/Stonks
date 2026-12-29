@@ -8,6 +8,9 @@ from datetime import date
 import pandas as pd
 import pytest
 
+from stonks.backtest.costs import CostModelSettings
+from stonks.backtest.market_taxes import MarketTaxSettings
+from stonks.backtest.tax_facts import with_tax_facts
 from stonks.core.protocols import SurvivalReport
 from stonks.production.own_lists import own_lists, own_universe_ids
 from stonks.production.ranker import Ranker
@@ -189,3 +192,30 @@ def test_prices_that_stopped_are_judged_on_the_strategys_own_list(env, list_trad
     assert set(signals.unscored) == {held}
     assert "no daily price of any name" in signals.unscored[held].error
     assert signals.scores[scored] and held not in signals.scores
+
+
+def test_the_names_of_a_list_pay_their_market_tax(env):
+    """The tax facts are read for what a strategy's own list adds as well."""
+    lake, state, registry = env
+    lake.con.execute(
+        "INSERT INTO instruments (id, asset_class, isin, security_type, currency)"
+        " VALUES ('MC.PA', 'equity', 'FR0000121014', 'common_stock', 'EUR')"
+    )
+    days = [d.date() for d in pd.bdate_range("2026-01-05", "2026-03-24")]
+    lake.upsert_prices(pd.DataFrame([_bar("MC.PA", d) for d in days]))
+    span = {"universe_id": "PARIS", "start_date": date(2020, 1, 1), "end_date": None}
+    lake.upsert_universe_membership(pd.DataFrame([{**span, "ticker": "MC.PA"}]))
+    _register(registry, universe_id="PARIS")
+
+    costs = CostModelSettings(market_taxes=MarketTaxSettings(enabled=True))
+    settings = TickSettings(universe=["UP.US"], initial_cash=10_000.0, costs=costs)
+    for day in (DAY, date(2026, 3, 23)):
+        run_tick(state, lake, registry, settings, as_of=day)
+    (fill,) = state.sql("SELECT quantity, price, fee FROM fills WHERE ticker = 'MC.PA'")
+    free = costs.model_copy(update={"market_taxes": MarketTaxSettings()})
+    taxed = with_tax_facts(costs, lake, ["MC.PA"], end=DAY).market_taxes
+    rate = taxed.bps("MC.PA", "buy", date(2026, 3, 23)) / 10_000
+    assert rate > 0
+    untaxed = free.for_asset_class("equity").fee_bps / 10_000
+    paid = fill["quantity"] * fill["price"]
+    assert fill["fee"] == pytest.approx(paid * (rate + untaxed), rel=0.01)
