@@ -245,22 +245,7 @@ def _tables(name: str, values: Mapping[str, Any]) -> list[str]:
 def costs_toml(settings: CostModelSettings, *, header: Sequence[str] = ()) -> str:
     """``settings`` as a ``[backtest.costs]`` TOML block, comments first."""
     lines = [f"# {line}" for line in header]
-<<<<<<< HEAD
-    lines += _table("backtest.costs", scalars)
-    lines += ["", *_table("backtest.costs.default", dumped["default"])]
-    lines += ["", *_table("backtest.costs.istar", dumped["istar"])]
-    for cls in sorted(dumped["asset_classes"]):
-        lines += ["", *_table(f"backtest.costs.asset_classes.{cls}", dumped["asset_classes"][cls])]
-    taxes = settings.market_taxes  # the facts come from the lake, never from a file
-    lines += ["", "[backtest.costs.market_taxes]", f"enabled = {_value(taxes.enabled)}"]
-    if taxes.exempt:
-        lines.append(f"exempt = [{', '.join(_value(t) for t in taxes.exempt)}]")
-    algo = dumped.get("exec_algo")
-    if algo:  # roadmap 23.16: the execution algo the fills assume
-        lines += ["", *_table("backtest.costs.exec_algo", {"name": algo["name"]})]
-        if algo.get("params"):
-            lines += ["", *_table("backtest.costs.exec_algo.params", algo["params"])]
-=======
-    lines += _tables("backtest.costs", settings.model_dump())
->>>>>>> origin/main
+    # The facts of the market taxes come from the lake, never from a file.
+    values = settings.model_dump(exclude={"market_taxes": {"facts", "on"}})
+    lines += _tables("backtest.costs", values)
     return "\n".join(lines) + "\n"

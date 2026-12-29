@@ -131,17 +131,6 @@ def test_costs_toml_round_trips_the_realistic_settings():
 
 def _round_trip(settings: CostModelSettings) -> CostModelSettings:
     parsed = tomllib.loads(costs_toml(settings))
-<<<<<<< HEAD
-    assert CostModelSettings.model_validate(parsed["backtest"]["costs"]) == settings
-
-
-def test_costs_toml_keeps_the_market_taxes_without_the_lakes_facts():
-    """A pasted block never switches the taxes off."""
-    rules = MarketTaxSettings(enabled=True, exempt=("A.LSE",), facts={"B.LSE": TaxFacts()})
-    settings = CostModelSettings.realistic().model_copy(update={"market_taxes": rules})
-    parsed = tomllib.loads(costs_toml(settings))["backtest"]["costs"]["market_taxes"]
-    assert parsed == {"enabled": True, "exempt": ["A.LSE"]}
-=======
     return CostModelSettings.model_validate(parsed["backtest"]["costs"])
 
 
@@ -182,4 +171,11 @@ def test_the_proposed_block_keeps_custom_commissions():
     parsed = tomllib.loads(fit.to_toml())
     costs = CostModelSettings.model_validate(parsed["backtest"]["costs"])
     assert costs.commissions.commission_multiplier == 2.0
->>>>>>> origin/main
+
+
+def test_costs_toml_keeps_the_market_taxes_without_the_lakes_facts():
+    """A pasted block never switches the taxes off."""
+    rules = MarketTaxSettings(enabled=True, exempt=("A.LSE",), facts={"B.LSE": TaxFacts()})
+    settings = CostModelSettings.realistic().model_copy(update={"market_taxes": rules})
+    parsed = tomllib.loads(costs_toml(settings))["backtest"]["costs"]["market_taxes"]
+    assert parsed == {"enabled": True, "exempt": ["A.LSE"]}

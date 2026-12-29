@@ -48,14 +48,11 @@ via ``_reruns``); nothing is random, so the report does not depend on
 
 from __future__ import annotations
 
-<<<<<<< HEAD
 import dataclasses
-=======
 import hashlib
 import math
 from collections.abc import Collection, Sequence
 from datetime import timedelta
->>>>>>> origin/main
 from typing import Any
 
 import numpy as np
@@ -231,7 +228,6 @@ class CrossInstrumentTest:
         return kept, dropped
 
 
-<<<<<<< HEAD
 def _with_market_taxes(context: Any, tickers: list[str]) -> Any:
     """``context`` with the market taxes of the held-out tickers too, which
     the run did not look up."""
@@ -241,7 +237,8 @@ def _with_market_taxes(context: Any, tickers: list[str]) -> Any:
     start, end = context.val_window
     taxed = with_tax_facts(costs, context.lake, tickers, start=start, end=end)
     return context if taxed is costs else dataclasses.replace(context, costs=taxed)
-=======
+
+
 def pick_held_out(
     strategy: Any,
     context: Any,
@@ -315,7 +312,6 @@ def pick_held_out(
 def _exchange_suffix(ticker: str) -> str:
     """``US`` for ``AAPL.US``, empty for a ticker without a suffix."""
     return ticker.rpartition(".")[2] if "." in ticker else ""
->>>>>>> origin/main
 
 
 def _asset_classes(lake: Any, tickers: list[str]) -> dict[str, str]:
