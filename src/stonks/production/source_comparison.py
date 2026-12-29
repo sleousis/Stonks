@@ -188,7 +188,7 @@ def compare_candidate(
     ours_vs = compare_statement_values(ours, first)
     years = [d.year for d in pd.to_datetime(theirs["period_end"])]
     return ComparisonCounts(
-        companies=int(theirs["ticker"].nunique()),
+        companies=len(set(theirs["ticker"])),
         first_year=min(years) if len(years) else None,
         last_year=max(years) if len(years) else None,
         held_now=len(held),

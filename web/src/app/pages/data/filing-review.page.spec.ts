@@ -129,7 +129,7 @@ describe('FilingReviewPage', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     el('form').dispatchEvent(new Event('submit', { cancelable: true }));
-    const put = await nextRequest(http, '/api/filing-review/figures/2');
+    const put = await nextRequest(http, '/api/filing-review/figures/2', 'PUT');
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toEqual({ value: -5_000_000 });
     const after = review({ checked: 2 });
@@ -175,7 +175,7 @@ describe('FilingReviewPage', () => {
   it('offers the first draw when there is none', async () => {
     await open(null);
     button('Draw 30 filings').click();
-    const post = await nextRequest(http, '/api/filing-review');
+    const post = await nextRequest(http, '/api/filing-review', 'POST');
     expect(post.request.method).toBe('POST');
     expect(post.request.body).toEqual({ replace: false });
     post.flush(review());

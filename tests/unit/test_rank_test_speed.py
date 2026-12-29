@@ -98,7 +98,9 @@ def test_the_market_tables_are_the_same_in_parts_and_from_the_cache(lake, tmp_pa
         same(load(), whole)
 
     # a changed bar is never served from before it changed
-    lake.con.execute("UPDATE bars SET close = close * 1.1 WHERE ticker = 'S3.US'")
+    lake.con.execute(
+        "UPDATE bars SET close = close * 1.1, adj_close = adj_close * 1.1 WHERE ticker = 'S3.US'"
+    )
     changed = load()
     assert not changed.closes["S3.US"].equals(whole.closes["S3.US"])
     # and the folder keeps no more than it was told

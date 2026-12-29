@@ -179,14 +179,14 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
                         </span>
                         <span>
                           {{ 'You read' | t }}
-                          <span class="num-text">{{ amount(g.document_value) }}</span>.
+                          <span class="num">{{ amount(g.document_value) }}</span>.
                           {{ 'Stored' | t }}
-                          <span class="num-text">{{ amount(g.stored_value) }}</span>.
+                          <span class="num">{{ amount(g.stored_value) }}</span>.
                         </span>
                         @if (g.later_value !== null && g.later_value !== undefined) {
                           <span class="muted">
                             {{ 'A later filing corrected it to' | t }}
-                            <span class="num-text">{{ amount(g.later_value) }}</span>.
+                            <span class="num">{{ amount(g.later_value) }}</span>.
                           </span>
                         }
                       }
@@ -312,10 +312,6 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
     .page-section {
       margin-top: var(--section-gap);
     }
-    .score {
-      padding-bottom: var(--space-4);
-      border-bottom: 1px solid var(--rule);
-    }
     .score-line,
     .vendor-line {
       margin: 0 0 var(--space-2);
@@ -348,6 +344,7 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
     .picker {
       display: flex;
       align-items: end;
+      padding-top: var(--space-4);
       gap: var(--space-3);
     }
     .picker .field {
@@ -586,7 +583,7 @@ export class FilingReviewPage {
 
   /** The stored name as people write it: "Net income". The filing is in English too. */
   protected name(g: ReviewFigure): string {
-    const words = g.line_item.replace(/_/g, ' ');
+    const words = g.line_item.replace(/_/g, ' ').replace(/^eps\b/, 'EPS');
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
