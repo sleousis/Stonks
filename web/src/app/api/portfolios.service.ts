@@ -88,8 +88,8 @@ export class PortfoliosService {
   }
 
   /** Off from the next open. The set-up stays. */
-  turnOffIntraday(id: string): Promise<IntradaySetupView> {
-    return unwrap(turnOffPortfolioIntraday({ path: { portfolio_id: id } }));
+  async turnOffIntraday(id: string): Promise<void> {
+    await unwrap(turnOffPortfolioIntraday({ path: { portfolio_id: id } }));
   }
 
   /** A portfolio's own risk limits, next to what it follows. Silent, like `scope`. */

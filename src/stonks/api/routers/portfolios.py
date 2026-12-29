@@ -248,16 +248,18 @@ def set_intraday(
 
 @router.delete(
     "/{portfolio_id}/intraday",
-    response_model=IntradaySetupView,
+    status_code=204,
+    response_class=Response,
     operation_id="turnOffPortfolioIntraday",
     dependencies=needs(Permission.PAPER_MANAGE),
 )
 def turn_off_intraday(
     portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
-) -> IntradaySetupView:
+) -> Response:
     """Turn the intraday strategy off from the next open. The set-up stays.
     To stop it while it trades, stop its engine book."""
-    return services.intraday_setup.turn_off(principal, portfolio_id)
+    services.intraday_setup.turn_off(principal, portfolio_id)
+    return Response(status_code=204)
 
 
 @router.get(

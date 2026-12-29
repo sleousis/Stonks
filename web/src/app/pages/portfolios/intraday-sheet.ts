@@ -539,7 +539,9 @@ export class IntradaySheet {
     if (!p || this.busy()) return;
     this.busy.set(true);
     try {
-      this.fill(await this.api.turnOffIntraday(p.id));
+      await this.api.turnOffIntraday(p.id);
+      const was = this.setup();
+      if (was) this.fill({ ...was, on: false, next_open: null });
       this.toasts.success(t('{name} no longer trades during the day.', { name: p.name }));
       this.changed.emit();
     } catch {

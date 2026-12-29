@@ -879,7 +879,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
 | GET | `/api/portfolios/{portfolio_id}/intraday` | Get Intraday | `data.read` |  | [IntradaySetupView](#intradaysetupview) |
 | PUT | `/api/portfolios/{portfolio_id}/intraday` | Set Intraday | `paper.manage` | [IntradayPlan](#intradayplan) | [IntradaySetupView](#intradaysetupview) |
-| DELETE | `/api/portfolios/{portfolio_id}/intraday` | Turn Off Intraday | `paper.manage` |  | [IntradaySetupView](#intradaysetupview) |
+| DELETE | `/api/portfolios/{portfolio_id}/intraday` | Turn Off Intraday | `paper.manage` |  |  |
 | GET | `/api/portfolios/{portfolio_id}/risk-limits` | Get Portfolio Risk Limits | `data.read` |  | [PortfolioLimitsView](#portfoliolimitsview) |
 | PUT | `/api/portfolios/{portfolio_id}/risk-limits` | Set Portfolio Risk Limits | `paper.manage` | [PortfolioLimitsUpdate](#portfoliolimitsupdate) | [PortfolioLimitsView](#portfoliolimitsview) |
 | GET | `/api/portfolios/{portfolio_id}/shares` | List Shares | `data.read` |  | [Page_PortfolioShareView_](#page_portfolioshareview_) |

@@ -181,7 +181,10 @@ describe('IntradaySheet (REQ-LEAD-INTRA-1)', () => {
       'The replay decided something else',
     );
     [...el.querySelectorAll<HTMLButtonElement>('[data-testid="state"] button')][0].click();
-    (await nextRequest(controller, URL, 'DELETE')).flush({ ...ON, on: false, next_open: null });
+    (await nextRequest(controller, URL, 'DELETE')).flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="state"]')).toBeNull();

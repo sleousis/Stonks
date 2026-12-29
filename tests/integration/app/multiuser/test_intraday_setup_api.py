@@ -69,7 +69,9 @@ def test_the_key_holder_sets_it_up_and_the_engine_has_the_book(client, app, book
     ]
     assert shown["strategies"] == ["intraday_orb"] and shown["broker"] == "simulated"
 
-    off = client.delete(_url(book), headers=headers).json()
+    gone = client.delete(_url(book), headers=headers)
+    assert gone.status_code == 204 and gone.content == b""
+    off = client.get(_url(book), headers=headers).json()
     assert not off["on"] and off["next_open"] is None
     assert off["plan"]["strategy_id"] == "intraday_orb"
     assert app.state.services.context.settings.engine.books == []

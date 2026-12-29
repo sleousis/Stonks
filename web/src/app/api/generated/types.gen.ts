@@ -65492,7 +65492,7 @@ export type TurnOffPortfolioIntradayResponses = {
     /**
      * Successful Response
      */
-    200: IntradaySetupView;
+    204: void;
 };
 
 export type TurnOffPortfolioIntradayResponse = TurnOffPortfolioIntradayResponses[keyof TurnOffPortfolioIntradayResponses];

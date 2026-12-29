@@ -211,7 +211,7 @@ class IntradaySetupService:
             self._ctx.invalidate_settings()
             return self._view(state, principal, book)
 
-    def turn_off(self, principal: Principal, portfolio_id: str) -> IntradaySetupView:
+    def turn_off(self, principal: Principal, portfolio_id: str) -> None:
         """It trades no more from the next open. The set-up stays, to turn
         on again."""
         require(principal, Permission.PAPER_MANAGE)
@@ -231,7 +231,6 @@ class IntradaySetupService:
                     portfolio_id=book.id,
                 )
             self._ctx.invalidate_settings()
-            return self._view(state, principal, book)
 
     # ---- internals ------------------------------------------------------------------
 
