@@ -188,6 +188,7 @@ Old code on a migrated store can corrupt data or crash in ways the gate does not
 
 - Task `Stonks deployer`: current user, Interactive, Limited (no admin), at sign-in and every 5 minutes, hidden with `conhost --headless`, "do not start a new instance" (CD-33).
 - `supervisor.ps1` starts `python -m stonks.autodeploy run` from the release named in `deployer.json`, restarts it after a crash with backoff, and logs. It is tiny and changes only through `install.ps1`.
+- The supervisor sees a deployer that exits, not one that hangs. So the deployer watches itself (`watchdog.py`): without a sleep, command, request or state write for 15 minutes (an hour inside a deploy step, plus the time limit of the command under way) it ends its children and exits with code 5, which counts as a crash.
 - A single-instance lock in the deploy home stops two deployers; `deploy.lock` stops two deploys (CD-32). A lock older than 2 h with a dead pid is taken over and the takeover is logged.
 - At start the deployer reads `journal.jsonl` and finishes or rolls back the deploy in progress (CD-34).
 

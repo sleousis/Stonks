@@ -169,6 +169,7 @@ def _open_key(alert: MonitorAlert) -> str:
 RUNBOOKS: dict[str, str] = {
     "disk_low": "docs/runbooks/disk-full.md",
     "disk_trend": "docs/runbooks/disk-full.md",
+    "deployer_silent": "docs/runbooks/deploy-failed.md",
 }
 
 
