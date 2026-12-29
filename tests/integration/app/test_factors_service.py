@@ -3,12 +3,14 @@ values at a date and tear sheets, over a real lake."""
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import date
 
 import numpy as np
 import pandas as pd
 import pytest
 
+import stonks.app.factors as factors_module
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.factors import (
@@ -18,6 +20,7 @@ from stonks.app.factors import (
     FactorValuesRequest,
     RankTestRequest,
 )
+from stonks.core.cancel import Cancelled
 from stonks.factors.cache import ParquetPanelCache
 from stonks.store.lake import DuckDBLake
 
@@ -162,6 +165,52 @@ def test_tearsheet_through_the_panel_cache(service):
     again = service.run_tearsheet(request)
     assert service.cache.hits >= 1 and service.cache.misses == misses
     assert again.horizons == view.horizons
+
+
+class _Job:
+    """The part of a job context a tear sheet uses."""
+
+    job_id = "job-1"
+
+    def __init__(self) -> None:
+        self.cancelled = False
+        self.callbacks: list = []
+
+    @contextmanager
+    def interrupting(self, callback):
+        self.callbacks.append(callback)
+        try:
+            yield
+        finally:
+            self.callbacks.remove(callback)
+
+    def check_cancelled(self) -> None:
+        if self.cancelled:
+            raise Cancelled("stop")
+
+
+def test_a_cancel_interrupts_the_tearsheet_and_leaves_no_trial(service, monkeypatch):
+    """The running query is interrupted, and a sheet built from reads that
+    were cut short is neither returned nor counted."""
+    job, bound = _Job(), []
+    original = factors_module.factor_tearsheet
+
+    def cancelled_on_the_way(*args, **kwargs):
+        sheet = original(*args, **kwargs)
+        bound.extend(job.callbacks)
+        job.cancelled = True
+        return sheet
+
+    monkeypatch.setattr(factors_module, "factor_tearsheet", cancelled_on_the_way)
+    recorded: list = []
+    monkeypatch.setattr(service, "_record_tearsheet", lambda *a: recorded.append(a))
+    request = FactorTearSheetRequest(
+        factor="ROC20", universe=TICKERS, start=date(2025, 9, 1), end=date(2026, 3, 31)
+    )
+    with pytest.raises(Cancelled):
+        service.run_tearsheet(request, job=job)
+    assert [callback.__name__ for callback in bound] == ["interrupt"]
+    assert job.callbacks == [] and recorded == []
 
 
 def test_tearsheet_over_a_stored_universe(service):

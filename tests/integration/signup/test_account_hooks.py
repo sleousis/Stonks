@@ -15,6 +15,7 @@ import pytest
 
 from stonks.accounts import Role
 from stonks.accounts.data_export import DataExportService
+from stonks.accounts.deletion import AccountDeletion
 from stonks.accounts.erasure import AccountErasure, ErasureRefused
 from stonks.accounts.hooks.base import AccountDataHook, account_hooks, claimed_tables
 from stonks.app.errors import RateLimitedError
@@ -480,3 +481,123 @@ def test_an_admin_export_is_the_same_file_as_the_persons_own(db, factory, tmp_pa
             }
 
     assert tables(admin) == tables(own)
+
+
+def _guard(state: SqliteState, table: str, event: str) -> None:
+    """A later schema change that refuses this write on a personal table."""
+    state.execute(
+        f"CREATE TRIGGER guard_{table} BEFORE {event} ON {table}"
+        " BEGIN SELECT RAISE(ABORT, 'kept'); END"
+    )
+
+
+def _incomplete(state: SqliteState) -> list[list[str]]:
+    rows = state.sql(
+        "SELECT details_json FROM audit_log WHERE action = 'account.deletion_incomplete'"
+        " ORDER BY id"
+    )
+    return [json.loads(r["details_json"])["tables"] for r in rows]
+
+
+def test_an_erasure_a_table_refuses_is_not_called_done_and_runs_again(db, tmp_path):
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        _seed(state, uid)
+        _guard(state, "journal_playbooks", "DELETE")
+        erasure = AccountErasure(state, clock=lambda: NOW, data_dir=tmp_path)
+        with pytest.raises(ErasureRefused, match="nothing was deleted yet"):
+            erasure.erase(uid, actor="user:usr_owner", by="admin", reason="asked")
+        # nothing half done: the person's rows and their address are all there
+        user = state.sql("SELECT email, deleted_at, deletion_due_at FROM users WHERE id = ?", [uid])
+        assert tuple(user[0]) == ("t@example.com", None, TS)
+        assert _count(state, "SELECT COUNT(*) FROM telegram_links WHERE user_id = ?", [uid]) == 1
+        assert _count(state, "SELECT COUNT(*) FROM audit_log WHERE action = ?", ["account.deleted"]) == 0  # fmt: skip
+        assert _incomplete(state) == [["journal_playbooks"]]
+
+        # the daily cleanup tries again, and says so while it still fails
+        deletion = AccountDeletion(state, clock=lambda: NOW, data_dir=tmp_path)
+        assert deletion.run_due() == {"erased": 0, "blocked": 1, "failed": 0}
+        assert _incomplete(state) == [["journal_playbooks"]] * 2
+        state.execute("DROP TRIGGER guard_journal_playbooks")
+        assert deletion.run_due() == {"erased": 1, "blocked": 0, "failed": 0}
+        assert _count(state, "SELECT COUNT(*) FROM journal_playbooks", []) == 0
+        assert state.sql("SELECT email FROM users WHERE id = ?", [uid])[0][0] is None
+
+
+def test_an_erasure_replayed_after_a_restore_keeps_the_account_closed_until_it_works(db):
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        _seed(state, uid)
+        _guard(state, "telegram_links", "DELETE")
+        with pytest.raises(ErasureRefused):
+            AccountErasure(state, clock=lambda: NOW).erase(
+                uid, actor="service:restore", by="restore_replay", replay=True
+            )
+        row = state.sql("SELECT status, deletion_due_at FROM users WHERE id = ?", [uid])[0]
+        assert tuple(row) == ("disabled", TS)
+
+
+def test_a_deletion_request_that_cannot_close_every_way_in_changes_nothing(db):
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        _seed(state, uid)
+        _guard(state, "api_tokens", "UPDATE")
+        with pytest.raises(ErasureRefused, match="nothing was changed"):
+            AccountDeletion(state, clock=lambda: NOW).request(uid, actor=f"user:{uid}")
+        due = state.sql("SELECT deletion_due_at FROM users WHERE id = ?", [uid])[0][0]
+        assert due is None
+        assert _count(state, "SELECT COUNT(*) FROM subscriptions WHERE user_id = ?", [uid]) == 1
+
+
+def test_a_row_another_hook_was_still_holding_goes_in_the_end(db, monkeypatch):
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        state.execute("CREATE TABLE a_parent (id INTEGER PRIMARY KEY, user_id TEXT)")
+        state.execute("CREATE TABLE b_child (parent INTEGER REFERENCES a_parent(id), user_id TEXT)")
+        state.execute("INSERT INTO a_parent VALUES (1, ?)", [uid])
+        state.execute("INSERT INTO b_child VALUES (1, ?)", [uid])
+
+        class Parent(AccountDataHook):
+            area = "a"
+            personal = (("a_parent", "user_id"),)
+
+        class Child(AccountDataHook):
+            area = "b"
+            personal = (("b_child", "user_id"),)
+
+        monkeypatch.setattr(
+            "stonks.accounts.erasure.account_hooks", lambda: (Parent(), Child(), *account_hooks())
+        )
+        AccountErasure(state, clock=lambda: NOW).erase(uid, actor=f"user:{uid}", by="self")
+        assert _count(state, "SELECT COUNT(*) FROM a_parent", []) == 0
+
+
+def test_the_persons_address_leaves_the_sign_in_tables(db):
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        for email in ("t@example.com", "other@example.com"):
+            state.execute(
+                "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
+                " VALUES (?, '203.0.113.9', 'password', 0, ?)",
+                [email, TS],
+            )
+            state.execute(
+                "INSERT INTO login_refusals (email, ip, refused_at) VALUES (?, '203.0.113.9', ?)",
+                [email, TS],
+            )
+        AccountErasure(state, clock=lambda: NOW).erase(uid, actor=f"user:{uid}", by="self")
+        for table in ("login_attempts", "login_refusals"):
+            assert [r[0] for r in state.sql(f"SELECT email FROM {table}")] == ["other@example.com"]
+
+
+def test_no_table_with_an_email_column_is_forgotten(db):
+    """A new table that holds an address must be named by a hook too."""
+    claimed = claimed_tables(account_hooks())
+    with SqliteState(db) as state:
+        tables = [
+            r["name"]
+            for r in state.sql("SELECT name FROM sqlite_master WHERE type = 'table'")
+            if "email" in {c["name"] for c in state.sql(f"PRAGMA table_info('{r['name']}')")}
+        ]
+    assert {"login_attempts", "login_refusals", "users"} <= set(tables)
+    assert [t for t in tables if t not in claimed] == []

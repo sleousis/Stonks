@@ -10,7 +10,7 @@ from typing import Any
 
 from stonks.reporting.charts import line_chart
 from stonks.reporting.html import CSS, disclaimer_footer, e, table, tile
-from stonks.reporting.signals import _f, _p
+from stonks.reporting.signals import _f, _p, tied_line
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -173,7 +173,7 @@ def render_factor_section(sheet: Any) -> str:
     return (
         f'<section>{head}<div class="tiles">{tiles}</div>'
         f"<h3>IC per horizon</h3>{ic_table}{_costs_section(sheet)}"
-        f"<h3>Mean forward return per bucket (Q1 lowest values)</h3>{q_table}"
+        f"<h3>Mean forward return per bucket (Q1 lowest values)</h3>{q_table}{tied_line(sheet)}"
         f"{_provenance_section(sheet)}"
         f"{_curves(sheet)}{alpha}{_group_tables(sheet)}{_monthly_section(sheet)}</section>"
     )

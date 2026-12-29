@@ -677,6 +677,10 @@
             </section>
           </div>
 
+          @if (isRules()) {
+            <app-tradingview-script *appSection from="strategy" [itemId]="s.id" />
+          }
+
           <section *appSection class="page-section" aria-labelledby="survival-title">
             <header class="section-head">
               <h2 id="survival-title">{{ 'Robustness tests' | t }}</h2>

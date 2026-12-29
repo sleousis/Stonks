@@ -215,6 +215,7 @@ READS: frozenset[str] = frozenset({
     "live stage show", "live stage report", "live stage path", "live rehearsal list",
     "live downtime", "live route-report", "record progress", "record reports", "record preview",
     "record publishing show", "settings list", "starter list",
+    "studio tradingview",
     "ops away", "ops status", "retention show", "data quarantine list",
 })  # fmt: skip
 

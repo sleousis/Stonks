@@ -51,6 +51,18 @@ describe('FactorTearsheetResult', () => {
     expect(el.textContent).toContain('mom_12_1: higher is better.');
   });
 
+  it('says when names with the same value share the buckets', async () => {
+    await render({ ...TEARSHEET, n_dates: 150, tied_dates: 120 });
+    expect(section('Return per bucket').querySelector('.tied')!.textContent).toContain(
+      'On 120 of 150 dates there were too few different values to fill every bucket.',
+    );
+  });
+
+  it('says nothing about shared buckets when every bucket had its own values', async () => {
+    await render({ ...TEARSHEET, tied_dates: 0 });
+    expect(el.querySelector('.tied')).toBeNull();
+  });
+
   it('says where the buckets ended, and dashes the bottom one (REQ-QUAL-A11Y-4)', async () => {
     await render({
       ...TEARSHEET,
