@@ -2,9 +2,10 @@
 
 Computes the trailing return over ``lookback_days`` bars that end
 ``skip_days`` bars ago, and estimates expected forward return to be that
-same value (a crude but standard proxy for momentum). Decide logic: buy
-the top-ranked ticker with available cash; sell any existing holdings
-that no longer appear in the current ranking.
+same value (a crude but standard proxy for momentum). A name that stopped
+trading has no score. Decide logic: buy the top-ranked ticker that has a
+price with available cash; sell any existing holdings that no longer appear
+in the current ranking.
 
 Defaults (BL-43): a six-month lookback that skips the last month. Chan
 finds momentum at 3 to 12 months, and one month is the short-term
@@ -28,7 +29,8 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
-from stonks.strategies._common import LakeBarCaches
+from stonks.strategies._common import LakeBarCaches, is_fresh
+from stonks.strategies._vectorized import still_trading
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.block import block_is_current, per_bar_block, stamp_cutoffs
 
@@ -139,31 +141,38 @@ class Momentum(BaseStrategy):
                     )
                 )
 
-        # 2. buy the top pick if we don't already hold it
-        if my_picks:
-            sorted_picks = sorted(my_picks, key=lambda p: p[0], reverse=True)
-            _, top = sorted_picks[0]
-            price = prices.get(top)
-            if (
-                price
-                and price > 0
-                and portfolio.positions.get(top, 0.0) <= 0
-                and portfolio.cash > 0
-            ):
-                qty = (portfolio.cash * float(self.params["allocation"])) / price
-                if qty > 0:
-                    orders.append(
-                        Order(
-                            client_id=f"{self.id}:buy:{top}:{as_of.isoformat()}",
-                            ticker=top,
-                            side="buy",
-                            quantity=qty,
-                            order_type="market",
-                            strategy_id=self.id,
-                        )
+        # 2. buy the best pick we can price, unless we hold a better one
+        top = self._pick_to_buy(my_picks, portfolio, prices)
+        if top is not None and portfolio.cash > 0:
+            qty = (portfolio.cash * float(self.params["allocation"])) / prices[top]
+            if qty > 0:
+                orders.append(
+                    Order(
+                        client_id=f"{self.id}:buy:{top}:{as_of.isoformat()}",
+                        ticker=top,
+                        side="buy",
+                        quantity=qty,
+                        order_type="market",
+                        strategy_id=self.id,
                     )
+                )
 
         return orders
+
+    @staticmethod
+    def _pick_to_buy(
+        my_picks: Sequence[tuple[float, str]],
+        portfolio: Portfolio,
+        prices: Mapping[str, float],
+    ) -> str | None:
+        """The best pick with a price, or ``None`` when a pick at least as
+        good is already held."""
+        for _, ticker in sorted(my_picks, key=lambda p: p[0], reverse=True):
+            if portfolio.positions.get(ticker, 0.0) > 0:
+                return None
+            if (prices.get(ticker) or 0.0) > 0:
+                return ticker
+        return None
 
     # ---- vectorised pre-screen (BL-49, lab/vectorized.py) --------------------
 
@@ -185,6 +194,7 @@ class Momentum(BaseStrategy):
             with np.errstate(divide="ignore", invalid="ignore"):
                 score[start:] = np.where(past > 0, now / past - 1.0, np.nan)
         picks = np.nan_to_num(score, nan=-np.inf) > float(p["threshold"])
+        picks &= still_trading(closes)
         weights = np.zeros((n_bars, n_tickers))
         held = -1
         for t in range(n_bars):
@@ -224,7 +234,7 @@ class Momentum(BaseStrategy):
 
         cache = self._bar_caches.for_lake(lake)
         cutoffs = stamp_cutoffs(stamps, Interval.DAY_1)
-        return per_bar_block(cache, tickers, Interval.DAY_1, cutoffs, per_bar)
+        return per_bar_block(cache, tickers, Interval.DAY_1, cutoffs, per_bar, trading_at=stamps)
 
     def _lookback_return(self, ticker: str, as_of: date, lake: Any) -> float | None:
         if lake is None:
@@ -233,9 +243,10 @@ class Momentum(BaseStrategy):
         skip = int(self.params["skip_days"])
         # Only daily bars complete at this decision (RS-03): the day's own
         # bar at a daily decision, the previous session's mid-session.
-        closes = self._bar_caches.for_lake(lake).last_n_closes(
-            ticker, Interval.DAY_1, as_of, lookback + skip + 1
-        )
+        cache = self._bar_caches.for_lake(lake)
+        if not is_fresh(cache, ticker, as_of):
+            return None  # it stopped trading: its last rise must not block the others
+        closes = cache.last_n_closes(ticker, Interval.DAY_1, as_of, lookback + skip + 1)
         if len(closes) < lookback + skip + 1:
             return None
         past, now = closes[0], closes[-1 - skip]

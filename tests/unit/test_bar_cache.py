@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import gc
 from datetime import date, datetime
 
@@ -310,3 +311,37 @@ def test_a_new_session_never_shares_the_old_sessions_bars(lake):
     v1 = PitSession(lake).at(AS_OFS[-1], decision_interval=Interval.HOUR_1)
     v2 = PitSession(lake).at(AS_OFS[-1], decision_interval=Interval.HOUR_1)
     assert caches.for_lake(v1)._series is not caches.for_lake(v2)._series
+
+
+def test_a_deep_copy_shares_the_bars_it_already_read(lake):
+    """The series are raw bars nobody writes to, so a copy of a strategy
+    must not hold a second set of them."""
+    counting = CountingLake(lake)
+    caches = LakeBarCaches()
+    cache = caches.for_lake(counting)
+    as_of = datetime(2026, 2, 10, 16)
+    before = cache.last_n_closes("X.US", Interval.HOUR_1, as_of, 20)
+    calls = counting.calls
+
+    forked = copy.deepcopy(caches)
+    twin = forked.for_lake(counting)
+    assert forked is not caches
+    assert twin is not cache
+    assert twin._series is cache._series
+    np.testing.assert_array_equal(twin.last_n_closes("X.US", Interval.HOUR_1, as_of, 20), before)
+    assert counting.calls == calls
+
+
+def test_a_deep_copy_of_a_clamped_cache_keeps_its_cutoff_and_its_root(lake):
+    from stonks.store.pit import PitSession
+
+    session = PitSession(lake)
+    view = session.at(datetime(2026, 1, 20, 16), decision_interval=Interval.HOUR_1)
+    clamped = session_bar_cache(session).clamped(view)
+    twin = copy.deepcopy(clamped)
+    later = datetime(2026, 2, 20, 16)
+    assert twin.unclamped is clamped.unclamped
+    assert twin.last_close("X.US", Interval.HOUR_1, later) == clamped.last_close(
+        "X.US", Interval.HOUR_1, later
+    )
+    assert twin.last_close("X.US", Interval.HOUR_1, later)[0] <= datetime(2026, 1, 20, 16)

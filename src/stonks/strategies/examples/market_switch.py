@@ -60,12 +60,12 @@ from stonks.strategies._common import (
     LakeBarCaches,
     as_datetime,
     current_decision_interval,
+    is_recent,
     known_day,
 )
 from stonks.strategies._fundamentals import FundamentalsReader
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
-    MAX_STALENESS_DAYS,
     CrossSectionMemo,
     parse_universe,
     session_cutoff,
@@ -339,10 +339,9 @@ class MarketSwitch(BaseStrategy):
             yield as_of if day == today else _after(day)
 
     def _ask(self, at: Any, ctx: ConditionContext, cache: BarCache) -> Side | None:
-        moment = as_datetime(at)
         for ticker in self.data_tickers():
             last = cache.last_close(ticker, Interval.DAY_1, at)
-            if last is not None and moment - last[0] > timedelta(days=MAX_STALENESS_DAYS + 1):
+            if last is not None and not is_recent(last[0], at):
                 return None  # its bars stopped: an old price is not an answer
         off = self.question.triggered(at, ctx)
         if off is None:
