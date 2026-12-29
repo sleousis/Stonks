@@ -12611,7 +12611,6 @@
   "Your broker did not say where it came from. It does not count as profit, and the returns of those days are not final. The next sync or a statement file from your broker settles it.": "Ο χρηματιστής σας δεν είπε από πού ήρθαν. Δεν μετρούν ως κέρδος, και οι αποδόσεις εκείνων των ημερών δεν είναι οριστικές. Το ξεκαθαρίζει ο επόμενος συγχρονισμός ή ένα αρχείο κινήσεων από τον χρηματιστή σας.",
   "Add a statement file": "Προσθήκη αρχείου κινήσεων",
   "On {n} of {total} dates there were too few different values to fill every bucket. Names with the same value are shared evenly between buckets, so read the gaps between buckets with care.": "Σε {n} από τις {total} ημερομηνίες δεν υπήρχαν αρκετές διαφορετικές τιμές για να γεμίσουν όλα τα τμήματα. Οι τίτλοι με την ίδια τιμή μοιράζονται εξίσου στα τμήματα, γι’ αυτό διαβάστε με προσοχή τις διαφορές ανάμεσά τους.",
-  "On {n} of {total} dates there were too few different values to fill every bucket. Names with the same value are shared evenly between buckets, so read the gaps between buckets with care.": "Σε {n} από τις {total} ημερομηνίες δεν υπήρχαν αρκετές διαφορετικές τιμές για να γεμίσουν όλα τα τμήματα. Οι τίτλοι με την ίδια τιμή μοιράζονται εξίσου στα τμήματα, γι’ αυτό διαβάστε με προσοχή τις διαφορές ανάμεσά τους.",
   "Could not load the corrected days": "Δεν φορτώθηκαν οι διορθωμένες ημέρες",
   "1D": "1Η",
   "1W": "7Η",
