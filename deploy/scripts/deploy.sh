@@ -94,7 +94,7 @@ rollback() {
 	# Without a complete snapshot nothing has touched the data yet.
 	if [ "$snapshot_complete" = 1 ]; then
 		note=". What $tag wrote is kept in the pre-restore folder of the data"
-		snapshot_restore "$snapshot" || restored=$?
+		snapshot_restore "$snapshot" "$previous" || restored=$?
 	fi
 	if [ "$restored" = 1 ]; then
 		note=", on the data as $tag left it"

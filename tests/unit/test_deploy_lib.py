@@ -113,6 +113,11 @@ case "$*" in
 	exit
 	;;
 *"import stonks.ops.server_backup"*) [ -z "${FAKE_API_DOWN:-}" ] && [ ! -e "$FAKE_LOG.stopped" ] || exit 1 ;;
+*"import stonks.ops.secure_restored"*) [ -z "${FAKE_NO_SECURE:-}" ] || exit 1 ;;
+*"-m stonks.ops.secure_restored"*)
+	printf 'secure-tag %s\n' "${STONKS_IMAGE_TAG:-}" >> "$FAKE_LOG"
+	[ -z "${FAKE_SECURE:-}" ] || sh -c "$FAKE_SECURE" || exit 1
+	;;
 *"stonks db init"*) [ -z "${FAKE_DB_INIT:-}" ] || sh -c "$FAKE_DB_INIT" || exit 1 ;;
 *"exec -T api python -m stonks.ops backup"*) [ -z "${FAKE_BACKUP_FAIL:-}" ] || exit 1 ;;
 *"stonks ops drain"*) [ -z "${FAKE_DRAIN_FAIL:-}" ] || { echo "2 approved order ticket(s)" >&2; exit 2; } ;;
