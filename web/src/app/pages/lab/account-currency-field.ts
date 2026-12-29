@@ -23,7 +23,7 @@ import { CURRENCIES } from '../insights/currencies';
         [attr.aria-describedby]="idPrefix() + '-currency-hint'"
         (change)="picked.emit($any($event.target).value)"
       >
-        <option value="" [selected]="!value()">{{ 'The one most tickers trade in' | t }}</option>
+        <option value="" [selected]="!value()">{{ 'Automatic' | t }}</option>
         @for (c of currencies; track c.code) {
           <option [value]="c.code" [selected]="value() === c.code">
             {{ c.code }} · {{ c.name | t }}
@@ -32,7 +32,7 @@ import { CURRENCIES } from '../insights/currencies';
       </select>
       <span class="hint" [id]="idPrefix() + '-currency-hint'">
         {{
-          'Cash and results are in this currency. Other shares are converted at the rate known on each day.'
+          'Cash and results are in this currency. Automatic takes the one most tickers trade in. Other shares are converted at the rate known each day.'
             | t
         }}
       </span>

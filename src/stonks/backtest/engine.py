@@ -641,12 +641,12 @@ class Backtester:
         fx = self.money.at_close(as_of)
         if fx is None:
             return dict(closes)
-        foreign = self.money.foreign
-        return {
-            t: price if t not in foreign else price * rate
-            for t, price in closes.items()
-            if (rate := fx.rate(t)) is not None or t not in foreign
-        }
+        out: dict[str, float] = {}
+        for ticker, price in closes.items():
+            rate = fx.rate(ticker) if ticker in self.money.foreign else 1.0
+            if rate is not None:
+                out[ticker] = price * rate
+        return out
 
     def _load_bars(
         self, spec: MarketStatsSpec | None = None

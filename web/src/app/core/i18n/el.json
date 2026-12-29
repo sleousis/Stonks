@@ -2456,7 +2456,7 @@
   "feed URL": "URL ροής",
   "Feeds {name}": "Τροφοδοτεί: {name}",
   "Fees": "Προμήθειες",
-  "Fees and spreads like a retail broker's, by asset class. An order of shares or bonds pays at least 1 in the price's currency, never more than 1% of the order. Large orders also move the price.": "Προμήθειες και spreads όπως σε έναν χρηματιστή για ιδιώτες, ανά κατηγορία. Μια εντολή σε μετοχές ή ομόλογα πληρώνει τουλάχιστον 1 στο νόμισμα της τιμής, ποτέ πάνω από το 1% της εντολής. Οι μεγάλες εντολές επηρεάζουν και την τιμή.",
+  "Fees and spreads like a retail broker's, by asset class. An order of shares or bonds pays at least 1 in the share's currency, never more than 1% of the order. Large orders also move the price.": "Προμήθειες και spreads όπως σε έναν χρηματιστή για ιδιώτες, ανά κατηγορία. Μια εντολή σε μετοχές ή ομόλογα πληρώνει τουλάχιστον 1 στο νόμισμα της μετοχής, ποτέ πάνω από το 1% της εντολής. Οι μεγάλες εντολές επηρεάζουν και την τιμή.",
   "Fetch and add {name}": "Λήψη και προσθήκη {name}",
   "Fetch missing data": "Λήψη δεδομένων που λείπουν",
   "Fetch missing data first": "Πρώτα λήψη των δεδομένων που λείπουν",
@@ -11908,8 +11908,7 @@
   "Latest price at most {n} days old": "Τελευταία τιμή το πολύ {n} ημερών",
   "On {n} of {total} dates there were too few different values to fill every bucket. Names with the same value are shared evenly between buckets, so read the gaps between buckets with care.": "Σε {n} από τις {total} ημερομηνίες δεν υπήρχαν αρκετές διαφορετικές τιμές για να γεμίσουν όλα τα τμήματα. Οι τίτλοι με την ίδια τιμή μοιράζονται εξίσου στα τμήματα, γι’ αυτό διαβάστε με προσοχή τις διαφορές ανάμεσά τους.",
   "Test currency": "Νόμισμα δοκιμής",
-  "The one most tickers trade in": "Αυτό των περισσότερων τίτλων",
-  "Cash and results are in this currency. Other shares are converted at the rate known on each day.": "Τα μετρητά και τα αποτελέσματα είναι σε αυτό το νόμισμα. Οι άλλες μετοχές μετατρέπονται με την ισοτιμία που ήταν γνωστή κάθε ημέρα.",
+  "Cash and results are in this currency. Automatic takes the one most tickers trade in. Other shares are converted at the rate known each day.": "Τα μετρητά και τα αποτελέσματα είναι σε αυτό το νόμισμα. Το «Αυτόματα» παίρνει το νόμισμα των περισσότερων τίτλων. Οι άλλες μετοχές μετατρέπονται με την ισοτιμία που ήταν γνωστή κάθε ημέρα.",
   "Currency conversion": "Μετατροπή νομίσματος",
   "to trade shares in another currency": "για μετοχές σε άλλο νόμισμα",
   "Money is in {currency}. Shares in {others} were converted at the rate known each day.": "Τα ποσά είναι σε {currency}. Οι μετοχές σε {others} μετατράπηκαν με την ισοτιμία που ήταν γνωστή κάθε ημέρα."

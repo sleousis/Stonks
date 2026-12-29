@@ -121,7 +121,7 @@ class AccountMoney:
         out = self.units.bars_in_major(bars)
         columns = [c for c in PRICE_COLUMNS if c in out.columns]
         for ticker in self.foreign:
-            rows = out.index[out["ticker"] == ticker]
+            rows = out.index[(out["ticker"] == ticker).to_numpy()]
             if not len(rows):
                 continue
             if out is bars:
@@ -205,13 +205,13 @@ def rate_gaps(money: AccountMoney, start: date, end: date) -> dict[str, str]:
 
 
 def gaps_message(money: AccountMoney, gaps: Mapping[str, str], start: date) -> str:
-    """What is missing and how to load it, in one sentence."""
+    """What is missing and what to do about it, for the person who asked."""
     pairs = ",".join(f"{code}{money.currency}" for code in gaps)
     since = (_day(start) - timedelta(days=_LATE_DAYS)).isoformat()
     return (
-        f"the test keeps its money in {money.currency} and the exchange rates do not cover it "
-        f"({', '.join(gaps.values())}): load them with `stonks ingest fx --pairs {pairs} "
-        f"--since {since}`, or pick tickers that trade in {money.currency}"
+        f"This test keeps its money in {money.currency}, but there is "
+        f"{' and '.join(gaps.values())}. Pick tickers that trade in {money.currency}, or ask "
+        f"your admin to load the exchange rates (stonks ingest fx --pairs {pairs} --since {since})."
     )
 
 
