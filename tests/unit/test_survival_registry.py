@@ -29,6 +29,7 @@ def test_every_existing_test_is_discovered():
     names = registry.survival_test_names()
     for expected in (
         "oos",
+        "lookahead",
         "period_stability",
         "perturbation",
         "drift",
@@ -74,14 +75,22 @@ def test_bad_option_raises_value_error():
         registry.build_survival_test("oos", {"not_a_param": 1})
 
 
-def test_presets_exist_and_quick_is_oos_period_stability():
+def test_presets_exist_and_quick_is_the_everyday_check():
     assert {"quick", "standard", "promotion"} <= set(registry.SUITE_PRESETS)
-    assert registry.resolve_preset("quick") == ["oos", "period_stability"]
+    assert registry.resolve_preset("quick") == ["oos", "lookahead", "period_stability"]
 
 
 def test_promotion_contains_walk_forward_and_permutation_test():
     names = registry.resolve_preset("promotion")
     assert "oos" in names and "walk_forward" in names and "mcpt" in names
+
+
+def test_every_preset_checks_for_look_ahead():
+    """REQ-LAB-SURV-18: a result without the check would look the same."""
+    for name in registry.preset_names():
+        assert "lookahead" in registry.resolve_preset(name), name
+        options = registry.preset_options(name)["lookahead"]
+        assert options["n_cuts"] <= 4 and options["fitted_cuts"] <= 2
 
 
 def test_promotion_includes_the_pool_correlation_test():
@@ -91,9 +100,10 @@ def test_promotion_includes_the_pool_correlation_test():
 
 
 def test_integration_2_preset_contents():
-    assert registry.resolve_preset("quick") == ["oos", "period_stability"]
+    assert registry.resolve_preset("quick") == ["oos", "lookahead", "period_stability"]
     assert registry.resolve_preset("standard") == [
         "oos",
+        "lookahead",
         "period_stability",
         "perturbation",
         "walk_forward",
@@ -193,17 +203,23 @@ def test_new_test_module_in_a_package_is_discovered_without_editing_a_list(tmp_p
 
 def test_resolve_suite_prefers_explicit_tests_over_preset():
     assert registry.resolve_suite(["drift"], preset="promotion") == ["drift"]
-    assert registry.resolve_suite(None, preset="quick") == ["oos", "period_stability"]
-    assert registry.resolve_suite(None, preset=None, default="quick") == ["oos", "period_stability"]
+    assert registry.resolve_suite(None, preset="quick") == ["oos", "lookahead", "period_stability"]
+    assert registry.resolve_suite(None, preset=None, default="quick") == [
+        "oos",
+        "lookahead",
+        "period_stability",
+    ]
 
 
 def test_preset_options_are_valid_for_their_tests():
+    sampled = {"n_cuts": 3, "fitted_cuts": 2}
     assert registry.preset_options("promotion") == {
+        "lookahead": sampled,
         "mcpt": {"n_permutations": 200, "retune": "auto"},
         "cross_instrument": {"held_out_auto": 3},
         "cpcv": {"n_groups": 6, "n_test_groups": 2},
     }
-    assert registry.preset_options("quick") == {}
+    assert registry.preset_options("quick") == {"lookahead": sampled}
     for name in registry.preset_names():
         for test_id, options in registry.preset_options(name).items():
             assert test_id in registry.SUITE_PRESETS[name]
