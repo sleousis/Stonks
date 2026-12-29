@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,7 +15,7 @@ from stonks.app.order_costs import order_costs, taxed_costs
 from stonks.app.strategies import StrategyRef
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.market_taxes import TaxFacts
-from stonks.config import RiskPolicy
+from stonks.config import RiskPolicy, Settings
 from stonks.core.protocols import SurvivalReport
 from stonks.lab.dataset import LabDataset
 from stonks.lab.survival.cross_instrument import _with_market_taxes
@@ -56,7 +57,7 @@ def test_a_backtest_shows_the_tax_on_its_own_line(french):
     result = _backtest(french)
     assert result.costs is not None and result.trade_stats is not None
     (tax,) = result.costs.taxes
-    bought = sum(t.quantity * t.entry_price for t in result.trades)
+    bought = sum(t.qty * t.entry_price for t in result.trades)
     assert (tax.name, tax.country) == ("france_transaction_tax", "FR")
     assert tax.amount == pytest.approx(bought * TAX, rel=1e-6)
     assert [(g.ticker, g.reason) for g in result.costs.tax_gaps] == [("UP.US", "size_unknown")]
@@ -103,7 +104,12 @@ def test_held_out_tickers_are_taxed_too(french):
 
 
 def test_the_cost_on_an_order_names_the_tax(french):
-    estimator = order_costs(french.context, ["UP.US"], date(2026, 4, 1))
+    # the shipped config names [backtest.costs], the bare test settings do not
+    context = SimpleNamespace(
+        settings=Settings(backtest={"costs": CostModelSettings.realistic()}),
+        lake=french.context.lake,
+    )
+    estimator = order_costs(context, ["UP.US"], date(2026, 4, 1))  # type: ignore[arg-type]
     buy = estimator.estimate(side="buy", quantity=10.0, price=200.0, ticker="UP.US")
     sell = estimator.estimate(side="sell", quantity=10.0, price=200.0, ticker="UP.US")
     assert buy is not None and sell is not None
