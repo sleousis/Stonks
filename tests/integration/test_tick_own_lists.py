@@ -146,3 +146,46 @@ def test_a_scheduled_run_loads_the_bars_of_the_lists(env, tmp_path):
 
     assert own_list_names(ctx(), members) == ["DOWN.US"]
     assert own_list_names(ctx(tickers=["X.US"]), members) == []
+
+
+def _bar(ticker: str, day: date) -> dict:
+    return {
+        "ticker": ticker,
+        "date": day,
+        "open": 50.0,
+        "high": 50.0,
+        "low": 50.0,
+        "close": 50.0,
+        "adj_close": 50.0,
+        "volume": 1_000_000,
+    }
+
+
+@pytest.mark.parametrize("list_trades", [False, True])
+def test_prices_that_stopped_are_judged_on_the_strategys_own_list(env, list_trades):
+    """An update that failed for one list says nothing about the other names,
+    and the other way round: only who reads those prices is not scored."""
+    lake, _, registry = env
+    span = {"universe_id": "TWO", "start_date": date(2020, 1, 1), "end_date": None}
+    listed = ("FLAT.US", "DOWN.US")
+    shared = ("UP.US", "SIDE.US")
+    lake.upsert_universe_membership(pd.DataFrame([{**span, "ticker": t} for t in listed]))
+    lake.con.execute("INSERT INTO instruments (id, asset_class) VALUES ('SIDE.US', 'equity')")
+    lake.upsert_prices(pd.DataFrame([_bar("SIDE.US", date(2026, 3, 31))]))
+    day = date(2026, 4, 20)  # weeks after the last bar of every name
+    lake.upsert_prices(pd.DataFrame([_bar("FLAT.US" if list_trades else "UP.US", day)]))
+    mine = _register(registry, universe_id="TWO")
+    daily = _register(registry)
+
+    ranker = Ranker(
+        registry=registry,
+        lake=lake,
+        universe=list(shared),
+        own=own_lists(registry, lake, day),
+    )
+    signals = ranker.score(day)
+
+    held, scored = (daily, mine) if list_trades else (mine, daily)
+    assert set(signals.unscored) == {held}
+    assert "no daily price of any name" in signals.unscored[held].error
+    assert signals.scores[scored] and held not in signals.scores

@@ -74,7 +74,7 @@ import math
 import weakref
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, ClassVar
 
 import numpy as np
@@ -117,7 +117,7 @@ from stonks.strategies.rules.interpreter import (
 )
 from stonks.strategies.rules.memo import MISSING, IndicatorMemo
 from stonks.strategies.rules.rhythm import decides_on
-from stonks.strategies.rules.score import is_recent, score_day
+from stonks.strategies.rules.score import score_day
 from stonks.strategies.rules.series import NameBars, RuleSeries, has_whole_series, rule_series
 from stonks.strategies.rules.spec import (
     NotCondition,
@@ -477,6 +477,14 @@ class RuleStrategy(BaseStrategy):
         return _rank_score(rank, self.spec.rank.order)
 
     def _vote(self, as_of: Any, ticker: str, yes: bool) -> None:
+        """What ``ticker`` says to the share of names that must say yes. A
+        name that stopped trading keeps its last price for good and says
+        nothing."""
+        lake = self._lake()
+        if lake is not None:
+            last = self._bar_caches.for_lake(lake).last_close(ticker, self._interval, as_of)
+            if last is None or not self._still_trades(last[0], as_of):
+                return
         key = self._key(as_of)
         if self._votes[0] != key:
             self._votes = (key, {})
@@ -572,17 +580,22 @@ class RuleStrategy(BaseStrategy):
             if found is not None:
                 series, i = found
                 stamp = cache.unclamped.history(ticker, self._interval)[0]["timestamp"]
-                at = np.datetime64(stamp.iloc[series.start + i], "us")
-                if not is_recent(at, np.datetime64(as_datetime(as_of), "us")):
+                if not self._still_trades(stamp.iloc[series.start + i], as_of):
                     return None
                 return self._pairs_at(series, i)
         bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
         if bars is None or bars.empty:
             return None
-        last = np.datetime64(as_datetime(bars["timestamp"].iloc[-1]), "us")
-        if not is_recent(last, np.datetime64(as_datetime(as_of), "us")):
+        if not self._still_trades(bars["timestamp"].iloc[-1], as_of):
             return None
         return bar_values(self.spec, bars, self._figures(ticker, as_of, lake, bars))
+
+    def _still_trades(self, last: Any, as_of: Any) -> bool:
+        """Whether a last bar stamped ``last`` is a value of the day. A
+        candle longer than a day is stamped at its start, so it stays one
+        until the next is whole."""
+        longer = max(self._interval.to_timedelta() - timedelta(days=1), timedelta(0))
+        return is_recent(as_datetime(last) + longer, as_of)
 
     def _pairs_at(self, series: RuleSeries, i: int) -> dict[str, tuple[float, float]]:
         read = read_indicators(self.spec)

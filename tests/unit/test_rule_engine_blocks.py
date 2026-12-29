@@ -262,6 +262,46 @@ def test_too_few_names_hold_back_new_buys_and_never_a_sale() -> None:
     assert _orders(RuleStrategy({"spec": selling}), lake, at, held) == {("sell", "A")}
 
 
+def _buys(s: RuleStrategy, lake: _Lake, at: datetime) -> set[str]:
+    empty = Portfolio(cash=1000.0, positions={}, entries={})
+    prices = dict.fromkeys(lake.traded, 10.0)
+    return {o.ticker for o in s.decide(_picks(s, lake, at), empty, prices, at)}
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_a_name_that_stopped_trading_no_longer_says_yes(
+    whole: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its last price stays in the lake for good, and would vote for good."""
+    monkeypatch.setattr(RuleStrategy, "use_whole_series", whole)
+    frames = {
+        "GONE": _frame([20.0] * 10),
+        "A": _frame([20.0] * 40),
+        "B": _frame([5.0] * 40),
+        "C": _frame([5.0] * 40),
+    }
+    lake = _Lake(frames)
+    gate = {"condition": _cmp("close", ">", 10), "at_least": 0.5}
+    s = RuleStrategy({"spec": _spec(breadth=gate)})
+    assert _buys(s, lake, _day(frames["A"], 9))  # two of four say yes
+    for i in (30, 31):  # one of the three that still trade does
+        assert _buys(s, lake, _day(frames["A"], i)) == set()
+
+
+@pytest.mark.parametrize("interval", ["1w", "1mo"])
+def test_longer_candles_still_count_between_two_of_them(interval: str) -> None:
+    """The last whole month ended up to a month ago. That is no stopped name."""
+    freq = {"1w": "W-MON", "1mo": "MS"}[interval]
+    frames = {t: _frame([p] * 12) for t, p in (("A", 20.0), ("B", 5.0), ("C", 5.0))}
+    for frame in frames.values():
+        frame["timestamp"] = pd.date_range("2025-01-01", periods=12, freq=freq)
+    lake = _Lake(frames)
+    gate = {"condition": _cmp("close", ">", 10), "at_least": 0.5}
+    s = RuleStrategy({"spec": _spec(breadth=gate, interval=interval)})
+    late = frames["A"]["timestamp"].iloc[-1] + pd.Timedelta(days=12 if interval == "1w" else 40)
+    assert _buys(s, lake, late.to_pydatetime()) == set()
+
+
 # ---- a stored universe (REQ-FLOW-BLOCK-19) -----------------------------------------------
 
 

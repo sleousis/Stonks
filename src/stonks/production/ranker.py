@@ -34,8 +34,8 @@ not load, its sandbox worker stopped, it raised on every ticker) is left out
 of ``scores`` and named in :attr:`SignalSet.unscored`, and one that raised on
 some tickers is in both, so whoever decides holds those positions
 (:mod:`stonks.portfolio.unscored`). The same holds when the prices of every
-name stopped: that is a price update that failed, not a market where every
-name stopped trading, so no strategy is scored on it.
+name a strategy chooses from stopped: that is a price update that failed, not
+a market where every name stopped trading, so it is not scored on it.
 
 Shorts (roadmap 16.3): with ``allow_short`` the ranker also keeps the
 negative scores (``score < -threshold``) of strategies that support shorts,
@@ -292,14 +292,16 @@ class Ranker:
                 continue
             views[sid] = own if mine is not None else by_names.setdefault(own.listed, own)
             instances[sid] = bind_costs(strategy, self._costs)
-        outage = self._prices_stopped(universe, as_of) if instances else None
-        parallel = (
-            {} if outage else self._score_parallel(instances, as_of, asset_classes, universe, views)
-        )
-        for sid, strategy in instances.items():
-            if outage is not None:
+        outages: dict[tuple[str, ...], ScoreFailure | None] = {}
+        for sid in list(instances):
+            names = tuple(self._names(sid, universe))
+            if names not in outages:
+                outages[names] = self._prices_stopped(names, as_of)
+            if (outage := outages[names]) is not None:
                 unscored[sid] = outage
-                continue
+                del instances[sid]
+        parallel = self._score_parallel(instances, as_of, asset_classes, universe, views)
+        for sid, strategy in instances.items():
             short: dict[str, float] = {}
             if sid in parallel:
                 longs, failure = parallel[sid]
@@ -328,10 +330,11 @@ class Ranker:
         return self.signals.ranked()
 
     def _prices_stopped(self, universe: Sequence[str], as_of: date) -> ScoreFailure | None:
-        """The failure of every strategy when several names of the universe
-        have daily bars and none has a recent one. ``None`` while one of them
-        still trades. One name alone may well have stopped trading, so it is
-        scored, and what it held can still be sold."""
+        """The failure of a strategy that chooses from ``universe`` when
+        several of its names have daily bars and none has a recent one.
+        ``None`` while one of them still trades. One name alone may well have
+        stopped trading, so it is scored, and what it held can still be
+        sold."""
         if len(universe) < 2:
             return None
         rows = self._lake.sql(

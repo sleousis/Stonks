@@ -10,24 +10,17 @@ that day is skipped: it gets no score and moves nobody else's.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import timedelta
 from typing import Literal, get_args
 
 import numpy as np
 import pandas as pd
 
-__all__ = ["FRESH_DAYS", "ScoreHow", "is_recent", "score_day", "score_panel"]
+from stonks.strategies._common import staleness_limit
+
+__all__ = ["ScoreHow", "aligned", "score_day", "score_panel"]
 
 ScoreHow = Literal["place", "distance"]
 SCORE_HOWS: tuple[ScoreHow, ...] = get_args(ScoreHow)
-
-#: A name whose last bar is older than this many calendar days has stopped
-#: trading: its frozen value is no value of the day.
-FRESH_DAYS = 10
-
-
-def is_recent(bar: np.datetime64, decision: np.datetime64) -> bool:
-    return bool(decision - bar <= np.timedelta64(timedelta(days=FRESH_DAYS + 1)))
 
 
 def score_day(values: Mapping[str, float], how: ScoreHow) -> dict[str, float]:
@@ -64,9 +57,9 @@ def aligned(
     stamps: Sequence[np.ndarray], series: Sequence[np.ndarray], days: np.ndarray
 ) -> np.ndarray:
     """``(days, names)``: each name's value on its last bar by each day,
-    unknown when that bar is too old (:func:`is_recent`)."""
+    unknown when that bar is too old (the name stopped trading)."""
     out = np.full((len(days), len(stamps)), np.nan)
-    old = np.timedelta64(timedelta(days=FRESH_DAYS + 1))
+    old = np.timedelta64(staleness_limit())
     for j, (at, values) in enumerate(zip(stamps, series, strict=True)):
         if not len(at):
             continue
