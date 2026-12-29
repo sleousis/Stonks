@@ -20,6 +20,27 @@ def test_the_broker_info_counts_books_that_trade_real_money(client, settings, pe
     assert info["real_money_books"] == 1 and info["trades_real_money"] is True
 
 
+def test_the_broker_info_names_the_ibkr_account_that_serves_the_default_book(
+    client, settings, people
+):
+    """Alpaca's paper switch says nothing about an IBKR system broker."""
+    from stonks.execution.brokers.ibkr.settings import IbkrGatewayConfig
+
+    headers = people["ada"]["headers"]
+    ibkr = settings.brokers.ibkr
+    settings.brokers.kind = "ibkr"
+    for mode, allow, live in (("paper", True, False), ("live", False, False), ("live", True, True)):
+        ibkr.allow_live = allow
+        ibkr.gateways = {
+            "main": IbkrGatewayConfig(
+                host="ib-gateway", port=1, mode=mode, portfolios=["pf_default"]
+            )
+        }
+        info = client.get("/api/brokers", headers=headers).json()
+        assert info["paper"] is not live and info["allow_live"] is allow, (mode, allow)
+        assert info["trades_real_money"] is live, (mode, allow)
+
+
 def test_the_approval_preview_counts_followers_at_real_money(client, settings, people):
     headers = people["ada"]["headers"]
     url = "/api/strategies/bah_active/golive"

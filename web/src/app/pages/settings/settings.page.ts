@@ -139,6 +139,17 @@ export class SettingsPage {
           ? t('Alpaca broker on a paper account. {ready} of {total} data sources set up.', values)
           : t('Alpaca broker on a live account. {ready} of {total} data sources set up.', values);
       }
+      if (b.kind === 'ibkr') {
+        return b.paper
+          ? t(
+              'Interactive Brokers on a paper account. {ready} of {total} data sources set up.',
+              values,
+            )
+          : t(
+              'Interactive Brokers on a live account. {ready} of {total} data sources set up.',
+              values,
+            );
+      }
       return t(
         'Simulated broker, paper money only. {ready} of {total} data sources set up.',
         values,
@@ -210,7 +221,7 @@ export class SettingsPage {
     if (!this.broker.hasValue()) return [];
     const b = this.broker.value();
     return [
-      { label: msg('Kind'), value: b.kind === 'alpaca' ? 'Alpaca' : t('Simulated') },
+      { label: msg('Kind'), value: BROKER_KINDS[b.kind] ?? t('Simulated') },
       { label: msg('Account'), value: b.paper ? t('Paper') : t('Live') },
       {
         label: msg('Credentials'),
@@ -310,6 +321,12 @@ const ASSET_CLASS_WORDS: Record<string, string> = {
   crypto: msg('Crypto'),
   commodity: msg('Commodity'),
   bond: msg('Bond'),
+};
+
+/** The system broker's company name. The simulated broker has none. */
+const BROKER_KINDS: Readonly<Record<string, string>> = {
+  alpaca: 'Alpaca',
+  ibkr: 'Interactive Brokers',
 };
 
 /** Display names for the data sources the server knows. */

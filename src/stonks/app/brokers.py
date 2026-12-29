@@ -46,7 +46,8 @@ STATUS_CACHE_SECONDS = 30.0
 
 class BrokerInfo(BaseModel):
     kind: Literal["simulated", "alpaca", "ibkr"]
-    #: Alpaca paper endpoint (ignored by the simulated broker).
+    #: Alpaca's paper endpoint, or no live IBKR gateway behind the default
+    #: portfolio (ignored by the simulated broker).
     paper: bool
     allow_live: bool
     #: Whether both Alpaca keys are set; the keys themselves are never exposed.
@@ -127,10 +128,11 @@ class BrokerService:
         settings = self._ctx.settings
         b = settings.brokers
         books = self._real_money_books()
+        ibkr = b.kind == "ibkr"
         return BrokerInfo(
             kind=b.kind,
-            paper=b.alpaca.paper,
-            allow_live=b.alpaca.allow_live,
+            paper=run_trades_real_money(settings, 0) is not True if ibkr else b.alpaca.paper,
+            allow_live=b.ibkr.allow_live if ibkr else b.alpaca.allow_live,
             credentials_configured=bool(b.alpaca.api_key and b.alpaca.secret_key),
             real_money_books=books,
             trades_real_money=run_trades_real_money(settings, books),

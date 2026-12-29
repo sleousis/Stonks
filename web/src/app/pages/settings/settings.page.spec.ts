@@ -323,6 +323,23 @@ describe('SettingsPage', () => {
     http.verify();
   });
 
+  it('names a live Interactive Brokers account, never a simulated one', async () => {
+    await setup(ADMIN, {
+      ...BROKER,
+      kind: 'ibkr',
+      paper: false,
+      allow_live: true,
+      trades_real_money: true,
+    });
+    await open('System');
+    const broker = el.querySelector('[aria-labelledby="broker-title"]')!.textContent ?? '';
+    expect(broker).toContain('Interactive Brokers');
+    expect(broker).toContain('Live');
+    expect(broker).not.toContain('Simulated');
+    expect(el.textContent).toContain('Interactive Brokers on a live account.');
+    expect(el.textContent).not.toContain('paper money only');
+  });
+
   it('checks the Alpaca connection only when the broker is Alpaca', async () => {
     await setup(ADMIN, { ...BROKER, kind: 'alpaca', credentials_configured: true });
     await open('System');

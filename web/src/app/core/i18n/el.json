@@ -5510,6 +5510,8 @@
   "Separate with commas.": "Διαχωρίστε με κόμματα.",
   "series": "σειρές",
   "Server limit": "Όριο διακομιστή",
+  "Interactive Brokers on a live account. {ready} of {total} data sources set up.": "Interactive Brokers σε λογαριασμό με πραγματικά χρήματα. {ready} από {total} πηγές δεδομένων ρυθμισμένες.",
+  "Interactive Brokers on a paper account. {ready} of {total} data sources set up.": "Interactive Brokers σε εικονικό λογαριασμό. {ready} από {total} πηγές δεδομένων ρυθμισμένες.",
   "Server linked to Interactive Brokers": "Ο διακομιστής συνδεδεμένος με την Interactive Brokers",
   "server shut down before start": "ο διακομιστής σταμάτησε πριν από την έναρξη",
   "Server version": "Έκδοση διακομιστή",
