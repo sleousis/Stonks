@@ -46,6 +46,7 @@ import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
+import { UnconfirmedCash } from '../../shared/ui/unconfirmed-cash';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
@@ -142,6 +143,7 @@ const SHADES = [
     TableCell,
     HelpTip,
     MonthlyReturns,
+    UnconfirmedCash,
     UpdatedAgo,
     LoadingState,
     AsOf,

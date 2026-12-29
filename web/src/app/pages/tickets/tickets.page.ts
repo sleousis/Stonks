@@ -58,6 +58,9 @@ import {
   deciderWords,
   holdWords,
   inRange,
+  fromPlan,
+  planCostText,
+  ticketSourceWords,
   ruleLines,
   ticketStatusDetail,
   ticketStatusLook,
@@ -172,7 +175,7 @@ type Group = TicketRun;
             >
               <header class="section-head">
                 <h2 id="from-strategies">
-                  {{ 'From strategies you follow' | t }}
+                  {{ source(waiting()) }}
                   <span class="count num">{{ waiting().length }}</span>
                 </h2>
                 <span class="head-note">{{
@@ -278,6 +281,9 @@ type Group = TicketRun;
                                 <span class="num-text">{{ text }}</span>
                               </p>
                             }
+                            @if (planCost(t); as cost) {
+                              <p class="plan-cost" [class.warn]="t.plan_cost?.warn">{{ cost }}</p>
+                            }
                             @if (hold(t); as why) {
                               @if (t.hold === 'runaway') {
                                 <p class="hold alarm callout" data-tone="warn">{{ why }}</p>
@@ -371,7 +377,7 @@ type Group = TicketRun;
       } @else {
         <section *appSection class="page-section source-group" aria-labelledby="history-strategies">
           <header class="section-head">
-            <h2 id="history-strategies">{{ 'From strategies you follow' | t }}</h2>
+            <h2 id="history-strategies">{{ source(history()) }}</h2>
           </header>
           @if (only()) {
             <p class="linked-note">
@@ -606,6 +612,14 @@ type Group = TicketRun;
       margin: 0;
       font-size: var(--text-sm);
       font-weight: var(--weight-medium);
+    }
+    .plan-cost {
+      max-width: 68ch;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .plan-cost.warn {
+      color: var(--warn);
     }
     .hold {
       max-width: 68ch;
@@ -911,10 +925,12 @@ export class TicketsPage {
   protected readonly key = (t: TicketView) => t.id;
   protected readonly look = ticketStatusLook;
   /** An approved ticket an active halt holds back (REQ-EXEC-TKT-15). */
+  protected readonly planCost = planCostText;
   protected readonly held = (t: TicketView) =>
     t.status === 'approved' && !!haltHolding(this.halts.active(), t, this.meId());
   private readonly meId = () => this.session.me()?.user_id ?? null;
-  protected readonly hold = (t: TicketView) => holdWords(t.hold);
+  protected readonly hold = (t: TicketView) => holdWords(t.hold, fromPlan(t));
+  protected readonly source = ticketSourceWords;
   protected readonly rules = ruleLines;
   protected readonly strategyName = (t: TicketView) => rowStrategyName(t);
   /** Money in the currency the ticket's instrument trades in. */

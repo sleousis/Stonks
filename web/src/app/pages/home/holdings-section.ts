@@ -8,6 +8,7 @@ import {
   formatMoney,
   formatNumber,
   formatPercent,
+  formatQuantity,
   toneClass,
   formatPrice,
 } from '../../core/format/format';
@@ -61,7 +62,14 @@ const TOP_HOLDINGS = 8;
           <ul class="holdings" [attr.aria-label]="'Holdings' | t">
             @for (h of holdings(); track h.ticker) {
               <li class="grid">
-                <span class="ticker">{{ h.ticker }}</span>
+                <span class="name">
+                  <span class="ticker">{{ h.ticker }}</span>
+                  @if (h.part) {
+                    <span class="part">{{
+                      'Sell this part at your broker: {n}' | t: { n: h.part }
+                    }}</span>
+                  }
+                </span>
                 @if (h.gone) {
                   <span class="gone">
                     <strong>{{ 'No longer trading' | t }}</strong>
@@ -135,6 +143,9 @@ const TOP_HOLDINGS = 8;
     .r {
       text-align: right;
     }
+    .name {
+      min-width: 0;
+    }
     .ticker {
       font-weight: var(--weight-bold);
       overflow-wrap: anywhere;
@@ -153,6 +164,13 @@ const TOP_HOLDINGS = 8;
     .gone strong {
       color: var(--warn);
       font-weight: var(--weight-medium);
+    }
+    /* A part below one share the broker's API does not sell (REQ-LEAD-BUY-10). */
+    .part {
+      display: block;
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-regular);
     }
     .weight {
       display: flex;
@@ -192,7 +210,7 @@ const TOP_HOLDINGS = 8;
         gap: 2px var(--space-3);
         padding: var(--space-3) 0;
       }
-      .ticker {
+      .name {
         grid-area: ticker;
       }
       .qty {
@@ -266,7 +284,14 @@ export class HoldingsSection {
       gone: !!p.not_trading,
       lastPrice: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
       lastDay: formatDate(p.price_date),
-      quantity: p.quantity === 1 ? t('1 share') : t('{n} shares', { n: formatNumber(p.quantity) }),
+      // Paper rounds to two decimals (NB-14). A part to sell elsewhere needs the exact number.
+      quantity:
+        p.quantity === 1
+          ? t('1 share')
+          : t('{n} shares', {
+              n: p.sell_at_broker ? formatQuantity(p.quantity) : formatNumber(p.quantity),
+            }),
+      part: p.sell_at_broker ? formatQuantity(p.sell_at_broker) : null,
       price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
       value:
         p.market_value == null

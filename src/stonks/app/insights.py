@@ -65,8 +65,15 @@ from stonks.insights.behaviour import BehaviourFill, behaviour_report
 from stonks.insights.benchmark import MAX_AGE_DAYS, with_benchmark
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import monthly_returns, return_figures, return_label
-from stonks.insights.models import MonthlyReturn, ReturnFigure
-from stonks.insights.returns import Flow, mwr, mwr_is_annualized, net_flows, twr
+from stonks.insights.models import MonthlyReturn, ReturnFigure, UnconfirmedInflow
+from stonks.insights.returns import (
+    Flow,
+    mwr,
+    mwr_is_annualized,
+    net_flows,
+    twr,
+    unconfirmed,
+)
 from stonks.insights.series import Segment, SeriesKind, StageEvent, stage_segments
 from stonks.logging import get_logger
 from stonks.portfolio.returns import adjusted_closes, daily_returns
@@ -214,6 +221,11 @@ class InsightsView(BaseModel):
         default=None, description="The currency of the benchmark's return. It is not converted."
     )
     net_flows: float = Field(default=0.0, description="Deposits less withdrawals since inception.")
+    unconfirmed_inflows: list[UnconfirmedInflow] = Field(
+        default_factory=list,
+        description="Cash that went up at the broker and is not confirmed as a deposit. It is left "
+        "out of every return, and the returns over its dates are not final (REQ-LEAD-CASH-5).",
+    )
     monthly_returns: list[MonthlyReturn] = Field(
         default_factory=list,
         description="Time-weighted return of each month from the daily values, oldest first: "
@@ -510,6 +522,9 @@ class InsightsService:
             mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
             enough_history=len(points) >= 2,
             net_flows=net_flows(points, flows),
+            unconfirmed_inflows=[
+                UnconfirmedInflow(day=f.day, amount=f.amount) for f in unconfirmed(points, flows)
+            ],
             monthly_returns=[] if flow_missing else monthly_returns(points, flows),
             series=current.kind,
             series_start=current.start,

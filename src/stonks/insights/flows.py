@@ -154,7 +154,9 @@ def external_flows(
     """The flows as signed amounts in the account currency, for the return
     math. ``fx_loader`` is asked for rates (with the currencies involved)
     only when a flow is in another currency. A flow with no rate raises
-    :class:`FxRateMissing`: a guessed flow would bend TWR and MWR."""
+    :class:`FxRateMissing`: a guessed flow would bend TWR and MWR. Cash that
+    went up at a synced broker with no listed reason comes along as a flow
+    that is not ``confirmed`` (REQ-LEAD-CASH-5)."""
     recorded = recorded_flows(state, portfolio_id)
     foreign = [f for f in recorded if not _same(f.currency, f.account_currency)]
     fx: FxRates | None = None
@@ -172,7 +174,13 @@ def external_flows(
         out.append(
             Flow(f.day, fx.convert_or_raise(f.signed, f.currency, f.account_currency, f.day))
         )
-    return out
+    from stonks.insights.unconfirmed import unconfirmed_inflows
+
+    out += [
+        Flow(m.day, m.amount, confirmed=False)
+        for m in unconfirmed_inflows(state, portfolio_id, fx_loader=fx_loader)
+    ]
+    return sorted(out, key=lambda flow: flow.day)
 
 
 def lake_fx_loader(open_lake: Callable[[], AbstractContextManager[Any]]) -> FxLoader:

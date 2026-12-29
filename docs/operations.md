@@ -1052,6 +1052,8 @@ History from before a broker connection existed comes in from a CSV statement.
 
 Import them like a DEGIRO file (`uv run stonks imports commit Statement.csv --new "IBKR" --currency EUR`). A row a broker sync already brought, with the same day, instrument, quantity and price (or amount), is a duplicate and is not written. An imported row that a later sync of the same portfolio brings counts once in returns and the behaviour report.
 
+A statement file from the same broker can also go into the portfolio a connection syncs (`--portfolio PF_ID`). Only deposits and withdrawals are read, and only those the synced cash bears out around that day. Trades and dividends keep coming from the sync. This is the way to confirm a deposit a broker's API does not list, as at eToro (see [returns and cash flows](#returns-and-cash-flows)). Typing one by hand stays refused.
+
 ## Telegram
 
 The Telegram bot sends your notifications to a chat and answers a few commands. It uses long polling, so it needs no public webhook and works on a home server.
@@ -2145,6 +2147,8 @@ uv run stonks cash-flows record --kind deposit --amount 5000 [--currency EUR] [-
 uv run stonks cash-flows list --user you@example.com
 uv run stonks cash-flows reverse ID [--note ...] --user you@example.com   # correct a mistake
 ```
+
+**Cash that went up with no deposit.** A sync can bring more cash than the trades, dividends and flows of the day explain. Stonks shows it as Cash went up, not confirmed as a deposit. It is left out of profit and out of net deposits, and every return over that day says Not final (`unconfirmed_inflows`, `not_final`). The next sync that lists the deposit or the broker's statement file settles it. The risk rules and halts keep reading confirmed flows only.
 
 A flow is never edited or deleted. To correct one, reverse it: a second entry dated today takes the same money back, linked to the first (`reverses_id`), and the audit log gets a row. It is dated today because the daily values since the mistake already hold the money. An entry is reversed once, and a reversal is not reversed: record a new deposit or withdrawal instead.
 

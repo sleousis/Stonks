@@ -68,6 +68,7 @@ from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Order
 from stonks.execution.brokers.base import (
+    BatchFunder,
     NativeAlgoBroker,
     OrderRejectedError,
     OrderStateSource,
@@ -418,6 +419,9 @@ def _submit_with(
     unknown_held: list[str] = []
     halted_late = 0
 
+    def stops_now(ticket: Ticket) -> bool:
+        return _stops_now(state, portfolio_id, owner, clock).holds(ticket)
+
     def _waits(order: list[Ticket]) -> bool:
         nonlocal halted_late
         # read before each send: a kill switch pressed during this pass
@@ -437,8 +441,17 @@ def _submit_with(
         return True
 
     sent = failed = 0
+    unfunded = _fund_plan_dates(
+        state, broker, [t for t in sendable if t.client_id not in reasons], stops_now, clock
+    )
     for ticket in sendable:
-        if ticket.client_id in reasons or _waits([ticket]):
+        if ticket.client_id in reasons:
+            continue
+        if ticket.id in unfunded:
+            failed += unfunded[ticket.id] == "failed"
+            held += unfunded[ticket.id] == "held"
+            continue
+        if _waits([ticket]):
             continue
         calendar = ticket_calendar(run.live.submit, ticket.ticker)
         outcome = _send(
@@ -463,6 +476,45 @@ def _submit_with(
         unknown_held=tuple(unknown_held),
         report_id=report_id,
     )
+
+
+def _fund_plan_dates(
+    state: SqliteState,
+    broker: Broker,
+    tickets: Sequence[Ticket],
+    halted: Callable[[Ticket], bool],
+    clock: Clock,
+) -> dict[str, Literal["failed", "held"]]:
+    """Make the money of each plan date ready in one step before its buys go
+    out, so the date converts at most once per currency (REQ-LEAD-COST-3).
+    Returns the tickets that must not go out, and whether they are over: a
+    broker that refuses the conversion ends them, as it ends a single buy
+    without its money, and a broker that gave no answer leaves them for the
+    next pass. A date whose buys are halted converts nothing."""
+    if not isinstance(broker, BatchFunder):
+        return {}
+    dates: dict[str, list[Ticket]] = {}
+    for t in tickets:
+        why = t.order.decision_context or {}
+        plan_id, due = why.get("plan_id"), why.get("due_date")
+        if plan_id and due and t.order.side == "buy" and current_state(state, t.client_id) is None:
+            dates.setdefault(f"plan-{plan_id}-{due}", []).append(t)
+    out: dict[str, Literal["failed", "held"]] = {}
+    for group, buys in sorted(dates.items()):
+        buys = [t for t in buys if not halted(t)]
+        if not buys:
+            continue
+        try:
+            broker.prefund([t.order for t in buys], group)
+        except OrderRejectedError as exc:
+            _log.warning("submit.plan_date_unfunded", group=group, error=str(exc))
+            for t in buys:
+                set_ticket_status(state, t.id, "failed", now=clock.now(), reason=str(exc)[:500])
+                out[t.id] = "failed"
+        except Exception as exc:
+            _log.warning("submit.plan_date_no_answer", group=group, error=str(exc))
+            out |= {t.id: "held" for t in buys}
+    return out
 
 
 def _gate_reason(gate: CheckResult) -> str:
