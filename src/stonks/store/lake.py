@@ -45,6 +45,7 @@ from stonks.store.bars import (
 from stonks.store.duck import apply_limits, registered, watch
 from stonks.store.evidence import grade_sql
 from stonks.store.ingest_runs import mark_done, mark_live
+from stonks.store.insider_lines import AMENDED_FORM, REPLACED_BY, replaced_by, standing
 from stonks.store.macro_lags import check_lag, default_lag_sql
 from stonks.store.migration_files import migration_files
 from stonks.store.migration_names import check_names
@@ -285,19 +286,32 @@ _CASH_FLOW_STATEMENT_COLS: tuple[str, ...] = (
 )
 _STATEMENT_PK: tuple[str, ...] = ("ticker", "period_end", "frequency")
 
-# NULL-safe natural key for insider_transactions. Each part renders as
+# The two natural keys of insider_transactions (DuckDB 043). A line whose
+# report gives its number is known by the report and that number.
+_INSIDER_LINE_KEY_SQL = """md5(concat_ws(chr(31),
+    'line', ticker, accession_number, CAST(CAST(line AS INTEGER) AS VARCHAR)
+))"""
+# Any other line is known by what it says. NULL-safe: each part renders as
 # 'v' || value (or 'n' for NULL) so NULL and '' differ, and DATE / DOUBLE
-# normalization makes 100 and 100.0 hash alike. MUST stay identical to the
-# expression in migrations_duckdb/010_insider_natural_key.sql, which
-# back-filled the key for rows that predate it.
-_INSIDER_NATURAL_KEY_SQL = """md5(concat_ws(chr(31),
+# normalization makes 100 and 100.0 hash alike. Rows stored before DuckDB
+# 043 carry the key of migration 010, which has no price and no holding, so
+# it never equals this one.
+_INSIDER_CONTENT_KEY_SQL = """md5(concat_ws(chr(31),
     COALESCE('v' || ticker, 'n'),
     COALESCE('v' || CAST(CAST(transaction_date AS DATE) AS VARCHAR), 'n'),
     COALESCE('v' || owner_name, 'n'),
     COALESCE('v' || transaction_code, 'n'),
     COALESCE('v' || CAST(CAST(shares AS DOUBLE) AS VARCHAR), 'n'),
+    COALESCE('v' || CAST(CAST(price AS DOUBLE) AS VARCHAR), 'n'),
+    COALESCE('v' || CAST(CAST(post_transaction_amount AS DOUBLE) AS VARCHAR), 'n'),
     COALESCE('v' || sec_link, 'n')
 ))"""
+# The accession number inside a link to a report of the SEC's archive
+# (.../000114036126037584/form4.xml), NULL for any other link.
+_LINKED_ACCESSION_SQL = (
+    "NULLIF(regexp_replace(regexp_extract(sec_link, '/([0-9]{18})/', 1),"
+    " '([0-9]{10})([0-9]{2})([0-9]{6})', '\\1-\\2-\\3'), '')"
+)
 
 
 #: A day's FX rate settles this many days after it: a revision seen later is
@@ -2436,13 +2450,19 @@ class DuckDBLake:
         "post_transaction_amount",
         "sec_link",
         "known_at",
+        "accession_number",
+        "line",
+        "form",
     )
-    _INSIDER_NATURAL_KEY = (
+    _INSIDER_LINE_KEY = ("ticker", "accession_number", "line")
+    _INSIDER_CONTENT_KEY = (
         "ticker",
         "transaction_date",
         "owner_name",
         "transaction_code",
         "shares",
+        "price",
+        "post_transaction_amount",
         "sec_link",
     )
     _NEWS_COLS = (
@@ -2709,28 +2729,132 @@ class DuckDBLake:
         return _dates_to_python(df, ("ex_date", "declaration_date"))
 
     def upsert_insider_transactions(self, df: pd.DataFrame) -> int:
-        # Deduplicates on the NULL-safe ``natural_key`` column (migration
-        # 010) derived from _INSIDER_NATURAL_KEY; the synthetic id column
-        # is excluded from insert. ``known_at`` (DuckDB 024) is optional.
-        if not df.empty and "known_at" not in df.columns:
+        """Store insider trade lines, one row each. A line with its report's
+        ``accession_number`` and its number in it is that line for good
+        (reading the report again updates it). A line without them is known
+        by all it says. ``known_at``, ``accession_number``, ``line`` and
+        ``form`` are optional columns.
+
+        A row stored before lines had numbers gives way to the line that
+        says the same, and is kept in ``insider_transactions_replaced``."""
+        if df.empty:
+            return 0
+        if "known_at" not in df.columns:
             df = df.assign(known_at=pd.NaT)
-        return self._upsert(
-            df,
-            table="insider_transactions",
-            cols=self._INSIDER_COLS,
-            pk=self._INSIDER_NATURAL_KEY,
-            natural_key_sql=_INSIDER_NATURAL_KEY_SQL,
+        df = df.assign(
+            **{c: None for c in ("accession_number", "line", "form") if c not in df.columns}
         )
+        numbered = pd.Series(df["accession_number"]).notna() & pd.Series(df["line"]).notna()
+        stored = 0
+        with self.transaction():
+            for part, pk, key_sql in (
+                (masked(df, numbered), self._INSIDER_LINE_KEY, _INSIDER_LINE_KEY_SQL),
+                (masked(df, ~numbered), self._INSIDER_CONTENT_KEY, _INSIDER_CONTENT_KEY_SQL),
+            ):
+                self._replace_unnumbered_lines(part, key_sql)
+                stored += self._upsert(
+                    part,
+                    table="insider_transactions",
+                    cols=self._INSIDER_COLS,
+                    pk=pk,
+                    natural_key_sql=key_sql,
+                )
+        return stored
+
+    def _replace_unnumbered_lines(self, df: pd.DataFrame, key_sql: str) -> None:
+        """Move the stored rows without a line number that say the same as a
+        line of ``df`` out of its way: ``df`` stores that line under
+        ``key_sql``. A row already stored under the key it would get stays,
+        the upsert updates it."""
+        if df.empty:
+            return
+        with self._registered(columns(df, self._INSIDER_COLS), "_lines"):
+            old = self.con.execute(
+                f"""
+                SELECT id FROM insider_transactions
+                 WHERE line IS NULL AND ticker = ANY(?)
+                   AND {_INSIDER_CONTENT_KEY_SQL} IN (SELECT {_INSIDER_CONTENT_KEY_SQL} FROM _lines)
+                   AND natural_key NOT IN (SELECT {key_sql} FROM _lines)
+                """,
+                [df["ticker"].unique().tolist()],
+            ).fetchall()
+        if not old:
+            return
+        ids = [row[0] for row in old]
+        kept = [c for c in self._INSIDER_COLS if c not in ("accession_number", "line", "form")]
+        cols = ", ".join(("id", *kept, "natural_key"))
+        self.con.execute(
+            f"INSERT INTO insider_transactions_replaced ({cols}, replaced_at)"
+            f" SELECT {cols}, ? FROM insider_transactions WHERE id = ANY(?)",
+            [SYSTEM_CLOCK.now().replace(tzinfo=None), ids],
+        )
+        self.con.execute("DELETE FROM insider_transactions WHERE id = ANY(?)", [ids])
 
     def get_insider_transactions(self, ticker: str) -> pd.DataFrame:
-        """One ticker's insider trades, oldest trade first."""
-        cols = ", ".join(self._INSIDER_COLS)
+        """One ticker's insider trades as known today, oldest trade first,
+        each once: a line an amendment gives again is the amended one
+        (:mod:`stonks.store.insider_lines`)."""
+        versions = self.get_insider_transaction_versions(ticker)
+        kept = masked(versions, standing(versions))
+        return kept.drop(columns=[REPLACED_BY]).reset_index(drop=True)
+
+    def get_insider_transaction_versions(self, ticker: str) -> pd.DataFrame:
+        """Every stored line of one ticker's ownership reports, amendments
+        beside what they amend, oldest trade first. ``replaced_by`` is the
+        position of the line that took a line's place (-1: none did).
+
+        A row stored without its report's number and form gets them from
+        its link and the stored filing."""
+        own = [c for c in self._INSIDER_COLS if c not in ("accession_number", "form")]
         df = self.con.execute(
-            f"SELECT {cols} FROM insider_transactions WHERE ticker = ?"
-            " ORDER BY transaction_date, known_at NULLS LAST",
-            [ticker],
+            f"""
+            WITH lines AS (
+                SELECT id, {", ".join(own)}, form,
+                       COALESCE(accession_number, {_LINKED_ACCESSION_SQL}) AS accession_number
+                  FROM insider_transactions WHERE ticker = ?
+            ), reports AS (
+                SELECT accession_number, form FROM corporate_filings
+                 WHERE ticker = ? AND form IN ('4', '{AMENDED_FORM}')
+            )
+            SELECT {", ".join(f"l.{c}" for c in own)}, l.accession_number,
+                   COALESCE(l.form, r.form) AS form
+              FROM lines l LEFT JOIN reports r USING (accession_number)
+             ORDER BY l.transaction_date, l.known_at NULLS LAST, l.accession_number, l.line, l.id
+            """,
+            [ticker, ticker],
         ).fetchdf()
-        return _dates_to_python(df, ("transaction_date", "filing_date"))
+        df = _dates_to_python(df, ("transaction_date", "filing_date"))
+        return df.assign(**{REPLACED_BY: replaced_by(df)})
+
+    def insider_reports_without_lines(self, tickers: list[str] | None = None) -> pd.DataFrame:
+        """SEC ownership reports held only as rows without a line number
+        (stored before DuckDB 043, or from a source without them), per
+        ticker (``tickers``: only these): ``reports``, their ``rows``, and
+        ``to_read``, the reports the ticker's stored filings list when that
+        is more."""
+        named = "" if tickers is None else " AND ticker = ANY(?)"
+        return self.con.execute(
+            f"""
+            WITH old AS (
+                SELECT ticker, {_LINKED_ACCESSION_SQL} AS report
+                  FROM insider_transactions WHERE line IS NULL{named}
+            ), waiting AS (
+                SELECT ticker, COUNT(DISTINCT report) AS reports, COUNT(*) AS rows
+                  FROM old
+                 WHERE report IS NOT NULL AND NOT EXISTS (
+                       SELECT 1 FROM insider_transactions n
+                        WHERE n.ticker = old.ticker AND n.accession_number = old.report
+                          AND n.line IS NOT NULL)
+                 GROUP BY ticker
+            ), filed AS (
+                SELECT ticker, COUNT(*) AS n FROM corporate_filings
+                 WHERE form IN ('4', '{AMENDED_FORM}') GROUP BY ticker
+            )
+            SELECT w.ticker, w.reports, w.rows, GREATEST(w.reports, COALESCE(f.n, 0)) AS to_read
+              FROM waiting w LEFT JOIN filed f USING (ticker) ORDER BY w.ticker
+            """,
+            [] if tickers is None else [list(tickers)],
+        ).fetchdf()
 
     # ---- regulatory filings (roadmap 23.13, migration 024) -------------------
 

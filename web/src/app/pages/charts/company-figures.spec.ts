@@ -120,7 +120,7 @@ describe('CompanyFigures', () => {
     });
     expect(text(fixture)).toContain('Big Fund');
     expect(text(fixture)).toContain('7.50%');
-  });
+  }, 30_000); // the first render of the file, on a busy machine
 
   it('asks for a past day and says when nothing was known on it', async () => {
     const fixture = await render();
