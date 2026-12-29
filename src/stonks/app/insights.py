@@ -14,7 +14,7 @@ The analysis itself is :mod:`stonks.insights`.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
@@ -29,6 +29,7 @@ from stonks.app.portfolio import (
     BookMoney,
     DayChangeView,
     PortfolioService,
+    SplitTotals,
     TotalsSplitView,
     totals_suppressed,
 )
@@ -36,7 +37,9 @@ from stonks.app.serialize import UtcDatetime, finite
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
-from stonks.fx import stale_rate_day
+from stonks.fx import FxRates, RatesUsed, load_fx_rates
+from stonks.fx.units import major_unit
+from stonks.fx.used import day_range
 from stonks.insights import (
     AllocationSlice,
     Book,
@@ -96,7 +99,13 @@ class AllocationView(BaseModel):
 
 class RiskView(BaseModel):
     history: RiskStats | None = Field(
-        description="From the portfolio's own daily values; null with under three days."
+        description="From the portfolio's own daily values, deposits and withdrawals taken "
+        "out; null with under three days, or while one of those has no FX rate."
+    )
+    flow_fx_missing: str | None = Field(
+        default=None,
+        description="The currency of a deposit or withdrawal with no FX rate, which leaves "
+        "history null.",
     )
     holdings: RiskStats | None = Field(
         description="Today's weights applied to the last year of price returns; null "
@@ -127,9 +136,15 @@ class InsightsView(BaseModel):
     portfolio_id: str
     taken_at: UtcDatetime | None = Field(description="When the snapshot read was taken.")
     source: Source | None = Field(description="tick (the Stonks ledger) or sync (a broker).")
-    currency: str = Field(description="Reporting currency. Amounts are not FX-converted.")
+    currency: str = Field(
+        description="The portfolio's base currency. Every amount and weight here is in it: a "
+        "holding in another currency counts at the latest FX rate."
+    )
     cash: float
-    total_value: float
+    total_value: float = Field(
+        description="Cash plus every holding with a price and an FX rate. What it leaves out is "
+        "named in unpriced and unconverted."
+    )
     allocation: AllocationView
     exposure: Exposure
     pnl: list[PeriodPnl]
@@ -140,18 +155,23 @@ class InsightsView(BaseModel):
     risk: RiskView
     uncovered: list[str] = Field(description="Broker symbols no ticker maps to.")
     unpriced: list[str] = Field(description="Holdings without a price, left out of the numbers.")
+    unconverted: list[str] = Field(
+        default_factory=list,
+        description="Holdings with a price but no FX rate to the base currency, left out of the "
+        "numbers (REQ-BOOKS-ST-2).",
+    )
     notes: list[str]
     total_value_base: float | None = Field(
         default=None,
-        description="Cash (kept in the base currency) plus every priced holding converted to "
-        "the base currency at the latest FX rate; null when a held currency has no rate.",
+        description="total_value, or null when a held currency has no FX rate, so a total that "
+        "leaves holdings out is never read as the whole.",
     )
     fx_missing: list[str] = Field(
         default_factory=list, description="Held currencies with no FX rate to the base currency."
     )
     fx_as_of: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind total_value_base; null when no rate was "
+        description="The oldest exchange rate day behind the amounts; null when no rate was "
         "needed (REQ-BOOKS-X-12).",
     )
     fx_stale_day: date | None = Field(
@@ -235,7 +255,10 @@ class LookThroughView(BaseModel):
 
     portfolio_id: str
     as_of: date = Field(description="Fund holdings are the lists known on this day.")
-    currency: str = Field(description="Reporting currency. Amounts are not FX-converted.")
+    currency: str = Field(
+        description="The portfolio's base currency. Every amount and weight here is in it: a "
+        "holding in another currency counts at the latest FX rate."
+    )
     total_value: float
     look_through: LookThrough
     funds_without_list: list[str] = Field(
@@ -250,6 +273,16 @@ class LookThroughView(BaseModel):
     unpriced: list[str] = Field(
         default_factory=list,
         description="Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2).",
+    )
+    unconverted: list[str] = Field(
+        default_factory=list,
+        description="Holdings with a price but no FX rate to the base currency, left out of the "
+        "numbers (REQ-BOOKS-ST-2).",
+    )
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts when it is more than 5 "
+        "business days old; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
     notes: list[str]
 
@@ -277,6 +310,7 @@ class InsightsTotalsView(BaseModel):
     live: TotalsSplitView = Field(
         default_factory=lambda: TotalsSplitView(portfolios=0, cash=0.0, total_value=0.0)
     )
+    #: Currencies of books and holdings left out for want of an FX rate.
     fx_missing: list[str] = Field(default_factory=list)
     #: The day the FX rates were read for (REQ-PORT-PNL-18).
     fx_date: date | None = None
@@ -292,9 +326,16 @@ class InsightsTotalsView(BaseModel):
 
 @dataclass(frozen=True)
 class _Loaded:
+    #: Every value in its base currency.
     book: Book
     taken_at: datetime | None
     source: Source | None
+    #: Held currencies with no FX rate to the base currency.
+    fx_missing: list[str] = field(default_factory=list)
+    #: The oldest FX rate day behind the values, ``None`` when none was needed.
+    fx_as_of: date | None = None
+    #: The same day when it is past its limit (REQ-BOOKS-FX-9).
+    fx_stale_day: date | None = None
 
 
 class BehaviourBucketView(BaseModel):
@@ -395,17 +436,14 @@ class InsightsService:
         flows = _flows_in(current, all_flows)
         past = [_past_series(s, history, all_flows, bool(flow_missing)) for s in segments[:-1]]
         today = datetime.now(UTC).date()
-        total_base, fx_missing, fx_as_of = self._total_in_base(book, today)
+        fx_missing = loaded.fx_missing
         if fx_missing:
-            notes.append(
-                f"{', '.join(fx_missing)} holdings are left out of the {book.base_currency} "
-                "total until an exchange rate is loaded."
-            )
+            notes.append(_left_out_note(loaded))
         if flow_missing:
             fx_missing = sorted({*fx_missing, flow_missing})
             notes.append(
-                f"Returns are left out until an exchange rate for a {flow_missing} deposit "
-                "or withdrawal is loaded."
+                f"Returns and drawdown are left out until an exchange rate for a {flow_missing} "
+                "deposit or withdrawal is loaded."
             )
         pnl_rows = period_pnl(points, flows, max_gap_days=DEFAULT_MAX_GAP_DAYS)
         headline = DayChangeView.of(daily, old_prices=old_prices)
@@ -444,18 +482,20 @@ class InsightsService:
             pnl=pnl_rows,
             day_change=headline,
             risk=RiskView(
-                history=realized_risk([v for _, v in points]),
+                history=None if flow_missing else realized_risk(points, flows),
+                flow_fx_missing=flow_missing or None,
                 holdings=self._holdings_risk(book, returns),
                 concentration=concentration(book),
                 returns_as_of=returns_as_of,
             ),
             uncovered=[h.symbol for h in book.uncovered],
             unpriced=[h.symbol for h in book.unpriced],
+            unconverted=[h.symbol for h in book.unconverted],
             notes=notes,
-            total_value_base=total_base,
+            total_value_base=None if loaded.fx_missing else book.total_value,
             fx_missing=fx_missing,
-            fx_as_of=fx_as_of,
-            fx_stale_day=stale_rate_day([(fx_as_of, today)]),
+            fx_as_of=loaded.fx_as_of,
+            fx_stale_day=loaded.fx_stale_day,
             stale_day=_stale_day(
                 today,
                 _day(loaded.taken_at),
@@ -490,27 +530,6 @@ class InsightsService:
             df = lake.sql("SELECT currency FROM instruments WHERE id = ?", [ticker])
         return closes, _text(df["currency"].iloc[0]) if not df.empty else None
 
-    def _total_in_base(
-        self, book: Book, today: date
-    ) -> tuple[float | None, list[str], date | None]:
-        """The book's value in its base currency (roadmap 20.5): cash as is,
-        holdings converted at the latest stored FX rate, whose day (the
-        oldest, with several currencies) comes last."""
-        from stonks.fx import load_fx_rates, sum_in_base
-
-        base = book.base_currency
-        amounts = [
-            (float(h.market_value), h.currency) for h in book.priced if h.market_value is not None
-        ]
-        fx = None
-        if any(c and c != base for _, c in amounts):
-            with self._ctx.lake() as lake:
-                fx = load_fx_rates(lake, {c for _, c in amounts if c} | {base})
-        total, missing = sum_in_base(amounts, base, fx, today)
-        used = [fx.rate_day(c, base, today) for _, c in amounts if c and c != base] if fx else []
-        oldest = min((d for d in used if d is not None), default=None)
-        return (None if total is None else book.cash + total), missing, oldest
-
     def look_through(
         self, portfolio_id: str, *, top: int = 20, as_of: date | None = None
     ) -> LookThroughView:
@@ -520,7 +539,8 @@ class InsightsService:
         from stonks.funds import STALE_LIST_DAYS, load_fund_snapshots
 
         day = as_of or datetime.now(UTC).date()
-        book = self._load(portfolio_id).book
+        loaded = self._load(portfolio_id)
+        book = loaded.book
         tickers = sorted({h.ticker for h in book.priced if h.ticker})
         with self._ctx.lake() as lake:
             funds = load_fund_snapshots(lake, tickers, day)
@@ -543,6 +563,8 @@ class InsightsService:
         names = {str(r["id"]): _text(r["name"]) for r in rows}
         result = look_through(book, funds, countries=countries, names=names, top=top, as_of=day)
         notes: list[str] = []
+        if loaded.fx_missing:
+            notes.append(_left_out_note(loaded))
         stale = [f.fund for f in result.funds if f.stale]
         if stale:
             notes.append(
@@ -583,6 +605,8 @@ class InsightsService:
             funds_without_list=without_list,
             not_looked_through=sorted(unmatched, key=lambda u: (-abs(u.value), u.symbol)),
             unpriced=[h.symbol for h in book.unpriced],
+            unconverted=[h.symbol for h in book.unconverted],
+            fx_stale_day=loaded.fx_stale_day,
             notes=notes,
         )
 
@@ -799,32 +823,32 @@ class InsightsService:
             )
         owners = {str(r["owner_id"]) for r in rows}
         hidden = totals_suppressed(owners, principal.user_id)
-        cash = 0.0
-        holdings: list[Holding] = []
-        money: list[BookMoney] = []
-        for r in [] if hidden else rows:
-            book = self._load(r["id"]).book
-            cash += book.cash
-            holdings.extend(book.holdings)
-            money.append(
+        loaded = {r["id"]: self._load(r["id"]) for r in ([] if hidden else rows)}
+        split = self._portfolio.split_totals(
+            [
                 BookMoney(
-                    trading=trading.get(r["id"], "paper"),
-                    currency=book.base_currency.upper(),
-                    cash=book.cash,
-                    total_value=book.total_value,
+                    trading=trading.get(pid, "paper"),
+                    currency=one.book.base_currency,
+                    cash=one.book.cash,
+                    total_value=one.book.total_value,
                 )
-            )
-        combined = Book(cash=cash, holdings=tuple(holdings))
-        split = self._portfolio.split_totals(money)
+                for pid, one in loaded.items()
+            ]
+        )
+        combined = _combined([one.book for one in loaded.values()], split)
         return InsightsTotalsView(
             portfolios=len(rows),
             owners=len(owners),
             currency=split.currency,
             paper=split.paper,
             live=split.live,
-            fx_missing=split.fx_missing,
+            fx_missing=sorted(
+                {*split.fx_missing, *(c for one in loaded.values() for c in one.fx_missing)}
+            ),
             fx_date=split.fx_date,
-            fx_stale_day=split.fx_stale_day,
+            fx_stale_day=day_range(
+                [split.fx_stale_day, *(one.fx_stale_day for one in loaded.values())]
+            )[0],
             asset_class=[] if hidden else allocation(combined, "asset_class"),
             exposure=exposure(combined, betas={}, benchmark=None),
             suppressed=hidden,
@@ -854,7 +878,7 @@ class InsightsService:
                 if snap and snap[0]["source"] == "sync"
                 else []
             )
-        currency = (base[0]["base_currency"] if base else None) or DEFAULT_CURRENCY
+        currency = ((base[0]["base_currency"] if base else None) or DEFAULT_CURRENCY).upper()
         if not snap:
             view = self._portfolio.current(portfolio_id)
             return _Loaded(Book(cash=view.cash, holdings=(), base_currency=currency), None, None)
@@ -872,16 +896,71 @@ class InsightsService:
                 )
                 for p in view.positions
             ]
-        book = Book(cash=cash, holdings=tuple(self._enrich(holdings)), base_currency=currency)
-        return _Loaded(book, taken_at, source)
+        return self._in_base(
+            _Loaded(Book(cash, tuple(self._enrich(holdings)), currency), taken_at, source)
+        )
+
+    def _in_base(self, loaded: _Loaded) -> _Loaded:
+        """``loaded`` with every holding's value in the book's base currency
+        at the latest stored FX rate (roadmap 20.5), and in its own beside
+        it. Cash is in the base currency already. A holding whose currency
+        has no rate keeps only its own value, so no sum counts it."""
+        base = loaded.book.base_currency
+        today = SYSTEM_CLOCK.now().date()
+        units = [major_unit(h.currency) for h in loaded.book.holdings]
+        foreign = {
+            code
+            for h, (code, _) in zip(loaded.book.holdings, units, strict=True)
+            if h.priced and code and code != base
+        }
+        fx = RatesUsed(FxRates([]))
+        if foreign:
+            with self._ctx.lake() as lake:
+                fx = RatesUsed(load_fx_rates(lake, {*foreign, base}))
+        missing: set[str] = set()
+        holdings: list[Holding] = []
+        for h, (code, scale) in zip(loaded.book.holdings, units, strict=True):
+            local = None if h.market_value is None else h.market_value * scale
+            value = local
+            if local is not None and code and code != base:
+                value = fx.convert(local, code, base, today)
+                if value is None:
+                    missing.add(code)
+            holdings.append(
+                replace(
+                    h,
+                    price=None if h.price is None else h.price * scale,
+                    market_value=value,
+                    local_value=local,
+                    currency=code,
+                )
+            )
+        return replace(
+            loaded,
+            book=replace(loaded.book, holdings=tuple(holdings)),
+            fx_missing=sorted(missing),
+            fx_as_of=fx.first,
+            fx_stale_day=fx.stale,
+        )
 
     def _broker_holdings(self, rows: Sequence[Any]) -> list[Holding]:
-        closes = self._latest_closes([r["ticker"] for r in rows if r["ticker"]])
+        # a row with no price at all takes Stonks' latest close, in the
+        # currency of that close
+        bare = [
+            r["ticker"]
+            for r in rows
+            if r["ticker"] and r["price"] is None and r["market_value"] is None
+        ]
+        closes = self._portfolio.latest_closes(bare)
+        currencies = self._portfolio.ticker_currencies(bare)
         out: list[Holding] = []
         for r in rows:
             qty = float(r["quantity"])
-            price = r["price"] if r["price"] is not None else closes.get(r["ticker"])
-            value = r["market_value"]
+            price, value = r["price"], r["market_value"]
+            currency = r["currency"] or None
+            if price is None and value is None and r["ticker"] in closes:
+                price = closes[r["ticker"]][0]
+                currency = currencies.get(r["ticker"]) or currency
             if value is None and price is not None:
                 value = qty * float(price)
             out.append(
@@ -891,7 +970,7 @@ class InsightsService:
                     quantity=qty,
                     price=None if price is None else float(price),
                     market_value=None if value is None else float(value),
-                    currency=(r["currency"] or None) and str(r["currency"]).upper(),
+                    currency=currency,
                 )
             )
         return out
@@ -913,29 +992,14 @@ class InsightsService:
                 out.append(h)
                 continue
             out.append(
-                Holding(
-                    symbol=h.symbol,
-                    ticker=h.ticker,
-                    quantity=h.quantity,
-                    price=h.price,
-                    market_value=h.market_value,
+                replace(
+                    h,
                     asset_class=_text(meta["asset_class"]),
                     sector=_text(meta["sector"]),
-                    currency=h.currency or (_text(meta["currency"]) or "").upper() or None,
+                    currency=h.currency or _text(meta["currency"]),
                 )
             )
         return out
-
-    def _latest_closes(self, tickers: list[str]) -> dict[str, float]:
-        if not tickers:
-            return {}
-        with self._ctx.lake() as lake:
-            df = lake.sql(
-                f"SELECT ticker, arg_max(close, date) AS close FROM {prices_relation(lake, tickers)}"
-                " WHERE ticker = ANY(?) GROUP BY ticker",
-                [tickers],
-            )
-        return {str(r["ticker"]): float(r["close"]) for r in df.to_dict("records")}
 
     @staticmethod
     def _last_price_day(lake: Any, tickers: list[str]) -> date | None:
@@ -991,6 +1055,22 @@ class InsightsService:
         frame = returns[list(weights)].dropna()
         series = {t: frame[t].tolist() for t in weights}
         return returns_risk(weighted_returns(weights, series))
+
+
+def _combined(books: Sequence[Book], split: SplitTotals) -> Book:
+    """One book of all ``books`` in the totals currency, at the rates the
+    sums used. A book with no rate is in neither."""
+    cash = 0.0
+    holdings: list[Holding] = []
+    for book in books:
+        rate = split.rates.get(book.base_currency)
+        if rate is None:
+            continue
+        cash += book.cash * rate
+        holdings.extend(
+            replace(h, market_value=(h.market_value or 0.0) * rate) for h in book.priced
+        )
+    return Book(cash=cash, holdings=tuple(holdings), base_currency=split.currency)
 
 
 def return_segments(state: Any, portfolio_id: str) -> list[Segment]:
@@ -1049,6 +1129,13 @@ def _past_series(
         twr=value,
         twr_label=None if value is None else return_label("TWR", points[0][0], points[-1][0]),
         monthly_returns=[] if flow_missing else monthly_returns(points, seg_flows),
+    )
+
+
+def _left_out_note(loaded: _Loaded) -> str:
+    return (
+        f"{', '.join(loaded.fx_missing)} holdings are left out of the "
+        f"{loaded.book.base_currency} total until an exchange rate is loaded."
     )
 
 

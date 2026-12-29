@@ -1732,6 +1732,8 @@ uv run stonks live downtime <portfolio>
 | US | `pdt` (margin under 25,000 USD), `wash_sale` (warn or block), `reg_sho` (locate and the price test) |
 | EU and UK | `priips_kid` (retail clients cannot buy funds without a local document, most US ETFs), `short_disclosure` (stay under 0.1% of issued shares) |
 
+Cash, prices and unsettled sales are compared in the portfolio's currency, and cash held in another currency with prices in that currency. London shares are paid in pounds, never pence. When a price, an unsettled sale or the account's own currency has no exchange rate, or one more than a trading day old, the buy is dropped and the reason names the pair. Closes still go.
+
 A rule that would drop a close marks it as needing approval instead. The tag is `account_rules.<rule>` in the tick's adjustments.
 
 ## Risk policy
@@ -2097,7 +2099,7 @@ Books history (Insights, Books history, or `GET /api/portfolios/{id}/books-histo
 
 An amount in another currency than the portfolio's is converted at the stored FX rate of its day. The row keeps what was paid, its currency and the rate. With no stored rate it is refused. `GET /api/exports/cash-flows` downloads the flows, `GET /api/exports/pnl` the daily P&L and `GET /api/exports/positions` the holdings and cash, each with its currency and ISO dates.
 
-The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
+The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. The volatility and drawdown on the Risk page take them out in the same way. While a flow has no FX rate the page shows no drawdown and names the currency. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
 
 The API does the same (`/api/portfolios/{id}/cash-flows`). A withdrawal larger than the cash, a date before the book's latest snapshot or in the future, and a running tick are refused. The running tick refusal writes nothing and says to try again in about a minute (`Retry-After: 60`). A live book (`live_small` or `live_scale`) and a broker book take flows only from their broker sync, and the refusal points to the Connections page. Sending the same request again with the same `Idempotency-Key` records one flow.
 
@@ -2109,7 +2111,7 @@ Portfolios report in their base currency (see `docs/tax.md`). Values in other cu
 uv run stonks ingest fx --pairs EURUSD,GBPUSD --since 2024-01-01
 ```
 
-Run it after the daily price ingest, for every pair between a held currency and a base currency (one pair per currency to USD is enough: Stonks crosses through USD). Each pair is one unit of the `ingest_runs` row, so a bad pair never blocks the rest. Without a rate the base totals stay empty and `fx_missing` names the currency. Tax files come from `stonks tax gains|dividends --year Y [--portfolio ID] [--out FILE]`.
+Run it after the daily price ingest, for every pair between a held currency and a base currency (one pair per currency to USD is enough: Stonks crosses through USD). Each pair is one unit of the `ingest_runs` row, so a bad pair never blocks the rest. Without a rate the base totals stay empty and `fx_missing` names the currency. Insights, look-through and the position weights count every holding in the base currency, so a holding with no rate is left out of them and named (`unconverted`). Tax files come from `stonks tax gains|dividends --year Y [--portfolio ID] [--out FILE]`.
 
 A book at a real broker trades in its base currency. The tick reads the FX rates known on the decision day (never a later one) and sizes every order in that currency. The live caps, the price band and today's sent notional use the same currency. An opening order on an instrument whose currency has no rate, or only a rate more than one trading day old, is dropped and the pair is named (REQ-EXEC-SAFE-14). The tick summary lists the missing ones under `fx_missing`. The owner's allocation and the account's value are converted with the same rates: while one of them cannot be, nothing new opens. So keep `stonks ingest fx` in the daily schedule for a book that holds another currency. A closing order still goes. Orders reach the broker priced in the instrument's own currency. The book's snapshot values its holdings in its base currency too.
 

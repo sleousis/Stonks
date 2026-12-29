@@ -6065,12 +6065,12 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `benchmark` | string \| null | no | The ticker behind each period's benchmark_return, null when it has no prices. |
 | `benchmark_currency` | string \| null | no | The currency of the benchmark's return. It is not converted. |
 | `cash` | number | yes |  |
-| `currency` | string | yes | Reporting currency. Amounts are not FX-converted. |
+| `currency` | string | yes | The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate. |
 | `data_as_of` | date \| null | yes | The last price day behind the risk figures; null with no prices (REQ-API-CORE-18). |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no | The headline value and day change, the same one /api/pnl carries. |
 | `enough_history` | boolean | no | False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14). |
 | `exposure` | [Exposure](#exposure) | yes |  |
-| `fx_as_of` | date \| null | no | The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_as_of` | date \| null | no | The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_missing` | list[string] | no | Held currencies with no FX rate to the base currency. |
 | `fx_stale_day` | date \| null | no | fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3). |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no | Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate. |
@@ -6088,8 +6088,9 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `source` | "tick" \| "sync" \| null | yes | tick (the Stonks ledger) or sync (a broker). |
 | `stale_day` | date \| null | no | The day the figures are as of when the last trading run, broker sync or price behind them is older than one trading day; null when they are fresh (REQ-BOOKS-ST-3). |
 | `taken_at` | date-time \| null | yes | When the snapshot read was taken. |
-| `total_value` | number | yes |  |
-| `total_value_base` | number \| null | no | Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate. |
+| `total_value` | number | yes | Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted. |
+| `total_value_base` | number \| null | no | total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole. |
+| `unconverted` | list[string] | no | Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2). |
 | `uncovered` | list[string] | yes | Broker symbols no ticker maps to. |
 | `unpriced` | list[string] | yes | Holdings without a price, left out of the numbers. |
 
@@ -7212,13 +7213,15 @@ A portfolio's exposure with each held fund split into what it holds (roadmap 23.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes | Fund holdings are the lists known on this day. |
-| `currency` | string | yes | Reporting currency. Amounts are not FX-converted. |
+| `currency` | string | yes | The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate. |
 | `funds_without_list` | list[string] | no | Held funds (ETFs) with no holdings list, counted as one name each. |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts when it is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `look_through` | [LookThrough](#lookthrough) | yes |  |
 | `not_looked_through` | list[[NotLookedThroughView](#notlookedthroughview)] | no | Holdings with no matching ticker, so no list can split them. Each counts whole at its value. |
 | `notes` | list[string] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `total_value` | number | yes |  |
+| `unconverted` | list[string] | no | Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2). |
 | `unpriced` | list[string] | no | Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2). |
 
 ### LosingLockSettings
@@ -10289,7 +10292,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `ticker` | string | yes |  |
 | `unrealized_pnl` | number \| null | no | (price - avg_cost) * quantity * multiplier at the latest stored close (an option's latest quote mark). |
 | `unrealized_pnl_pct` | number \| null | no | unrealized_pnl / \|cost_basis\| (0.05 = +5%). |
-| `weight` | number \| null | yes |  |
+| `weight` | number \| null | yes | market_value_base over the book's value in its base currency (cash plus every holding with a price and an FX rate); null for a holding without either. |
 
 ### PracticeEndUpdate
 
@@ -11826,7 +11829,8 @@ One book on one day. Figures are fractions of ``value``; a loss is positive. ``s
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `concentration` | [Concentration](#concentration) | yes |  |
-| `history` | [RiskStats](#riskstats) \| null | yes | From the portfolio's own daily values; null with under three days. |
+| `flow_fx_missing` | string \| null | no | The currency of a deposit or withdrawal with no FX rate, which leaves history null. |
+| `history` | [RiskStats](#riskstats) \| null | yes | From the portfolio's own daily values, deposits and withdrawals taken out; null with under three days, or while one of those has no FX rate. |
 | `holdings` | [RiskStats](#riskstats) \| null | yes | Today's weights applied to the last year of price returns; null without enough prices. |
 | `returns_as_of` | date \| null | yes | Last price day behind holdings risk and beta. |
 

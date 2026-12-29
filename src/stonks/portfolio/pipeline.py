@@ -750,7 +750,9 @@ def _in_book_currency(
     return replace(book, portfolio=portfolio, risk_context=context), market
 
 
-def _scale_order(order: Order, rate: float) -> Order:
+def scale_order(order: Order, rate: float) -> Order:
+    """``order`` with every price times ``rate`` (its size never changes)."""
+
     def scaled(value: float | None) -> float | None:
         return None if value is None else value * rate
 
@@ -767,7 +769,7 @@ def orders_to_book(orders: Sequence[Order], fx: BookFx) -> list[Order]:
     out = []
     for order in orders:
         rate = fx.rate(order.ticker)
-        out.append(order if rate is None or rate == 1.0 else _scale_order(order, rate))
+        out.append(order if rate is None or rate == 1.0 else scale_order(order, rate))
     return out
 
 
@@ -777,7 +779,7 @@ def orders_to_native(orders: Sequence[Order], fx: BookFx) -> list[Order]:
     out = []
     for order in orders:
         rate = fx.rate(order.ticker)
-        out.append(order if rate is None or rate == 1.0 else _scale_order(order, 1.0 / rate))
+        out.append(order if rate is None or rate == 1.0 else scale_order(order, 1.0 / rate))
     return out
 
 
