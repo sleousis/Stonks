@@ -18,7 +18,9 @@ docs/principles.md; safety in docs/assistant.md):
 - writes run in a shielded scope, so Stop never cuts one in half (CHAT-FAIL-8);
 - the same call three times ends the turn (CHAT-TOOL-12), a repeating text
   stops the call (CHAT-FAIL-17), and every model call and tool call is time
-  bounded (CHAT-FAIL-11, CHAT-FAIL-15).
+  bounded (CHAT-FAIL-11, CHAT-FAIL-15);
+- a turn that runs out of time or steps still ends with an answer
+  (CHAT-FAIL-1), and a wait on a job runs in short steps (CHAT-FAIL-34).
 """
 
 from __future__ import annotations
@@ -36,7 +38,16 @@ from typing import Any
 import anyio
 from anyio import to_thread
 
-from stonks.assistant import catalog, compute, conduct, honesty, listings, widgets
+from stonks.assistant import (
+    catalog,
+    compute,
+    conduct,
+    honesty,
+    job_wait,
+    last_answer,
+    listings,
+    widgets,
+)
 from stonks.assistant.chat_grounding import (
     ToolData,
     asked_date,
@@ -58,6 +69,8 @@ from stonks.assistant.context import (
 )
 from stonks.assistant.errors import ModelTimeout
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.figures.facts import tickers_in
+from stonks.assistant.figures.files import read_parts
 from stonks.assistant.guard import Gate
 from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.markup import StreamSplitter, parse_tool_block
@@ -75,6 +88,7 @@ from stonks.assistant.privacy import arguments_hash
 from stonks.assistant.prompt import PROMPT_VERSION, chat_system_prompt
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
+from stonks.assistant.turn_time import TurnTime
 from stonks.logging import get_logger
 from stonks.store.busy import is_lock_busy
 
@@ -146,10 +160,6 @@ MARKUP_RETRY = (
     "Your last message contained tool-call markup as text. Call tools only through the "
     "tool interface, or answer in plain markdown."
 )
-SUMMARY_REQUEST = (
-    "Stop calling tools now. In plain markdown, summarise what you found so far and what is "
-    "still open. Do not call any tool."
-)
 LOOP_REPEATS = 3
 #: The argument a read names its portfolio by, and the question asked when
 #: it names none and the person has several (CHAT-TOOL-7).
@@ -193,6 +203,8 @@ META_TOOLS = catalog.META_TOOLS
 #: The grounding check's budget once the answer is written (a cold exchange
 #: calendar takes about 3.5 s to load once per process).
 GROUNDING_SECONDS = 8.0
+#: The longest wait for the company names the check reads the answer with.
+NAMES_SECONDS = 1.0
 
 
 class SessionRevoked(RuntimeError):
@@ -200,7 +212,7 @@ class SessionRevoked(RuntimeError):
 
 
 class TurnDeadline(RuntimeError):
-    """The turn passed its deadline."""
+    """The time for this model call ran out (:class:`TurnTime`)."""
 
 
 def _partial_hint(widget: dict[str, Any] | None) -> str | None:
@@ -288,6 +300,8 @@ class TurnState:
     tool_steps: int = 0
     trace: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     tool_payloads: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    #: Tools the turn had no time left to call (CHAT-FAIL-1).
+    not_started: list[str] = field(default_factory=list[str])
     #: Calls that failed, timed out or were declined, each with what it was
     #: about (CHAT-TOOL-17).
     not_checked: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
@@ -408,6 +422,7 @@ class ChatTurn:
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
         skill_loader: Callable[[str], str | None] | None = None,
         confirm_details: ConfirmDetails | None = None,
+        names_for: Callable[[Sequence[str]], Mapping[str, str]] | None = None,
     ) -> None:
         self.input = turn
         self.state = TurnState.start(turn.parent_id, turn.carried)
@@ -434,7 +449,9 @@ class ChatTurn:
         #: Per-turn values (time, pinned book) after the stable prefix (CHAT-PERF-13).
         self._system_tail = system_tail
         self._clock = clock
-        self._deadline: float | None = None
+        self._time = TurnTime(
+            config.deadline_seconds, answer_seconds=config.answer_reserve_seconds, clock=clock
+        )
         self._calls_seen: dict[str, int] = {}
         self._context_tokens = context_tokens or config.num_ctx
         self._vision = vision
@@ -443,6 +460,8 @@ class ChatTurn:
         self._write_check = write_check
         self._cross_user = cross_user
         self._confirm_details = confirm_details
+        #: The company names of tickers, for the figure check.
+        self._names_for = names_for
         #: Which assistant message made each tool call (its tool metas go there).
         self._call_parent: dict[str, int] = {}
         #: Asked once when the first byte is slow; the model's own probe by default.
@@ -459,9 +478,12 @@ class ChatTurn:
         #: Set by the runtime: true when the app wants to restart, so the turn
         #: pauses before its next model call (REQ-OPS-CD-53).
         self.pause_due: Callable[[], bool] = lambda: False
+        #: Set by the runtime: true when a wait on a job must give way, to a
+        #: restart or to a message sent with "send now" (CHAT-FAIL-34).
+        self.give_way: Callable[[], bool] = lambda: False
         self._started = clock()
-        #: Calls whose TOOL_CALL_START went out while the model streamed.
-        self._started_calls: set[str] = set()
+        #: Calls whose TOOL_CALL_START went out while the model streamed, by id.
+        self._started_calls: dict[str, str] = {}
         #: ``(index, total)`` of each call in its step.
         self._call_pos: dict[str, tuple[int, int]] = {}
         # per model call: the phase sent, and the live usage count
@@ -506,6 +528,10 @@ class ChatTurn:
         for step in range(1, max_steps + 1):
             self.state.steps = step
             if step > 1:
+                if self._time.work_over:
+                    # a message sent with "send now" stays queued: it gets its own turn
+                    await self._last_answer(last_answer.DEADLINE)
+                    return self.state
                 self._steer()
             infos = {} if self._summary_only else self._offered(all_infos)
             self._offered_names = frozenset(infos)
@@ -515,7 +541,11 @@ class ChatTurn:
             name = f"step:{step}"
             self.emit("step_started", {"stepName": name})
             extra, self._next_extra = self._next_extra, ()
-            turn = await self._call(specs, extra)
+            try:
+                turn = await self._call(specs, extra)
+            except TurnDeadline:
+                await self._out_of_time()
+                turn = None
             if turn is None:
                 self.emit("step_finished", {"stepName": name})
                 return self.state
@@ -526,9 +556,8 @@ class ChatTurn:
                 if self.state.ending:
                     return self.state
                 continue
-            if self._claim_check(turn, retry=step < max_steps) or self._conduct_check(
-                turn, retry=step < max_steps
-            ):
+            retry = step < max_steps and not self._time.work_over
+            if self._claim_check(turn, retry=retry) or self._conduct_check(turn, retry=retry):
                 self.emit("step_finished", {"stepName": name})
                 continue
             self._finish_answer(turn)
@@ -537,7 +566,7 @@ class ChatTurn:
             self.emit("step_finished", {"stepName": name})
             return self.state
         # out of steps: one last call with no tools for a summary
-        await self._summary("max_steps")
+        await self._last_answer("max_steps")
         return self.state
 
     # ---- model calls ------------------------------------------------------------
@@ -634,29 +663,30 @@ class ChatTurn:
             self.state.leaf_id = ids[-1]
             self._new_step()
 
-    def _remaining(self) -> float | None:
-        if self._deadline is None:
-            return None
-        return self._deadline - self._clock()
-
     async def _call(
-        self, specs: list[ToolSpec], extra: Sequence[ChatMessage] = ()
+        self, specs: list[ToolSpec], extra: Sequence[ChatMessage] = (), *, last: bool = False
     ) -> ModelTurn | None:
         """One model call, streamed. None when the turn ended (length,
-        repetition, empty reasoning): ``state.ending`` says why."""
-        messages = self._messages(specs, extra)
+        repetition, empty reasoning): ``state.ending`` says why.
+        :class:`TurnDeadline` when its time ran out: the ``last`` call and an
+        answer being written have until the turn's deadline, any other call
+        until the time for work is over. The last call never thinks, so its
+        time and tokens go to the text."""
+        thinking = self.input.thinking and not last
+        messages = self._messages(specs, extra, thinking=thinking)
         # text only: servers count images very differently (CHAT-MEM-8)
         estimated = tools_tokens(specs) + sum(
             message_tokens(m) - IMAGE_TOKENS * len(m.images) for m in messages
         )
         self.state.model_calls += 1
-        max_tokens = self._cfg.max_tokens + (
-            self._cfg.reasoning_budget if self.input.thinking else 0
-        )
+        max_tokens = self._cfg.max_tokens + (self._cfg.reasoning_budget if thinking else 0)
         splitter = StreamSplitter()
         turn: ModelTurn | None = None
         repeated = False
+        answering = last
+        asked_at = self._clock()
         async with self._slot():
+            self._time.exclude(self._clock() - asked_at)  # somebody else's answer, or a load
             # Every tool call so far has its answer stored and the model has
             # not started: the one point where a turn can stop and go on
             # later without doing anything twice. A call with a one-time
@@ -672,24 +702,26 @@ class ChatTurn:
                 messages,
                 specs,
                 max_tokens=max_tokens,
-                temperature=self._cfg.profile(self.input.thinking).temperature,
-                think=self.input.thinking,
+                temperature=self._cfg.profile(thinking).temperature,
+                think=thinking,
             ).__aiter__()
             try:
                 first = True
                 while True:
-                    chunk = await self._next(stream, first=first)
+                    chunk = await self._next(stream, first=first, answering=answering)
                     if chunk is None:
                         break
                     first = False
+                    self._time.start()
                     if isinstance(chunk, ModelTurn):
                         turn = chunk
                         continue
                     if self.state.first_token_at is None:
                         self.state.first_token_at = self._clock()
-                        self._deadline = self._clock() + self._cfg.deadline_seconds
                     if isinstance(chunk, ToolCallDelta):
-                        self._early_call(chunk)
+                        answering = last
+                        if specs:
+                            self._early_call(chunk)
                         continue
                     if isinstance(chunk, ReasoningDelta):
                         self._reasoning(chunk.text)
@@ -699,6 +731,7 @@ class ChatTurn:
                     for piece in splitter.feed(chunk):
                         if piece.kind == "text":
                             self._text(piece.text)
+                            answering = True
                         elif piece.kind == "reasoning":
                             self._reasoning(piece.text)
                     if _repeats(self.state.text):
@@ -750,12 +783,12 @@ class ChatTurn:
             reasoning=self.state.reasoning,
         )
 
-    async def _next(self, stream: Any, *, first: bool) -> Any:
+    async def _next(self, stream: Any, *, first: bool, answering: bool) -> Any:
         """The next chunk, inside the first-byte, idle and turn deadlines."""
         cfg = self._cfg
         limit = cfg.first_byte_timeout_seconds if first else cfg.idle_timeout_seconds
         code = "model_first_byte_timeout" if first else "model_idle_timeout"
-        remaining = self._remaining()
+        remaining = self._time.left() if answering else self._time.work_left()
         if remaining is not None and remaining <= 0:
             raise TurnDeadline()
         bound = limit if remaining is None else min(limit, remaining)
@@ -905,7 +938,7 @@ class ChatTurn:
             return
         self._close_reasoning()
         parent = self._ensure_step_message()
-        self._started_calls.add(delta.id)
+        self._started_calls[delta.id] = delta.name
         self._tools_part()
         self.emit(
             "tool_call_start",
@@ -1131,16 +1164,72 @@ class ChatTurn:
         self._close_text(status="complete")
         s.ending = "answered"
 
-    async def _summary(self, ending: str) -> None:
-        self._new_step()
-        try:
-            turn = await self._call([], (ChatMessage("user", SUMMARY_REQUEST),))
-        except (ModelError, TimeoutError):
-            turn = None
-        if turn is not None:
-            self._close_text(status="complete")
+    # ---- the last answer (CHAT-FAIL-1) -----------------------------------------------
+
+    async def _out_of_time(self) -> None:
+        """A model call hit its time limit. An answer cut at the deadline is
+        kept as it is; otherwise the model gets the time kept for a last one."""
+        s = self.state
+        self._close_reasoning()
+        self._drop_cut_calls()
+        if self._time.over and s.text.strip():
+            self._close_text(status="cut_off")
             await self._ground()
-        self.state.ending = ending
+            s.ending = last_answer.DEADLINE
+            return
+        self._close_text(status="complete")
+        await self._last_answer(last_answer.DEADLINE)
+
+    def _drop_cut_calls(self) -> None:
+        """Calls the stream named but never finished: their rows end."""
+        for call_id, name in self._started_calls.items():
+            if call_id not in self._call_status and call_id not in self.state.open_calls:
+                self._call_status[call_id] = "not_run"
+                self.emit(
+                    "tool_meta",
+                    {
+                        "toolCallId": call_id,
+                        "tool": name,
+                        "label": _label(name),
+                        "status": "not_run",
+                        "reason": last_answer.OUT_OF_TIME_REASON,
+                    },
+                )
+
+    async def _last_answer(self, ending: str) -> None:
+        """One call without tools for what was found and what is missing. A
+        model that gives nothing leaves it to the code, so the turn never
+        ends without an answer."""
+        s = self.state
+        self._new_step()
+        open_items = last_answer.missing(s.trace, s.tool_payloads, s.not_started)
+        note = ChatMessage("user", last_answer.request(ending, open_items))
+        turn: ModelTurn | None = None
+        cut = False
+        try:
+            turn = await self._call([], (note,), last=True)
+        except (ModelError, TimeoutError, TurnDeadline) as exc:
+            cut = True
+            _log.warning(
+                "assistant.last_answer_failed",
+                turn_id=self.input.turn_id,
+                ending=ending,
+                error=type(exc).__name__,
+            )
+            self._close_reasoning()
+        if s.text.strip():
+            if turn is not None:
+                self._claim_check(turn, retry=False)
+                self._conduct_check(turn, retry=False)
+                cut = turn.finish_reason == "length"
+            self._close_text(status="cut_off" if cut else "complete")
+        else:
+            greek = any(last_answer.is_greek(t) for t in self._own_words())
+            read = last_answer.done(s.tool_payloads)
+            self._text(last_answer.by_code(ending, read, open_items, greek=greek))
+            self._close_text(status="complete")
+        await self._ground()
+        s.ending = ending
 
     # ---- grounding (CHAT-GRND) -----------------------------------------------------
 
@@ -1204,6 +1293,29 @@ class ChatTurn:
         users = [m.content for m in path if m.role == "user"]
         return tools, users
 
+    def _attached_files(self) -> list[tuple[str, str]]:
+        """The name and text of each file the person attached so far, as the
+        model read it: a figure may come from one (CHAT-GRND-1)."""
+        if self._images_for is None:
+            return []
+        path = self._store.path(self.input.conversation_id, self.state.leaf_id)
+        sent = (m for m in path if m.role == "user" and m.attachments)
+        return [part for m in sent for part in read_parts(self._images_for(m)[0])]
+
+    async def _company_names(self, tools: Sequence[ToolData]) -> Mapping[str, str]:
+        """What people call the tickers of the turn (CHAT-GRND-1). A lookup
+        that fails or is slow gives none: the check then knows the codes and
+        the names the results hold, and the answer never waits for it."""
+        tickers = tickers_in(tools) if self._names_for is not None else []
+        if self._names_for is None or not tickers:
+            return {}
+        try:
+            with anyio.move_on_after(NAMES_SECONDS):
+                return await to_thread.run_sync(self._names_for, tickers, abandon_on_cancel=True)
+        except Exception as exc:
+            _log.warning("assistant.company_names_failed", error=type(exc).__name__)
+        return {}
+
     def _model_cutoff(self) -> date | None:
         if self._cfg.model_cutoff is not None:
             return self._cfg.model_cutoff
@@ -1227,6 +1339,7 @@ class ChatTurn:
             tools, users = self._turn_data()
             now = datetime.fromtimestamp(self._wall_ms() / 1000, UTC)
             cutoff = self._model_cutoff()
+            company_names = await self._company_names(tools)
 
             def check() -> dict[str, Any]:
                 return build_grounding(
@@ -1240,6 +1353,8 @@ class ChatTurn:
                     asked_on=self._asked_on,
                     pit=s.pit,
                     not_checked=s.unchecked(),
+                    files=self._attached_files(),
+                    company_names=company_names,
                 )
 
             with anyio.fail_after(GROUNDING_SECONDS):
@@ -1385,7 +1500,7 @@ class ChatTurn:
         if waiting and not s.ending:
             s.ending = self._waiting_for()
         if s.ending == "loop_detected":
-            await self._summary("loop_detected")
+            await self._last_answer("loop_detected")
 
     def _meta_result(self, call: ToolCall) -> ToolOutcome:
         name, args = call.name, call.arguments
@@ -1553,7 +1668,7 @@ class ChatTurn:
             info = self._bring_back(name)
         writes = info is not None and not info.read_only
         badge = "changes" if writes else "reads"
-        key = name + ":" + arguments_hash(arguments)
+        key = _call_key(name, arguments)
         self._calls_seen[key] = self._calls_seen.get(key, 0) + 1
         if self._calls_seen[key] >= LOOP_REPEATS:
             self._answer(
@@ -2014,6 +2129,19 @@ class ChatTurn:
         self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any], *, writes: bool
     ) -> ToolOutcome:
         s = self.state
+        if self._time.work_over:
+            # what is left of the turn belongs to the answer, which names this call
+            self._answer(
+                call,
+                {"ok": False, "error": last_answer.OUT_OF_TIME, "hint": NOT_CHECKED_HINT},
+                status="not_run",
+                reason=last_answer.OUT_OF_TIME_REASON,
+                badge="changes" if writes else "reads",
+                writes=writes,
+            )
+            s.not_started.append(call.name)
+            self._not_checked(call, "timed_out")
+            return ToolOutcome(ok=False, error=last_answer.OUT_OF_TIME)
         if writes and self._write_check is not None:
             # the envelope's write rate: a burst refuses and freezes (fails closed)
             try:
@@ -2054,22 +2182,41 @@ class ChatTurn:
             toolLabel=_label(info.name),
             label=catalog.status_label(info.name, args_text),
         )
-        limit = self._cfg.tool_timeout_seconds
-        remaining = self._remaining()
-        if remaining is not None:
-            limit = max(0.5, min(limit, remaining))
+        waits = info.name in job_wait.JOB_WAITERS
         started = self._clock()
         progress = self._progress_for(call.id)
-        outcome = await self._run_tool(
-            info.name, arguments, limit, writes=writes, progress=progress
-        )
-        if not outcome.ok and _busy(outcome.error):
+
+        async def once(args: dict[str, Any]) -> ToolOutcome:
+            """One call inside its time limit, tried again once on a busy store."""
+            limit = self._cfg.tool_timeout_seconds
+            # a read stops when the work does; a write, and a wait that stops by
+            # itself, may finish inside the time kept for the answer
+            left = self._time.left() if writes or waits else self._time.work_left()
+            if left is not None:
+                limit = max(0.5, min(limit, left))
+            out = await self._run_tool(info.name, args, limit, writes=writes, progress=progress)
+            if out.ok or not _busy(out.error):
+                return out
             await anyio.sleep(BUSY_BACKOFF_SECONDS)
-            outcome = await self._run_tool(
-                info.name, arguments, limit, writes=writes, progress=progress
+            out = await self._run_tool(info.name, args, limit, writes=writes, progress=progress)
+            if not out.ok and _busy(out.error):
+                return ToolOutcome(ok=False, error=STORE_BUSY)
+            return out
+
+        if waits:
+            outcome = await job_wait.in_steps(
+                once,
+                arguments,
+                work_left=self._time.work_left,
+                give_way=self.give_way,
+                clock=self._clock,
+                tool_seconds=self._cfg.tool_timeout_seconds,
             )
-            if not outcome.ok and _busy(outcome.error):
-                outcome = ToolOutcome(ok=False, error=STORE_BUSY)
+        else:
+            outcome = await once(arguments)
+        if outcome.ok and job_wait.polls(info.name, outcome.content):
+            # asking again for a job that still runs is no loop (CHAT-TOOL-12)
+            self._calls_seen.pop(_call_key(info.name, arguments), None)
         duration = int((self._clock() - started) * 1000)
         s.tool_ms += duration
         self._answer_outcome(
@@ -2132,7 +2279,9 @@ class ChatTurn:
             with anyio.fail_after(limit):
                 return await self._bridge_call(name, arguments, progress)
         except TimeoutError:
-            return ToolOutcome(ok=False, error=TIMED_OUT.format(seconds=limit), content="timed_out")
+            return ToolOutcome(
+                ok=False, error=TIMED_OUT.format(seconds=round(limit, 1)), content="timed_out"
+            )
         except Exception as exc:  # a tool crashed: report, never raise into the turn
             if is_lock_busy(exc):  # a raw lock error is busy, not broken (CHAT-FAIL-21)
                 return ToolOutcome(ok=False, error="database is locked")
@@ -2420,7 +2569,7 @@ class ChatTurn:
     # ---- the prompt -------------------------------------------------------------------
 
     def _messages(
-        self, specs: Sequence[ToolSpec], extra: Sequence[ChatMessage]
+        self, specs: Sequence[ToolSpec], extra: Sequence[ChatMessage], *, thinking: bool
     ) -> list[ChatMessage]:
         system = chat_system_prompt(self._system_extra)
         path = self._store.path(self.input.conversation_id, self.state.leaf_id)
@@ -2454,8 +2603,10 @@ class ChatTurn:
             if last is None or last.role != "assistant" or last.content != self.input.continue_text:
                 notes.append(ChatMessage("assistant", self.input.continue_text))
             notes.append(ChatMessage("user", "Continue exactly where you stopped."))
+        elif self.input.kind == "keep_going" and self.state.model_calls == 0:
+            notes.append(ChatMessage("user", last_answer.KEEP_GOING))
         fixed = estimate_tokens(system) + tools_tokens(specs)
-        reserve = self._cfg.reserve_tokens(self.input.thinking)
+        reserve = self._cfg.reserve_tokens(thinking)
         history, dropped = fit_history(
             fixed, turns, context_tokens=self._context_tokens, reserve_tokens=reserve
         )
@@ -2505,6 +2656,11 @@ def _interrupt_view(
         "expiresAt": epoch_ms(expires_at),
         "payload": payload,
     }
+
+
+def _call_key(name: str, arguments: dict[str, Any]) -> str:
+    """One call for the loop check: the tool and its arguments."""
+    return name + ":" + arguments_hash(arguments)
 
 
 def _takes_progress(bridge: ToolBridge) -> bool:

@@ -40,6 +40,7 @@ from stonks.scheduling.jobs import (
     RunContext,
     borrow_markets,
     briefing_outcome,
+    cleanup_outcome,
     closed_day_outcome,
     ensure_window,
     estimates_body,
@@ -458,6 +459,15 @@ def api_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
 
 
+@API_ACTIONS.register("plans")
+def api_plans(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake and the order path, so it works the plans
+    (``POST /api/plans/run``)."""
+    view = _executor(ctx).client.post("/api/plans/run", {"as_of": ctx.fire.as_of.isoformat()})
+    keys = ("plans", "worked", "skipped", "missed", "waiting", "failed")
+    return JobOutcome("succeeded", {k: view.get(k) for k in keys})
+
+
 @API_ACTIONS.register("record_timestamps")
 def api_record_timestamps(ctx: RunContext) -> JobOutcome:
     """Outside timestamps of sealed records (REQ-LEAD-SEAL-4). State only,
@@ -482,7 +492,7 @@ def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     so it runs here like in every backend."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+    return cleanup_outcome(run_cleanup(ctx.settings))
 
 
 @API_ACTIONS.register("retention")
@@ -595,6 +605,22 @@ def api_lab_verify(ctx: RunContext) -> JobOutcome:
     if status != "succeeded" or result is None:
         return JobOutcome("failed", {"job_id": job_id, "error": error})
     return verify_outcome(result, job_id)
+
+
+@API_ACTIONS.register("ideas_recheck")
+def api_ideas_recheck(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it checks (``POST /api/ideas/recheck``)."""
+    from stonks.scheduling.jobs import recheck_body, recheck_outcome
+
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ideas/recheck",
+        recheck_body(ctx),
+        "/api/ideas/recheck/jobs/{job_id}/result",
+    )
+    if status != "succeeded" or result is None:
+        return JobOutcome("failed", {"job_id": job_id, "error": error})
+    return recheck_outcome(result, job_id)
 
 
 @API_ACTIONS.register("connections_sync")

@@ -160,7 +160,7 @@ Its own benchmark file (baseline of 2026-08-10, on a 64-core Threadripper 9980X)
 - Only exchanges in the EU register of authorised crypto firms. Kraken first, then Bitvavo if it agrees in writing (REQ-LEAD-COIN-7, -19 and -20). Coins at Interactive Brokers come after them (LEAD6).
 - Refuse a key that can withdraw money. Kraken's API reports what a key may do, so there it is automatic and has no way round it (REQ-LEAD-COIN-8 and -9).
 - A stop at the exchange within 60 seconds, or a written acceptance (REQ-LEAD-COIN-14 and -16).
-- Honest costs. Our crypto tests charge a 0.10% fee today, while the first taker tier is 0.80% at Kraken, 0.25% on Bitvavo's euro markets and 0.18% at Interactive Brokers with a minimum of USD 1.75, capped at 1% of the trade. With no exchange chosen we use the highest, 0.80% (REQ-LEAD-COIN-1).
+- Honest costs. Our crypto tests charged a 0.10% fee until REQ-LEAD-COIN-1 was built, while the first taker tier is 0.80% at Kraken, 0.25% on Bitvavo's euro markets and 0.18% at Interactive Brokers with a minimum of USD 1.75, capped at 1% of the trade. With no exchange chosen we use the highest, 0.80% (REQ-LEAD-COIN-1).
 
 **How we prove it**
 

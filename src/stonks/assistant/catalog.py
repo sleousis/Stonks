@@ -32,7 +32,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Protocol
 
-from stonks.assistant import compute, tool_search
+from stonks.assistant import compute, job_wait, tool_search
 from stonks.assistant.model import ToolSpec
 from stonks.logging import get_logger
 
@@ -1051,10 +1051,13 @@ RULE_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
 
 def result_hint(name: str, result: Any) -> str | None:
     """A short note for the model beside a tool result, outside the
-    untrusted result itself, or None. A Python class strategy is improved
+    untrusted result itself, or None. A job that still runs says what to do
+    about it (CHAT-FAIL-34). A Python class strategy is improved
     by tuning that class, never by a made-up rule draft (2026-12-12,
     cnv_a556: a retired Swing framework strategy became a "simplified"
     breakout draft with an invented universe)."""
+    if name in job_wait.JOB_READERS:
+        return job_wait.hint(name, result)
     if name != "get_strategy" or not isinstance(result, Mapping):
         return None
     class_path = result.get("class_path")

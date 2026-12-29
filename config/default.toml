@@ -326,6 +326,14 @@ per_exchange = true                # each ticket leads up to its own exchange's 
 window_minutes = 20                # the live_submit job fires at open minus this
 deadline_minutes = 2               # unsent tickets expire at open minus this
 
+[production.live.submit.crypto]
+# Live coin tickets go out after the daily close at 00:00 UTC on all seven
+# days (REQ-LEAD-COIN-2), each in the window of its own calendar, so in a
+# book of stocks and coins neither waits for the other (REQ-LEAD-COIN-3).
+# The crypto_live_submit jobs fire at 00:10, 00:45 and 01:45 UTC.
+after_close_minutes = 5            # the window opens at 00:00 UTC plus this
+window_minutes = 120               # unsent coin tickets expire this long after it opens
+
 [production.live.stages]
 # Stage gates (roadmap 19.9). A promotion needs every check to pass, a
 # fresh second factor and a typed confirmation. A dirty week only alerts.
@@ -402,6 +410,9 @@ max_missed_sessions = 0
 # Late prices older than this many calendar days stop new buys for everyone.
 # It is also the limit for an exchange without a known calendar.
 max_bar_age_days = 4
+# A coin a real-money portfolio holds trades every day: its latest bar may be
+# this many days old, weekends included (REQ-LEAD-COIN-4). Alerts, never halts.
+max_coin_bar_age_days = 2
 stuck_tick_minutes = 60
 stuck_ingest_minutes = 180
 ingest_failure_lookback_hours = 24
@@ -459,19 +470,32 @@ max_impact_bps = 500.0
 fee_flat = 0.0
 half_spread_bps = 2.0
 fee_bps = 0.5
+# The least fee of one order, in the price's currency, and the largest share
+# of the trade it may take. A round figure near what brokers publish (IBKR Pro
+# Fixed: at least USD 1.00, at most 1% of the trade). 0.0 turns it off.
+fee_min = 1.0
+fee_min_share = 0.01
 
 [backtest.costs.asset_classes.equity]
 half_spread_bps = 2.0
 fee_bps = 0.5
+fee_min = 1.0
 # Broker commission (roadmap 23.2): "none", "ibkr_fixed" or "ibkr_tiered".
-# With an IBKR schedule set fee_bps = 0.0, the commission replaces it.
+# With an IBKR schedule set fee_bps = 0.0 and fee_min = 0.0, the commission
+# replaces them.
 # commission = "ibkr_tiered"
 # US regulatory fees: SEC fee and FINRA TAF on sales, CAT fee on both sides.
 # us_sell_fees = true
 
 [backtest.costs.asset_classes.crypto]
 half_spread_bps = 5.0
-fee_bps = 10.0
+# The highest first-tier taker fee among the planned crypto routes (Kraken
+# spot, 0.80%), so a low guess never makes a losing idea look good
+# (REQ-LEAD-COIN-1). To charge one route's maker, taker and minimum fees
+# instead, set fee_bps = 0.0 and commission = "crypto_exchange", and name the
+# route under [backtest.costs.commissions.crypto] (kraken, bitvavo_eur,
+# bitvavo_usdc or ibkr_crypto, from src/stonks/backtest/crypto_fees/).
+fee_bps = 80.0
 
 [backtest.costs.asset_classes.commodity]
 half_spread_bps = 3.0
@@ -480,6 +504,7 @@ fee_flat = 1.0
 [backtest.costs.asset_classes.bond]
 half_spread_bps = 5.0
 fee_bps = 1.0
+fee_min = 1.0
 
 # Rates of the commission schedules and regulatory fees. The values below are
 # the defaults. Check them against the sources before trusting a figure.
@@ -493,6 +518,9 @@ fee_bps = 1.0
 # max_fraction = 0.01
 # exchange_per_share = 0.003   # taking liquidity, Reg NMS cap
 # clearing_per_share = 0.0002  # NSCC and DTC
+# [backtest.costs.commissions.crypto]
+# exchange = "kraken"      # unset: the highest planned first-tier taker fee
+# liquidity = "taker"      # or "maker" for resting limit orders
 # [backtest.costs.commissions.us_regulatory]
 # sec_rate_per_million = 27.80  # SEC Section 31 fee rate advisory
 # taf_per_share = 0.000166      # FINRA By-Laws Schedule A
@@ -755,17 +783,23 @@ timeout_seconds = 10.0
 enabled = false
 source = "eodhd"          # eodhd | ibkr | replay
 tickers = []
-calendar = "XNYS"         # when a silent stream counts as stale
+calendar = "XNYS"         # the startup gap, and tickers whose exchange has no known calendar
 bar_mode = "auto"         # auto | trades | quotes
 accept_delayed_quotes = false  # bars from delayed quotes (IBKR paper), kept out of the lake
 delayed_lag_seconds = 900 # how far a delayed feed runs behind
 delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leave out
-stale_after_seconds = 60
+stale_after_seconds = 60  # a feed silent this long while its market is open is reconnected
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
 max_symbols = 50          # subscribe at most this many, refuse and log the rest
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
+# How long a failed bar write waits before the next try. The bars stay buffered.
+write_retry = { initial_seconds = 5, multiplier = 2, max_seconds = 60, jitter = 0 }
+# How long a failed gap backfill waits before the next try, and for how many
+# hours after the gap it is tried. The status counts the gap as open until filled.
+refill_retry = { initial_seconds = 120, multiplier = 2, max_seconds = 900, jitter = 0 }
+refill_retry_hours = 8
 run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
 
 [streaming.record]
@@ -1262,7 +1296,8 @@ first_byte_timeout_seconds = 90.0 # includes a cold model load
 idle_timeout_seconds = 30.0       # between two tokens
 slow_mode_idle_factor = 3.0       # idle timeout times this while the model runs partly on the processor
 turn_deadline_seconds = 300.0     # one turn, from its first token
-tool_timeout_seconds = 30.0
+answer_reserve_seconds = 60.0     # the end of that time, kept for the last answer (at most a third)
+tool_timeout_seconds = 30.0       # a wait on a job runs in steps shorter than this
 structured_wait_seconds = 600.0   # a confirm card or question waits this long
 reattach_window_seconds = 300.0   # a reload replays a finished run this long
 max_conversation_messages = 40    # recent messages sent to the legacy loop

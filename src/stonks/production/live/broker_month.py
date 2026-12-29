@@ -44,6 +44,7 @@ from typing import Any, Literal, cast
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.execution.drift import BrokerStatement, StatementCash, StatementExecution
 from stonks.production.live.practice import own_fills
+from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -572,7 +573,7 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> MonthLedger:
             day=date.fromisoformat(str(r["filled_at"])[:10]),
         )
         for r in state.sql(
-            "SELECT f.broker_exec_id, f.ticker, f.quantity, f.price, f.fee, f.fee_currency,"
+            f"SELECT f.broker_exec_id, f.ticker, {AS_TRADED}, f.fee, f.fee_currency,"
             " f.filled_at, o.side FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
             f" WHERE f.portfolio_id = ?{own_fills(state, portfolio_id)} ORDER BY f.id",
             [portfolio_id],

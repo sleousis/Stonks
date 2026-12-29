@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
+from stonks.connections.base import readable
 from stonks.execution.brokers.etoro._json import integer, num, obj, rows, strings
 from stonks.execution.brokers.etoro.client import EtoroClient
+from stonks.execution.brokers.etoro.prices import usd_rates
 
 Env = Literal["demo", "real"]
 ENVS: tuple[Env, ...] = ("demo", "real")
@@ -72,8 +74,13 @@ class EtoroPosition:
     pnl: float | None
     #: The price the position would close at now (asset currency).
     close_rate: float | None
+    #: USD for one unit of ``open_rate``, as eToro says it.
     conversion_rate: float | None
     order_id: int
+    #: USD the position is worth now, leverage included.
+    exposure: float | None = None
+    #: USD for one unit of ``close_rate``, as eToro says it.
+    close_conversion_rate: float | None = None
 
     @property
     def plain(self) -> bool:
@@ -89,6 +96,21 @@ class EtoroPosition:
     @property
     def signed_units(self) -> float:
         return self.units if self.is_buy else -self.units
+
+    @property
+    def open_usd(self) -> tuple[float, ...]:
+        """What one unit of ``open_rate`` was worth in USD."""
+        return usd_rates(
+            self.initial_amount * self.leverage,
+            self.initial_units,
+            self.open_rate,
+            self.conversion_rate,
+        )
+
+    @property
+    def close_usd(self) -> tuple[float, ...]:
+        """What one unit of ``close_rate`` is worth in USD now."""
+        return usd_rates(self.exposure, self.units, self.close_rate, self.close_conversion_rate)
 
 
 @dataclass(frozen=True)
@@ -166,6 +188,9 @@ class EtoroAccount:
 
 
 def parse_portfolio(data: object) -> EtoroSnapshot:
+    """The account out of eToro's answer. Cash or a holding's units that are
+    there and cannot be read raise ``ProviderError``: they must not pass for
+    no cash, or for a holding that was sold."""
     top = obj(data)
     root = obj(top.get("clientPortfolio", top))
     positions = tuple(p for p in (_position(r) for r in _rows(root, "positions")) if p)
@@ -179,7 +204,7 @@ def parse_portfolio(data: object) -> EtoroSnapshot:
         if _int(r.get("mirrorId", r.get("mirrorID")), default=0) == 0
     ]
     queued = _rows(root, "orders")
-    credit = _num(root.get("credit", root.get("credits"))) or 0.0
+    credit = readable(root.get("credit", root.get("credits")), "a cash balance") or 0.0
     reserved = sum(_num(r.get("amount")) or 0.0 for r in open_own) + sum(
         _num(r.get("amount")) or 0.0 for r in queued
     )
@@ -233,7 +258,7 @@ def parse_portfolio(data: object) -> EtoroSnapshot:
 def _position(row: dict[str, Any]) -> EtoroPosition | None:
     pid = _int(row.get("positionID", row.get("positionId")))
     iid = _int(row.get("instrumentID", row.get("instrumentId")))
-    units = _num(row.get("units"))
+    units = readable(row.get("units"), f"a quantity of instrument {iid}")
     if pid < 0 or iid < 0 or units is None:
         return None
     pnl = obj(row.get("unrealizedPnL"))
@@ -253,6 +278,8 @@ def _position(row: dict[str, Any]) -> EtoroPosition | None:
         pnl=_num(pnl.get("pnL")),
         close_rate=_num(pnl.get("closeRate")),
         conversion_rate=_num(row.get("openConversionRate")),
+        exposure=_num(pnl.get("exposureInAccountCurrency")),
+        close_conversion_rate=_num(pnl.get("closeConversionRate")),
         order_id=_int(row.get("orderID"), default=0),
     )
 
