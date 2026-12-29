@@ -299,6 +299,15 @@ class BackfillState:
         )
         return status
 
+    def put_off(self, unit: Unit, *, error: str, calls: int, wait: timedelta) -> None:
+        """Let a unit wait with its reason, no attempt counted."""
+        now = self._clock()
+        self._state.execute(
+            "UPDATE backfill_units SET status = 'retry', calls = calls + ?, last_error = ?, "
+            "next_attempt_at = ?, updated_at = ? WHERE phase = ? AND unit_key = ?",
+            [calls, error[:_ERROR_CHARS], _iso(now + wait), _iso(now), unit.phase, unit.key],
+        )
+
     def add_unit_calls(self, unit: Unit, calls: int) -> None:
         """Calls a unit spent on an attempt that was stopped by the budget."""
         if calls:

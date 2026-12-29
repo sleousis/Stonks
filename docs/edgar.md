@@ -39,7 +39,7 @@ uv run stonks ingest edgar --kinds holdings --filers 1067983 --since 2025-01-01
 - `--kinds` takes `filings`, `insiders`, `holdings` and `facts` (default `filings,insiders`).
 - Filings keep the forms in `[sources.edgar] forms` (8-K, 10-Q and 10-K by default).
 - Holdings name managers by CIK. A holding gets a ticker when the lake knows its CUSIP.
-- Each ticker or filer is one unit of the `ingest_runs` row. One bad document is skipped with a warning. The rest of the ticker still lands.
+- Each ticker or filer is one unit of the `ingest_runs` row. A document EDGAR does not have is skipped with a warning and the rest of the ticker still lands. When EDGAR refuses or fails half way through, the whole ticker is tried again, so no report goes missing without a word.
 
 ## Statement figures as filed
 

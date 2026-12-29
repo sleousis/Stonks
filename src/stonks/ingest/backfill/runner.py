@@ -17,7 +17,11 @@ Each unit ends its turn in one of four ways:
 - refused for going too fast (HTTP 429 after the source's own retries, or
   a source's ``RateLimitedError``):
   left as it was, no attempt counted, and the run pauses a minute (twice
-  that after each refusal in a row, up to 15 minutes) before going on.
+  that after each refusal in a row, up to 15 minutes) before going on. A
+  unit refused ``_UNIT_REFUSALS`` times in a row waits like a soft failure
+  but is never given up on, so the units after it get their turn. A source
+  that refuses ``_PHASE_REFUSALS`` batches in a row, with nothing stored
+  between them, ends its phase for this pass, so the other phases run.
 
 Phases that read free sources (``metered = False``) spend no budget. When
 the day's budget runs out they keep running until the reset, then give
@@ -119,6 +123,13 @@ _NAP_SECONDS = 300.0
 #: longest one (the pause doubles with each refusal in a row).
 _RATE_PAUSE_SECONDS = 60.0
 _RATE_PAUSE_MAX_SECONDS = 900.0
+#: Times in a row a unit may be refused for going too fast before it waits
+#: and lets the units after it go first.
+_UNIT_REFUSALS = 3
+#: Batches in a row a source may refuse before its phase ends for this pass.
+_PHASE_REFUSALS = 5
+#: Wait before a phase left early that way is tried again.
+_REFUSED_PHASE_SECONDS = 1800.0
 #: Longest wait on a fetch thread between two heartbeats and stop checks.
 _BEAT_SECONDS = 5.0
 #: How long a stop request waits for the fetches in flight to answer
@@ -186,6 +197,11 @@ class BackfillRunner:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._report = RunReport()
         self._rate_pauses = 0
+        #: Refusals in a row per unit.
+        self._refusals: dict[tuple[str, str], int] = {}
+        #: Phases left early in the current pass because their source kept
+        #: refusing requests.
+        self._refused: list[str] = []
         #: Phases whose listing failed in the current pass.
         self._unlisted: list[str] = []
         #: Phases that cannot run now (a source that is not set up).
@@ -255,7 +271,7 @@ class BackfillRunner:
 
     def _loop(self) -> RunReport:
         while True:
-            self._unlisted, self._skipped = [], set()
+            self._unlisted, self._skipped, self._refused = [], set(), []
             try:
                 for phase in self._phases:
                     self._check_stop()
@@ -275,17 +291,23 @@ class BackfillRunner:
             self._flush_calls()
             # a phase this pass could not run is not waited for: its retries
             # may be due already, and the run would spin on them
-            idle = self._skipped | set(self._unlisted)
+            idle = self._skipped | set(self._unlisted) | set(self._refused)
             retry_at = self._ctx.state.next_retry_at(
                 [p.phase_id for p in self._phases if p.phase_id not in idle], self._exchanges
             )
+            slowed = ""
+            if self._refused:
+                # work is left there, so the run is not finished
+                again = self._clock() + timedelta(seconds=_REFUSED_PHASE_SECONDS)
+                retry_at = again if retry_at is None else min(retry_at, again)
+                slowed = f", the source of {', '.join(self._refused)} asked to slow down"
             if retry_at is None:
                 detail = "no work left"
                 if self._unlisted:
                     detail += f", listing failed for {', '.join(self._unlisted)} (next run)"
                 return self._stop("finished", detail)
             if self._until_budget:
-                return self._stop("waiting", f"retries wait until {retry_at.isoformat()}")
+                return self._stop("waiting", f"retries wait until {retry_at.isoformat()}{slowed}")
             _log.info("backfill.waiting_for_retries", until=retry_at.isoformat())
             self._sleep_until(retry_at)
 
@@ -392,6 +414,14 @@ class BackfillRunner:
                 if following:
                     self._finish(phase, self._gather(following))
                 return
+            if self._rate_pauses >= _PHASE_REFUSALS:
+                # the pauses did not help: let the other phases run
+                if following:
+                    self._finish(phase, self._gather(following))
+                self._refused.append(phase.phase_id)
+                self._rate_pauses = 0
+                _log.warning("backfill.phase_refused", phase=phase.phase_id)
+                return
             # units that ran a step are runnable again once stored
             current = following or self._submit(pool, phase, exclude=())
 
@@ -496,6 +526,7 @@ class BackfillRunner:
         state = self._ctx.state
         stop: BaseException | None = None
         rate_limited = False
+        answered = False
         ok: list[_Fetched] = []
         for item in fetched:
             exc = item.error
@@ -504,7 +535,7 @@ class BackfillRunner:
                 continue
             if _rate_limited(exc):
                 # going too fast is not the unit's fault: no attempt counted
-                state.add_unit_calls(item.unit, item.calls)
+                self._refuse(phase, item, exc)
                 rate_limited = True
             elif isinstance(exc, BudgetExhausted | QuotaExceededError):
                 if isinstance(exc, QuotaExceededError):
@@ -512,6 +543,7 @@ class BackfillRunner:
                 state.add_unit_calls(item.unit, item.calls)
                 stop = stop or exc
             elif _not_found(exc):
+                answered = True
                 state.mark_done(item.unit, calls=item.calls, rows=0, note="not found")
                 self._count(phase, "done")
             elif isinstance(exc, _SOFT_FAIL_EXCEPTIONS):
@@ -533,7 +565,7 @@ class BackfillRunner:
             self._store(phase, ok)
         self._flush_calls()
         if stop is None:
-            self._pace(rate_limited)
+            self._pace(rate_limited, answered=answered or bool(ok))
         if stop is not None:
             if isinstance(stop, BudgetExhausted):
                 raise stop
@@ -630,10 +662,33 @@ class BackfillRunner:
         _log.error("backfill.write_failed", phase=phase.phase_id, unit=item.unit.key, error=error)
         return Outcome(error=error)
 
-    def _pace(self, rate_limited: bool) -> None:
-        """Pause after the vendor refused requests for going too fast."""
-        if not rate_limited:
+    def _refuse(self, phase: BackfillPhase, item: _Fetched, exc: BaseException) -> None:
+        """A unit refused for going too fast stays as it was. Refused again
+        and again it steps back behind the others, with the reason stored,
+        and is asked for later without ever being given up on."""
+        state, unit = self._ctx.state, item.unit
+        key = (unit.phase, unit.key)
+        self._refusals[key] = self._refusals.get(key, 0) + 1
+        if self._refusals[key] < _UNIT_REFUSALS:
+            state.add_unit_calls(unit, item.calls)
+            return
+        self._refusals[key] = 0
+        settings = self._ctx.settings
+        state.put_off(
+            unit,
+            error=format_exception(exc),
+            calls=item.calls,
+            wait=timedelta(minutes=settings.retry_backoff_minutes),
+        )
+        _log.warning("backfill.unit_put_off", phase=phase.phase_id, unit=unit.key)
+        self._count(phase, "retry")
+
+    def _pace(self, rate_limited: bool, *, answered: bool) -> None:
+        """Pause after the vendor refused requests for going too fast. An
+        answer in the same batch starts the count again."""
+        if answered or not rate_limited:
             self._rate_pauses = 0
+        if not rate_limited:
             return
         self._rate_pauses += 1
         pause = min(_RATE_PAUSE_SECONDS * 2 ** (self._rate_pauses - 1), _RATE_PAUSE_MAX_SECONDS)
