@@ -541,8 +541,10 @@ class PointInTimeLake:
         return merged
 
     def _sec_facts(self, ticker: str) -> _KnownFacts | None:
-        """``ticker``'s figures as filed known at the decision, or ``None``
-        for a non-US name or a lake that holds none."""
+        """``ticker``'s figures as filed known at the decision, with the
+        quarters that follow from them, or ``None`` for a non-US name or a
+        lake that holds none."""
+        from stonks.store.filed_quarters import with_worked_out_quarters
         from stonks.store.statement_sources import us_listed
 
         if not us_listed(ticker) or not callable(getattr(self._lake, "get_filed_facts", None)):
@@ -557,7 +559,8 @@ class PointInTimeLake:
         if not self._cached(("filed_facts_any",), any_stored):
             return None
         full, stamps, by_day = self._cached(
-            ("filed_facts_of", ticker), lambda: _fact_stamps(self._lake.get_filed_facts([ticker]))
+            ("filed_facts_of", ticker),
+            lambda: _fact_stamps(with_worked_out_quarters(self._lake.get_filed_facts([ticker]))),
         )
         day, reach = np.datetime64(self._filed_by), np.datetime64(self._reach)
         mask = np.where(by_day, stamps <= day, stamps <= reach).astype(bool)

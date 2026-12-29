@@ -250,6 +250,27 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
+    async def get_filed_accounts(
+        ticker: Ticker,
+        quarters: Annotated[int, Field(ge=1, le=40, description="most quarters")] = 2,
+        years: Annotated[int, Field(ge=1, le=20, description="most years")] = 1,
+        as_of: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD: only what was filed by that day; default today"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """A US company's last twelve months, basic ratios, quarters and years
+        from its own SEC filings. ``trailing_year`` is the last twelve months.
+        Each figure names its ``filings``, and ``worked_out`` marks one Stonks
+        worked out from other filed figures. Payments are negative. A line
+        that is not there could not be read without a guess, so never fill it
+        in yourself. ``missing`` and ``note`` say why there is nothing."""
+        return await t.get(
+            f"/api/market/instruments/{seg(ticker)}/filed-accounts",
+            {"quarters": quarters, "years": years, "as_of": iso(as_of)},
+        )
+
+    @server.tool(annotations=READ)
     async def get_coverage(
         ticker: Annotated[
             str | None, Field(description="only this instrument, e.g. AAPL.US")
