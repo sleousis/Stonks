@@ -20,13 +20,13 @@ from __future__ import annotations
 import json
 import math
 import random
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
-from stonks.accounts.audit import AuditLog
+from stonks.accounts.audit import AuditLog, iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.serialize import UtcDatetime
@@ -165,7 +165,7 @@ class FilingReviewService:
                 "INSERT INTO filing_reviews (created_at, seed, companies, vendor_json)"
                 " VALUES (?, ?, ?, ?)",
                 [
-                    datetime.now(UTC).isoformat(timespec="seconds"),
+                    iso_now(),
                     chosen,
                     len(companies),
                     json.dumps(vendor.to_dict()),
@@ -210,7 +210,7 @@ class FilingReviewService:
                 raise NotFoundError("no such figure in the current review")
             state.execute(
                 "INSERT INTO filing_review_readings (figure_id, value, read_at) VALUES (?, ?, ?)",
-                [figure_id, value, datetime.now(UTC).isoformat(timespec="seconds")],
+                [figure_id, value, iso_now()],
             )
             AuditLog(state).record(
                 actor, "filing_review.read", "filing_review_figure", str(figure_id)

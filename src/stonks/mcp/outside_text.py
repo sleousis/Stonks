@@ -76,6 +76,8 @@ SOURCES: tuple[OutsideSource, ...] = (
         "names and notes people typed",
         ("name", "description", "hypothesis"),
     ),
+    OutsideSource("/api/factors/rankings", "names people typed", ("name", "strategy_name")),
+    OutsideSource("/api/factors/ranking-models", "names people typed", ("name",)),
     OutsideSource("/api/model-versions", "reasons people typed", ("strategy_name", "reason")),
     OutsideSource("/api/shadow", "names people typed", ("strategy_name",)),
     OutsideSource("/api/ticks", "names people typed", ("strategy_name",)),
