@@ -144,7 +144,7 @@ PRODUCERS: tuple[Producer, ...] = (
     ),
     _p(
         "app/lab_jobs.py",
-        "your backtest or lab run finished or stopped",
+        "your lab run, backtest, data update or other long job finished or stopped",
         "system",
         ("info", "warning"),
         "default",

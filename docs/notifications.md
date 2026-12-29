@@ -103,7 +103,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `app/briefings.py` | the briefing model is down | system | warning | default | admins | `briefing_model_down:{day}` |
 | `app/deploys.py` | automatic updates of the app | deploy | info, warning, error | default, high | admins | `deploy:{deploy id}:{kind}` |
 | `app/housekeeping.py` | an API token expires soon | system | info | default | users | `token_expiry:{token id}` |
-| `app/lab_jobs.py` | your backtest or lab run finished or stopped | system | info, warning | default | users | `lab_finished:{job}` |
+| `app/lab_jobs.py` | your lab run, backtest, data update or other long job finished or stopped | system | info, warning | default | users | `lab_finished:{job}` |
 | `app/lab_stalls.py` | a lab job stalled | system | warning | default | users, admins | `lab_stall:{job id}` |
 | `app/notifications.py` | the test notification | system | info | high | users | `test_notification:{minute}` |
 | `app/pnl_agreement.py` | two P&L figures disagree | system | warning | default | admins | `pnl_agreement:{portfolio}:{day}` |
