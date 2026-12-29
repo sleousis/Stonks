@@ -14,7 +14,9 @@ from typing import Any, cast
 import typer
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
+from stonks.cli_calendars import cli_principal
 from stonks.cli_common import (
     JSON_FLAG,
     call,
@@ -24,6 +26,7 @@ from stonks.cli_common import (
     print_json,
     require_day,
 )
+from stonks.cli_forward import through_app
 
 app = typer.Typer(
     help="Factors: the library, formula checks, values, tear sheets and datasets",
@@ -330,8 +333,11 @@ def _print_sheet(sheet: Any) -> None:
 
 
 @app.command("ranktest")
+@through_app(app_writes.rank_test)
 def ranktest(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or one of your ranking systems (rks_...)"
+    ),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     tickers: str | None = _TICKERS,
@@ -350,14 +356,18 @@ def ranktest(
         "--compare-universe",
         help="run the same test on this stored universe too and show both side by side",
     ),
+    user: str | None = typer.Option(
+        None, "--user", help="whose ranking system it is (email or id); default: the owner"
+    ),
 ) -> None:
     """A rank test: the names in buckets by the factor on each decision
     bar, each bucket a book with the backtest's costs. Yearly return,
     excess over the equal-weight universe and the benchmark, names and
     turnover, for the whole window and each half. Windows stop the day
-    before the lab's lockbox, and the result counts this factor's rank
-    tests so far."""
-    from stonks.app.factors import RankTestRequest
+    before the lab's lockbox, and the result counts the rank tests so far
+    of this factor, or of the ranking system and its copies. Up to 5,000
+    names on daily bars; a big test waits for free memory first."""
+    from stonks.app.factors import FactorService, RankTestRequest
 
     if buckets not in (5, 10, 20):
         raise typer.BadParameter("choose 5, 10 or 20", param_hint="--buckets")
@@ -375,9 +385,12 @@ def ranktest(
             record=not no_record,
             **_universe(tickers, universe_id),
         )
+        context, service = cli_common.service(FactorService)
+        owner = cli_principal(context, user).user_id
+        cli_common.wait_for_memory(service.rank_test_size(request))
         if compare_universe is not None:
-            return _service().rank_test_pair(request, compare_universe)
-        return _service().rank_test(request)
+            return service.rank_test_pair(request, compare_universe, owner_id=owner)
+        return service.rank_test(request, owner_id=owner)
 
     out = call(run)
     if compare_universe is not None:
@@ -659,8 +672,10 @@ def dataset(
     console.print(f"wrote {len(frame)} rows x {len(frame.columns)} columns to {target}")
 
 
+from stonks.cli_ranking_models import app as ranking_model_app  # noqa: E402
 from stonks.cli_rankings import app as ranking_app  # noqa: E402
 from stonks.cli_rankings import rank_gap  # noqa: E402
 
 app.add_typer(ranking_app, name="ranking")
+app.add_typer(ranking_model_app, name="ranking-model")
 app.command("rank-gap")(rank_gap)

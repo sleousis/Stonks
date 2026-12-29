@@ -18,6 +18,7 @@ the tested amount paid nothing at all, so there is nothing to double.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import pandas as pd
@@ -25,7 +26,7 @@ import pandas as pd
 from stonks.backtest.costs import CostModel
 from stonks.lab.vectorized import MarketPanel, simulate_portfolio
 
-__all__ = ["Capacity", "cost_doubling_cash"]
+__all__ = ["Capacity", "cost_doubling_cash", "doubling_cash"]
 
 #: Highest amount the search tries.
 MAX_CASH = 1e12
@@ -67,16 +68,33 @@ def cost_doubling_cash(
     """The amount at which the book of ``weights`` (rows: decision bars of
     ``panel``) pays twice the yearly cost it pays with ``cash`` (module
     doc)."""
+    return doubling_cash(
+        lambda money: _yearly_cost(panel, weights, cost_model, money),
+        cash,
+        max_cash=max_cash,
+        tolerance=tolerance,
+    )
+
+
+def doubling_cash(
+    yearly_cost: Callable[[float], float],
+    cash: float,
+    *,
+    max_cash: float = MAX_CASH,
+    tolerance: float = TOLERANCE,
+) -> Capacity:
+    """The amount at which ``yearly_cost(amount)``, a share of the book, is
+    twice what it is at ``cash`` (module doc)."""
     if not (cash > 0 and math.isfinite(cash)):
         raise ValueError("cash must be a positive number")
     if not tolerance > 0:
         raise ValueError("tolerance must be above 0")
-    base = _yearly_cost(panel, weights, cost_model, cash)
+    base = yearly_cost(cash)
     if not (math.isfinite(base) and base > 0):
         return Capacity(cash, base, None, "The book paid no costs at the tested amount.")
     target = 2.0 * base
     lo, hi = cash, cash * STEP
-    while _yearly_cost(panel, weights, cost_model, hi) < target:
+    while yearly_cost(hi) < target:
         if hi >= max_cash:
             return Capacity(
                 cash,
@@ -88,7 +106,7 @@ def cost_doubling_cash(
         lo, hi = hi, min(hi * STEP, max_cash)
     while hi / lo > 1.0 + tolerance:
         mid = math.sqrt(lo * hi)
-        if _yearly_cost(panel, weights, cost_model, mid) < target:
+        if yearly_cost(mid) < target:
             lo = mid
         else:
             hi = mid

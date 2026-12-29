@@ -34,7 +34,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
 from stonks.core.interval import Interval
-from stonks.factors.base import Factor, FactorKind
+from stonks.factors.base import ExpressionFactor, Factor, FactorKind
 from stonks.factors.engine import PanelRequest
 from stonks.factors.panels import FactorEngine
 from stonks.factors.registry import resolve_factor
@@ -42,6 +42,7 @@ from stonks.factors.registry import resolve_factor
 __all__ = [
     "MAX_DEPTH",
     "MAX_LEAVES",
+    "MISSING_RANK",
     "RankGroup",
     "RankLeaf",
     "RankingFactor",
@@ -58,7 +59,8 @@ MAX_DEPTH = 5
 
 Direction = Literal["higher", "lower"]
 Missing = Literal["middle", "lowest"]
-_MISSING_RANK: Mapping[str, float] = {"middle": 0.5, "lowest": 0.0}
+#: The rank a missing value takes.
+MISSING_RANK: Mapping[str, float] = {"middle": 0.5, "lowest": 0.0}
 
 
 def _node_kind(node: Any) -> str:
@@ -130,6 +132,42 @@ class RankingSpec(BaseModel):
         text = json.dumps(self.model_dump(mode="json"), sort_keys=True)
         return hashlib.sha256(text.encode()).hexdigest()[:16]
 
+    def same_test(self) -> str:
+        """A hash of what the tree computes: group names are left out and
+        weights count only against their siblings, so a renamed or evenly
+        scaled copy has the same one (REQ-LEAD-RANK-8)."""
+        payload = {"root": _shape(self.root, 1.0), "missing": self.missing}
+        text = json.dumps(payload, sort_keys=True)
+        return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+    def shares(self) -> list[float]:
+        """Each leaf's share of the whole system, in :meth:`leaves` order:
+        its weight among its siblings times its groups' shares. They sum
+        to 1."""
+        return list(_shares(self.root, 1.0))
+
+
+def _shape(group: RankGroup, share: float) -> list[Any]:
+    total = sum(c.weight for c in group.children)
+    out: list[Any] = [round(share, 9)]
+    for child in group.children:
+        mine = child.weight / total
+        if isinstance(child, RankLeaf):
+            out.append([child.factor.strip(), child.direction, round(mine, 9)])
+        else:
+            out.append(_shape(child, mine))
+    return out
+
+
+def _shares(group: RankGroup, share: float) -> Iterator[float]:
+    total = sum(c.weight for c in group.children)
+    for child in group.children:
+        mine = share * child.weight / total
+        if isinstance(child, RankLeaf):
+            yield mine
+        else:
+            yield from _shares(child, mine)
+
 
 def _leaves(group: RankGroup) -> Iterator[RankLeaf]:
     for child in group.children:
@@ -183,7 +221,7 @@ def score_frame(
         index = index.union(frame.index)
         columns = columns.union(frame.columns, sort=False)
     aligned = {i: f.reindex(index=index, columns=columns) for i, f in enumerate(frames)}
-    fill = _MISSING_RANK[spec.missing]
+    fill = MISSING_RANK[spec.missing]
     ranks = {i: leaf_rank(aligned[i], signs[i]) for i in aligned}
     missing = sum((~aligned[i].notna()).astype(int) for i in aligned)
     assert isinstance(missing, pd.DataFrame)
@@ -242,7 +280,10 @@ class RankingFactor(Factor):
 
     @property
     def cache_token(self) -> str:
-        return f"v1:ranking:{self.spec.fingerprint()}"
+        token = f"v1:ranking:{self.spec.fingerprint()}"
+        # a trained model's versions decide its values, not its id alone
+        models = [f.cache_token for f in self.leaf_factors() if f.kind == "model"]
+        return "|".join([token, *models])
 
     @property
     def lookback_bars(self) -> int:
@@ -265,8 +306,18 @@ class RankingFactor(Factor):
         self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """``(scores, missing counts)`` over ``request``'s window."""
+        from stonks.factors.leaf_panels import node_panels
+
+        # the formulas share one read of the bars (REQ-LEAD-RANK-11)
+        formulas = [
+            (i, f.node) for i, (_, f) in enumerate(self._leaves) if isinstance(f, ExpressionFactor)
+        ]
+        found = node_panels([node for _, node in formulas], lake, request, dates)
+        values = {i: panel for (i, _), panel in zip(formulas, found, strict=True)}
         engine = FactorEngine(lake)  # leaves that read one scorecard share it
-        values = {i: engine.panel(f, request, dates) for i, (_, f) in enumerate(self._leaves)}
+        for i, (_, factor) in enumerate(self._leaves):
+            if i not in values:
+                values[i] = engine.panel(factor, request, dates)
         return score_frame(self.spec, values, self.signs())
 
     def panel(

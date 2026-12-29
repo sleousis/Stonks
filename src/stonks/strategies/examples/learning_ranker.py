@@ -62,7 +62,7 @@ import math
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pandas as pd
@@ -129,6 +129,8 @@ class LearningRanker(BaseStrategy):
     required_history_bars = 61
     applicable_asset_classes = _ALL_CLASSES
     saves_model_file = True
+    #: Its runs are ranking backtests (up to 5,000 names on daily bars).
+    ranks_universe: ClassVar[bool] = True
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
@@ -296,6 +298,14 @@ class LearningRanker(BaseStrategy):
         """This strategy with the equal-weight average of its factors in
         place of the trained model (module doc)."""
         return _EqualWeightBlend(dict(self.params))
+
+    @property
+    def predictor(self) -> Regressor:
+        """The fitted model alone, for a ranking model used as one factor
+        (:mod:`stonks.factors.ranking_model`)."""
+        if self._model is None:
+            raise ValueError("the ranker is not fitted")
+        return self._model
 
     def ranker_report(self) -> RankerReport | None:
         """The fitted model's importance and IC for the report section."""

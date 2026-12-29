@@ -8,7 +8,8 @@ panel cache (``[factors]``).
 from __future__ import annotations
 
 import functools
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from typing import Any, Literal, Self
@@ -23,6 +24,8 @@ from stonks.app.evidence_views import (
     YearCoverageView,
 )
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.rank_test_views import RankTestView
+from stonks.app.ranking import RANKING_PREFIX, RankedSystem, RankingService, build_factor
 from stonks.app.universe_access import UniverseAccess
 from stonks.core.interval import Interval
 from stonks.core.progress import step
@@ -40,9 +43,10 @@ from stonks.factors.registry import (
     resolve_factor,
     resolve_factors,
 )
-from stonks.factors.settings import make_panel_cache
+from stonks.factors.settings import make_market_cache, make_panel_cache
 from stonks.factors.sources import statement_tables, value_sources
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
+from stonks.lab.governance import check_request_limits
 from stonks.lab.rank_gap import RankGapComparison
 from stonks.lab.rank_test import RankTestOptions, RankTestResult, rank_test
 from stonks.lab.rank_test_verify import MANIFEST_KEY as RANK_TEST_MANIFEST
@@ -50,6 +54,7 @@ from stonks.lab.rank_test_verify import RankTestCheck, compare_figures, rank_tes
 from stonks.lab.research_trials import (
     RANK_TEST_CLASS,
     count_rank_tests,
+    count_system_tests,
     record_factor_tearsheet,
     record_rank_test,
 )
@@ -59,6 +64,8 @@ from stonks.logging import get_logger
 FACTOR_TEARSHEET_JOB = "factor_tearsheet"
 #: Values on a date for many names, or for a slow formula (REQ-UNIV-FAC-15).
 FACTOR_VALUES_JOB = "factor_values"
+#: A rank test (REQ-LEAD-RANK-7), queued because it may read 5,000 names.
+RANK_TEST_JOB = "factor_rank_test"
 
 _log = get_logger("stonks.app.factors")
 
@@ -303,6 +310,8 @@ class RankTestRequest(_UniverseMixin):
     """A rank test (REQ-LEAD-RANK-7): the factor's names in buckets on each
     decision bar, each bucket a book with the backtest's costs."""
 
+    #: A library factor id, a formula, or the id of one of your saved
+    #: ranking systems (``rks_...``).
     factor: str = Field(min_length=1, max_length=2000)
     start: date
     end: date
@@ -482,6 +491,7 @@ def _rank_test_manifest(
     universe: Any,
     fingerprint: dict[str, Any] | None,
     result: RankTestResult,
+    system: RankedSystem | None = None,
 ) -> dict[str, Any]:
     """What a rerun of a rank test needs (REQ-LEAD-RANK-10): the request,
     the names it read, the data fingerprint, the code and the figures."""
@@ -495,7 +505,19 @@ def _rank_test_manifest(
             "code": code_identity(),
             "figures": rank_test_figures(result.to_dict()),
         }
+        # the tree as it was tested: a later edit does not change the rerun
+        | ({} if system is None else {"system": system.to_dict()})
     }
+
+
+@contextmanager
+def _interruptible(job: JobContext | None, lake: Any) -> Iterator[None]:
+    """A cancel of ``job`` stops the query that is running on ``lake``."""
+    if job is None:
+        yield
+        return
+    with job.interrupting(lake.interrupt):
+        yield
 
 
 def _resolve(text: str) -> Factor:
@@ -535,6 +557,14 @@ class FactorService:
                 cancellable=True,
                 operation=False,
                 restart="rerun",
+            )
+            runner.register(
+                RANK_TEST_JOB,
+                self._handle_rank_test,
+                cancellable=True,
+                operation=False,  # research: it waits while memory is short (LEAD8)
+                restart="rerun",
+                fair_share=True,
             )
         self._runner = runner
 
@@ -740,31 +770,109 @@ class FactorService:
 
     # ---- rank tests ----------------------------------------------------------------
 
-    def rank_test(self, request: RankTestRequest, *, job_id: str | None = None) -> RankTestResult:
+    def submit_rank_test(self, request: RankTestRequest, *, owner_id: str | None = None) -> Job:
+        """Queue a rank test. Everything a person got wrong is refused here:
+        the factor, the window, the universe and its size (LEAD8). A saved
+        ranking system runs as it is now, whatever is edited while it waits."""
+        if self._runner is None:  # pragma: no cover - wiring error
+            raise RuntimeError("FactorService has no job runner")
+        _interval(request.interval)
+        system = self._system(request.factor, owner_id)
+        self._target(request.factor, system, owner_id)
+        self._check_universe(owner_id, request)
+        self.rank_test_size(request)
+        params = request.model_dump(mode="json")
+        if system is not None:
+            params["system"] = system.to_dict()
+        return self._runner.submit(RANK_TEST_JOB, params, owner_id=owner_id)
+
+    def _handle_rank_test(self, params: dict[str, Any], ctx: JobContext) -> RankTestView:
+        raw = params.get("system")
+        result = self.rank_test(
+            RankTestRequest.model_validate(params),
+            job_id=ctx.job_id,
+            job=ctx,
+            system=None if raw is None else RankedSystem.from_dict(raw),
+        )
+        return RankTestView.of(result)
+
+    def rank_test_size(self, request: RankTestRequest) -> int:
+        """How many names the test reads, refused when that is too many."""
+        cut, _ = self._before_lockbox(request)
+        with self._ctx.lake() as lake:
+            n = len(self._panel_request(lake, cut, _interval(cut.interval)).universe)
+        self._check_size(cut, n)
+        return n
+
+    def _check_size(self, request: RankTestRequest, n_tickers: int) -> None:
+        """REQ-LAB-PERF-1: up to 5,000 names on daily bars, the lab's own
+        limit on any other interval, and the lab's longest window."""
+        try:
+            check_request_limits(
+                self._ctx.settings.lab.limits,
+                intraday=_interval(request.interval).is_intraday,
+                start=request.start,
+                end=request.end,
+                n_tickers=n_tickers,
+                ranking=True,
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from None
+
+    def _system(self, text: str, owner_id: str | None) -> RankedSystem | None:
+        """``owner_id``'s saved ranking system when ``text`` names one."""
+        name = text.strip()
+        if not name.startswith(RANKING_PREFIX):
+            return None
+        if owner_id is None:
+            raise ValidationError("a saved ranking system needs the person it belongs to")
+        return RankingService(self._ctx).system(owner_id, name)
+
+    def _target(self, text: str, system: RankedSystem | None, owner_id: str | None) -> Factor:
+        if system is None:
+            return _resolve(text)
+        return build_factor(self._ctx, owner_id, system.spec, id=system.id, name=system.name)
+
+    def rank_test(
+        self,
+        request: RankTestRequest,
+        *,
+        owner_id: str | None = None,
+        job_id: str | None = None,
+        job: JobContext | None = None,
+        system: RankedSystem | None = None,
+    ) -> RankTestResult:
         """The rank test of ``request.factor`` with ``[backtest.costs]``
         (:mod:`stonks.lab.rank_test`), counted as a trial unless
-        ``record`` is off."""
+        ``record`` is off. ``owner_id``: whose ranking system the factor may
+        name. ``system``: that system as it was when the test was queued."""
         from stonks.backtest.benchmark import benchmark_curve
-        from stonks.lab.vectorized import decision_rows, market_panel
+        from stonks.lab.market_cache import cached_market_panel
+        from stonks.lab.vectorized import decision_rows
 
-        factor = _resolve(request.factor)
+        system = system or self._system(request.factor, owner_id)
+        factor = self._target(request.factor, system, owner_id)
         interval = _interval(request.interval)
         request, lockbox = self._before_lockbox(request)
         cost_model = self._ctx.settings.backtest.costs.build()
         options = RankTestOptions(
             n_buckets=request.n_buckets, min_names=request.min_names, cash=request.cash
         )
-        with self._ctx.lake() as lake:
+        with self._ctx.lake() as lake, _interruptible(job, lake):
             with step("panel", "Finding the names", weight=1):
                 panel_request = self._panel_request(lake, request, interval)
+                self._check_size(request, len(panel_request.universe))
             with step("bars", "Reading prices", weight=3):
-                panel = market_panel(
+                panel = cached_market_panel(
                     lake,
                     panel_request.universe,
                     request.start,
                     request.end,
                     interval=interval,
                     cost_model=cost_model,
+                    cache=make_market_cache(
+                        self._ctx.settings.factors, self._ctx.settings.lake.path
+                    ),
                 )
             rows = decision_rows(panel.closes.index, request.every_bars)
             with step("scores", "Scoring the names", weight=3, detail=request.factor):
@@ -799,9 +907,11 @@ class FactorService:
                 benchmark_name=curve.name if curve is not None else None,
             )
         if request.record:
-            manifest = _rank_test_manifest(request, panel_request.universe, fingerprint, result)
+            manifest = _rank_test_manifest(
+                request, panel_request.universe, fingerprint, result, system
+            )
             self._record_rank_test(
-                factor, request, result, len(panel_request.universe), job_id, manifest
+                factor, request, result, len(panel_request.universe), job_id, manifest, system
             )
         note = result.note
         if lockbox is not None:
@@ -809,14 +919,19 @@ class FactorService:
             note = f"{note}; {cut}" if note else cut
         return replace(
             result,
-            trials=self._rank_test_count(factor.id),
+            trials=self._rank_test_count(factor.id, system),
             lockbox_start=lockbox.isoformat() if lockbox is not None else None,
             universe_id=request.universe_id,
             note=note,
         )
 
     def rank_test_pair(
-        self, request: RankTestRequest, other_universe_id: str, *, job_id: str | None = None
+        self,
+        request: RankTestRequest,
+        other_universe_id: str,
+        *,
+        owner_id: str | None = None,
+        job_id: str | None = None,
     ) -> tuple[RankTestResult, RankTestResult]:
         """The same rank test, unchanged, on ``request``'s universe and on
         the stored universe ``other_universe_id`` (REQ-LEAD-RANK-9). Each
@@ -825,8 +940,8 @@ class FactorService:
             raise ValidationError("choose a second universe that differs from the first")
         other = request.model_copy(update={"universe": None, "universe_id": other_universe_id})
         RankTestRequest.model_validate(other.model_dump())
-        first = self.rank_test(request, job_id=job_id)
-        second = self.rank_test(other, job_id=job_id)
+        first = self.rank_test(request, owner_id=owner_id, job_id=job_id)
+        second = self.rank_test(other, owner_id=owner_id, job_id=job_id)
         return first, second
 
     def _before_lockbox(self, request: RankTestRequest) -> tuple[RankTestRequest, date | None]:
@@ -846,11 +961,13 @@ class FactorService:
             )
         return request.model_copy(update={"end": last}), start
 
-    def _rank_test_count(self, factor_id: str) -> int | None:
-        """Rank tests of the factor in the ledger, ``None`` when it cannot
-        be read."""
+    def _rank_test_count(self, factor_id: str, system: RankedSystem | None = None) -> int | None:
+        """Rank tests of the factor in the ledger, or of the ranking system
+        and its copies, ``None`` when it cannot be read."""
         try:
             with self._ctx.state() as state:
+                if system is not None:
+                    return count_system_tests(state, system.origin_id)
                 return count_rank_tests(state, factor_id)
         except Exception as exc:
             _log.warning("factor.rank_test_count_failed", error=str(exc))
@@ -874,7 +991,10 @@ class FactorService:
                 f"lab run {run_id!r} is not a rank test stored with what a rerun needs"
             )
         request = RankTestRequest.model_validate({**stored["request"], "record": False})
-        current = self.rank_test(request)
+        raw = stored.get("system")
+        current = self.rank_test(
+            request, system=None if raw is None else RankedSystem.from_dict(raw)
+        )
         if current.lockbox_start is not None:
             raise ValidationError(
                 f"lab run {run_id!r} reads past {current.lockbox_start}, where the lockbox now "
@@ -908,6 +1028,7 @@ class FactorService:
         n_tickers: int,
         job_id: str | None,
         manifest: dict[str, Any] | None = None,
+        system: RankedSystem | None = None,
     ) -> None:
         """A failed ledger write is logged; the result still returns."""
         try:
@@ -923,6 +1044,7 @@ class FactorService:
                     every_bars=request.every_bars,
                     job_id=job_id,
                     manifest=manifest,
+                    system=system.origin_id if system is not None else None,
                 )
         except Exception as exc:
             _log.warning("factor.rank_test_trial_failed", error=str(exc), job_id=job_id)

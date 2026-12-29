@@ -22,6 +22,7 @@ _log = get_logger("stonks.lab.survival")
 #: back to its words ("my_test" -> "My test").
 TEST_LABELS: dict[str, str] = {
     "benchmark_relative": "Benchmark test",
+    "capacity": "Room to grow",
     "cost_stress": "Cost stress test",
     "cpcv": "Combinatorial cross-validation",
     "crisis": "Crisis windows test",
@@ -41,6 +42,7 @@ TEST_LABELS: dict[str, str] = {
     "perturbation": "Perturbation test",
     "plateau": "Plateau test",
     "pool_correlation": "Pool correlation test",
+    "rank_gap": "With and without the sell rank",
     "runs_test": "Runs test",
     "signal_ic": "Signal IC test",
     "stress": "Stress test",

@@ -23,12 +23,14 @@ expression language (``$close / Ref($close, 20) - 1``). On each decision:
 ``top_pct`` the strategy still buys only names in the top ``top_pct``, but
 :meth:`decide` keeps a held name until it falls out of the wider top
 ``sell_pct``. Names near the edge then stop being sold and bought back every
-month. Only the top slice has an ``estimate_return``, so a book that sizes
-from the scores alone (several strategies in one portfolio) never buys a
-name from the band, and there a held name leaves with the top slice as
-before. ``0`` (the default) sells a name as soon as it leaves the top
-slice. ``stonks factors rank-gap`` shows the turnover, cost and return with
-and without the gap and counts both as trials.
+month. Only the top slice has an ``estimate_return``. A book that sizes from
+the scores (several strategies in one portfolio) asks :meth:`band_scores`
+for the names this strategy already holds there, so it keeps them too and
+never buys one from the band. ``0`` (the default) sells a name as soon as
+it leaves the top slice. A lab run with a gap shows turnover, cost and
+return with and without it and counts both as trials
+(:mod:`stonks.lab.survival.rank_gap`). ``stonks factors rank-gap`` is the
+quick look from the shell.
 
 It is a ranking strategy (``ranks_names``): ``explain`` gives each name's
 rank among all scored names that day (``universe_rank`` of
@@ -107,6 +109,8 @@ class FactorStrategy(BaseStrategy):
     fixed_factor: ClassVar[str | None] = None
     #: Followers get each rebalance as one alert with ranks (REQ-LEAD-RANK-16).
     ranks_names: ClassVar[bool] = True
+    #: Its runs are ranking backtests (up to 5,000 names on daily bars).
+    ranks_universe: ClassVar[bool] = True
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
@@ -119,8 +123,9 @@ class FactorStrategy(BaseStrategy):
             raise ValueError("top_pct must be in (0, 1]")
         if not 0.0 <= float(self.params["sell_pct"]) <= 1.0:
             raise ValueError("sell_pct must be in [0, 1]")
-        #: The names inside the sell band on the latest scored day.
-        self._band_names: tuple[Any, frozenset[str]] | None = None
+        #: The names inside the sell band on the latest scored day, each
+        #: with its percentile rank.
+        self._band_names: tuple[Any, dict[str, float]] | None = None
         if int(self.params["max_per_sector"]) < 0:
             raise ValueError("max_per_sector must be 0 (no cap) or more")
         self.applicable_asset_classes = tuple(self._factor.asset_classes)  # type: ignore[assignment]
@@ -201,6 +206,21 @@ class FactorStrategy(BaseStrategy):
     def factor(self) -> Factor:
         return self._factor
 
+    def without_rank_gap(self) -> FactorStrategy | None:
+        """The same strategy that sells at its buy rank, ``None`` when it
+        has no separate sell rank."""
+        if self._band() <= float(self.params["top_pct"]):
+            return None
+        return type(self)({**dict(self.params), "sell_pct": 0.0})
+
+    def band_scores(self, as_of: Any) -> dict[str, float]:
+        """The percentile rank of each name inside the sell band on the day
+        :meth:`estimate_return` last scored, empty for any other day."""
+        day, _ = session_cutoff(as_of)
+        if self._band_names is None or self._band_names[0] != day:
+            return {}
+        return dict(self._band_names[1])
+
     # ---- signals -----------------------------------------------------------------
 
     def _band(self) -> float:
@@ -217,7 +237,7 @@ class FactorStrategy(BaseStrategy):
         if self._band() > top_pct:
             day, _ = session_cutoff(as_of)
             band = select_top(values, self._factor.direction, self._band())
-            self._band_names = (day, frozenset(band))
+            self._band_names = (day, band)
         cap = int(self.params["max_per_sector"])
         if cap <= 0:
             return select_top(values, self._factor.direction, top_pct)
@@ -281,9 +301,7 @@ class FactorStrategy(BaseStrategy):
     ) -> list[tuple[float, str]]:
         """The picks, plus each held name still inside the sell band."""
         kept = [(r, t) for r, t in my_picks if r > 0]
-        if self._band_names is None or self._band_names[0] != day:
-            return kept
-        band = self._band_names[1]
+        band = self.band_scores(day)
         picked = {t for _, t in kept}
         held = sorted(t for t, q in portfolio.positions.items() if q > 0)
         return kept + [(0.0, t) for t in held if t in band and t not in picked]

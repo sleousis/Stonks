@@ -709,6 +709,7 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 | Halts | `/ops/halts` | Active and past halts, Stop trading (the same sheet as the strip), Resume and Clear |
 | Schedule and backups | `/ops/schedule` | Jobs with next and last run, recent runs and Run now. Every backup on disk with its size, Back up now, Verify and a staged Restore (admins) |
 | Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
+| Filing review | `/data/filing-review` | Admins only. A person reads five figures in each of 30 filings and types them as printed. The stored figure stays hidden until then, and the page shows the score and how much the data vendor changed since the first filing |
 | Data quality | `/ops/data-quality` | For every role. Statement audit flags, filtered by ticker and severity. An admin marks one as reviewed with a reason, and it leaves the list until its figures change. Price checks by day: prices set aside and series warnings over the last 30 days. Prices set aside: prices that failed a check, filtered by ticker, reason and dates. Putting one back stays in the CLI and the API |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
 | Users | `/admin/users` | People, who needs attention, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |

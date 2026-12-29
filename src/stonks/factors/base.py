@@ -51,7 +51,7 @@ __all__ = [
     "ScorecardTable",
 ]
 
-FactorKind = Literal["expression", "fundamental", "ranking"]
+FactorKind = Literal["expression", "fundamental", "ranking", "model"]
 #: Where a date falls against a paper: before its sample, inside it, after
 #: the sample but before publication, or after publication.
 Period = Literal["pre_sample", "in_sample", "post_sample", "post_publication"]
@@ -254,6 +254,10 @@ class ExpressionFactor(Factor):
     def panel(
         self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
     ) -> pd.DataFrame:
+        from stonks.factors.leaf_panels import CHUNK_NAMES, has_cross_section, node_panels
+
+        if len(request.universe) > CHUNK_NAMES and not has_cross_section(self.node):
+            return node_panels([self.node], lake, request, dates)[0]
         out = panel_from_lake(self.node, lake, request)
         return out if dates is None else out.reindex(dates)
 

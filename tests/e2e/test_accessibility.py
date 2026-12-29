@@ -31,6 +31,7 @@ ADMIN_PAGES = (
     "/profile",
     "/portfolios",
     "/data/backfill",
+    "/data/filing-review",
     "/insights",
     "/insights/risk",
     "/insights/together",

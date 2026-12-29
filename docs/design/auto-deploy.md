@@ -297,7 +297,7 @@ Each `runner.register(...)` call gains `restart=` with one of three policies. A 
 |---|---|---|
 | `wait` | Runs to its end; the drain waits up to its deadline. With `[deploy] long_jobs = "checkpoint"` (owner's choice, default `wait`) the lab-type kinds stop after their current trial and park instead. | `tick` (also a hard blocker, 12.5), `lab_run`, `lab_sweep`, `studio_lab_run`, `lab_verify`, `model_retrain`, `backtest`, `studio_backtest`, `options_backtest`, `signal_ic`, `factor_tearsheet`, `assistant_research`, `backup` |
 | `checkpoint` | Stops at its next safe point, records a cursor, ends `parked`, resumes from the cursor after the start. | `ingest`, `lab_ensure`, `backfill_topup`, universe refresh kinds, `calendar_refresh`; the hosted backfill (not a job, same rule) |
-| `rerun` | Idempotent and short. Not started while draining (held); a running one gets 60 s, then is parked with no cursor and run again from the start. | `account_export`, `screen_run` |
+| `rerun` | Idempotent and short. Not started while draining (held); a running one gets 60 s, then is parked with no cursor and run again from the start. | `account_export`, `screen_run`, `factor_rank_test`, `ranking_model_train` (it trains only the versions still missing) |
 
 `restore` is never drained around: a running restore is a blocker (CD-8) and a drain cannot start.
 

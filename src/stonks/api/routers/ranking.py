@@ -14,6 +14,8 @@ from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.ranking import (
+    RankingExplainRequest,
+    RankingExplainView,
     RankingScoresRequest,
     RankingScoresView,
     RankingSystemCreate,
@@ -52,7 +54,9 @@ def create_ranking(
 ) -> RankingSystemView:
     """Save a ranking system: up to 50 factors or formulas in weighted
     groups. Names are unique per person (409). A factor that is neither a
-    library id nor a valid formula is a 422."""
+    library id, a valid formula nor one of your ranking models is a 422.
+    ``copy_of`` makes a copy of one of your systems, and rank tests of both
+    count together."""
     return services.ranking.create(principal, body)
 
 
@@ -110,6 +114,24 @@ def ranking_scores(
     each name lacked. Once it takes longer than a request may, a 409
     ``needs_job``."""
     return services.ranking.scores(principal, ranking_id, body)
+
+
+@router.post(
+    "/{ranking_id}/explain",
+    response_model=RankingExplainView,
+    operation_id="explainRankingScore",
+    dependencies=needs(Permission.READ),
+)
+def explain_ranking_score(
+    ranking_id: RankingId,
+    body: RankingExplainRequest,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> RankingExplainView:
+    """Why one name has its score: each factor's value, rank, weight,
+    evidence grade and filing date, and the part of the score it adds. The
+    parts add up to the score."""
+    return services.ranking.explain(principal, ranking_id, body)
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).
