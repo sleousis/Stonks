@@ -129,11 +129,17 @@ import { FormulaEditor } from './formula-editor';
             <div>
               <dt>{{ 'Kind' | t }}</dt>
               <dd>
-                {{
-                  f.kind === 'fundamental'
-                    ? ('Fundamentals score' | t)
-                    : ('Price and volume formula' | t)
-                }}
+                @switch (f.kind) {
+                  @case ('fundamental') {
+                    {{ 'Fundamentals score' | t }}
+                  }
+                  @case ('screen') {
+                    {{ 'Screener figure' | t }}
+                  }
+                  @default {
+                    {{ 'Price and volume formula' | t }}
+                  }
+                }
               </dd>
             </div>
           </dl>

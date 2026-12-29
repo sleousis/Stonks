@@ -108,10 +108,10 @@ const STARTERS: readonly Starter[] = [
                   (change)="turn(n.key, $any($event.target).value)"
                 >
                   <option value="higher" [selected]="direction(n) === 'higher'">
-                    {{ 'Higher is better' | t }}
+                    {{ 'High is good' | t }}
                   </option>
                   <option value="lower" [selected]="direction(n) === 'lower'">
-                    {{ 'Lower is better' | t }}
+                    {{ 'Low is good' | t }}
                   </option>
                 </select>
               }
@@ -351,6 +351,8 @@ const STARTERS: readonly Starter[] = [
       .group .weight {
         order: 3;
         grid-column: auto;
+        /* The hidden label takes no room, so the box sits under its head. */
+        gap: 0;
         .input {
           width: 100%;
         }

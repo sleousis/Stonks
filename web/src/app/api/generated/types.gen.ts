@@ -54243,7 +54243,7 @@ export type ListFactorsData = {
         /**
          * Kind
          */
-        kind?: 'expression' | 'fundamental' | null;
+        kind?: 'expression' | 'fundamental' | 'screen' | null;
     };
     url: '/api/factors';
 };

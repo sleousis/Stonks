@@ -248,3 +248,11 @@ def test_scores_and_their_parts_answer_for_one_version(client, people, ranking):
     assert why.json()["score"] == before[name]
     assert client.post(f"{BASE}/{ranking}@9/scores", json=body, headers=alice).status_code == 404
     assert client.post(f"{BASE}/{ranking}@1/scores", json=body, headers=bob).status_code == 404
+
+
+def test_the_library_lists_the_screener_figures(client, people):
+    alice = people["alice"]["headers"]
+    got = client.get("/api/factors", params={"kind": "screen"}, headers=alice)
+    assert got.status_code == 200, got.text
+    factors = got.json()["factors"]
+    assert factors and {f["kind"] for f in factors} == {"screen"}

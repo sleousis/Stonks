@@ -44,7 +44,7 @@ def list_factors(
     services: ServicesDep,
     family: _Name = None,
     set: _Name = None,
-    kind: Literal["expression", "fundamental"] | None = None,
+    kind: Literal["expression", "fundamental", "screen"] | None = None,
 ) -> FactorCatalogView:
     """The factor library (Alpha158, classic price factors, fundamentals
     scores), optionally one family, set or kind, with the sets and families."""

@@ -75,7 +75,7 @@ def list_factors(
     set_name: str | None = typer.Option(
         None, "--set", help="alpha158, classic, fundamentals, published or setups"
     ),
-    kind: str | None = typer.Option(None, "--kind", help="expression or fundamental"),
+    kind: str | None = typer.Option(None, "--kind", help="expression, fundamental or screen"),
     as_json: bool = JSON_FLAG,
 ) -> None:
     """Every library factor, or one family, set or kind."""

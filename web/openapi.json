@@ -99420,7 +99420,8 @@
                 {
                   "enum": [
                     "expression",
-                    "fundamental"
+                    "fundamental",
+                    "screen"
                   ],
                   "type": "string"
                 },

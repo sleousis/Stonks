@@ -32,7 +32,8 @@ import {
   matchesQuery,
 } from './factor-requests';
 
-type Kind = 'expression' | 'fundamental';
+const KINDS = ['expression', 'fundamental', 'screen'] as const;
+type Kind = (typeof KINDS)[number];
 
 const COLUMNS: readonly TableColumn<FactorView>[] = [
   // The human name leads; the id waits in the row detail (F59).
@@ -214,6 +215,9 @@ function mediaSignal(query: string): Signal<boolean> {
               <option value="fundamental" [selected]="kind() === 'fundamental'">
                 {{ 'Fundamentals score' | t }}
               </option>
+              <option value="screen" [selected]="kind() === 'screen'">
+                {{ 'Screener figure' | t }}
+              </option>
             </select>
           </div>
           <label class="check research">
@@ -339,9 +343,7 @@ export class FactorsPage {
     params: () => ({
       set: this.set() || null,
       family: this.family() || null,
-      kind: (this.kind() === 'expression' || this.kind() === 'fundamental'
-        ? this.kind()
-        : null) as Kind | null,
+      kind: KINDS.find((k) => k === this.kind()) ?? null,
     }),
     loader: ({ params }) => this.factors.list(params),
   });

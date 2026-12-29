@@ -354,14 +354,15 @@ tr.open td {
 }
 
 // The detail band: the next row, sunk, no shadow, groups of label and value.
-.detail-row td {
+// Its own cell only: a table inside the band keeps its rows and labels.
+.detail-row > td {
   height: auto;
   padding: var(--space-4) var(--space-4) var(--space-5);
   background: var(--sunk);
   white-space: normal;
 }
 
-tbody tr.detail-row:hover td {
+tbody tr.detail-row:hover > td {
   background: var(--sunk);
 }
 
@@ -790,7 +791,7 @@ tr.skeleton td {
         content: none;
       }
 
-      td {
+      > td {
         display: block;
         margin: 0;
         padding: var(--space-3);

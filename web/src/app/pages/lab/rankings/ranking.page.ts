@@ -91,21 +91,24 @@ const print = (d: Draft) => JSON.stringify([d.name.trim(), toSpec(d.tree, d.miss
       "
     >
       @if (current(); as r) {
-        <span class="version">{{ 'Version {n}' | t: { n: r.version } }}</span>
-        @if (canEdit()) {
-          <button actions type="button" class="btn" [disabled]="saving()" (click)="copy(r)">
-            {{ 'Make a copy' | t }}
-          </button>
-          <button
-            actions
-            type="button"
-            class="btn btn-ghost"
-            [disabled]="saving()"
-            (click)="remove(r)"
-          >
-            {{ 'Delete' | t }}
-          </button>
-        }
+        <span stamp class="version">{{ 'Version {n}' | t: { n: r.version } }}</span>
+      }
+      <!-- One root per block: a block with two buttons lands under the title. -->
+      @if (canEdit() && current(); as r) {
+        <button actions type="button" class="btn" [disabled]="saving()" (click)="copy(r)">
+          {{ 'Make a copy' | t }}
+        </button>
+      }
+      @if (canEdit() && current(); as r) {
+        <button
+          actions
+          type="button"
+          class="btn btn-ghost"
+          [disabled]="saving()"
+          (click)="remove(r)"
+        >
+          {{ 'Delete' | t }}
+        </button>
       }
     </app-page-header>
     <app-lab-nav />
@@ -319,8 +322,6 @@ const print = (d: Draft) => JSON.stringify([d.name.trim(), toSpec(d.tree, d.miss
       margin-bottom: 0;
     }
     .version {
-      display: inline-block;
-      margin-top: var(--space-2);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
