@@ -250,9 +250,7 @@ def test_the_drafts_checks_say_that_the_order_is_large(app, client, people, sett
     small = client.post(
         "/api/orders/drafts", json=_body(pid, quantity=1, retry_key="r2"), headers=headers
     ).json()
-    who = Principal(
-        user_id=alice["id"], role=Role.TRADER, scopes=ROLE_SCOPES[Role.TRADER], via="session"
-    )
+    who = _assistant(alice)
     drafts = app.state.services.order_drafts
     checked = drafts.risk_check(who, big["id"])
     assert checked["largeOrder"]["notional"] == pytest.approx(big["notional"])
