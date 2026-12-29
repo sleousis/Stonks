@@ -4,7 +4,10 @@
 per portfolio in ``broker_paper`` or higher (:func:`record_gate_days`):
 
 - orders sent, filled, rejected by the broker, refused by our own rules
-  (not failures), and stuck (not terminal when the metrics were taken);
+  (not failures), and stuck (still open although the session they were for
+  is over, :func:`~stonks.production.live.unfinished.unfinished_orders`: a
+  stop that rests at the broker and an order sent for the next open are
+  not);
 - fills and fills with no commission booked;
 - fill quality: the mean TCA gap (realised shortfall minus the cost
   model's estimate, in bps) of the session's orders;
@@ -55,7 +58,9 @@ from stonks.production.live.stages import (
     stage_history,
     stages_enabled,
 )
+from stonks.production.live.unfinished import unfinished_orders
 from stonks.production.live.uptime import window_uptime
+from stonks.production.order_kinds import PLAIN_ROUTE, OrderRoute, order_routes
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -64,8 +69,6 @@ if TYPE_CHECKING:
 _log = get_logger("stonks.production.live.gates")
 
 TABLE = "live_gate_days"
-#: Order states that are still working (a stuck order at the end of day).
-_WORKING = ("pending", "submitted", "accepted", "partially_filled", "pending_cancel", "unknown")
 _TRADING_DAYS = 252
 _BOOTSTRAP_DRAWS = 2000
 
@@ -201,11 +204,15 @@ def compute_gate_day(
     stage: LiveStage | None = None,
     clock: Clock = SYSTEM_CLOCK,
     fx_loader: FxLoader | None = None,
+    routes: Mapping[str, OrderRoute] | None = None,
 ) -> GateDay:
     """The gate metrics of ``portfolio_id`` for the session ``day``, read
     from the ledger. Writes nothing. ``fx_loader`` converts a deposit or
-    withdrawal in another currency for the book return."""
+    withdrawal in another currency for the book return. ``routes`` says
+    what each portfolio's broker sends for an order that leaves the time in
+    force open (as shipped when left out)."""
     settings = settings or StageGateSettings()
+    route = (routes if routes is not None else order_routes(state)).get(portfolio_id, PLAIN_ROUTE)
     d = day.isoformat()
     orders = state.sql(
         "SELECT client_id, status, COALESCE(state, status) AS fine FROM orders"
@@ -229,7 +236,9 @@ def compute_gate_day(
         orders_filled=filled,
         orders_rejected=sum(1 for s in fine if s == "rejected"),
         orders_refused=_refused(state, portfolio_id, day),
-        stuck_orders=sum(1 for s in fine if s in _WORKING),
+        stuck_orders=len(
+            unfinished_orders(state, portfolio_id, day, clock.now(), route.time_in_force)
+        ),
         fills=len(fills),
         fills_missing_commission=missing,
         tca_orders=len(gaps),
@@ -314,6 +323,7 @@ def record_gate_days(
     alert: Callable[[str, Sequence[GateDay]], None] | None = None,
     clock: Clock = SYSTEM_CLOCK,
     fx_loader: FxLoader | None = None,
+    routes: Mapping[str, OrderRoute] | None = None,
 ) -> GateDaysRun:
     """Compute and store ``day`` for every live portfolio, then alert the
     owner of each one whose last week was not clean. Only alerts: the
@@ -332,6 +342,7 @@ def record_gate_days(
                 model=model,
                 clock=clock,
                 fx_loader=fx_loader,
+                routes=routes,
             )
             with state.transaction():
                 record_gate_day(state, gate)

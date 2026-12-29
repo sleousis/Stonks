@@ -1564,6 +1564,7 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
     from stonks.core.clock import FixedClock
     from stonks.insights.flows import lake_fx_loader
     from stonks.production.live.gates import live_portfolios, owner_alert, record_gate_days
+    from stonks.production.order_kinds import order_routes
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
@@ -1579,6 +1580,9 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             clock=FixedClock(ctx.now),
             # a deposit in another currency is converted for the book return
             fx_loader=lake_fx_loader(lambda: DuckDBLake(ctx.settings.lake.path, read_only=True)),
+            routes=order_routes(
+                state, ctx.settings.brokers.kind, ibkr=ctx.settings.brokers.ibkr.orders
+            ),
         )
         # REQ-LEAD-GAP-1: the three returns of each real-money portfolio
         records = _record_real_money(ctx, state, run.day)
