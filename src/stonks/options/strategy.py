@@ -45,7 +45,9 @@ class OptionIntent:
 @dataclass(frozen=True)
 class OptionDecisionContext:
     as_of: date
-    #: Underlying closes up to and including ``as_of``, oldest first.
+    #: Underlying closes up to and including ``as_of``, oldest first. They
+    #: are for signals: adjusted for splits and dividends when the source has
+    #: such closes, so no level in them is a price to trade at.
     history: Mapping[str, Sequence[tuple[date, float]]]
     chains: Mapping[str, ChainSnapshot]
     ledger: OptionLedger
@@ -57,16 +59,23 @@ class OptionDecisionContext:
     rate: float = 0.0
     #: Rates to each expiry and dividends known on ``as_of`` (roadmap 17.7).
     market: PricingMarket | None = None
+    #: The real close of each underlying, the price that strikes and fills
+    #: are in. ``None``: ``history`` holds real closes.
+    spots: Mapping[str, float] | None = None
 
     def pricing(self) -> PricingMarket:
         """``market``, or a flat market of ``rate`` without one."""
         return market_or_flat(self.market, self.rate)
 
     def spot(self, underlying: str) -> float | None:
+        """The real price: what sizes, strikes and vols are worked out from."""
+        if self.spots is not None:
+            return self.spots.get(underlying)
         series = self.history.get(underlying) or ()
         return series[-1][1] if series else None
 
     def closes(self, underlying: str) -> list[float]:
+        """The closes signals read (adjusted when the source has them)."""
         return [c for _, c in self.history.get(underlying) or ()]
 
     def realized_vol(self, underlying: str, window: int = 21) -> float | None:

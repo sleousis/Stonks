@@ -183,6 +183,7 @@ The build follows the sections above, with these differences.
 **Backtest.**
 - A separate engine, `backtest/options_engine.py`, so the stock backtest and its golden results are untouched.
 - Combos fill against the next day's quotes, not the decision day's (P12).
+- Signals read the adjusted closes (`ctx.closes`). Share sizes, strikes and the at-the-money vol use the real close of the day (`ctx.spot`), the price that fills use (P13).
 - The next dividend, used for early assignment and `ctx.next_dividends`, is the next ex-date among dividends declared on or before the day (`declaration_date` in `dividends`, roadmap 17.9). A dividend with no declaration date is not known before its ex-date (P12).
 - Position groups live in the backtest ledger. There is no SQLite table: a live combo is one ledger order per leg that carries its combo id (section 11).
 

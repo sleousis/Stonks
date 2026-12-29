@@ -8,6 +8,7 @@ quotes (P12), expiry, splits, dividends and the risk rules in the loop.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pandas as pd
@@ -121,6 +122,57 @@ def test_every_strategy_runs_and_trades(data, sid):
     assert all(math.isfinite(v) for v in result.report.equity_curve)
     kinds = {e.kind for e in result.events}
     assert "fill" in kinds or "share_fill" in kinds
+
+
+@pytest.mark.parametrize("factor", [0.93, 0.25])
+@pytest.mark.parametrize("sid", ["covered_call", "protective_put", "vol_premium_condor"])
+def test_adjusted_closes_do_not_change_sizes_or_strikes(sid, factor):
+    """Adjusted closes are for signals. Shares are sized and strikes picked
+    at the real price, so a constant adjustment changes no trade."""
+    days = business_days(80)
+    base = market(path(days))
+    # no vendor vol: the at-the-money vol is solved from the marks
+    chains = snapshots(
+        replace(q, iv=None, delta=None) for chain in base.chains.values() for q in chain
+    )
+    raw = OptionMarketData(closes=base.closes, chains=chains)
+    adjusted = replace(
+        raw, adjusted={u: {d: c * factor for d, c in s.items()} for u, s in base.closes.items()}
+    )
+    params = {
+        "covered_call": {},
+        "protective_put": {"trend_days": 20},
+        "vol_premium_condor": {"iv_ratio": 0.8},
+    }[sid]
+    cls = resolve_option_strategy(sid)
+    want, got = (OptionsBacktester(cls(params), d, config()).run() for d in (raw, adjusted))
+    assert want.n_fills > 0
+    assert got.fills == want.fills
+    assert got.report.equity_curve == pytest.approx(want.report.equity_curve)
+
+
+def test_strategies_see_both_the_real_price_and_the_adjusted_history():
+    days = business_days(10)
+    base = market(path(days))
+    data = replace(base, adjusted={"X.US": {d: c / 4 for d, c in base.closes["X.US"].items()}})
+    seen: dict[date, tuple[float | None, float]] = {}
+
+    class Watch(OptionStrategy):
+        id = "watch"
+
+        @classmethod
+        def parameter_spec(cls):
+            return []
+
+        def decide(self, ctx):
+            seen[ctx.as_of] = (ctx.spot("X.US"), ctx.closes("X.US")[-1])
+            return []
+
+    OptionsBacktester(Watch(), data, config()).run()
+    assert seen
+    for day, (spot, adjusted_close) in seen.items():
+        close = base.closes["X.US"][day]
+        assert spot == close and adjusted_close == pytest.approx(close / 4)
 
 
 def test_covered_call_writes_calls_on_held_shares_and_they_expire_or_roll(data):
