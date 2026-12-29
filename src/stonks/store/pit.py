@@ -27,7 +27,8 @@ a daily decision). Then:
   carry, dividends, splits, bond yields and TVL by their day;
 - **filings** (roadmap 23.13) by their acceptance time ``known_at``: a
   filing accepted after the decision's close is hidden. An insider trade
-  with no acceptance time counts from the day after its filing date;
+  with no acceptance time counts from the day after its filing date, and
+  an amended one replaces the first report from the amendment's acceptance;
 - **analyst estimates** by when Stonks stored each version: never filed,
   so nothing before the first stored version (REQ-LEAD-HIST-5);
 - **earnings reports** by the latest moment their timing allows on the
@@ -73,6 +74,7 @@ import pandas as pd
 from stonks.calendars.known import known_moments
 from stonks.core.interval import Interval, decision_reach, known_through, visible_cutoff
 from stonks.core.timeutil import as_datetime
+from stonks.store.insider_lines import REPLACED_BY, standing
 from stonks.store.statement_versions import (
     GRADE,
     KNOWN_AT,
@@ -233,7 +235,7 @@ _READERS: Mapping[str, str] = {
     "get_corporate_actions": "get_corporate_actions",
     "get_bond_yields": "get_bond_yields",
     "get_defi_tvl": "get_defi_tvl",
-    "get_insider_transactions": "get_insider_transactions",
+    "get_insider_transactions": "get_insider_transaction_versions",
     "get_corporate_filings": "get_corporate_filings",
     "get_institutional_holdings": "get_institutional_holdings",
     "get_filed_facts": "get_filed_facts",
@@ -681,15 +683,18 @@ class PointInTimeLake:
         return known.notna() & (known <= pd.Timestamp(self._reach))
 
     def _read_get_insider_transactions(self, ticker: str) -> pd.DataFrame:
+        """The trades reported by the decision's close, each once: an
+        amended line counts from the amendment's acceptance, and the line it
+        replaces until then."""
         full = self._cached(
-            ("insiders", ticker), lambda: self._lake.get_insider_transactions(ticker)
+            ("insiders", ticker), lambda: self._lake.get_insider_transaction_versions(ticker)
         )
-        if full.empty:
-            return full
         by_filing = full["known_at"].isna() & _on_or_before(
             pd.Series(full["filing_date"]), self._filed_by - timedelta(days=1)
         )
-        return _rows(full, self._accepted(full) | by_filing)
+        known = (self._accepted(full) | by_filing).to_numpy(dtype=bool)
+        kept = _rows(full, pd.Series(standing(full, known), index=full.index))
+        return kept.drop(columns=[REPLACED_BY])
 
     def _read_get_corporate_filings(self, tickers: Any = None, **kwargs: Any) -> pd.DataFrame:
         key = (

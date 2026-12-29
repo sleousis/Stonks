@@ -91,7 +91,7 @@ These rows were checked in both code bases by the reviewers of each part. The wr
 | Factor costs, likeness and halves in one bench | Partly. | Turnover without cost. | Raise | 4 to 5 | [REQ-UNIV-FAC-9](../requirements/univ.md) |
 | Shared contract test for data sources | One helper used by 28 test files (`agent/tests/loader_contract.py`). | Each source has its own tests. | Copy the practice | 1 | New row |
 | Your own price files | A folder of CSV or Parquet files. | None. | Rebuild idea | 4 to 5 | New row |
-| Extra kernel layer for strategy code on Linux | Landlock and seccomp rules in the child process. | Our own sandbox seam in `src/stonks/sandbox/`. | Port code | 3 to 4 | New row |
+| Extra kernel layer for strategy code on Linux | Landlock and seccomp rules in the child process. | Our own sandbox seam in `src/stonks/sandbox/`. | Port code | 3 to 4 | [REQ-STRAT-CODE-11](../requirements/strat.md) |
 | Tell a person their briefing failed | Failed tasks show as failed. | A count in the run summary. | Raise | 1 | [REQ-NOTIF-BRIEF-8](../requirements/notif.md) |
 | Chat beside any page | Their pane exists on the chat page only. | Not built. | Raise | 8 to 12 | CHAT-CONV-13 |
 

@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "Insider trades are counted in full"
+el = "Οι συναλλαγές των στελεχών μετρούν ολόκληρες"
+
+[body]
+en = "When a company's managers trade its shares in many small lots, Stonks now counts every lot, and a corrected report replaces the trade it corrects. Strategies that look at these trades can choose differently now. Older trades stay as they were until an admin reads the reports again."
+el = "Όταν τα στελέχη μιας εταιρείας αγοράζουν ή πουλούν μετοχές της σε πολλά μικρά πακέτα, το Stonks μετρά πλέον κάθε πακέτο, και μια διορθωμένη αναφορά αντικαθιστά τη συναλλαγή που διορθώνει. Έτσι κάποιες στρατηγικές μπορεί να επιλέγουν διαφορετικά. Οι παλιότερες συναλλαγές μένουν όπως ήταν, μέχρι ένας διαχειριστής να ξαναδιαβάσει τις αναφορές."
