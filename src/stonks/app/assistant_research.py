@@ -57,6 +57,7 @@ from stonks.assistant.research_store import (
     ResearchSession,
     ResearchStore,
     SessionNotFound,
+    SessionStatus,
 )
 from stonks.assistant.settings import MODEL_ID_PATTERN, AssistantConfig, UnknownModel
 from stonks.auth.policy import Permission, require
@@ -80,6 +81,8 @@ NO_CUTOFF = (
     "it counts as out-of-sample evidence). Choose a model with one, set cutoff on its "
     "[[assistant.models]] entry, or [assistant.research] model_cutoff for the default model"
 )
+CANCELLED = "the session was cancelled"
+NEVER_FINISHED = "the session stopped before it finished. Start a new one to try again"
 
 
 # ---- requests and views -----------------------------------------------------------
@@ -426,17 +429,42 @@ class ResearchService:
             model_cutoff=research.model_cutoff,
             budget=budget,
         )
-        job = self._runner.submit(
-            RESEARCH_JOB,
-            {"session_id": session.id, "model": body.model},
-            owner_id=principal.user_id,
-        )
+        try:
+            job = self._runner.submit(
+                RESEARCH_JOB,
+                {"session_id": session.id, "model": body.model},
+                owner_id=principal.user_id,
+            )
+        except Exception as exc:
+            self._close(session.id, "failed", str(exc))
+            raise
         self._store.set_job(session.id, job.id)
         _log.info("research.queued", session_id=session.id, job_id=job.id)
         return job
 
+    def _close(self, session_id: str, status: SessionStatus, reason: str) -> None:
+        """End a session nothing works on. A write that fails is logged: the
+        next read tries again."""
+        try:
+            self._store.close_session(session_id, status, reason)
+        except Exception as exc:
+            _log.warning("research.close_failed", session_id=session_id, error=str(exc))
+            return
+        _log.info("research.closed", session_id=session_id, status=status)
+
+    def _close_abandoned(self, owner_id: str) -> None:
+        """A session never shows as waiting or running once its job is over
+        (REQ-LAB-RES-6). Read before every answer, so it holds after a crash,
+        a cancel in the queue and a lost last write alike."""
+        for found in self._store.abandoned(owner_id, RESEARCH_JOB):
+            if found.job_status == "cancelled":
+                self._close(found.session_id, "stopped", found.job_error or CANCELLED)
+            else:
+                self._close(found.session_id, "failed", found.job_error or NEVER_FINISHED)
+
     def list(self, principal: Principal, *, limit: int, offset: int) -> Page[ResearchSessionView]:
         require(principal, Permission.READ)
+        self._close_abandoned(principal.user_id)
         rows, total = self._store.sessions(principal.user_id, limit=limit, offset=offset)
         return Page[ResearchSessionView](
             items=[session_view(s) for s in rows], total=total, limit=limit, offset=offset
@@ -444,6 +472,7 @@ class ResearchService:
 
     def get(self, principal: Principal, session_id: str) -> ResearchSessionDetailView:
         require(principal, Permission.READ)
+        self._close_abandoned(principal.user_id)
         try:
             session = self._store.session(session_id, principal.user_id)
         except SessionNotFound:

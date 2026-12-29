@@ -73,6 +73,16 @@ class ResearchSession:
 
 
 @dataclass(frozen=True)
+class Abandoned:
+    """An open session without a live job, and how that job ended."""
+
+    session_id: str
+    #: None: there is no job any more.
+    job_status: str | None
+    job_error: str | None
+
+
+@dataclass(frozen=True)
 class ResearchProposal:
     id: str
     session_id: str
@@ -152,6 +162,8 @@ def _text(value: Any) -> str | None:
 class ResearchStore:
     def __init__(self, state_factory: StateFactory) -> None:
         self._state = state_factory
+        #: A session older than this with no job at all lost it to a crash.
+        self._opened = _now()
 
     # ---- sessions ------------------------------------------------------------
 
@@ -261,6 +273,54 @@ class ResearchStore:
                 [status, stop_reason, summary, _now(), session_id],
             )
         return self.session(session_id)
+
+    def abandoned(self, owner_id: str, job_kind: str) -> list[Abandoned]:
+        """The person's queued and running sessions whose job has ended or is
+        gone, so nothing will ever finish them: the app crashed, the job was
+        cancelled before it started, or the last write failed. A job that
+        waits or runs keeps its session open."""
+        with self._state() as state:
+            rows = state.sql(
+                "SELECT s.id, s.job_id, s.created_at, j.id AS found, j.status, j.error"
+                " FROM research_sessions s LEFT JOIN jobs j ON j.id = COALESCE(s.job_id,"
+                " (SELECT id FROM jobs WHERE kind = ?"
+                "  AND json_extract(params_json, '$.session_id') = s.id LIMIT 1))"
+                " WHERE s.owner_id = ? AND s.status IN ('queued', 'running')"
+                " AND (j.id IS NULL OR j.status NOT IN ('queued', 'running'))",
+                [job_kind, owner_id],
+            )
+        return [
+            Abandoned(r["id"], r["status"], r["error"])
+            for r in rows
+            # just created by this process: its job may be on the way
+            if r["job_id"] is not None or r["found"] is not None or r["created_at"] < self._opened
+        ]
+
+    def close_session(self, session_id: str, status: SessionStatus, reason: str) -> None:
+        """End a session nothing works on any more. A trial that was running
+        counts its whole budget, as a stopped one does (P2). A session that
+        ended by itself in the meantime stays as it is."""
+        now = _now()
+        with self._state() as state, state.transaction():
+            closed = state.execute(
+                "UPDATE research_sessions SET status = ?, stop_reason = ?, finished_at = ?"
+                " WHERE id = ? AND status IN ('queued', 'running')",
+                [status, reason, now, session_id],
+            ).rowcount
+            if closed != 1:
+                return
+            state.execute(
+                "UPDATE research_sessions SET trials_used = trials_used + (SELECT"
+                " COALESCE(SUM(budget), 0) FROM research_proposals"
+                " WHERE session_id = ? AND status = 'running') WHERE id = ?",
+                [session_id, session_id],
+            )
+            state.execute(
+                "UPDATE research_proposals SET status = ?, reason = ?,"
+                " trials = COALESCE(budget, 0), finished_at = ?"
+                " WHERE session_id = ? AND status = 'running'",
+                ["stopped" if status == "stopped" else "failed", reason, now, session_id],
+            )
 
     # ---- proposals -----------------------------------------------------------
 

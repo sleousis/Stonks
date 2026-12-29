@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from stonks.app.errors import ConflictError
 from stonks.assistant import guard
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.research import FINISH, PROPOSE
@@ -141,6 +142,101 @@ def test_a_session_runs_ledgered_trials_and_registers_nothing(client, people, mo
     assert (
         client.get("/api/assistant/research", headers=people["bob"]["headers"]).json()["total"] == 0
     )
+
+
+# ---- sessions whose job is over (REQ-LAB-RES-6) ------------------------------------------
+
+
+def _open_session(services, owner: str, job_status: str | None, **job) -> str:
+    """A session left open, with a job row in ``job_status`` (None: no job)."""
+    store = services.research._store
+    cfg = services.context.settings.assistant
+    session = store.create_session(
+        owner, "find an edge", model="m", model_cutoff=CUTOFF, budget=cfg.research
+    )
+    if job_status is not None:
+        row = services.runner.store.create(
+            "assistant_research", {"session_id": session.id}, owner_id=owner
+        )
+        store.mark_running(session.id, row.id)
+        if job_status not in ("queued", "running"):
+            services.runner.store.finish(row.id, job_status, **job)
+    return session.id
+
+
+def _detail(client, headers, sid: str) -> dict:
+    return client.get(f"/api/assistant/research/{sid}", headers=headers).json()
+
+
+def test_a_refused_submit_closes_the_session_with_the_reason(
+    client, people, model, app, monkeypatch
+):
+    def refuse(*_args, **_kw):
+        raise ConflictError("job runner is shutting down")
+
+    monkeypatch.setattr(app.state.services.research._runner, "submit", refuse)
+    alice = people["alice"]["headers"]
+    assert _start(client, alice).status_code == 409
+    (session,) = client.get("/api/assistant/research", headers=alice).json()["items"]
+    assert session["status"] == "failed" and session["finished_at"]
+    assert "shutting down" in session["stop_reason"]
+
+
+def test_a_session_a_crash_left_running_is_closed_and_its_trials_count(client, people, model, app):
+    services = app.state.services
+    alice = people["alice"]
+    sid = _open_session(services, alice["id"], "failed", error="interrupted: the server stopped")
+    services.research._store.add_proposal(sid, _proposal(budget=4), status="running", budget=4)
+    (listed,) = client.get("/api/assistant/research", headers=alice["headers"]).json()["items"]
+    assert listed["status"] == "failed" and "server stopped" in listed["stop_reason"]
+    detail = _detail(client, alice["headers"], sid)
+    assert detail["finished_at"] and detail["trials_used"] == 4  # REQ-LAB-RES-4
+    (proposal,) = detail["proposals"]
+    assert proposal["status"] == "failed" and proposal["trials"] == 4
+
+
+def test_a_session_cancelled_before_it_started_is_stopped(client, people, model, app):
+    services = app.state.services
+    alice = people["alice"]
+    store = services.research._store
+    sid = _open_session(services, alice["id"], None)
+    row = services.runner.store.create(
+        "assistant_research", {"session_id": sid}, owner_id=alice["id"]
+    )
+    store.set_job(sid, row.id)
+    assert _detail(client, alice["headers"], sid)["status"] == "queued"  # its job still waits
+    services.runner.store.cancel(row.id)
+    detail = _detail(client, alice["headers"], sid)
+    assert detail["status"] == "stopped" and "cancelled" in detail["stop_reason"]
+
+
+def test_a_session_without_a_job_is_closed_only_after_a_restart(
+    client, people, model, app, settings
+):
+    services = app.state.services
+    alice = people["alice"]
+    sid = _open_session(services, alice["id"], None)
+    # just created: its job may be on the way
+    assert _detail(client, alice["headers"], sid)["status"] == "queued"
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "UPDATE research_sessions SET created_at = ? WHERE id = ?",
+            ["2026-01-01T00:00:00+00:00", sid],
+        )
+    detail = _detail(client, alice["headers"], sid)
+    assert detail["status"] == "failed" and detail["stop_reason"]
+
+
+def test_a_session_whose_job_runs_or_is_done_is_left_alone(client, people, model, app):
+    services = app.state.services
+    alice = people["alice"]
+    running = _open_session(services, alice["id"], "running")
+    done = _open_session(services, alice["id"], "succeeded")
+    services.research._store.finish_session(done, "done", summary="Nothing survived.")
+    before = services.research._store.session(done)
+    assert _detail(client, alice["headers"], running)["status"] == "running"
+    assert _detail(client, alice["headers"], done)["summary"] == "Nothing survived."
+    assert services.research._store.session(done) == before
 
 
 # ---- the lockbox (REQ-LAB-DATA-12) -------------------------------------------------------
