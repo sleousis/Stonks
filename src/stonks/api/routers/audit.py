@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from stonks.api.deps import CursorPageDep, PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.audit_log import AuditLogService, AuditQuery, AuditRow, SecurityEvent
 from stonks.app.pagination import CursorPage, Page
@@ -231,3 +232,7 @@ def portfolio_audit(
 
 def _event(row: SecurityEvent) -> SecurityEventView:
     return SecurityEventView(**row.__dict__)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router, "token"),)

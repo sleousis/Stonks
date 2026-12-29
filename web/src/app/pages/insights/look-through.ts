@@ -11,7 +11,7 @@ import {
 import { InsightsService } from '../../api/insights.service';
 import type { LookThroughView } from '../../api/models';
 import { formatDate, formatMoney, formatPercent } from '../../core/format/format';
-import { unpricedText } from './unpriced';
+import { leftOutTexts, otherNotes } from './unpriced';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { LeftOutNote } from '../../shared/ui/figure-notes';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -187,7 +187,7 @@ export function lookThroughRows(
               }
             </p>
           }
-          @if (partial(); as text) {
+          @for (text of partial(); track text) {
             <app-left-out-note [text]="text" />
           }
           @for (note of notes(); track note) {
@@ -278,10 +278,12 @@ export class LookThroughPanel {
   protected readonly funds = computed(() =>
     this.data.hasValue() ? this.data.value().look_through.funds : [],
   );
-  protected readonly notes = computed(() => (this.data.hasValue() ? this.data.value().notes : []));
-  /** Holdings left out for want of a price: how many, and which (REQ-BOOKS-ST-2). */
+  protected readonly notes = computed(() =>
+    this.data.hasValue() ? otherNotes(this.data.value()) : [],
+  );
+  /** Holdings left out for want of a price or an exchange rate: how many, and which. */
   protected readonly partial = computed(() =>
-    this.data.hasValue() ? unpricedText(this.data.value().unpriced ?? []) : null,
+    this.data.hasValue() ? leftOutTexts(this.data.value()) : [],
   );
   protected readonly listLabel = computed(() =>
     t(DIMENSIONS.find((d) => d.value === this.dimension())?.label ?? 'Look-through'),

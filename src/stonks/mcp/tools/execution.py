@@ -15,6 +15,7 @@ from stonks.mcp.tools.common import (
     READ,
     STATUS_CHANGE,
     Confirm,
+    OwnPortfolioId,
     ToolContext,
     drop_none,
     seg,
@@ -62,15 +63,20 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/execution/algos")
 
     @server.tool(annotations=READ)
-    async def get_execution_algo_settings(portfolio_id: str) -> dict[str, Any]:
+    async def get_execution_algo_settings(portfolio_id: OwnPortfolioId) -> dict[str, Any]:
         """How one of your portfolio's orders are worked: its own algo and
         each strategy's override. Empty: plain limit orders."""
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/execution-algos")
 
     @server.tool(annotations=STATUS_CHANGE)
     async def set_execution_algo(
-        portfolio_id: str,
-        algo: Literal["adaptive", "twap", "vwap"],
+        portfolio_id: OwnPortfolioId,
+        algo: Annotated[
+            Literal["adaptive", "twap", "vwap"],
+            Field(
+                description="adaptive (IBKR works it), twap (even over time) or vwap (with the volume)"
+            ),
+        ],
         params: Annotated[dict[str, Any] | None, Field(description="the algo's parameters")] = None,
         strategy_id: Annotated[str | None, Field(description="only this strategy's orders")] = None,
         confirm: Confirm = False,
@@ -87,18 +93,29 @@ def register(t: ToolContext) -> None:
         return applied(setting=done)
 
     @server.tool(annotations=READ)
-    async def list_algo_parents(portfolio_id: str) -> dict[str, Any]:
+    async def list_algo_parents(portfolio_id: OwnPortfolioId) -> dict[str, Any]:
         """Parent orders Stonks works as child slices (TWAP, VWAP at a broker
         without them), with each slice's state."""
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/algo-parents")
 
     @server.tool(annotations=READ)
     async def plan_rebalance(
-        portfolio_id: str,
-        source: PlanSource,
-        strategy_id: str | None = None,
+        portfolio_id: OwnPortfolioId,
+        source: Annotated[
+            PlanSource,
+            Field(description="strategy (a strategy's model weights) or targets (your own)"),
+        ],
+        strategy_id: Annotated[
+            str | None, Field(description="the strategy to follow, required with source strategy")
+        ] = None,
         targets: Weights = None,
-        min_trade_value: Annotated[float, Field(ge=0)] = 0.0,
+        min_trade_value: Annotated[
+            float,
+            Field(
+                ge=0,
+                description="leave out trades worth less than this, in the portfolio's base currency",
+            ),
+        ] = 0.0,
         short_term_rate: Rate = None,
         long_term_rate: Rate = None,
     ) -> dict[str, Any]:
@@ -111,12 +128,23 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=STATUS_CHANGE)
     async def confirm_rebalance(
-        portfolio_id: str,
-        source: PlanSource,
+        portfolio_id: OwnPortfolioId,
+        source: Annotated[
+            PlanSource,
+            Field(description="strategy (a strategy's model weights) or targets (your own)"),
+        ],
         reason: Annotated[str, Field(min_length=3, max_length=500, description="why (audited)")],
-        strategy_id: str | None = None,
+        strategy_id: Annotated[
+            str | None, Field(description="the strategy to follow, required with source strategy")
+        ] = None,
         targets: Weights = None,
-        min_trade_value: Annotated[float, Field(ge=0)] = 0.0,
+        min_trade_value: Annotated[
+            float,
+            Field(
+                ge=0,
+                description="leave out trades worth less than this, in the portfolio's base currency",
+            ),
+        ] = 0.0,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Write one order ticket per trade of the plan. Each waits for the

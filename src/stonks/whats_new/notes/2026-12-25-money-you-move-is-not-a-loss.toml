@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "Taking money out no longer looks like a loss"
+el = "Μια ανάληψη δεν μοιάζει πια με ζημιά"
+
+[body]
+en = "The Risk page now leaves your deposits and withdrawals out of the drawdown, the fall from your best day, and of how much your value swings. If a limit could not be measured, it says so and never shows it as fine."
+el = "Η σελίδα Κίνδυνος δεν μετρά πλέον τις καταθέσεις και τις αναλήψεις σας στην πτώση από την καλύτερη ημέρα σας ούτε στις διακυμάνσεις της αξίας σας. Αν ένα όριο δεν μπόρεσε να μετρηθεί, σας το λέει και δεν το δείχνει ως εντάξει."

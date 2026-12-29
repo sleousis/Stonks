@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   cancelIngest,
@@ -40,6 +41,11 @@ export class IngestService {
 
   sources() {
     return unwrap(listDataSources());
+  }
+
+  /** The same list for the footer's data credit: a failed read never toasts. */
+  sourcesQuietly() {
+    return unwrap(listDataSources({ headers: SILENT_HEADERS }));
   }
 
   /** Per phase progress, calls today against the budget, running or paused. */

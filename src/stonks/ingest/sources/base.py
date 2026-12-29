@@ -116,6 +116,12 @@ class UnsupportedCapabilityError(DataSourceError):
     the unit as failed and moves on instead of aborting the run."""
 
 
+class UnsupportedIntervalError(UnsupportedCapabilityError, ValueError):
+    """The source has no bars of this size: they are aggregated from finer
+    ones. It fails that ticker, not the run, and stays a ``ValueError`` for
+    callers that check the interval themselves."""
+
+
 class AnswerTooLargeError(DataSourceError):
     """A vendor answer was larger than the answer guard allows: more bytes
     than ``max_answer_bytes``, or more rows than the requested range can

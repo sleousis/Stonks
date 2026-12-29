@@ -148,7 +148,7 @@ The vendor's own count of today's calls is read first (free on EODHD), so the ba
 - Console: Admin, Users, New sign-ups. Approve or delete waiting accounts. An account someone used is disabled first, then deleted with the typed word DELETE.
 - Shell: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --reason "..." --yes` (the reason goes to the audit log, the console asks for it too), `stonks users export --email E --out FILE` (the same zip the person gets).
 - MCP: `list_signups` and `get_my_quotas` (read only).
-- The `account_cleanup` job (daily, 04:30 UTC) deletes accounts whose email was never confirmed after `unverified_days` (7), erases accounts 7 days after their owner asked, deletes expired exports, and prunes old rate-limit rows and spent links.
+- The `account_cleanup` job (daily, 04:30 UTC) deletes accounts whose email was never confirmed after `unverified_days` (7), erases accounts 7 days after their owner asked, deletes expired exports, and prunes old rate-limit rows and spent links. A step or a record it cannot handle does not stop the rest: the run is marked failed, names the steps under `failed` and alerts the admins, and the next run tries again.
 
 ## How deletion and export find the data
 
