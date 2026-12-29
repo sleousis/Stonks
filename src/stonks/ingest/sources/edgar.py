@@ -310,17 +310,18 @@ def parse_form4(
 ) -> list[InsiderTransactionRow]:
     """The non-derivative trades of one Form 4. Derivative lines (option
     grants and exercises) are left out: they are not open-market trades.
-    Every row carries the Form 4's acceptance time as ``known_at``."""
+    Every row carries the Form 4's acceptance time as ``known_at``, its
+    accession number and form type, and the line's number in the report."""
     root = _xml(xml)
     owner = _find(root, "reportingOwner")
     relation, title = _relation(owner)
     name = _text(owner, "reportingOwnerId", "rptOwnerName")
     owner_cik = _text(owner, "reportingOwnerId", "rptOwnerCik")
     table = _find(root, "nonDerivativeTable")
+    entries = () if table is None else tuple(table)
+    trades = [e for e in entries if _local(e.tag) == "nonDerivativeTransaction"]
     rows: list[InsiderTransactionRow] = []
-    for line in [] if table is None else list(table):
-        if _local(line.tag) != "nonDerivativeTransaction":
-            continue
+    for number, line in enumerate(trades):
         traded = _day(_text(line, "transactionDate"))
         if traded is None:
             continue
@@ -346,6 +347,9 @@ def parse_form4(
                 ),
                 sec_link=url or filing.url,
                 known_at=filing.known_at,
+                accession_number=filing.accession_number,
+                line=number,
+                form=filing.form,
             )
         )
     return rows

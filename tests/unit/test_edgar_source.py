@@ -174,6 +174,7 @@ def test_insider_trades_from_form4_xml():
     assert trade.post_transaction_amount == 44391
     assert trade.sec_link is not None and trade.sec_link.endswith("/form4.xml")
     assert "xsl" not in trade.sec_link
+    assert (trade.accession_number, trade.line, trade.form) == ("0001140361-26-037584", 0, "4")
 
 
 def test_institutional_holdings_from_13f():

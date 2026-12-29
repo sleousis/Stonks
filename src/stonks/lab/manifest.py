@@ -435,11 +435,14 @@ class _TableSpec:
     """How the fingerprint reads one declared lake table: the date column
     that bounds it by the window end, its ticker column (``None`` for a
     table that is not per ticker, which is hashed whole), and its
-    ``*_versions`` table with ``known_at`` (migrations 018 and 025)."""
+    ``*_versions`` table with ``known_at`` (migrations 018 and 025).
+    ``added``: columns a later migration added that change no value of a
+    stored row, left out so runs made before it still verify."""
 
     date_column: str | None
     ticker_column: str | None = None
     versions: str | None = None
+    added: frozenset[str] = frozenset()
 
 
 #: The lake tables a strategy may declare in ``data_tables``. A table not
@@ -451,7 +454,10 @@ DATA_TABLES: dict[str, _TableSpec] = {
     "dividend_calendar": _TableSpec("ex_date", "ticker"),
     "economic_events": _TableSpec("event_time"),
     "corporate_filings": _TableSpec("filing_date", "ticker"),
-    "insider_transactions": _TableSpec("transaction_date", "ticker"),
+    # DuckDB 043: a line's report, number and form also show in its natural key
+    "insider_transactions": _TableSpec(
+        "transaction_date", "ticker", added=frozenset({"accession_number", "line", "form"})
+    ),
     "shares_outstanding": _TableSpec("date", "ticker"),
     "market_cap_history": _TableSpec("date", "ticker"),
     "income_statement": _TableSpec("period_end", "ticker", "income_statement_versions"),
@@ -850,7 +856,7 @@ def _table_hash(lake: Any, table: str, tickers: list[str], stop: date) -> str | 
             if i == 0:
                 return None
             continue
-        kept = [c for c in columns if c not in _BOOKKEEPING_COLUMNS]
+        kept = [c for c in columns if c not in _BOOKKEEPING_COLUMNS | spec.added]
         row = " || '|' || ".join(f"COALESCE(CAST({_quote(c)} AS VARCHAR), '')" for c in kept)
         clauses = []
         if spec.date_column is not None and spec.date_column in columns:
