@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_val
 from stonks.core.interval import Interval
 from stonks.factors.base import Factor, FactorKind
 from stonks.factors.engine import PanelRequest
+from stonks.factors.panels import FactorEngine
 from stonks.factors.registry import resolve_factor
 
 __all__ = [
@@ -264,7 +265,8 @@ class RankingFactor(Factor):
         self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """``(scores, missing counts)`` over ``request``'s window."""
-        values = {i: f.panel(lake, request, dates) for i, (_, f) in enumerate(self._leaves)}
+        engine = FactorEngine(lake)  # leaves that read one scorecard share it
+        values = {i: engine.panel(f, request, dates) for i, (_, f) in enumerate(self._leaves)}
         return score_frame(self.spec, values, self.signs())
 
     def panel(

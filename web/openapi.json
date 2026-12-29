@@ -17646,6 +17646,11 @@
             "title": "Status",
             "type": "string"
           },
+          "tied_dates": {
+            "default": 0,
+            "title": "Tied Dates",
+            "type": "integer"
+          },
           "top_quantile_turnover": {
             "anyOf": [
               {
@@ -57280,6 +57285,11 @@
           "strategy_id": {
             "title": "Strategy Id",
             "type": "string"
+          },
+          "tied_dates": {
+            "default": 0,
+            "title": "Tied Dates",
+            "type": "integer"
           },
           "top_quantile_turnover": {
             "anyOf": [

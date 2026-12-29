@@ -4902,6 +4902,7 @@ Where the statement values behind one factor value came from (REQ-LEAD-HIST-12).
 | `size_basis` | string | no |  |
 | `spread_after_costs` | [SpreadAfterCostsView](#spreadaftercostsview) \| null | no |  |
 | `status` | string | yes |  |
+| `tied_dates` | integer | no |  |
 | `top_quantile_turnover` | number \| null | no |  |
 | `universe_id` | string \| null | no |  |
 | `window` | list[any] | yes |  |
@@ -12727,6 +12728,7 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 | `score_turnover` | number \| null | no |  |
 | `status` | string | yes |  |
 | `strategy_id` | string | yes |  |
+| `tied_dates` | integer | no |  |
 | `top_quantile_turnover` | number \| null | no |  |
 | `window` | list[any] | yes |  |
 

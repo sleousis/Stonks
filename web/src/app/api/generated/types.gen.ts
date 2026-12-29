@@ -9684,6 +9684,10 @@ export type FactorTearSheetView = {
      */
     status: string;
     /**
+     * Tied Dates
+     */
+    tied_dates?: number;
+    /**
      * Top Quantile Turnover
      */
     top_quantile_turnover?: number | null;
@@ -31623,6 +31627,10 @@ export type SignalIcView = {
      * Strategy Id
      */
     strategy_id: string;
+    /**
+     * Tied Dates
+     */
+    tied_dates?: number;
     /**
      * Top Quantile Turnover
      */
