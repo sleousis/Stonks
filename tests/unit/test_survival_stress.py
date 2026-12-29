@@ -3,6 +3,8 @@ simulation of the validation window (BL-48)."""
 
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -135,3 +137,15 @@ def test_empty_window_fails(lake):
         HoldAll({}), _ds(lake, "OLD.US")
     )
     assert not report.passed and "insufficient data" in report.notes
+
+
+def test_the_seeded_draws_did_not_move():
+    """The paths of a stored stress report are redrawn from its seed, so the
+    draws stay the ones they were before the block chain was shared."""
+    drawn = stationary_bootstrap(7, 12, 3.0, np.random.default_rng(2))
+    assert drawn.tolist() == [5, 3, 4, 4, 5, 6, 1, 4, 6, 0, 1, 4]
+    long = stationary_bootstrap(400, 5000, 20.0, np.random.default_rng(0)).astype("int64")
+    assert hashlib.sha256(long.tobytes()).hexdigest() == (
+        "424ab1957d3d4ef7121ff03e0584334bb1a569ca5ff49483e4a8874b606ed497"
+    )
+    assert stationary_bootstrap(5, 0, 2.0, np.random.default_rng(0)).size == 0

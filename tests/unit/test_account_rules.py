@@ -18,6 +18,7 @@ from stonks.accounts.rules import (
 )
 from stonks.core.types import Order
 from stonks.execution.brokers.base import LiveAccountState, MarginPreview
+from stonks.fx.book import BookFx
 from stonks.production.rules._account_settings import AccountRulesSettings
 
 AS_OF = date(2026, 9, 28)  # a Monday
@@ -65,8 +66,8 @@ def sell(ticker, qty, i=0, effect=None) -> Order:
     )
 
 
-def run(orders, inp, positions=None, prices=PRICES):
-    return run_account_rules(orders, inp, SETTINGS, prices, positions or {})
+def run(orders, inp, positions=None, prices=PRICES, fx=None):
+    return run_account_rules(orders, inp, SETTINGS, prices, positions or {}, fx=fx)
 
 
 def rules_named(verdicts):
@@ -186,9 +187,16 @@ def test_fx_funding_clips_a_buy_in_a_currency_not_held():
     prof = profile("uk", base_currency="GBP")
     acct = account(currency="GBP", cash_by_currency={"GBP": 10_000.0, "USD": 150.0})
     facts = {"AAPL.US": InstrumentFacts(security_type="common_stock", currency="USD")}
-    kept, verdicts = run([buy("AAPL.US", 5.0)], inputs(prof, account=acct, instruments=facts))
+    inp = inputs(prof, account=acct, instruments=facts)
+    pounds = {"AAPL.US": 80.0}  # for a price of 100 dollars
+    fx = BookFx("GBP", AS_OF, {"AAPL.US": 0.8})
+    kept, verdicts = run([buy("AAPL.US", 5.0)], inp, prices=pounds, fx=fx)
     assert kept[0].quantity == pytest.approx(1.5)
     assert "fx_funding" in rules_named(verdicts)
+    # with no rate its price in pounds is unknown, so nothing opens
+    kept, verdicts = run([buy("AAPL.US", 5.0)], inp)
+    assert kept == []
+    assert verdicts[0].reason == "no FX rate from USD to GBP is loaded"
 
 
 # ---- US ------------------------------------------------------------------------------
@@ -270,14 +278,15 @@ def test_priips_blocks_a_us_etf_for_retail_and_allows_a_ucits():
     prof = profile("uk", base_currency="GBP")
     acct = account(currency="GBP", cash_by_currency={"GBP": 100_000.0, "USD": 100_000.0})
     orders = [buy("SPY.US", 1.0, 1), buy("VUSA.LSE", 1.0, 2), buy("AAPL.US", 1.0, 3)]
-    kept, verdicts = run(orders, inputs(prof, account=acct, instruments=facts))
+    fx = BookFx("GBP", AS_OF, {"SPY.US": 0.8, "VUSA.LSE": 1.0, "AAPL.US": 1.0})
+    kept, verdicts = run(orders, inputs(prof, account=acct, instruments=facts), fx=fx)
     assert [o.ticker for o in kept] == ["VUSA.LSE", "AAPL.US"]
     assert [v.ticker for v in verdicts if v.rule == "priips_kid"] == ["SPY.US"]
     # a professional client, or a fund with a document, may buy it
     pro = replace(prof, client_class="professional")
-    assert len(run(orders, inputs(pro, account=acct, instruments=facts))[0]) == 3
+    assert len(run(orders, inputs(pro, account=acct, instruments=facts), fx=fx)[0]) == 3
     flagged = inputs(prof, account=acct, instruments=facts, kid_available={"SPY.US": True})
-    assert len(run(orders, flagged)[0]) == 3
+    assert len(run(orders, flagged, fx=fx)[0]) == 3
 
 
 def test_short_disclosure_keeps_the_short_under_the_reporting_line():

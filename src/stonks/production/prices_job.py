@@ -29,9 +29,14 @@ _TAIL = "so some prices may come from an earlier session"
 def prices_job_note(state: SqliteState, session: date) -> str | None:
     """One plain sentence when the ``ingest_prices`` run for ``session``
     has not succeeded (it failed, was skipped, is still running or never
-    ran), else ``None``. Never raises: a failed read says nothing."""
+    ran), else ``None``. A session older than every kept run record says
+    nothing, because retention removed the record (docs/retention.md).
+    Never raises: a failed read says nothing."""
     try:
-        if not state.sql("SELECT 1 FROM scheduled_runs WHERE action = ? LIMIT 1", [PRICES_ACTION]):
+        first = state.sql(
+            "SELECT MIN(as_of) AS day FROM scheduled_runs WHERE action = ?", [PRICES_ACTION]
+        )[0]["day"]
+        if first is None or session.isoformat() < first:
             return None
         rows = state.sql(
             "SELECT status FROM scheduled_runs WHERE action = ? AND as_of = ?",

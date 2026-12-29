@@ -142,7 +142,7 @@ No evidence is never a pass:
 - An empty suite fails.
 - `benchmark_relative`, `runs_test`, `cross_instrument`, `vs_random`, `walk_forward`, `walk_forward_mcpt` and `mcpt` fail with "insufficient data" when they have no trades, too few bars, too few tickers or runs, or no finite score.
 - `benchmark_relative` needs at least one trade, 20 bars and some tracking error.
-- `cross_instrument` fails with fewer than `min_tickers` names. The promotion preset adds 3 held-out tickers from the lake.
+- `cross_instrument` fails with fewer than `min_tickers` names. The promotion preset adds 3 held-out tickers from the lake: same asset class and exchange as the universe, enough bars for the strategy's warm-up, and the closest traded value before the validation window. The notes of the report name them.
 - `pool_correlation` (P17) backtests every active strategy on the same window and fails a candidate whose daily returns correlate above 0.7 with one of them, unless its IR is at least 10% better. An empty pool passes. The lab compares against its own registry.
 - `vs_random` needs at least half of its noise runs, and never fewer than 5.
 - `event_study` counts only entries with a forward return at the holding horizon.

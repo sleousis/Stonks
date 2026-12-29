@@ -185,8 +185,10 @@ services:
     environment:
       STONKS_DATA_DIR: /data
       STONKS_LAB_EXECUTOR: worker
-      # One pool process per CPU the container may use.
+      # At most one pool process per CPU the container may use, and no more
+      # than fit in its memory limit (2 GB each, 1 GB kept for the worker).
       STONKS_LAB_MAX_WORKERS: ${STONKS_LAB_WORKER_CPUS:-2}
+      STONKS_LAB_MEMORY_RESERVE_GB: "1"
       # Per-run pool snapshots on the data volume, not the in-memory /tmp.
       TMPDIR: /data/lab_tmp
       # Read by the healthcheck below (python -m stonks.lab.offload alive).
@@ -432,7 +434,7 @@ services:
   # output: the app redacts its own logs, nothing else does. Actions
   # (restart, shell) stay off: a restart here would skip the drain.
   dozzle:
-    image: amir20/dozzle:v11.6.4@sha256:0e06cdeceaeae483ef5cbd373f1350a129fc4e69d32b6e4c3248017694ca7d52
+    image: amir20/dozzle:v11.6.6@sha256:c3760318c983f5766db1999e100b26bbc7772e9625afeb9ea2ee1b85b45b89a9
     profiles: ["dozzle"]
     restart: unless-stopped
     environment:

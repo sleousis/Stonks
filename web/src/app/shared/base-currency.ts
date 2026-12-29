@@ -4,8 +4,7 @@ import { t } from '../core/i18n/translate';
 /**
  * "Value in EUR: €9,120.00" when the portfolio's base currency differs from
  * the one its figures are shown in, or why there is no base total (a missing
- * FX rate, never guessed). Null when there is nothing to add. Insights and
- * the Today portfolio card use it.
+ * FX rate, never guessed). Null when there is nothing to add.
  */
 export function baseCurrencyLine(
   v: { currency: string; total_value_base?: number | null; fx_missing?: string[] },

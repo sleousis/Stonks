@@ -53,7 +53,7 @@ def enter(state, gw, broker, client_id=ENTRY, side="buy", qty=10.0, price=200.0,
 
 def sync(state, broker, positions):
     plan = plan_book(state, None, portfolio_id=PF, positions=positions,
-                     settings_for=lambda sid: ON, as_of=AS_OF, tick_id=None)  # fmt: skip
+                     settings_for=lambda sid: ON, as_of=AS_OF, actions=None, tick_id=None)  # fmt: skip
     return plan, send_stop_plan(state, broker, plan, portfolio_id=PF, clock=FakeClock(NOW))
 
 
@@ -106,7 +106,7 @@ def test_a_smaller_position_cancels_and_replaces_the_stop(world):
     assert row["status_reason"] == "replaced by a stop for the new position size"
     req = stop_request(gw, broker.broker_ref(new))
     assert (req.total_quantity, req.aux_price) == (6, pytest.approx(180.0))
-    assert [s.client_id for s in load_working_stops(state, PF)] == [new]
+    assert [s.client_id for s in load_working_stops(state, PF, None, on=AS_OF)] == [new]
 
 
 def test_a_stop_fill_is_a_closing_fill_and_a_stop_out(world):
@@ -128,7 +128,7 @@ def test_an_exit_in_the_stop_group_shrinks_the_stop_at_the_broker(world):
     state, gw, broker = world
     enter(state, gw, broker)
     sync(state, broker, {"AAPL.US": 10.0})
-    [stop] = load_working_stops(state, PF)
+    [stop] = load_working_stops(state, PF, None, on=AS_OF)
     exit_order = Order(client_id="x2", ticker="AAPL.US", side="sell", quantity=10.0,
                        decision_price=205.0, strategy_id="s1", position_effect="close")  # fmt: skip
     [tagged] = tag_exits([exit_order], [stop])

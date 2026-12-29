@@ -19,7 +19,7 @@ position that asked for one: no later check places it.
 filled entry that still has no confirmed stop ``after_minutes`` after its
 fill sends its owner one high alert that names the ticker. An owner who
 accepted in writing that a broker holds no stops is not told again. It
-reads the ledger only and never sends an order.
+reads the ledger, and the lake for stock splits, and never sends an order.
 """
 
 from __future__ import annotations
@@ -34,16 +34,20 @@ from stonks.core.corporate_actions import CorporateActions
 from stonks.core.options import is_option_id
 from stonks.execution.brokers.base import StopSupport
 from stonks.logging import get_logger
+from stonks.production.corporate_actions import ActionsFor
 from stonks.production.halts import active_halts
 from stonks.production.live.settings import StopAlertSettings
 from stonks.production.live.stop_choice import stop_risk_acceptance, stop_settings_for
 from stonks.production.live.stops import (
+    LedgerFill,
     SettingsFor,
     holdings_from_fills,
     load_ledger_fills,
+    placed_day,
     stops_recorded,
 )
-from stonks.production.ownership import manual_positions, owned_positions
+from stonks.production.ownership import manual_positions, owned_positions, traded_tickers
+from stonks.production.share_basis import ShareBasis, share_basis
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.live.unprotected")
@@ -127,14 +131,16 @@ def unprotected_positions(
     settings_for: SettingsFor,
     on: date,
     outside: Mapping[str, float] | None = None,
-    actions: CorporateActions | None = None,
+    actions: CorporateActions | None,
     support: StopSupport | None = None,
 ) -> list[UnprotectedPosition]:
     """Every position of the portfolio no confirmed stop covers in full, by
     ticker. ``outside``: what its account holds that Stonks' ledger does not
-    explain. ``on``: the day the halts are read for. ``support``: whether
-    its broker can hold a stop (``None``: not known, so a stop may come)."""
-    stops = {by_hand: _stops(state, portfolio_id, by_hand=by_hand) for by_hand in (False, True)}
+    explain. ``on``: the day the halts are read for and whose shares
+    everything is counted in. ``actions``: the lake's splits, ``None`` when it
+    could not be read. ``support``: whether its broker can hold a stop
+    (``None``: not known, so a stop may come)."""
+    basis = share_basis(state, portfolio_id, actions, on=on)
     owner = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [portfolio_id])
     paused = any(
         h.halt == "all"
@@ -144,10 +150,11 @@ def unprotected_positions(
     )
     out: list[UnprotectedPosition] = []
     for by_hand, positions in (
-        (False, owned_positions(state, portfolio_id, actions)),
-        (True, manual_positions(state, portfolio_id, actions)),
+        (False, owned_positions(state, portfolio_id, actions, on=on)),
+        (True, manual_positions(state, portfolio_id, actions, on=on)),
     ):
-        fills = load_ledger_fills(state, portfolio_id, by_hand=by_hand)
+        fills = load_ledger_fills(state, portfolio_id, actions, on=on, by_hand=by_hand)
+        stops = _stops(state, portfolio_id, basis, fills, by_hand=by_hand)
         holdings = holdings_from_fills(fills, positions)
         asked = _stop_prices(state, (f.client_id for f in fills)) if by_hand else set()
         asked_tickers = {f.ticker for f in fills if f.client_id in asked}
@@ -155,7 +162,7 @@ def unprotected_positions(
             holding = holdings.get(ticker)
             entry = holding.entry_client_id if holding is not None else None
             closing = "sell" if quantity > 0 else "buy"
-            mine = [s for s in stops[by_hand].get(ticker, []) if s.side == closing]
+            mine = [s for s in stops.get(ticker, []) if s.side == closing]
             covered = min(sum(s.open_quantity for s in mine if s.state in CONFIRMED), abs(quantity))
             if covered >= abs(quantity) - _EPS * max(1.0, abs(quantity)):
                 continue
@@ -224,26 +231,38 @@ def _why(
     return "not_placed", None
 
 
-def _stops(state: SqliteState, portfolio_id: str, *, by_hand: bool) -> dict[str, list[_Stop]]:
+def _stops(
+    state: SqliteState,
+    portfolio_id: str,
+    basis: ShareBasis,
+    fills: Iterable[LedgerFill],
+    *,
+    by_hand: bool,
+) -> dict[str, list[_Stop]]:
     """The protective stops of the book (or the person's own) per ticker,
-    oldest first."""
+    oldest first, in the shares of ``basis``, as ``fills`` are."""
     if not stops_recorded(state):
         return {}
     rows = state.sql(
         "SELECT o.client_id, o.ticker, o.side, o.quantity, o.state, o.status, o.status_reason,"
-        " o.updated_at, o.decision_context_json, (SELECT COALESCE(SUM(f.quantity), 0)"
-        "   FROM fills f WHERE f.order_client_id = o.client_id) AS filled"
+        " o.decided_at, o.created_at, o.updated_at, o.decision_context_json"
         " FROM orders o WHERE o.portfolio_id = ? AND o.protective = 1"
         f" AND o.origin {'=' if by_hand else '<>'} 'manual' ORDER BY o.created_at, o.rowid",
         [portfolio_id],
     )
+    filled: dict[str, float] = {}
+    for f in fills:
+        filled[f.client_id] = filled.get(f.client_id, 0.0) + f.quantity
     out: dict[str, list[_Stop]] = {}
     for r in rows:
+        quantity = float(r["quantity"]) * basis.order_factor(
+            r["ticker"], placed_day(r), status=r["status"], updated_at=r["updated_at"]
+        )
         out.setdefault(r["ticker"], []).append(
             _Stop(
                 client_id=r["client_id"],
                 side=r["side"],
-                open_quantity=max(float(r["quantity"]) - float(r["filled"]), 0.0),
+                open_quantity=max(quantity - filled.get(r["client_id"], 0.0), 0.0),
                 state=r["state"] or r["status"],
                 entry=_context(r["decision_context_json"]).get("entry_client_id"),
                 reason=r["status_reason"],
@@ -323,14 +342,16 @@ def alert_missing_stops(
     portfolio_ids: Iterable[str],
     *,
     now: datetime,
+    actions_for: ActionsFor,
     settings: StopAlertSettings | None = None,
     publish: Publish | None = None,
     support_for: SupportFor | None = None,
 ) -> StopWatch:
     """Tell the owner of each late entry, once per entry and once more when
-    a later stop of it ended too. ``support_for`` says whether a
-    portfolio's broker can hold a stop: where it cannot and the owner
-    accepted that in writing, there is nothing new to tell. One portfolio's
+    a later stop of it ended too. ``actions_for`` reads the splits, so a stop
+    in the shares from before one does not count as whole. ``support_for``
+    says whether a portfolio's broker can hold a stop: where it cannot and the
+    owner accepted that in writing, there is nothing new to tell. One portfolio's
     failure never stops the others."""
     settings = settings or StopAlertSettings()
     if not settings.enabled:
@@ -351,6 +372,7 @@ def alert_missing_stops(
                     portfolio_id,
                     settings_for=stop_settings_for(state, risk, portfolio_id),
                     on=now.date(),
+                    actions=actions_for(traded_tickers(state, [portfolio_id])),
                     support=support,
                 ),
                 now,
