@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
 from stonks.app.pagination import Page
+from stonks.app.price_currency import BOOK_CURRENCY, book_currency
 from stonks.app.serialize import UtcDatetime
 from stonks.production.intraday_pnl import (
     PORTFOLIO_BOOK,
@@ -43,6 +44,7 @@ class IntradaySnapshotView(BaseModel):
     fees: float
     #: Realised plus unrealised less fees.
     pnl: float
+    currency: str | None = Field(default=None, description=BOOK_CURRENCY)
     day_return: float | None
     #: The day's best P&L so far.
     high_water_pnl: float
@@ -59,8 +61,8 @@ class IntradaySnapshotView(BaseModel):
     max_mark_age_seconds: float | None
 
     @classmethod
-    def of(cls, snap: IntradaySnapshot) -> IntradaySnapshotView:
-        return cls(**snap.as_dict())
+    def of(cls, snap: IntradaySnapshot, currency: str | None = None) -> IntradaySnapshotView:
+        return cls(**snap.as_dict(), currency=currency)
 
 
 class IntradaySnapshotPage(Page[IntradaySnapshotView]):
@@ -100,8 +102,9 @@ class IntradayPnlService:
             snaps, total = list_intraday_snapshots(
                 state, portfolio_id, on, strategy_id=book, limit=limit, offset=offset
             )
+            currency = book_currency(self._context, state, portfolio_id, converted=False)
         return IntradaySnapshotPage(
-            items=[IntradaySnapshotView.of(s) for s in snaps],
+            items=[IntradaySnapshotView.of(s, currency) for s in snaps],
             total=total,
             limit=limit,
             offset=offset,

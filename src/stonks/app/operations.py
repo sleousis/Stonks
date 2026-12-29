@@ -6,9 +6,10 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
@@ -17,7 +18,13 @@ from stonks.app.errors import LakeUnavailableError, NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
-from stonks.app.price_currency import Priced, model_book_currencies, price_views
+from stonks.app.price_currency import (
+    BOOK_CURRENCY,
+    Priced,
+    book_currency,
+    model_book_currencies,
+    price_views,
+)
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_figures import FigureReader, StrategyFigures
 from stonks.app.strategy_names import StrategyNamed
@@ -30,6 +37,7 @@ from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
 from stonks.insights.models import ReturnFigure
 from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
+from stonks.ops import disk_encryption
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
 from stonks.production.live.stamp import BookStamps
@@ -44,7 +52,9 @@ from stonks.store.lake import DuckDBLake
 
 class PnlRowView(BaseModel):
     day: date
-    total_value: float
+    total_value: float = Field(
+        description="In the `currency` of the series, `base_currency` in `base_rows`."
+    )
     #: ``None`` on the first row and across gaps longer than a long weekend.
     daily_change: float | None
     daily_return: float | None
@@ -61,7 +71,7 @@ class PnlCostSplitView(BaseModel):
 
     #: The value change before costs (null when the rows give no change).
     market: float | None
-    fees: float
+    fees: float = Field(description="In the `currency` of the series.")
     financing: float
     slippage: float
     #: The value change after costs, deposits and withdrawals taken out.
@@ -73,8 +83,8 @@ class PnlCorrectionView(BaseModel):
     day and the next were recomputed (REQ-PORT-PNL-19)."""
 
     day: date
-    previous_value: float
-    new_value: float
+    previous_value: float = Field(description="In the `currency` of the series.")
+    new_value: float = Field(description="In the `currency` of the series.")
     change: float
     #: Which writer changed it: ``tick`` (a rerun of that day),
     #: ``sync`` (a broker sync) or ``import`` (a statement import).
@@ -89,6 +99,9 @@ class PnlSeries(BaseModel):
 
     strategy_id: str | None
     rows: list[PnlRowView]
+    #: The currency of ``rows``, ``costs`` and ``corrections``. For a model
+    #: book the one its instruments share.
+    currency: str | None = Field(default=None, description=BOOK_CURRENCY)
     #: The portfolio's base currency (real portfolios only, roadmap 20.5).
     base_currency: str | None = None
     #: The book trades real money (LIVE); false is paper money (PAPER).
@@ -264,8 +277,9 @@ class OperationsService:
                 settings=self._ctx.settings,
                 lake_problem=problem,
             )
+        admin = sees_all(principal)
         return self._with_warnings(
-            _health_view(report, p.health, self._degraded(), admin=sees_all(principal))
+            _health_view(report, p.health, self._degraded(), admin=admin), admin=admin
         )
 
     def run_health(
@@ -327,10 +341,35 @@ class OperationsService:
             )
         return out
 
-    def _with_warnings(self, view: HealthReportView) -> HealthReportView:
+    def _with_warnings(self, view: HealthReportView, *, admin: bool = True) -> HealthReportView:
         return with_extra_checks(
-            view, [*self.signup_checks(), *self.mail_domain_checks(), *self.deploy_checks()]
+            view,
+            [
+                *self.signup_checks(),
+                *self.mail_domain_checks(),
+                *self.deploy_checks(),
+                *(self.disk_checks() if admin else []),
+            ],
         )
+
+    def disk_checks(
+        self, *, watch: disk_encryption.DiskEncryptionWatch | None = None
+    ) -> list[HealthCheckView]:
+        """``disk_encryption`` (REQ-QUAL-THR-3), for admins only: a warning
+        while a disk that holds the databases is not encrypted. No check
+        where the machine cannot tell."""
+        stores = self._ctx.settings
+        paths = [Path(stores.state.path), Path(stores.lake.path)]
+        found = (watch or disk_encryption.DISK_ENCRYPTION_WATCH).latest(paths)
+        if found is None:
+            return []
+        detail = (
+            "the disks that hold the data are encrypted"
+            if found
+            else "a disk that holds the data is not encrypted, or its encryption is paused."
+            " Turn on BitLocker or device encryption in the Windows settings"
+        )
+        return [HealthCheckView(name="disk_encryption", ok=found, detail=detail, warning=not found)]
 
     def deploy_checks(self) -> list[HealthCheckView]:
         """``deploys`` (REQ-OPS-CD-39): a warning when an update failed and
@@ -453,15 +492,17 @@ class OperationsService:
             corrections = load_corrections(state, portfolio_id, since=since)
             old_prices = old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
             live = BookStamps(state, self._ctx.settings).live(portfolio_id)
+            currency = book_currency(self._ctx, state, portfolio_id)
         base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
         today = datetime.now(UTC).date()
-        headline = DayChangeView.of(rows, today=today, old_prices=old_prices)
+        headline = DayChangeView.of(rows, today=today, old_prices=old_prices, currency=currency)
         return PnlSeries(
             strategy_id=None,
             rows=[_pnl_view(r) for r in rows],
+            currency=currency,
             base_currency=base,
             live=live,
             base_rows=base_rows,
@@ -551,10 +592,12 @@ class OperationsService:
             if not known:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}")
             rows = load_pnl(state, since=since, strategy_id=strategy_id)
+            currency = model_book_currencies(self._ctx, state, [strategy_id]).get(strategy_id)
         as_of = rows[-1].day if rows else None
         return PnlSeries(
             strategy_id=strategy_id,
             rows=[_pnl_view(r) for r in rows],
+            currency=currency,
             as_of=as_of,
             stale=as_of is not None and stale_as_of(as_of, datetime.now(UTC).date()),
         )

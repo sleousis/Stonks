@@ -1468,7 +1468,7 @@ The last request for trader access.
 | `fx_conversion` | [FxConversionSettings](#fxconversionsettings) | no |  |
 | `margin_accounts` | boolean | no |  |
 | `margin_buffer` | number | no |  |
-| `pdt_equity_threshold` | number | no |  |
+| `pdt_equity_threshold` | number | no | In US dollars: the rule is a US one. |
 | `pdt_max_day_trades` | integer | no |  |
 | `pdt_window_days` | integer | no |  |
 | `settlement_days` | dict[str, integer] | no |  |
@@ -1617,7 +1617,7 @@ What triggered one alert, for the ticker page and the order ticket.
 |-------|------|----------|-------------|
 | `holdings` | integer | yes | Holdings in the group (0 for cash). |
 | `key` | string | yes | The group: an asset class, sector, currency or ticker. |
-| `value` | number | yes | Market value of the group (shorts count negative). |
+| `value` | number | yes | Market value of the group (shorts count negative), in the `currency` of the answer. |
 | `weight` | number \| null | yes | value / the book's total value; null when the total is zero or less. |
 
 ### AllocationView
@@ -1719,8 +1719,8 @@ Fee and spread for one asset class.
 |-------|------|----------|-------------|
 | `commission` | string | no |  |
 | `fee_bps` | number | no |  |
-| `fee_flat` | number | no |  |
-| `fee_min` | number | no |  |
+| `fee_flat` | number | no | Per order, in the instrument's currency. |
+| `fee_min` | number | no | The least fee per order, in the instrument's currency. |
 | `fee_min_share` | number | no |  |
 | `half_spread_bps` | number | no |  |
 | `us_sell_fees` | boolean | no |  |
@@ -2031,8 +2031,8 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `benchmark` | string \| null | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
 | `end` | date | yes |  |
-| `fee_per_trade` | number | no |  |
-| `initial_cash` | number | no |  |
+| `fee_per_trade` | number | no | Per order, in the currency the tickers are priced in. |
+| `initial_cash` | number | no | In the currency the tickers are priced in. |
 | `interval` | string | no |  |
 | `rebalance_every_bars` | integer | no |  |
 | `slippage_bps` | number | no |  |
@@ -2196,7 +2196,7 @@ The portfolio with and without the basket, over the same days.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `label` | string | yes |  |
-| `pnl` | number | yes |  |
+| `pnl` | number | yes | In the `currency` of the report. |
 | `trades` | integer | yes |  |
 | `win_rate` | number \| null | yes |  |
 
@@ -2211,6 +2211,7 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `avg_win` | number \| null | yes |  |
 | `by_holding` | list[[BehaviourBucketView](#behaviourbucketview)] | yes |  |
 | `by_weekday` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | By the weekday of the entry. |
+| `currency` | string \| null | no | The currency of every amount in the report: the one the traded instruments share. Null when they differ, since the trades are added up unconverted, or when it is unknown. |
 | `disposition` | [DispositionView](#dispositionview) | yes |  |
 | `min_rate_trades` | integer | no | The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13). |
 | `open_positions` | integer | yes |  |
@@ -2558,7 +2559,7 @@ One item a bulk route could not act on.
 |-------|------|----------|-------------|
 | `end` | date | yes |  |
 | `key` | string | yes |  |
-| `pnl` | number | yes |  |
+| `pnl` | number | yes | In the `base_currency` of the answer. |
 | `start` | date | yes |  |
 | `trades` | integer | yes |  |
 | `wins` | integer | yes |  |
@@ -3627,6 +3628,7 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 |-------|------|----------|-------------|
 | `change` | number \| null | yes |  |
 | `change_pct` | number \| null | yes | change / the previous value (0.01 = +1%). |
+| `currency` | string \| null | no | The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read. |
 | `day` | date | yes | The trading day of the latest snapshot. |
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
 | `prices_from` | date \| null | no | The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4). |
@@ -3730,7 +3732,7 @@ One message to one channel, and what became of it (REQ-NOTIF-DELIV-14).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `day` | date | yes |  |
-| `value` | number | yes |  |
+| `value` | number | yes | In the `currency` of the answer. |
 
 ### DemoPortfolioView
 
@@ -3756,15 +3758,15 @@ Your demo portfolio. ``exists`` is false until you open one: then the other fiel
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cost` | number | yes |  |
+| `cost` | number | yes | In the `currency` of the answer. |
 | `name` | string | yes |  |
-| `pnl` | number | yes |  |
+| `pnl` | number | yes | In the `currency` of the answer. |
 | `pnl_pct` | number | yes |  |
 | `price` | number | yes |  |
 | `quantity` | number | yes |  |
 | `sector` | string | yes |  |
 | `ticker` | string | yes |  |
-| `value` | number | yes |  |
+| `value` | number | yes | In the `currency` of the answer. |
 | `weight` | number | yes |  |
 
 ### DeployAuditRecord
@@ -4065,8 +4067,8 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `benchmark` | string \| null | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
 | `end` | date | yes |  |
-| `fee_per_trade` | number | no |  |
-| `initial_cash` | number | no |  |
+| `fee_per_trade` | number | no | Per order, in the currency the tickers are priced in. |
+| `initial_cash` | number | no | In the currency the tickers are priced in. |
 | `interval` | string | no |  |
 | `rebalance_every_bars` | integer | no |  |
 | `slippage_bps` | number | no |  |
@@ -4443,6 +4445,7 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `broker` | string | yes |  |
+| `currency` | string \| null | no | The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read. |
 | `day_return` | number \| null | no |  |
 | `delayed_data` | boolean | yes |  |
 | `halts` | list[[EngineHaltView](#enginehaltview)] | no |  |
@@ -4628,14 +4631,14 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `timestamp` | date-time | yes |  |
-| `value` | number | yes |  |
+| `value` | number | yes | An amount in the `currency` of the result, or a fraction in a drawdown curve. |
 
 ### EquityPointView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `date` | date | yes |  |
-| `value` | number | yes |  |
+| `value` | number | yes | In the `currency` of the curve's owner: the backtest. |
 
 ### EvalCandidateView
 
@@ -4780,9 +4783,9 @@ What the tests expected at the move to real money, frozen then.
 | `beta` | number \| null | yes | Sum of each holding's weight times its beta to the benchmark, over the holdings with a beta. Null when none has one. |
 | `beta_coverage` | number | yes | Share of the gross holdings (by value) that have a beta. |
 | `gross` | number \| null | yes | (long - short) / total value; null without value. |
-| `long_value` | number | yes |  |
+| `long_value` | number | yes | In the `currency` of the answer. |
 | `net` | number \| null | yes | (long + short) / total value; null without value. |
-| `short_value` | number | yes | Market value of short holdings (zero or negative). |
+| `short_value` | number | yes | Market value of short holdings (zero or negative), in the `currency` of the answer. |
 
 ### ExpressionCheckRequest
 
@@ -5370,7 +5373,7 @@ A forecasting model the lab can run (REQ-ADV-FCAST-12).
 | `holdings` | integer | yes | Holdings listed for the fund. |
 | `source` | string | yes |  |
 | `stale` | boolean | no | True for a list older than 120 days: the fund may hold other names now (REQ-BOOKS-LT-7). |
-| `value` | number | yes | Market value of the fund in the book. |
+| `value` | number | yes | The fund's market value, in the `currency` of the answer. |
 
 ### FundListView
 
@@ -5556,7 +5559,7 @@ Results of one group of closed legs, money in the base currency.
 | `avg_exit_efficiency` | number \| null | yes |  |
 | `avg_holding_days` | number \| null | yes |  |
 | `avg_loss` | number \| null | yes |  |
-| `avg_pnl` | number \| null | yes |  |
+| `avg_pnl` | number \| null | yes | In the `base_currency` of the answer. |
 | `avg_r` | number \| null | yes |  |
 | `avg_win` | number \| null | yes |  |
 | `expectancy` | number \| null | no | Mean P&L per closed trade in the base currency (REQ-BOOKS-JRN-18). |
@@ -5565,7 +5568,7 @@ Results of one group of closed legs, money in the base currency.
 | `largest_win` | number \| null | no | The best closed trade. |
 | `losses` | integer | yes |  |
 | `open` | integer | yes |  |
-| `pnl` | number | yes |  |
+| `pnl` | number | yes | In the `base_currency` of the answer. |
 | `profit_factor` | number \| null | yes |  |
 | `r_trades` | integer | yes |  |
 | `trades` | integer | yes |  |
@@ -6083,7 +6086,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `benchmark` | string \| null | no | The ticker behind each period's benchmark_return, null when it has no prices. |
 | `benchmark_currency` | string \| null | no | The currency of the benchmark's return. It is not converted. |
 | `cash` | number | yes |  |
-| `currency` | string | yes | The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate. |
+| `currency` | string | yes | The portfolio's base currency. Every amount and weight of today's holdings is in it: a holding in another currency counts at the latest FX rate. |
 | `data_as_of` | date \| null | yes | The last price day behind the risk figures; null with no prices (REQ-API-CORE-18). |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no | The headline value and day change, the same one /api/pnl carries. |
 | `enough_history` | boolean | no | False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14). |
@@ -6091,6 +6094,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `fx_as_of` | date \| null | no | The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_missing` | list[string] | no | Held currencies with no FX rate to the base currency. |
 | `fx_stale_day` | date \| null | no | fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3). |
+| `history_currency` | string \| null | no | The currency of the portfolio's past daily values behind pnl, past_series and net_flows: the base currency. Null for a paper portfolio that traded an instrument in another currency, whose past values were not converted. |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no | Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate. |
 | `mwr` | number \| null | no | Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8). |
 | `mwr_annualized` | boolean \| null | no | True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return. |
@@ -6226,6 +6230,7 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `at` | date-time | yes |  |
+| `currency` | string \| null | no | The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read. |
 | `day` | date | yes |  |
 | `day_return` | number \| null | yes |  |
 | `drawdown` | number | yes |  |
@@ -6473,6 +6478,7 @@ A whole trade: every leg and its review.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no | The currency of pnl: the instrument's. |
 | `followed_plan` | boolean \| null | yes |  |
 | `images` | list[[ReviewImageView](#reviewimageview)] | no | Screenshots kept with the review, oldest first. |
 | `legs` | list[[JournalTradeView](#journaltradeview)] | yes |  |
@@ -6481,7 +6487,7 @@ A whole trade: every leg and its review.
 | `playbook_id` | string \| null | yes |  |
 | `playbook_name` | string \| null | yes |  |
 | `pnl` | number | yes |  |
-| `pnl_base` | number \| null | yes |  |
+| `pnl_base` | number \| null | yes | pnl in the portfolio's base currency, null with no FX rate. |
 | `portfolio_id` | string | yes |  |
 | `review` | string \| null | yes |  |
 | `side` | "long" \| "short" | yes |  |
@@ -7035,10 +7041,10 @@ One page of the instruments listed on ``as_of``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `max_day_notional` | number \| null | no |  |
-| `max_global_day_notional` | number \| null | no |  |
-| `max_order_notional` | number \| null | no |  |
-| `max_user_day_notional` | number \| null | no |  |
+| `max_day_notional` | number \| null | no | In the portfolio's base currency. |
+| `max_global_day_notional` | number \| null | no | In the base currency of the portfolio that trades. |
+| `max_order_notional` | number \| null | no | In the portfolio's base currency. |
+| `max_user_day_notional` | number \| null | no | In the base currency of the portfolio that trades. |
 
 ### LivePortfolioRef
 
@@ -7194,9 +7200,9 @@ The same text in every language of the console.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `country` | list[[LookThroughSlice](#lookthroughslice)] | yes |  |
-| `fund_value` | number | yes | Value of every held fund with a holdings list. |
+| `fund_value` | number | yes | Value of every held fund with a holdings list, in the `currency` of the answer. |
 | `funds` | list[[FundCoverage](#fundcoverage)] | yes | Held funds with a holdings list. |
-| `listed_fund_value` | number | yes | Part of fund_value the listed holdings explain. The rest shows as 'not listed'. |
+| `listed_fund_value` | number | yes | Part of fund_value the listed holdings explain. The rest shows as 'not listed'. In the same currency. |
 | `names` | list[[LookThroughName](#lookthroughname)] | yes | Largest single names, funds split. |
 | `sector` | list[[LookThroughSlice](#lookthroughslice)] | yes |  |
 
@@ -7206,12 +7212,12 @@ One company with its direct and fund holdings added up (23.14).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `direct_value` | number | yes |  |
-| `fund_value` | number | yes |  |
+| `direct_value` | number | yes | In the same currency. |
+| `fund_value` | number | yes | In the same currency. |
 | `funds` | list[string] | yes | Held funds that own this name. |
 | `key` | string | yes | The ticker, or the fund's own code for the holding. |
 | `name` | string \| null | yes |  |
-| `value` | number | yes | Direct value plus each fund's value times its weight. |
+| `value` | number | yes | Direct value plus each fund's value times its weight, in the `currency` of the answer. |
 | `weight` | number \| null | yes | value / the book's total value. |
 
 ### LookThroughSlice
@@ -7220,10 +7226,10 @@ One sector or country with funds split into what they hold (23.14).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `direct_value` | number | yes | Part held directly, not through a fund. |
-| `fund_value` | number | yes | Part held through funds. |
+| `direct_value` | number | yes | Part held directly, not through a fund, in the same currency. |
+| `fund_value` | number | yes | Part held through funds, in the same currency. |
 | `key` | string | yes | A sector, an ISO country code, cash, not listed or unknown. |
-| `value` | number | yes | Market value in the group, funds split by weight. |
+| `value` | number | yes | Market value in the group, funds split by weight, in the `currency` of the answer. |
 | `weight` | number \| null | yes | value / the book's total value. |
 
 ### LookThroughView
@@ -7283,10 +7289,10 @@ The lots one sell fill closes. An empty list clears the picks.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `acquired` | date | yes |  |
-| `cost_basis` | number | yes |  |
-| `gain` | number | yes |  |
+| `cost_basis` | number | yes | In the `currency` of the line. |
+| `gain` | number | yes | In the `currency` of the line. |
 | `holding_period` | "short" \| "long" | yes |  |
-| `proceeds` | number | yes |  |
+| `proceeds` | number | yes | In the `currency` of the line. |
 | `quantity` | number | yes |  |
 
 ### LotView
@@ -7303,7 +7309,7 @@ What lot rounding did in a backtest (roadmap 23.1).
 | `profile` | string | yes |  |
 | `rounded` | integer | no |  |
 | `skipped` | integer | no |  |
-| `skipped_notional` | number \| null | no |  |
+| `skipped_notional` | number \| null | no | Value of the skipped orders, in the `currency` of the result. |
 | `skipped_share` | number \| null | no |  |
 
 ### ManualDisciplineSettings
@@ -7323,7 +7329,7 @@ A new quantity or limit for one of your working manual orders. It is cancelled a
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `allow_reduce` | boolean | no |  |
-| `confirm_amount` | number \| null | no | A large replacement's amount typed back. |
+| `confirm_amount` | number \| null | no | A large replacement's amount typed back, in the portfolio currency. |
 | `limit_price` | number \| null | no |  |
 | `portfolio_id` | string \| null | no |  |
 | `quantity` | number \| null | no |  |
@@ -7423,6 +7429,7 @@ The account as the broker reports it now.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `checked_at` | date-time | yes |  |
+| `currency` | string \| null | no | The currency of the account at the broker. Null while it cannot be read. |
 | `cushion` | number \| null | yes |  |
 | `equity` | number | yes |  |
 | `level` | "ok" \| "warn" \| "reduce" \| "call" | yes |  |
@@ -7991,7 +7998,7 @@ A holding no ticker maps to (a synced account's fund Stonks does not know), coun
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `symbol` | string | yes | The broker's symbol. |
-| `value` | number | yes | Market value in the book. |
+| `value` | number | yes | Market value, in the `currency` of the answer. |
 
 ### NoteRequest
 
@@ -8242,7 +8249,7 @@ At-the-money term structure, one expiry's skew and the expected move to each exp
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cash` | number | no |  |
+| `cash` | number | no | Starting cash, in the currency the underlyings are priced in. |
 | `end` | date | yes |  |
 | `params` | object | no |  |
 | `start` | date | yes |  |
@@ -8343,11 +8350,11 @@ A portfolio's live options state. ``allowed`` is true only when the switch is on
 
 ### OrderCostEstimate
 
-What one order should cost, in the portfolio's currency.
+What one order should cost, in the currency the order is priced in: the instrument's, next to it as ``currency``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `fees` | number | yes | Commissions and fees. |
+| `fees` | number | yes | Commissions and fees, in the currency of the order. |
 | `model` | "cost_model" \| "flat" | yes | cost_model: the [backtest.costs] model; flat: the legacy slippage and fee. |
 | `spread_and_impact` | number | yes | Money lost to the bid-ask spread and market impact (slippage). |
 | `total` | number | yes | spread_and_impact plus fees. |
@@ -8570,11 +8577,11 @@ Whether this server can send on one outside channel, and what an admin must set 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `active_days` | integer | yes |  |
-| `busy_day_pnl` | number | yes |  |
+| `busy_day_pnl` | number | yes | In the `currency` of the report. |
 | `busy_days` | integer | yes | Days with many entries (5 or more). |
 | `entries_per_active_day` | number \| null | yes |  |
 | `max_entries_in_a_day` | integer | yes |  |
-| `other_day_pnl` | number | yes |  |
+| `other_day_pnl` | number | yes | In the `currency` of the report. |
 
 ### OwnerStepBody
 
@@ -9290,6 +9297,7 @@ The model book's result. Every figure is null without two days.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cagr` | number \| null | yes |  |
+| `currency` | string \| null | no |  |
 | `days` | integer | yes |  |
 | `first_day` | date \| null | yes |  |
 | `latest_day` | date \| null | yes |  |
@@ -9407,11 +9415,11 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `end` | date | yes | The change day that ended it. |
-| `end_value` | number \| null | yes |  |
+| `end_value` | number \| null | yes | In the `history_currency` of the answer. |
 | `kind` | "paper" \| "live" | yes | paper or live (real money). |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no |  |
 | `start` | date \| null | yes | First day; null from the start of the history. |
-| `start_value` | number \| null | yes |  |
+| `start_value` | number \| null | yes | In the `history_currency` of the answer. |
 | `twr` | number \| null | yes | Time-weighted return over the series. |
 | `twr_label` | string \| null | no | What twr is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02'. |
 
@@ -9480,7 +9488,7 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 |-------|------|----------|-------------|
 | `applies` | boolean | yes |  |
 | `day_trades_remaining` | integer \| null | yes |  |
-| `equity_threshold` | number | yes |  |
+| `equity_threshold` | number | yes | In US dollars: the rule is a US one. |
 | `max_day_trades` | integer | yes |  |
 | `window_days` | integer | yes |  |
 
@@ -9515,11 +9523,11 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 | `change` | number \| null | yes | Value change, deposits and withdrawals included. |
 | `change_pct` | number \| null | yes | change / start_value (0.05 = +5%). |
 | `end_day` | date | yes |  |
-| `end_value` | number | yes |  |
+| `end_value` | number | yes | In the `history_currency` of the answer. |
 | `net_flows` | number | no | Deposits less withdrawals inside the period (roadmap 20.5). |
 | `period` | "1d" \| "1w" \| "1m" \| "3m" \| "ytd" \| "1y" \| "inception" | yes |  |
 | `start_day` | date \| null | yes | Day of the start value; null without history. |
-| `start_value` | number \| null | yes |  |
+| `start_value` | number \| null | yes | In the `history_currency` of the answer. |
 | `twr` | number \| null | no | Time-weighted return over the period: deposits and withdrawals taken out, so a deposit is never profit. Null without a start value. |
 | `twr_label` | string \| null | no | What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10). |
 
@@ -9651,7 +9659,7 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 |-------|------|----------|-------------|
 | `key` | string \| null | no | Idempotency key. Default: one from the plan's trades. |
 | `long_term_rate` | number \| null | no |  |
-| `min_trade_value` | number | no |  |
+| `min_trade_value` | number | no | Trades below this value are skipped, in the currency of the plan. |
 | `portfolio_id` | string | yes |  |
 | `reason` | string | yes |  |
 | `short_term_rate` | number \| null | no |  |
@@ -9753,7 +9761,7 @@ What the next date will do, worked out with today's prices.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `long_term_rate` | number \| null | no |  |
-| `min_trade_value` | number | no |  |
+| `min_trade_value` | number | no | Trades below this value are skipped, in the currency of the plan. |
 | `portfolio_id` | string | yes |  |
 | `short_term_rate` | number \| null | no |  |
 | `source` | "strategy" \| "targets" | yes | strategy: the weights of the strategy's test book; targets: your list. |
@@ -9790,10 +9798,10 @@ What the next date will do, worked out with today's prices.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `estimated_tax` | number \| null | yes |  |
-| `gain` | number | yes |  |
-| `long_term_gain` | number | yes |  |
+| `gain` | number | yes | In the `currency` of the line. |
+| `long_term_gain` | number | yes | In the `currency` of the line. |
 | `lots` | list[[LotSaleView](#lotsaleview)] | yes |  |
-| `short_term_gain` | number | yes |  |
+| `short_term_gain` | number | yes | In the `currency` of the line. |
 
 ### PlanTerms
 
@@ -10017,8 +10025,8 @@ A past day whose value changed after it was first recorded: that day and the nex
 |-------|------|----------|-------------|
 | `change` | number | yes |  |
 | `day` | date | yes |  |
-| `new_value` | number | yes |  |
-| `previous_value` | number | yes |  |
+| `new_value` | number | yes | In the `currency` of the series. |
+| `previous_value` | number | yes | In the `currency` of the series. |
 | `recorded_at` | date-time | yes |  |
 | `source` | string | yes |  |
 | `tick_id` | string \| null | no |  |
@@ -10029,7 +10037,7 @@ What the book's value change over the rows is made of. Costs are positive: ``mar
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `fees` | number | yes |  |
+| `fees` | number | yes | In the `currency` of the series. |
 | `financing` | number | yes |  |
 | `market` | number \| null | yes |  |
 | `slippage` | number | yes |  |
@@ -10045,7 +10053,7 @@ What the book's value change over the rows is made of. Costs are positive: ``mar
 | `day` | date | yes |  |
 | `days_elapsed` | integer \| null | no |  |
 | `drawdown` | number | yes |  |
-| `total_value` | number | yes |  |
+| `total_value` | number | yes | In the `currency` of the series, `base_currency` in `base_rows`. |
 
 ### PnlSeries
 
@@ -10058,6 +10066,7 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `base_rows` | list[[PnlRowView](#pnlrowview)] \| null | no |  |
 | `corrections` | list[[PnlCorrectionView](#pnlcorrectionview)] | no |  |
 | `costs` | [PnlCostSplitView](#pnlcostsplitview) \| null | no |  |
+| `currency` | string \| null | no | The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read. |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
 | `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
@@ -10440,13 +10449,13 @@ One tab of the console came into sight or left it (CHAT-PHONE-10).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `acquired` | date | yes |  |
-| `cost_basis` | number | yes |  |
-| `gain` | number | yes |  |
+| `cost_basis` | number | yes | In the `currency` of the preview. |
+| `gain` | number | yes | In the `currency` of the preview. |
 | `holding_period` | "short" \| "long" | yes |  |
 | `kind` | "long" \| "short" | yes |  |
 | `matching` | "lot" \| "same_day" \| "thirty_days" \| "section_104" \| "later_buy" | no | lot, or the uk rule that matched the shares. A section_104 holding has no one purchase day: acquired is its oldest. |
 | `open_fill_id` | integer | yes | The fill that opened the lot. |
-| `proceeds` | number | yes |  |
+| `proceeds` | number | yes | In the `currency` of the preview. |
 | `quantity` | number | yes |  |
 | `wash_sale_disallowed` | number | yes |  |
 
@@ -10456,6 +10465,7 @@ One tab of the console came into sight or left it (CHAT-PHONE-10).
 |-------|------|----------|-------------|
 | `adjustments` | list[[AdjustmentView](#adjustmentview)] | yes |  |
 | `client_id` | string | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `limit_price` | number \| null | yes |  |
 | `notional` | number \| null | yes |  |
 | `order_type` | string | yes |  |
@@ -11222,6 +11232,7 @@ Where one person stands on the way to real money.
 | `cash_after` | number | yes |  |
 | `cash_before` | number | yes |  |
 | `cash_weight_after` | number | yes |  |
+| `currency` | string \| null | no | The currency of the plan's totals: the portfolio's base currency. Null when a paper portfolio's plan holds an instrument in another currency, which is not converted. |
 | `equity` | number | yes |  |
 | `lines` | list[[PlanLineView](#planlineview)] | yes |  |
 | `max_drift_after` | number | yes |  |
@@ -11784,7 +11795,7 @@ Portfolio construction limits applied between ``strategy.decide`` and the broker
 | `max_open_positions` | integer \| null | no |  |
 | `max_weight_per_asset_class` | dict[str, number] | no |  |
 | `max_weight_per_ticker` | number | no |  |
-| `min_order_notional` | number | no |  |
+| `min_order_notional` | number | no | In the portfolio's base currency. |
 | `rules` | [RuleSettings](#rulesettings) | no |  |
 
 ### RiskSnapshotView
@@ -11794,6 +11805,7 @@ One book on one day. Figures are fractions of ``value``; a loss is positive. ``s
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `currency` | string \| null | no | The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read. |
 | `decay_days` | integer \| null | yes |  |
 | `decay_reason` | string \| null | yes |  |
 | `decayed` | boolean | yes |  |
@@ -12602,9 +12614,9 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 | `filled_quantity` | number | yes |  |
 | `impact_bps` | number \| null | yes |  |
 | `is_bps` | number \| null | yes |  |
-| `is_cost` | number \| null | yes |  |
+| `is_cost` | number \| null | yes | In the `currency` of the order. |
 | `opportunity_bps` | number \| null | yes |  |
-| `opportunity_cost` | number \| null | yes |  |
+| `opportunity_cost` | number \| null | yes | In the `currency` of the order. |
 | `ordered_quantity` | number | yes |  |
 | `post_close_price` | number \| null | yes |  |
 | `side` | string | yes |  |
@@ -12843,6 +12855,7 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no | The trading day the snapshot is for (null on old rows). |
 | `cash` | number | yes |  |
+| `currency` | string \| null | no | The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read. |
 | `id` | integer | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
@@ -14136,6 +14149,7 @@ Costs of a group of orders, weighted by notional, in bps.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `convention_bps` | number \| null | yes |  |
+| `currency` | string \| null | no | The currency of the group's amounts: the one its orders share. Null when they differ (the amounts are then added up unconverted, read groups_base) or it is unknown. |
 | `delay_bps` | number \| null | yes |  |
 | `expected_bps` | number \| null | yes |  |
 | `fee_bps` | number \| null | yes |  |
@@ -14156,10 +14170,10 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `filled_notional` | number \| null | yes |  |
-| `is_cost` | number \| null | yes |  |
+| `filled_notional` | number \| null | yes | In the `base_currency` of the answer. |
+| `is_cost` | number \| null | yes | In the `base_currency` of the answer. |
 | `key` | string | yes |  |
-| `opportunity_cost` | number \| null | yes |  |
+| `opportunity_cost` | number \| null | yes | In the `base_currency` of the answer. |
 
 ### TcaSummaryView
 
@@ -14624,9 +14638,9 @@ Paper books or real-money books alone, in the totals currency.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cash` | number | yes |  |
+| `cash` | number | yes | In the `currency` of the answer. |
 | `portfolios` | integer | yes | Books in this group (with a rate to convert). |
-| `total_value` | number | yes |  |
+| `total_value` | number | yes | In the `currency` of the answer. |
 
 ### TraceStep
 
@@ -14760,9 +14774,9 @@ One round trip (a lot, or part of one, from buy to sell or to the end).
 | `entry_ts` | date-time | yes |  |
 | `exit_px` | number | yes |  |
 | `exit_ts` | date-time | yes |  |
-| `fees` | number | yes |  |
+| `fees` | number | yes | In the `currency` of the result. |
 | `is_open` | boolean | yes |  |
-| `pnl` | number | yes |  |
+| `pnl` | number | yes | In the `currency` of the result. |
 | `qty` | number | yes |  |
 | `return_pct` | number \| null | yes |  |
 | `ticker` | string | yes |  |

@@ -23,7 +23,7 @@ from stonks.accounts.audit import AuditLog, text_length
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
-from stonks.app.price_currency import Priced, price_views
+from stonks.app.price_currency import Priced, price_views, shared_currency
 from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
@@ -101,8 +101,8 @@ class ShortfallView(BaseModel):
     convention_bps: float | None
     #: Shortfall plus opportunity cost, in bps of the whole order.
     total_bps: float | None
-    is_cost: float | None
-    opportunity_cost: float | None
+    is_cost: float | None = Field(description="In the `currency` of the order.")
+    opportunity_cost: float | None = Field(description="In the `currency` of the order.")
 
     @classmethod
     def of(cls, s: Shortfall) -> ShortfallView:
@@ -196,6 +196,11 @@ class TcaGroupView(BaseModel):
     key: str
     orders: int
     filled_orders: int
+    currency: str | None = Field(
+        default=None,
+        description="The currency of the group's amounts: the one its orders share. Null when they "
+        "differ (the amounts are then added up unconverted, read groups_base) or it is unknown.",
+    )
     filled_notional: float
     is_cost: float
     is_bps: float | None
@@ -221,9 +226,9 @@ class TcaMoneyView(BaseModel):
     when an order's currency has no rate."""
 
     key: str
-    filled_notional: float | None
-    is_cost: float | None
-    opportunity_cost: float | None
+    filled_notional: float | None = Field(description="In the `base_currency` of the answer.")
+    is_cost: float | None = Field(description="In the `base_currency` of the answer.")
+    opportunity_cost: float | None = Field(description="In the `base_currency` of the answer.")
 
 
 class TcaSummaryView(BaseModel):
@@ -417,12 +422,20 @@ class TcaService:
             )
             base = _base_currency(state, portfolio_id)
         money, missing, stale_rate = self._in_base(rows, by, base)
+        from stonks.production.tca import group_key
+
+        traded: dict[str, set[str]] = {}
+        for row in rows:
+            traded.setdefault(group_key(row, by), set()).add(row.ticker)
+        groups = [TcaGroupView.of(g) for g in summarize(rows, by)]
+        for group in groups:
+            group.currency = shared_currency(self._context, traded[group.key], default=base)
         return TcaSummaryView(
             portfolio_id=portfolio_id,
             by=by,
             since=since,
             until=until,
-            groups=[TcaGroupView.of(g) for g in summarize(rows, by)],
+            groups=groups,
             orders_without_decision=left_out,
             base_currency=base,
             groups_base=money,

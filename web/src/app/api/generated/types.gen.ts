@@ -209,6 +209,8 @@ export type AccountRulesSettings = {
     margin_buffer?: number;
     /**
      * Pdt Equity Threshold
+     *
+     * In US dollars: the rule is a US one.
      */
     pdt_equity_threshold?: number;
     /**
@@ -653,7 +655,7 @@ export type AllocationSlice = {
     /**
      * Value
      *
-     * Market value of the group (shorts count negative).
+     * Market value of the group (shorts count negative), in the `currency` of the answer.
      */
     value: number;
     /**
@@ -905,10 +907,14 @@ export type AssetClassCosts = {
     fee_bps?: number;
     /**
      * Fee Flat
+     *
+     * Per order, in the instrument's currency.
      */
     fee_flat?: number;
     /**
      * Fee Min
+     *
+     * The least fee per order, in the instrument's currency.
      */
     fee_min?: number;
     /**
@@ -1773,10 +1779,14 @@ export type BacktestRequest = {
     end: string;
     /**
      * Fee Per Trade
+     *
+     * Per order, in the currency the tickers are priced in.
      */
     fee_per_trade?: number;
     /**
      * Initial Cash
+     *
+     * In the currency the tickers are priced in.
      */
     initial_cash?: number;
     /**
@@ -2244,6 +2254,8 @@ export type BehaviourBucketView = {
     label: string;
     /**
      * Pnl
+     *
+     * In the `currency` of the report.
      */
     pnl: number;
     /**
@@ -2287,6 +2299,12 @@ export type BehaviourView = {
      * By the weekday of the entry.
      */
     by_weekday: Array<BehaviourBucketView>;
+    /**
+     * Currency
+     *
+     * The currency of every amount in the report: the one the traded instruments share. Null when they differ, since the trades are added up unconverted, or when it is unknown.
+     */
+    currency?: string | null;
     disposition: DispositionView;
     /**
      * Min Rate Trades
@@ -3259,6 +3277,8 @@ export type CalendarBucketView = {
     key: string;
     /**
      * Pnl
+     *
+     * In the `base_currency` of the answer.
      */
     pnl: number;
     /**
@@ -6193,6 +6213,12 @@ export type DayChangeView = {
      */
     change_pct: number | null;
     /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
+    /**
      * Day
      *
      * The trading day of the latest snapshot.
@@ -6444,6 +6470,8 @@ export type DemoPointView = {
     day: string;
     /**
      * Value
+     *
+     * In the `currency` of the answer.
      */
     value: number;
 };
@@ -6515,6 +6543,8 @@ export type DemoPortfolioView = {
 export type DemoPositionView = {
     /**
      * Cost
+     *
+     * In the `currency` of the answer.
      */
     cost: number;
     /**
@@ -6523,6 +6553,8 @@ export type DemoPositionView = {
     name: string;
     /**
      * Pnl
+     *
+     * In the `currency` of the answer.
      */
     pnl: number;
     /**
@@ -6547,6 +6579,8 @@ export type DemoPositionView = {
     ticker: string;
     /**
      * Value
+     *
+     * In the `currency` of the answer.
      */
     value: number;
     /**
@@ -7386,10 +7420,14 @@ export type DraftBacktestRequest = {
     end: string;
     /**
      * Fee Per Trade
+     *
+     * Per order, in the currency the tickers are priced in.
      */
     fee_per_trade?: number;
     /**
      * Initial Cash
+     *
+     * In the currency the tickers are priced in.
      */
     initial_cash?: number;
     /**
@@ -8433,6 +8471,12 @@ export type EngineBookView = {
      */
     broker: string;
     /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
+    /**
      * Day Return
      */
     day_return?: number | null;
@@ -8957,6 +9001,8 @@ export type EquityPoint = {
     timestamp: string;
     /**
      * Value
+     *
+     * An amount in the `currency` of the result, or a fraction in a drawdown curve.
      */
     value: number;
 };
@@ -8971,6 +9017,8 @@ export type EquityPointView = {
     date: string;
     /**
      * Value
+     *
+     * In the `currency` of the curve's owner: the backtest.
      */
     value: number;
 };
@@ -9361,6 +9409,8 @@ export type Exposure = {
     gross: number | null;
     /**
      * Long Value
+     *
+     * In the `currency` of the answer.
      */
     long_value: number;
     /**
@@ -9372,7 +9422,7 @@ export type Exposure = {
     /**
      * Short Value
      *
-     * Market value of short holdings (zero or negative).
+     * Market value of short holdings (zero or negative), in the `currency` of the answer.
      */
     short_value: number;
 };
@@ -11007,7 +11057,7 @@ export type FundCoverage = {
     /**
      * Value
      *
-     * Market value of the fund in the book.
+     * The fund's market value, in the `currency` of the answer.
      */
     value: number;
 };
@@ -11533,6 +11583,8 @@ export type GroupStatsView = {
     avg_loss: number | null;
     /**
      * Avg Pnl
+     *
+     * In the `base_currency` of the answer.
      */
     avg_pnl: number | null;
     /**
@@ -11575,6 +11627,8 @@ export type GroupStatsView = {
     open: number;
     /**
      * Pnl
+     *
+     * In the `base_currency` of the answer.
      */
     pnl: number;
     /**
@@ -13036,7 +13090,7 @@ export type InsightsView = {
     /**
      * Currency
      *
-     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
+     * The portfolio's base currency. Every amount and weight of today's holdings is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -13074,6 +13128,12 @@ export type InsightsView = {
      * fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
+    /**
+     * History Currency
+     *
+     * The currency of the portfolio's past daily values behind pnl, past_series and net_flows: the base currency. Null for a paper portfolio that traded an instrument in another currency, whose past values were not converted.
+     */
+    history_currency?: string | null;
     /**
      * Monthly Returns
      *
@@ -13476,6 +13536,12 @@ export type IntradaySnapshotView = {
      * At
      */
     at: string;
+    /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
     /**
      * Day
      */
@@ -14166,6 +14232,12 @@ export type JournalSavedView = {
  */
 export type JournalTradeDetailView = {
     /**
+     * Currency
+     *
+     * The currency of pnl: the instrument's.
+     */
+    currency?: string | null;
+    /**
      * Followed Plan
      */
     followed_plan: boolean | null;
@@ -14201,6 +14273,8 @@ export type JournalTradeDetailView = {
     pnl: number;
     /**
      * Pnl Base
+     *
+     * pnl in the portfolio's base currency, null with no FX rate.
      */
     pnl_base: number | null;
     /**
@@ -16005,18 +16079,26 @@ export type LiveAllocationView = {
 export type LiveNotionalCapsSettings = {
     /**
      * Max Day Notional
+     *
+     * In the portfolio's base currency.
      */
     max_day_notional?: number | null;
     /**
      * Max Global Day Notional
+     *
+     * In the base currency of the portfolio that trades.
      */
     max_global_day_notional?: number | null;
     /**
      * Max Order Notional
+     *
+     * In the portfolio's base currency.
      */
     max_order_notional?: number | null;
     /**
      * Max User Day Notional
+     *
+     * In the base currency of the portfolio that trades.
      */
     max_user_day_notional?: number | null;
 };
@@ -16437,7 +16519,7 @@ export type LookThrough = {
     /**
      * Fund Value
      *
-     * Value of every held fund with a holdings list.
+     * Value of every held fund with a holdings list, in the `currency` of the answer.
      */
     fund_value: number;
     /**
@@ -16449,7 +16531,7 @@ export type LookThrough = {
     /**
      * Listed Fund Value
      *
-     * Part of fund_value the listed holdings explain. The rest shows as 'not listed'.
+     * Part of fund_value the listed holdings explain. The rest shows as 'not listed'. In the same currency.
      */
     listed_fund_value: number;
     /**
@@ -16472,10 +16554,14 @@ export type LookThrough = {
 export type LookThroughName = {
     /**
      * Direct Value
+     *
+     * In the same currency.
      */
     direct_value: number;
     /**
      * Fund Value
+     *
+     * In the same currency.
      */
     fund_value: number;
     /**
@@ -16497,7 +16583,7 @@ export type LookThroughName = {
     /**
      * Value
      *
-     * Direct value plus each fund's value times its weight.
+     * Direct value plus each fund's value times its weight, in the `currency` of the answer.
      */
     value: number;
     /**
@@ -16517,13 +16603,13 @@ export type LookThroughSlice = {
     /**
      * Direct Value
      *
-     * Part held directly, not through a fund.
+     * Part held directly, not through a fund, in the same currency.
      */
     direct_value: number;
     /**
      * Fund Value
      *
-     * Part held through funds.
+     * Part held through funds, in the same currency.
      */
     fund_value: number;
     /**
@@ -16535,7 +16621,7 @@ export type LookThroughSlice = {
     /**
      * Value
      *
-     * Market value in the group, funds split by weight.
+     * Market value in the group, funds split by weight, in the `currency` of the answer.
      */
     value: number;
     /**
@@ -16694,10 +16780,14 @@ export type LotSaleView = {
     acquired: string;
     /**
      * Cost Basis
+     *
+     * In the `currency` of the line.
      */
     cost_basis: number;
     /**
      * Gain
+     *
+     * In the `currency` of the line.
      */
     gain: number;
     /**
@@ -16706,6 +16796,8 @@ export type LotSaleView = {
     holding_period: 'short' | 'long';
     /**
      * Proceeds
+     *
+     * In the `currency` of the line.
      */
     proceeds: number;
     /**
@@ -16754,6 +16846,8 @@ export type LotView = {
     skipped?: number;
     /**
      * Skipped Notional
+     *
+     * Value of the skipped orders, in the `currency` of the result.
      */
     skipped_notional?: number | null;
     /**
@@ -16802,7 +16896,7 @@ export type ManualOrderChange = {
     /**
      * Confirm Amount
      *
-     * A large replacement's amount typed back.
+     * A large replacement's amount typed back, in the portfolio currency.
      */
     confirm_amount?: number | null;
     /**
@@ -17173,6 +17267,12 @@ export type MarginCheckView = {
      * Checked At
      */
     checked_at: string;
+    /**
+     * Currency
+     *
+     * The currency of the account at the broker. Null while it cannot be read.
+     */
+    currency?: string | null;
     /**
      * Cushion
      */
@@ -18688,7 +18788,7 @@ export type NotLookedThroughView = {
     /**
      * Value
      *
-     * Market value in the book.
+     * Market value, in the `currency` of the answer.
      */
     value: number;
 };
@@ -19331,6 +19431,8 @@ export type OptionsApprovalUpdate = {
 export type OptionsBacktestRequest = {
     /**
      * Cash
+     *
+     * Starting cash, in the currency the underlyings are priced in.
      */
     cash?: number;
     /**
@@ -19642,13 +19744,14 @@ export type OrderCancelResult = {
 /**
  * OrderCostEstimate
  *
- * What one order should cost, in the portfolio's currency.
+ * What one order should cost, in the currency the order is priced in: the
+ * instrument's, next to it as ``currency``.
  */
 export type OrderCostEstimate = {
     /**
      * Fees
      *
-     * Commissions and fees.
+     * Commissions and fees, in the currency of the order.
      */
     fees: number;
     /**
@@ -20340,6 +20443,8 @@ export type OvertradingView = {
     active_days: number;
     /**
      * Busy Day Pnl
+     *
+     * In the `currency` of the report.
      */
     busy_day_pnl: number;
     /**
@@ -20358,6 +20463,8 @@ export type OvertradingView = {
     max_entries_in_a_day: number;
     /**
      * Other Day Pnl
+     *
+     * In the `currency` of the report.
      */
     other_day_pnl: number;
 };
@@ -22106,6 +22213,10 @@ export type PaperFigures = {
      */
     cagr: number | null;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Days
      */
     days: number;
@@ -22403,6 +22514,8 @@ export type PastSeriesView = {
     end: string;
     /**
      * End Value
+     *
+     * In the `history_currency` of the answer.
      */
     end_value: number | null;
     /**
@@ -22423,6 +22536,8 @@ export type PastSeriesView = {
     start: string | null;
     /**
      * Start Value
+     *
+     * In the `history_currency` of the answer.
      */
     start_value: number | null;
     /**
@@ -22601,6 +22716,8 @@ export type PdtView = {
     day_trades_remaining: number | null;
     /**
      * Equity Threshold
+     *
+     * In US dollars: the rule is a US one.
      */
     equity_threshold: number;
     /**
@@ -22715,6 +22832,8 @@ export type PeriodPnl = {
     end_day: string;
     /**
      * End Value
+     *
+     * In the `history_currency` of the answer.
      */
     end_value: number;
     /**
@@ -22735,6 +22854,8 @@ export type PeriodPnl = {
     start_day: string | null;
     /**
      * Start Value
+     *
+     * In the `history_currency` of the answer.
      */
     start_value: number | null;
     /**
@@ -23211,6 +23332,8 @@ export type PlanConfirm = {
     long_term_rate?: number | null;
     /**
      * Min Trade Value
+     *
+     * Trades below this value are skipped, in the currency of the plan.
      */
     min_trade_value?: number;
     /**
@@ -23547,6 +23670,8 @@ export type PlanRequest = {
     long_term_rate?: number | null;
     /**
      * Min Trade Value
+     *
+     * Trades below this value are skipped, in the currency of the plan.
      */
     min_trade_value?: number;
     /**
@@ -23641,10 +23766,14 @@ export type PlanTaxView = {
     estimated_tax: number | null;
     /**
      * Gain
+     *
+     * In the `currency` of the line.
      */
     gain: number;
     /**
      * Long Term Gain
+     *
+     * In the `currency` of the line.
      */
     long_term_gain: number;
     /**
@@ -23653,6 +23782,8 @@ export type PlanTaxView = {
     lots: Array<LotSaleView>;
     /**
      * Short Term Gain
+     *
+     * In the `currency` of the line.
      */
     short_term_gain: number;
 };
@@ -24300,10 +24431,14 @@ export type PnlCorrectionView = {
     day: string;
     /**
      * New Value
+     *
+     * In the `currency` of the series.
      */
     new_value: number;
     /**
      * Previous Value
+     *
+     * In the `currency` of the series.
      */
     previous_value: number;
     /**
@@ -24329,6 +24464,8 @@ export type PnlCorrectionView = {
 export type PnlCostSplitView = {
     /**
      * Fees
+     *
+     * In the `currency` of the series.
      */
     fees: number;
     /**
@@ -24379,6 +24516,8 @@ export type PnlRowView = {
     drawdown: number;
     /**
      * Total Value
+     *
+     * In the `currency` of the series, `base_currency` in `base_rows`.
      */
     total_value: number;
 };
@@ -24407,6 +24546,12 @@ export type PnlSeries = {
      */
     corrections?: Array<PnlCorrectionView>;
     costs?: PnlCostSplitView | null;
+    /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
     day_change?: DayChangeView | null;
     /**
      * Fx As Of
@@ -25553,10 +25698,14 @@ export type PreviewLotView = {
     acquired: string;
     /**
      * Cost Basis
+     *
+     * In the `currency` of the preview.
      */
     cost_basis: number;
     /**
      * Gain
+     *
+     * In the `currency` of the preview.
      */
     gain: number;
     /**
@@ -25581,6 +25730,8 @@ export type PreviewLotView = {
     open_fill_id: number;
     /**
      * Proceeds
+     *
+     * In the `currency` of the preview.
      */
     proceeds: number;
     /**
@@ -25605,6 +25756,12 @@ export type PreviewOrderView = {
      * Client Id
      */
     client_id: string;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Limit Price
      */
@@ -27680,6 +27837,12 @@ export type RebalancePlanView = {
      */
     cash_weight_after: number;
     /**
+     * Currency
+     *
+     * The currency of the plan's totals: the portfolio's base currency. Null when a paper portfolio's plan holds an instrument in another currency, which is not converted.
+     */
+    currency?: string | null;
+    /**
      * Equity
      */
     equity: number;
@@ -29221,6 +29384,8 @@ export type RiskPolicy = {
     max_weight_per_ticker?: number;
     /**
      * Min Order Notional
+     *
+     * In the portfolio's base currency.
      */
     min_order_notional?: number;
     rules?: RuleSettings;
@@ -29237,6 +29402,12 @@ export type RiskSnapshotView = {
      * As Of
      */
     as_of: string;
+    /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
     /**
      * Decay Days
      */
@@ -31285,6 +31456,8 @@ export type ShortfallView = {
     is_bps: number | null;
     /**
      * Is Cost
+     *
+     * In the `currency` of the order.
      */
     is_cost: number | null;
     /**
@@ -31293,6 +31466,8 @@ export type ShortfallView = {
     opportunity_bps: number | null;
     /**
      * Opportunity Cost
+     *
+     * In the `currency` of the order.
      */
     opportunity_cost: number | null;
     /**
@@ -31905,6 +32080,12 @@ export type SnapshotView = {
      * Cash
      */
     cash: number;
+    /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
     /**
      * Id
      */
@@ -35665,6 +35846,12 @@ export type TcaGroupView = {
      */
     convention_bps: number | null;
     /**
+     * Currency
+     *
+     * The currency of the group's amounts: the one its orders share. Null when they differ (the amounts are then added up unconverted, read groups_base) or it is unknown.
+     */
+    currency?: string | null;
+    /**
      * Delay Bps
      */
     delay_bps: number | null;
@@ -35728,10 +35915,14 @@ export type TcaGroupView = {
 export type TcaMoneyView = {
     /**
      * Filled Notional
+     *
+     * In the `base_currency` of the answer.
      */
     filled_notional: number | null;
     /**
      * Is Cost
+     *
+     * In the `base_currency` of the answer.
      */
     is_cost: number | null;
     /**
@@ -35740,6 +35931,8 @@ export type TcaMoneyView = {
     key: string;
     /**
      * Opportunity Cost
+     *
+     * In the `base_currency` of the answer.
      */
     opportunity_cost: number | null;
 };
@@ -37118,6 +37311,8 @@ export type ToolsetView = {
 export type TotalsSplitView = {
     /**
      * Cash
+     *
+     * In the `currency` of the answer.
      */
     cash: number;
     /**
@@ -37128,6 +37323,8 @@ export type TotalsSplitView = {
     portfolios: number;
     /**
      * Total Value
+     *
+     * In the `currency` of the answer.
      */
     total_value: number;
 };
@@ -37526,6 +37723,8 @@ export type TradeView = {
     exit_ts: string;
     /**
      * Fees
+     *
+     * In the `currency` of the result.
      */
     fees: number;
     /**
@@ -37534,6 +37733,8 @@ export type TradeView = {
     is_open: boolean;
     /**
      * Pnl
+     *
+     * In the `currency` of the result.
      */
     pnl: number;
     /**
@@ -40389,7 +40590,7 @@ export type InsightsViewWritable = {
     /**
      * Currency
      *
-     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
+     * The portfolio's base currency. Every amount and weight of today's holdings is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -40421,6 +40622,12 @@ export type InsightsViewWritable = {
      * fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
+    /**
+     * History Currency
+     *
+     * The currency of the portfolio's past daily values behind pnl, past_series and net_flows: the base currency. Null for a paper portfolio that traded an instrument in another currency, whose past values were not converted.
+     */
+    history_currency?: string | null;
     /**
      * Monthly Returns
      *

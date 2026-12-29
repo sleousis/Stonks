@@ -37,7 +37,9 @@ class AccountRulesSettings(BaseModel):
     settlement_days: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_SETTLEMENT_DAYS))
     #: US pattern day trader rule (margin accounts under the threshold).
     #: FINRA has proposed replacing it, so the numbers are settings.
-    pdt_equity_threshold: float = Field(default=25_000.0, ge=0.0)
+    pdt_equity_threshold: float = Field(
+        default=25_000.0, ge=0.0, description="In US dollars: the rule is a US one."
+    )
     pdt_max_day_trades: int = Field(default=3, ge=0)
     pdt_window_days: int = Field(default=5, ge=1)
     #: US wash sale window after a loss sale, in calendar days.

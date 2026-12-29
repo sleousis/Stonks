@@ -114,6 +114,12 @@ def _code_strategies_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_disk_questions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A health report must not ask Windows about this PC's disks."""
+    monkeypatch.setattr("stonks.ops.disk_encryption.read_disk", lambda _path: None)
+
+
+@pytest.fixture(autouse=True)
 def _forget_log_secrets() -> Iterator[None]:
     """A test that configures logging with its settings' secrets (some are
     short words such as ``test``) must not scrub them from the next test's

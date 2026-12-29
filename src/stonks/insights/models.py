@@ -36,7 +36,9 @@ class ReturnFigure(BaseModel):
 
 class AllocationSlice(BaseModel):
     key: str = Field(description="The group: an asset class, sector, currency or ticker.")
-    value: float = Field(description="Market value of the group (shorts count negative).")
+    value: float = Field(
+        description="Market value of the group (shorts count negative), in the `currency` of the answer."
+    )
     weight: float | None = Field(
         description="value / the book's total value; null when the total is zero or less."
     )
@@ -44,8 +46,10 @@ class AllocationSlice(BaseModel):
 
 
 class Exposure(BaseModel):
-    long_value: float
-    short_value: float = Field(description="Market value of short holdings (zero or negative).")
+    long_value: float = Field(description="In the `currency` of the answer.")
+    short_value: float = Field(
+        description="Market value of short holdings (zero or negative), in the `currency` of the answer."
+    )
     gross: float | None = Field(description="(long - short) / total value; null without value.")
     net: float | None = Field(description="(long + short) / total value; null without value.")
     beta: float | None = Field(
@@ -62,8 +66,8 @@ class PeriodPnl(BaseModel):
     period: Period
     start_day: date | None = Field(description="Day of the start value; null without history.")
     end_day: date
-    start_value: float | None
-    end_value: float
+    start_value: float | None = Field(description="In the `history_currency` of the answer.")
+    end_value: float = Field(description="In the `history_currency` of the answer.")
     change: float | None = Field(description="Value change, deposits and withdrawals included.")
     change_pct: float | None = Field(description="change / start_value (0.05 = +5%).")
     net_flows: float = Field(
@@ -141,10 +145,14 @@ class LookThroughSlice(BaseModel):
     """One sector or country with funds split into what they hold (23.14)."""
 
     key: str = Field(description="A sector, an ISO country code, cash, not listed or unknown.")
-    value: float = Field(description="Market value in the group, funds split by weight.")
+    value: float = Field(
+        description="Market value in the group, funds split by weight, in the `currency` of the answer."
+    )
     weight: float | None = Field(description="value / the book's total value.")
-    direct_value: float = Field(description="Part held directly, not through a fund.")
-    fund_value: float = Field(description="Part held through funds.")
+    direct_value: float = Field(
+        description="Part held directly, not through a fund, in the same currency."
+    )
+    fund_value: float = Field(description="Part held through funds, in the same currency.")
 
 
 class LookThroughName(BaseModel):
@@ -152,10 +160,13 @@ class LookThroughName(BaseModel):
 
     key: str = Field(description="The ticker, or the fund's own code for the holding.")
     name: str | None
-    value: float = Field(description="Direct value plus each fund's value times its weight.")
+    value: float = Field(
+        description="Direct value plus each fund's value times its weight, in the `currency` of "
+        "the answer."
+    )
     weight: float | None = Field(description="value / the book's total value.")
-    direct_value: float
-    fund_value: float
+    direct_value: float = Field(description="In the same currency.")
+    fund_value: float = Field(description="In the same currency.")
     funds: list[str] = Field(description="Held funds that own this name.")
 
 
@@ -163,7 +174,7 @@ class FundCoverage(BaseModel):
     fund: str
     as_of: date = Field(description="The day the fund's holdings list describes.")
     source: str
-    value: float = Field(description="Market value of the fund in the book.")
+    value: float = Field(description="The fund's market value, in the `currency` of the answer.")
     holdings: int = Field(description="Holdings listed for the fund.")
     covered: float = Field(description="Share of the fund the listed holdings explain (0 to 1).")
     age_days: int = Field(default=0, description="Days from the list's date to the day read.")
@@ -179,8 +190,11 @@ class LookThrough(BaseModel):
     country: list[LookThroughSlice]
     names: list[LookThroughName] = Field(description="Largest single names, funds split.")
     funds: list[FundCoverage] = Field(description="Held funds with a holdings list.")
-    fund_value: float = Field(description="Value of every held fund with a holdings list.")
+    fund_value: float = Field(
+        description="Value of every held fund with a holdings list, in the `currency` of the "
+        "answer."
+    )
     listed_fund_value: float = Field(
         description="Part of fund_value the listed holdings explain. The rest shows as "
-        "'not listed'."
+        "'not listed'. In the same currency."
     )

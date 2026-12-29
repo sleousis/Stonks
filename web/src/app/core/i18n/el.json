@@ -11849,5 +11849,9 @@
   "Coin prices are up to date": "Οι τιμές των κρυπτονομισμάτων είναι ενημερωμένες",
   "Each coin held with real money has a recent daily price. Coins trade every day, so this counts weekends too.": "Κάθε κρυπτονόμισμα που κρατιέται με πραγματικά χρήματα έχει πρόσφατη ημερήσια τιμή. Τα κρυπτονομίσματα διαπραγματεύονται κάθε μέρα, οπότε μετρούν και τα σαββατοκύριακα.",
   "Latest price at most {n} day old": "Τελευταία τιμή το πολύ {n} ημέρας",
-  "Latest price at most {n} days old": "Τελευταία τιμή το πολύ {n} ημερών"
+  "Latest price at most {n} days old": "Τελευταία τιμή το πολύ {n} ημερών",
+  "Disk encryption": "Κρυπτογράφηση δίσκου",
+  "Whether the disks that hold your data are encrypted, so nobody can read them without your key.": "Αν οι δίσκοι που κρατούν τα δεδομένα σας είναι κρυπτογραφημένοι, ώστε κανείς να μην μπορεί να τους διαβάσει χωρίς το κλειδί σας.",
+  "The disks that hold your data are encrypted.": "Οι δίσκοι που κρατούν τα δεδομένα σας είναι κρυπτογραφημένοι.",
+  "A disk that holds your data is not encrypted, or its encryption is paused. Turn on BitLocker or device encryption in the Windows settings.": "Ένας δίσκος που κρατά τα δεδομένα σας δεν είναι κρυπτογραφημένος ή η κρυπτογράφησή του είναι σε παύση. Ενεργοποιήστε το BitLocker ή την κρυπτογράφηση συσκευής στις ρυθμίσεις των Windows."
 }

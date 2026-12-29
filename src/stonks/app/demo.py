@@ -15,7 +15,7 @@ import secrets
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.accounts.audit import iso_now
 from stonks.accounts.demo import DEMO_LABEL, build_demo
@@ -31,17 +31,17 @@ class DemoPositionView(BaseModel):
     name: str
     sector: str
     quantity: float
-    cost: float
+    cost: float = Field(description="In the `currency` of the answer.")
     price: float
-    value: float
+    value: float = Field(description="In the `currency` of the answer.")
     weight: float
-    pnl: float
+    pnl: float = Field(description="In the `currency` of the answer.")
     pnl_pct: float
 
 
 class DemoPointView(BaseModel):
     day: date
-    value: float
+    value: float = Field(description="In the `currency` of the answer.")
 
 
 class DemoPortfolioView(BaseModel):
