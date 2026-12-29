@@ -1,0 +1,11 @@
+kind = "better"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "You hear when updates stop or a disk goes missing"
+el = "Μαθαίνετε αν σταματήσουν οι ενημερώσεις ή χαθεί ένας δίσκος"
+
+[body]
+en = "On a computer with the platform monitor, the status page used to say all was well when the program that installs updates had stopped, or when a watched disk was unplugged. It now says so, and you get a message after a few minutes. An update that hangs is also cut off and started again by itself."
+el = "Σε υπολογιστή με την παρακολούθηση συστήματος, η σελίδα κατάστασης έλεγε ότι όλα πάνε καλά ακόμη και όταν το πρόγραμμα που εγκαθιστά τις ενημερώσεις είχε σταματήσει ή όταν ένας δίσκος είχε αποσυνδεθεί. Τώρα το δείχνει, και παίρνετε μήνυμα μέσα σε λίγα λεπτά. Επίσης, αν κολλήσει το πρόγραμμα των ενημερώσεων, σταματά και ξεκινά ξανά μόνο του."

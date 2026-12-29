@@ -283,6 +283,29 @@ def test_close_group():
 # ---- strategy helpers -------------------------------------------------------------
 
 
+def test_profit_counts_legs_that_lost_their_bid():
+    """A winning spread reaches its profit target when its wing has no bid."""
+    short, wing = (
+        OptionContract("X.US", E1, 110.0, "call"),
+        OptionContract("X.US", E1, 120.0, "call"),
+    )
+    led = OptionLedger(cash=0.0)
+    for contract, qty in ((short, -1.0), (wing, 1.0)):
+        led.contracts[contract.contract_id] = contract
+        led.options[contract.contract_id] = qty
+    group = PositionGroup(
+        "g", "bear_call_spread", {short.contract_id: -1.0, wing.contract_id: 1.0}, D, -100.0
+    )
+    led.open_group(group)
+    quotes = (
+        OptionQuote(short, D, bid=None, ask=0.10),
+        OptionQuote(wing, D, bid=None, ask=0.05, last=0.90),
+    )
+    c = ctx(ChainSnapshot("X.US", D, quotes, spot=100.0), led)
+    # buying back costs 10, the wing is worth nothing: 90 of the 100 credit is made
+    assert profit_fraction(c, group) == pytest.approx(0.9)
+
+
 def test_context_helpers():
     closes = [100 * (1.01 if i % 2 else 0.99) for i in range(30)]
     c = ctx(chain(), closes=closes)

@@ -12,6 +12,7 @@ import type { HaltView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDateTime } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { haltIsLive } from '../../core/halts/halt-view';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { killStopsText } from '../../core/halts/kill-ticket';
 import { t } from '../../core/i18n/translate';
@@ -235,14 +236,8 @@ export class StripHaltActions {
     }
   }
 
-  /** The server's answer first (`real_money`), then the portfolios this person sees. */
   private isLive(h: HaltView): boolean {
-    if (h.real_money) return true;
-    const options = this.portfolios.options();
-    if (h.scope === 'portfolio') {
-      return options.some((p) => p.id === h.portfolio_id && p.trading === 'live');
-    }
-    return options.some((p) => p.trading === 'live');
+    return haltIsLive(h, this.portfolios.options());
   }
 }
 

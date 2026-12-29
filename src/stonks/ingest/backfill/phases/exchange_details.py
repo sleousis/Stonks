@@ -26,6 +26,7 @@ class ExchangeDetailsPhase(BackfillPhase):
     order = 42
     title = "Exchange hours and holidays"
     batch_size = 10
+    refresh_after = timedelta(days=30)
 
     def listing_ttl(self, ctx: BackfillContext) -> timedelta | None:
         return timedelta(days=ctx.settings.symbols_relist_days)

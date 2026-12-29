@@ -54,11 +54,11 @@ def _api(**kw):
     } | kw
 
 
-def _deploy(at, updating, phase="swapping", paused=False):
+def _deploy(at, updating, phase="swapping", paused=False, silent=False):
     return SourceReading(
         source="deploy",
         measured_at=at,
-        detail={"updating": updating, "phase": phase, "paused": paused},
+        detail={"updating": updating, "phase": phase, "paused": paused, "silent": silent},
     )
 
 
@@ -319,6 +319,47 @@ def test_updates_follow_the_deployer_phase():
     failed = _deploy(0, False, "failed_down")
     assert assessor.assess({"deploy": failed}, 0)["updates"].state == "down"
     assert Assessor(_settings()).assess({}, 0)["updates"].state == "off"
+
+
+def _flags(assessor):
+    return [(f.kind, f.subject) for f in assessor.flags]
+
+
+def test_a_silent_deployer_never_reads_as_updates_going_in():
+    """Degraded at once, and one warning after the hold time (a PC that just
+    woke up has an old state file for a moment)."""
+    assessor = Assessor(_settings(deploy_state_path="state.json"))
+    for phase, state in (("idle", "degraded"), ("building", "degraded"), ("failed_down", "down")):
+        part = assessor.assess({"deploy": _deploy(0, False, phase, silent=True)}, 0)["updates"]
+        assert part.state == state, phase
+    assert _flags(assessor) == []
+    assessor.assess({"deploy": _deploy(180, False, "idle", silent=True)}, 180)
+    assert _flags(assessor) == [("deployer_silent", None)]
+    part = assessor.assess({"deploy": _deploy(210, False, "idle")}, 210)["updates"]
+    assert part.state == "up" and _flags(assessor) == []
+
+
+def _with_disks(at, readable, free=50.0):
+    host = _host(at)
+    host.detail["disks"] = [
+        {"key": "c", "path": "C:\\", "readable": True},
+        {"key": "e", "path": "E:\\", "readable": readable},
+    ]
+    if readable:
+        host.metrics["host.disk.e.free_pct"] = free
+    return host
+
+
+def test_a_watched_disk_that_is_gone_is_degraded_and_warns_after_the_hold():
+    assessor = Assessor(_settings())
+    part = assessor.assess({"host": _with_disks(0, False)}, 0)["resources"]
+    assert part.state == "degraded"
+    assert any("disk e" in r for r in part.reasons)
+    assert _flags(assessor) == []
+    assessor.assess({"host": _with_disks(180, False)}, 180)
+    assert _flags(assessor) == [("disk_missing", "e")]
+    part = assessor.assess({"host": _with_disks(195, True)}, 195)["resources"]
+    assert part.state == "up" and _flags(assessor) == []
 
 
 def test_the_board_carries_the_updating_flag():

@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/ops/settings"
+audience = "admins"
+
+[title]
+en = "Settings names your Interactive Brokers account"
+el = "Οι ρυθμίσεις δείχνουν τον λογαριασμό σας στην Interactive Brokers"
+
+[body]
+en = "When Stonks trades through Interactive Brokers, Settings now says so and shows whether the account uses real money. Before, it could say Simulated and Paper."
+el = "Όταν το Stonks συναλλάσσεται μέσω της Interactive Brokers, οι Ρυθμίσεις το δείχνουν πλέον και λένε αν ο λογαριασμός έχει πραγματικά χρήματα. Πριν, μπορούσαν να γράφουν ότι είναι προσομοίωση με εικονικά χρήματα."

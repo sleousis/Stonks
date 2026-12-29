@@ -32,6 +32,13 @@ def test_shipped_default_toml_has_realistic_costs_and_default_lab_settings():
     assert settings.production.dividend_withholding_rate == 0.0
 
 
+def test_shipped_research_suite_checks_for_look_ahead():
+    """REQ-LAB-SURV-18: the shipped file is what runs, not the code default."""
+    research = load_settings(config_path=REPO_DEFAULT_TOML).assistant.research
+    assert "lookahead" in research.survival_tests
+    assert research.survival_tests == type(research)().survival_tests
+
+
 def test_zero_costs_can_be_configured_explicitly(tmp_path):
     cfg = tmp_path / "cfg.toml"
     cfg.write_text("[backtest.costs]\nimpact_bps = 0.0\n")

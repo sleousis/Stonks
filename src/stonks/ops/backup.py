@@ -1128,12 +1128,11 @@ def _check_free_space(paths: DataPaths, dest: Path, *, margin_pct: float, cancel
     """Refuse a backup its disk cannot hold, in a plain sentence, before a
     single file is written (REQ-OPS-BAK-21). Nothing is pruned."""
     needed = backup_space_needed(paths, dest, margin_pct=margin_pct, cancel=cancel)
-    free = disk.disk_space(dest).free
-    if free < needed:
-        _log.warning("backup.no_space", needed=needed, free=free)
+    short = disk.shortage(dest, needed, "the backup disk")
+    if short is not None:
+        _log.warning("backup.no_space", needed=needed, detail=short)
         raise BackupError(
-            f"not enough free space for a backup: it needs about {disk.format_bytes(needed)} "
-            f"and the backup disk has {disk.format_bytes(free)} free. Free some space or point "
+            f"not enough free space for a backup: {short}. Free some space or point "
             "[backup].dir at a bigger disk; older backups were kept."
         )
 

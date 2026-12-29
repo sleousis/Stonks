@@ -33,7 +33,10 @@ class OrderCostEstimate(BaseModel):
         description="Money lost to the bid-ask spread and market impact (slippage)."
     )
     fees: float = Field(description="Commissions and fees.")
-    total: float = Field(description="spread_and_impact plus fees.")
+    taxes: float = Field(
+        default=0.0, description="Taxes the market takes on the trade, such as UK stamp duty."
+    )
+    total: float = Field(description="spread_and_impact plus fees plus taxes.")
     model: Literal["cost_model", "flat"] = Field(
         description="cost_model: the [backtest.costs] model; flat: the legacy slippage and fee."
     )
@@ -75,7 +78,11 @@ class OrderCostEstimator:
             )
             slip = abs(cost.fill_price - price) * qty
             return OrderCostEstimate(
-                spread_and_impact=slip, fees=cost.fee, total=slip + cost.fee, model="cost_model"
+                spread_and_impact=slip,
+                fees=cost.fee - cost.tax,
+                taxes=cost.tax,
+                total=slip + cost.fee,
+                model="cost_model",
             )
         slip = price * self._costs.slippage_bps / _BPS * qty
         fee = self._costs.fee_per_trade

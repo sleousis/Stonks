@@ -16,6 +16,7 @@ from datetime import date, timedelta
 import pytest
 import QuantLib as ql
 
+from stonks.core.corporate_actions import Split
 from stonks.core.options import OptionContract
 from stonks.options.dividends import (
     DividendRecord,
@@ -425,3 +426,40 @@ def test_risk_view_reprices_scenarios_in_the_market():
     assert flat.pricing().rates.zero_rate(AS_OF, 1.0) == 0.0
     short = {quote.contract_id: -1.0}
     assert risk_based_requirement(short, view) != risk_based_requirement(short, flat)
+
+
+# ---- splits and the trailing yield ----------------------------------------------------
+
+
+def test_the_trailing_yield_counts_past_dividends_in_todays_shares():
+    """20.35 a year on the old shares is 2.035 on the shares of a 10:1 split."""
+    records = [div(AS_OF - timedelta(days=30 + 90 * i), 20.35 / 4) for i in range(4)]
+    split = Split("X.US", AS_OF - timedelta(days=10), 10.0)
+    fc = KnownDividendForecast({"X.US": records}, splits=[split])
+    assert fc.trailing_cash("X.US", AS_OF) == pytest.approx(2.035)
+    expiry = AS_OF + timedelta(days=180)
+    q = fc.dividend_yield("X.US", AS_OF, expiry, 170.0, FlatRateCurve(0.0))
+    assert q == pytest.approx(math.log(1 + 2.035 / 170.0))
+
+
+def test_a_split_counts_from_its_ex_date_and_only_for_earlier_payments():
+    day = AS_OF - timedelta(days=100)
+    records = [div(day - timedelta(days=60), 4.0), div(day + timedelta(days=60), 1.0)]
+    fc = KnownDividendForecast({"X.US": records}, splits=[Split("X.US", day, 4.0)])
+    # the day before the split nothing changes (P12), from its ex-date it does
+    assert fc.trailing_cash("X.US", day - timedelta(days=1)) == pytest.approx(4.0)
+    assert fc.trailing_cash("X.US", day) == pytest.approx(1.0)
+    assert fc.trailing_cash("X.US", AS_OF) == pytest.approx(2.0)
+
+
+def test_the_forecast_from_the_lake_reads_the_splits(lake):
+    lake.con.execute(
+        "INSERT INTO dividends (ticker, ex_date, amount) VALUES ('X.US', ?, 10.0)",
+        [AS_OF - timedelta(days=100)],
+    )
+    lake.con.execute(
+        "INSERT INTO stock_splits (ticker, date, ratio) VALUES ('X.US', ?, 10.0)",
+        [AS_OF - timedelta(days=10)],
+    )
+    fc = KnownDividendForecast.from_lake(lake, ["X.US"])
+    assert fc.trailing_cash("X.US", AS_OF) == pytest.approx(1.0)
