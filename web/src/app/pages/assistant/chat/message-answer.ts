@@ -9,6 +9,7 @@ import {
   input,
   output,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 
 import type { Figure, SuggestedOrder } from '../../../api/assistant-events';
@@ -17,6 +18,7 @@ import { type ChatMessage, type ToolRow, type VersionInfo, answerText } from './
 import { answerLang } from './answer-lang';
 import { type EndingAction, EndingLine } from './ending-line';
 import { AnswerInfo } from './grounding/answer-info';
+import { answerSource } from './grounding/answer-source';
 import {
   FIGURE_STYLES,
   groundingNote,
@@ -164,6 +166,10 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
           }
         </div>
       }
+      @if (sourceLine(); as line) {
+        <!-- Where the data came from, its day and "not advice" (REQ-UX-XAREA-6). -->
+        <p class="source-line">{{ line }}</p>
+      }
       @if (m.outcome; as o) {
         <app-changes-list
           [changes]="o.changes"
@@ -254,6 +260,12 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         color: var(--muted);
         font-size: var(--text-xs);
       }
+      app-message-answer .source-line {
+        margin: var(--space-2) 0 0;
+        color: var(--ink-2);
+        font-size: var(--text-xs);
+        overflow-wrap: anywhere;
+      }
       app-message-answer .foot {
         display: flex;
         flex-wrap: wrap;
@@ -318,6 +330,7 @@ export class MessageAnswer {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly actions = viewChild(MessageActions);
+  private readonly groups = viewChildren(ToolGroup);
 
   /** A long press on the answer opens its actions sheet (CHAT-PHONE-8). */
   protected openActions(): void {
@@ -356,6 +369,9 @@ export class MessageAnswer {
     if (m.streaming || !this.hasText()) return [];
     return quietLines(m.grounding, this.timeZone(), this.coarseNow());
   });
+  protected readonly sourceLine = computed(() =>
+    answerSource(this.message(), this.tools(), this.timeZone()),
+  );
   protected readonly figuresNote = computed(() => {
     const m = this.message();
     if (!this.hasText() || m.error || m.ending === 'stopped') return null;
@@ -380,11 +396,16 @@ export class MessageAnswer {
           marksOf(m.grounding),
           tz,
           (f) => {
-            if (f.source) this.showStep.emit(f.source.toolCallId);
+            if (f.source?.toolCallId) this.showStep.emit(f.source.toolCallId);
           },
           { onCompute: (f) => this.compute.emit(f), onLink: (link) => this.openLink.emit(link) },
         );
     });
+  }
+
+  /** Unfold the card of a tool call when it is one of this answer. */
+  reveal(toolCallId: string): void {
+    for (const group of this.groups()) group.reveal(toolCallId);
   }
 
   protected rowsOf(ids: readonly string[]): ToolRow[] {

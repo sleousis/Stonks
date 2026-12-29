@@ -667,6 +667,66 @@ def test_csv_cells_that_look_like_formulas_are_escaped():
     assert filename("orders", 'pf "x"/y').startswith("stonks-orders-pf--x--y-")
 
 
+def _instrument(settings, ticker: str, **cols) -> None:
+    from stonks.store.lake import DuckDBLake
+
+    names = ", ".join(cols)
+    sets = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols)
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            f"INSERT INTO instruments (id, {names}) VALUES (?, {', '.join('?' * len(cols))})"
+            f" ON CONFLICT (id) DO UPDATE SET {sets}",
+            [ticker, *cols.values()],
+        )
+
+
+def test_a_chart_names_the_instrument_its_book_and_its_freshness(client, settings, people):
+    """REQ-UNIV-MKT-5, MKT-8, MKT-10 and REQ-UX-COPY-9: the fills' book is
+    paper or live in words, the newest bar is judged against the ticker's
+    own last closed session, and the name comes with the ticker."""
+    _instrument(settings, "UP.US", name="Up Corp", asset_class="equity")
+    _instrument(settings, "DOWN.US", is_delisted=True, delisted_date="2021-06-30")
+    body = client.get("/api/charts/UP.US", headers=LEGACY).json()
+    assert body["name"] == "Up Corp"
+    assert body["trading"] == "paper"
+    assert body["delisted"] is False and body["delisted_on"] is None
+    assert body["last_session"] is not None
+    assert body["stale"] is (body["data_as_of"] < body["last_session"])
+    # No portfolio, no book to name.
+    assert (
+        client.get("/api/charts/UP.US", headers=people["alice"]["headers"]).json()["trading"]
+        is None
+    )
+    gone = client.get("/api/charts/DOWN.US", headers=LEGACY).json()
+    assert gone["delisted"] is True and gone["delisted_on"] == "2021-06-30"
+    assert gone["stale"] is False  # no new bars will come
+    empty = client.get("/api/charts/NOPE.US", headers=LEGACY).json()
+    assert empty["bars"] == [] and empty["stale"] is False and empty["name"] is None
+
+
+def test_fetch_data_from_a_chart_needs_lab_run(client, people):
+    """REQ-UNIV-MKT-10: "Fetch data" queues one ticker's fetch for people
+    who can run the lab; a viewer gets a 403."""
+    vic = client.post("/api/charts/NOPE.US/fetch", headers=people["vic"]["headers"])
+    assert vic.status_code == 403
+    got = client.post("/api/charts/nope.us/fetch", headers=people["alice"]["headers"])
+    assert got.status_code == 202, got.text
+    job = got.json()
+    assert job["kind"] == "chart_fetch" and got.headers["Location"] == f"/api/jobs/{job['id']}"
+    assert job["params"]["ticker"] == "NOPE.US"
+
+
+def test_fetch_data_refuses_a_ticker_without_its_market(client, people):
+    """REQ-UNIV-MKT-10: a ticker that does not name its market (``AAPL``
+    instead of ``AAPL.US``) is a 422 and queues no vendor calls."""
+    for bad in ("x", "AAPL", ".US", "AAPL."):
+        got = client.post(f"/api/charts/{bad}/fetch", headers=people["alice"]["headers"])
+        assert got.status_code == 422, (bad, got.text)
+    jobs = client.get("/api/jobs", headers=people["alice"]["headers"]).json()
+    items = jobs["items"] if isinstance(jobs, dict) else jobs
+    assert not [j for j in items if j["kind"] == "chart_fetch"]
+
+
 def test_a_strategy_with_the_same_rules_folds_under_the_one_above_it(client, settings, people):
     """REQ-LEAD-LIB-8 and REQ-LEAD-LIB-9 on the board every member reads."""
     from stonks.registry.store import StrategyRegistry

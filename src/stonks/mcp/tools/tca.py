@@ -8,7 +8,17 @@ from urllib.parse import quote
 
 from pydantic import Field
 
-from stonks.mcp.tools.common import EDIT, READ, WRITE, ToolContext, add_alias, drop_none
+from stonks.mcp.tools.common import (
+    EDIT,
+    READ,
+    WRITE,
+    Offset,
+    PortfolioId,
+    ShortLimit,
+    ToolContext,
+    add_alias,
+    drop_none,
+)
 
 GroupBy = Annotated[
     Literal["all", "strategy", "ticker", "portfolio", "algo", "order_type", "day", "week", "month"],
@@ -26,9 +36,13 @@ def register(t: ToolContext) -> None:
         by: GroupBy = "all",
         since: Day = None,
         until: Day = None,
-        strategy_id: str | None = None,
-        ticker: str | None = None,
-        portfolio_id: str | None = None,
+        strategy_id: Annotated[
+            str | None, Field(description="only orders of this strategy")
+        ] = None,
+        ticker: Annotated[
+            str | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
+        portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """Implementation shortfall of your orders in bps of notional:
         delay (decision to arrival), impact (arrival to fill), fees and the
@@ -51,7 +65,7 @@ def register(t: ToolContext) -> None:
         month: Annotated[
             str, Field(pattern=r"^(19|20|21)\d{2}-(0[1-9]|1[0-2])$", description="like 2026-03")
         ],
-        portfolio_id: str | None = None,
+        portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """How one month's orders were filled, by order type (limit on
         open, collared limit, limit, stop, algo, market): fill rate, price
@@ -63,11 +77,15 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def list_trade_journal(
         since: Day = None,
-        strategy_id: str | None = None,
-        ticker: str | None = None,
-        portfolio_id: str | None = None,
-        limit: Annotated[int, Field(ge=1, le=200)] = 50,
-        offset: Annotated[int, Field(ge=0)] = 0,
+        strategy_id: Annotated[
+            str | None, Field(description="only orders of this strategy")
+        ] = None,
+        ticker: Annotated[
+            str | None, Field(description="only this instrument, e.g. AAPL.US")
+        ] = None,
+        portfolio_id: PortfolioId = None,
+        limit: ShortLimit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Your orders, newest first: why each was placed (trigger, signal
         score and rank), the outcome (shortfall, next-day move) and notes."""
@@ -84,20 +102,30 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/tca/journal", params=query)
 
     @server.tool(annotations=READ)
-    async def get_order_tca(client_id: str) -> dict[str, Any]:
+    async def get_order_tca(
+        client_id: Annotated[str, Field(description="an order's client_id from list_orders")],
+    ) -> dict[str, Any]:
         """One of your orders in full: decision price and context, arrival
         and fill prices, the shortfall split and the notes."""
         return await t.get(f"/api/tca/orders/{quote(client_id, safe='')}")
 
     @server.tool(annotations=WRITE)
-    async def add_journal_note(client_id: str, note: Note) -> dict[str, Any]:
+    async def add_journal_note(
+        client_id: Annotated[str, Field(description="an order's client_id from list_orders")],
+        note: Note,
+    ) -> dict[str, Any]:
         """Add a note to one of your orders in the trade journal (why you
         agree or disagree with it, what you learned). Needs a trading
         token. The note is yours and shows in the console."""
         return await t.post(f"/api/tca/orders/{quote(client_id, safe='')}/notes", {"note": note})
 
     @server.tool(annotations=EDIT)
-    async def edit_journal_note(note_id: Annotated[int, Field(ge=1)], note: Note) -> dict[str, Any]:
+    async def edit_journal_note(
+        note_id: Annotated[
+            int, Field(ge=1, description="a note id from get_order_tca or list_trade_journal")
+        ],
+        note: Note,
+    ) -> dict[str, Any]:
         """Replace the text of one of your journal notes."""
         return await t.put(f"/api/tca/notes/{note_id}", {"note": note})
 

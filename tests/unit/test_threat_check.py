@@ -118,3 +118,100 @@ def test_the_coverage_table_must_match_the_sections(root):
 
 def test_the_repository_page_passes(capsys):
     assert main([]) == 0, capsys.readouterr().out
+
+
+# ---- keeping it current (REQ-QUAL-THR-5) ---------------------------------------------
+
+
+def test_a_review_older_than_a_year_is_named():
+    from tools.threat_check import review_problems
+
+    assert review_problems("Last review: 2026-12-14.\n", TODAY) == []
+    assert review_problems("Last review: 2025-12-15.\n", TODAY) == []
+    stale = review_problems("Last review: 2025-12-13.\n", TODAY)
+    assert stale and "2025-12-13" in stale[0] and "a year" in stale[0]
+    assert "Last review" in review_problems("No date here.\n", TODAY)[0]
+
+
+def _change(path: str, *added: str, status: str = "M") -> tuple[str, str, tuple[str, ...]]:
+    return (status, path, added)
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        (
+            _change("src/stonks/api/routers/x.py", "    dependencies=needs(Permission.PUBLIC),"),
+            "open route",
+        ),
+        (_change("src/stonks/ingest/sources/newvendor.py", status="A"), "outside data source"),
+        (_change("src/stonks/streaming/sources/feed.py", status="A"), "outside data source"),
+        (_change(".env.example", "NEWVENDOR_API_KEY="), "secret"),
+        (_change("deploy/pc/env.pc.example", "# STONKS_X_TOKEN=abc", "STONKS_X_TOKEN="), "secret"),
+        (_change("src/stonks/execution/brokers/newbroker.py", status="A"), "place an order"),
+        (_change("src/stonks/connections/providers/newbroker.py", status="A"), "place an order"),
+        (
+            _change(
+                "src/stonks/api/routers/y.py", "    dependencies=needs(Permission.ORDER_LIVE),"
+            ),
+            "place an order",
+        ),
+    ],
+)
+def test_a_change_the_threat_model_must_follow_is_named(change, words):
+    from tools.threat_check import changed_problems
+
+    problems = changed_problems([change])
+    assert len(problems) == 1 and words in problems[0], problems
+    assert change[1] in problems[0]
+    # The same change with the page updated passes.
+    assert changed_problems([change, _change("docs/threat-model.md", "x")]) == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _change("src/stonks/api/routers/x.py", "    dependencies=needs(Permission.READ),"),
+        _change("src/stonks/ingest/sources/eodhd.py", "    x = 1"),
+        _change(".env.example", "# a comment"),
+        _change("src/stonks/execution/brokers/simulated.py", "    y = 2"),
+        _change("tests/unit/test_x.py", "Permission.PUBLIC", status="A"),
+        _change("src/stonks/ingest/sources/old.py", status="D"),
+    ],
+)
+def test_an_ordinary_change_needs_no_update(change):
+    from tools.threat_check import changed_problems
+
+    assert changed_problems([change]) == []
+
+
+def test_changes_are_read_from_git(tmp_path):
+    import subprocess
+
+    from tools.threat_check import changes
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    (tmp_path / ".env.example").write_text("A=\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "one")
+    (tmp_path / ".env.example").write_text("A=\nB_KEY=\n", encoding="utf-8")
+    (tmp_path / "new.py").write_text("x = 1\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "two")
+    mine = [("A", "new.py", ("x = 1",)), ("M", ".env.example", ("B_KEY=",))]
+    assert sorted(changes("HEAD~1", root=tmp_path)) == mine
+
+    # A threat model edit that landed on the base meanwhile is not this change's.
+    git("branch", "work")
+    git("checkout", "-q", "-b", "base", "HEAD~1")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "threat-model.md").write_text("x\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "three")
+    git("checkout", "-q", "work")
+    assert sorted(changes("base", root=tmp_path)) == mine
