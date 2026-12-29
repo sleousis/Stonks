@@ -31,7 +31,7 @@
       <header class="ticket-head">
         <app-side-tag [side]="e.side" />
         <h2 id="ticket-title" class="ticket-title">
-          <span class="mono">{{ e.ticker }}</span>
+          <span class="mono">{{ e.ticker }}</span> <app-ticker-name inline [ticker]="e.ticker" />
           <span class="muted num-text">{{
             e.quantity === 1 ? ('1 share' | t) : ('{n} shares' | t: { n: (e.quantity | qty) })
           }}</span>

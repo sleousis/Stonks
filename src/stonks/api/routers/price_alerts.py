@@ -145,5 +145,19 @@ def delete_price_alert(
     return Response(status_code=204)
 
 
+@router.post(
+    "/{alert_id}/restore",
+    response_model=PriceAlertView,
+    operation_id="restorePriceAlert",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def restore_price_alert(
+    alert_id: AlertId, services: ServicesDep, principal: PrincipalDep
+) -> PriceAlertView:
+    """Undo a delete within 15 minutes: the alert comes back with its
+    history. 404 when there is nothing to undo."""
+    return services.price_alerts.restore(principal, alert_id)
+
+
 #: The routers this module adds and their auth group (stonks.api.mounts).
 MOUNTS = (Mount(router),)

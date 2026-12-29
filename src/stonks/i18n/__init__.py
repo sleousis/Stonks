@@ -1,0 +1,155 @@
+"""Server words in the reader's language (REQ-QUAL-I18N-9).
+
+The server writes its plain error sentences and notifications in English.
+Each language has three catalogues here, ``errors_<language>.json``,
+``notifications_<language>.json`` and ``emails_<language>.json``: the
+English sentence, with ``{0}``, ``{1}`` where a name or a figure goes, to
+the same sentence in that language. A new language is three more files. The
+files are read once.
+
+A sentence the catalogue does not know stays English, whole: a text half in
+one language is worse than an English one.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from functools import cache
+from pathlib import Path
+from typing import Literal
+
+Part = Literal["errors", "notifications", "emails"]
+
+SOURCE = "en"
+#: A template needs this many letters outside its holes to be matched, so
+#: "{0}: {1}" never takes a sentence it does not know.
+MIN_LETTERS = 3
+
+_HERE = Path(__file__).parent
+_HOLE = re.compile(r"\{(\d+)\}")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+
+
+def catalogue_path(part: Part, language: str) -> Path:
+    return _HERE / f"{part}_{language}.json"
+
+
+def languages() -> tuple[str, ...]:
+    """Every language with a catalogue, next to English."""
+    return tuple(sorted(p.stem.rpartition("_")[2] for p in _HERE.glob("errors_*.json")))
+
+
+def holes(text: str) -> set[str]:
+    return set(_HOLE.findall(text))
+
+
+class Catalogue:
+    def __init__(self, texts: dict[str, str]) -> None:
+        self._texts = texts
+        patterns: list[tuple[int, re.Pattern[str], str]] = []
+        for source, target in texts.items():
+            letters = sum(c.isalpha() for c in _HOLE.sub("", source))
+            if holes(source) and letters >= MIN_LETTERS:
+                patterns.append((letters, _pattern(source), target))
+        # The most exact template first: it leaves the least to its holes.
+        patterns.sort(key=lambda p: -p[0])
+        self._patterns = patterns
+
+    def sentence(self, text: str) -> str | None:
+        """``text`` in this language, or ``None`` when it is not known."""
+        exact = self._texts.get(text)
+        if exact is not None:
+            return exact
+        for _, pattern, target in self._patterns:
+            found = pattern.fullmatch(text)
+            if found is not None:
+                # A part may be words of its own: "3 orders", "every portfolio".
+                said = {name: self._part(value) for name, value in found.groupdict().items()}
+                return _HOLE.sub(lambda m, said=said: said[f"h{m[1]}"], target)
+        return None
+
+    def _part(self, value: str) -> str:
+        return (self.text(value) if value.strip() else None) or value
+
+    def text(self, text: str) -> str | None:
+        """Like :meth:`sentence`, and a text of several known sentences too.
+        ``None`` when one of them is not known."""
+        whole = self._texts.get(text)
+        if whole is not None:
+            return whole
+        if "\n" in text:  # an email: its lines are part of its layout
+            lines = self.sentence(text.rstrip("\n"))
+            return None if lines is None else lines + text[len(text.rstrip("\n")) :]
+        parts = [p for p in _SENTENCE.split(text) if p]
+        if len(parts) > 1:
+            said = [self._joined(parts, i) for i in range(len(parts))]
+            out: list[str] = []
+            i = 0
+            while i < len(parts):
+                step = said[i]
+                if step is None:
+                    break
+                out.append(step[0])
+                i += step[1]
+            else:
+                return " ".join(out)
+        return self.sentence(text)
+
+    def _joined(self, parts: list[str], start: int) -> tuple[str, int] | None:
+        """The shortest run of parts from ``start`` that is one entry: an
+        entry may hold several sentences, and a name may hold a full stop."""
+        for end in range(start + 1, len(parts) + 1):
+            said = self.sentence(" ".join(parts[start:end]))
+            if said is not None:
+                return said, end - start
+        return None
+
+
+def _pattern(source: str) -> re.Pattern[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    at = 0
+    for hole in _HOLE.finditer(source):
+        out.append(re.escape(source[at : hole.start()]))
+        name = f"h{hole[1]}"
+        out.append(f"(?P={name})" if name in seen else f"(?P<{name}>.+?)")
+        seen.add(name)
+        at = hole.end()
+    out.append(re.escape(source[at:]))
+    return re.compile("".join(out), re.DOTALL)
+
+
+@cache
+def catalogue(part: Part, language: str) -> Catalogue | None:
+    path = catalogue_path(part, language)
+    if language == SOURCE or not path.is_file():
+        return None
+    texts = _texts(part, language)
+    if part == "emails":  # a security email holds a notification's words
+        texts = _texts("notifications", language) | texts
+    return Catalogue(texts)
+
+
+def _texts(part: Part, language: str) -> dict[str, str]:
+    path = catalogue_path(part, language)
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def translated(part: Part, text: str, language: str | None) -> str:
+    """``text`` in ``language``, or unchanged when it has no such words."""
+    if not text or language is None:
+        return text
+    found = catalogue(part, language)
+    return (found.text(text) if found else None) or text
+
+
+def said_in_every_language(text: str) -> dict[str, str] | None:
+    """An error sentence in English and in each language that knows it."""
+    said = {}
+    for language in languages():
+        found = catalogue("errors", language)
+        other = found.text(text) if found else None
+        if other is not None:
+            said[language] = other
+    return {SOURCE: text, **said} if said else None

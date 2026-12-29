@@ -2044,6 +2044,10 @@ export type BarSeries = {
      */
     readonly data_as_of: string | null;
     /**
+     * Day Change Since
+     */
+    day_change_since?: string | null;
+    /**
      * Exchange Time Zone
      */
     exchange_time_zone?: string | null;
@@ -12906,6 +12910,20 @@ export type InsightsView = {
      * Holdings without a price, left out of the numbers.
      */
     unpriced: Array<string>;
+};
+
+/**
+ * InstrumentNames
+ *
+ * What people call a few tickers: ``{"AAPL.US": "Apple Inc"}``.
+ */
+export type InstrumentNames = {
+    /**
+     * Names
+     */
+    names: {
+        [key: string]: string;
+    };
 };
 
 /**
@@ -39419,6 +39437,10 @@ export type BarSeriesWritable = {
      */
     currency?: string | null;
     /**
+     * Day Change Since
+     */
+    day_change_since?: string | null;
+    /**
      * Exchange Time Zone
      */
     exchange_time_zone?: string | null;
@@ -58537,6 +58559,54 @@ export type GetIndexMembersResponses = {
 
 export type GetIndexMembersResponse = GetIndexMembersResponses[keyof GetIndexMembersResponses];
 
+export type GetInstrumentNamesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Tickers
+         *
+         * up to 100 tickers, repeated
+         */
+        tickers: Array<string>;
+    };
+    url: '/api/market/instrument-names';
+};
+
+export type GetInstrumentNamesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetInstrumentNamesError = GetInstrumentNamesErrors[keyof GetInstrumentNamesErrors];
+
+export type GetInstrumentNamesResponses = {
+    /**
+     * Successful Response
+     */
+    200: InstrumentNames;
+};
+
+export type GetInstrumentNamesResponse = GetInstrumentNamesResponses[keyof GetInstrumentNamesResponses];
+
 export type ListInstrumentsData = {
     body?: never;
     path?: never;
@@ -65335,6 +65405,52 @@ export type UpdatePriceAlertResponses = {
 
 export type UpdatePriceAlertResponse = UpdatePriceAlertResponses[keyof UpdatePriceAlertResponses];
 
+export type RestorePriceAlertData = {
+    body?: never;
+    path: {
+        /**
+         * Alert Id
+         */
+        alert_id: string;
+    };
+    query?: never;
+    url: '/api/price-alerts/{alert_id}/restore';
+};
+
+export type RestorePriceAlertErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestorePriceAlertError = RestorePriceAlertErrors[keyof RestorePriceAlertErrors];
+
+export type RestorePriceAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: PriceAlertView;
+};
+
+export type RestorePriceAlertResponse = RestorePriceAlertResponses[keyof RestorePriceAlertResponses];
+
 export type DeletePushSubscriptionData = {
     body: PushUnsubscribeRequest;
     path?: never;
@@ -65555,6 +65671,52 @@ export type DeletePushDeviceResponses = {
 };
 
 export type DeletePushDeviceResponse = DeletePushDeviceResponses[keyof DeletePushDeviceResponses];
+
+export type RestorePushDeviceData = {
+    body?: never;
+    path: {
+        /**
+         * Device Id
+         */
+        device_id: string;
+    };
+    query?: never;
+    url: '/api/push/subscriptions/{device_id}/restore';
+};
+
+export type RestorePushDeviceErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestorePushDeviceError = RestorePushDeviceErrors[keyof RestorePushDeviceErrors];
+
+export type RestorePushDeviceResponses = {
+    /**
+     * Successful Response
+     */
+    200: PushDeviceView;
+};
+
+export type RestorePushDeviceResponse = RestorePushDeviceResponses[keyof RestorePushDeviceResponses];
 
 export type GetVapidKeyData = {
     body?: never;
@@ -67178,6 +67340,98 @@ export type SetScreenAlertResponses = {
 };
 
 export type SetScreenAlertResponse = SetScreenAlertResponses[keyof SetScreenAlertResponses];
+
+export type RestoreScreenAlertData = {
+    body?: never;
+    path: {
+        /**
+         * Screen Id
+         */
+        screen_id: string;
+    };
+    query?: never;
+    url: '/api/screener/screens/{screen_id}/alert/restore';
+};
+
+export type RestoreScreenAlertErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreScreenAlertError = RestoreScreenAlertErrors[keyof RestoreScreenAlertErrors];
+
+export type RestoreScreenAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScreenAlertView;
+};
+
+export type RestoreScreenAlertResponse = RestoreScreenAlertResponses[keyof RestoreScreenAlertResponses];
+
+export type RestoreScreenData = {
+    body?: never;
+    path: {
+        /**
+         * Screen Id
+         */
+        screen_id: string;
+    };
+    query?: never;
+    url: '/api/screener/screens/{screen_id}/restore';
+};
+
+export type RestoreScreenErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreScreenError = RestoreScreenErrors[keyof RestoreScreenErrors];
+
+export type RestoreScreenResponses = {
+    /**
+     * Successful Response
+     */
+    200: SavedScreenView;
+};
+
+export type RestoreScreenResponse = RestoreScreenResponses[keyof RestoreScreenResponses];
 
 export type SizeScreenData = {
     body: ScreenRunRequest;
@@ -74806,6 +75060,52 @@ export type UpdateWatchlistResponses = {
 };
 
 export type UpdateWatchlistResponse = UpdateWatchlistResponses[keyof UpdateWatchlistResponses];
+
+export type RestoreWatchlistData = {
+    body?: never;
+    path: {
+        /**
+         * Watchlist Id
+         */
+        watchlist_id: string;
+    };
+    query?: never;
+    url: '/api/watchlists/{watchlist_id}/restore';
+};
+
+export type RestoreWatchlistErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreWatchlistError = RestoreWatchlistErrors[keyof RestoreWatchlistErrors];
+
+export type RestoreWatchlistResponses = {
+    /**
+     * Successful Response
+     */
+    200: WatchlistView;
+};
+
+export type RestoreWatchlistResponse = RestoreWatchlistResponses[keyof RestoreWatchlistResponses];
 
 export type AddWatchlistTickersData = {
     body: WatchlistAdd;

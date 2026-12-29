@@ -182,6 +182,7 @@ const EXCHANGES: Choice[] = [
   { value: 'LSE', label: msg('London') },
   { value: 'XETRA', label: msg('Germany (Xetra)') },
   { value: 'TSX', label: msg('Toronto') },
+  // i18n-ok: the exchange's name.
   { value: 'TSXV', label: 'TSX Venture' },
   { value: 'ASX', label: msg('Australia') },
 ];

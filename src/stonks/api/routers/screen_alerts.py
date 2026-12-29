@@ -140,5 +140,19 @@ def delete_screen_alert(
     return Response(status_code=204)
 
 
+@router.post(
+    "/screens/{screen_id}/alert/restore",
+    response_model=ScreenAlertView,
+    operation_id="restoreScreenAlert",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def restore_screen_alert(
+    screen_id: ScreenId, services: ServicesDep, principal: PrincipalDep
+) -> ScreenAlertView:
+    """Undo a removed alert within 15 minutes: it still knows the names it
+    found. 404 when there is nothing to undo."""
+    return services.screen_alerts.restore(principal, screen_id)
+
+
 #: The routers this module adds and their auth group (stonks.api.mounts).
 MOUNTS = (Mount(router),)

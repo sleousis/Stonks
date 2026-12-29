@@ -29,6 +29,7 @@ import { OpenedNoticeService } from './core/notify/opened-notice.service';
 import { PrivateTitle } from './core/privacy/private-title';
 import { AppUpdateService } from './core/pwa/app-update.service';
 import { afterLoadAndIdle } from './core/pwa/sw-registration';
+import { TICKER_HELP } from './shared/ticker/instrument-names.service';
 
 /** "Dashboard – Stonks" */
 @Injectable({ providedIn: 'root' })
@@ -56,6 +57,8 @@ export const appConfig: ApplicationConfig = {
     // Every tab title hides amounts while Hide money amounts is on.
     { provide: Title, useExisting: PrivateTitle },
     ...provideApi(),
+    // Tickers carry their name and a Watch button (REQ-UX-COPY-9, REQ-UX-NAV-10).
+    { provide: TICKER_HELP, useValue: true },
     // Opening Today: ask for everything its first screen reads in one call.
     provideAppInitializer(() => inject(FirstScreenService).start()),
     // Apply the stored locale / time zone before the first page renders.

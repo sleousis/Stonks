@@ -4,12 +4,12 @@ import {
   computed,
   inject,
   input,
-  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import type { OrderView } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
@@ -322,7 +322,9 @@ export class OrdersListPage {
       .map((id) => ({ value: id, label: strategyDisplayName(id) }))
       .sort((a, b) => a.label.localeCompare(b.label));
   });
-  protected readonly offset = linkedSignal({ source: this.filterKey, computation: () => 0 });
+  protected readonly offset = queryPage('page', PAGE_SIZE, this.filterKey, () =>
+    this.portfolioCtx.settled(),
+  );
 
   protected readonly orders = resource({
     params: () => ({

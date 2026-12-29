@@ -25,10 +25,10 @@ import json
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.paths import stored_parts
 from stonks.core.protocols import SurvivalReport
 from stonks.registry.ids import check_name
@@ -194,4 +194,4 @@ def _read_meta(base: Path) -> dict[str, Any]:
 
 
 def _iso_now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return SYSTEM_CLOCK.now().isoformat(timespec="seconds")

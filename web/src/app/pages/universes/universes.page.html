@@ -102,6 +102,7 @@
       } @else {
         @let rows = shown();
         <app-data-table
+          urlKey="universes"
           [caption]="'Stored universes' | t"
           [rows]="rows"
           [columns]="columns"

@@ -178,7 +178,7 @@ export const JURISDICTION_OPTIONS: SegmentOption<Jurisdiction>[] = [
   { value: 'us', label: 'US' },
   { value: 'eu', label: 'EU' },
   { value: 'uk', label: 'UK' },
-  { value: 'cy', label: 'Cyprus' },
+  { value: 'cy', label: msg('Cyprus') },
 ];
 
 export const ACCOUNT_TYPE_OPTIONS: SegmentOption<AccountType>[] = [

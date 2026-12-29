@@ -676,6 +676,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/market/indices` | List Indices | sign-in |  | list[[IndexView](#indexview)] |
 | POST | `/api/market/indices/{index_id}/fetch` | Start Index Fetch | `lab.run` |  | [Job](#job) |
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
+| GET | `/api/market/instrument-names` | Get Instrument Names | sign-in |  | [InstrumentNames](#instrumentnames) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
 | GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
@@ -890,6 +891,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/price-alerts/{alert_id}` | Get Price Alert | sign-in |  | [PriceAlertView](#pricealertview) |
 | PATCH | `/api/price-alerts/{alert_id}` | Update Price Alert | `notifications.manage` | [PriceAlertUpdate](#pricealertupdate) | [PriceAlertView](#pricealertview) |
 | DELETE | `/api/price-alerts/{alert_id}` | Delete Price Alert | `notifications.manage` |  |  |
+| POST | `/api/price-alerts/{alert_id}/restore` | Restore Price Alert | `notifications.manage` |  | [PriceAlertView](#pricealertview) |
 
 ## push endpoints
 
@@ -902,6 +904,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | DELETE | `/api/push/subscriptions` | Delete Push Subscription | `notifications.self` | [PushUnsubscribeRequest](#pushunsubscriberequest) |  |
 | POST | `/api/push/subscriptions/status` | Push Subscription Status | `data.read` | [PushUnsubscribeRequest](#pushunsubscriberequest) | [PushStatusView](#pushstatusview) |
 | DELETE | `/api/push/subscriptions/{device_id}` | Delete Push Device | `notifications.self` |  |  |
+| POST | `/api/push/subscriptions/{device_id}/restore` | Restore Push Device | `notifications.self` |  | [PushDeviceView](#pushdeviceview) |
 | GET | `/api/push/vapid-key` | Vapid Key | sign-in |  | [VapidKeyView](#vapidkeyview) |
 
 ## reconcile endpoints
@@ -978,6 +981,8 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/screener/screens/{screen_id}/alert` | Get Screen Alert | sign-in |  | [ScreenAlertView](#screenalertview) |
 | PUT | `/api/screener/screens/{screen_id}/alert` | Set Screen Alert | `notifications.manage` | [ScreenAlertSet](#screenalertset) | [ScreenAlertView](#screenalertview) |
 | DELETE | `/api/screener/screens/{screen_id}/alert` | Delete Screen Alert | `notifications.manage` |  |  |
+| POST | `/api/screener/screens/{screen_id}/alert/restore` | Restore Screen Alert | `notifications.manage` |  | [ScreenAlertView](#screenalertview) |
+| POST | `/api/screener/screens/{screen_id}/restore` | Restore Screen | `portfolio.manage` |  | [SavedScreenView](#savedscreenview) |
 | POST | `/api/screener/size` | Size Screen | `data.read` | [ScreenRunRequest](#screenrunrequest) | [ScreenSize](#screensize) |
 | POST | `/api/screener/universes` | Save As Universe | `lab.run` | [ScreenUniverseRequest](#screenuniverserequest) | [ScreenUniverseView](#screenuniverseview) |
 
@@ -1239,6 +1244,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/watchlists/{watchlist_id}` | Get Watchlist | sign-in |  | [WatchlistView](#watchlistview) |
 | PATCH | `/api/watchlists/{watchlist_id}` | Update Watchlist | `portfolio.manage` | [WatchlistUpdate](#watchlistupdate) | [WatchlistView](#watchlistview) |
 | DELETE | `/api/watchlists/{watchlist_id}` | Delete Watchlist | `portfolio.manage` |  |  |
+| POST | `/api/watchlists/{watchlist_id}/restore` | Restore Watchlist | `portfolio.manage` |  | [WatchlistView](#watchlistview) |
 | POST | `/api/watchlists/{watchlist_id}/tickers` | Add Watchlist Tickers | `portfolio.manage` | [WatchlistAdd](#watchlistadd) | [WatchlistAdded](#watchlistadded) |
 
 ## whats-new endpoints
@@ -2132,6 +2138,7 @@ A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The co
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar; null with no bars (REQ-API-CORE-18). |
+| `day_change_since` | date-time \| null | no |  |
 | `exchange_time_zone` | string \| null | no |  |
 | `interval` | string | yes |  |
 | `ticker` | string | yes |  |
@@ -6028,6 +6035,14 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `unconverted` | list[string] | no | Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2). |
 | `uncovered` | list[string] | yes | Broker symbols no ticker maps to. |
 | `unpriced` | list[string] | yes | Holdings without a price, left out of the numbers. |
+
+### InstrumentNames
+
+What people call a few tickers: ``{"AAPL.US": "Apple Inc"}``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `names` | dict[str, string] | yes |  |
 
 ### InstrumentOverview
 

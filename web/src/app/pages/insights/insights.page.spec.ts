@@ -64,6 +64,7 @@ describe('InsightsPage', () => {
           provide: PortfolioContextService,
           useValue: {
             selectedId: selected,
+            settled: () => true,
             live,
             current: () => ({ base_currency: 'USD' }),
             state: () => 'ready',

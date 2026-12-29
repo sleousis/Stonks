@@ -109,6 +109,8 @@
             <div class="list-body">
               @if (w.tickers.length) {
                 <app-data-table
+                  urlKey="quotes"
+                  [watch]="false"
                   class="quotes"
                   [caption]="'Tickers in {name}' | t: { name: w.name }"
                   [rows]="quoteRows()"
@@ -127,6 +129,18 @@
                       [attr.aria-label]="'Chart of {ticker}' | t: { ticker: q.ticker }"
                       >{{ q.ticker }}</a
                     >
+                  </ng-template>
+                  <ng-template appCell="change" [appCellOf]="quoteRows()" let-q>
+                    @if (q.change !== null) {
+                      <span class="day">
+                        <app-value [text]="dayText(q)" />
+                        @if (sinceOf(q); as since) {
+                          <span class="since num-text">{{ since }}</span>
+                        }
+                      </span>
+                    } @else {
+                      <app-value text="" />
+                    }
                   </ng-template>
                   <ng-template appCell="spark" [appCellOf]="quoteRows()" let-q>
                     @if (q.closes.length > 1) {

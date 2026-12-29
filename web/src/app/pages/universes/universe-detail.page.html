@@ -303,6 +303,7 @@
             }}
           </p>
           <app-data-table
+            urlKey="changes"
             [caption]="'Membership history' | t"
             [rows]="h.items"
             [columns]="historyColumns"
@@ -391,6 +392,7 @@
             />
           } @else {
             <app-data-table
+              urlKey="members"
               [caption]="'Members on this date' | t"
               [rows]="memberRows()"
               [columns]="memberColumns"
@@ -442,6 +444,7 @@
               {{ 'Members on 30 June of each year, against the members today.' | t }}
             </p>
             <app-data-table
+              urlKey="years"
               [caption]="'Members per year' | t"
               [rows]="coverageRows()"
               [columns]="coverageColumns"

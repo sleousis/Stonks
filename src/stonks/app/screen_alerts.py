@@ -36,6 +36,7 @@ from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
+from stonks.app.undo import put_back
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -50,6 +51,7 @@ from stonks.screener.alerts import (
 )
 from stonks.screener.settings import ScreenerSettings
 from stonks.store.state import SqliteState
+from stonks.store.undo import delete_for_undo
 
 Cadence = Literal["daily", "weekly"]
 
@@ -262,7 +264,28 @@ class ScreenAlertService:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
         with self._ctx.state() as state, state.transaction():
             self._alert(state, principal, screen_id)
-            state.execute("DELETE FROM screen_alerts WHERE screen_id = ?", [screen_id])
+            delete_for_undo(
+                state,
+                principal.user_id,
+                "screen_alert",
+                screen_id,
+                table="screen_alerts",
+                column="screen_id",
+            )
+
+    def restore(self, principal: Principal, screen_id: str) -> ScreenAlertView:
+        """Put an alert you just removed back, with the names it already
+        knows, so it does not start over (REQ-UX-SAFE-9)."""
+        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        with self._ctx.state() as state, state.transaction():
+            put_back(
+                state,
+                principal,
+                "screen_alert",
+                screen_id,
+                taken="this screen has a new alert, or the screen is gone",
+            )
+            return self._alert(state, principal, screen_id)
 
     def events(
         self, principal: Principal, *, screen_id: str | None, limit: int, offset: int

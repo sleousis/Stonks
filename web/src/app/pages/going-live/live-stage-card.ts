@@ -44,6 +44,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { SideTag } from '../../shared/ui/side-tag';
+import { TickerName } from '../../shared/ticker/ticker-name';
 import { previewOutcome } from './live-preview-panel';
 
 const REASON_MAX = 500;
@@ -114,7 +115,15 @@ export function keptPreviewText(kept: PromotionPreviewView): string {
 @Component({
   selector: 'app-live-stage-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, SideTag, StatusPill, ErrorState, LoadingState, TranslatePipe],
+  imports: [
+    TickerName,
+    PermissionNote,
+    SideTag,
+    StatusPill,
+    ErrorState,
+    LoadingState,
+    TranslatePipe,
+  ],
   templateUrl: './live-stage-card.html',
   styleUrl: './live-stage-card.scss',
 })

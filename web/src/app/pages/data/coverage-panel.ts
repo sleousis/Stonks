@@ -4,7 +4,6 @@ import {
   computed,
   inject,
   input,
-  linkedSignal,
   signal,
   output,
   resource,
@@ -12,6 +11,7 @@ import {
 
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import type { CoverageRow } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import { formatDateTime } from '../../core/format/format';
@@ -290,10 +290,12 @@ export class CoveragePanel {
   protected readonly freshness = signal<Freshness | ''>('');
   protected readonly sort = signal<SortState | null>(null);
   /** Back to the first page whenever the ticker, a filter or the sort changes. */
-  protected readonly offset = linkedSignal({
-    source: () => [this.ticker(), this.q(), this.freshness(), this.sort()],
-    computation: () => 0,
-  });
+  protected readonly offset = queryPage('coverage-page', PAGE_SIZE, () => [
+    this.ticker(),
+    this.q(),
+    this.freshness(),
+    this.sort(),
+  ]);
   protected readonly filtered = computed(() => !!this.q().trim() || !!this.freshness());
 
   protected readonly list = resource({

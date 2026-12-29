@@ -121,5 +121,19 @@ def delete_watchlist(
     return Response(status_code=204)
 
 
+@router.post(
+    "/{watchlist_id}/restore",
+    response_model=WatchlistView,
+    operation_id="restoreWatchlist",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def restore_watchlist(
+    watchlist_id: WatchlistId, services: ServicesDep, principal: PrincipalDep
+) -> WatchlistView:
+    """Undo a delete within 15 minutes: the list comes back with the same id
+    and the alerts that watch it. 404 when there is nothing to undo."""
+    return _service(services).restore(principal, watchlist_id)
+
+
 #: The routers this module adds and their auth group (stonks.api.mounts).
 MOUNTS = (Mount(router),)

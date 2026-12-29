@@ -17,6 +17,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { ErrorState } from '../../shared/ui/states';
+import { TickerName } from '../../shared/ticker/ticker-name';
 
 type Reason = UnprotectedPositionView['reason'];
 
@@ -62,7 +63,7 @@ interface Book {
 @Component({
   selector: 'app-unprotected-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, ModeStamp, ErrorState],
+  imports: [TickerName, TranslatePipe, RouterLink, ModeStamp, ErrorState],
   template: `
     @if (books().length > 0) {
       <section class="page-section" aria-labelledby="unprotected-title">
@@ -99,7 +100,7 @@ interface Book {
                 @for (p of b.view.unprotected; track p.ticker + p.holder) {
                   <li>
                     <div class="line">
-                      <strong>{{ p.ticker }}</strong>
+                      <strong>{{ p.ticker }}</strong> <app-ticker-name inline [ticker]="p.ticker" />
                       <span class="num">{{
                         '{n} with no stop' | t: { n: quantity(bare(p)) }
                       }}</span>

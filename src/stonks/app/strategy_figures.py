@@ -19,7 +19,7 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from stonks.auth.principal import Principal
 from stonks.config import Settings
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.protocols import SurvivalReport
 from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
@@ -169,7 +170,7 @@ class FigureReader:
     ) -> None:
         self._state = state
         self._settings = settings
-        self._today = (now or datetime.now(UTC)).date()
+        self._today = (now or SYSTEM_CLOCK.now()).date()
         self._runs: list[_Run] | None = None
         self._halt: StaleReason | None = None
 

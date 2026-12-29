@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { OrderDraftView } from '../../api/models';
@@ -195,6 +196,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
   selector: 'app-suggested-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TickerName,
     TranslatePipe,
     RouterLink,
     SideTag,
@@ -217,6 +219,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
               </span>
               <app-mode-stamp [live]="d.live" />
             </p>
+            <app-ticker-name class="instrument" [ticker]="d.ticker" />
             <p class="source">{{ sourceOf(d) }}</p>
             @if (d.source === 'assistant') {
               @if (originOf(d); as o) {

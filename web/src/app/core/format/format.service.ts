@@ -14,7 +14,10 @@ export interface FormatPrefs {
 
 const DEFAULT_PREFS: FormatPrefs = { locale: null, timeZone: null, dateStyle: 'iso' };
 
-/** Locales offered in Settings. Any valid BCP 47 tag works if stored. */
+/**
+ * Locales offered in Settings. Any valid BCP 47 tag works if stored.
+ * i18n-ok: each is named in its own language.
+ */
 export const LOCALE_OPTIONS: readonly { value: string; label: string }[] = [
   { value: 'en-US', label: 'English (United States)' },
   { value: 'en-GB', label: 'English (United Kingdom)' },

@@ -27,10 +27,11 @@ import contextlib
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.ops.after_restore import AfterRestore, secure_restored_state
@@ -200,7 +201,7 @@ def _check_complete(snapshot: Snapshot, expected: Mapping[str, int]) -> None:
 def _restore_volume(
     source: DataPaths, target: DataPaths, now: datetime | None
 ) -> tuple[list[Path], AfterRestore]:
-    stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
+    stamp = (now or SYSTEM_CLOCK.now()).strftime("%Y%m%dT%H%M%SZ")
     occupied = occupied_paths(target)
     moved: list[tuple[Path, Path]] = []
     try:
@@ -223,7 +224,7 @@ def _restore_volume(
             _place_tree(source.artifacts, target.artifacts)
         with DuckDBLake(target.lake) as lake:
             lake.migrate()
-            lake.record_restore(source.state.parent.name, restored_at=now or datetime.now(UTC))
+            lake.record_restore(source.state.parent.name, restored_at=now or SYSTEM_CLOCK.now())
         with SqliteState(target.state) as state:
             state.migrate()
             secured = secure_restored_state(

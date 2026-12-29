@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import { oldestDay } from '../../core/format/data-day';
 import {
   MISSING,
@@ -27,7 +28,7 @@ const TOP_HOLDINGS = 8;
 @Component({
   selector: 'app-holdings-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, AsOf, EmptyState, PartialNote, ValueText],
+  imports: [TickerName, TranslatePipe, RouterLink, AsOf, EmptyState, PartialNote, ValueText],
   template: `
     @if (book()) {
       <section class="page-section" aria-labelledby="home-holdings">
@@ -60,7 +61,10 @@ const TOP_HOLDINGS = 8;
           <ul class="holdings" [attr.aria-label]="'Holdings' | t">
             @for (h of holdings(); track h.ticker) {
               <li class="grid">
-                <span class="ticker">{{ h.ticker }}</span>
+                <span class="what">
+                  <span class="ticker">{{ h.ticker }}</span>
+                  <app-ticker-name [ticker]="h.ticker" />
+                </span>
                 <span class="qty num r">{{ h.quantity }}</span>
                 <span class="num r wide">{{ h.price }}</span>
                 <span class="value num r"><app-value [text]="h.value" /></span>
@@ -119,6 +123,9 @@ const TOP_HOLDINGS = 8;
     }
     .r {
       text-align: right;
+    }
+    .what {
+      min-width: 0;
     }
     .ticker {
       font-weight: var(--weight-bold);

@@ -12,12 +12,13 @@ import secrets
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, Literal
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.credential import Credential
 from stonks.assistant.model import ChatMessage, Role, ToolCall
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.state import SqliteState
 
 StateFactory = Callable[[], AbstractContextManager[SqliteState]]
@@ -42,7 +43,7 @@ WRITE_AUDIT_ACTION = "assistant.write"
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return SYSTEM_CLOCK.now().isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True)

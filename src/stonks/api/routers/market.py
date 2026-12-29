@@ -4,6 +4,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Response
+from pydantic import Field
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
@@ -22,6 +23,7 @@ from stonks.app.market import (
     CoverageRow,
     CoverageSort,
     DataCoverage,
+    InstrumentNames,
     InstrumentView,
     ListingsPage,
     PriceFreshness,
@@ -67,6 +69,19 @@ def list_instruments(
         limit=page.limit,
         offset=page.offset,
     )
+
+
+@router.get("/instrument-names", response_model=InstrumentNames, operation_id="getInstrumentNames")
+def get_instrument_names(
+    services: ServicesDep,
+    tickers: Annotated[
+        list[Annotated[str, Field(max_length=64)]],
+        Query(min_length=1, max_length=100, description="up to 100 tickers, repeated"),
+    ],
+) -> InstrumentNames:
+    """The name of each ticker, so a page shows "Apple Inc" and not only
+    ``AAPL.US``. A ticker nobody named is left out."""
+    return services.market.names(tickers)
 
 
 @router.get("/listings", response_model=ListingsPage, operation_id="listListings")

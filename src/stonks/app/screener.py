@@ -45,6 +45,7 @@ from stonks.app.errors import (
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.last_known import SingleFlight
 from stonks.app.serialize import UtcDatetime
+from stonks.app.undo import put_back
 from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -73,6 +74,7 @@ from stonks.screener.settings import ScreenerSettings
 from stonks.store.busy import is_lock_busy
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from stonks.store.undo import delete_for_undo
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 
 #: Most saved screens one person may keep.
@@ -509,15 +511,7 @@ class ScreenerService:
         now = iso_now()
         sid = f"scr_{secrets.token_hex(6)}"
         with self._ctx.state() as state, state.transaction():
-            count = int(
-                state.sql("SELECT COUNT(*) FROM screens WHERE owner_id = ?", [principal.user_id])[
-                    0
-                ][0]
-            )
-            if count >= MAX_SCREENS:
-                raise ConflictError(
-                    f"you can keep at most {MAX_SCREENS} saved screens. Delete one first"
-                )
+            self._check_room(state, principal)
             self._check_name(state, principal, body.name, None)
             state.execute(
                 "INSERT INTO screens (id, owner_id, name, spec_json, created_at, updated_at)"
@@ -547,7 +541,21 @@ class ScreenerService:
         require(principal, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state, state.transaction():
             self._owned(state, principal, screen_id)
-            state.execute("DELETE FROM screens WHERE id = ?", [screen_id])
+            delete_for_undo(state, principal.user_id, "screen", screen_id, table="screens")
+
+    def restore(self, principal: Principal, screen_id: str) -> SavedScreenView:
+        """Put a screen you just deleted back, with its alert (REQ-UX-SAFE-9)."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state, state.transaction():
+            self._check_room(state, principal)
+            put_back(
+                state,
+                principal,
+                "screen",
+                screen_id,
+                taken="you have a new screen with this name. Rename it, then undo again",
+            )
+            return _view(self._owned(state, principal, screen_id))
 
     # ---- save as a universe ------------------------------------------------------------
 
@@ -618,6 +626,16 @@ class ScreenerService:
         return ScreenUniverseView(universe=universe, refresh_job=job, warnings=warnings)
 
     # ---- helpers -------------------------------------------------------------------------
+
+    @staticmethod
+    def _check_room(state: SqliteState, principal: Principal) -> None:
+        count = state.sql("SELECT COUNT(*) FROM screens WHERE owner_id = ?", [principal.user_id])[
+            0
+        ][0]
+        if int(count) >= MAX_SCREENS:
+            raise ConflictError(
+                f"you can keep at most {MAX_SCREENS} saved screens. Delete one first"
+            )
 
     @staticmethod
     def _owned(state: SqliteState, principal: Principal, screen_id: str) -> sqlite3.Row:

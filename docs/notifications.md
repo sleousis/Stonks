@@ -51,6 +51,16 @@ flowchart LR
   or enabling an account cancels everything still queued for it, so a
   person who comes back gets no backlog.
 
+## Languages
+
+Each person reads notifications and account emails in the language of their
+profile. Write the text in English and add its Greek to
+`src/stonks/i18n/notifications_el.json`, `emails_el.json` or, for an API
+error, `errors_el.json`. A changing part is `{0}`, `{1}` in both. A sentence
+with no Greek goes out in English, and `tests/unit/test_server_words.py`
+fails until it has one. `uv run python -m tools.server_words --unread` lists
+the texts the check cannot read. Bot replies on Telegram are English only.
+
 ## Seeing what happened
 
 - A person lists their own deliveries of the last 30 days on the alert
