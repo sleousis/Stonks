@@ -23,7 +23,7 @@ Every factor lives in a module of `stonks/factors/library/`. Each module is a se
 | `fundamentals` | The value, quality and forensic scores (EBIT/TEV, book to market, Piotroski F, Altman Z, accruals, Beneish M and more), equities only. |
 | `published` | Published anomalies that EODHD bars and statements can build: the MAX effect, Amihud illiquidity, seasonality, long-term reversal, asset growth, gross profitability and net share issuance. |
 | `setups` | Named chart setups: engulfing, hammer and shooting star, morning and evening star, inside bar, NR7, the volatility contraction pattern and the squeeze. |
-| `screen` | The screener's figures that no other set has, as `screen_<metric>`: P/E, dividend yield, RSI, beta, market value and more. Each value is the one the screener shows for the same name and day. |
+| `screen` | The screener's figures that say which end should earn more and why, each under its own metric id (`pe_ratio`, `dividend_yield`). Each value is the one the screener shows for the same name and day. |
 | `filings` | Insider net buying from Form 4 trades (`stonks ingest edgar`). |
 
 A new factor or set is one new module with a `factors()` function. Nothing else is edited.
