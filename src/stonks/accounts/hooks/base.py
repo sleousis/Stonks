@@ -172,6 +172,14 @@ class AccountDataHook(ABC):
             for table in self.portfolio_text:
                 ctx.delete(table, "portfolio_id = ?", [row["id"]])
 
+    def discard(self, ctx: EraseContext) -> None:
+        """What goes with an account that was never used, whose ``users``
+        row is deleted too (:meth:`stonks.signup.service.SignupService.purge_unverified`).
+        Only the person's own rows: nothing here acts on what others made.
+        A kept row that names the account must go as well."""
+        for table, column in self.personal:
+            ctx.delete(table, f"{column} = ?", [ctx.user_id])
+
     def export(self, ctx: ExportContext) -> dict[str, Rows]:
         out: dict[str, Rows] = {}
         for table, column in (*self.personal, *self.kept):
