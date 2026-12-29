@@ -76,8 +76,8 @@ def test_a_paper_book_that_ticked_is_explained_to_the_cent(client, settings, see
     assert body["start_day"] == "2026-03-20" and body["end_day"] == "2026-03-31"
     assert body["change"] == pytest.approx(last["total_value"] - 10_000.0)
     assert body["parts"]["unexplained"] == pytest.approx(0.0, abs=0.005)
-    for where in body["unexplained"].values():
-        assert where == pytest.approx(0.0, abs=0.005)
+    for where in ("shares", "cash", "prices"):
+        assert body["unexplained"][where] == pytest.approx(0.0, abs=0.005)
     assert body["parts"]["trades"] > 0  # bought in the period, and UP.US only rises
     assert body["parts"]["dividends"] > 0
     assert body["parts"]["costs"] < 0
@@ -235,5 +235,5 @@ def test_a_simulated_book_says_when_it_ignores_currency(services, settings):
     _snapshot(path, "pf_default", "2026-03-30", 0.0, '{"UP.US": 1}', 198.0)
     _snapshot(path, "pf_default", "2026-03-31", 0.0, '{"UP.US": 1}', 199.0)
     view = ValueChangeService(AppContext(settings)).explain("pf_default", "1d")
-    assert view.parts is not None and view.parts.currency == 0
+    assert view.parts is not None and view.parts.exchange_rates == 0
     assert any("one for one" in n for n in view.notes)

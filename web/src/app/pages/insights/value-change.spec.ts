@@ -55,7 +55,7 @@ describe('ValueChange (REQ-PORT-PNL-22)', () => {
     expect(line(el, 'trades')).toContain('+$120.00');
     expect(line(el, 'dividends')).toContain('+$30.00');
     expect(line(el, 'costs')).toContain('-$20.00');
-    expect(line(el, 'costs')).toContain('Fees -$12.00, slippage -$5.00');
+    expect(line(el, 'costs')).toContain('Fees -\u2060$12.00, slippage -\u2060$5.00');
     expect(line(el, 'cash')).toContain('+$5.00');
     expect(block(el, '.edge:last-child')).toContain('$106,000.00');
   });
@@ -90,7 +90,7 @@ describe('ValueChange (REQ-PORT-PNL-22)', () => {
     });
     const said = el.querySelector('.reasons')?.textContent ?? '';
     expect(said).toContain('+$50.00: shares came or went');
-    expect(said).toContain('-$50.00: the saved values');
+    expect(said).toContain('-\u2060$50.00: the saved values');
     expect(said).toContain('XYZ.US');
     expect(said).toContain('No exchange rate from GBP to USD');
   });

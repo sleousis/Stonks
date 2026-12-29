@@ -152,7 +152,9 @@ interface Row {
                       [style.width.%]="line.width"
                     ></span>
                   </dd>
-                  <dd class="num" [class]="tone(line.value)">{{ signed(line.value) }}</dd>
+                  <dd class="num" [class]="line.key === 'unexplained' ? '' : tone(line.value)">
+                    {{ signed(line.value) }}
+                  </dd>
                 </div>
               }
               <div class="sum">
@@ -199,6 +201,7 @@ interface Row {
                 [columns]="columns()"
                 [rowKey]="rowKey"
                 [hoist]="false"
+                phone="scroll"
               />
             }
           } @else {
@@ -241,6 +244,9 @@ interface Row {
     }
     dt .hint {
       display: block;
+      color: var(--muted);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-regular);
     }
     dd {
       margin: 0;
@@ -353,9 +359,9 @@ export class ValueChange {
     const c = v.costs;
     if (!c || !(some(c.fees) || some(c.slippage) || some(c.other))) return t('None.');
     return t('Fees {fees}, slippage {slippage}, financing and other {other}.', {
-      fees: this.signed(c.fees),
-      slippage: this.signed(c.slippage),
-      other: this.signed(c.other),
+      fees: this.inText(c.fees),
+      slippage: this.inText(c.slippage),
+      other: this.inText(c.other),
     });
   }
 
@@ -369,21 +375,21 @@ export class ValueChange {
       said.push(
         t(
           '{amount}: shares came or went with no trade or split recorded for them. A transfer between brokers looks like this.',
-          { amount: this.signed(left.shares) },
+          { amount: this.inText(left.shares) },
         ),
       );
     if (some(left.cash))
       said.push(
         t(
           "{amount}: cash moved with no entry behind it. A deposit, a fee or a dividend may be missing from your broker's records.",
-          { amount: this.signed(left.cash) },
+          { amount: this.inText(left.cash) },
         ),
       );
     if (some(left.prices))
       said.push(
         t(
           '{amount}: the saved values do not match the prices known now. A price was corrected later or is missing, or a split was recorded late.',
-          { amount: this.signed(left.prices) },
+          { amount: this.inText(left.prices) },
         ),
       );
     if (v.unpriced?.length)
@@ -464,5 +470,7 @@ export class ValueChange {
       signed: true,
       currency: this.currency(),
     });
+  /** The same inside a sentence: the minus never ends a line without its amount. */
+  private readonly inText = (value: number) => this.signed(value).replace('-', '-\u2060');
   protected readonly tone = (value: number) => (some(value) ? (value > 0 ? 'gain' : 'loss') : '');
 }
