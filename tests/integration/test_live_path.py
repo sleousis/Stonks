@@ -169,4 +169,5 @@ def test_an_exchange_with_no_test_account_shows_the_practice_stage(state):
     items = _by_key(path)
     assert items["stage_broker_paper"].state == "done"
     assert items["broker_paper_sessions"].detail == "Practice sessions: 0 of 20."
+    assert items["rehearsals"].detail.startswith("Still to rehearse at the practice stage:")
     assert path.next_key != "stage_broker_paper"

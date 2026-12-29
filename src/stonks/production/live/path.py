@@ -159,7 +159,7 @@ def real_money_path(
         _stage_item(paper, here, report),
         _paper_sessions(state, portfolio_id, settings, here, paper),
         _drill(drill_check(state, portfolio_id, today, settings.drill_max_age_days), past_paper),
-        _rehearsals(rehearsal_checks(state, portfolio_id, today, settings), past_paper),
+        _rehearsals(rehearsal_checks(state, portfolio_id, today, settings), past_paper, paper),
         _allocation(facts.allocation_set),
         _stage_item(LIVE, here, report, paper),
     ]
@@ -417,7 +417,7 @@ def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
     )
 
 
-def _rehearsals(checks: Sequence[GateCheck], passed_gate: bool) -> PathItem:
+def _rehearsals(checks: Sequence[GateCheck], passed_gate: bool, paper: LiveStage) -> PathItem:
     """The rehearsals of design section 1 and the time-off drill
     (REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8)."""
     from stonks.production.live.rehearsals import KIND_TITLES
@@ -428,12 +428,13 @@ def _rehearsals(checks: Sequence[GateCheck], passed_gate: bool) -> PathItem:
         return PathItem(
             "rehearsals", title, "done", "Every rehearsal passed at the broker.", None, None
         )
+    place = "at the practice stage" if paper == PRACTICE else "at the broker's paper account"
     names = ", ".join(KIND_TITLES[c.name.removeprefix("rehearsal_")] for c in left)
     return PathItem(
         "rehearsals",
         title,
         "waiting",
-        f"Still to rehearse at the broker's paper account: {names}.",
+        f"Still to rehearse {place}: {names}.",
         "Your admin rehearses each one, then records it (stonks live rehearsal record).",
         "admin",
         value=len(checks) - len(left),

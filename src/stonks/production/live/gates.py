@@ -813,7 +813,11 @@ def _practice_path(g: GateInput) -> GateCheck:
     return GateCheck(
         "practice_path",
         ok,
-        f"practised in {stage}, as {route.name} asks"
+        (
+            f"practised at the test account of {route.name}"
+            if route.test_account
+            else f"practised in Stonks, as {route.name} has no test account"
+        )
         if ok
         else f"{route.name} {'has a' if route.test_account else 'has no'} test account: move"
         f" down and practise in {needed}",

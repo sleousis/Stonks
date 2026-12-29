@@ -122,7 +122,7 @@
                       />
                       <span class="check-detail">
                         @if (row.found; as f) {
-                          <span class="num">{{ quantity(f.quantity) }}</span>
+                          <span class="num">{{ quantity(f.quantity) }}</span>&ngsp;
                           <strong class="ticker">{{ f.ticker }}</strong>,
                           <span class="num">{{ dateTime(f.checked_at) }}</span>{{
                             f.passed ? '' : '. ' + f.detail
