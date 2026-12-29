@@ -175,7 +175,7 @@ def test_gemma_style_tool_text_runs_through_the_chat_loop(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "how is AAPL.US doing?")
             await h.runtime.wait(tid)
 
     run(go)

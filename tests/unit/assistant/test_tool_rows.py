@@ -49,10 +49,10 @@ def _ending(h, cid) -> str:
     return last["result"]["ending"] if last["type"] == "RUN_FINISHED" else last["code"]
 
 
-def _go(h, cid, extra: dict[str, Any] | None = None) -> str:
+def _go(h, cid, extra: dict[str, Any] | None = None, text: str = "hello") -> str:
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid, extra=extra)
+            tid, _ = h.start(cid, text, extra=extra)
             await h.runtime.wait(tid)
         return tid
 
@@ -98,7 +98,7 @@ def test_a_loop_ends_with_a_plain_summary_not_an_error(tmp_path):
     model = FakeChatModel(turns=[same, same, same, Script(text="AAPL closed at 190.")])
     h = harness(tmp_path, model)
     cid = h.conversation()
-    tid = _go(h, cid)
+    tid = _go(h, cid, text="look at AAPL.US")
     assert _ending(h, cid) == "loop_detected"
     assert h.store.turn(tid).status == "done"
     assert not any(w["type"] == "RUN_ERROR" for w in h.wire(cid))
@@ -138,7 +138,7 @@ def test_function_markup_becomes_a_real_call(tmp_path):
     )
     h = harness(tmp_path, model)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, text="look at AAPL.US")
     assert h.bridge.calls == [("get_bars", {"ticker": "AAPL.US"})]
     text = "".join(w["delta"] for w in h.wire(cid) if w["type"] == "TEXT_MESSAGE_CONTENT")
     assert "<function=" not in text
@@ -221,7 +221,7 @@ def test_a_tool_without_a_portfolio_argument_never_asks(tmp_path):
     )
     h = harness(tmp_path, model, bridge=BookBridge())
     cid = h.conversation()
-    _go(h, cid, {"portfolios": TWO_BOOKS})
+    _go(h, cid, {"portfolios": TWO_BOOKS}, text="look at $A")
     assert h.bridge.calls == [("get_bars", {"ticker": "A"})]
 
 
@@ -310,7 +310,7 @@ def test_a_trimmed_result_says_how_much_the_model_saw_and_keeps_the_whole(tmp_pa
     )
     h = harness(tmp_path, model, bridge=BigBridge(), max_tool_result_chars=1000)
     cid = h.conversation()
-    _go(h, cid)
+    _go(h, cid, text="look at $A")
     trimmed = _metas(h, cid)["b1"]["trimmed"]
     assert trimmed["shownChars"] <= 1000 < trimmed["totalChars"]
     seen = next(m for m in h.store.all_messages(cid) if m.role == "tool")
@@ -333,7 +333,7 @@ def test_each_card_says_whether_it_reads_or_changes_data(tmp_path):
     )
     h = harness(tmp_path, model)
     cid = h.conversation(categories=["alerts"])
-    _go(h, cid)
+    _go(h, cid, text="look at $A T0 T1 T2 T3 T4 T5 T6")
     metas = _metas(h, cid)
     assert metas["r1"]["badge"] == "reads"
     assert metas["w1"]["badge"] == "changes"

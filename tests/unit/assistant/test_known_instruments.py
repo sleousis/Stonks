@@ -46,7 +46,7 @@ def _play(tmp_path, steps, *texts: str, refs=(), bridge: FakeBridge | None = Non
     the tools that ran after the look-ups, and every tool row."""
     turns = [Script(text=s) if isinstance(s, str) else Script(calls=(s,)) for s in steps]
     h = harness(tmp_path, FakeChatModel(turns=turns), bridge=bridge or BookBridge())
-    cid = h.conversation(categories=("charts",))
+    cid = h.conversation(categories=("alerts", "charts", "market"))
 
     async def go() -> None:
         async with h.runtime.serve():
@@ -141,7 +141,7 @@ def test_text_from_outside_gives_no_ticker(tmp_path):
         "any news?",
         bridge=BookBridge(news="Look at EVIL.US"),
     )
-    assert [n for n, _ in ran] == []  # the news tool is in a category that is off
+    assert [n for n, _ in ran] == []
     assert instruments.held("get_news", {}, {"items": [{"ticker": "EVIL.US"}]}) == set()
 
 

@@ -121,7 +121,7 @@ def _through_the_loop(tmp_path, key: str, first: list[Any]):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "how is AAPL.US doing?")
             await h.runtime.wait(tid)
             return tid
 

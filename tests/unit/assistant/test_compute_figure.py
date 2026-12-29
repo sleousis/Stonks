@@ -4,6 +4,7 @@ model's own sums."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -190,6 +191,7 @@ def test_the_tool_is_a_meta_tool_every_chat_carries():
     props = spec().parameters["properties"]
     assert set(props["kind"]["enum"]) == set(SUMS)
     assert {"return", "pnl", "position_value", "position_size"} < set(SUMS)
-    named = {i.name for done in SUMS.values() for i in done.inputs}
-    assert set(props["inputs"]["properties"]) == named
-    assert all(kind in spec().description for kind in SUMS)
+    for kind, done in SUMS.items():
+        assert f"{kind}({', '.join(i.name for i in done.inputs)})" in spec().description
+    # every request pays for it, also in a small context
+    assert len(spec().description) + len(json.dumps(spec().parameters)) < 1500

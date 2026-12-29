@@ -111,7 +111,7 @@ def test_a_change_card_that_times_out_is_refused_and_the_chat_moves_on(app, clie
     ]
     cid = _chat(client, headers)
     client.patch(f"{API}/{cid}", json={"toolCategories": ["alerts"]}, headers=headers)
-    tid = _send(client, headers, cid, "alert me", "c-00000001").json()["turn"]["id"]
+    tid = _send(client, headers, cid, "alert me on AAPL", "c-00000001").json()["turn"]["id"]
     _wait(app, tid)
     card = client.get(f"{API}/{cid}", headers=headers).json()["pendingInterrupt"]
     assert card["reason"] == "confirm"

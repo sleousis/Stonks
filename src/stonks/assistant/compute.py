@@ -63,7 +63,7 @@ class Input:
 
 @dataclass(frozen=True)
 class Sum:
-    #: One line for the model.
+    #: What the model must know besides the names. Empty: they say it all.
     about: str
     inputs: tuple[Input, ...]
     work: Callable[[dict[str, Any]], dict[str, Any]]
@@ -170,62 +170,62 @@ _SHARES = _in("shares_outstanding", key="outstanding|shares? issued|common share
 
 #: The sums the tool knows, by their kind.
 SUMS: dict[str, Sum] = {
-    "return": Sum("change in %", (_in("start_value", said=True), _in("end_value", said=True)),
-                  _return),
+    "return": Sum(
+        "in %", (_in("start_value", said=True), _in("end_value", said=True)), _return
+    ),
     "pnl": Sum(
-        "profit or loss of a trade",
+        "",
         tuple(_in(n, said=True) for n in ("entry_price", "exit_price", "quantity")),
         lambda n: _money((n["exit_price"] - n["entry_price"]) * n["quantity"]),
     ),
     "position_value": Sum(
-        "what a holding is worth", (_in("quantity", said=True), _in("price", said=True)),
+        "", (_in("quantity", said=True), _in("price", said=True)),
         lambda n: _money(n["quantity"] * n["price"]),
     ),
     "position_size": Sum(
-        "whole shares for a target weight",
+        "whole shares",
         (_in("equity", said=True), _in("weight_pct", said=True), _in("price", said=True)),
         _position_size,
     ),
     "cagr": Sum(
-        "yearly return in %",
+        "yearly return",
         (_in("start_value"), Input("start_day", day_of="start_value"),
          _in("end_value"), Input("end_day", day_of="end_value")),
         _cagr,
     ),
-    "drawdown": Sum("fall from a peak in %", (_in("peak_value"), _in("low_value")), _drawdown),
+    "drawdown": Sum("", (_in("peak_value"), _in("low_value")), _drawdown),
     "portfolio_weight": Sum(
-        "share of a portfolio in %", (_in("holding_value", "value"), _in("portfolio_value", "value")),
+        "", (_in("holding_value", "value"), _in("portfolio_value", "value")),
         _portfolio_weight, one_ticker=False,
     ),
     "price_to_earnings": Sum(
-        "P/E, with twelve months of earnings",
+        "12 months of earnings",
         (_in("price", "price"), _in("earnings_per_share", "eps", signed=True)), _price_to_earnings,
     ),
     "dividend_yield": Sum(
-        "in %, with twelve months of dividends",
+        "12 months of dividends",
         (_in("yearly_dividend", "dividend"), _in("price", "price")), _dividend_yield,
     ),
     "market_cap": Sum(
-        "company value", (_in("price", "price"), _SHARES),
+        "", (_in("price", "price"), _SHARES),
         lambda n: _money(n["price"] * n["shares_outstanding"]),
     ),
     "enterprise_value": Sum(
-        "company value with its debt, less its cash",
-        (_in("market_cap", "market_cap"), _DEBT, _in("cash", "cash")),
+        "", (_in("market_cap", "market_cap"), _DEBT, _in("cash", "cash")),
         lambda n: _money(n["market_cap"] + n["total_debt"] - n["cash"]),
     ),
-    "net_margin": Sum("net profit per sale in %", (_NET_INCOME, _in("revenue", "revenue")),
-                      _net_margin),
-    "return_on_equity": Sum("in %", (_NET_INCOME, _EQUITY), _return_on_equity),
-    "debt_to_equity": Sum("debt per unit of equity", (_DEBT, _EQUITY), _debt_to_equity),
+    "net_margin": Sum("", (_NET_INCOME, _in("revenue", "revenue")), _net_margin),
+    "return_on_equity": Sum("", (_NET_INCOME, _EQUITY), _return_on_equity),
+    "debt_to_equity": Sum("", (_DEBT, _EQUITY), _debt_to_equity),
     "free_cash_flow": Sum(
-        "operating cash less investment", (_in("operating_cash_flow", key="operating|operations", signed=True),
-                                         _in("capex", key="cap ?ex|capital exp")),
+        "",
+        (_in("operating_cash_flow", key="operating|operations", signed=True),
+         _in("capex", key="cap ?ex|capital exp")),
         # a statement may write the money spent with a minus
         lambda n: _money(n["operating_cash_flow"] - abs(n["capex"])),
     ),
     "risk_reward": Sum(
-        "gain at the target per unit lost at the stop",
+        "",
         (_in("entry_price", said=True), _in("stop_price", said=True),
          _in("target_price", said=True)),
         _risk_reward,
@@ -377,24 +377,23 @@ def _shared(
 
 
 def spec() -> ToolSpec:
-    """The meta tool every chat request carries."""
-    fields: dict[str, dict[str, str]] = {}
-    for done in SUMS.values():
-        for need in done.inputs:
-            fields[need.name] = {"type": "string" if need.day_of else "number"}
+    """The meta tool every chat request carries. It is kept short, since a
+    small context pays for it in every call: the inputs are named once, in the
+    description, and :func:`compute` checks their types."""
     kinds = " ".join(
-        f"{kind} ({done.about}): {', '.join(i.name for i in done.inputs)}."
+        f"{kind}({', '.join(i.name for i in done.inputs)}){f' {done.about}' if done.about else ''};"
         for kind, done in SUMS.items()
     )
     return ToolSpec(
         COMPUTE_TOOL,
-        "Work out a figure in Stonks instead of doing the sum yourself. Copy every input exactly "
-        "from a tool result of this turn, of one instrument. Never estimate one. " + kinds,
+        "Do a sum in Stonks, never yourself. Copy each input exactly from a tool result of this "
+        "turn, or from the person's words if they chose it, all of one instrument. Days are YYYY-MM-DD. "
+        + kinds,
         {
             "type": "object",
             "properties": {
                 "kind": {"type": "string", "enum": list(SUMS)},
-                "inputs": {"type": "object", "properties": fields},
+                "inputs": {"type": "object"},
             },
             "required": ["kind", "inputs"],
         },
