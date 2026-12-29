@@ -52,6 +52,13 @@ def test_a_good_file_opens(tmp_path):
             duckdb.IOException("IO Error: it is being used by another process."),
             "another process has it open",
         ),
+        (
+            duckdb.FatalException(
+                "FATAL Error: Failed: database has been invalidated because of a previous "
+                "fatal error."
+            ),
+            "The app opens it again by itself",
+        ),
         (PermissionError(13, "Permission denied"), "Permission denied"),
     ],
 )
