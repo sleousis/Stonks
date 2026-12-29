@@ -33,7 +33,6 @@ import {
 } from './factor-requests';
 
 const KINDS = ['expression', 'fundamental', 'screen'] as const;
-type Kind = (typeof KINDS)[number];
 
 const COLUMNS: readonly TableColumn<FactorView>[] = [
   // The human name leads; the id waits in the row detail (F59).

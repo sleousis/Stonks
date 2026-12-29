@@ -273,7 +273,7 @@ const print = (d: Draft) => JSON.stringify([d.name.trim(), toSpec(d.tree, d.miss
                 [universes]="universeList()"
                 [watchlists]="watchlistList()"
                 [sharedBasket]="basket()"
-                (onTrial)="history.reload()"
+                (registered)="history.reload()"
               />
             </div>
           </section>

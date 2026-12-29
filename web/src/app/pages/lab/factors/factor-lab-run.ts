@@ -364,7 +364,7 @@ export class FactorLabRun {
   /** The ranking's name, when the factor is one. */
   readonly name = input('');
   /** The strategy went on trial. */
-  readonly onTrial = output<string>();
+  readonly registered = output<string>();
   /** The library factor, when it is one: its hypothesis starts the form. */
   readonly info = input<FactorView | null>(null);
   readonly universes = input<readonly UniverseView[]>([]);
@@ -446,7 +446,7 @@ export class FactorLabRun {
       const result = await this.lab.registerLabRun(jobId);
       if (this.run.jobId() !== jobId) return;
       this.run.result.set(result);
-      if (result.registered_strategy_id) this.onTrial.emit(result.registered_strategy_id);
+      if (result.registered_strategy_id) this.registered.emit(result.registered_strategy_id);
       this.toasts.success(t('It passed and is on trial'));
     } catch {
       // The error interceptor already showed the API's message.

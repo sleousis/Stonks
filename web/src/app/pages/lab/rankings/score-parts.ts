@@ -1,11 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  resource,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, resource } from '@angular/core';
 
 import { RankingsService } from '../../../api/rankings.service';
 import type { FactorView, RankPartView, RankingExplainRequest } from '../../../api/models';
