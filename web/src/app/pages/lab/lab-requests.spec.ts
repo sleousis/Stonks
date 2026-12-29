@@ -1,3 +1,5 @@
+import OPENAPI from '../../../../openapi.json';
+import type { CostModelPreset } from '../../api/models';
 import { CATALOG, MACRO, MOMENTUM } from '../../../testing/lab-fixtures';
 import { defaultParamValues } from '../../shared/ui/param-form/param-spec';
 import { SURVIVAL_TEST_CATALOG } from './lab-test-fixtures';
@@ -8,6 +10,7 @@ import {
   backtestErrors,
   buildBacktestRequest,
   buildLabRunRequest,
+  costFields,
   defaultBacktestForm,
   defaultLabRunForm,
   defaultLabWindow,
@@ -17,6 +20,7 @@ import {
   assetClassWords,
   groupStrategies,
   strategyTitle,
+  labCostFields,
   labRunErrors,
   parseTickers,
   SUITES,
@@ -26,6 +30,10 @@ import {
 } from './lab-requests';
 
 const TODAY = new Date(Date.UTC(2026, 8, 26));
+
+/** Every cost preset the server offers, read from its own API description. */
+const OFFERED_PRESETS = OPENAPI.components.schemas.CostModelPreset.properties.name
+  .enum as CostModelPreset['name'][];
 
 function backtestForm(patch: Partial<BacktestForm> = {}): BacktestForm {
   return {
@@ -109,6 +117,32 @@ describe('lab requests', () => {
       );
       expect(flat.cost_model).toBeUndefined();
       expect(flat).toMatchObject({ slippage_bps: 7.5, fee_per_trade: 1 });
+    });
+
+    it('sends every cost preset the server offers', () => {
+      expect(OFFERED_PRESETS).toContain('ibkr_tiered');
+      expect(OFFERED_PRESETS).toContain('ibkr_fixed');
+      for (const cost of OFFERED_PRESETS) {
+        const body = buildBacktestRequest(backtestForm({ cost }), MOMENTUM);
+        expect(body.cost_model, cost).toBe(cost);
+        expect(labCostFields(backtestForm({ cost })), cost).toEqual({ cost_model: cost });
+      }
+    });
+
+    it('sends a preset it has never heard of, so the server can refuse it', () => {
+      const cost = 'tomorrow' as CostModelPreset['name'];
+      expect(costFields(backtestForm({ cost }))).toEqual({ cost_model: 'tomorrow' });
+    });
+
+    it('charges nothing when a person sets both flat costs to 0', () => {
+      // 0 and 0 look like "no costs given" to the server, which then charges the defaults.
+      const cost = { cost: 'flat', slippageBps: 0, feePerTrade: 0 } as const;
+      expect(costFields(backtestForm(cost))).toEqual({ cost_model: 'zero' });
+    });
+
+    it('sends no cost with a lab run for the default and for flat costs', () => {
+      expect(labCostFields(backtestForm({ cost: 'configured' }))).toEqual({});
+      expect(labCostFields(backtestForm({ cost: 'flat', slippageBps: 5 }))).toEqual({});
     });
 
     it('validates the window, tickers, params and amounts', () => {

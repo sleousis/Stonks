@@ -52,6 +52,16 @@ class TelegramUpdate:
     callback_id: str | None = None
 
 
+@dataclass(frozen=True)
+class UpdateBatch:
+    """What one ``getUpdates`` brought: the updates the bot can read, and
+    the highest id of all that came, read or not, so that every one of them
+    is confirmed (``None``: nothing came)."""
+
+    updates: tuple[TelegramUpdate, ...] = ()
+    last_id: int | None = None
+
+
 class TelegramApiError(RuntimeError):
     """A Bot API call failed. ``status`` is the HTTP status (or the Bot
     API's ``error_code``), ``None`` for a network failure. ``retryable``
@@ -73,7 +83,7 @@ class TelegramApiError(RuntimeError):
 
 class TelegramApi(ABC):
     @abstractmethod
-    def get_updates(self, offset: int | None, timeout: int) -> list[TelegramUpdate]:
+    def get_updates(self, offset: int | None, timeout: int) -> UpdateBatch:
         """Updates with an id >= ``offset``, waiting up to ``timeout``
         seconds for one. Passing a later offset confirms the earlier ones."""
 
@@ -97,13 +107,19 @@ def clip(text: str) -> str:
     return text if len(text) <= MAX_TEXT else text[: MAX_TEXT - 1] + "…"
 
 
+def _update_id(raw: Any) -> int | None:
+    found = raw.get("update_id") if isinstance(raw, dict) else None
+    return found if isinstance(found, int) else None
+
+
 def parse_update(raw: Any) -> TelegramUpdate | None:
     """Our update for a Bot API update dict, or ``None`` for anything that
     is not a text message or a pressed button."""
-    if not isinstance(raw, dict) or not isinstance(raw.get("update_id"), int):
+    update_id = _update_id(raw)
+    if update_id is None:
         return None
     if isinstance(raw.get("callback_query"), dict):
-        return _parse_button(raw["update_id"], raw["callback_query"])
+        return _parse_button(update_id, raw["callback_query"])
     message = raw.get("message") or raw.get("edited_message")
     if not isinstance(message, dict):
         return None
@@ -116,7 +132,7 @@ def parse_update(raw: Any) -> TelegramUpdate | None:
         "username"
     )
     return TelegramUpdate(
-        update_id=raw["update_id"],
+        update_id=update_id,
         chat_id=str(chat["id"]),
         text=text,
         username=str(username) if username else None,
@@ -166,7 +182,7 @@ class HttpTelegramApi(TelegramApi):
     def redact(self, text: str) -> str:
         return text.replace(self._token, "***")
 
-    def get_updates(self, offset: int | None, timeout: int) -> list[TelegramUpdate]:
+    def get_updates(self, offset: int | None, timeout: int) -> UpdateBatch:
         body: dict[str, Any] = {
             "timeout": timeout,
             "allowed_updates": ["message", "callback_query"],
@@ -174,8 +190,10 @@ class HttpTelegramApi(TelegramApi):
         if offset is not None:
             body["offset"] = offset
         result = self._call("getUpdates", body, wait=timeout)
-        updates = [parse_update(u) for u in (result if isinstance(result, list) else [])]
-        return [u for u in updates if u is not None]
+        raws = result if isinstance(result, list) else []
+        ids = [i for i in map(_update_id, raws) if i is not None]
+        updates = [u for u in map(parse_update, raws) if u is not None]
+        return UpdateBatch(tuple(updates), max(ids, default=None))
 
     def send_message(self, chat_id: str, text: str, buttons: Sequence[Button] = ()) -> None:
         body: dict[str, Any] = {

@@ -46,13 +46,13 @@
 
   @include bp.phone {
     button {
-      min-height: calc(var(--touch-min) - 6px);
+      min-height: var(--touch-min);
     }
   }
 
   @include bp.coarse {
     button {
-      min-height: calc(var(--touch-min) - 6px);
+      min-height: var(--touch-min);
     }
   }
 }
