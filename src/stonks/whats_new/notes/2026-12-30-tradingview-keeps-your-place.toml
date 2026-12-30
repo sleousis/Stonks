@@ -6,5 +6,5 @@ en = "Making a TradingView file keeps your place"
 el = "Το αρχείο για το TradingView κρατά τη θέση σας"
 
 [body]
-en = "If you use the keyboard or a screen reader, pressing Make the script no longer sends you back to the top of the page. You go on from the same section, where the file and its notes appear."
-el = "Αν χρησιμοποιείτε το πληκτρολόγιο ή πρόγραμμα ανάγνωσης οθόνης, το κουμπί Δημιουργία του κώδικα δεν σας γυρίζει πια στην αρχή της σελίδας. Συνεχίζετε από την ίδια ενότητα, εκεί όπου εμφανίζονται το αρχείο και οι σημειώσεις του."
+en = "If you use the keyboard or a screen reader, making the file no longer sends you back to the top of the page. You go on from the same section, where the file and its notes appear."
+el = "Αν χρησιμοποιείτε το πληκτρολόγιο ή πρόγραμμα ανάγνωσης οθόνης, η δημιουργία του αρχείου δεν σας γυρίζει πια στην αρχή της σελίδας. Συνεχίζετε από την ίδια ενότητα, εκεί όπου εμφανίζονται το αρχείο και οι σημειώσεις του."
