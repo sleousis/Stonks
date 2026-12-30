@@ -119,6 +119,20 @@ class KeyRing:
             pairs.append((key_id, key))
         return cls(pairs)
 
+    @classmethod
+    def from_env(cls, environ: dict[str, str] | None = None) -> KeyRing:
+        env = os.environ if environ is None else environ
+        spec = env.get(KEYS_ENV)
+        if not spec and env.get(KEY_FILE_ENV):
+            path = Path(env[KEY_FILE_ENV])
+            try:
+                spec = path.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise SecretKeyMissing(
+                    f"cannot read {KEY_FILE_ENV} ({path}): {type(exc).__name__}"
+                ) from None
+        return cls.parse(spec or "")
+
     def key(self, key_id: str) -> bytes:
         try:
             return self._keys[key_id]
@@ -141,17 +155,7 @@ class SecretBox:
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> SecretBox:
-        env = os.environ if environ is None else environ
-        spec = env.get(KEYS_ENV)
-        if not spec and env.get(KEY_FILE_ENV):
-            path = Path(env[KEY_FILE_ENV])
-            try:
-                spec = path.read_text(encoding="utf-8")
-            except OSError as exc:
-                raise SecretKeyMissing(
-                    f"cannot read {KEY_FILE_ENV} ({path}): {type(exc).__name__}"
-                ) from None
-        return cls(KeyRing.parse(spec or ""))
+        return cls(KeyRing.from_env(environ))
 
     @property
     def active_key_id(self) -> str:

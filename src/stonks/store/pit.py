@@ -170,9 +170,18 @@ class PitSession:
     never reads the whole bar store (P49). :data:`WHOLE_LAKE`, the default,
     lists every name in the lake: code in ``src/`` always says which."""
 
-    def __init__(self, lake: Any, *, listed: Iterable[str] | None = WHOLE_LAKE) -> None:
+    def __init__(
+        self,
+        lake: Any,
+        *,
+        listed: Iterable[str] | None = WHOLE_LAKE,
+        traded: Iterable[str] | None = None,
+    ) -> None:
+        """``traded``: the names the run may trade, without the benchmark and
+        the tickers a strategy only reads. ``None``: not known."""
         self.lake = lake
         self.listed: tuple[str, ...] | None = _names(listed)
+        self.traded: tuple[str, ...] | None = _names(traded)
         self._cache: dict[Hashable, Any] = {}
         self._latest: dict[Hashable, tuple[Hashable, Any]] = {}
 
@@ -183,9 +192,11 @@ class PitSession:
         decision_interval: Interval | None = None,
         allow_raw: bool = False,
         listed: Iterable[str] | None = None,
+        traded: Iterable[str] | None = None,
     ) -> PointInTimeLake:
         """The view of this session's lake at a decision on ``as_of``.
-        ``listed`` names what this view lists instead of the session's."""
+        ``listed`` names what this view lists instead of the session's, and
+        ``traded`` what its strategy may trade."""
         return PointInTimeLake(
             self.lake,
             as_of,
@@ -193,6 +204,7 @@ class PitSession:
             allow_raw=allow_raw,
             session=self,
             listed=listed,
+            traded=traded,
         )
 
     def cached(self, key: Hashable, load: Callable[[], Any]) -> Any:
@@ -262,6 +274,7 @@ class PointInTimeLake:
         allow_raw: bool = False,
         session: PitSession | None = None,
         listed: Iterable[str] | None = None,
+        traded: Iterable[str] | None = None,
     ) -> None:
         self._lake = lake
         self._as_of = as_datetime(as_of)
@@ -269,6 +282,7 @@ class PointInTimeLake:
         self._allow_raw = allow_raw
         self._session = session if session is not None else PitSession(lake, listed=listed)
         self._listed = self._session.listed if listed is None else _names(listed)
+        self._traded = self._session.traded if traded is None else _names(traded)
         self._reach = decision_reach(self._as_of, decision_interval)
         self._known = known_through(self._as_of, decision_interval)
         #: Filings carry no time of day, so one is used from the day after
@@ -306,6 +320,12 @@ class PointInTimeLake:
     def listed(self) -> tuple[str, ...] | None:
         """The names ``bar_tickers`` may list, ``None`` for the whole lake."""
         return self._listed
+
+    @property
+    def traded(self) -> tuple[str, ...] | None:
+        """The names the run may trade (what a score compares), or ``None``
+        when the run did not say."""
+        return self._traded
 
     def bar_cutoff(self, interval: Interval) -> datetime:
         """The latest visible stamp of an ``interval`` bar."""

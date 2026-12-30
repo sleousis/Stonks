@@ -13,13 +13,14 @@ import pytest
 from stonks.strategies.rules import TEMPLATES
 from tests.unit.pine.kit import cmp, export, num, of, our_trades, rules, script_of, walk
 from tests.unit.pine.runner import Chart, PineError, PineRun
+from tests.unit.pine.test_pine_formulas import NO_FORM
 
 GOLDEN = Path(__file__).parents[1] / "flow" / "golden_specs.jsonl"
 
 
 def _exportable() -> list[tuple[str, dict[str, Any]]]:
     """The Studio's golden rules a script can hold, without the parts it
-    names as missing (the market filter and the typed list)."""
+    names as missing (the market filter, enough names say yes and the list)."""
     out = []
     for line in GOLDEN.read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
@@ -28,7 +29,10 @@ def _exportable() -> list[tuple[str, dict[str, Any]]]:
         classes = spec.get("universe", {}).get("asset_classes", ["equity"])
         spec["universe"] = {"asset_classes": classes}
         figures = [i for i in spec["indicators"] if i["kind"] in _FIGURES]
-        if spec.get("interval", "1d") == "1d" and not figures:
+        no_form = [i for i in spec["indicators"] if i["kind"] in NO_FORM or i.get("every")]
+        refused = figures or no_form or spec.get("schedule", "day") != "day"
+        spec.pop("breadth", None)
+        if spec.get("interval", "1d") == "1d" and not refused:
             out.append((row["id"], spec))
     return out
 

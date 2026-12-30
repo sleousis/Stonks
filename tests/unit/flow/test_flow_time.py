@@ -76,7 +76,7 @@ def _measures() -> list[tuple[str, Any]]:
     for kind, block in block_registry().items():
         if not isinstance(block, Measure) or isinstance(block, CompanyFigure):
             continue  # a figure reads reports: tests/unit/test_company_series.py cuts those
-        raw = block.indicator(block.Settings())
+        raw = block.indicator(block.Settings.model_validate(dict(block.start)))
         assert raw is not None, kind
         out.append((kind, _INDICATOR.validate_python({"id": "m", **raw})))
     return out
@@ -95,7 +95,9 @@ def test_every_block_declares_the_tables_it_reads() -> None:
             assert "statements" in block.reads, kind
         elif isinstance(block, Measure):
             assert {"bars", "splits", "dividends"} <= set(block.reads), kind
-        if block.lane in ("decide", "how_much", "holdings"):
+        # A check of the whole market reads a market ticker or who is asked.
+        market = "market" in block.outputs
+        if block.lane in ("decide", "how_much", "holdings") and not market:
             assert block.reads == (), f"{kind} reads only its inputs"
 
 

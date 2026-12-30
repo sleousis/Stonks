@@ -22,6 +22,7 @@ LAB_KINDS = frozenset(
         "lab_run",
         "lab_sweep",
         "studio_lab_run",
+        "studio_lockbox",
         "lab_verify",
         "lab_strategy_snapshot",
         "model_retrain",

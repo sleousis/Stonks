@@ -59,6 +59,7 @@ LAB_RESULT_KINDS: tuple[str, ...] = (
     "signal_ic",
     "studio_backtest",
     "studio_lab_run",
+    "studio_lockbox",
 )
 
 #: Kinds that tell their owner when a long one ends, with the words for each.
@@ -82,6 +83,7 @@ FINISH_NOTICE_KINDS: dict[str, str] = {
     "signal_ic": "signal check",
     "studio_backtest": "Studio backtest",
     "studio_lab_run": "Studio lab run",
+    "studio_lockbox": "final check",
     "universe_ensure": "data update",
     "universe_refresh": "universe update",
 }

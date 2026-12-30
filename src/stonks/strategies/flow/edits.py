@@ -46,6 +46,7 @@ class NewBlock(_Edit):
     v: int | None = Field(default=None, ge=1, description="Default: the newest version.")
     set: dict[str, Any] = Field(default_factory=dict)
     inputs: dict[BlockId, BlockId] = Field(default_factory=dict, alias="in")
+    off: bool = False
 
 
 class AddBlock(_Edit):
@@ -89,6 +90,23 @@ class Disconnect(_Edit):
     input: BlockId
 
 
+class SetOff(_Edit):
+    """Switch a block off or on again. A block that is off keeps its settings
+    and connections, and the strategy runs as if it were not there."""
+
+    op: Literal["set_off"]
+    id: BlockId
+    off: bool
+
+
+class UpgradeBlock(_Edit):
+    """Move a block to the newest version of its maths. Until somebody does,
+    a strategy keeps the version it was built on."""
+
+    op: Literal["upgrade_block"]
+    id: BlockId
+
+
 class SetText(_Edit):
     """Change the name, the description or the hypothesis."""
 
@@ -115,7 +133,16 @@ class SetView(_Edit):
 
 
 FlowEdit = Annotated[
-    AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetText | SetInterval | SetView,
+    AddBlock
+    | RemoveBlock
+    | SetFields
+    | Connect
+    | Disconnect
+    | SetOff
+    | UpgradeBlock
+    | SetText
+    | SetInterval
+    | SetView,
     Field(discriminator="op"),
 ]
 
@@ -223,6 +250,14 @@ class _Draft:
             case Disconnect():
                 if (block := self.find(edit.to, found)) is not None:
                     _merge(block, "in", {edit.input: None})
+            case SetOff():
+                if (block := self.find(edit.id, found)) is not None:
+                    block.pop("off", None)
+                    if edit.off:
+                        block["off"] = True
+            case UpgradeBlock():
+                if (block := self.find(edit.id, found)) is not None:
+                    self._upgrade(block)
             case SetText():
                 for name, value in edit.model_dump(exclude={"op"}, exclude_none=True).items():
                     self.doc[name] = value
@@ -238,7 +273,7 @@ class _Draft:
     def _add(self, edit: AddBlock) -> None:
         new = edit.block
         taken = {b["id"] for b in self.blocks}
-        known = get_block(new.kind)
+        known = get_block(new.kind, new.v)
         block: dict[str, Any] = {
             "id": new.id or free_id(new.kind.rsplit(".", 1)[-1][:32], taken),
             "kind": new.kind,
@@ -246,8 +281,19 @@ class _Draft:
         }
         _merge(block, "set", new.set)
         _merge(block, "in", new.inputs)
+        if new.off:
+            block["off"] = True
         at = len(self.blocks) if edit.at is None else edit.at
         self.blocks.insert(at, block)
+
+    def _upgrade(self, block: dict[str, Any]) -> None:
+        newest = get_block(block["kind"])
+        if newest is None or newest.version == block["v"]:
+            return
+        settings = newest.settings_from(block.get("set", {}), block["v"])
+        block["v"] = newest.version
+        block["set"] = {}
+        _merge(block, "set", settings)
 
     def _remove(self, block_id: str) -> None:
         self.doc["blocks"] = [b for b in self.blocks if b["id"] != block_id]
@@ -259,7 +305,7 @@ class _Draft:
     def stamp(self, before: FlowDocument, today: str) -> None:
         """Write the settings only the server writes."""
         for block in self.blocks:
-            known = get_block(block["kind"])
+            known = get_block(block["kind"], block["v"])
             if known is None or not known.stamped:
                 continue
             old = before.block(block["id"])
@@ -294,7 +340,7 @@ def diff(before: FlowState, after: FlowState) -> list[dict[str, Any]]:
         if x["id"] not in same
     ]
     for i in (i for i in new if i in same):
-        known = get_block(new[i]["kind"])
+        known = get_block(new[i]["kind"], new[i]["v"])
         stamped = known.stamped if known is not None else frozenset()
         changed = {k: v for k, v in _changes(old[i], new[i], "set").items() if k not in stamped}
         if changed:
@@ -307,6 +353,8 @@ def diff(before: FlowState, after: FlowState) -> list[dict[str, Any]]:
                 if source is None
                 else {"op": "connect", "to": i, "input": name, "from": source}
             )
+        if old[i].get("off", False) != new[i].get("off", False):
+            edits.append({"op": "set_off", "id": i, "off": new[i].get("off", False)})
     text = {k: b.get(k, "") for k in ("name", "description", "hypothesis") if a.get(k) != b.get(k)}
     if text:
         edits.append({"op": "set_text", **text})

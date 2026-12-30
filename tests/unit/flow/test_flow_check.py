@@ -244,8 +244,8 @@ def test_the_offered_block_goes_between():
     assert when.set == {"all": [["rsi", "<", 30.0]]}
 
 
-def test_there_are_seven_types_and_only_a_fitting_one_connects():
-    assert len(FLOW_TYPES) == 7
+def test_there_are_nine_types_and_only_a_fitting_one_connects():
+    assert len(FLOW_TYPES) == 9
     registry = block_registry()
     for source in registry.values():
         for target in registry.values():

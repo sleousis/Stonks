@@ -126,6 +126,8 @@ FlowEdits = Annotated[
         description="in order, each with op: add_block {block: {id, kind, set, in}}, "
         "remove_block {id}, set_fields {id, set} (null is the default), "
         "connect {to, input, from}, disconnect {to, input}, "
+        "set_off {id, off} (a block that is off does nothing), "
+        "upgrade_block {id} (to the newest version of its maths, see get_draft_upgrades), "
         "set_text {name, description, hypothesis}, set_interval {interval}, "
         "set_view {id, view: {x, y, colour, collapsed}} (layout only)",
     ),
@@ -333,8 +335,29 @@ def register(t: ToolContext) -> None:
         Later months are kept back for a final check, so a window past it is
         cut. The more checks, the likelier a good result is luck: say the
         count next to one. Only a person moves the practice end, in the
-        Studio."""
+        Studio, and only a person does its one final check there."""
         return await t.get(draft_path(draft_id, "checks"), hints=HINTS)
+
+    @server.tool(annotations=READ)
+    async def compare_draft_versions(
+        draft_id: DraftId,
+        first: Annotated[int, Field(ge=1, description="number of one version")],
+        second: Annotated[int, Field(ge=1, description="number of the other version")],
+    ) -> dict[str, Any]:
+        """Two saved versions of a rule draft: what changed, in words, and the
+        newest backtest of each with how often the strategy was checked by
+        then. Repeat its caveat when there is one: the two results then do
+        not answer the same question."""
+        query = {"first": first, "second": second}
+        return await t.get(draft_path(draft_id, "compare"), query, hints=HINTS)
+
+    @server.tool(annotations=READ)
+    async def get_draft_upgrades(draft_id: DraftId) -> dict[str, Any]:
+        """Blocks of a rule draft that have a newer version of their maths, and
+        how the buy signals would differ. A strategy keeps the version it was
+        built on until edit_draft_flow sends upgrade_block. No result is
+        shown, so this counts as no check."""
+        return {"upgrades": await t.get(draft_path(draft_id, "upgrades"), hints=HINTS)}
 
     @server.tool(annotations=JOB)
     async def create_draft(

@@ -45,8 +45,9 @@ The file and the page both list these, so nothing goes missing in silence:
 
 - choosing between stocks and holding several at once
 - the market filter
+- the check that enough names say yes
 - a company figure that only orders the names
-- your list of names (only how many there are, never which)
+- your list of names (only how many there are, never which), and a stored list your strategy chooses from
 - the risk limits of a portfolio and Stop trading
 - the ranges the lab may tune
 
@@ -55,6 +56,8 @@ Prices, dividends, history and costs also differ, so results will not match.
 ## When there is no script
 
 - A buy or sell rule reads a figure from company reports.
+- A rule or the ranking reads a formula or a score, or weekly or monthly candles beside the strategy's own.
+- The rules decide on set days, such as once a week.
 - TradingView has no chart with candles of that length, such as 5 years.
 - The strategy is written in Python.
 - The draft is not finished.

@@ -33,6 +33,14 @@ class DecideWhen(Block):
     outputs: ClassVar[tuple[FlowType, ...]] = ("yes_no",)
     offer_words = Words("Add a comparison?", "Να προστεθεί μια σύγκριση;")
     named_inputs: ClassVar[FlowType | None] = "number"
+    likely = (
+        "measure.rsi",
+        "measure.close",
+        "measure.sma",
+        "measure.roc",
+        "measure.score",
+        "measure.formula",
+    )
 
     class Settings(BlockSettings):
         all_: list[Any] | None = Field(default=None, alias="all")

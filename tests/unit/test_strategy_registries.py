@@ -105,6 +105,8 @@ def test_the_studio_templates_keep_their_order():
         "sma_trend_following",
         "donchian_breakout",
         "good_companies",
+        "monthly_rotation",
+        "market_gate",
     ]
 
 
@@ -127,6 +129,8 @@ def test_indicator_kinds_come_from_the_spec_models():
         "efficiency_ratio",
         "kama",
         *spec.FUNDAMENTAL_KINDS,
+        "formula",
+        "score",
     )
     assert expected == spec.INDICATOR_KINDS
     assert spec.FUNDAMENTAL_KINDS == (
