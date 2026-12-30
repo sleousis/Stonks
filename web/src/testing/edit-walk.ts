@@ -10,6 +10,7 @@ export const MEANING_OPS = [
   'set_try',
   'connect',
   'disconnect',
+  'set_off',
   'set_text',
   'set_interval',
 ] as const;

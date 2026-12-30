@@ -37,10 +37,15 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "premortem": "Chop",
     },
     ("post", "/{draft_id}/register"): {},
+    ("post", "/{draft_id}/export"): {},
+    ("post", "/{draft_id}/lockbox"): {"revision": 1, "reason": "because it is mine now"},
     ("post", "/{draft_id}/enable"): {"reason": "because it is mine now"},
     ("post", "/{draft_id}/disable"): {"reason": "because it is mine now"},
     ("delete", "/{draft_id}"): {},
 }
+
+#: What a reading route cannot do without.
+QUERIES: dict[str, dict[str, Any]] = {"/{draft_id}/compare": {"first": 1, "second": 1}}
 
 
 def _routes(client: Any) -> list[tuple[str, str]]:
@@ -74,8 +79,8 @@ def test_every_route_of_a_draft_is_not_found_for_another_person(alice, bob, clie
         if method != "get":
             assert (method, path) in BODIES, f"{method} {path} has no body in BODIES"
         url = DRAFTS + path.format(draft_id=draft_id, number=1)
-        body = BODIES.get((method, path)) or None
-        resp = client.request(method, url, json=body, headers=bob.headers)
+        body = BODIES.get((method, path)) 
+        resp = client.request(method, url, json=body, params=QUERIES.get(path), headers=bob.headers)
         assert resp.status_code == 404, f"{method} {path}: {resp.status_code} {resp.text}"
         assert before["name"] not in resp.text
     assert _stored(settings, draft_id) == before

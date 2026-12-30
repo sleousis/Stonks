@@ -44,6 +44,7 @@ LAB_JOB_KINDS: tuple[str, ...] = (
     "lab_sweep",
     "studio_backtest",
     "studio_lab_run",
+    "studio_lockbox",
     "options_backtest",
 )
 

@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
+  compareDraftVersions,
   createDraft,
   createDraftFromStrategy,
   deleteDraft,
@@ -11,6 +12,7 @@ import {
   editDraftFlow,
   enableDraft,
   estimateDraftTest,
+  exportDraft,
   fetchFlowValueNames,
   getBlockCatalogue,
   getDraft,
@@ -18,18 +20,23 @@ import {
   getDraftFlow,
   getFlowValues,
   getDraftJobs,
+  getDraftLockbox,
   getDraftTradingView,
   getDraftTrialCheck,
   getStrategyFlow,
   getStrategyTradingView,
   getStudioCapabilities,
   getRuleSpecSchema,
+  importDraft,
   listDraftBacktests,
   listDraftRevisions,
+  listDraftUpgrades,
   listDrafts,
   listStudioTemplates,
   moveDraftPracticeEnd,
+  openDraftLockbox,
   openStudioFirstVisit,
+  previewDraftExport,
   quickTestDraft,
   registerDraft,
   restoreDraftRevision,
@@ -47,11 +54,13 @@ import type {
   DraftUpdate,
   FlowEditRequest,
   FlowValuesRequest,
+  LockboxRequest,
   QuickTestRequest,
   FetchNamesRequest,
   ListDraftBacktestsData,
   ListDraftRevisionsData,
   ListDraftsData,
+  RegisterDraftRequest,
   SpecValidateRequest,
   StatusChangeRequest,
   ValidateRequest,
@@ -174,8 +183,42 @@ export class StudioService {
     );
   }
 
-  register(draftId: string) {
-    return unwrap(registerDraft({ path: { draft_id: draftId } }));
+  /** `open_lists`: your private lists you said yes to opening with it (REQ-FLOW-SAFE-4). */
+  register(draftId: string, body?: RegisterDraftRequest) {
+    return unwrap(registerDraft({ path: { draft_id: draftId }, body }));
+  }
+
+  /** Two versions side by side: what changed, and their results (REQ-FLOW-VER-3). */
+  compareVersions(draftId: string, first: number, second: number) {
+    return unwrap(compareDraftVersions({ path: { draft_id: draftId }, query: { first, second } }));
+  }
+
+  /** What newer versions of its blocks would do differently (REQ-FLOW-VER-4). */
+  upgrades(draftId: string) {
+    return unwrap(listDraftUpgrades({ path: { draft_id: draftId } }));
+  }
+
+  /** What goes along in a file, asked before it is made (REQ-FLOW-SHARE-3). */
+  exportPreview(draftId: string) {
+    return unwrap(previewDraftExport({ path: { draft_id: draftId } }));
+  }
+
+  export(draftId: string, notes: boolean) {
+    return unwrap(exportDraft({ path: { draft_id: draftId }, body: { notes } }));
+  }
+
+  /** A strategy file as a new draft of yours (REQ-FLOW-SHARE-1). */
+  import(file: Record<string, unknown>) {
+    return unwrap(importDraft({ body: { file } }));
+  }
+
+  /** The final check of a strategy and what it waits for (REQ-FLOW-HONEST-8). */
+  lockbox(draftId: string) {
+    return unwrap(getDraftLockbox({ path: { draft_id: draftId }, headers: SILENT_HEADERS }));
+  }
+
+  openLockbox(draftId: string, body: LockboxRequest) {
+    return unwrap(openDraftLockbox({ path: { draft_id: draftId }, body }));
   }
 
   /** Promote the registered strategy: the same go-live gate (409) as Strategies. */

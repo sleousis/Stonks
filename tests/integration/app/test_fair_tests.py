@@ -11,7 +11,7 @@ import pytest
 
 from stonks.accounts import Role
 from stonks.accounts.users import UserRepository
-from stonks.app.errors import ValidationError
+from stonks.app.errors import SaidError, ValidationError
 from stonks.app.lab import BacktestRequest, LabRunRequest
 from stonks.app.signals import SignalICRequest
 from stonks.app.strategies import StrategyRef
@@ -464,17 +464,12 @@ def test_the_practice_end_stays_while_the_lockbox_moves_on(services, studio, mon
     assert job.params["end"] == "2026-02-01"
 
 
-def test_an_admin_can_still_open_the_lockbox_for_a_lab_run(services, studio):
+def test_a_lab_run_cannot_open_the_months_kept_back(studio):
+    """The final check opens them, once (REQ-FLOW-HONEST-8)."""
     draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
     request = DraftLabRunRequest(**WINDOW, **LAB, open_lockbox_reason="the final check")
-    job = studio.submit_lab_run(draft.id, request)
-    assert job.params["request"]["end"] == "2026-04-01"
-    assert _done(services, job).result["checks"]["asked_end"] is None
-    view = studio.checks(draft.id)
-    assert view.seen_until == date(2026, 4, 1)
-    assert view.clean_from == date(2027, 4, 2)
-    with services.context.state() as state:
-        assert state.sql("SELECT lockbox_opened_at FROM flow_lineages")[0][0]
+    with pytest.raises(ValidationError, match="opened by the final check"):
+        studio.submit_lab_run(draft.id, request)
 
 
 def _answers(services) -> list[tuple]:
@@ -489,8 +484,7 @@ def test_a_run_that_opened_the_lockbox_keeps_what_it_said(services, studio):
     draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
     _done(services, studio.submit_lab_run(draft.id, DraftLabRunRequest(**WINDOW, **LAB)))
     assert _answers(services) == []
-    request = DraftLabRunRequest(**WINDOW, **LAB, open_lockbox_reason="the final check")
-    _done(services, studio.submit_lab_run(draft.id, request))
+    _final_check(services, studio, draft.id)
     key = rules_key(RuleStrategy({"spec": TREND | {"name": "typed again"}}))
     # a few weeks of a test year are too little to tell
     assert _answers(services) == [(key, "2026-01-15", "2026-04-01", "too_little")]
@@ -505,8 +499,12 @@ def _typed(day: str) -> dict:
 
 
 def _final_check(services, studio, draft_id: str) -> dict:
-    request = DraftLabRunRequest(**WINDOW, **LAB, open_lockbox_reason="the final check")
-    return _done(services, studio.submit_lab_run(draft_id, request)).result["checks"]
+    """An admin's lab run of the draft's rules that reads the lockbox."""
+    ref = StrategyRef(
+        class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": studio.get_draft(draft_id).spec}
+    )
+    request = LabRunRequest(strategy=ref, **WINDOW, **LAB, open_lockbox_reason="the final check")
+    return _done(services, services.lab.submit_lab_run(request)).result["checks"]
 
 
 def _date_list(services, draft_id: str, day: str) -> None:
@@ -542,18 +540,19 @@ def test_a_list_made_after_the_practice_end_gives_no_clean_check(services, studi
     assert studio.checks(draft.id).lockbox_doubts == ["list_made_later"]  # typed today
     result = _final_check(services, studio, draft.id)
     assert result["lockbox_opened"] is True
-    assert result["lockbox_doubts"] == ["list_made_later"]
+    # rules sent to the lab without their draft have no day to say
+    assert result["lockbox_doubts"] == ["list_undated"]
 
 
 def test_a_final_check_is_clean_once_and_months_seen_cannot_be_clean(services, studio):
-    """REQ-FLOW-MIG-5: the second look at the same months is not clean."""
-    draft = studio.create_draft(DraftCreate(name="t", flow=_typed("2025-01-01")))
-    _date_list(services, draft.id, "2025-03-04")
+    """REQ-FLOW-MIG-5: the months are read once, and once seen are no longer clean."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
     assert studio.checks(draft.id).lockbox_doubts == []
     first = _final_check(services, studio, draft.id)
     assert (first["lockbox_opened"], first["lockbox_doubts"]) == (True, [])
     assert studio.checks(draft.id).lockbox_doubts == ["months_seen"]
-    assert _final_check(services, studio, draft.id)["lockbox_doubts"] == ["months_seen"]
+    with pytest.raises(SaidError):
+        _final_check(services, studio, draft.id)
 
 
 def test_months_seen_are_new_again_after_the_wait(services, studio, monkeypatch):

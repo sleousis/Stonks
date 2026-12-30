@@ -183,7 +183,7 @@ class DecisionStep:
         #: The names a strategy that ranks sees, besides the tickers it
         #: declares: the universe, and the caller's benchmark (REQ-PORT-TICK-25).
         self._listed = list(self.universe if listed is None else listed)
-        self._pit = PitSession(lake, listed=self._listed)
+        self._pit = PitSession(lake, listed=self._listed, traded=self.universe)
         self._marks: dict[str, float] = {}
         self._last_bar: dict[str, datetime] = {}
         #: Tickers whose latest bar was delayed.
@@ -252,7 +252,7 @@ class DecisionStep:
         at = self.observe(event)
         as_of = (at - self.interval.to_timedelta()).replace(tzinfo=None)
         if self.fresh_reads:
-            self._pit = PitSession(self.lake, listed=self._listed)
+            self._pit = PitSession(self.lake, listed=self._listed, traded=self.universe)
         view = self._pit.at(as_of, decision_interval=self.interval)
         from stonks.strategies._common import decision_interval, strategy_view
 

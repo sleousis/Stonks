@@ -174,6 +174,22 @@ describe('FollowPanel', () => {
     expect(button(el, 'Follow').disabled).toBe(false); // on paper it only informs
   });
 
+  it('lists each stop or gate its author switched off (REQ-FLOW-WIRE-6)', async () => {
+    const el = await render([]);
+    (await nextRequest(controller, '/api/subscriptions/notes')).flush({
+      portfolios: [],
+      off: [
+        { en: 'Market is calm', el: '' },
+        { en: 'Sell when', el: '' },
+      ],
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.off-steps')?.textContent?.trim()).toBe(
+      'These steps are off, so they will not act: Market is calm, Sell when.',
+    );
+  });
+
   it('follows for alerts only', async () => {
     const el = await render();
     button(el, 'Follow').click();

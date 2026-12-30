@@ -1,0 +1,267 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.body {
+  display: grid;
+  gap: var(--space-5);
+  justify-items: start;
+
+  > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+p {
+  margin: 0;
+  max-width: 65ch;
+}
+
+.answer {
+  display: grid;
+  gap: var(--space-2);
+
+  h3 {
+    font-size: var(--text-xl);
+    text-wrap: balance;
+  }
+  .advice {
+    color: var(--ink-2);
+  }
+}
+
+// The tape: the practice years run open, the seal sits where they end, and
+// the months after it stay hatched until somebody opens them.
+.tape {
+  --seal: 28px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) var(--seal) minmax(0, 5fr);
+  align-items: start;
+  width: min(100%, 46rem);
+
+  // Both stretches the same width, so their figures line up.
+  @include bp.phone {
+    grid-template-columns: minmax(0, 1fr) var(--seal) minmax(0, 1fr);
+  }
+}
+
+.stretch {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+
+  h3 {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+}
+
+.run {
+  position: relative;
+  height: var(--seal);
+  background: var(--ink-2);
+}
+
+.practice .run {
+  border-radius: var(--r-tag) 0 0 var(--r-tag);
+}
+
+.kept .run {
+  overflow: hidden;
+  border: 1px solid var(--rule-control);
+  border-left: 0;
+  border-radius: 0 var(--r-tag) var(--r-tag) 0;
+  background: repeating-linear-gradient(135deg, var(--rule-control) 0 1px, transparent 1px 7px);
+
+  // What was under the hatching.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--ink-2);
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+.opened .kept .run {
+  border-color: var(--ink-2);
+
+  &::after {
+    clip-path: inset(0);
+  }
+}
+
+.breaking .kept .run::after {
+  animation: unseal 900ms var(--ease-out) both;
+}
+
+@keyframes unseal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breaking .kept .run::after {
+    animation: none;
+  }
+}
+
+.seal {
+  display: grid;
+  place-items: center;
+  height: var(--seal);
+  background: var(--raise);
+  border: solid var(--rule-control);
+  border-width: 1px;
+  color: var(--ink);
+
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  max-width: none;
+  font-size: var(--text-xs);
+  color: var(--muted);
+
+  @include bp.phone {
+    flex-direction: column;
+  }
+}
+
+.note {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--rule);
+  }
+  dt {
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+  dd {
+    margin: 0;
+  }
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+app-job-progress {
+  justify-self: stretch;
+}
+
+.waits {
+  display: grid;
+  gap: var(--space-2);
+  justify-self: stretch;
+
+  h3 {
+    font-size: var(--text-md);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--rule);
+
+    @include bp.phone {
+      grid-template-columns: 12px minmax(0, 1fr);
+
+      .btn {
+        grid-column: 2;
+        justify-self: start;
+      }
+    }
+  }
+  .what {
+    max-width: 65ch;
+  }
+}
+
+.ring {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  justify-self: stretch;
+
+  .field {
+    flex: 1 1 18rem;
+    max-width: 34rem;
+  }
+  .btn {
+    // Level with the field, below its label.
+    margin-top: calc(var(--text-sm) * 1.5 + var(--space-1));
+  }
+  @include bp.phone {
+    .btn {
+      width: 100%;
+      margin-top: 0;
+    }
+  }
+}
+
+.hint,
+.error {
+  font-size: var(--text-xs);
+}
+.hint {
+  color: var(--muted);
+}
+.error {
+  color: var(--down);
+}
+.small {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}

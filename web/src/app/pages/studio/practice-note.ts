@@ -40,6 +40,9 @@ import { dayAfter } from '../lab/lockbox';
         </p>
       }
       <p>{{ counts() }}</p>
+      @if (earlier(); as text) {
+        <p class="earlier">{{ text }}</p>
+      }
       @if (c.seen_until; as seen) {
         <p class="seen">
           <strong>{{ 'Already looked at these months' | t }}.</strong>
@@ -214,6 +217,20 @@ export class PracticeNote {
     return (
       made + t('You know today which names did well, so a good result says less than it seems.')
     );
+  });
+
+  /** What a strategy that came as a file says of its life before (REQ-FLOW-HONEST-15). */
+  protected readonly earlier = computed(() => {
+    const { earlier_unknown: unknown, earlier_checks: n = 0 } = this.checks();
+    if (unknown) {
+      return t(
+        'Earlier checks unknown. It came from a file that does not say how often it was checked, so count on more luck than the figures show.',
+      );
+    }
+    if (!n) return '';
+    return n === 1
+      ? t('It was checked 1 time before it came to you, and that counts too.')
+      : t('It was checked {n} times before it came to you, and those count too.', { n });
   });
 
   protected seenText(seen: string): string {

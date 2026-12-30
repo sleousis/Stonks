@@ -119,6 +119,32 @@ class CompanyReports:
     def empty(self) -> bool:
         return not self.statements
 
+    def published_by(self, day: date) -> date | None:
+        """The day the newest report out by ``day`` came out."""
+        out = [
+            np.asarray(pd.to_datetime(f[_AVAILABLE]), dtype="datetime64[D]")
+            for f in self.statements.values()
+            if _AVAILABLE in f.columns and len(f)
+        ]
+        known = [s[s <= np.datetime64(day, "D")] for s in out]
+        newest = [s.max() for s in known if len(s)]
+        return max(newest).item() if newest else None
+
+    def loaded_later(self, day: date) -> bool:
+        """Whether Stonks first loaded the newest report of ``day`` after it,
+        so its figures may hold corrections nobody knew then (P12). A
+        statement as filed with the SEC keeps its own time and never does."""
+        at = np.datetime64(day, "D")
+        for table, frame in self.statements.items():
+            if table in self.filed or not {KNOWN_AT, _AVAILABLE} <= set(frame.columns):
+                continue
+            out = np.asarray(pd.to_datetime(frame[_AVAILABLE]), dtype="datetime64[D]")
+            seen = np.asarray(pd.to_datetime(frame[KNOWN_AT]), dtype="datetime64[D]")
+            there = out <= at
+            if there.any() and seen[there & (out == out[there].max())].min() > at:
+                return True
+        return False
+
     @cached_property
     def fingerprint(self) -> str:
         """A name for this content, for a memo of what was worked out from it."""

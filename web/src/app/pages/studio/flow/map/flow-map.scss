@@ -9,39 +9,12 @@
   min-width: 0;
 }
 
-.tools {
-  display: flex;
-  align-items: center;
-  justify-self: end;
-  gap: var(--space-1);
-}
-
-.tool {
-  width: var(--touch-min);
-  padding: 0;
-
-  svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-  }
-}
-
-.zoom-figure {
-  min-width: 3.5ch;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
 .frame {
   position: relative;
   overflow: auto;
+  // As tall as the map at full size, whatever the zoom, so the page under it
+  // never moves while a person zooms.
+  height: calc(var(--map-h, 0px) + 14px);
   max-height: max(28rem, calc(100dvh - var(--header-h, 0px) - 15rem));
   border: 1px solid var(--rule);
   border-radius: var(--radius-md);
@@ -49,10 +22,28 @@
   overscroll-behavior: contain;
   scrollbar-color: var(--rule-control) transparent;
   scrollbar-width: thin;
+
+  // A drag over the map moves things, it never marks words.
+  &:not(.down) {
+    user-select: none;
+  }
+}
+
+.box {
+  position: relative;
+  // The frame scrolls the box and never what a zoom moves inside it.
+  overflow: clip;
 }
 
 .stage {
   position: relative;
+  transform-origin: 0 0;
+
+  // While the size changes the drawing is scaled as one picture, then it is
+  // drawn crisp again.
+  &.moving {
+    will-change: transform;
+  }
 }
 
 .wires {
@@ -72,34 +63,35 @@
   stroke: var(--rule-control);
   stroke-width: 1.25;
   stroke-linecap: round;
-  transition:
-    stroke var(--dur-fast) var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
+  transition: stroke var(--dur-fast) var(--ease-out);
 
   &[data-state='lit'] {
     stroke: var(--accent);
     stroke-width: 1.75;
   }
 
+  // Steps back by its ink. A see-through line costs a layer each, and with
+  // 100 of them a zoom loses half its frames.
   &[data-state='dim'] {
-    opacity: 0.3;
+    stroke: var(--rule);
   }
+}
+
+// Pulled off its block: the line under the pointer stands in for it.
+.wire[data-state='pulled'] {
+  visibility: hidden;
 }
 
 // Many connections: they step back until a block is picked, so the blocks lead.
 .dense .wire:not([data-state='lit']) {
-  opacity: 0.45;
-}
-
-.dense .wire[data-state='dim'] {
-  opacity: 0.2;
+  stroke: var(--rule);
 }
 
 .port {
   fill: var(--raise);
   stroke: var(--rule-control);
   stroke-width: 1.25;
-  transition: opacity var(--dur-fast) var(--ease-out);
+  transition: stroke var(--dur-fast) var(--ease-out);
 
   &[data-state='lit'] {
     fill: var(--accent);
@@ -107,7 +99,7 @@
   }
 
   &[data-state='dim'] {
-    opacity: 0.3;
+    stroke: var(--rule);
   }
 }
 
@@ -176,6 +168,8 @@
 // Every block is the same size, so the layout never has to measure words.
 // The full sentence is in its settings and read out to a screen reader.
 .block {
+  // Room for the focus ring, clear of the bars at the edges of the page.
+  scroll-margin-block: var(--space-5);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 2px;
@@ -225,7 +219,8 @@
     background: var(--warn-soft);
   }
 
-  &[data-state='not_used'] {
+  &[data-state='not_used'],
+  &[data-state='off'] {
     border-style: dashed;
     background: color-mix(in srgb, var(--raise) 55%, var(--sunk));
 
@@ -362,9 +357,268 @@
   transform: translateY(1px);
 }
 
+// ---- connecting (REQ-FLOW-MAP-3) ----------------------------------------------
+// Cobalt is a person acting: the dot under the pointer, the line, the places
+// that fit. Everything else steps back by its ground and its ink, never by
+// opacity, so its words can still be read.
+
+// The dot a line is pulled from. A finger gets 44 px, the eye a small ring.
+.dot {
+  position: absolute;
+  top: 50%;
+  right: -22px;
+  display: grid;
+  place-items: center;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  transform: translateY(-50%);
+  touch-action: none;
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: 1.25px solid var(--rule-control);
+    border-radius: 50%;
+    background: var(--raise);
+    transition:
+      width var(--dur-fast) var(--ease-out),
+      height var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+
+  &.near::before,
+  &:hover::before,
+  &:focus-visible::before {
+    width: 14px;
+    height: 14px;
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    &::before {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+// The left end of a connection: pull it off, or over to another place.
+.grip {
+  position: absolute;
+  width: 26px;
+  height: 22px;
+  cursor: grab;
+  transform: translate(-60%, -50%);
+  touch-action: none;
+
+  // The connection's own small dot always shows under it. Around it, a ring
+  // for the block in use and for the pointer.
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 60%;
+    width: 12px;
+    height: 12px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+
+  &.near::before,
+  &:hover::before {
+    border-color: var(--accent);
+  }
+}
+
+.making {
+  .grip,
+  .dot:not(.near) {
+    visibility: hidden;
+  }
+}
+
+.pull {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+}
+
+:host(.dragging) {
+  cursor: grabbing;
+  user-select: none;
+
+  .frame,
+  .block,
+  .place,
+  .dot {
+    cursor: grabbing;
+  }
+}
+
+:host(.panning) .frame {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.block.giving {
+  border-color: var(--accent);
+}
+
+.far .block {
+  border-color: var(--rule);
+  background: var(--sunk);
+  color: var(--muted);
+
+  .block-sentence {
+    color: var(--muted);
+  }
+
+  .block-foot {
+    visibility: hidden;
+  }
+}
+
+.making .add-btn {
+  visibility: hidden;
+}
+
+.making .lane:not(.home) .lane-name,
+.making .lane:not(.home) .lane-number {
+  color: var(--muted);
+}
+
+// A new block lands anywhere in its own lane.
+.lane.home::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.lane.home.over::before {
+  border-style: solid;
+  background: var(--accent-soft);
+}
+
+// The places of a block that fits, in the block's own frame.
+.places {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--raise);
+}
+
+.places-of {
+  flex: none;
+  overflow: hidden;
+  height: 29px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 29px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.place {
+  display: grid;
+  flex: 1 1 0;
+  align-content: center;
+  min-height: 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover,
+  &.over,
+  &:focus-visible {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--on-accent);
+    outline-offset: -4px;
+  }
+}
+
+.place-label {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.place-note {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+// What travels with the pointer: a small ticket with the block and its value.
+.tag {
+  position: fixed;
+  z-index: var(--z-menu);
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  max-width: 240px;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  pointer-events: none;
+  // Off the screen until the first move puts it beside the pointer.
+  transform: translateX(-100vw);
+
+  span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.tag-value.figure {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 // The phone map: lanes one under the other, the page scrolls rather than
 // the frame, and a block reads as one line of name and one of sentence.
 .frame.down {
+  height: auto;
   max-height: none;
   overflow: hidden;
 
@@ -396,6 +650,8 @@
   .wire,
   .port,
   .block,
+  .dot::before,
+  .grip::before,
   .add-btn {
     transition: none;
   }

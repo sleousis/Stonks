@@ -65,6 +65,8 @@ class Input:
     label: Words
     subject: Words
     required: bool = True
+    #: Kinds people most often connect here, first the likeliest.
+    likely: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -102,6 +104,10 @@ class RulesDraft:
     risk: dict[str, Any] = default(default_factory=dict)
     #: The market filter on new buys (REQ-STRAT-STUDIO-21), or none.
     regime: dict[str, Any] | None = None
+    #: The share of names that must say yes before any new buy.
+    breadth: dict[str, Any] | None = None
+    #: How often the rules decide.
+    schedule: str | None = None
 
 
 #: The tables a block may read beside its inputs (REQ-FLOW-TIME-2). The
@@ -114,7 +120,16 @@ class Block(ABC):
     :mod:`stonks.strategies.flow.blocks`."""
 
     kind: ClassVar[str]
+    #: Goes up whenever the same settings would compute something else
+    #: (REQ-FLOW-VER-4). The class before the change stays, marked
+    #: ``superseded`` and named in :attr:`earlier` of the newest one, so a
+    #: strategy already built keeps what it was built on.
     version: ClassVar[int] = 1
+    superseded: ClassVar[bool] = False
+    #: The versions before this one, newest first.
+    earlier: ClassVar[tuple[type[Block], ...]] = ()
+    #: What this version does differently, for the offer to move to it.
+    changed: ClassVar[Words | None] = None
     lane: ClassVar[Lane]
     question: ClassVar[Question]
     #: Order inside its question.
@@ -145,6 +160,10 @@ class Block(ABC):
     hindsight: ClassVar[Words | None] = None
     #: The tables it reads. A block that reads only its inputs reads none.
     reads: ClassVar[tuple[DataTable, ...]] = ()
+    #: Settings a new block starts with, when its defaults say nothing yet.
+    start: ClassVar[Mapping[str, Any]] = {}
+    #: The kinds :attr:`named_inputs` most often take.
+    likely: ClassVar[tuple[str, ...]] = ()
 
     def input(self, name: str) -> Input | None:
         """The input called ``name``, declared or (for a block that takes
@@ -152,7 +171,9 @@ class Block(ABC):
         declared = next((i for i in self.inputs if i.name == name), None)
         if declared is not None or self.named_inputs is None:
             return declared
-        return Input(name, self.named_inputs, self.name, self.subject, required=False)
+        return Input(
+            name, self.named_inputs, self.name, self.subject, required=False, likely=self.likely
+        )
 
     @property
     def offer(self) -> Words:
@@ -175,6 +196,10 @@ class Block(ABC):
         """The values of the stamped settings after a change."""
         return {}
 
+    def settings_from(self, settings: Mapping[str, Any], version: int) -> dict[str, Any]:
+        """The settings of an earlier version, as this one names them."""
+        return dict(settings)
+
     def problems(
         self, settings: Mapping[str, Any], inputs: Mapping[str, str]
     ) -> Iterator[SettingProblem]:
@@ -191,6 +216,10 @@ class Block(ABC):
     def indicator(self, settings: Any) -> dict[str, Any] | None:
         """This block as a version 1 indicator without its id, or ``None``."""
         return None
+
+    def indicator_of(self, node: Node) -> dict[str, Any] | None:
+        """:meth:`indicator`, for a block that reads another number too."""
+        return self.indicator(node.settings)
 
     def condition(self, node: Node) -> dict[str, Any] | None:
         """This block as a version 1 condition, or ``None``."""

@@ -80,16 +80,25 @@
   </div>
   <div class="panel-body">
     <div class="form-grid form-grid-2 wide">
-      <app-ticker-input
-        class="span-all"
-        idPrefix="t-tickers"
-        [label]="'Tickers' | t"
-        [tickers]="tickers()"
-        [error]="submitted() ? tickersError() : null"
-        [hint]="tickersHint()"
-        (tickersChange)="tickersText.set($event.join(', '))"
-        (unresolvedChange)="unresolved.set($event)"
-      />
+      @if (ownList(); as list) {
+        <!-- It chooses from a stored list, so every test reads its members of the day. -->
+        <p class="span-all own-list">
+          {{
+            'Tests this strategy on the members of {list}, as they were on each day.' | t: { list }
+          }}
+        </p>
+      } @else {
+        <app-ticker-input
+          class="span-all"
+          idPrefix="t-tickers"
+          [label]="'Tickers' | t"
+          [tickers]="tickers()"
+          [error]="submitted() ? tickersError() : null"
+          [hint]="tickersHint()"
+          (tickersChange)="tickersText.set($event.join(', '))"
+          (unresolvedChange)="unresolved.set($event)"
+        />
+      }
       <div class="field">
         <label for="t-start">{{ 'From' | t }}</label>
         <input
@@ -144,6 +153,7 @@
           [capped]="lockboxCapped()"
           [practiceEnd]="practiceEnd()"
           [reason]="lockboxReason()"
+          [canOpen]="!isRule()"
           (fix)="end.set($event)"
           (reasonChange)="lockboxReason.set($event)"
         />
@@ -456,3 +466,14 @@
     </p>
   }
 </section>
+
+<!-- The final check on the months kept back (REQ-FLOW-HONEST-8, -9) ---------->
+@if (isRule() && canLab()) {
+  <app-final-check
+    [draftId]="draft().id"
+    [stamp]="finalStamp()"
+    [ensureSaved]="ensureSaved()"
+    (goTo)="towards($event)"
+    (answered)="ended.update(plusOne)"
+  />
+}

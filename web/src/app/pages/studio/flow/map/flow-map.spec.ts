@@ -166,7 +166,7 @@ describe('FlowBuild, the map', () => {
     expect(el.querySelector('app-flow-steps')).toBeNull();
     // The same names, sentences and states as the step list.
     const buy = block('Buy when');
-    expect(buy.textContent).toContain('How hard it fell or rose is under 30');
+    expect(buy.textContent).toContain('“How hard it fell or rose” is under 30');
     expect(buy.textContent).toContain('Ready');
     expect(buy.querySelector('.visually-hidden')!.textContent).toContain('Reads Price');
     expect(el.querySelector('app-flow-map .sells')!.textContent).toContain(
@@ -261,9 +261,10 @@ describe('FlowBuild, the map', () => {
     await settle();
     choice('Add how many it holds').click();
     edits.push(...(await sent()));
-    // Only a sell rule is left to add: one tap adds it.
-    expect(addIn('decide').textContent).toContain('Add a sell rule');
+    // A sell rule is left, and the steps that hold back buys or wait for a day.
     addIn('decide').click();
+    await settle();
+    choice('Add a sell rule').click();
     edits.push(...(await sent()));
 
     addIn('how_much').click();
@@ -314,6 +315,12 @@ describe('FlowBuild, the map', () => {
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
     note(await sent());
     button('Try a range', form).click();
+    note(await sent());
+
+    block('Sell when').click();
+    await settle();
+    form = el.querySelector<HTMLElement>('aside.panel app-block-form')!;
+    form.querySelector<HTMLButtonElement>('#block-switch')!.click();
     note(await sent());
 
     block('Hold').click();

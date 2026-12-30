@@ -17,6 +17,7 @@ from stonks.engine.book_checks import engine_sleeves
 from stonks.execution.brokers import SimulatedCosts, broker_mode, make_broker
 from stonks.lab.parallel import default_max_workers
 from stonks.notify import Notifier, notifier_from_settings
+from stonks.production.own_lists import OwnList
 from stonks.production.portfolio_broker import linked_trader, open_portfolio_broker
 from stonks.production.tick import (
     BrokerFactory,
@@ -84,13 +85,16 @@ def build_tick_settings(
     *,
     scoped: bool = False,
     bars_due: Mapping[str, date] | None = None,
+    own_lists: Mapping[str, OwnList] | None = None,
 ) -> TickSettings:
     """Simulated fill costs follow ``SimulatedCosts.from_settings``:
     ``[backtest.costs]`` when configured (legacy ``[production]``
     ``slippage_bps`` / ``fee_per_trade`` then ignored), else the legacy pair.
     ``scoped``: the universe was narrowed by the caller (explicit tickers),
     so holdings outside it are left alone (``TickSettings.scoped``).
-    ``bars_due``: a scheduled tick's due session bars (``TickSettings.bars_due``)."""
+    ``bars_due``: a scheduled tick's due session bars (``TickSettings.bars_due``).
+    ``own_lists``: the strategies that choose from a stored universe of their
+    own (``TickSettings.own_lists``)."""
     p = settings.production
     costs = SimulatedCosts.from_settings(settings)
     return TickSettings(
@@ -133,6 +137,7 @@ def build_tick_settings(
         benchmark=settings.lab.benchmark,
         ranked_universe=p.universe if scoped else (),
         settings_hash=settings_fingerprint(settings),
+        own_lists=own_lists,
     )
 
 
@@ -142,6 +147,7 @@ def build_tick_runtime(
     *,
     scoped: bool = False,
     bars_due: Mapping[str, date] | None = None,
+    own_lists: Mapping[str, OwnList] | None = None,
 ) -> TickRuntime:
     """The simulated default gets no factory (the tick builds its in-memory
     broker, no keys needed). ``alpaca`` is strictly opt-in via
@@ -156,7 +162,9 @@ def build_tick_runtime(
         factory = connect
 
     return TickRuntime(
-        settings=build_tick_settings(settings, universe, scoped=scoped, bars_due=bars_due),
+        settings=build_tick_settings(
+            settings, universe, scoped=scoped, bars_due=bars_due, own_lists=own_lists
+        ),
         notifier=notifier_from_settings(settings),
         broker_factory=factory,
         books_from_subscriptions=settings.production.books_from_subscriptions,

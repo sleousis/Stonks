@@ -159,7 +159,7 @@ def read_stored_books(state: SqliteState) -> list[EngineBookSettings]:
     """:func:`load_stored_books` over an open state store."""
     try:
         stored = StoredBooks(state).running()
-    except sqlite3.OperationalError as exc:  # before migration 166
+    except sqlite3.OperationalError as exc:  # before migration 167
         if "no such" not in str(exc):  # a busy file is not "none stored"
             raise
         return []

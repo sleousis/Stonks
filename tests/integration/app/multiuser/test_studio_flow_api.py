@@ -388,7 +388,7 @@ def test_the_catalogue_has_every_block_with_bounds_and_both_languages(alice):
     period = blocks["measure.rsi"]["settings"][0]
     assert period["type"] == "whole" and (period["minimum"], period["maximum"]) == (2, 1000)
     assert period["default"] == 14 and period["label"]["el"]
-    assert found["types"][0]["id"] == "names" and len(found["types"]) == 7
+    assert found["types"][0]["id"] == "names" and len(found["types"]) == 9
     assert found["limits"] == {"blocks": 100, "connections": 250, "bytes": 524288, "tries": 3}
     assert {b["question"] for b in found["blocks"]} == {q["id"] for q in found["questions"]}
 
@@ -501,7 +501,8 @@ def test_a_strategy_made_of_blocks_tests_and_goes_on_trial_through_the_same_rout
             row = state.sql("SELECT class_path, params_json FROM strategies WHERE id = ?", [sid])
         stored.append((row[0]["class_path"], json.loads(row[0]["params_json"])["spec"]))
     assert stored[0][0] == stored[1][0] == RULE_STRATEGY_CLASS_PATH
-    words = {"name", "description", "hypothesis"}
+    # and the versions of its blocks, which only a strategy made of blocks keeps
+    words = {"name", "description", "hypothesis", "blocks", "off"}
     as_rules_spec, as_blocks_spec = (
         validate_spec(spec).model_dump(exclude=words) for _, spec in stored
     )
@@ -539,6 +540,8 @@ def test_templates_are_titled_by_idea_with_when_they_fail_in_both_languages(alic
         "Ride the trend",
         "Buy a new high",
         "Good companies at a fair price",
+        "Move to the strongest each month",
+        "Buy only in a rising market",
     ]
     for t in templates:
         assert all(t[k]["en"] and t[k]["el"] for k in ("name", "idea", "fails", "other_side"))

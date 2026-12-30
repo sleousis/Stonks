@@ -35,7 +35,7 @@ describe('In words (REQ-FLOW-STEP-3)', () => {
     ]);
     const decide = lanes.find((l) => l.lane === 'decide')!;
     expect(decide.said[0].name).toBe('Buy when');
-    expect(decide.said[0].sentence).toContain('How hard it fell or rose is under 30');
+    expect(decide.said[0].sentence).toContain('“How hard it fell or rose” is under 30');
   });
 
   it('changes with every edit', () => {
