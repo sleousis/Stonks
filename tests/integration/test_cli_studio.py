@@ -53,6 +53,14 @@ def test_it_writes_a_file(draft, tmp_path):
     assert _run(draft(), "--out", str(tmp_path / "no" / "x.pine")).exit_code == 2
 
 
+def test_json_and_a_file_give_both(draft, tmp_path):
+    """``--out`` is never ignored in silence."""
+    out = tmp_path / "rules.pine"
+    r = _run(draft(), "--json", "--out", str(out))
+    assert r.exit_code == 0, r.output
+    assert out.read_text(encoding="utf-8") == json.loads(r.stdout)["script"]
+
+
 def test_a_refusal_exits_with_1_and_the_reason(draft):
     roe = {"id": "roe", "kind": "roe"}
     entry = copy.deepcopy(TREND["entry"]) | {"right": {"type": "indicator", "id": "roe"}}
