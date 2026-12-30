@@ -60,6 +60,11 @@ app-loading-state,
   }
 }
 
+// The heading takes the keyboard when the button goes away.
+h2:focus {
+  outline: none;
+}
+
 h3 {
   margin: 0;
   font-size: var(--text-md);
