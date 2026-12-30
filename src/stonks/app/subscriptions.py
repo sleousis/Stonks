@@ -51,6 +51,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import strategy_authors, strategy_names
+from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.core.clock import Clock
@@ -166,6 +167,7 @@ class SubscriptionService:
                 state, principal, request.portfolio_id
             ):
                 require(principal, Permission.PORTFOLIO_TRADE)
+            UniverseAccess(self._ctx).check_follow(principal, request.strategy_id)
             repo = self._repo(state)
             sub = repo.subscribe(
                 principal.scope,
@@ -192,6 +194,7 @@ class SubscriptionService:
                 from stonks.quotas.service import quotas_for
 
                 quotas_for(self._ctx).check(principal.user_id, "subscriptions_active")
+                UniverseAccess(self._ctx).check_follow(principal, sub.strategy_id)
             wants_live = request.mode is not None and Mode(request.mode).trades_live
             if (
                 sub.mode.trades_live

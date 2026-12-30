@@ -33,7 +33,14 @@ COMPANY = Question(
     Words("Is it a good company at a fair price?", "Είναι καλή εταιρεία σε λογική τιμή;"),
     70,
 )
+OWN_FORMULA = Question("own_formula", Words("Do you have a formula?", "Έχετε έναν τύπο;"), 75)
+COMPARE = Question(
+    "compare", Words("How does it compare with the others?", "Πώς συγκρίνεται με τους άλλους;"), 77
+)
 WHEN = Question("when", Words("When should it buy or sell?", "Πότε να αγοράζει ή να πουλά;"), 80)
+MARKET = Question(
+    "market", Words("Is it a good time to buy at all?", "Είναι καν καλή στιγμή για αγορές;"), 85
+)
 HOW_MANY = Question(
     "how_many",
     Words("How many should it hold, and for how long?", "Πόσους τίτλους να κρατά και για πόσο;"),

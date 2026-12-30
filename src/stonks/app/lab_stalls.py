@@ -35,6 +35,7 @@ _KIND_WORDS: dict[str, str] = {
     "backtest": "backtest",
     "studio_lab_run": "Studio lab run",
     "studio_backtest": "Studio backtest",
+    "studio_lockbox": "final check",
 }
 
 

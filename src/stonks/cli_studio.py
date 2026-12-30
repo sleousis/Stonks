@@ -45,6 +45,8 @@ def tradingview(
     _, scripts = service(StudioTradingView)
     result = call(lambda: scripts.of_either(item_id, shell_principal()))
     if as_json:
+        if out is not None and result.script is not None:
+            _write(out, result.script)
         print_json(result.model_dump(mode="json"))
         raise typer.Exit(ExitCode.OK if result.script else ExitCode.FAILED)
     for title, notes in (
@@ -61,8 +63,12 @@ def tradingview(
     if out is None:
         typer.echo(result.script, nl=False)
         return
+    _write(out, result.script)
+    console.print(f"Wrote {out}", markup=False, highlight=False, soft_wrap=True)
+
+
+def _write(out: Path, script: str) -> None:
     try:
-        out.write_text(result.script, encoding="utf-8", newline="\n")
+        out.write_text(script, encoding="utf-8", newline="\n")
     except OSError as exc:
         raise typer.BadParameter(f"cannot write {out}: {exc.strerror}") from None
-    console.print(f"Wrote {out}", markup=False, highlight=False, soft_wrap=True)

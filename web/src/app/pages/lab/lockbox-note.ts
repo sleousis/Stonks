@@ -31,7 +31,7 @@ import { LabLockboxState } from './lockbox-state.service';
             {{ fixLabel() }}
           </button>
         }
-        @if (state.isAdmin() && state.reaches(end())) {
+        @if (canOpen() && state.isAdmin() && state.reaches(end())) {
           <div class="field">
             <label [for]="p + '-lockbox-reason'">
               {{ 'Open the lockbox' | t }}
@@ -100,6 +100,8 @@ export class LockboxNote {
   readonly reason = input('');
   readonly capped = input(false);
   readonly practiceEnd = input<string | null>(null);
+  /** False for a strategy made of blocks: its final check opens those months, once. */
+  readonly canOpen = input(true);
   /** The day before the lockbox, clicked from "End on <date>". */
   readonly fix = output<string>();
   readonly reasonChange = output<string>();

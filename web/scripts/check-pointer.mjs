@@ -23,6 +23,12 @@ export const DRAGS = {
     'Drop a CSV: the same box is a file field, so a press opens the file picker.',
   'src/app/pages/studio/flow/limit-line.ts':
     'Move a limit: the number field of the same condition just below, or the arrow keys on the line.',
+  'src/app/pages/studio/flow/flow-drag.ts':
+    'Carry a block to the map: a press on the same choice adds it, and its settings connect it.',
+  'src/app/pages/studio/flow/map/flow-map.ts':
+    'Connect: press the dot of a block (or C) and pick a place, which also takes a connection off. Pan: scroll, the arrow keys, Find.',
+  'src/app/pages/studio/flow/map/map-overview.ts':
+    'Look somewhere else: scroll the map, Find, or the arrow keys between blocks.',
   'src/app/pages/landing/order-flow/motion.ts':
     'No action: the picture leans toward the pointer as decoration.',
 };

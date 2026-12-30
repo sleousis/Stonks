@@ -6,7 +6,7 @@ import { provideApi } from '../../api/provide-api';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { makeDraft } from '../../../testing/studio-fixtures';
-import { DraftHistory, revisionWords } from './draft-history';
+import { DraftHistory, changeWords, revisionWords } from './draft-history';
 
 function revision(number: number, change: DraftRevision['change'], extra = {}): DraftRevision {
   return {
@@ -94,8 +94,7 @@ describe('DraftHistory (REQ-STRAT-STUDIO-18)', () => {
     const restored = vi.fn();
     fixture.componentInstance.restored.subscribe(restored);
     await open();
-    const back = el.querySelectorAll<HTMLButtonElement>('.version button')[1];
-    expect(back.getAttribute('aria-label')).toBe('Go back to version 1');
+    const back = el.querySelector<HTMLButtonElement>('[aria-label="Go back to version 1"]')!;
     back.click();
     await tick();
     expect(confirm).toHaveBeenCalledWith(
@@ -115,8 +114,45 @@ describe('DraftHistory (REQ-STRAT-STUDIO-18)', () => {
   it('does not go back when the person cancels', async () => {
     confirm.mockResolvedValue(false);
     await open();
-    el.querySelectorAll<HTMLButtonElement>('.version button')[0].click();
+    el.querySelector<HTMLButtonElement>('[aria-label="Go back to version 2"]')!.click();
     await tick(5);
     expect(controller.match(() => true)).toHaveLength(0);
+  });
+
+  it('says the changes of a version and what it was used for (REQ-FLOW-VER-1)', async () => {
+    const said = ['One.', 'Two.', 'Three.', 'Four.'].map((en) => ({ en, el: '' }));
+    expect(changeWords(revision(2, 'edited', { changes: said }))).toEqual([
+      'One.',
+      'Two.',
+      'And 2 more.',
+    ]);
+    expect(changeWords(revision(2, 'edited', { changes: said.slice(0, 3) }))).toHaveLength(3);
+    expect(changeWords(revision(1, 'created', { changes: [] }))).toEqual(['Created']);
+    PAGE.items[1] = revision(2, 'edited', { tested: true, on_trial: true, after_lockbox: true });
+    await open();
+    const marks = [...el.querySelectorAll('.version')][1].querySelectorAll('.v-mark');
+    expect([...marks].map((m) => m.textContent!.trim())).toEqual([
+      'On trial',
+      'Tested',
+      'Made after you looked',
+    ]);
+  });
+
+  it('compares a version with the one it has now, or another (REQ-FLOW-VER-3)', async () => {
+    await open();
+    const button = el.querySelector<HTMLButtonElement>(
+      '[aria-label="Compare version 1 with another"]',
+    )!;
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const first = await nextRequest(controller, '/api/studio/drafts/draft_abc123/compare');
+    expect(first.request.urlWithParams).toContain('first=1&second=3');
+    const pick = el.querySelector<HTMLSelectElement>('#v-with-1')!;
+    pick.value = '2';
+    pick.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const second = await nextRequest(controller, '/api/studio/drafts/draft_abc123/compare');
+    expect(second.request.urlWithParams).toContain('first=1&second=2');
   });
 });

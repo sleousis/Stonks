@@ -165,6 +165,8 @@ describe('DraftTest', () => {
     // The compare section loads its list: draft-compare.spec.ts covers it.
     controller.match((r) => r.method === 'GET' && r.url.includes('/backtests?'));
     controller.match((r) => r.method === 'GET' && r.url.endsWith('/checks'));
+    // The final check reads its own state: final-check.spec.ts covers it.
+    controller.match((r) => r.url.startsWith('/api/studio/drafts/') && r.url.endsWith('/lockbox'));
     controller.verify();
   });
 
@@ -479,8 +481,15 @@ describe('DraftTest', () => {
     await settle();
   });
 
-  it('lets an admin open the lockbox with a reason', async () => {
+  it('lets an admin open the lockbox of a code draft with a reason', async () => {
     admin.set(true);
+    fixture.detectChanges();
+    // A rule draft has one way in, for everybody: the final check.
+    expect(el.querySelector('#t-lockbox-reason')).toBeNull();
+    fixture.componentRef.setInput(
+      'draft',
+      makeDraft({ kind: 'code', source_code: 'class S: pass' }),
+    );
     fixture.detectChanges();
     const reason = el.querySelector<HTMLInputElement>('#t-lockbox-reason')!;
     expect(reason).not.toBeNull();

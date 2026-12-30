@@ -87,6 +87,7 @@ from stonks.scheduling.jobs import (
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
+    own_list_names,
     price_source,
     retention_outcome,
     retrain_body,
@@ -381,23 +382,23 @@ def tick_action(ctx: RunContext) -> JobOutcome:
     from stonks.store.state import SqliteState
 
     universe = job_universe(ctx, lake_members(ctx))
-    if not universe:
+    # strategies that choose from a stored universe bring its names (FLOW20)
+    names = list(dict.fromkeys([*universe, *own_list_names(ctx, lake_members(ctx))]))
+    if not names:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     settings = ctx.settings
     state = SqliteState(settings.state.path)
     try:
         registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
         with DuckDBLake(settings.lake.path) as lake:
-            closed = closed_day_outcome(ctx, universe, lake.get_asset_classes(universe))
+            closed = closed_day_outcome(ctx, names, lake.get_asset_classes(names))
             if closed is not None:
                 return closed
             runtime = build_tick_runtime(
                 settings,
                 universe,
                 scoped=job_is_scoped(ctx),
-                bars_due=bars_due(
-                    universe, lake.get_asset_classes(universe), ctx.fire.scheduled_for
-                ),
+                bars_due=bars_due(names, lake.get_asset_classes(names), ctx.fire.scheduled_for),
             )
             dry_run = bool(ctx.params.get("dry_run", False))
             # built before the tick starts: its failure was not alerted yet,
@@ -1623,6 +1624,7 @@ def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
         real_money_portfolios,
         record_days,
     )
+    from stonks.production.own_lists import names_of, own_lists
     from stonks.production.universe import EmptyUniverseError, production_tickers
     from stonks.registry.store import StrategyRegistry
     from stonks.registry.versions import ModelVersionRegistry
@@ -1645,6 +1647,7 @@ def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
             universe = production_tickers(lake, ctx.settings.production.universe, day)
         except EmptyUniverseError:
             universe = []
+        universe = list(dict.fromkeys([*universe, *names_of(own_lists(registry, lake, day))]))
         replay = BacktestReplay(load, lake_backtest_runner(lake, universe))
         return len(record_days(state, day, replay=replay, clock=FixedClock(ctx.now)))
     finally:
