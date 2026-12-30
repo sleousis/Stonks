@@ -521,6 +521,15 @@ enabled = true
 # Shares that pay none, where the data cannot tell, such as shares on AIM.
 # exempt = ["ABC.LSE"]
 
+[backtest.costs.conversion]
+# Changing money for a share that trades in another currency than the book's,
+# on the way in and on the way out (REQ-LAB-DATA-15). The figures are the ones
+# a live book plans its conversions with. The least commission is in the book's
+# currency and takes at most 1% of the trade. All 0: free.
+commission_bps = 0.2
+commission_min = 2.0
+spread_bps = 1.0
+
 # Rates of the commission schedules and regulatory fees. The values below are
 # the defaults. Check them against the sources before trusting a figure.
 # [backtest.costs.commissions.ibkr_fixed]

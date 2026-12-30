@@ -101,8 +101,10 @@ def _fill(state, cid, ticker, qty, price, day: date, fee=0.0) -> None:
     )
 
 
-def _replay(*fills: tuple[date, str, str, float, float, float], start: Book | None = None):
-    """The replay's value per session from what it filled."""
+def _replay(*fills: tuple[date, str, str, float, float, float], start: Book | None = None,
+            rates: Mapping[date, float] | None = None):  # fmt: skip
+    """The replay's value per session from what it filled, in the
+    portfolio's currency (``rates`` value its holdings, as its fills are)."""
     book = Book(
         cash=start.cash if start else CASH, positions=dict(start.positions if start else {})
     )
@@ -113,7 +115,12 @@ def _replay(*fills: tuple[date, str, str, float, float, float], start: Book | No
                 fill = Fill(f"r{len(out)}", ticker, qty, price, fee, _at(day), side)
                 book.apply_fill(fill)
                 out.append(fill)
-        curve.append(book.cash + sum(q * CLOSES[t][day] for t, q in book.positions.items()))
+        curve.append(
+            book.cash
+            + sum(
+                q * CLOSES[t][day] * (rates or {}).get(day, 1.0) for t, q in book.positions.items()
+            )
+        )
     return ReplayRun((D0, D1, D2, D3), tuple(curve), tuple(out))
 
 
@@ -299,18 +306,42 @@ def test_a_share_split_and_a_dividend_leave_nothing_unexplained(state):
     assert month.parts_bps["unexplained"] == pytest.approx(0.0, abs=0.1)
 
 
-def test_exchange_rates_are_their_own_part(state):
-    """A euro book that holds dollar shares: the replay runs in dollars."""
+RATES = {D0 - timedelta(days=1): 0.90, D0: 0.90, D1: 0.91, D2: 0.90, D3: 0.93}
+
+
+def test_an_exchange_rate_moves_two_equal_books_alike(state):
+    """A euro book that holds dollar shares, and so does its replay
+    (REQ-LAB-DATA-15): the rate is no gap between them."""
     _to_live(state)
-    rates = {D0: 0.90, D1: 0.91, D2: 0.90, D3: 0.93}
-    run = _replay(start=Book(cash=0.0, positions={"AAA": 1000.0}))
-    _snapshots(state, {d: 1000 * CLOSES["AAA"][d] * rates[d] for d in (D0, D1, D2, D3)},
+    run = _replay(start=Book(cash=0.0, positions={"AAA": 1000.0}), rates=RATES)
+    _snapshots(state, {d: 1000 * CLOSES["AAA"][d] * RATES[d] for d in (D0, D1, D2, D3)},
                cash=0.0, held={"AAA": 1000.0})  # fmt: skip
-    month = _split(state, run, Market(rates))
-    base = 1000 * 100.0 * 0.90
-    moved = 1000 * (100.0 * 0.01 + 102.0 * -0.01 + 105.0 * 0.03)
-    assert month.parts_bps["currency"] == pytest.approx(moved / base * 1e4, abs=0.1)
-    assert month.parts_bps["unexplained"] == pytest.approx(0.0, abs=0.1)
+    month = _split(state, run, Market(RATES))
+    assert month.gap_bps == pytest.approx(0.0, abs=1e-6)
+    assert all(abs(v) < 1e-6 for v in month.parts_bps.values())
+
+
+def test_exchange_rates_are_their_own_part(state):
+    """What a rate did to the shares only one book holds, and to an order the
+    replay priced at the rate of the day before."""
+    _to_live(state)
+    # both buy at 101 dollars: the replay 100 shares at the rate it knew (of
+    # D0), the real book 60 of them at the rate of D1
+    run = _replay((D1, "AAA", "buy", 100.0, 101.0 * RATES[D0], 0.0), rates=RATES)
+    close = {d: CLOSES["AAA"][d] * RATES[d] for d in (D0, D1, D2, D3)}
+    paid = 101.0 * RATES[D1]
+    _snapshots(state, {D0: CASH, **{d: CASH + 60 * (close[d] - paid) for d in (D1, D2, D3)}})
+    _ticket(state, "a", "AAA", "buy", 100, D0)
+    _order(state, "a", "AAA", "buy", 100, D1)
+    _fill(state, "a", "AAA", 60, 101.0, D1)
+    month = _split(state, run, Market(RATES))
+    earlier_rate = 100 * 101.0 * (RATES[D0] - RATES[D1])
+    held = -40 * (102.0 * (RATES[D2] - RATES[D1]) + 105.0 * (RATES[D3] - RATES[D2]))
+    prices = -40 * (1.0 * RATES[D1] + 3.0 * RATES[D2] + 3.0 * RATES[D3])
+    assert month.parts_bps["currency"] == pytest.approx(_bps(earlier_rate + held), abs=0.01)
+    assert month.parts_bps["not_filled"] == pytest.approx(_bps(prices), abs=0.01)
+    assert month.parts_bps["price"] == pytest.approx(0.0, abs=0.01)
+    assert month.parts_bps["unexplained"] == pytest.approx(0.0, abs=0.01)
 
 
 def test_a_replay_moved_by_revised_data_is_named(state):

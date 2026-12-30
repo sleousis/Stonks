@@ -18,6 +18,7 @@ from stonks.mcp.tools.common import (
     JOB,
     JOB_OPEN_WORLD,
     READ,
+    AccountCurrency,
     BarInterval,
     Benchmark,
     Confirm,
@@ -241,6 +242,7 @@ def register(t: ToolContext) -> None:
             ),
         ] = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
     ) -> dict[str, Any]:
         """Queue a backtest of one strategy over typed tickers (universe) or a
         stored universe (universe_id) and a date window. Returns the job. Use
@@ -262,6 +264,7 @@ def register(t: ToolContext) -> None:
                 "fee_per_trade": fee_per_trade,
                 "cost_model": cost_model,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
             }
         )
         return await t.post("/api/lab/backtests", body)
@@ -318,6 +321,7 @@ def register(t: ToolContext) -> None:
         ] = None,
         test_options: TestOptions = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
         embargo_bars: EmbargoBars = None,
         heatmap: Annotated[
             HeatmapOptions | None,
@@ -361,6 +365,7 @@ def register(t: ToolContext) -> None:
                 "mcpt": mcpt.body() if mcpt else None,
                 "test_options": test_options,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
                 "embargo_bars": embargo_bars,
                 "heatmap": heatmap.body() if heatmap else None,
             }
@@ -406,6 +411,7 @@ def register(t: ToolContext) -> None:
         ] = 0,
         cost_model: LabCostModel = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
         embargo_bars: EmbargoBars = None,
         preflight: Preflight = None,
         strict_preflight: StrictPreflight = None,
@@ -437,6 +443,7 @@ def register(t: ToolContext) -> None:
                 "seed": seed,
                 "cost_model": cost_model,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
                 "embargo_bars": embargo_bars,
                 "preflight": preflight,
                 "strict_preflight": strict_preflight,

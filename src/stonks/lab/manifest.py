@@ -175,12 +175,14 @@ def _backtest(dataset: Any) -> dict[str, Any]:
     ``shorting`` means none (an older manifest falls back to settings)."""
     if dataset is None or not hasattr(dataset, "embargo_bars"):
         return {}
+    currency = getattr(dataset, "account_currency", None)
     return {
         "backtest": {
             "execution": _jsonable(getattr(dataset, "execution", None)),
             "construction": _jsonable(getattr(dataset, "construction", None)),
             "benchmark": getattr(dataset, "benchmark", "auto"),
             "embargo_bars": int(getattr(dataset, "embargo_bars", 0) or 0),
+            **({"account_currency": currency} if currency else {}),
         }
     }
 
@@ -464,6 +466,7 @@ DATA_TABLES: dict[str, _TableSpec] = {
     "balance_sheet": _TableSpec("period_end", "ticker", "balance_sheet_versions"),
     "cash_flow_statement": _TableSpec("period_end", "ticker", "cash_flow_statement_versions"),
     "fund_holdings": _TableSpec("as_of", None, "fund_holdings_versions"),
+    "fx_rates": _TableSpec("observation_date", None, "fx_rates_versions"),
 }
 
 #: Bookkeeping columns left out of a table's hash: a re-fetch of the same
@@ -552,6 +555,7 @@ def data_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any]
 
     start, end = dataset.full_window
     universe = sorted(set(dataset.universe))
+    tables = {*tables, *_rate_tables(dataset.lake, universe, _account(dataset))}
     references = sorted(set(data_tickers(dataset)) - set(universe))
     return _fingerprint(
         dataset.lake,
@@ -566,6 +570,18 @@ def data_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any]
     )
 
 
+def _account(request: Any) -> str | None:
+    return getattr(request, "account_currency", None)
+
+
+def _rate_tables(lake: Any, universe: list[str], currency: str | None) -> tuple[str, ...]:
+    """The exchange rates count as data only for a run that converts, so a
+    run in one currency keeps the fingerprint it had."""
+    from stonks.fx.account import load_account_money
+
+    return ("fx_rates",) if load_account_money(lake, universe, currency=currency).converts else ()
+
+
 def backtest_fingerprint(
     lake: Any, strategy: Any, request: Any, names: Iterable[str]
 ) -> str | None:
@@ -578,7 +594,8 @@ def backtest_fingerprint(
     try:
         universe = sorted(set(names))
         references = sorted(set(strategy_data_tickers(strategy)) - set(universe))
-        tables = strategy_data_tables(strategy)
+        declared = strategy_data_tables(strategy)
+        tables = {*declared, *_rate_tables(lake, universe, _account(request))}
         return _fingerprint(
             lake,
             universe,
@@ -586,7 +603,7 @@ def backtest_fingerprint(
             request.interval,
             request.start,
             request.end,
-            statements=bool(tables),
+            statements=bool(declared),
             tables=sorted(tables),
         )["hash"]
     except Exception as exc:

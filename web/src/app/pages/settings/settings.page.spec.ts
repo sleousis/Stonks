@@ -43,7 +43,7 @@ const COSTS: CostModelPreset[] = [
     name: 'realistic',
     description:
       "Fees and spreads like a retail broker's, by asset class. An order of shares or bonds pays " +
-      "at least 1 in the price's currency, never more than 1% of the order. Large orders also " +
+      "at least 1 in the share's currency, never more than 1% of the order. Large orders also " +
       'move the price.',
     settings: {
       default: { fee_bps: 1, half_spread_bps: 2, fee_flat: 0, fee_min: 1 },

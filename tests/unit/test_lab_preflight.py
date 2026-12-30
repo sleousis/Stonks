@@ -214,18 +214,19 @@ class _EquityAndBond:
     applicable_asset_classes = ("equity", "bond")
 
 
-def test_a_basket_in_two_currencies_is_refused_with_each_currency_named(lake):
+def test_a_basket_in_two_currencies_without_rates_is_refused_with_the_pair_named(lake):
     for t in ("A.US", "B.LSE"):
         _bars(lake, t, "2023-06-01", 280)
     _instrument(lake, "A.US", currency="USD")
     _instrument(lake, "B.LSE", currency="GBX")
     report = run_preflight(_ds(lake, universe=("A.US", "B.LSE")), _EquityOnly())
-    (issue,) = [i for i in report.issues if i.code == "mixed_currencies"]
+    (issue,) = [i for i in report.issues if i.code == "missing_fx_rates"]
     assert issue.severity == "error"
-    assert "USD" in issue.message and "GBX" in issue.message
-    assert "A.US" in issue.message and "B.LSE" in issue.message
+    assert "USD to GBP" in issue.message
+    assert "--pairs USDGBP" in issue.message
     assert ";" not in issue.message
-    assert issue.details["currencies"] == {"GBX": ["B.LSE"], "USD": ["A.US"]}
+    assert issue.details["currency"] == "GBP"
+    assert issue.details["currencies"] == {"USD": ["A.US"]}
 
 
 def test_one_currency_and_unknown_currencies_pass(lake):
@@ -234,7 +235,7 @@ def test_one_currency_and_unknown_currencies_pass(lake):
     _instrument(lake, "A.US", currency="USD")
     _instrument(lake, "B.US", currency="usd")
     report = run_preflight(_ds(lake, universe=("A.US", "B.US", "C.US")), _EquityOnly())
-    assert "mixed_currencies" not in _codes(report)
+    assert "missing_fx_rates" not in _codes(report)
     assert "asset_class_not_applicable" not in _codes(report)
 
 

@@ -112,6 +112,7 @@ def test_a_rerun_never_ranks_the_whole_lake(settings, seeded):
             Portfolio(cash=1000.0, positions={}),
             SINCE,
             date(2026, 3, 6),
+            None,
         )
     assert len(found[0]) == 5
     assert Lister.seen
@@ -136,6 +137,7 @@ def test_a_rerun_pays_the_market_taxes_a_test_pays(settings, seeded):
                 Portfolio(cash=100_000.0, positions={}),
                 SINCE,
                 date(2026, 3, 6),
+                None,
             )
             assert run.fills
             return float(run.curve[-1])
@@ -176,6 +178,7 @@ def test_a_rerun_trades_the_stored_universe_the_strategy_chooses_from(settings, 
                 Portfolio(cash=100_000.0, positions={}),
                 SINCE,
                 date(2026, 3, 13),
+                None,
             )
             return {f.ticker for f in run.fills}
 

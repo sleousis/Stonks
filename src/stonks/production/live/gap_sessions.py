@@ -9,6 +9,11 @@ value, and again by each deposit or withdrawal. Until a deposit is invested
 the real book holds less of each name than the scaled replay, a difference a
 person made.
 
+Both books are kept in the portfolio's currency (REQ-LAB-DATA-15), so an
+exchange rate moves what both hold alike. The currency part is what it did
+to the holdings they do not share, and to an order the replay priced at the
+rate of the day before, the last one a test knows at the open.
+
 Per session, from the ledger:
 
 - **what was decided** on the session before: the order tickets, with the
@@ -35,9 +40,9 @@ from __future__ import annotations
 import json
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
@@ -62,6 +67,7 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.production.live.gap_sessions")
 
 TABLE = "live_gap_days"
+_ONE_DAY = timedelta(days=1)
 NO_RUN = "the portfolio never moved up to real money"
 
 #: Steps of a decision that trimmed or refused an order, and the reason
@@ -169,17 +175,12 @@ def build_sessions(
         for t, by_day in market.closes(tickers, windows[0].before, last).items()
     }
     actions = list(market.actions(tickers, windows[0].before, last))
-    replay_ticker = next((f.ticker for f in run.fills), next(iter(start.positions), None))
-
-    def unit(day: date) -> float:
-        return market.unit(replay_ticker, day) if replay_ticker else 1.0
-
     was = {d.session_date: d.replay_return for d in stored}
     now = _returns(run)
     held = {t: float(q) for t, q in start.positions.items()}  # the replay's, unscaled
     real_held = dict(held)
     opening = windows[0]
-    scale = opening.value_before / (curve[opening.before] * unit(opening.before))
+    scale = opening.value_before / curve[opening.before]
     out: list[SessionGap] = []
     for w in windows:
         base = w.value_before + w.flow
@@ -196,36 +197,39 @@ def build_sessions(
                 held[t] *= ratio
             if t in real_held:
                 real_held[t] *= ratio
-        for f in filled:
-            u = market.unit(f.ticker, w.day)
-            replay_orders.append(
-                ReplayOrder(f.ticker, f.side, f.quantity * scale, f.price * u, f.fee * scale * u)
-            )
-            held[f.ticker] = held.get(f.ticker, 0.0) + f.signed_quantity
         previous = _at(closes, w.before, market)
         after = _at(closes, w.day, market)
         unmoved = _at(closes, w.before, market, rates_of=w.day)
-        real_orders = ledger.orders(w, replay_orders, market)
-        # what exchange rates did to the real book's holdings (its cash is its own currency)
+        # what exchange rates did to the holdings the two books do not share
         currency = sum(
-            q / splits.get(t, 1.0) * (unmoved[t] - previous[t])
-            for t, q in real_held.items()
+            (real_held.get(t, 0.0) - scale * held.get(t, 0.0))
+            / splits.get(t, 1.0)
+            * (unmoved[t] - previous[t])
+            for t in {*held, *real_held}
             if t in previous
         )
+        for f in filled:
+            known = market.rate(f.ticker, _day(f.filled_at) - _ONE_DAY)
+            price = f.price * (market.rate(f.ticker, w.day) / known if known > 0 else 1.0)
+            replay_orders.append(
+                ReplayOrder(f.ticker, f.side, f.quantity * scale, price, f.fee * scale)
+            )
+            currency += scale * f.signed_quantity * (f.price - price)
+            held[f.ticker] = held.get(f.ticker, 0.0) + f.signed_quantity
+        real_orders = ledger.orders(w, replay_orders, market)
         for o in real_orders:
             sign = 1.0 if o.side == "buy" else -1.0
             real_held[o.ticker] = real_held.get(o.ticker, 0.0) + sign * o.filled
-        u = unit(w.day)
         replay_value = curve[w.before]
         moved = 0.0
         if was.get(w.day) is not None and w.day in now:
-            moved = scale * replay_value * u * (float(was[w.day] or 0.0) - now[w.day])
+            moved = scale * replay_value * (float(was[w.day] or 0.0) - now[w.day])
         out.append(
             SessionGap(
                 day=w.day,
                 value=base,
                 real_pnl=w.value - base,
-                replay_pnl=scale * (curve[w.day] - replay_value) * u,
+                replay_pnl=scale * (curve[w.day] - replay_value),
                 replay_orders=tuple(replay_orders),
                 real_orders=tuple(real_orders),
                 previous_closes=unmoved,
@@ -464,8 +468,6 @@ class LakeGapMarket:
     def closes(
         self, tickers: Sequence[str], start: date, end: date
     ) -> dict[str, dict[date, float]]:
-        from datetime import timedelta
-
         from stonks.store.bars import prices_relation
 
         out: dict[str, dict[date, float]] = {}
@@ -596,18 +598,6 @@ def split_record(
     splits = split_sessions(sessions)
     store_gap_days(state, portfolio_id, splits, clock=clock)
     return splits
-
-
-def lake_cash_rate(lake: Any) -> Callable[[SqliteState, str, Book, date], float]:
-    """The lake's price unit per one unit of a portfolio's currency, from
-    the holdings it starts with (:class:`.record.BacktestReplay`)."""
-
-    def rate(state: SqliteState, portfolio_id: str, book: Book, day: date) -> float:
-        market = LakeGapMarket(lake, _base_currency(state, portfolio_id))
-        unit = market.unit(min(book.positions), day)
-        return 1.0 / unit if unit > 0 else 1.0
-
-    return rate
 
 
 def _base_currency(state: SqliteState, portfolio_id: str) -> str:
