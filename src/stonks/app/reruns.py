@@ -125,7 +125,7 @@ def _test_runner(settings: Any, lake: Any, *, universe: Any) -> BacktestRunner:
 
     def run(
         strategies: Sequence[Any], weights: Sequence[float], book: Book, first_day: date, day: date
-    ) -> ReplayRun:
+    ) -> ReplayRun | tuple[Sequence[date], Sequence[float]]:
         own = {_own_list(s) for s in strategies}
         named = sorted(u for u in own if u is not None)
         if universe is None and None in own:
