@@ -111,7 +111,9 @@ def tick_job_outcome(
 def ingest_job_outcome(
     job_status: str, job_error: str | None, result: Mapping[str, Any] | None, job_id: str
 ) -> JobOutcome:
-    if job_status == "succeeded" and result is not None:
+    """Interpret a finished ingest job. One that failed for every ticker keeps
+    its result, so an outage is still told from another failure."""
+    if result is not None:
         detail = {
             "job_id": job_id,
             "ingest_run_id": result.get("run_id"),
@@ -119,9 +121,12 @@ def ingest_job_outcome(
             "tickers_ok": result.get("tickers_ok"),
             "tickers_failed": result.get("tickers_failed"),
         }
+        if job_error:
+            detail["error"] = job_error
         if result.get("outage"):
             detail |= OUTAGE_DETAIL
-        return JobOutcome("failed" if result.get("status") == "error" else "succeeded", detail)
+        failed = job_status != "succeeded" or result.get("status") == "error"
+        return JobOutcome("failed" if failed else "succeeded", detail)
     return JobOutcome(
         "failed", {"job_id": job_id, "error": job_error or f"ingest job {job_status}"}
     )
@@ -272,6 +277,9 @@ def _run_job(
     result = None
     if final["status"] == "succeeded":
         result = ex.client.get(result_path.format(job_id=job_id))
+    elif final["status"] == "failed" and final.get("result"):
+        # nothing crashed: the work ended with nothing done and says so
+        return job_id, "failed", final.get("error"), final["result"]
     # the scheduler is an admin caller: a crash's raw error classifies it
     return job_id, final["status"], final.get("error_detail") or final.get("error"), result
 

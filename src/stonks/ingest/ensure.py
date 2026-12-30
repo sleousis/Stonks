@@ -76,6 +76,7 @@ from stonks.ingest.sessions import (
     session_close,
 )
 from stonks.ingest.sources.base import DataSource, DataSourceError
+from stonks.ingest.spans import DateRange, intraday_ranges
 from stonks.ingest.vendor_budget import VendorBudget, estimate_calls
 from stonks.logging import get_logger
 from stonks.store.bars import canonical_tickers
@@ -83,7 +84,6 @@ from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.ingest.ensure")
 
-DateRange = tuple[date, date]
 PipelineFactory = Callable[[DataSource, DuckDBLake], IngestPipeline]
 
 
@@ -193,18 +193,6 @@ def missing_ranges(want: DateRange, have: Iterable[DateRange]) -> list[DateRange
             break
     if cursor <= hi:
         out.append((cursor, hi))
-    return out
-
-
-def split_ranges(ranges: Iterable[DateRange], days: int) -> list[DateRange]:
-    """``ranges`` cut into pieces of at most ``days`` calendar days each
-    (both ends included), in order and without holes."""
-    out: list[DateRange] = []
-    for since, until in ranges:
-        while since <= until:
-            end = min(until, since + timedelta(days=days - 1))
-            out.append((since, end))
-            since = end + timedelta(days=1)
     return out
 
 
@@ -417,16 +405,15 @@ class DataEnsurer:
         covered = self._covered(tickers, start, end, interval)
         plan.asset_classes = self._lake.get_asset_classes(tickers)
         now = self.now()
-        span = self._source.intraday_span_days(interval) if interval.is_intraday else None
         for t in tickers:
             gaps = missing_ranges((start, end), covered.get(t, []))
             if not interval.is_intraday:
                 cls = plan.asset_classes.get(t)
                 gaps = [g for g in gaps if closed_sessions(self._sessions, t, *g, now, cls)]
-            elif span:
+            else:
                 # one request per vendor window, so none is refused or cut
                 # short and each window is recorded only once answered
-                gaps = split_ranges(gaps, span)
+                gaps = intraday_ranges(self._source, interval, gaps)
             if gaps:
                 plan.gaps[t] = gaps
             else:

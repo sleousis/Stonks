@@ -882,6 +882,16 @@ def prune_finished_jobs(
     return len(ids)
 
 
+class JobFailedWithResult(AppError):
+    """Raised by a handler whose work ended but found nothing it was asked
+    for: the job ends ``failed`` with this sentence and keeps ``result``, so
+    a caller can still read the counts."""
+
+    def __init__(self, message: str, result: Any) -> None:
+        super().__init__(message)
+        self.result = result
+
+
 class JobParked(BaseException):  # a signal, not an error
     """Raised by a handler at a safe point once the app asked it to park for
     a restart (:attr:`JobContext.park_requested`). ``resume`` is the cursor
@@ -2183,6 +2193,7 @@ class JobRunner:
             self._finish_safely(
                 job_id,
                 "failed",
+                result=exc.result if isinstance(exc, JobFailedWithResult) else None,
                 error=message,
                 error_detail=None if detail is None else redact_secrets(detail, self.secrets()),
                 progress_json=self._frozen(ctx, "failed"),

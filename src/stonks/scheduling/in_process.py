@@ -107,6 +107,9 @@ class InProcessExecutor(JobExecutor):
             result = self.services.jobs.typed_result(job.id, kind, result_model).model_dump(
                 mode="json"
             )
+        elif final.status == "failed" and final.result:
+            # nothing crashed: the work ended with nothing done and says so
+            return final.status, final.error, final.result, job.id
         # the raw error of a crash (a PreTickError) classifies the outcome
         return final.status, final.error_detail or final.error, result, job.id
 

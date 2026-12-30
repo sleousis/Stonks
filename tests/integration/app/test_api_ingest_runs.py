@@ -185,3 +185,34 @@ def test_a_bad_date_range_is_a_422(client, dates):
         headers=AUTH,
     )
     assert resp.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("tickers", "status"), [(["X.US", "Y.US"], "failed"), (["A.US", "X.US"], "succeeded")]
+)
+def test_an_update_that_failed_for_every_ticker_is_a_failed_job(
+    client, settings, gate, monkeypatch, tickers, status
+):
+    """REQ-DATA-ING-21. One that stored something stays as it was."""
+    from stonks.ingest.sources.base import DataSourceError
+
+    fetch = gate.fetch_prices
+
+    def refuse(ticker, since=None, until=None):
+        if ticker in ("X.US", "Y.US"):
+            raise DataSourceError("422 for /api/eod")
+        return fetch(ticker, since, until)
+
+    monkeypatch.setattr(gate, "fetch_prices", refuse)
+    body = {"reason": "a test", "kind": "prices", "tickers": tickers}
+    job_id = client.post("/api/ingest/runs", json=body, headers=AUTH).json()["id"]
+    job = _wait(client, job_id)
+    assert job["status"] == status
+    if status == "succeeded":
+        assert (job["error"], job["result"]["status"]) == (None, "partial")
+        return
+    assert job["error"].startswith("The data provider could not supply 2 of 2 items.")
+    assert "422" in job["error_detail"]
+    # the counts stay readable, and the audit log says it failed
+    assert (job["result"]["status"], job["result"]["tickers_failed"]) == ("error", 2)
+    assert [r["action"] for r in _audit(settings, job_id)] == ["ingest.start", "ingest.fail"]
