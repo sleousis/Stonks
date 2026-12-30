@@ -87,6 +87,7 @@ from stonks.app.subscriptions import SubscriptionService
 from stonks.app.telegram import TelegramService
 from stonks.app.tickets import TicketService
 from stonks.app.ticks import TickService
+from stonks.app.today_markets import TodayMarketsService
 from stonks.app.together import TogetherService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
@@ -371,6 +372,8 @@ class Services:
     calendar_push: CalendarPushService
     #: The instrument page's facts next to the chart (REQ-UNIV-MKT-9).
     instrument: InstrumentService
+    #: Moves, exchanges, index charts and headlines on Today (REQ-UX-TODAY-12).
+    today_markets: TodayMarketsService
     #: Quarters, last twelve months and ratios from SEC filings (REQ-LEAD-HIST-12).
     filed_accounts: FiledAccountsService
     screener: ScreenerService
@@ -587,6 +590,7 @@ class Services:
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
             instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),
+            today_markets=TodayMarketsService(context),
             filed_accounts=FiledAccountsService(context),
             screener=ScreenerService(context, universes, runner),
             screen_alerts=ScreenAlertService(context, runner),

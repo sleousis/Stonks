@@ -9338,6 +9338,62 @@ export type EvidenceView = {
 };
 
 /**
+ * ExchangeState
+ */
+export type ExchangeState = {
+    /**
+     * Always Open
+     *
+     * Never closes (crypto). It has no times then.
+     */
+    always_open: boolean;
+    /**
+     * Calendar
+     *
+     * The calendar name: an exchange code such as XNYS, or 24/7.
+     */
+    calendar: string;
+    /**
+     * Closes At
+     *
+     * The next time it closes.
+     */
+    closes_at: string | null;
+    /**
+     * Early Close
+     *
+     * The session that is on, or the next one today, ends before the usual time.
+     */
+    early_close: boolean;
+    /**
+     * Holiday
+     *
+     * Closed today on a day it normally trades.
+     */
+    holiday: boolean;
+    /**
+     * Instruments
+     *
+     * Followed instruments that trade there.
+     */
+    instruments?: number;
+    /**
+     * Is Open
+     */
+    is_open: boolean;
+    /**
+     * Opens At
+     *
+     * The next time it opens.
+     */
+    opens_at: string | null;
+    /**
+     * Time Zone
+     */
+    time_zone: string;
+};
+
+/**
  * ExchangeView
  *
  * An exchange our instruments name, for the exchange picker.
@@ -12003,6 +12059,42 @@ export type HaltView = {
 };
 
 /**
+ * Headline
+ */
+export type Headline = {
+    /**
+     * Id
+     *
+     * The same story keeps its id between reads.
+     */
+    id: string;
+    /**
+     * Published At
+     */
+    published_at: string;
+    /**
+     * Source Name
+     */
+    source_name?: string | null;
+    /**
+     * Tickers
+     *
+     * The followed instruments it was filed under.
+     */
+    tickers: Array<string>;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Url
+     *
+     * An https link, else null.
+     */
+    url?: string | null;
+};
+
+/**
  * Health
  */
 export type Health = {
@@ -13004,6 +13096,58 @@ export type IndexHistoryView = {
      * Index Id
      */
     index_id: string;
+};
+
+/**
+ * IndexLine
+ */
+export type IndexLine = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Change Pct
+     *
+     * Between the last two closes (0.012 = 1.2 %).
+     */
+    change_pct: number;
+    /**
+     * Closes
+     *
+     * The closes of the chart, oldest first, rounded for drawing.
+     */
+    closes: Array<number>;
+    /**
+     * First Day
+     */
+    first_day: string;
+    /**
+     * Last
+     */
+    last: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Span Change Pct
+     *
+     * From the first close of the chart to the last.
+     */
+    span_change_pct: number;
+    /**
+     * Stand In
+     *
+     * A fund that follows the index is drawn, not the index.
+     */
+    stand_in: boolean;
+    /**
+     * Ticker
+     *
+     * The stored series that is drawn.
+     */
+    ticker: string;
 };
 
 /**
@@ -19070,6 +19214,122 @@ export type MoveGroup = {
      * Tickers
      */
     tickers: Array<string>;
+};
+
+/**
+ * MoveReason
+ *
+ * A dated fact between the two closes. It may explain the move.
+ */
+export type MoveReason = {
+    /**
+     * Amount
+     */
+    amount?: number | null;
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Items
+     */
+    items?: Array<string>;
+    /**
+     * Kind
+     */
+    kind: 'earnings' | 'filing' | 'dividend' | 'news';
+    /**
+     * Reported
+     */
+    reported?: boolean;
+    /**
+     * Source Name
+     */
+    source_name?: string | null;
+    /**
+     * Surprise Percent
+     */
+    surprise_percent?: number | null;
+    /**
+     * Timing
+     */
+    timing?: 'before' | 'during' | 'after' | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Url
+     *
+     * An https link, else null.
+     */
+    url?: string | null;
+};
+
+/**
+ * Mover
+ */
+export type Mover = {
+    /**
+     * Change Pct
+     *
+     * Between the last two closes (0.012 = 1.2 %).
+     */
+    change_pct: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Day
+     *
+     * The day of the last close.
+     */
+    day: string;
+    /**
+     * Held
+     *
+     * In one of your portfolios, else only on a watchlist.
+     */
+    held: boolean;
+    /**
+     * Last
+     *
+     * The last stored close.
+     */
+    last: number;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Previous Day
+     */
+    previous_day: string;
+    /**
+     * Reasons
+     *
+     * Dated facts between the two closes. They may explain the move, nothing says they do.
+     */
+    reasons: Array<MoveReason>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Usual Pct
+     *
+     * The average size of its daily change before that. Null with too few days.
+     */
+    usual_pct: number | null;
 };
 
 /**
@@ -38358,6 +38618,92 @@ export type TimezoneView = {
 };
 
 /**
+ * TodayMarketsView
+ */
+export type TodayMarketsView = {
+    /**
+     * Data As Of
+     *
+     * The last price day behind the moves and the charts; null without any (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
+    /**
+     * Exchanges
+     */
+    exchanges: Array<ExchangeState>;
+    /**
+     * Follows Exchanges
+     *
+     * The exchanges are the ones you use. False: the usual ones, for a start.
+     */
+    follows_exchanges: boolean;
+    /**
+     * Headlines
+     */
+    headlines: Array<Headline>;
+    /**
+     * Headlines About
+     *
+     * followed: what you hold and watch. market: the index charts, while you follow nothing.
+     */
+    headlines_about: 'followed' | 'market';
+    /**
+     * Held
+     *
+     * Instruments your portfolios hold.
+     */
+    held: number;
+    /**
+     * Indices
+     */
+    indices: Array<IndexLine>;
+    /**
+     * Missing
+     *
+     * Kinds of data the lake holds nothing of, so the page can say so.
+     */
+    missing: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Movers
+     *
+     * Held ones first, then watched. The most unusual move comes first.
+     */
+    movers: Array<Mover>;
+    /**
+     * Quiet
+     *
+     * Followed instruments with a recent price that are not listed: they stand out less.
+     */
+    quiet: number;
+    /**
+     * Read At
+     */
+    read_at: string;
+    /**
+     * Unpriced
+     *
+     * Followed instruments without a recent price, the first few.
+     */
+    unpriced: Array<string>;
+    /**
+     * Unpriced Count
+     */
+    unpriced_count: number;
+    /**
+     * Unread
+     *
+     * Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.
+     */
+    unread: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Watched
+     *
+     * Instruments only on your watchlists.
+     */
+    watched: number;
+};
+
+/**
  * TogetherRequest
  */
 export type TogetherRequest = {
@@ -42772,6 +43118,86 @@ export type PortfolioViewWritable = {
      * Sum of the positions' unrealized_pnl (priced, known cost).
      */
     unrealized_pnl?: number;
+};
+
+/**
+ * TodayMarketsView
+ */
+export type TodayMarketsViewWritable = {
+    /**
+     * Exchanges
+     */
+    exchanges: Array<ExchangeState>;
+    /**
+     * Follows Exchanges
+     *
+     * The exchanges are the ones you use. False: the usual ones, for a start.
+     */
+    follows_exchanges: boolean;
+    /**
+     * Headlines
+     */
+    headlines: Array<Headline>;
+    /**
+     * Headlines About
+     *
+     * followed: what you hold and watch. market: the index charts, while you follow nothing.
+     */
+    headlines_about: 'followed' | 'market';
+    /**
+     * Held
+     *
+     * Instruments your portfolios hold.
+     */
+    held: number;
+    /**
+     * Indices
+     */
+    indices: Array<IndexLine>;
+    /**
+     * Missing
+     *
+     * Kinds of data the lake holds nothing of, so the page can say so.
+     */
+    missing: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Movers
+     *
+     * Held ones first, then watched. The most unusual move comes first.
+     */
+    movers: Array<Mover>;
+    /**
+     * Quiet
+     *
+     * Followed instruments with a recent price that are not listed: they stand out less.
+     */
+    quiet: number;
+    /**
+     * Read At
+     */
+    read_at: string;
+    /**
+     * Unpriced
+     *
+     * Followed instruments without a recent price, the first few.
+     */
+    unpriced: Array<string>;
+    /**
+     * Unpriced Count
+     */
+    unpriced_count: number;
+    /**
+     * Unread
+     *
+     * Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.
+     */
+    unread: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Watched
+     *
+     * Instruments only on your watchlists.
+     */
+    watched: number;
 };
 
 /**
@@ -78123,6 +78549,47 @@ export type GetTickResponses = {
 };
 
 export type GetTickResponse = GetTickResponses[keyof GetTickResponses];
+
+export type GetTodayMarketsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/today/markets';
+};
+
+export type GetTodayMarketsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetTodayMarketsError = GetTodayMarketsErrors[keyof GetTodayMarketsErrors];
+
+export type GetTodayMarketsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TodayMarketsView;
+};
+
+export type GetTodayMarketsResponse = GetTodayMarketsResponses[keyof GetTodayMarketsResponses];
 
 export type ListUniversesData = {
     body?: never;

@@ -12,7 +12,7 @@ with no tickers has no events), ``None`` reads everything.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -75,6 +75,12 @@ _ECONOMIC_COLS = (
 )
 
 
+_NEWS_COLS = "n.ticker, n.published_at, n.title, n.url, n.source_name, n.sentiment, n.tags"
+_NEWEST_PER_TICKER = (
+    "row_number() OVER (PARTITION BY n.ticker ORDER BY n.published_at DESC, n.title)"
+)
+
+
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
@@ -108,6 +114,15 @@ def _clean(value: Any) -> Any:
 
 def _records(df: pd.DataFrame) -> list[dict[str, Any]]:
     return [{k: _clean(v) for k, v in r.items()} for r in df.to_dict(orient="records")]
+
+
+def _news_items(df: pd.DataFrame) -> list[NewsItem]:
+    out = []
+    for r in _records(df):
+        r["tags"] = r["tags"] or []
+        r["published_at"] = r["published_at"].replace(tzinfo=UTC)
+        out.append(NewsItem(**r))
+    return out
 
 
 def _as_date(value: Any) -> date:
@@ -338,9 +353,15 @@ class CalendarStore:
         return out
 
     def news(
-        self, tickers: Sequence[str], *, limit: int, since: date | None = None
+        self,
+        tickers: Sequence[str],
+        *,
+        limit: int,
+        since: date | None = None,
+        per_ticker: int | None = None,
     ) -> list[NewsItem]:
-        """The newest articles on ``tickers`` first."""
+        """The newest articles on ``tickers`` first. With ``per_ticker`` each
+        ticker gives at most that many, so a busy one leaves room."""
         if not tickers:
             return []
         params: list[Any] = [list(tickers)]
@@ -348,22 +369,53 @@ class CalendarStore:
         if since is not None:
             clause = " AND published_at >= ?"
             params.append(datetime.combine(since, datetime.min.time()))
+        seats = ""
+        if per_ticker is not None:
+            seats = f"QUALIFY {_NEWEST_PER_TICKER} <= ?"
+            params.append(per_ticker)
         df = self._lake.sql(
             f"""
-            SELECT ticker, published_at, title, url, source_name, sentiment, tags
-              FROM news
+            SELECT {_NEWS_COLS}
+              FROM news n
              WHERE ticker = ANY(?){clause}
+             {seats}
              ORDER BY published_at DESC, ticker, title
              LIMIT ?
             """,
             [*params, limit],
         )
-        out = []
-        for r in _records(df):
-            r["tags"] = r["tags"] or []
-            r["published_at"] = r["published_at"].replace(tzinfo=UTC)
-            out.append(NewsItem(**r))
-        return out
+        return _news_items(df)
+
+    def news_in(
+        self, windows: Mapping[str, tuple[datetime, datetime]], *, per_ticker: int
+    ) -> list[NewsItem]:
+        """The newest articles of each ticker inside its own window: after
+        the first moment (aware), up to and with the second one."""
+        if not windows:
+            return []
+        naive = [
+            tuple(at.astimezone(UTC).replace(tzinfo=None) for at in window)
+            for window in windows.values()
+        ]
+        df = self._lake.sql(
+            f"""
+            SELECT {_NEWS_COLS}
+              FROM news n
+              JOIN (SELECT unnest(?) AS key, unnest(?) AS after, unnest(?) AS until) w
+                ON n.ticker = w.key AND n.published_at > w.after AND n.published_at <= w.until
+             WHERE n.ticker = ANY(?)
+             QUALIFY {_NEWEST_PER_TICKER} <= ?
+             ORDER BY published_at DESC, ticker, title
+            """,
+            [
+                list(windows),
+                [after for after, _ in naive],
+                [until for _, until in naive],
+                list(windows),
+                per_ticker,
+            ],
+        )
+        return _news_items(df)
 
     def sentiment(self, tickers: Sequence[str], *, since: date) -> list[SentimentDay]:
         """Daily sentiment of ``tickers`` from ``since``, oldest first."""
