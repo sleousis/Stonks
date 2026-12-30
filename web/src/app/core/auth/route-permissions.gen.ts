@@ -216,6 +216,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/subscriptions/notes': 'data.read',
   'GET /api/symbol-changes': 'operations.run',
   'GET /api/tax/settings/preview': 'portfolio.manage',
+  'GET /api/today/markets': 'data.read',
   'PATCH /api/assistant/conversations/{conversation_id}': 'data.read',
   'PATCH /api/assistant/conversations/{conversation_id}/queue/{item_id}': 'data.read',
   'PATCH /api/assistant/memories/{memory_id}': 'data.read',

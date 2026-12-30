@@ -207,6 +207,7 @@ export const ALWAYS_MANY = new Set([
   'the date could not be worked for {n} trading days, more than {max}, so nothing was bought',
   // A ratio, or a count in the hundreds.
   'You hold losers {n} times longer than winners.',
+  '{n} times its usual day',
   '{n} tokens',
   '~{n} tokens',
   'Search {n} strategies',

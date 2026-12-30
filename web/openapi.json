@@ -17029,6 +17029,82 @@
         "title": "EvidenceView",
         "type": "object"
       },
+      "ExchangeState": {
+        "properties": {
+          "always_open": {
+            "description": "Never closes (crypto). It has no times then.",
+            "title": "Always Open",
+            "type": "boolean"
+          },
+          "calendar": {
+            "description": "The calendar name: an exchange code such as XNYS, or 24/7.",
+            "title": "Calendar",
+            "type": "string"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next time it closes.",
+            "title": "Closes At"
+          },
+          "early_close": {
+            "description": "The session that is on, or the next one today, ends before the usual time.",
+            "title": "Early Close",
+            "type": "boolean"
+          },
+          "holiday": {
+            "description": "Closed today on a day it normally trades.",
+            "title": "Holiday",
+            "type": "boolean"
+          },
+          "instruments": {
+            "default": 0,
+            "description": "Followed instruments that trade there.",
+            "title": "Instruments",
+            "type": "integer"
+          },
+          "is_open": {
+            "title": "Is Open",
+            "type": "boolean"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next time it opens.",
+            "title": "Opens At"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calendar",
+          "is_open",
+          "always_open",
+          "opens_at",
+          "closes_at",
+          "early_close",
+          "holiday",
+          "time_zone"
+        ],
+        "title": "ExchangeState",
+        "type": "object"
+      },
       "ExchangeView": {
         "description": "An exchange our instruments name, for the exchange picker.",
         "properties": {
@@ -21681,6 +21757,63 @@
         "title": "HaltView",
         "type": "object"
       },
+      "Headline": {
+        "properties": {
+          "id": {
+            "description": "The same story keeps its id between reads.",
+            "title": "Id",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "tickers": {
+            "description": "The followed instruments it was filed under.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An https link, else null.",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "published_at",
+          "tickers"
+        ],
+        "title": "Headline",
+        "type": "object"
+      },
       "Health": {
         "properties": {
           "degraded": {
@@ -23421,6 +23554,69 @@
           "changes"
         ],
         "title": "IndexHistoryView",
+        "type": "object"
+      },
+      "IndexLine": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "change_pct": {
+            "description": "Between the last two closes (0.012 = 1.2 %).",
+            "title": "Change Pct",
+            "type": "number"
+          },
+          "closes": {
+            "description": "The closes of the chart, oldest first, rounded for drawing.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Closes",
+            "type": "array"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "last": {
+            "title": "Last",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "span_change_pct": {
+            "description": "From the first close of the chart to the last.",
+            "title": "Span Change Pct",
+            "type": "number"
+          },
+          "stand_in": {
+            "description": "A fund that follows the index is drawn, not the index.",
+            "title": "Stand In",
+            "type": "boolean"
+          },
+          "ticker": {
+            "description": "The stored series that is drawn.",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ticker",
+          "stand_in",
+          "last",
+          "change_pct",
+          "span_change_pct",
+          "first_day",
+          "as_of",
+          "closes"
+        ],
+        "title": "IndexLine",
         "type": "object"
       },
       "IndexMembersView": {
@@ -34442,6 +34638,228 @@
           "risk_share"
         ],
         "title": "MoveGroup",
+        "type": "object"
+      },
+      "MoveReason": {
+        "description": "A dated fact between the two closes. It may explain the move.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "earnings",
+              "filing",
+              "dividend",
+              "news"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reported": {
+            "default": false,
+            "title": "Reported",
+            "type": "boolean"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "surprise_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surprise Percent"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "before",
+                  "during",
+                  "after"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An https link, else null.",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "kind",
+          "day"
+        ],
+        "title": "MoveReason",
+        "type": "object"
+      },
+      "Mover": {
+        "properties": {
+          "change_pct": {
+            "description": "Between the last two closes (0.012 = 1.2 %).",
+            "title": "Change Pct",
+            "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "day": {
+            "description": "The day of the last close.",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "held": {
+            "description": "In one of your portfolios, else only on a watchlist.",
+            "title": "Held",
+            "type": "boolean"
+          },
+          "last": {
+            "description": "The last stored close.",
+            "title": "Last",
+            "type": "number"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "previous_day": {
+            "format": "date",
+            "title": "Previous Day",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Dated facts between the two closes. They may explain the move, nothing says they do.",
+            "items": {
+              "$ref": "#/components/schemas/MoveReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "usual_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The average size of its daily change before that. Null with too few days.",
+            "title": "Usual Pct"
+          }
+        },
+        "required": [
+          "ticker",
+          "held",
+          "last",
+          "change_pct",
+          "usual_pct",
+          "previous_day",
+          "day",
+          "reasons"
+        ],
+        "title": "Mover",
         "type": "object"
       },
       "MutedStrategyView": {
@@ -67268,6 +67686,146 @@
           "timezone"
         ],
         "title": "TimezoneView",
+        "type": "object"
+      },
+      "TodayMarketsView": {
+        "properties": {
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last price day behind the moves and the charts; null without any (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
+          "exchanges": {
+            "items": {
+              "$ref": "#/components/schemas/ExchangeState"
+            },
+            "title": "Exchanges",
+            "type": "array"
+          },
+          "follows_exchanges": {
+            "description": "The exchanges are the ones you use. False: the usual ones, for a start.",
+            "title": "Follows Exchanges",
+            "type": "boolean"
+          },
+          "headlines": {
+            "items": {
+              "$ref": "#/components/schemas/Headline"
+            },
+            "title": "Headlines",
+            "type": "array"
+          },
+          "headlines_about": {
+            "description": "followed: what you hold and watch. market: the index charts, while you follow nothing.",
+            "enum": [
+              "followed",
+              "market"
+            ],
+            "title": "Headlines About",
+            "type": "string"
+          },
+          "held": {
+            "description": "Instruments your portfolios hold.",
+            "title": "Held",
+            "type": "integer"
+          },
+          "indices": {
+            "items": {
+              "$ref": "#/components/schemas/IndexLine"
+            },
+            "title": "Indices",
+            "type": "array"
+          },
+          "missing": {
+            "description": "Kinds of data the lake holds nothing of, so the page can say so.",
+            "items": {
+              "enum": [
+                "prices",
+                "calendars",
+                "news",
+                "indices"
+              ],
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "movers": {
+            "description": "Held ones first, then watched. The most unusual move comes first.",
+            "items": {
+              "$ref": "#/components/schemas/Mover"
+            },
+            "title": "Movers",
+            "type": "array"
+          },
+          "quiet": {
+            "description": "Followed instruments with a recent price that are not listed: they stand out less.",
+            "title": "Quiet",
+            "type": "integer"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "unpriced": {
+            "description": "Followed instruments without a recent price, the first few.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unpriced",
+            "type": "array"
+          },
+          "unpriced_count": {
+            "title": "Unpriced Count",
+            "type": "integer"
+          },
+          "unread": {
+            "description": "Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.",
+            "items": {
+              "enum": [
+                "prices",
+                "calendars",
+                "news",
+                "indices"
+              ],
+              "type": "string"
+            },
+            "title": "Unread",
+            "type": "array"
+          },
+          "watched": {
+            "description": "Instruments only on your watchlists.",
+            "title": "Watched",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "read_at",
+          "held",
+          "watched",
+          "movers",
+          "quiet",
+          "unpriced",
+          "unpriced_count",
+          "exchanges",
+          "follows_exchanges",
+          "indices",
+          "headlines",
+          "headlines_about",
+          "missing",
+          "unread",
+          "data_as_of"
+        ],
+        "title": "TodayMarketsView",
         "type": "object"
       },
       "TogetherRequest": {
@@ -145135,6 +145693,84 @@
         "tags": [
           "ticks"
         ]
+      }
+    },
+    "/api/today/markets": {
+      "get": {
+        "description": "What moved in what you hold and watch, with the dated facts between\nthe two closes, whether the exchanges you use are open, a few index\ncharts, and the headlines. All of it from stored data: ``missing`` names\neach kind of data that is not there. Display only.",
+        "operationId": "getTodayMarkets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayMarketsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Today Markets",
+        "tags": [
+          "today"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/universes": {
