@@ -12,6 +12,7 @@
      "en": "Names traded daily"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "names",
@@ -76,9 +77,114 @@
       "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Σύμπαν συναλλαγών",
      "en": "Trading universe"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [],
+    "kind": "names.stored",
+    "lane": "choose_from",
+    "name": {
+     "el": "Μια αποθηκευμένη λίστα",
+     "en": "A stored list"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "names",
+     "prices"
+    ],
+    "question": "which_names",
+    "sentence": {
+     "el": "Τα μέλη ενός σύμπαντος όπως ήταν κάθε ημέρα, μαζί με όσα έφυγαν αργότερα. Και ο καθημερινός κύκλος συναλλαγών βαθμολογεί τη στρατηγική σε αυτή τη λίστα.",
+     "en": "The members of a universe as they were on each day, names that left later included. The daily trading run scores the strategy over this list too."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Ένα σύμπαν από τη σελίδα με τα σύμπαντα.",
+       "en": "A universe from the Universes page."
+      },
+      "label": {
+       "el": "Η λίστα",
+       "en": "The list"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "universe",
+      "required": true,
+      "stamped": false,
+      "type": "text",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "equity",
+        "name": {
+         "el": "Μετοχές",
+         "en": "Stocks"
+        }
+       },
+       {
+        "id": "crypto",
+        "name": {
+         "el": "Κρυπτονομίσματα",
+         "en": "Crypto"
+        }
+       },
+       {
+        "id": "commodity",
+        "name": {
+         "el": "Εμπορεύματα",
+         "en": "Commodities"
+        }
+       },
+       {
+        "id": "bond",
+        "name": {
+         "el": "Ομόλογα",
+         "en": "Bonds"
+        }
+       }
+      ],
+      "default": [
+       "equity"
+      ],
+      "help": {
+       "el": "Τι είδους τίτλους μπορεί να συναλλάσσεται.",
+       "en": "What kinds of names it may trade."
+      },
+      "label": {
+       "el": "Είδη",
+       "en": "Kinds"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "asset_classes",
+      "required": false,
+      "stamped": false,
+      "type": "choices",
+      "unit": null
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Σύμπαν τίτλων",
+     "en": "Universe"
     },
     "version": 1
    },
@@ -96,6 +202,7 @@
      "en": "Names you type"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "names",
@@ -202,6 +309,7 @@
       "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Σταθερή λίστα συμβόλων",
      "en": "Fixed ticker list"
@@ -219,6 +327,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -229,6 +340,7 @@
      "en": "Price"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -238,7 +350,45 @@
      "el": "Η τιμή στο τέλος κάθε κεριού.",
      "en": "The price at the end of each candle."
     },
-    "settings": [],
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     }
+    ],
+    "start": {},
     "trade_name": {
      "el": "Κλείσιμο",
      "en": "Close"
@@ -256,6 +406,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -266,6 +419,7 @@
      "en": "Shares traded"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -275,7 +429,45 @@
      "el": "Πόσες μετοχές άλλαξαν χέρια σε κάθε κερί.",
      "en": "How many shares changed hands in each candle."
     },
-    "settings": [],
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     }
+    ],
+    "start": {},
     "trade_name": {
      "el": "Όγκος",
      "en": "Volume"
@@ -293,6 +485,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -303,6 +498,7 @@
      "en": "How hard it fell or rose"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -333,8 +529,45 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "RSI (δείκτης σχετικής ισχύος)",
      "en": "RSI (relative strength index)"
@@ -352,6 +585,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -362,6 +598,7 @@
      "en": "Distance from its usual price"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -449,8 +686,45 @@
       "stamped": false,
       "type": "choice",
       "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Z-score",
      "en": "Z-score"
@@ -468,6 +742,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -478,6 +755,7 @@
      "en": "Average price"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -565,8 +843,45 @@
       "stamped": false,
       "type": "choice",
       "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Κινητός μέσος όρος (SMA)",
      "en": "Moving average (SMA)"
@@ -584,6 +899,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -594,6 +912,7 @@
      "en": "Average price, newer days count more"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -681,8 +1000,45 @@
       "stamped": false,
       "type": "choice",
       "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Εκθετικός κινητός μέσος όρος (EMA)",
      "en": "Exponential moving average (EMA)"
@@ -700,6 +1056,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -710,6 +1069,7 @@
      "en": "Change in price"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -740,8 +1100,45 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Ρυθμός μεταβολής (momentum)",
      "en": "Rate of change (momentum)"
@@ -759,6 +1156,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -769,6 +1169,7 @@
      "en": "Average price that adapts"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -841,8 +1242,45 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Προσαρμοστικός κινητός μέσος όρος (KAMA)",
      "en": "Adaptive moving average (KAMA)"
@@ -860,6 +1298,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -870,6 +1311,7 @@
      "en": "Return"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": false,
     "outputs": [
      "number"
@@ -900,8 +1342,45 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Απόδοση περιόδου",
      "en": "Trailing return"
@@ -919,6 +1398,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -929,6 +1411,7 @@
      "en": "Highest price so far"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -959,8 +1442,45 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Υψηλό Donchian",
      "en": "Donchian high"
@@ -978,6 +1498,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -988,6 +1511,7 @@
      "en": "Lowest price so far"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -1018,8 +1542,45 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Χαμηλό Donchian",
      "en": "Donchian low"
@@ -1037,6 +1598,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -1047,6 +1611,7 @@
      "en": "Usual move"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -1077,8 +1642,45 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Μέσο πραγματικό εύρος (ATR)",
      "en": "Average true range (ATR)"
@@ -1096,6 +1698,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -1106,6 +1711,7 @@
      "en": "How straight it moves"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -1136,8 +1742,45 @@
       "stamped": false,
       "type": "whole",
       "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Λόγος αποδοτικότητας",
      "en": "Efficiency ratio"
@@ -1155,6 +1798,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -1165,6 +1811,7 @@
      "en": "Profit for the price"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -1175,6 +1822,7 @@
      "en": "Profit of the last 12 months for each unit of market value. 0.05 means 5%, and higher is cheaper."
     },
     "settings": [],
+    "start": {},
     "trade_name": {
      "el": "Απόδοση κερδών",
      "en": "Earnings yield"
@@ -1192,6 +1840,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -1202,6 +1853,7 @@
      "en": "Spare cash for the price"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -1212,6 +1864,7 @@
      "en": "Cash left after investments over the last 12 months for each unit of market value. 0.05 means 5%."
     },
     "settings": [],
+    "start": {},
     "trade_name": {
      "el": "Απόδοση ελεύθερων ταμειακών ροών",
      "en": "Free cash flow yield"
@@ -1229,6 +1882,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -1239,6 +1895,7 @@
      "en": "Profit on the owners' money"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -1249,6 +1906,7 @@
      "en": "Profit of the last 12 months for each unit of shareholder money. 0.15 means 15%."
     },
     "settings": [],
+    "start": {},
     "trade_name": {
      "el": "Απόδοση ιδίων κεφαλαίων (ROE)",
      "en": "Return on equity (ROE)"
@@ -1266,6 +1924,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -1276,6 +1937,7 @@
      "en": "Share of sales it keeps"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -1286,6 +1948,7 @@
      "en": "The part of sales left after the cost of what was sold. 0.4 means 40%."
     },
     "settings": [],
+    "start": {},
     "trade_name": {
      "el": "Μικτό περιθώριο",
      "en": "Gross margin"
@@ -1303,6 +1966,9 @@
       },
       "name": "prices",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "prices"
      }
     ],
@@ -1313,6 +1979,7 @@
      "en": "Share it owes"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "number"
@@ -1323,9 +1990,218 @@
      "en": "Debts and other liabilities as a share of everything the company owns. 0.6 means 60%."
     },
     "settings": [],
+    "start": {},
     "trade_name": {
      "el": "Μερίδιο χρέους στο ενεργητικό (μόχλευση)",
      "en": "Debt share of assets (leverage)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.formula",
+    "lane": "measure",
+    "name": {
+     "el": "Τύπος",
+     "en": "Formula"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "own_formula",
+    "sentence": {
+     "el": "Υπολογίζει έναν αριθμό με έναν τύπο από τη βιβλιοθήκη παραγόντων ή με δικό σας.",
+     "en": "Works out a number with a formula from the factor library, or with one you type."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Το όνομα ενός παράγοντα, όπως mom_12_1. Αφήστε το κενό για να γράψετε τύπο.",
+       "en": "The name of a factor, such as mom_12_1. Leave it empty to type a formula."
+      },
+      "label": {
+       "el": "Από τη βιβλιοθήκη",
+       "en": "From the library"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "factor",
+      "required": false,
+      "stamped": false,
+      "type": "text",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": "",
+      "help": {
+       "el": "Για παράδειγμα $close / Mean($close, 20) - 1. Διαβάζει τα κεριά ως την απόφαση και τίποτα μεταγενέστερο.",
+       "en": "For example $close / Mean($close, 20) - 1. It reads the bars up to the decision and nothing later."
+      },
+      "label": {
+       "el": "Ο τύπος σας",
+       "en": "Your formula"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "expression",
+      "required": false,
+      "stamped": false,
+      "type": "text",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "1w",
+        "name": {
+         "el": "Εβδομαδιαία κεριά",
+         "en": "Weekly candles"
+        }
+       },
+       {
+        "id": "1mo",
+        "name": {
+         "el": "Μηνιαία κεριά",
+         "en": "Monthly candles"
+        }
+       }
+      ],
+      "default": null,
+      "help": {
+       "el": "Τα εβδομαδιαία και μηνιαία κεριά μετρούν αφού τελειώσει η εβδομάδα ή ο μήνας.",
+       "en": "Weekly and monthly candles count once the week or month has ended."
+      },
+      "label": {
+       "el": "Διαβάζει",
+       "en": "Reads"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     }
+    ],
+    "start": {
+     "expression": "$close / Mean($close, 20) - 1"
+    },
+    "trade_name": {
+     "el": "Παράγοντας ή δικός σας δείκτης",
+     "en": "Factor or custom indicator"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Συγκρίνει",
+       "en": "Compares"
+      },
+      "name": "number",
+      "required": true,
+      "suggested": [
+       "measure.roc",
+       "measure.earnings_yield",
+       "measure.formula",
+       "measure.close",
+       "measure.volume",
+       "measure.rsi"
+      ],
+      "takes": "number"
+     }
+    ],
+    "kind": "measure.score",
+    "lane": "measure",
+    "name": {
+     "el": "Βαθμολογία",
+     "en": "Score"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "number",
+     "score"
+    ],
+    "question": "compare",
+    "sentence": {
+     "el": "Συγκρίνει όλους τους τίτλους μιας ημέρας μεταξύ τους. Ένας τίτλος χωρίς τιμή εκείνη την ημέρα παραλείπεται.",
+     "en": "Compares all names of one day with each other. A name with no value that day is skipped."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "place",
+        "name": {
+         "el": "Θέση ανάμεσα στους άλλους, 0 έως 1",
+         "en": "Place among the others, 0 to 1"
+        }
+       },
+       {
+        "id": "distance",
+        "name": {
+         "el": "Απόσταση από τον μέσο όρο",
+         "en": "Distance from the average"
+        }
+       }
+      ],
+      "default": "place",
+      "help": {
+       "el": "Η θέση πάει από 0 για τον χαμηλότερο τίτλο έως 1 για τον υψηλότερο. Η απόσταση είναι 0 για τον μέσο τίτλο, και το 2 είναι πολύ πάνω από τους άλλους.",
+       "en": "The place runs from 0 for the lowest name to 1 for the highest. The distance is 0 for the average name, and 2 is far above the others."
+      },
+      "label": {
+       "el": "Κλίμακα",
+       "en": "Scale"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "how",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Διαστρωματική κατάταξη ή z-score",
+     "en": "Cross-sectional rank or z-score"
     },
     "version": 1
    },
@@ -1340,6 +2216,14 @@
      "en": "Buy or sell when"
     },
     "named_inputs": "number",
+    "named_suggested": [
+     "measure.rsi",
+     "measure.close",
+     "measure.sma",
+     "measure.roc",
+     "measure.score",
+     "measure.formula"
+    ],
     "offered": true,
     "outputs": [
      "yes_no"
@@ -1423,9 +2307,268 @@
       "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Κανόνας εισόδου ή εξόδου",
      "en": "Entry or exit rule"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [],
+    "kind": "decide.schedule",
+    "lane": "decide",
+    "name": {
+     "el": "Απόφαση σε ορισμένες μέρες",
+     "en": "Decide on set days"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "days"
+    ],
+    "question": "when",
+    "sentence": {
+     "el": "Αγοράζει και πουλά με τους κανόνες σας μόνο την τελευταία ημέρα συναλλαγών της εβδομάδας ή του μήνα. Τα stop ενεργούν σε κάθε κερί.",
+     "en": "Buys and sells by your rules only on the last trading day of the week or month. Stops act on every candle."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "day",
+        "name": {
+         "el": "Την ημέρα",
+         "en": "Day"
+        }
+       },
+       {
+        "id": "week",
+        "name": {
+         "el": "Την εβδομάδα",
+         "en": "Week"
+        }
+       },
+       {
+        "id": "month",
+        "name": {
+         "el": "Τον μήνα",
+         "en": "Month"
+        }
+       }
+      ],
+      "default": "month",
+      "help": {
+       "el": "Κάθε χρηματιστήριο έχει το δικό του ημερολόγιο: μια κλειστή Παρασκευή φέρνει την ημέρα της εβδομάδας στην Πέμπτη.",
+       "en": "Each exchange has its own calendar: a closed Friday moves the week's day to Thursday."
+      },
+      "label": {
+       "el": "Απόφαση μία φορά",
+       "en": "Decide once a"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "every",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Πρόγραμμα αναπροσαρμογής",
+     "en": "Rebalance schedule"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Και επίσης",
+       "en": "And also"
+      },
+      "name": "also",
+      "required": false,
+      "suggested": [
+       "decide.share"
+      ],
+      "takes": "market"
+     }
+    ],
+    "kind": "decide.market",
+    "lane": "decide",
+    "name": {
+     "el": "Η αγορά είναι ήρεμη",
+     "en": "Market is calm"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "market"
+    ],
+    "question": "market",
+    "sentence": {
+     "el": "Ένα ναι ή όχι για όλη την αγορά. Συγκρατεί μόνο τις νέες αγορές. Οι πωλήσεις γίνονται πάντα.",
+     "en": "One yes or no for the whole market. It only holds back new buys. Sells always go through."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": true,
+      "help": null,
+      "label": {
+       "el": "Η αγορά είναι πάνω από τον μέσο όρο της",
+       "en": "The market is above its average"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "above_average",
+      "required": false,
+      "stamped": false,
+      "type": "yes_no",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": "SPY.US",
+      "help": {
+       "el": "Ένα σύμβολο που αντιπροσωπεύει την αγορά, όπως το SPY.US.",
+       "en": "A ticker that stands for the market, such as SPY.US."
+      },
+      "label": {
+       "el": "Η αγορά",
+       "en": "The market"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "ticker",
+      "required": false,
+      "stamped": false,
+      "type": "text",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 200,
+      "help": null,
+      "label": {
+       "el": "Ο μέσος όρος της σε τόσες ημέρες",
+       "en": "Its average over this many days"
+      },
+      "maximum": 1000.0,
+      "minimum": 2.0,
+      "name": "average",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Χρειάζεται το VIX στα δεδομένα. Χωρίς αυτό οι αγορές γίνονται κανονικά.",
+       "en": "It needs the VIX in the data. Without it buys go ahead."
+      },
+      "label": {
+       "el": "Ο δείκτης φόβου VIX είναι το πολύ",
+       "en": "The VIX fear index is at most"
+      },
+      "maximum": 100.0,
+      "minimum": 5.0,
+      "name": "vix_at_most",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": null
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Φίλτρο καθεστώτος αγοράς",
+     "en": "Regime gate"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Ρώτα κάθε τίτλο",
+       "en": "Ask every name"
+      },
+      "name": "says",
+      "required": true,
+      "suggested": [
+       "decide.when"
+      ],
+      "takes": "yes_no"
+     }
+    ],
+    "kind": "decide.share",
+    "lane": "decide",
+    "name": {
+     "el": "Αρκετοί τίτλοι λένε ναι",
+     "en": "Enough names say yes"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "market"
+    ],
+    "question": "market",
+    "sentence": {
+     "el": "Κάνει σε κάθε τίτλο την ίδια ερώτηση και λέει ναι όταν αρκετοί λένε ναι. Συγκρατεί μόνο τις νέες αγορές.",
+     "en": "Asks every name the same question and says yes when enough of them say yes. It only holds back new buys."
+    },
+    "settings": [
+     {
+      "above": 0.0,
+      "below": null,
+      "choices": null,
+      "default": 0.5,
+      "help": {
+       "el": "Τίτλοι χωρίς τιμή εκείνη την ημέρα δεν ρωτώνται.",
+       "en": "Names with no value that day are not asked."
+      },
+      "label": {
+       "el": "Τουλάχιστον τόσοι λένε ναι",
+       "en": "At least this share says yes"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "at_least",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Εύρος αγοράς",
+     "en": "Market breadth"
     },
     "version": 1
    },
@@ -1440,6 +2583,9 @@
       },
       "name": "names",
       "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
       "takes": "names"
      },
      {
@@ -1449,6 +2595,9 @@
       },
       "name": "buy",
       "required": true,
+      "suggested": [
+       "decide.when"
+      ],
       "takes": "yes_no"
      },
      {
@@ -1458,6 +2607,9 @@
       },
       "name": "sell",
       "required": false,
+      "suggested": [
+       "decide.when"
+      ],
       "takes": "yes_no"
      },
      {
@@ -1467,7 +2619,40 @@
       },
       "name": "rank",
       "required": true,
+      "suggested": [
+       "measure.roc",
+       "measure.score",
+       "measure.earnings_yield",
+       "measure.close",
+       "measure.volume",
+       "measure.rsi"
+      ],
       "takes": "number"
+     },
+     {
+      "label": {
+       "el": "Αγορά μόνο όσο",
+       "en": "Buy only while"
+      },
+      "name": "market",
+      "required": false,
+      "suggested": [
+       "decide.market",
+       "decide.share"
+      ],
+      "takes": "market"
+     },
+     {
+      "label": {
+       "el": "Απόφαση στις",
+       "en": "Decide on"
+      },
+      "name": "days",
+      "required": false,
+      "suggested": [
+       "decide.schedule"
+      ],
+      "takes": "days"
      }
     ],
     "kind": "decide.hold",
@@ -1477,6 +2662,7 @@
      "en": "Hold"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "picks"
@@ -1764,6 +2950,7 @@
       "unit": null
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Θέσεις, κατάταξη και stop",
      "en": "Positions, ranking and stops"
@@ -1781,6 +2968,9 @@
       },
       "name": "picks",
       "required": true,
+      "suggested": [
+       "decide.hold"
+      ],
       "takes": "picks"
      }
     ],
@@ -1791,6 +2981,7 @@
      "en": "Equal parts"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [
      "targets"
@@ -1823,6 +3014,7 @@
       "unit": "share"
      }
     ],
+    "start": {},
     "trade_name": {
      "el": "Ίση στάθμιση",
      "en": "Equal weight"
@@ -1840,6 +3032,9 @@
       },
       "name": "weights",
       "required": true,
+      "suggested": [
+       "size.equal"
+      ],
       "takes": "targets"
      }
     ],
@@ -1850,6 +3045,7 @@
      "en": "Holdings"
     },
     "named_inputs": null,
+    "named_suggested": [],
     "offered": true,
     "outputs": [],
     "question": "result",
@@ -1858,6 +3054,7 @@
      "en": "What the strategy would like to hold. Your portfolio's limits still decide."
     },
     "settings": [],
+    "start": {},
     "trade_name": {
      "el": "Επιθυμητές θέσεις",
      "en": "Target positions"
@@ -1958,10 +3155,31 @@
     }
    },
    {
+    "id": "own_formula",
+    "text": {
+     "el": "Έχετε έναν τύπο;",
+     "en": "Do you have a formula?"
+    }
+   },
+   {
+    "id": "compare",
+    "text": {
+     "el": "Πώς συγκρίνεται με τους άλλους;",
+     "en": "How does it compare with the others?"
+    }
+   },
+   {
     "id": "when",
     "text": {
      "el": "Πότε να αγοράζει ή να πουλά;",
      "en": "When should it buy or sell?"
+    }
+   },
+   {
+    "id": "market",
+    "text": {
+     "el": "Είναι καν καλή στιγμή για αγορές;",
+     "en": "Is it a good time to buy at all?"
     }
    },
    {
@@ -2142,12 +3360,62 @@
      "el": "χρειάζεται ένα ποσοστό των χρημάτων ανά τίτλο",
      "en": "needs a share of the money for each name"
     }
+   },
+   {
+    "gives": {
+     "el": "είναι ένα ναι ή όχι για όλη την αγορά",
+     "en": "is one yes or no for the whole market"
+    },
+    "id": "market",
+    "name": {
+     "el": "Ναι ή όχι για την αγορά",
+     "en": "Yes or no for the market"
+    },
+    "needs": {
+     "el": "χρειάζεται ένα ναι ή όχι για όλη την αγορά",
+     "en": "needs one yes or no for the whole market"
+    }
+   },
+   {
+    "gives": {
+     "el": "δίνει τις ημέρες των αποφάσεων",
+     "en": "gives the days to decide on"
+    },
+    "id": "days",
+    "name": {
+     "el": "Ημέρες",
+     "en": "Days"
+    },
+    "needs": {
+     "el": "χρειάζεται τις ημέρες των αποφάσεων",
+     "en": "needs the days to decide on"
+    }
    }
   ]
  },
  "dip": {
   "check": {
    "meaning": "8e06e0b797106b00389b28f860f75a0d",
+   "needs": {
+    "asset_classes": [
+     "equity"
+    ],
+    "history_bars": 58,
+    "label_horizon_bars": 0,
+    "models": [],
+    "tables": [
+     "bars",
+     "splits",
+     "dividends",
+     "membership"
+    ],
+    "tickers": [],
+    "universe_id": null
+   },
+   "off": [],
+   "optional": [
+    "sell"
+   ],
    "problems": [],
    "ready": true,
    "rules": {
@@ -2238,7 +3506,12 @@
     },
     "version": 1
    },
-   "unused": []
+   "scale": {
+    "el": "Σε χαρτοφυλάκιο που μοιράζεται με άλλες στρατηγικές, οι καλύτεροι τίτλοι της παίρνουν βαθμό από 0 έως 1%. Ο βαθμός βάζει μόνο τους τίτλους της σε σειρά και δεν είναι πρόβλεψη, οπότε μια υψηλή τιμή ή ένας μεγάλος όγκος δεν κερδίζει θέση από το μέγεθός του.",
+    "en": "In a portfolio shared with other strategies, its best names get a score between 0 and 1%. The score only puts its names in order and is no forecast, so a high price or volume never wins a place by its size."
+   },
+   "unused": [],
+   "upgrades": []
   },
   "clock": {
    "el": "Αποφασίζει μετά το κλείσιμο, συναλλάσσεται στο επόμενο άνοιγμα.",
@@ -2377,5 +3650,1261 @@
   "notes": [],
   "revision": "rev1",
   "view": {}
+ },
+ "samples": {
+  "dip_calm_market": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "rsi14",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.rsi",
+     "set": {
+      "period": 14
+     },
+     "v": 1
+    },
+    {
+     "id": "sma50",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "every": "1w",
+      "period": 20,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "close",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.close",
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "close": "close",
+      "rsi14": "rsi14",
+      "sma50": "sma50"
+     },
+     "kind": "decide.when",
+     "set": {
+      "all": [
+       [
+        "rsi14",
+        "<",
+        30.0
+       ],
+       [
+        "close",
+        ">",
+        "sma50"
+       ]
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "rsi14": "rsi14"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "rsi14",
+       ">",
+       55.0
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "rsi14",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "calm_vix_at_most": 25,
+      "most": 5,
+      "prefer": "low",
+      "sell_when_buy_stops": false,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "RSI mean reversion",
+   "version": 1
+  },
+  "dip_either_way": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "rsi14",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.rsi",
+     "set": {
+      "period": 14
+     },
+     "v": 1
+    },
+    {
+     "id": "sma50",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "period": 50,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "close",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.close",
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "close": "close",
+      "rsi14": "rsi14",
+      "sma50": "sma50"
+     },
+     "kind": "decide.when",
+     "set": {
+      "any": [
+       [
+        "rsi14",
+        "<=",
+        25
+       ],
+       [
+        "close",
+        "crosses_above",
+        "sma50"
+       ]
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "rsi14": "rsi14"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "rsi14",
+       ">",
+       55.0
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "rsi14",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "most": 1,
+      "prefer": "low",
+      "sell_when_buy_stops": false,
+      "stop_loss": 0.08,
+      "take_profit": 0.2,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "RSI mean reversion",
+   "version": 1
+  },
+  "dip_market_gate": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "rsi14",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.rsi",
+     "set": {
+      "period": 14
+     },
+     "v": 1
+    },
+    {
+     "id": "sma50",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "period": 50,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "close",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.close",
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "close": "close",
+      "rsi14": "rsi14",
+      "sma50": "sma50"
+     },
+     "kind": "decide.when",
+     "set": {
+      "all": [
+       [
+        "rsi14",
+        "<",
+        30.0
+       ],
+       [
+        "close",
+        ">",
+        "sma50"
+       ]
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "rsi14": "rsi14"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "rsi14",
+       ">",
+       55.0
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "rsi14",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "calm_vix_at_most": 30,
+      "market_above_average": true,
+      "most": 5,
+      "prefer": "low",
+      "sell_when_buy_stops": false,
+      "stop_loss": 0.08,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 0.5
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "RSI mean reversion",
+   "version": 1
+  },
+  "dip_never_sells": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.typed",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ],
+      "made_on": "2026-12-14",
+      "tickers": [
+       "AAPL.US",
+       "MSFT.US"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "rsi14",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.rsi",
+     "set": {
+      "period": 14
+     },
+     "v": 1
+    },
+    {
+     "id": "sma50",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "period": 50,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "close",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.close",
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "close": "close",
+      "rsi14": "rsi14",
+      "sma50": "sma50"
+     },
+     "kind": "decide.when",
+     "set": {
+      "all": [
+       [
+        "rsi14",
+        "<",
+        30.0
+       ],
+       [
+        "close",
+        ">",
+        "sma50"
+       ]
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "rsi14": "rsi14"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "rsi14",
+       ">",
+       55.0
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "rsi14"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "most": 5,
+      "prefer": "low",
+      "sell_when_buy_stops": false,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "RSI mean reversion",
+   "version": 1
+  },
+  "donchian_breakout": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "close",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.close",
+     "v": 1
+    },
+    {
+     "id": "high20",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.donchian_high",
+     "set": {
+      "period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "low10",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.donchian_low",
+     "set": {
+      "period": 10
+     },
+     "v": 1
+    },
+    {
+     "id": "roc20",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.roc",
+     "set": {
+      "period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "close": "close",
+      "high20": "high20"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "close",
+       "crosses_above",
+       "high20"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "close": "close",
+      "low10": "low10"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "close",
+       "<",
+       "low10"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "roc20",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "most": 5,
+      "prefer": "high",
+      "sell_when_buy_stops": false,
+      "stop_loss": 0.1,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "Buy a new high",
+   "version": 1
+  },
+  "good_companies": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "roe",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.roe",
+     "v": 1
+    },
+    {
+     "id": "ey",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.earnings_yield",
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "ey": "ey",
+      "roe": "roe"
+     },
+     "kind": "decide.when",
+     "set": {
+      "all": [
+       [
+        "roe",
+        ">",
+        0.15
+       ],
+       [
+        "ey",
+        ">",
+        0.05
+       ]
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "ey": "ey"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "ey",
+       "<",
+       0.04
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "ey",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "most": 10,
+      "prefer": "high",
+      "sell_when_buy_stops": false,
+      "stop_loss": 0.15,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "Good companies at a fair price",
+   "version": 1
+  },
+  "market_gate": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "close",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.close",
+     "v": 1
+    },
+    {
+     "id": "avg50",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "period": 50,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "roc20",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.roc",
+     "set": {
+      "period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "avg50": "avg50",
+      "close": "close"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "close",
+       "crosses_above",
+       "avg50"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "avg50": "avg50",
+      "close": "close"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "close",
+       "<",
+       "avg50"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "roc20",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "market_above_average": true,
+      "market_average": 200,
+      "market_ticker": "SPY.US",
+      "most": 5,
+      "prefer": "high",
+      "sell_when_buy_stops": false,
+      "stop_loss": 0.1,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "Buy only in a rising market",
+   "version": 1
+  },
+  "monthly_rotation": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "rise",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.roc",
+     "set": {
+      "period": 63
+     },
+     "v": 1
+    },
+    {
+     "id": "place",
+     "in": {
+      "number": "rise"
+     },
+     "kind": "measure.score",
+     "set": {
+      "how": "place"
+     },
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "place": "place",
+      "rise": "rise"
+     },
+     "kind": "decide.when",
+     "set": {
+      "all": [
+       [
+        "place",
+        ">",
+        0.8
+       ],
+       [
+        "rise",
+        ">",
+        0.0
+       ]
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "place": "place"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "place",
+       "<",
+       0.5
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "schedule",
+     "kind": "decide.schedule",
+     "set": {
+      "every": "month"
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "days": "schedule",
+      "names": "names",
+      "rank": "rise",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "most": 10,
+      "prefer": "high",
+      "sell_when_buy_stops": false,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "Move to the strongest each month",
+   "version": 1
+  },
+  "rsi_mean_reversion": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "rsi2",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.rsi",
+     "set": {
+      "period": 2
+     },
+     "v": 1
+    },
+    {
+     "id": "sma200",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "period": 200,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "close",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.close",
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "close": "close",
+      "rsi2": "rsi2",
+      "sma200": "sma200"
+     },
+     "kind": "decide.when",
+     "set": {
+      "all": [
+       [
+        "rsi2",
+        "<",
+        10.0
+       ],
+       [
+        "close",
+        ">",
+        "sma200"
+       ]
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "rsi2": "rsi2"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "rsi2",
+       ">",
+       70.0
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "rsi2",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "most": 5,
+      "prefer": "low",
+      "sell_when_buy_stops": false,
+      "stop_loss": 0.08,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "Buy the dip in strong stocks",
+   "version": 1
+  },
+  "sma_trend_following": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sma20",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "period": 20,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "sma50",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "period": 50,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "roc20",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.roc",
+     "set": {
+      "period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "sma20": "sma20",
+      "sma50": "sma50"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "sma20",
+       ">",
+       "sma50"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "sma20": "sma20",
+      "sma50": "sma50"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "sma20",
+       "crosses_below",
+       "sma50"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "roc20",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "most": 5,
+      "prefer": "high",
+      "sell_when_buy_stops": false,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "Ride the trend",
+   "version": 1
+  }
  }
 }

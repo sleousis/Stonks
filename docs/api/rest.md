@@ -1100,27 +1100,34 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/studio/drafts/{draft_id}/backtests` | List Draft Backtests | `lab.run` |  | [DraftBacktests](#draftbacktests) |
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
 | GET | `/api/studio/drafts/{draft_id}/checks` | Get Draft Checks | `lab.run` |  | [FlowChecksView](#flowchecksview) |
+| GET | `/api/studio/drafts/{draft_id}/compare` | Compare Draft Versions | sign-in |  | [VersionComparison](#versioncomparison) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/duplicate` | Duplicate Draft | `lab.run` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/estimate` | Estimate Draft Test | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [CostEstimate](#costestimate) |
+| GET | `/api/studio/drafts/{draft_id}/export` | Preview Draft Export | sign-in |  | [ExportPreview](#exportpreview) |
+| POST | `/api/studio/drafts/{draft_id}/export` | Export Draft | `lab.run` | [ExportRequest](#exportrequest) | [StrategyFile](#strategyfile) |
 | GET | `/api/studio/drafts/{draft_id}/flow` | Get Draft Flow | sign-in |  | [DraftFlow](#draftflow) |
 | POST | `/api/studio/drafts/{draft_id}/flow/edits` | Edit Draft Flow | `lab.run` | [FlowEditRequest](#floweditrequest) | [SavedFlow](#savedflow) |
 | POST | `/api/studio/drafts/{draft_id}/flow/values` | Flow Values | `lab.run` | [FlowValuesRequest](#flowvaluesrequest) \| null | [FlowValues](#flowvalues) |
 | POST | `/api/studio/drafts/{draft_id}/flow/values/fetch` | Fetch Flow Value Names | `lab.run` | [FetchNamesRequest](#fetchnamesrequest) | [Job](#job) |
 | GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
+| GET | `/api/studio/drafts/{draft_id}/lockbox` | Draft Lockbox | sign-in |  | [LockboxCheckView](#lockboxcheckview) |
+| POST | `/api/studio/drafts/{draft_id}/lockbox` | Open Draft Lockbox | `strategy.lockbox` | [LockboxRequest](#lockboxrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/practice-end` | Move Draft Practice End | `lab.run` | [PracticeEndUpdate](#practiceendupdate) | [FlowChecksView](#flowchecksview) |
 | POST | `/api/studio/drafts/{draft_id}/quick-test` | Quick Test Draft | `lab.run` | [QuickTestRequest](#quicktestrequest) \| null | [Job](#job) |
-| POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
+| POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` | [RegisterDraftRequest](#registerdraftrequest) \| null | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/revisions` | List Draft Revisions | sign-in |  | [DraftRevisions](#draftrevisions) |
 | POST | `/api/studio/drafts/{draft_id}/revisions/{number}/restore` | Restore Draft Revision | `lab.run` |  | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/tradingview` | Draft Tradingview | sign-in |  | [TradingViewScript](#tradingviewscript) |
 | GET | `/api/studio/drafts/{draft_id}/trial-check` | Get Draft Trial Check | `lab.run` |  | [TrialCheckView](#trialcheckview) |
+| GET | `/api/studio/drafts/{draft_id}/upgrades` | List Draft Upgrades | sign-in |  | list[[BlockUpgrade](#blockupgrade)] |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
 | POST | `/api/studio/first-visit` | First Visit | `lab.run` |  | [FirstVisit](#firstvisit) |
 | POST | `/api/studio/flow/check` | Check Flow | `lab.run` | [FlowCheckRequest](#flowcheckrequest) | [FlowCheck](#flowcheck) |
 | GET | `/api/studio/flow/schema` | Flow Schema | sign-in |  | object |
+| POST | `/api/studio/imports` | Import Draft | `lab.run` | [ImportRequest](#importrequest) | [ImportedDraft](#importeddraft) |
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
 | POST | `/api/studio/spec/validate` | Validate Spec | `lab.run` | [SpecValidateRequest](#specvalidaterequest) | [DraftValidation](#draftvalidation) |
 | GET | `/api/studio/strategies/{strategy_id}/flow` | Strategy Flow | sign-in |  | [StrategyFlow](#strategyflow) |
@@ -2301,17 +2308,39 @@ Everything a client needs to draw, label and check blocks.
 | `states` | list[[CatalogueState](#cataloguestate)] | yes | In order: the first that applies is shown. |
 | `types` | list[[CatalogueType](#cataloguetype)] | yes |  |
 
+### BlockUpgrade
+
+A block with a newer version of its maths, and what it would change.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string | yes |  |
+| `changed` | [Text](#text) \| null | yes | What the newest version does differently. |
+| `examples` | list[[SignalExample](#signalexample)] | yes |  |
+| `message` | [Text](#text) | yes |  |
+| `n_days` | integer | yes |  |
+| `n_differ` | integer | yes | Buy signals only one of the two gives. |
+| `n_names` | integer | yes | Names both versions were asked about. |
+| `name` | [Text](#text) | yes |  |
+| `newest` | integer | yes |  |
+| `signals_after` | integer | yes |  |
+| `signals_before` | integer | yes |  |
+| `version` | integer | yes |  |
+
 ### BlockValue
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `chart` | list[number \| boolean \| null] \| null | no | One value per day of `days`, for the chosen stock. |
+| `corrections` | [Text](#text) \| null | no | Said when Stonks first loaded the reports behind this value after the day. |
 | `count` | [ValueCount](#valuecount) \| null | no |  |
 | `current` | number \| boolean \| null | no | What the block says on the day: a number or yes and no. Never money: a measure of price is in the stock's own units. |
 | `holdings` | [HoldingsValue](#holdingsvalue) \| null | no |  |
 | `id` | string | yes |  |
 | `kind` | "number" \| "yes_no" \| "picks" \| "holdings" \| "names" \| null | no |  |
+| `known_at` | date-time \| null | no | When this value became known, never earlier than what it reads. |
 | `not_used` | boolean | no |  |
+| `published` | date \| null | no | A company figure: the day its newest report came out. |
 | `reason` | string \| null | no | Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream or error. |
 | `reason_text` | [Text](#text) \| null | no |  |
 | `rows` | list[[LimitRow](#limitrow)] \| null | no |  |
@@ -2790,12 +2819,14 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `kind` | string | yes |  |
 | `lane` | "choose_from" \| "measure" \| "decide" \| "how_much" \| "holdings" | yes |  |
 | `name` | [Text](#text) | yes |  |
-| `named_inputs` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| null | yes | Also takes any number of inputs of this type, each under a name of its own. |
+| `named_inputs` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| "market" \| "days" \| null | yes | Also takes any number of inputs of this type, each under a name of its own. |
+| `named_suggested` | list[string] | yes | At most 6 kinds to connect under a new name, most likely first. |
 | `offered` | boolean | yes | In the Add list. Others only open older strategies. |
-| `outputs` | list["names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets"] | yes |  |
+| `outputs` | list["names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| "market" \| "days"] | yes |  |
 | `question` | string | yes | Id of the question it answers. |
 | `sentence` | [Text](#text) | yes |  |
 | `settings` | list[[CatalogueSetting](#cataloguesetting)] | yes |  |
+| `start` | object | yes | Settings to send with a new block of this kind. |
 | `trade_name` | [Text](#text) | yes |  |
 | `version` | integer | yes |  |
 
@@ -2813,7 +2844,8 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `label` | [Text](#text) | yes |  |
 | `name` | string | yes |  |
 | `required` | boolean | yes |  |
-| `takes` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" | yes |  |
+| `suggested` | list[string] | yes | At most 6 kinds that fit here and work as soon as they are added, most likely first. |
+| `takes` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| "market" \| "days" | yes |  |
 
 ### CatalogueLane
 
@@ -2859,7 +2891,7 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `gives` | [Text](#text) | yes | Ends a sentence: "The average price is a number". |
-| `id` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" | yes |  |
+| `id` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| "market" \| "days" | yes |  |
 | `name` | [Text](#text) | yes |  |
 | `needs` | [Text](#text) | yes | Ends a sentence: "Buy needs a yes or no". |
 
@@ -4146,7 +4178,8 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `slippage_bps` | number | no |  |
 | `start` | date | yes |  |
 | `threshold` | number | no |  |
-| `universe` | list[string] | yes |  |
+| `universe` | list[string] | no | The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day. |
+| `universe_id` | string \| null | no | A stored universe. Stonks fills in the one the rules choose from. |
 
 ### DraftBacktestRow
 
@@ -4261,7 +4294,8 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
 | `tuner_options` | object \| null | no |  |
-| `universe` | list[string] | yes |  |
+| `universe` | list[string] | no | The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day. |
+| `universe_id` | string \| null | no | A stored universe. Stonks fills in the one the rules choose from. |
 | `walk_forward` | [WalkForwardConfig](#walkforwardconfig) \| null | no |  |
 
 ### DraftRefView
@@ -4279,13 +4313,17 @@ One saved state of a draft (REQ-STRAT-STUDIO-18).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `after_lockbox` | boolean | no | Made after the months kept back were seen: say “Made after you looked”. |
 | `change` | "created" \| "edited" \| "renamed" \| "restored" \| "duplicated" | yes | What made it: created, edited, renamed, restored or duplicated. |
+| `changes` | list[[Text](#text)] | no | What changed since the revision before, one sentence each. Empty for the first one and for code. |
 | `created_at` | string | yes |  |
 | `name` | string | yes |  |
 | `number` | integer | yes | 1 for the draft as created, then 2, ... |
+| `on_trial` | boolean | no | It was put on trial. |
 | `restored_from` | integer \| null | no |  |
 | `source_code` | string \| null | yes |  |
 | `spec` | object | yes |  |
+| `tested` | boolean | no | A test ran on it. It is never thinned out. |
 | `updated_at` | string | yes |  |
 
 ### DraftRevisions
@@ -4849,6 +4887,26 @@ What the tests expected at the move to real money, frozen then.
 | `yearly_return_low` | number \| null | yes |  |
 | `yearly_return_mid` | number \| null | yes |  |
 
+### ExportPreview
+
+``GET /api/studio/drafts/{id}/export``: what would go along.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `hypothesis` | string | yes |  |
+| `n_checks` | integer | yes | How often it was checked: the file says so. |
+| `name` | string | yes |  |
+| `notes` | string | yes | Left out unless the person asks for them. |
+| `private_lists` | list[[PrivateList](#privatelist)] | yes |  |
+| `signed` | boolean | yes | False on a server without a signing key: the next person then reads “Earlier checks unknown”. |
+| `typed_names` | list[string] | yes | Every stock the person typed. |
+
+### ExportRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `notes` | boolean | no | Put the notes in the file too. |
+
 ### ExportView
 
 | Field | Type | Required | Description |
@@ -5184,6 +5242,7 @@ One block: what it is, its settings, and which blocks feed it.
 | `id` | string | yes |  |
 | `in` | object | no | What it reads: the name of the input and the id of the block that feeds it. |
 | `kind` | string | yes |  |
+| `off` | boolean | no | Switched off: the strategy runs as if the block were not there. It keeps its settings and connections (REQ-FLOW-WIRE-6). |
 | `set` | object | no | Settings. One that is left out has its default. |
 | `v` | integer | no | Version of the block's maths. |
 
@@ -5192,10 +5251,15 @@ One block: what it is, its settings, and which blocks feed it.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `meaning` | string \| null | yes | A code of what the strategy does. Layout, order, ids and texts do not change it. |
+| `needs` | [FlowNeedsView](#flowneedsview) \| null | no | What it needs, or null while it cannot be tested. |
+| `off` | list[string] | no | Blocks that are switched off. The strategy runs as if they were not there. |
+| `optional` | list[string] | no | Blocks a `set_off` edit can switch off and the strategy still works. |
 | `problems` | list[[FlowProblem](#flowproblem)] | yes |  |
 | `ready` | boolean | yes | It can be tested. |
 | `rules` | object \| null | yes | The version 1 rule spec it runs as, or null while it cannot be tested. |
+| `scale` | [Text](#text) \| null | no | The scale of the score it gives a shared portfolio. |
 | `unused` | list[string] | yes | Blocks that do not reach Holdings. |
+| `upgrades` | list[[FlowUpgrade](#flowupgrade)] | no | Blocks with a newer version of their maths. They keep the one they were built on until an `upgrade_block` edit. |
 
 ### FlowCheckRequest
 
@@ -5210,6 +5274,9 @@ How often a strategy was checked and which months are kept back.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clean_from` | date \| null | yes | With seen_until: from this day on there are enough new months for a final check. |
+| `earlier_checks` | integer | no | Results other people had seen before the strategy file this came from. |
+| `earlier_unknown` | boolean | no | It came from a file that does not prove how often it was checked: show “Earlier checks unknown”. |
+| `lockbox_opened_at` | date-time \| null | no | When the months kept back were first seen. Every later change of the strategy was made after that. |
 | `moves` | list[[PracticeMoveView](#practicemoveview)] | no | Every move of the practice end, oldest first. |
 | `n_checks` | integer | yes | Results of this strategy seen so far, with its copies. |
 | `n_checks_person` | integer | yes | Results its maker saw in the last 12 months, over all strategies. |
@@ -5252,7 +5319,7 @@ A strategy as blocks.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | yes |  |
+| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetOff](#setoff) \| [UpgradeBlock](#upgradeblock) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | yes |  |
 | `revision` | string | yes | The revision the edits were made on. |
 
 ### FlowFix
@@ -5271,6 +5338,20 @@ The Sharpe of the strategy beside the best one that ``tries`` strategies with no
 | `luck_sharpe` | number | yes |  |
 | `sharpe` | number | yes |  |
 | `tries` | integer | yes |  |
+
+### FlowNeedsView
+
+What the strategy needs, worked out from its blocks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_classes` | list[string] | yes |  |
+| `history_bars` | integer | yes | Candles it needs before its first decision. |
+| `label_horizon_bars` | integer | yes | Candles a learned label looks ahead. 0: none. |
+| `models` | list[string] | yes | Forecast models it asks. |
+| `tables` | list[string] | yes | Tables of the lake it reads. |
+| `tickers` | list[string] | yes | Tickers it reads and never buys. |
+| `universe_id` | string \| null | yes | The stored universe it chooses from. |
 
 ### FlowNext
 
@@ -5347,6 +5428,15 @@ The path to the decision about the stock shown on the day, in order, and the dec
 | `sold` | date-time \| null | yes | Null while it is still held. |
 | `ticker` | string | yes |  |
 
+### FlowUpgrade
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string | yes |  |
+| `changed` | [Text](#text) \| null | yes | What the newest version does differently. |
+| `newest` | integer | yes |  |
+| `version` | integer | yes |  |
+
 ### FlowValues
 
 Block values for one stock and day. `waiting` comes back again with the values once the server has a free moment: ask again.
@@ -5405,6 +5495,7 @@ One entry per portfolio of yours where following the strategy needs a word. Empt
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `off` | list[[Text](#text)] | no | Each stop, gate or other step its author switched off before the trial. |
 | `portfolios` | list[[PortfolioNotes](#portfolionotes)] | yes |  |
 
 ### ForecastFanView
@@ -6065,6 +6156,22 @@ A chart screenshot for a trade review: a PNG or JPEG image of at most 5 MB, base
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `data` | string | yes |  |
+
+### ImportRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `file` | object | yes | The content of a strategy file. |
+
+### ImportedDraft
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draft_id` | string | yes |  |
+| `earlier_checks` | integer | yes | Checks it brought along from another person. |
+| `earlier_unknown` | boolean | yes | Say “Earlier checks unknown”. |
+| `missing_lists` | list[[PrivateList](#privatelist)] | yes | Lists that did not travel: choose stocks for these blocks. |
+| `name` | string | yes |  |
 
 ### IndexHistoryImport
 
@@ -7283,6 +7390,49 @@ The same text in every language of the console.
 | `el` | string | yes |  |
 | `en` | string | yes |  |
 
+### LockboxAnswer
+
+The answer in words first. The figures below it are only its reason.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `advice` | [Text](#text) | yes |  |
+| `answer` | "worse" \| "same" \| "too_little" | yes |  |
+| `headline` | [Text](#text) | yes |  |
+| `kept_back` | [LockboxStretch](#lockboxstretch) | yes |  |
+| `practice` | [LockboxStretch](#lockboxstretch) | yes |  |
+| `reason` | [Text](#text) | yes |  |
+
+### LockboxCheckView
+
+``GET /api/studio/drafts/{id}/lockbox``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `can_open` | boolean | yes |  |
+| `clean` | boolean | yes | False when it is, or would be, no longer a clean check. |
+| `opened` | [LockboxOpened](#lockboxopened) \| null | no |  |
+| `revision` | integer \| null | yes | The version that would be checked. Send it when opening. |
+| `times` | integer | yes | How often this person opened any part of these months, over all their strategies. |
+| `times_text` | [Text](#text) | yes |  |
+| `unclean` | list[[Text](#text)] | yes | Why it is not a clean check. |
+| `waits_for` | list[[LockboxWait](#lockboxwait)] | yes | What is missing, the first to do first. |
+| `window_end` | date \| null | yes |  |
+| `window_start` | date \| null | yes | The first day kept back. |
+
+### LockboxOpened
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `job_id` | string \| null | yes |  |
+| `opened_at` | date-time | yes |  |
+| `reason` | string | yes |  |
+| `result` | [LockboxAnswer](#lockboxanswer) \| null | no |  |
+| `revision` | integer | yes | The version that was checked. |
+| `status` | "open" \| "answered" | yes |  |
+| `window_end` | date | yes |  |
+| `window_start` | date | yes |  |
+
 ### LockboxOpeningView
 
 | Field | Type | Required | Description |
@@ -7297,6 +7447,23 @@ The same text in every language of the console.
 | `window_end` | date | yes |  |
 | `window_start` | date | yes |  |
 
+### LockboxRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why now. It is recorded. |
+| `revision` | integer | yes | The version to check, as the last read gave it. |
+
+### LockboxStretch
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end` | date | yes |  |
+| `made` | number \| null | yes |  |
+| `n_trades` | integer | yes | Finished trades. |
+| `start` | date | yes |  |
+| `worst_drop` | number \| null | yes |  |
+
 ### LockboxView
 
 ``GET /api/lab/lockbox``.
@@ -7306,6 +7473,15 @@ The same text in every language of the console.
 | `months` | integer | yes |  |
 | `openings` | list[[LockboxOpeningView](#lockboxopeningview)] | yes |  |
 | `start` | date \| null | no |  |
+
+### LockboxWait
+
+One thing that is missing before the final check can run.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | "not_yours" \| "off" \| "done" \| "running" \| "seen" \| "unfinished" \| "hypothesis" \| "lab_run" | yes |  |
+| `text` | [Text](#text) | yes |  |
 
 ### LoginRequest
 
@@ -8139,6 +8315,7 @@ The block to add. Without an ``id`` the server picks one.
 | `id` | string \| null | no |  |
 | `in` | object | no |  |
 | `kind` | string | yes |  |
+| `off` | boolean | no |  |
 | `set` | object | no |  |
 | `v` | integer \| null | no | Default: the newest version. |
 
@@ -8273,6 +8450,17 @@ A halt in force that an approval leaves in place (REQ-STRAT-XA-4). Someone else'
 | `portfolio_name` | string \| null | no |  |
 | `scope` | "global" \| "portfolio" | yes |  |
 | `tripped_at` | string \| null | no |  |
+
+### OpenedList
+
+A private universe everyone may see once the strategy is on trial and followed or approved.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `n_names` | integer | yes |  |
+| `name` | string | yes |  |
+| `yours` | boolean | yes | Only its owner may open it to everyone. |
 
 ### OperationalHaltSettings
 
@@ -10875,6 +11063,16 @@ Hide money amounts in what web push, Telegram, email and the webhook send you (R
 |-------|------|----------|-------------|
 | `hide_amounts` | boolean | yes |  |
 
+### PrivateList
+
+A universe only its owner may see.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string | yes |  |
+| `n_names` | integer | yes |  |
+| `text` | [Text](#text) | yes | All that leaves with a file: “private list, 43 names”. |
+
 ### ProbeView
 
 | Field | Type | Required | Description |
@@ -11526,6 +11724,12 @@ Where one person stands on the way to real money.
 | `clientMessageId` | string | yes |  |
 | `model` | string \| null | no |  |
 | `withdrawDraftIds` | list[string] | no |  |
+
+### RegisterDraftRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `open_lists` | list[string] | no | The private universes the person said everyone may see: each one `trial-check` lists. Without them nothing goes on trial. |
 
 ### RehearsalBody
 
@@ -12694,6 +12898,16 @@ Change how often the strategy decides, such as ``1d``.
 | `interval` | string | yes |  |
 | `op` | "set_interval" | yes |  |
 
+### SetOff
+
+Switch a block off or on again. A block that is off keeps its settings and connections, and the strategy runs as if it were not there.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `off` | boolean | yes |  |
+| `op` | "set_off" | yes |  |
+
 ### SetText
 
 Change the name, the description or the hypothesis.
@@ -12859,6 +13073,14 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 | `quarter` | string | yes |  |
 | `signed_off_at` | string | yes |  |
 | `signed_off_by` | string | yes |  |
+
+### SignalExample
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `added` | boolean | yes | Only the newest version gives this buy signal. |
+| `day` | date | yes |  |
+| `ticker` | string | yes |  |
 
 ### SignalICRequest
 
@@ -13498,6 +13720,16 @@ How to read the result figures of one strategy.
 | `trials` | integer \| null | no | Lab trials run on its class before it was registered. |
 | `unavailable` | boolean | no | The figures could not be worked out for this strategy. |
 | `unavailable_detail` | string \| null | no | Why they are unavailable (admins only). |
+
+### StrategyFile
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checks` | string \| null | yes | A line this server signed: how often the strategy was checked. Null without a signing key. |
+| `document` | object | yes |  |
+| `format` | "stonks.strategy" | no |  |
+| `private_lists` | list[[PrivateList](#privatelist)] | yes |  |
+| `version` | 1 | no |  |
 
 ### StrategyFlow
 
@@ -15092,9 +15324,15 @@ Which of a draft's names the daily trading run trades (REQ-FLOW-TEST-10).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `hypothesis` | string | no | The reason everyone will read. |
 | `n_names` | integer | yes | The names the rules list, else the ones its newest test used. 0 when it has neither: it then picks from the trading run's own list. |
 | `n_traded_daily` | integer | yes | How many names the daily trading run trades. |
 | `n_untraded` | integer | yes | How many of them the daily trading run does not trade. |
+| `notes` | string | no | The notes everyone will read. |
+| `off` | list[[Text](#text)] | no | Each stop, gate or other step that is switched off. |
+| `own_list` | string \| null | no | The stored universe the rules choose from. The daily trading run scores the strategy over its members of the day instead of its own list. |
+| `private_lists` | list[[OpenedList](#openedlist)] | no | Private universes everyone could see from then on. Send their ids as `open_lists`. |
+| `slower` | [Text](#text) \| null | no | Said when the rules decide more than once a day: the daily trading run decides once, so it would not trade them as tested. |
 | `untraded` | list[string] | yes | Up to 5 of those. |
 
 ### TripLineView
@@ -15388,6 +15626,15 @@ One position, or a part of one, with no confirmed stop.
 | `since` | date-time \| null | yes | Since when it has no stop; null when unknown. |
 | `ticker` | string | yes |  |
 
+### UpgradeBlock
+
+Move a block to the newest version of its maths. Until somebody does, a strategy keeps the version it was built on.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `op` | "upgrade_block" | yes |  |
+
 ### UsRegulatoryFees
 
 US regulatory transaction fees, passed through by IBKR on either plan.
@@ -15644,6 +15891,14 @@ One stored check of one result (REQ-LAB-REPRO-7).
 | `moved` | list[string] | yes |  |
 | `reports` | list[[VerifyReportView](#verifyreportview)] | yes |  |
 
+### VersionChange
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string \| null | yes | The block it is about. Null: the whole strategy. |
+| `kind` | "added" \| "removed" \| "changed" \| "text" | yes |  |
+| `text` | [Text](#text) | yes |  |
+
 ### VersionChangeRequest
 
 Body of a swap or a reject. Both need a ``reason``. A swap without a passing check needs ``override`` plus a ``reason`` of at least 20 characters.
@@ -15652,6 +15907,17 @@ Body of a swap or a reject. Both need a ``reason``. A swap without a passing che
 |-------|------|----------|-------------|
 | `override` | boolean | no |  |
 | `reason` | string | yes | Why, kept in the status history and the audit log. |
+
+### VersionComparison
+
+``GET /api/studio/drafts/{id}/compare``: two versions, the older first.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after` | [VersionSide](#versionside) | yes |  |
+| `before` | [VersionSide](#versionside) | yes |  |
+| `caveat` | [Text](#text) \| null | yes | Said when the two results do not answer the same question. |
+| `changes` | list[[VersionChange](#versionchange)] | yes | Empty when both are the same strategy. |
 
 ### VersionEventView
 
@@ -15698,6 +15964,34 @@ What made a version (REQ-STRAT-MODEL-16): the data fingerprint and the code iden
 | `stonks_version` | string \| null | no |  |
 | `tickers` | integer \| null | no |  |
 | `uv_lock` | string \| null | no |  |
+
+### VersionResult
+
+The newest finished backtest of one version.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end` | date | yes |  |
+| `job_id` | string | yes |  |
+| `made` | number \| null | yes |  |
+| `n_checks` | integer \| null | yes | Results of this strategy seen by then. |
+| `n_names` | integer \| null | yes |  |
+| `n_trades` | integer \| null | yes |  |
+| `sharpe` | number \| null | yes | Null when it has too few trades to judge. |
+| `start` | date | yes |  |
+| `worst_drop` | number \| null | yes |  |
+
+### VersionSide
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after_lockbox` | boolean | yes | Made after the months kept back were seen. |
+| `name` | string | yes |  |
+| `number` | integer | yes |  |
+| `on_trial` | boolean | yes |  |
+| `result` | [VersionResult](#versionresult) \| null | yes |  |
+| `tested` | boolean | yes |  |
+| `updated_at` | string | yes |  |
 
 ### VersionView
 

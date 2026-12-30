@@ -15,7 +15,7 @@ from stonks.strategies.flow.document import (
     MAX_CONNECTIONS,
     FlowDocument,
 )
-from stonks.strategies.flow.registry import block_registry
+from stonks.strategies.flow.registry import block_registry, block_versions
 from stonks.strategies.flow.words import Words
 
 BlockState = Literal["off", "not_used", "needs_setup", "failed", "check_this", "updating", "ready"]
@@ -97,7 +97,7 @@ def document_schema() -> dict[str, Any]:
     shared = schema["$defs"].pop("FlowBlock")["properties"]
     ref = {"$ref": "#/$defs/BlockId"}
     kinds: list[dict[str, Any]] = []
-    for kind, block in block_registry().items():
+    for kind, block in ((k, b) for k in block_registry() for b in block_versions(k)):
         settings = block.Settings.model_json_schema(by_alias=True)
         settings.pop("title", None)
         kinds.append(

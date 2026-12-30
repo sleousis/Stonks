@@ -31,6 +31,8 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { BlockUpgrades } from './block-upgrades';
+import { DraftExport } from './draft-export';
 import { DraftHistory } from './draft-history';
 import { DraftShip } from './draft-ship';
 import { DraftTest } from './draft-test';
@@ -78,6 +80,8 @@ function isMoved(err: unknown): boolean {
     DraftTest,
     DraftShip,
     DraftHistory,
+    BlockUpgrades,
+    DraftExport,
     AgoPipe,
     TranslatePipe,
   ],
@@ -520,6 +524,18 @@ export class DraftPage {
     } finally {
       this.checking.set(false);
     }
+  }
+
+  // ---- export (REQ-FLOW-SHARE-1) -----------------------------------------------
+  protected readonly exporting = linkedSignal({
+    source: () => this.id(),
+    computation: () => false,
+  });
+
+  /** Close what goes along in a file and give focus back to Export. */
+  protected closeExport(): void {
+    this.exporting.set(false);
+    this.focusAfterRender('#draft-export-button');
   }
 
   // ---- rename ----------------------------------------------------------------

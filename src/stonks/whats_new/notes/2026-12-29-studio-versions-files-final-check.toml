@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Compare versions and do one final check in the Studio"
+el = "Σύγκριση εκδόσεων και τελικός έλεγχος στο Studio"
+
+[body]
+en = "The Studio now says what each version of a strategy changed and shows two versions side by side. You can save a strategy as a file and open it again. When you finish testing, the final check opens the last 12 months once and tells you if the strategy still does well."
+el = "Το Studio λέει πλέον τι άλλαξε κάθε έκδοση μιας στρατηγικής και δείχνει δύο εκδόσεις δίπλα δίπλα. Μπορείτε να αποθηκεύσετε μια στρατηγική σε αρχείο και να την ανοίξετε ξανά. Όταν τελειώσετε τις δοκιμές, ο τελικός έλεγχος ανοίγει μία φορά τους τελευταίους 12 μήνες και σας λέει αν η στρατηγική τα πάει ακόμη καλά."

@@ -68,6 +68,8 @@ describe('DraftPage', () => {
     // The compare section loads its list: draft-compare.spec.ts covers it.
     controller.match((r) => r.method === 'GET' && r.url.includes('/backtests?'));
     controller.match((r) => r.method === 'GET' && r.url.endsWith('/checks'));
+    // The final check reads its own state: final-check.spec.ts covers it.
+    controller.match((r) => r.url.startsWith('/api/studio/drafts/') && r.url.endsWith('/lockbox'));
     controller.verify();
   });
 

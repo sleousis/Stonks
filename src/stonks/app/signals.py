@@ -18,6 +18,7 @@ from stonks.app.errors import ValidationError
 from stonks.app.fair_tests import TestCheck, counted_signals
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.strategies import StrategyRef, StrategyService
+from stonks.app.universe_access import UniverseAccess
 from stonks.core.interval import Interval
 from stonks.lab.dataset import LabDataset
 from stonks.lab.research_trials import record_signal_ic
@@ -121,6 +122,7 @@ class SignalService:
     def submit_signal_ic(self, request: SignalICRequest, *, owner_id: str | None = None) -> Job:
         _interval(request.interval)
         self._strategies.resolve(request.strategy)  # validate before queueing
+        UniverseAccess(self._ctx).check_strategy(owner_id, request.strategy)
         return self._runner.submit(
             SIGNAL_IC_JOB, request.model_dump(mode="json"), owner_id=owner_id
         )

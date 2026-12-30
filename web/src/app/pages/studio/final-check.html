@@ -1,0 +1,184 @@
+@if (!off()) {
+  <section class="panel" aria-labelledby="final-title">
+    <div class="panel-head">
+      <h2 id="final-title">{{ 'Final check' | t }}</h2>
+      <span class="muted">{{ 'Once per strategy' | t }}</span>
+    </div>
+    <div class="panel-body body">
+      @if (view(); as v) {
+        @if (result(); as r) {
+          <div class="answer" [attr.data-answer]="r.answer" role="status">
+            <h3>{{ say(r.headline) }}</h3>
+            <p>{{ say(r.reason) }}</p>
+            <p class="advice">{{ say(r.advice) }}</p>
+          </div>
+        } @else if (gone(); as text) {
+          <p>{{ say(text) }}</p>
+        } @else {
+          <p class="lead">
+            {{
+              'These months are sealed: no test of this strategy has read them. Open them when you are done changing it, for one honest answer.'
+                | t
+            }}
+          </p>
+        }
+
+        <!-- One tape: what every test reads, the seal, and what none has read. -->
+        @if (v.window_start) {
+          <div class="tape" [class.opened]="!!result()" [class.breaking]="justOpened()">
+            <div class="stretch practice">
+              <span class="run" aria-hidden="true"></span>
+              <h3>{{ 'Practice years' | t }}</h3>
+              @if (result(); as r) {
+                <p class="days">
+                  <span class="num">{{ r.practice.start }}</span>
+                  <span class="num">{{ r.practice.end }}</span>
+                </p>
+                <dl>
+                  @for (f of figures(r.practice); track f.label) {
+                    <div>
+                      <dt>{{ f.label }}</dt>
+                      <dd class="num">{{ f.value }}</dd>
+                    </div>
+                  }
+                </dl>
+              } @else {
+                <p class="note">{{ 'Every test reads these' | t }}</p>
+              }
+            </div>
+            <span class="seal" aria-hidden="true">
+              <svg viewBox="0 0 16 16">
+                @if (result()) {
+                  <path d="M5 7V5a3 3 0 0 1 5.8-1M3.5 7h9v6h-9z" />
+                } @else {
+                  <path d="M5 7V5a3 3 0 0 1 6 0v2M3.5 7h9v6h-9z" />
+                }
+              </svg>
+            </span>
+            <div class="stretch kept">
+              <span class="run" aria-hidden="true"></span>
+              <h3>{{ 'Kept back' | t }}</h3>
+              @if (result(); as r) {
+                <p class="days">
+                  <span class="num">{{ r.kept_back.start }}</span>
+                  <span class="num">{{ r.kept_back.end }}</span>
+                </p>
+                <dl>
+                  @for (f of figures(r.kept_back); track f.label) {
+                    <div>
+                      <dt>{{ f.label }}</dt>
+                      <dd class="num">{{ f.value }}</dd>
+                    </div>
+                  }
+                </dl>
+              } @else {
+                <p class="days">
+                  <span class="num">{{ v.window_start }}</span>
+                  <span class="num">{{ v.window_end }}</span>
+                </p>
+              }
+            </div>
+          </div>
+        }
+
+        @if (handle(); as h) {
+          <app-job-progress [label]="'Final check' | t" [handle]="h">
+            <button jobActions type="button" class="btn btn-tertiary" (click)="cancel()">
+              {{ 'Cancel' | t }}
+            </button>
+          </app-job-progress>
+        }
+
+        @if (v.opened; as o) {
+          @if (o.status === 'answered') {
+            <p class="small">
+              {{
+                'Version {n} was checked on {date}. Your reason: {reason}'
+                  | t: { n: o.revision, date: o.opened_at.slice(0, 10), reason: o.reason }
+              }}
+            </p>
+          }
+        } @else if (missing().length) {
+          <div class="waits">
+            <h3>{{ 'Before you can open them' | t }}</h3>
+            <ul>
+              @for (w of missing(); track w.code) {
+                <li>
+                  <span class="ring" aria-hidden="true"></span>
+                  <span class="what">{{ say(w.text) }}</span>
+                  @if (leads(w.code)) {
+                    <button type="button" class="btn btn-compact" (click)="goTo.emit($any(w.code))">
+                      {{ lead(w.code) }}
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          </div>
+        } @else if (v.can_open) {
+          <form class="ask" (submit)="$event.preventDefault(); open()">
+            <div class="field">
+              <label for="final-reason">{{ 'Why now?' | t }}</label>
+              <input
+                id="final-reason"
+                class="input"
+                type="text"
+                maxlength="1000"
+                autocomplete="off"
+                aria-describedby="final-reason-hint"
+                [attr.aria-invalid]="asked() && shortReason()"
+                [value]="reason()"
+                (input)="reason.set($any($event.target).value)"
+              />
+              @if (asked() && shortReason()) {
+                <p class="error" id="final-reason-hint" role="alert">
+                  {{ 'Write a short reason. It is kept with the check.' | t }}
+                </p>
+              } @else {
+                <p class="hint" id="final-reason-hint">
+                  {{ 'Kept with the check, so you can read later what you knew.' | t }}
+                </p>
+              }
+            </div>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+            >
+              {{ busy() ? ('Opening…' | t) : ('Open them once' | t) }}
+            </button>
+          </form>
+        }
+
+        @if (newer(); as n) {
+          <p class="callout" role="note">
+            <strong>{{ 'Made after you looked' | t }}.</strong>
+            {{
+              'Every version after version {n} was made knowing this answer, and none of them can be checked this way.'
+                | t: { n }
+            }}
+          </p>
+        }
+        @if (!v.clean) {
+          <div class="callout" data-tone="warn" role="note">
+            @for (w of v.unclean; track w.en) {
+              <p>{{ say(w) }}</p>
+            }
+          </div>
+        }
+        @if (v.window_start) {
+          <p class="small">{{ say(v.times_text) }}</p>
+        }
+      } @else if (error(); as err) {
+        <app-error-state
+          [title]="'Could not load the final check' | t"
+          [error]="err"
+          (retry)="retry()"
+        />
+      } @else {
+        <app-loading-state [label]="'Loading the final check' | t" [rows]="3" />
+      }
+    </div>
+  </section>
+}

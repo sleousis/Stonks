@@ -59,6 +59,12 @@ export function valueText(v: BlockValue | undefined): string {
 /** "Yes for 7 of 20 stocks": how many of the names shown say yes. */
 export function countText(v: BlockValue | undefined): string {
   const c = v?.count;
+  if (c && v?.kind === 'number') {
+    // A score compares: how many names, and how many had no value (REQ-FLOW-BLOCK-3).
+    return c.unknown
+      ? t('Names compared: {n}. Skipped: {unknown}.', { n: c.of - c.unknown, unknown: c.unknown })
+      : t('Names compared: {n}.', { n: c.of });
+  }
   if (!c || v?.kind !== 'yes_no') return '';
   return c.unknown
     ? t('Yes for {yes} of {of} stocks, {unknown} not known', {

@@ -147,6 +147,44 @@ def test_a_measure_without_a_form_refuses_by_name(monkeypatch: pytest.MonkeyPatc
     ]
 
 
+def test_a_measure_on_longer_candles_refuses() -> None:
+    """The form would read the chart's own candles and give another number."""
+    weekly = {"id": "avg", "kind": "sma", "period": 10, "every": "1w"}
+    result = export(rules(CLOSE, weekly, entry=cmp(of("c"), ">", of("avg"))))
+    assert result.script is None and _ids(result.refused) == ["longer_candles"]
+    assert export(rules(CLOSE, weekly)).script is not None  # nobody reads it
+
+
+@pytest.mark.parametrize("every", ["week", "month"])
+def test_rules_that_decide_on_set_days_refuse(every: str) -> None:
+    result = export(rules(CLOSE, schedule=every))
+    assert result.script is None and _ids(result.refused) == ["set_days"]
+
+
+def test_deciding_every_day_on_daily_candles_changes_nothing() -> None:
+    assert script_of(rules(CLOSE, schedule="day")) == script_of(rules(CLOSE))
+
+
+def test_enough_names_and_a_stored_list_are_named_as_missing() -> None:
+    result = export(
+        rules(
+            CLOSE,
+            breadth={"condition": cmp(of("c"), ">", num(1)), "at_least": 0.5},
+            universe={"asset_classes": ["equity"], "universe_id": "my_secret_list"},
+        )
+    )
+    assert {"enough_names", "stored_list"} <= set(_ids(result.missing))
+    assert "my_secret_list" not in str(result)
+
+
+def test_a_formula_and_a_score_refuse_by_name() -> None:
+    formula = {"id": "f", "kind": "formula", "expression": "$close / Mean($close, 20) - 1"}
+    score = {"id": "s", "kind": "score", "of": "f", "how": "place"}
+    result = export(rules(CLOSE, formula, score, entry=cmp(of("s"), ">", of("f"))))
+    assert result.script is None
+    assert _ids(result.refused) == ["unknown_measure", "unknown_measure"]
+
+
 def test_a_measure_nobody_reads_changes_nothing() -> None:
     spec = rules(CLOSE, {"id": "roe", "kind": "roe"})
     result = export(spec)

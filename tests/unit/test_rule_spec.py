@@ -62,12 +62,14 @@ def test_templates_validate(name):
     assert spec.version == 1
 
 
-def test_three_templates():
+def test_every_template_by_id():
     assert {
         "rsi_mean_reversion",
         "sma_trend_following",
         "donchian_breakout",
         "good_companies",
+        "monthly_rotation",
+        "market_gate",
     } == set(TEMPLATES)
 
 

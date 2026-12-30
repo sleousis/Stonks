@@ -448,7 +448,7 @@ class Backtester:
         self.delistings: list[DelistingRecord] = []
         # BL-49: strategies read the lake through a point-in-time view of
         # the current decision bar; the views of one run share a session.
-        self._pit = PitSession(lake, listed=config.listed_tickers)
+        self._pit = PitSession(lake, listed=config.listed_tickers, traded=config.universe)
         #: Typed ``Any``: strategies take it where they take a lake.
         self._view: Any = None
         #: The target book of every pipeline decision, by bar.
@@ -472,7 +472,9 @@ class Backtester:
         self._scorers = [TickerScorer(s) for s in self._strategies]
         self._equity, self._attribution, self._fill_owner, self._fill_seq = [], {}, {}, 0
         self._open_lots = OpenLots()
-        self._pit = PitSession(self._lake, listed=self._config.listed_tickers)
+        self._pit = PitSession(
+            self._lake, listed=self._config.listed_tickers, traded=self._config.universe
+        )
         self.target_books = {}
         self.decision_prices = {}
         self.forced_orders = []

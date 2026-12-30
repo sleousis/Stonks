@@ -1,5 +1,17 @@
 <app-page-header [title]="'Build a strategy' | t" [description]="standfirst()">
   @if (!creating() && canLab()) {
+    <button
+      actions
+      type="button"
+      class="btn"
+      [disabled]="importing()"
+      [attr.aria-busy]="importing()"
+      (click)="picker.click()"
+    >
+      {{ importing() ? ('Opening…' | t) : ('Open a file' | t) }}
+    </button>
+  }
+  @if (!creating() && canLab()) {
     <button actions type="button" class="btn btn-primary" (click)="openCreate()">
       {{ 'New draft' | t }}
     </button>
@@ -8,6 +20,23 @@
     <span actions><app-permission-note permission="lab.run" /></span>
   }
 </app-page-header>
+
+<input
+  #picker
+  id="studio-import"
+  class="visually-hidden"
+  type="file"
+  accept=".json,application/json"
+  tabindex="-1"
+  aria-hidden="true"
+  [attr.aria-label]="'Strategy file' | t"
+  (change)="importFile($any($event.target))"
+/>
+@if (importError(); as text) {
+  <div class="callout import-error" data-tone="warn" role="alert">
+    <p>{{ text }}</p>
+  </div>
+}
 
 <!-- Create ------------------------------------------------------------------>
 @if (creating()) {
