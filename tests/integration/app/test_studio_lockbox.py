@@ -163,6 +163,16 @@ def test_it_leaves_one_record_without_the_rules(services, studio):
     assert "indicators" not in json.dumps([dict(opening), dict(audit), dict(kept)], default=str)
 
 
+def test_it_keeps_the_money_in_the_currency_that_was_tested(services, studio):
+    """REQ-LAB-DATA-15: the one look is at the test the person ran."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=copy.deepcopy(RULES)))
+    tested = DraftLabRunRequest(**STANDARD, account_currency="EUR")
+    _done(services, studio.submit_lab_run(draft.id, tested))
+    job = studio.lockbox.open(draft.id, _go())
+    assert job.params["request"]["account_currency"] == "EUR"
+    _done(services, job)
+
+
 def test_a_run_that_showed_nothing_gives_the_check_back(services, studio, monkeypatch):
     draft = _ready(services, studio)
 

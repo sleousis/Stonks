@@ -2989,6 +2989,19 @@
       "BacktestCostsView": {
         "description": "What a backtest's trades cost and which fee rules priced them.",
         "properties": {
+          "conversion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.0,
+            "description": "What changing currency took, for shares that trade in another one than the test's money. It is in the total and not in the fees.",
+            "title": "Conversion"
+          },
           "currency": {
             "anyOf": [
               {
@@ -2998,7 +3011,7 @@
                 "type": "null"
               }
             ],
-            "description": "The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown.",
+            "description": "The currency of every amount here, the same as the result's. Null when a ticker's currency is unknown.",
             "title": "Currency"
           },
           "fees": {
@@ -3113,6 +3126,19 @@
       "BacktestRequest": {
         "description": "Give ``universe`` (tickers) or ``universe_id``: a stored universe,\nevery member at some point in the window, delisted names included.",
         "properties": {
+          "account_currency": {
+            "anyOf": [
+              {
+                "description": "The one currency the test keeps its money in, as a three letter code such as EUR. Shares in other currencies are converted at each day's rate, and the conversion is charged. Default: the currency most of the tickers trade in",
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Currency"
+          },
           "benchmark": {
             "anyOf": [
               {
@@ -3271,6 +3297,13 @@
                 "type": "null"
               }
             ]
+          },
+          "converted_from": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Converted From",
+            "type": "array"
           },
           "costs": {
             "anyOf": [
@@ -10718,6 +10751,15 @@
               }
             }
           },
+          "conversion": {
+            "$ref": "#/components/schemas/CurrencyConversionCosts",
+            "default": {
+              "commission_bps": 0.0,
+              "commission_min": 0.0,
+              "commission_min_share": 0.01,
+              "spread_bps": 0.0
+            }
+          },
           "default": {
             "$ref": "#/components/schemas/AssetClassCosts",
             "default": {
@@ -11213,6 +11255,39 @@
           }
         },
         "title": "CryptoExchangeChoice",
+        "type": "object"
+      },
+      "CurrencyConversionCosts": {
+        "additionalProperties": false,
+        "description": "``[backtest.costs.conversion]``: what a trade in another currency than\nthe book's pays to convert the money, on the way in and on the way out.\nFree by default. The typical figures are the ones a live book plans with\n(``stonks.execution.fx_conversion``).",
+        "properties": {
+          "commission_bps": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Commission Bps",
+            "type": "number"
+          },
+          "commission_min": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Commission Min",
+            "type": "number"
+          },
+          "commission_min_share": {
+            "default": 0.01,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Commission Min Share",
+            "type": "number"
+          },
+          "spread_bps": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Spread Bps",
+            "type": "number"
+          }
+        },
+        "title": "CurrencyConversionCosts",
         "type": "object"
       },
       "CursorPage_AuditEntryView_": {
@@ -13889,6 +13964,19 @@
       "DraftBacktestRequest": {
         "description": "A :class:`~stonks.app.lab.BacktestRequest` without the strategy\n(the draft is the strategy).",
         "properties": {
+          "account_currency": {
+            "anyOf": [
+              {
+                "description": "The one currency the test keeps its money in, as a three letter code such as EUR. Shares in other currencies are converted at each day's rate, and the conversion is charged. Default: the currency most of the tickers trade in",
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Currency"
+          },
           "benchmark": {
             "anyOf": [
               {
@@ -14344,6 +14432,19 @@
       "DraftLabRunRequest": {
         "description": "A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A\nrule draft's spec is fixed (it has no tunable parameters); a code\ndraft's class is tuned over its parameter space. Registering\n(``register_strategy`` always, ``register_if_passes`` only on a pass)\nlinks the new strategy to the draft.",
         "properties": {
+          "account_currency": {
+            "anyOf": [
+              {
+                "description": "The one currency the test keeps its money in, as a three letter code such as EUR. Shares in other currencies are converted at each day's rate, and the conversion is charged. Default: the currency most of the tickers trade in",
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Currency"
+          },
           "benchmark": {
             "anyOf": [
               {
@@ -19365,7 +19466,7 @@
                 "type": "null"
               }
             ],
-            "description": "The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+            "description": "The currency of the curves: the one the test kept its money in, such as USD, or GBP for London shares. Results kept from before 2026-12-29 may say GBX (pence). Null when a stock's currency is not known.",
             "title": "Currency"
           },
           "equity": {
@@ -19838,7 +19939,7 @@
                 "type": "null"
               }
             ],
-            "description": "The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+            "description": "The currency of the curves: the one the test kept its money in, such as USD, or GBP for London shares. Results kept from before 2026-12-29 may say GBX (pence). Null when a stock's currency is not known.",
             "title": "Currency"
           },
           "data_until": {
@@ -27721,7 +27822,7 @@
                 "type": "null"
               }
             ],
-            "description": "The unit of both curves: the currency the run's tickers are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+            "description": "The currency of both curves: the one the run kept its money in, such as USD, or GBP for London shares. Runs kept from before 2026-12-29 may say GBX (pence). Null when a ticker's currency is not known.",
             "title": "Currency"
           },
           "equity": {
@@ -27888,6 +27989,19 @@
       "LabRunRequest": {
         "description": "Tunes the class the ``strategy`` ref points at over its parameter\nspace. The ref's ``params`` stay fixed for the whole search, such as\nthe ``factor`` of the ``factor`` strategy.\n\nGive ``universe`` (tickers), ``universe_id`` (a stored universe: every\nmember on any day of the window, delisted names included), or both\n(the preflight then reports members missing from the list).",
         "properties": {
+          "account_currency": {
+            "anyOf": [
+              {
+                "description": "The one currency the test keeps its money in, as a three letter code such as EUR. Shares in other currencies are converted at each day's rate, and the conversion is charged. Default: the currency most of the tickers trade in",
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Currency"
+          },
           "benchmark": {
             "anyOf": [
               {
@@ -63960,6 +64074,19 @@
       "SweepRequest": {
         "description": "A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every\nmember during the window). ``strategies`` default to every catalogued\nnon-wrapper strategy. The lab options apply to every run; sweeps never\nregister strategies.",
         "properties": {
+          "account_currency": {
+            "anyOf": [
+              {
+                "description": "The one currency the test keeps its money in, as a three letter code such as EUR. Shares in other currencies are converted at each day's rate, and the conversion is charged. Default: the currency most of the tickers trade in",
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Currency"
+          },
           "benchmark": {
             "anyOf": [
               {

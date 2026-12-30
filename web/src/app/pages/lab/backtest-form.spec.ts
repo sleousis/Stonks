@@ -109,6 +109,18 @@ describe('BacktestFormView', () => {
     expect(emitted.map((r) => r.cost_model)).toEqual(['ibkr_tiered', 'ibkr_fixed']);
   });
 
+  it('sends the test currency only when a person picks one', async () => {
+    await create();
+    el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    fixture.detectChanges();
+    setTickers(fixture, 'bt-tickers', ['AAPL.US']);
+    submit();
+    choose('#bt-currency', 'EUR');
+    submit();
+    expect(emitted[0]).not.toHaveProperty('account_currency');
+    expect(emitted[1].account_currency).toBe('EUR');
+  });
+
   it('blocks an incomplete form and says what to fix', async () => {
     await create();
     submit();
