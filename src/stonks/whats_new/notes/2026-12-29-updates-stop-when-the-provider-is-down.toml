@@ -1,0 +1,11 @@
+kind = "better"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Data updates stop early when the provider is down"
+el = "Οι ενημερώσεις δεδομένων σταματούν νωρίς όταν ο πάροχος δεν απαντά"
+
+[body]
+en = "When the data provider does not answer, an update now stops after a few tries, keeps what it already has and tells you why. The daily price update asks again until its deadline. Before, one outage could hold up everything behind it."
+el = "Όταν ο πάροχος δεδομένων δεν απαντά, η ενημέρωση σταματά πλέον μετά από λίγες προσπάθειες, κρατά ό,τι έχει ήδη και σας λέει τον λόγο. Η ημερήσια ενημέρωση τιμών ξαναδοκιμάζει μέχρι την προθεσμία της. Μέχρι τώρα, μία διακοπή μπορούσε να καθυστερήσει όλα τα επόμενα."

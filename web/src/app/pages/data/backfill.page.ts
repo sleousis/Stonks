@@ -493,6 +493,21 @@ export class BackfillPage {
         group: msg('Parts'),
       },
       {
+        key: 'refresh_left',
+        label: msg('To fetch again'),
+        format: 'integer',
+        measure: true,
+        priority: 3,
+        group: msg('Parts'),
+      },
+      {
+        key: 'fetched_at',
+        label: msg('Last fetched'),
+        format: 'date',
+        priority: 3,
+        group: msg('Parts'),
+      },
+      {
         key: 'calls',
         label: msg('Calls'),
         format: 'integer',

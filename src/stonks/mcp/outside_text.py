@@ -128,14 +128,16 @@ def sources_of(calls: tuple[RouteCall, ...]) -> tuple[OutsideSource, ...]:
 
 def outside_fields(value: Any, fields: frozenset[str]) -> list[str]:
     """Where ``value`` holds non-empty text under one of ``fields``, as
-    paths such as ``items[].title``. Reads the rows the result cap keeps."""
+    paths such as ``items[].title``. Reads the rows the result cap can keep:
+    the first ones, or the last ones of a time series."""
     found: dict[str, None] = {}
 
     def walk(node: Any, path: str, depth: int) -> None:
         if depth > _MAX_DEPTH:
             return
         if isinstance(node, list):
-            for row in node[:MAX_ROWS]:
+            ends = node if len(node) <= 2 * MAX_ROWS else node[:MAX_ROWS] + node[-MAX_ROWS:]
+            for row in ends:
                 walk(row, f"{path}[]", depth + 1)
         elif isinstance(node, dict):
             for key, item in node.items():

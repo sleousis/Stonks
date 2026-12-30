@@ -24,11 +24,13 @@ from __future__ import annotations
 
 import statistics
 from datetime import timedelta
+from itertools import pairwise
 from typing import ClassVar
 
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, ScoringWindow, scoring_window
+from stonks.lab.parallel import run_tasks
 
 
 class PeriodStabilityTest:
@@ -72,12 +74,14 @@ class PeriodStabilityTest:
                     f"cannot hold {self._n} sub-windows"
                 ),
             )
-        sharpes: list[float] = []
-
-        for i in range(self._n):
-            start = first + timedelta(days=i * chunk)
-            end = first + timedelta(days=(i + 1) * chunk) if i < self._n - 1 else last
-            sharpes.append(run_backtest(strategy, context, (start, end)).sharpe)
+        edges = [first + timedelta(days=i * chunk) for i in range(self._n)] + [last]
+        sharpes = run_tasks(
+            lambda _, window: run_backtest(strategy, context, window).sharpe,
+            list(pairwise(edges)),
+            max_workers=1,
+            label="Periods",
+            unit="period",
+        )
 
         std = statistics.pstdev(sharpes) if len(sharpes) > 1 else 0.0
         sharpe_min = min(sharpes) if sharpes else 0.0

@@ -97,7 +97,7 @@ describe('StatementImportPage', () => {
     const root = fixture.nativeElement as HTMLElement;
     const input = root.querySelector('#imp-file') as HTMLInputElement;
     const file = new File([text], name, { type: 'text/csv' });
-    Object.defineProperty(input, 'files', { value: [file] });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
     input.dispatchEvent(new Event('change'));
     await tick(5);
     const field = root.querySelector('#imp-name') as HTMLInputElement;
@@ -279,6 +279,83 @@ describe('StatementImportPage', () => {
     fixture.detectChanges();
     http.expectNone({ method: 'POST', url: '/api/statement-imports' });
     expect(root.textContent).toContain('Preview again');
+  });
+
+  it('drops a preview when the portfolio or currency changes while it is read', async () => {
+    const fixture = await render();
+    const root = fixture.nativeElement as HTMLElement;
+    await pick(fixture);
+    button(root, 'Preview').click();
+    const pre = await nextRequest(http, '/api/statement-imports/preview', 'POST');
+    const currency = root.querySelector('#imp-ccy') as HTMLSelectElement;
+    currency.value = 'EUR';
+    currency.dispatchEvent(new Event('change'));
+    pre.flush(PREVIEW);
+    await tick();
+    fixture.detectChanges();
+    // The rows were read in dollars: nothing to import until they are read again.
+    expect(root.textContent).not.toContain('Import 1 new row');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      'The settings changed since the preview. Preview again.',
+    );
+    button(root, 'Preview').click();
+    const again = await nextRequest(http, '/api/statement-imports/preview', 'POST');
+    expect(again.request.body.currency).toBe('EUR');
+    again.flush(PREVIEW);
+    await tick();
+    fixture.detectChanges();
+    button(root, 'Import 1 new row').click();
+    const commit = await nextRequest(http, '/api/statement-imports', 'POST');
+    expect(commit.request.body.currency).toBe('EUR');
+    commit.flush(IMPORTED);
+    (await nextRequest(http, '/api/statement-imports')).flush(page([]));
+    await tick();
+  });
+
+  it("never shows one file's rows under another file's name", async () => {
+    const fixture = await render();
+    const root = fixture.nativeElement as HTMLElement;
+    await pick(fixture);
+    button(root, 'Preview').click();
+    const pre = await nextRequest(http, '/api/statement-imports/preview', 'POST');
+    const input = root.querySelector('#imp-file') as HTMLInputElement;
+    const other = new File([CSV.replace('AAPL', 'MSFT')], 'feb.csv', { type: 'text/csv' });
+    Object.defineProperty(input, 'files', { value: [other], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await tick(5);
+    pre.flush(PREVIEW);
+    await tick();
+    fixture.detectChanges();
+    expect(root.querySelector('.drop')?.textContent).toContain('feb.csv');
+    expect(root.textContent).not.toContain('AAPL.US');
+    expect(root.textContent).not.toContain('Import 1 new row');
+  });
+
+  it('imports with the day the preview used, not one left from an earlier file', async () => {
+    const fixture = await render([], 'degiro_portfolio');
+    const root = fixture.nativeElement as HTMLElement;
+    await pick(fixture, DEGIRO_CSV, 'Portfolio.csv');
+    const day = root.querySelector('#imp-asof') as HTMLInputElement;
+    day.value = '2025-06-10';
+    day.dispatchEvent(new Event('input'));
+    const select = root.querySelector('#imp-preset') as HTMLSelectElement;
+    select.value = 'auto';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(root.querySelector('#imp-asof')).toBeNull();
+    button(root, 'Preview').click();
+    const pre = await nextRequest(http, '/api/statement-imports/preview', 'POST');
+    expect(pre.request.body.as_of).toBeUndefined();
+    pre.flush({ ...DEGIRO_PREVIEW, preset: 'degiro_portfolio', kind: 'holdings' });
+    await tick();
+    fixture.detectChanges();
+    expect((root.querySelector('#imp-asof') as HTMLInputElement).value).toBe('');
+    button(root, 'Import 1 new row').click();
+    const commit = await nextRequest(http, '/api/statement-imports', 'POST');
+    expect(commit.request.body.as_of).toBeUndefined();
+    commit.flush(IMPORTED);
+    (await nextRequest(http, '/api/statement-imports')).flush(page([]));
+    await tick();
   });
 
   it('shows a refusal where the trader is looking', async () => {

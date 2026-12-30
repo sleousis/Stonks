@@ -81,6 +81,7 @@ from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
 from stonks.tax.settings import TaxConfig
 from stonks.telegram.settings import TelegramConfig
+from stonks.today.settings import TodaySettings
 from stonks.values.settings import StudioSettings
 
 #: The shipped config, relative to the working folder. Callers that need the
@@ -1001,9 +1002,9 @@ class LabSettings(BaseModel):
     fairness: LabFairnessSettings = LabFairnessSettings()
     #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
     lockbox: LockboxSettings = LockboxSettings()
-    #: A lab run, sweep, Studio lab run or verify that ran at least this many
-    #: minutes tells the person who started it when it ends (web push or
-    #: Telegram, by their settings; REQ-LAB-PROG-11). 0 turns it off.
+    #: A job that ran at least this many minutes tells the person who
+    #: started it when it ends (web push or Telegram, by their settings;
+    #: REQ-LAB-PROG-11, REQ-LAB-PROG-14). 0 turns it off.
     finish_notice_minutes: float = Field(default=2.0, ge=0, le=1440)
 
 
@@ -1122,6 +1123,9 @@ class Settings(BaseSettings):
     engine: EngineSettings = Field(default_factory=EngineSettings)
     # ``[breadth]``: the market breadth card on Today (roadmap 23.14).
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
+    # ``[today]``: moves, exchanges, index charts and headlines on Today
+    # (REQ-UX-TODAY-12 to 15).
+    today: TodaySettings = Field(default_factory=TodaySettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
     # ``[deploy]``: automatic deploys on the home PC and the restart drain

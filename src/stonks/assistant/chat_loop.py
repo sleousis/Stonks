@@ -172,12 +172,13 @@ class ChatTurn:
         runner = ToolRunner(
             ctx, results=self._results, write_check=write_check, give_way=lambda: self.give_way()
         )
+        fill = Fill(ctx, branch=self._branch)
         self._tools = ToolSteps(
             ctx,
             writer=self._writer,
             offers=self._offers,
             rules=rules,
-            fill=Fill(ctx),
+            fill=fill,
             own=OwnTools(ctx, offers=self._offers, branch=self._branch, skill_loader=skill_loader),
             cards=cards,
             results=self._results,
@@ -189,6 +190,7 @@ class ChatTurn:
         self._resumed = Resumed(
             ctx,
             offers=self._offers,
+            fill=fill,
             cards=cards,
             results=self._results,
             runner=runner,

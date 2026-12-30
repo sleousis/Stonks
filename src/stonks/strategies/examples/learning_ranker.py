@@ -60,7 +60,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any, cast
 
@@ -87,7 +87,7 @@ from stonks.features.ranking import (
 from stonks.features.sessions import last_session_of_month
 from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.store.pit import PointInTimeLake
-from stonks.strategies._common import memo_scope, visible_cutoff
+from stonks.strategies._common import memo_scope, oldest_fresh_stamp, visible_cutoff
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     lake_universe,
@@ -106,8 +106,6 @@ _MODEL_DIR = "model"
 #: Labelled rows and dates a fit needs.
 _MIN_ROWS = 30
 _MIN_DATES = 3
-#: Calendar days back from the anchor a ticker's last bar may be.
-_MAX_AGE_DAYS = 10
 _ANCHORS_KEPT = 4
 _ALL_CLASSES: tuple[AssetClass, ...] = ("equity", "crypto", "commodity", "bond")
 
@@ -482,7 +480,7 @@ class LearningRanker(BaseStrategy):
         universe = self._universe(view)
         if not universe or self._model is None:
             return {}
-        request = PanelRequest(tuple(universe), anchor - timedelta(days=_MAX_AGE_DAYS), anchor)
+        request = PanelRequest(tuple(universe), oldest_fresh_stamp(anchor).date(), anchor)
         data = factor_dataset(self._factors, view, request, label_horizon=None)
         if data.empty:
             return {}

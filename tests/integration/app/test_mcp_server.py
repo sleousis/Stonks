@@ -16,7 +16,9 @@ from mcp import Client
 from stonks.api import create_app
 from stonks.mcp.client import ApiClient
 from stonks.mcp.server import build_server
+from stonks.store.state import SqliteState
 from tests.integration.app.conftest import API_TOKEN
+from tests.integration.app.live_books import live_book
 
 BAH = "stonks.strategies.examples.buy_and_hold:BuyAndHold"
 BASE = "http://127.0.0.1:8000"
@@ -100,6 +102,7 @@ READ_TOOLS = {
     "list_indices",
     "get_index_members",
     "get_bars",
+    "get_filed_accounts",
     "get_coverage",
     "get_market_breadth",
     "list_orders",
@@ -156,6 +159,7 @@ READ_TOOLS = {
     "get_moves_together",
     "get_strategy_returns",
     "get_period_report",
+    "get_value_change",
     "list_books_history",
     "get_behaviour_report",
     "preview_trade_tax",
@@ -513,7 +517,8 @@ async def test_risk_policy_broker_sources_cost_models(mcp, settings):
     broker = await call(mcp, "get_broker")
     assert broker["kind"] == "simulated"
     assert set(broker) == {
-        "kind", "paper", "allow_live", "credentials_configured", "real_money_books"
+        "kind", "paper", "allow_live", "credentials_configured", "real_money_books",
+        "trades_real_money",
     }  # fmt: skip
     sources = (await call(mcp, "list_sources"))["items"]
     assert any(s["default"] for s in sources)
@@ -823,7 +828,14 @@ def _broker_route_transport(tc: TestClient, broker_info: dict) -> httpx2.MockTra
 @pytest.mark.anyio
 async def test_real_tick_allowed_only_with_paper_broker(test_client):
     def broker(kind: str, paper: bool) -> dict:
-        return {"kind": kind, "paper": paper, "allow_live": True, "credentials_configured": True}
+        return {
+            "kind": kind,
+            "paper": paper,
+            "allow_live": True,
+            "credentials_configured": True,
+            "real_money_books": 0,
+            "trades_real_money": not paper,
+        }
 
     cases = (
         (broker("simulated", paper=True), True),
@@ -841,6 +853,43 @@ async def test_real_tick_allowed_only_with_paper_broker(test_client):
             assert result.is_error is (not allowed), result.content[0].text
             if not allowed:
                 assert "real money" in result.content[0].text
+
+
+@pytest.mark.anyio
+async def test_real_tick_refused_while_a_portfolio_trades_real_money(mcp, settings, seeded):
+    """The system broker is simulated, and one portfolio is at a real-money
+    stage with an automatic follow through its own broker."""
+    with SqliteState(settings.state.path) as state:
+        owner = state.sql("SELECT owner_id FROM portfolios WHERE id = 'pf_default'")[0]["owner_id"]
+    stages = ("broker_paper", "live_small")
+    live_book(settings, owner, stages=stages, strategy_id=seeded["active_id"])
+    args = {"tickers": ["UP.US"], "dry_run": False, "reason": "by hand"}
+    preview = await call(mcp, "run_tick", args)
+    assert preview["live_trading"] == "on"
+    assert any("real money" in w for w in preview["warnings"])
+    assert "real money" in await call_error(mcp, "run_tick", {**args, "confirm": True})
+    assert (await call(mcp, "list_jobs"))["total"] == 0
+    # a dry run sends nothing, so it stays open
+    dry = await call(mcp, "run_tick", {"tickers": ["UP.US"], "confirm": True})
+    assert dry["job"]["params"]["dry_run"] is True
+
+
+@pytest.mark.anyio
+async def test_real_tick_refused_when_the_portfolios_cannot_be_read(mcp, monkeypatch):
+    from stonks.production.live import stages
+
+    def broken(state, strategy_id=None):
+        if strategy_id is None:  # the count over every portfolio
+            raise RuntimeError("state is busy")
+        return 0
+
+    monkeypatch.setattr(stages, "real_money_books", broken)
+    broker = await call(mcp, "get_broker")
+    assert broker["real_money_books"] is None and broker["trades_real_money"] is None
+    args = {"tickers": ["UP.US"], "dry_run": False, "reason": "by hand"}
+    assert (await call(mcp, "run_tick", args))["live_trading"] == "unknown"
+    assert "refusing" in await call_error(mcp, "run_tick", {**args, "confirm": True})
+    assert (await call(mcp, "list_jobs"))["total"] == 0
 
 
 @pytest.mark.anyio

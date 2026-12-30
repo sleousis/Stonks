@@ -1,6 +1,8 @@
 import type { HaltView } from '../../api/models';
+import { book } from '../../../testing/portfolio-fixtures';
 import {
   haltCovers,
+  haltIsLive,
   haltScopeText,
   haltSourceText,
   haltSummary,
@@ -19,6 +21,31 @@ function halt(over: Partial<HaltView>): HaltView {
     ...over,
   } as HaltView;
 }
+
+describe('haltIsLive', () => {
+  const PAPER = book({ id: 'pf_paper', name: 'Practice', is_default: true });
+  const LIVE = book({ id: 'pf_live', name: 'Broker', trading: 'live' });
+  const on = (portfolio_id: string, real_money?: boolean) =>
+    halt({ scope: 'portfolio', portfolio_id, real_money });
+
+  it("takes the server's word first", () => {
+    expect(haltIsLive(on('pf_paper', true), [PAPER])).toBe(true);
+    expect(haltIsLive(on('pf_someone_else', false), [PAPER])).toBe(false);
+    expect(haltIsLive(halt({ real_money: true }), [])).toBe(true);
+  });
+
+  it("reads the halt's own portfolio, or any of yours for a wider halt", () => {
+    expect(haltIsLive(on('pf_paper'), [PAPER, LIVE])).toBe(false);
+    expect(haltIsLive(on('pf_live'), [PAPER, LIVE])).toBe(true);
+    expect(haltIsLive(halt({ scope: 'user' }), [PAPER, LIVE])).toBe(true);
+    expect(haltIsLive(halt({ scope: 'global' }), [PAPER])).toBe(false);
+  });
+
+  it('counts a portfolio nothing speaks for as real money', () => {
+    expect(haltIsLive(on('pf_live'), [])).toBe(true);
+    expect(haltIsLive(on('pf_someone_else'), [PAPER])).toBe(true);
+  });
+});
 
 describe('haltSummary', () => {
   it('is null while trading is not halted', () => {

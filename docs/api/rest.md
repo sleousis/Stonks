@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## Conventions
 
@@ -535,6 +535,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/insights/strategy-returns` | Get Strategy Returns | `data.read` |  | [StrategyReturnsView](#strategyreturnsview) |
 | POST | `/api/insights/together` | Get Together | `data.read` | [TogetherRequest](#togetherrequest) | [TogetherView](#togetherview) |
 | GET | `/api/insights/totals` | Get Totals | `portfolio.totals` |  | [InsightsTotalsView](#insightstotalsview) |
+| GET | `/api/insights/value-change` | Get Value Change | `data.read` |  | [ValueChangeView](#valuechangeview) |
 
 ## jobs endpoints
 
@@ -679,6 +680,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
+| GET | `/api/market/instruments/{ticker}/filed-accounts` | Get Filed Accounts | sign-in |  | [CompanyFiledAccounts](#companyfiledaccounts) |
 | GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
 | GET | `/api/market/price-freshness` | Get Price Freshness | sign-in |  | [PriceFreshness](#pricefreshness) |
 
@@ -1205,6 +1207,14 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/ticks/jobs/{job_id}/result` | Get Tick Result | sign-in |  | [TickResultView](#tickresultview) |
 | GET | `/api/ticks/{tick_id}` | Get Tick | sign-in |  | [TickRunWithOrders](#tickrunwithorders) |
 
+## today endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#today)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/today/markets` | Get Today Markets | `data.read` |  | [TodayMarketsView](#todaymarketsview) |
+
 ## universes endpoints
 
 [Example with curl](https://sleousis.github.io/Stonks/examples.html#universes)
@@ -1429,6 +1439,14 @@ The last request for trader access.
 | `sent_at` | string | yes |  |
 | `status` | "sent" \| "granted" \| "declined" | yes |  |
 
+### AccountPeriod
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `figures` | dict[str, [FiledFigure](#filedfigure)] | yes |  |
+| `filing_date` | date | yes |  |
+| `period_end` | date | yes |  |
+
 ### AccountProfileBody
 
 | Field | Type | Required | Description |
@@ -1454,6 +1472,14 @@ The last request for trader access.
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `portfolio_id` | string | yes |  |
 | `wash_sale_mode` | "warn" \| "block" | no |  |
+
+### AccountRatio
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `filings` | list[string] | yes |  |
+| `lines` | list[string] | yes |  |
+| `ratio` | number | yes |  |
 
 ### AccountRuleView
 
@@ -1897,8 +1923,11 @@ A part of a phase given up on after its last attempt.
 | `calls_left` | integer \| null | yes |  |
 | `done` | integer | yes |  |
 | `failed` | integer | yes |  |
+| `fetched_at` | date-time \| null | no |  |
 | `listed` | boolean | yes |  |
 | `phase` | string | yes |  |
+| `refresh_days` | number \| null | no |  |
+| `refresh_left` | integer | no |  |
 | `remaining` | integer | yes |  |
 | `retry` | integer | yes |  |
 | `rows` | integer | yes |  |
@@ -2022,6 +2051,8 @@ What a backtest's trades cost and which fee rules priced them.
 | `share_of_start` | number \| null | yes | The total as a share of the starting cash (0.01 is 1%). |
 | `source` | "configured" \| "preset" \| "flat" \| "custom" | yes | Where the rules came from: configured (the admin's default costs), preset (a named cost model), flat (a flat slippage and fee) or custom (settings in the request). |
 | `spread_and_impact` | number \| null | yes | What the spread and the price impact of the orders took. |
+| `tax_gaps` | list[[MarketTaxGapView](#markettaxgapview)] | no | Traded tickers whose tax rests on something the data lacks. |
+| `taxes` | list[[MarketTaxPaidView](#markettaxpaidview)] | no | Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees. |
 | `total` | number \| null | yes | Everything the trades cost. |
 
 ### BacktestRequest
@@ -2489,7 +2520,8 @@ One broker capability the portfolio needs (REQ-EXEC-BRK-18).
 | `credentials_configured` | boolean | yes |  |
 | `kind` | "simulated" \| "alpaca" \| "ibkr" | yes |  |
 | `paper` | boolean | yes |  |
-| `real_money_books` | integer | no |  |
+| `real_money_books` | integer \| null | yes |  |
+| `trades_real_money` | boolean \| null | yes | Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money. |
 
 ### BrokerPreviewView
 
@@ -3038,6 +3070,29 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | `sha` | string | yes |  |
 | `title` | string \| null | no |  |
 
+### CompanyFiledAccounts
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `currency` | string \| null | no |  |
+| `filings` | list[[CompanyFiling](#companyfiling)] | no |  |
+| `missing` | "not_us_listed" \| "not_stored" \| "not_known_then" \| null | no |  |
+| `note` | string \| null | no |  |
+| `quarters` | list[[AccountPeriod](#accountperiod)] | no |  |
+| `ticker` | string | yes |  |
+| `trailing_year` | [TrailingYear](#trailingyear) \| null | no |  |
+| `years` | list[[AccountPeriod](#accountperiod)] | no |  |
+
+### CompanyFiling
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accession_number` | string | yes |  |
+| `filing_date` | date | yes |  |
+| `form` | string | yes |  |
+| `url` | string | yes |  |
+
 ### CompanyRisk
 
 One company through every way it is held, or what is left of a fund.
@@ -3416,6 +3471,7 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `impact_gamma` | number | no |  |
 | `impact_model` | "sqrt" \| "sqrt_vol" \| "istar" | no |  |
 | `istar` | [IStarSettings](#istarsettings) | no |  |
+| `market_taxes` | [MarketTaxSettings](#markettaxsettings) | no |  |
 | `max_half_spread_bps` | number | no |  |
 | `max_impact_bps` | number | no |  |
 | `spread_window` | integer | no |  |
@@ -4706,6 +4762,20 @@ How point in time the data behind a result is, per year (REQ-LEAD-HIST-2 to -4, 
 | `sentence` | string | no |  |
 | `statements` | list[[YearGradesView](#yeargradesview)] | no |  |
 
+### ExchangeState
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `always_open` | boolean | yes | Never closes (crypto). It has no times then. |
+| `calendar` | string | yes | The calendar name: an exchange code such as XNYS, or 24/7. |
+| `closes_at` | date-time \| null | yes | The next time it closes. |
+| `early_close` | boolean | yes | The session that is on, or the next one today, ends before the usual time. |
+| `holiday` | boolean | yes | Closed today on a day it normally trades. |
+| `instruments` | integer | no | Followed instruments that trade there. |
+| `is_open` | boolean | yes |  |
+| `opens_at` | date-time \| null | yes | The next time it opens. |
+| `time_zone` | string | yes |  |
+
 ### ExchangeView
 
 An exchange our instruments name, for the exchange picker.
@@ -4899,6 +4969,7 @@ Where the statement values behind one factor value came from (REQ-LEAD-HIST-12).
 | `size_basis` | string | no |  |
 | `spread_after_costs` | [SpreadAfterCostsView](#spreadaftercostsview) \| null | no |  |
 | `status` | string | yes |  |
+| `tied_dates` | integer | no |  |
 | `top_quantile_turnover` | number \| null | no |  |
 | `universe_id` | string \| null | no |  |
 | `window` | list[any] | yes |  |
@@ -5027,6 +5098,15 @@ Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
 |-------|------|----------|-------------|
 | `day` | date \| null | no | The last day the values show. |
 | `tickers` | list[string] | yes |  |
+
+### FiledFigure
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes |  |
+| `filings` | list[string] | yes |  |
+| `value` | number | yes |  |
+| `worked_out` | boolean | no |  |
 
 ### FilingEvent
 
@@ -5614,6 +5694,17 @@ What became of one broker order Stop trading set out to cancel.
 | `tripped_by` | string | yes |  |
 | `user_id` | string \| null | yes |  |
 
+### Headline
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes | The same story keeps its id between reads. |
+| `published_at` | date-time | yes |  |
+| `source_name` | string \| null | no |  |
+| `tickers` | list[string] | yes | The followed instruments it was filed under. |
+| `title` | string | yes |  |
+| `url` | string \| null | no | An https link, else null. |
+
 ### Health
 
 | Field | Type | Required | Description |
@@ -5809,6 +5900,16 @@ One of the reader's portfolios, PAPER or LIVE.
 | `symbol` | string | yes |  |
 | `ticker` | string \| null | yes |  |
 
+### HoldingChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes | The base currency every amount is in. |
+| `end_value` | number \| null | yes | Null when it had no price or rate. |
+| `parts` | [ValuePartsView](#valuepartsview) | yes |  |
+| `start_value` | number \| null | yes | Null when it had no price or rate. |
+| `symbol` | string | yes |  |
+
 ### HoldingRisk
 
 | Field | Type | Required | Description |
@@ -5968,6 +6069,20 @@ An index constituent history as CSV (``date,ticker,action`` with ``add``, ``remo
 | `constituents` | integer | yes |  |
 | `index_id` | string | yes |  |
 
+### IndexLine
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `change_pct` | number | yes | Between the last two closes (0.012 = 1.2 %). |
+| `closes` | list[number] | yes | The closes of the chart, oldest first, rounded for drawing. |
+| `first_day` | date | yes |  |
+| `last` | number | yes |  |
+| `name` | string | yes |  |
+| `span_change_pct` | number | yes | From the first close of the chart to the last. |
+| `stand_in` | boolean | yes | A fund that follows the index is drawn, not the index. |
+| `ticker` | string | yes | The stored series that is drawn. |
+
 ### IndexMembersView
 
 | Field | Type | Required | Description |
@@ -6012,6 +6127,7 @@ A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was
 |-------|------|----------|-------------|
 | `events_unread` | list[string] | no |  |
 | `kind` | string | yes |  |
+| `outage` | boolean | no |  |
 | `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
 | `run_id` | integer | yes |  |
 | `status` | string | yes |  |
@@ -7529,6 +7645,49 @@ The history the lake holds for one market.
 | `time_zone` | string | no |  |
 | `today` | [SessionTimesView](#sessiontimesview) \| null | yes |  |
 
+### MarketTaxGapView
+
+A traded ticker whose tax rests on something the data lacks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | "company_unknown" \| "size_unknown" \| "kind_unknown" | yes | company_unknown: nothing says where the company is based, so no tax was charged. size_unknown: small companies are spared and this one's value is not known, so it was charged. kind_unknown: nothing says it is a share, so it was charged. |
+| `ticker` | string | yes |  |
+
+### MarketTaxPaidView
+
+What one market took as tax from a backtest's trades.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number \| null | yes | The money it took. |
+| `country` | string | yes | The country of the companies it covers, as an ISO code. |
+| `currency` | string \| null | yes | Of amount, null when it is not known. |
+| `label` | string | yes | Its name in English. |
+| `name` | string | yes | The tax, such as uk_stamp_duty. |
+| `rates` | list[[MarketTaxRateView](#markettaxrateview)] | yes | The rates that were charged, oldest first. |
+
+### MarketTaxRateView
+
+A market tax's rate from the day it started.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bps` | number | yes | The rate in basis points of the trade, 50 for 0.5%. |
+| `since` | date | yes |  |
+| `source` | string | yes | The official page the rate was read from. |
+
+### MarketTaxSettings
+
+``[backtest.costs.market_taxes]``: taxes on share trades, by the country of the company.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `enabled` | boolean | no |  |
+| `exempt` | list[string] | no |  |
+| `facts` | dict[str, [TaxFacts](#taxfacts)] | no |  |
+| `on` | date \| null | no |  |
+
 ### MaxHoldingSettings
 
 | Field | Type | Required | Description |
@@ -7904,6 +8063,40 @@ Holdings that move closely together, so they act like one.
 | `money_share` | number \| null | yes |  |
 | `risk_share` | number | yes |  |
 | `tickers` | list[string] | yes |  |
+
+### MoveReason
+
+A dated fact between the two closes. It may explain the move.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number \| null | no |  |
+| `at` | date-time \| null | no |  |
+| `currency` | string \| null | no |  |
+| `day` | date | yes |  |
+| `items` | list[string] | no |  |
+| `kind` | "earnings" \| "filing" \| "dividend" \| "news" | yes |  |
+| `reported` | boolean | no |  |
+| `source_name` | string \| null | no |  |
+| `surprise_percent` | number \| null | no |  |
+| `timing` | "before" \| "during" \| "after" \| null | no |  |
+| `title` | string \| null | no |  |
+| `url` | string \| null | no | An https link, else null. |
+
+### Mover
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `change_pct` | number | yes | Between the last two closes (0.012 = 1.2 %). |
+| `currency` | string \| null | no |  |
+| `day` | date | yes | The day of the last close. |
+| `held` | boolean | yes | In one of your portfolios, else only on a watchlist. |
+| `last` | number | yes | The last stored close. |
+| `name` | string \| null | no |  |
+| `previous_day` | date | yes |  |
+| `reasons` | list[[MoveReason](#movereason)] | yes | Dated facts between the two closes. They may explain the move, nothing says they do. |
+| `ticker` | string | yes |  |
+| `usual_pct` | number \| null | yes | The average size of its daily change before that. Null with too few days. |
 
 ### MutedStrategyView
 
@@ -8352,7 +8545,8 @@ What one order should cost, in the portfolio's currency.
 | `fees` | number | yes | Commissions and fees. |
 | `model` | "cost_model" \| "flat" | yes | cost_model: the [backtest.costs] model; flat: the legacy slippage and fee. |
 | `spread_and_impact` | number | yes | Money lost to the bid-ask spread and market impact (slippage). |
-| `total` | number | yes | spread_and_impact plus fees. |
+| `taxes` | number | no | Taxes the market takes on the trade, such as UK stamp duty. |
+| `total` | number | yes | spread_and_impact plus fees plus taxes. |
 
 ### OrderDraftApproval
 
@@ -12680,6 +12874,7 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 | `score_turnover` | number \| null | no |  |
 | `status` | string | yes |  |
 | `strategy_id` | string | yes |  |
+| `tied_dates` | integer | no |  |
 | `top_quantile_turnover` | number \| null | no |  |
 | `window` | list[any] | yes |  |
 
@@ -13969,6 +14164,17 @@ A corporate action a year's files leave out, or took in on a rebuild.
 | `per_share` | number | yes | New shares per old share for a split, cash per share in the instrument's currency for a dividend. |
 | `ticker` | string | yes |  |
 
+### TaxFacts
+
+What the lake knows about one instrument that decides its tax.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `company_country` | string \| null | no |  |
+| `kind` | string \| null | no |  |
+| `listed_on` | date \| null | no |  |
+| `values_eur` | dict[str, number] | no |  |
+
 ### TaxFileView
 
 A tax file as it was made.
@@ -14454,6 +14660,26 @@ One order ticket: the order a live book decided, why, and what became of it.
 |-------|------|----------|-------------|
 | `timezone` | string | yes |  |
 
+### TodayMarketsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `data_as_of` | date \| null | yes | The last price day behind the moves and the charts; null without any (REQ-API-CORE-18). |
+| `exchanges` | list[[ExchangeState](#exchangestate)] | yes |  |
+| `follows_exchanges` | boolean | yes | The exchanges are the ones you use. False: the usual ones, for a start. |
+| `headlines` | list[[Headline](#headline)] | yes |  |
+| `headlines_about` | "followed" \| "market" | yes | followed: what you hold and watch. market: the index charts, while you follow nothing. |
+| `held` | integer | yes | Instruments your portfolios hold. |
+| `indices` | list[[IndexLine](#indexline)] | yes |  |
+| `missing` | list["prices" \| "calendars" \| "news" \| "indices"] | yes | Kinds of data the lake holds nothing of, so the page can say so. |
+| `movers` | list[[Mover](#mover)] | yes | Held ones first, then watched. The most unusual move comes first. |
+| `quiet` | integer | yes | Followed instruments with a recent price that are not listed: they stand out less. |
+| `read_at` | date-time | yes |  |
+| `unpriced` | list[string] | yes | Followed instruments without a recent price, the first few. |
+| `unpriced_count` | integer | yes |  |
+| `unread` | list["prices" \| "calendars" \| "news" \| "indices"] | yes | Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none. |
+| `watched` | integer | yes | Instruments only on your watchlists. |
+
 ### TogetherRequest
 
 | Field | Type | Required | Description |
@@ -14829,6 +15055,17 @@ The rules as a Pine Script file, or the reasons there is none.
 | `refused` | list[[ScriptNote](#scriptnote)] | yes | Why there is no script. Empty when there is. |
 | `script` | string \| null | yes | The whole file. Null when `refused` has a reason. |
 | `version` | string | yes | Which rules these are, as the script's header says it: `draft, version 3`, or `strategy` and its id. |
+
+### TrailingYear
+
+The twelve months to ``period_end``, with the balance on that day.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `figures` | dict[str, [FiledFigure](#filedfigure)] | yes |  |
+| `filing_date` | date | yes |  |
+| `period_end` | date | yes |  |
+| `ratios` | dict[str, [AccountRatio](#accountratio)] | yes |  |
 
 ### TrialCheckView
 
@@ -15210,6 +15447,41 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `message` | string | yes |  |
 | `path` | string | yes |  |
 
+### ValueChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `account` | [ValuePartsView](#valuepartsview) \| null | yes | What belongs to no holding. The holdings and this row add up to the change. |
+| `change` | number \| null | yes | end_value less start_value: the sum of the parts. |
+| `costs` | [ValueCostsView](#valuecostsview) \| null | yes |  |
+| `currency` | string | yes | The base currency every amount is in. |
+| `currency_not_counted` | boolean | no | True when a paper portfolio holds shares in another currency: it counts them one for one, so currency moves are not in its value. |
+| `end_day` | date \| null | yes |  |
+| `end_value` | number \| null | yes |  |
+| `fx_missing` | list[string] | no | Currencies with no rate. |
+| `gain` | number \| null | yes | The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved. |
+| `holdings` | list[[HoldingChangeView](#holdingchangeview)] | no | One row per holding, the largest effect first. |
+| `notes` | list[string] | no |  |
+| `parts` | [ValuePartsView](#valuepartsview) \| null | yes |  |
+| `period` | "1d" \| "1w" \| "1m" \| "3m" \| "ytd" \| "1y" \| "inception" | yes |  |
+| `portfolio_id` | string | yes |  |
+| `series` | "paper" \| "live" | yes | paper, or live (real money). |
+| `start_day` | date \| null | yes | Null when the history does not reach back so far. |
+| `start_value` | number \| null | yes |  |
+| `unexplained` | [ValueUnexplainedView](#valueunexplainedview) \| null | yes |  |
+| `unpriced` | list[string] | no | Holdings with no price or rate, left out of the split. |
+
+### ValueCostsView
+
+The costs part by kind, negative when paid.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes | The base currency every amount is in. |
+| `fees` | number | yes | Fees of the trades. |
+| `other` | number | yes | Borrow fees, debit interest and fees of no trade. |
+| `slippage` | number | yes | Fill price against the market price when the order arrived. 0 when no arrival price was recorded. |
+
 ### ValueCount
 
 | Field | Type | Required | Description |
@@ -15226,6 +15498,23 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `has_bars` | boolean | yes |  |
 | `ticker` | string | yes |  |
 
+### ValuePartsView
+
+What each cause added to the value, or took from it when negative.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cash` | number | yes | Interest and other cash entries. |
+| `costs` | number | yes | Fees, slippage and financing, negative when paid. |
+| `currency` | string | yes | The base currency every amount is in. |
+| `deposits` | number | yes | Deposits less withdrawals. Money moved, never a gain. |
+| `dividends` | number | yes | Dividends received, net of withholding. |
+| `exchange_rates` | number | yes | What moves of exchange rates added. |
+| `price` | number | yes | Price moves of the shares held at the start, up to the end or their sale. |
+| `total` | number | yes | The sum of the parts. |
+| `trades` | number | yes | What the shares bought (or sold short) in the period made since. The money a purchase cost is not a loss and is not in here. |
+| `unexplained` | number | yes | What is left over, never folded into another part. |
+
 ### ValueSourceView
 
 One statement value a decision reads and where it came from.
@@ -15240,6 +15529,17 @@ One statement value a decision reads and where it came from.
 | `period_end` | date | yes |  |
 | `source` | "sec" \| "vendor" | yes |  |
 | `statement` | string | yes |  |
+
+### ValueUnexplainedView
+
+Where the left over amount was found. The three can cancel.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cash` | number | yes | Cash that moved with no entry behind it. |
+| `currency` | string | yes | The base currency every amount is in. |
+| `prices` | number | yes | The snapshots' own values against the prices known now: a price corrected later, a holding with no price, or a split booked late. |
+| `shares` | number | yes | Shares held at the end that no trade or split accounts for, at the end price. |
 
 ### ValuesSummary
 

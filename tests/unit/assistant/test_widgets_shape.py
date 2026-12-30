@@ -97,7 +97,7 @@ def test_the_turn_emits_the_widget_and_keeps_it(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at $A")
             await h.runtime.wait(tid)
 
     run(go)
@@ -278,7 +278,7 @@ def test_a_partial_list_tells_the_model_it_is_partial(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at T0 T1 T2 T3 T4 T5 T6")
             await h.runtime.wait(tid)
 
     run(go)

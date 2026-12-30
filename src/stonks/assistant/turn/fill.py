@@ -5,15 +5,19 @@ from __future__ import annotations
 from typing import Any
 
 from stonks.assistant import catalog
-from stonks.assistant.tools import ToolInfo
+from stonks.assistant.model import ToolCall
+from stonks.assistant.tools import ToolInfo, draft_retry_key
+from stonks.assistant.turn.branch import Branch
 from stonks.assistant.turn.context import TurnContext
 
 
 class Fill:
-    """Adds what the model left out: the portfolio, the model, the past day."""
+    """Adds what the model left out: the portfolio, the model, the past day,
+    a draft's retry key."""
 
-    def __init__(self, ctx: TurnContext) -> None:
+    def __init__(self, ctx: TurnContext, *, branch: Branch) -> None:
         self.ctx = ctx
+        self._branch = branch
 
     def pinned_portfolio(self, info: ToolInfo | None, arguments: dict[str, Any]) -> dict[str, Any]:
         """The pinned portfolio for a tool that takes ``portfolio_id`` and was
@@ -26,6 +30,17 @@ class Fill:
         if "portfolio_id" not in properties:
             return arguments
         return {**arguments, "portfolio_id": pinned}
+
+    def retry_key(
+        self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The server's retry key for a tool that takes one. The same call has
+        the same key when it goes on after a card or a question."""
+        if "retry_key" not in ((info.parameters or {}).get("properties") or {}):
+            return arguments
+        asked_by = self._branch.message_of(call.id)
+        key = draft_retry_key(self.ctx.input.conversation_id, asked_by, call.id)
+        return {**arguments, "retry_key": key}
 
     def research_model(self, info: ToolInfo, arguments: dict[str, Any]) -> None:
         """A research session the chat starts runs on the chat's model, so

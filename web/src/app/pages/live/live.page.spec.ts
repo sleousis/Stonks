@@ -253,6 +253,49 @@ describe('LivePage', () => {
     expect(paper.querySelector('.pnl-facts dd')!.classList).not.toContain('brass');
   });
 
+  it('never stamps a portfolio PAPER when the portfolio list could not be read', async () => {
+    const loading = TestBed.inject(PortfolioContextService).load();
+    (await nextRequest(http, '/api/portfolios')).flush(
+      { title: 'x', status: 503 },
+      { status: 503, statusText: 'Unavailable' },
+    );
+    await loading;
+    const el = await render(statusWithPnl());
+    (await nextRequest(http, '/api/risk/intraday')).flush(page([pnlRow()]));
+    await tick();
+    fixture.detectChanges();
+    const line = el.querySelector('.pnl-line')!;
+    expect(line.querySelector('h3 app-mode-stamp')!.textContent).toContain('LIVE');
+    expect(line.textContent).not.toContain('PAPER');
+  });
+
+  it('stamps nothing LIVE for someone who has no portfolio', async () => {
+    const loading = TestBed.inject(PortfolioContextService).load();
+    (await nextRequest(http, '/api/portfolios')).flush(page([]));
+    await loading;
+    const el = await render(statusWithPnl());
+    (await nextRequest(http, '/api/risk/intraday')).flush(page([]));
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.pnl-line')!.textContent).not.toContain('LIVE');
+  });
+
+  it('waits for the first read of the portfolio list before it shows P&L', async () => {
+    const loading = TestBed.inject(PortfolioContextService).load();
+    const list = await nextRequest(http, '/api/portfolios');
+    await render(statusWithPnl());
+    http.expectNone((r) => r.url.includes('/api/risk/intraday'));
+    list.flush(page([{ id: 'pf_1', name: 'Practice', trading: 'paper', is_default: true }]));
+    await loading;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/risk/intraday')).flush(page([pnlRow()]));
+    await tick();
+    fixture.detectChanges();
+    const line = (fixture.nativeElement as HTMLElement).querySelector('.pnl-line')!;
+    expect(line.querySelector('h3')!.textContent).toContain('Practice');
+    expect(line.querySelector('h3 app-mode-stamp')!.textContent).toContain('PAPER');
+  });
+
   it('says when a portfolio has no intraday rows yet', async () => {
     const el = await render(statusWithPnl());
     (await nextRequest(http, '/api/risk/intraday')).flush(page([]));

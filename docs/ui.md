@@ -783,10 +783,12 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   again, never a silent "Finished".
 - Run now on the trading run is the same order ticket as the runner
   (`tickTicket()`): broker, PAPER or LIVE stamp, and the broker label
-  typed. The stamp is LIVE when the system broker is live or when
-  `GET /api/brokers` counts `real_money_books` (portfolios at a real-money
-  stage with an approve or automatic follow). The approval ticket does the
-  same with the go-live report's `real_money_books` for that strategy.
+  typed. The stamp is LIVE when `GET /api/brokers` answers
+  `trades_real_money`: the system broker is live, or `real_money_books`
+  counts portfolios at a real-money stage with an approve or automatic
+  follow. An answer the server could not give also shows LIVE and says so.
+  The approval ticket does the same with the go-live report's
+  `real_money_books` for that strategy.
   Other jobs ask plainly, named by `jobLabel()`
   (`core/schedule/job-labels.ts`: Trading run, Price update, Broker sync,
   Health check, Broker check before the open, ...). Every default job has
@@ -1284,7 +1286,7 @@ flowchart LR
 
 | Page | Route | What it does |
 |---|---|---|
-| Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
+| Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, why the value changed over a period, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
 | Behaviour | `/insights/behaviour` | How you trade by hand: manual and synced broker trades as round trips, P&L by holding time and weekday, win rate, the disposition effect, busy days, revenge trades after a loss, and what trading against the active strategies cost. It says how many trades it is based on, and a group of fewer than 5 trades shows no win rate |
 | What moves together | `/insights/together` | Which holdings move alike and which carry the risk: share of the money against share of the risk, how many independent bets that is, how alike each two are, the companies inside funds, and a basket to try before you buy it. For a portfolio, a watchlist or typed names ([moves-together](moves-together.md)) |
 | Risk | `/insights/risk` | Each measure against the limit it trades under (your own limits where they are stricter), today's VaR and ES with how often the model missed, each strategy's part with its alpha-decay check, and the daily history as a chart and a table |
@@ -1308,6 +1310,12 @@ flowchart LR
   The Returns panel works one example through change, the time-weighted
   and the money-weighted return. Asset classes read as words ("Equity").
   Strategies are named with `strategyDisplayName()`.
+- **Why the value changed** (`value-change.ts`, `GET /api/insights/value-change`)
+  reads as a statement: the value at the start, one line per cause with a bar
+  that starts where the line above ended, the gain or loss, then deposits and
+  withdrawals on their own neutral line, and the value at the end. What is
+  left over always has a line, and a list under it says where it was found.
+  The table under it has the same causes per holding and adds up to the gain.
 - **Portfolio history** leads with the trading day a snapshot is for
   (`SnapshotView.as_of`) and links it to its trading run. When it was
   saved is a second column, hidden on phones.
@@ -2748,16 +2756,18 @@ flowchart LR
      meter (one tick per day, accent when done) for the furthest follow.
      Admins get the totals across traders under it, never holdings, or one
      quiet line while there are too few traders with real money to sum.
-  3. The fills tape (`fills-tape.ts`): one row between hairlines, "Fills"
-     and a count badge, each fill of the latest session (side tag, ticker,
-     quantity at price, time) with thin rules between and a fade on the
-     right. It scrolls inside itself. On a phone it lists the first four.
-  4. Two columns (`.cols`): Strategies I follow (`strategies-card.ts`) and
-     Holdings (`holdings-section.ts`, weight bars without a track) on the
-     left, Signals and runs (`signals-card.ts`, a timeline with mono times on
-     a 1px rail, the next run as an accent ring, ticker tags) and Market
-     breadth (a split bar, four figures, a callout reading them) on the
-     right.
+  3. What moved (`moves-section.ts`), see "The markets on Today" below.
+  4. The day's tape (`signals-card.ts`): one clock-ordered list of the price
+     check, signals, runs, waiting tickets, fills, halts, Now and the next
+     run.
+  5. The markets: exchanges (`exchanges-section.ts`), index charts
+     (`index-charts.ts`), headlines (`headlines-section.ts`) and Market
+     breadth (`breadth-card.ts`).
+  6. Holdings (`holdings-section.ts`) and Strategies I follow
+     (`strategies-card.ts`).
+  From 1280 px 3, 4 and 6 stand on the left and 5 is the 380 px side column.
+  The last row takes up the difference in height, so no gap opens. From
+  768 px to there it is one column with the markets two by two.
   The sections share their reads through `HomeStore` (`home-store.ts`,
   provided by the page), so the portfolio, orders and follows are each asked
   for once. A strategy row shows the name, its paper return and the last 30
@@ -2771,8 +2781,44 @@ flowchart LR
   under the list. Approve each trade and Automatic stay hidden until the
   broker portfolio, the paper days and the server's other checks pass, then
   ask for the step-up and a ticket. Automatic asks for the strategy's name as
-  shown, never its id. On a phone the order is setup, portfolio, facts,
-  fills, strategies, holdings, signals, breadth.
+  shown, never its id. On a phone the order is setup, portfolio, what
+  moved, the tape, exchanges, indices, headlines, breadth, holdings,
+  strategies.
+- **The markets on Today** (REQ-UX-TODAY-12 to 15) come from one read,
+  `GET /api/today/markets` (`src/stonks/app/today_markets.py`), which
+  arrives with the first screen, so they add no API call. The server sends
+  it after every other answer, so it never holds up the figures on top. It
+  covers all
+  your portfolios and watchlists and uses only stored data. The sections
+  load once the page is idle.
+  - What moved compares the last two closes. Each row has a gauge whose unit
+    is that instrument's own usual day (its average daily change over the 20
+    sessions before, at least 5), so a calm bond and a wild coin read on one
+    scale. The most unusual moves come first, not the biggest percents. The
+    grey lane is one usual day each way. A cut bar went past the end of the
+    scale, four usual days. Under the row are the dated facts between the
+    two closes: results, an SEC filing, an ex-dividend date, a headline.
+    They are never called the cause. A report whose result is not stored
+    reads "Results were planned for", never as results, and a day the
+    source only estimated is left out until the result is there.
+  - Exchanges shows the ones your instruments trade on, most used first, in
+    your own time, on the server's clock. It turns over on the minute
+    without a request. A lunch break (Hong Kong, Shanghai) is not shown.
+  - Indices draws up to four stored series. A fund that stands in for an
+    index shows its ticker instead of a level. An index that stopped
+    updating gives way to its fund.
+  - Headlines are outside text. They are bound as text, never as markup, and
+    link only over https.
+  - What the data does not hold is said in words (`missing` in the answer),
+    with a link to Data for an admin. Someone with no portfolio and no
+    watchlist sees the usual exchanges, the index charts and headlines about
+    those indices under their first step.
+  - A read that broke says "Could not read this just now" (`unread` in the
+    answer), never that the data is not there.
+  - Someone with a watchlist but no portfolio sees What moved too, above the
+    index charts.
+  - Counts, days and the list of indices are set in `[today]`
+    (`config/default.toml`).
 - **Dashboard** (admins, `pages/dashboard/`): a standfirst from the checks
   and strategy counts ("All 12 checks passed. 4 approved, 2 on trial."), a
   summary strip (value, cash, positions, drawdown, strategies), then the

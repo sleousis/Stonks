@@ -125,15 +125,15 @@ A test is one module in `lab/survival/` with an `id` and a `run` method; `surviv
 | `cpcv` | Combinatorial purged CV: most backtest paths of models that never saw their data are positive (BL-45) |
 | `crisis` | Drawdown in each named crisis window stays within 1.5x the benchmark's (BL-48) |
 | `stress` | 5th-percentile Sharpe and 95th-percentile drawdown over 200 simulated validation windows (BL-48) |
-| `lookahead` | Signals stay the same when the data after each decision is cut away (no look-ahead, P12). Also reports how much the signals move with only `warmup_bars` of history |
+| `lookahead` | Signals stay the same when the data after each decision is cut away and the decision is made again (no look-ahead, P12, no random results). Also reports how much the signals move with only `warmup_bars` of history |
 
 Presets (`--preset`):
 
 | Preset | Tests |
 |--------|-------|
-| `quick` (default; `--register` defaults to `promotion`) | `oos`, `period_stability` |
+| `quick` (default; `--register` defaults to `promotion`) | `oos`, `lookahead`, `period_stability` |
 | `standard` | `quick` plus `perturbation`, `walk_forward`, `deflated_sharpe`, `cost_stress` |
-| `promotion` | `oos`, `walk_forward`, `deflated_sharpe`, `pbo`, `mc_trades`, `cost_stress`, `plateau`, `cross_instrument`, `benchmark_relative`, `mcpt` (200 permutations), `event_study`, `vs_random`, `cpcv`, `crisis`, `data_snooping`, `pool_correlation` |
+| `promotion` | `oos`, `lookahead`, `walk_forward`, `deflated_sharpe`, `pbo`, `mc_trades`, `cost_stress`, `plateau`, `cross_instrument`, `benchmark_relative`, `mcpt` (200 permutations), `event_study`, `vs_random`, `cpcv`, `crisis`, `data_snooping`, `pool_correlation` |
 
 `--tests a,b,c` picks tests by id instead. `--test-option` passes options to one test.
 
@@ -146,21 +146,23 @@ No evidence is never a pass:
 - `pool_correlation` (P17) backtests every active strategy on the same window and fails a candidate whose daily returns correlate above 0.7 with one of them, unless its IR is at least 10% better. An empty pool passes. The lab compares against its own registry.
 - `vs_random` needs at least half of its noise runs, and never fewer than 5.
 - `event_study` counts only entries with a forward return at the holding horizon.
-- `lookahead` fails when none of its cut days has a signal.
+- `lookahead` fails when it finds no day with a signal.
 
 ### The look-ahead check
 
 The engine hands a strategy a point-in-time view, but a strategy can still peek: it can keep the raw lake from `fit`, reach the lake behind the view, or learn future prices while fitting. `lookahead` catches this from the outside, for Studio rules and Python strategies alike:
 
-1. It picks `n_cuts` decision days (default 8) spread over the validation window.
-2. On each day it scores every universe ticker twice, each time with a fresh copy of the strategy: once on the whole lake, once on an in-memory copy that holds only what was known at that decision. Strategies with their own `fit` are fitted on each lake.
+1. It picks `n_cuts` decision days (default 8) spread over the validation window, never its last bar, because there is often no later data to hide there. When none of them has a signal it searches up to 500 bars of the window for days that do.
+2. On each day it scores every universe ticker twice, each time with a fresh copy of the strategy: once on the whole lake, once on an in-memory copy that holds only what was known at that decision. Strategies with their own `fit` are fitted on each lake. `fitted_cuts` caps their days, because each day trains them twice. Their days always come after the training data, also on the full window.
 3. Any signal that differs fails the test (`max_mismatch_share`, default 0).
 
-The warm-up part keeps only the last `warmup_bars` bars (default 250) and scores again. A signal that moves means results depend on where the data starts. It is reported for information unless `max_warmup_share` is set. The test is in no preset yet. Add it with `--tests lookahead`.
+**Random results.** Every decision is made twice, so an unseeded model or a coin flip shows as a difference too. When there is one, the test asks again on the whole lake, up to three times. If the answer changes with nothing removed, the note says "Random results" and asks for a fixed seed. Random results always fail, whatever `max_mismatch_share` allows.
 
-```bash
-uv run stonks lab run momentum --tickers AAPL.US,MSFT.US --start 2023-01-01 --end 2025-01-01 --tests oos,lookahead
-```
+**Warm-up.** On each day it also keeps only the last `warmup_bars` bars (default 250, or the strategy's `required_history_bars` when longer) and scores again. A signal that moves by more than `warmup_tolerance` (0.1%) means results depend on where the data starts. It is reported for information unless `max_warmup_share` is set.
+
+**What it copies.** The first copy leaves out bars finer than the decision interval and a few very large tables the strategy does not declare. If a signal differs there, the test runs again on a full copy before it says anything.
+
+Every preset runs it, with 3 days and 2 for a strategy that learns, so a lab run always has it. The added time is in [capacity.md](../capacity.md#lab). A run with `--tests` runs only the tests you name. A strategy registered before this needs a new full run before the approval check passes.
 
 Other rules:
 

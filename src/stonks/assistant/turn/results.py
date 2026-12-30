@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from stonks.assistant import catalog, widgets
-from stonks.assistant.context import shorten
+from stonks.assistant import catalog, instruments, widgets
+from stonks.assistant.context import shorten_result
 from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.model import ToolCall
 from stonks.assistant.privacy import arguments_hash
@@ -17,6 +17,7 @@ from stonks.assistant.turn.context import TurnContext
 from stonks.assistant.turn.rules import Rules
 from stonks.assistant.turn.types import Suggest
 from stonks.assistant.turn.words import (
+    LOOK_UP_REASON,
     NOT_CHECKED_HINT,
     NOT_CHECKED_WORDS,
     NOT_RUN,
@@ -64,7 +65,7 @@ class Results:
     ) -> None:
         """The tool row the model sees, its events, the audit row."""
         s = self.ctx.state
-        short = shorten(payload, self.ctx.cfg.max_tool_result_chars)
+        short = shorten_result(call.name, payload, self.ctx.cfg.max_tool_result_chars)
         mid = self.ctx.store.add_message(
             self.ctx.input.conversation_id,
             "tool",
@@ -171,11 +172,7 @@ class Results:
             status = "timed_out" if outcome.content == "timed_out" else "failed"
             reason = STORE_BUSY_REASON if outcome.error == STORE_BUSY else outcome.error
             self.not_checked(call, status)
-        change = None
-        if writes and outcome.ok:
-            change = catalog.change_summary(call.name, call.arguments, outcome.content)
-            if change:
-                self.ctx.state.changes.append({**change, "toolCallId": call.id})
+        if outcome.ok:
             created = catalog.created_object(call.name, outcome.content)
             if created is not None:
                 self.ctx.store.record_created(
@@ -185,6 +182,11 @@ class Results:
                     kind=created[0],
                     object_id=created[1],
                 )
+        change = None
+        if writes and outcome.ok:
+            change = catalog.change_summary(call.name, call.arguments, outcome.content)
+            if change:
+                self.ctx.state.changes.append({**change, "toolCallId": call.id})
             if call.name == "draft_order" and isinstance(outcome.content, dict):
                 draft_id = outcome.content.get("id")
                 if draft_id:
@@ -273,7 +275,7 @@ class Results:
 
     def _holder(self, call: ToolCall) -> int | None:
         """The assistant message that made the call."""
-        return self.ctx.calls.parent.get(call.id) or self._branch.caller_of(call.id)
+        return self._branch.message_of(call.id)
 
     def refuse(
         self,
@@ -290,7 +292,7 @@ class Results:
             call,
             {"ok": False, "error": msg},
             status="not_run",
-            reason=reason or msg,
+            reason=reason or (LOOK_UP_REASON if instruments.is_refusal(msg) else msg),
             badge=badge,
             writes=writes,
         )

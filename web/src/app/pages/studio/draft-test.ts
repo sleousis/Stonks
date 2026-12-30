@@ -265,7 +265,7 @@ export class DraftTest {
   });
   protected readonly suite = signal<SuiteChoice>('quick');
   /** The tests ticked for a custom suite. */
-  protected readonly tests = signal<SurvivalTestName[]>(['oos', 'period_stability']);
+  protected readonly tests = signal<SurvivalTestName[]>(['oos', 'lookahead', 'period_stability']);
   protected readonly objective = signal<'sharpe' | 'cagr' | 'final_return'>('sharpe');
   protected readonly submitted = signal(false);
   /** A lab run was asked for: from then on a missing hypothesis shows as an error. */

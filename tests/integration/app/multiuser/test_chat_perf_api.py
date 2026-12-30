@@ -14,6 +14,7 @@ import structlog
 from structlog.testing import capture_logs
 
 from stonks.app import assistant_chat, assistant_chat_more
+from stonks.app import context as app_context
 from stonks.assistant import tool_index
 from stonks.assistant.fake import FakeChatModel, Script
 from stonks.store.state import BUSY_TIMEOUT_SECONDS, SqliteState
@@ -188,21 +189,39 @@ def _open_chat(app, person, cid):
     )
 
 
-def test_opening_a_chat_uses_one_state_connection(app, client, people, monkeypatch):
-    """Each connection costs milliseconds, so a page built from a dozen
-    small reads opens one, not a dozen."""
-    cid = _filled(app, client, people["alice"]["headers"])
+def _connections_of_opening(app, person, cid, monkeypatch) -> int:
+    """State connections this thread opens to answer one opened chat."""
     opened: list[int] = []
     real = SqliteState.__init__
 
     def counted(self, *args, **kwargs):
-        opened.append(1)
+        opened.append(threading.get_ident())
         real(self, *args, **kwargs)
 
-    monkeypatch.setattr(SqliteState, "__init__", counted)
-    view = _open_chat(app, people["alice"], cid)
+    with monkeypatch.context() as patch:
+        patch.setattr(SqliteState, "__init__", counted)
+        view = _open_chat(app, person, cid)
     assert len(view.messages) == 12
-    assert len(opened) == 1
+    return opened.count(threading.get_ident())
+
+
+def test_opening_a_chat_uses_one_state_connection(app, client, people, monkeypatch):
+    """Each connection costs milliseconds, so a page built from a dozen
+    small reads opens one, not a dozen. The settings are fresh here: the app
+    reads them again every two seconds, on a connection of its own (below)."""
+    cid = _filled(app, client, people["alice"]["headers"])
+    monkeypatch.setattr(app_context, "OVERRIDES_TTL_SECONDS", float("inf"))
+    _ = app.state.services.context.settings
+    assert _connections_of_opening(app, people["alice"], cid, monkeypatch) == 1
+
+
+def test_settings_due_for_a_reread_add_one_connection_not_one_per_read(
+    app, client, people, monkeypatch
+):
+    cid = _filled(app, client, people["alice"]["headers"])
+    monkeypatch.setattr(app_context, "OVERRIDES_TTL_SECONDS", float("inf"))
+    app.state.services.context.invalidate_settings()
+    assert _connections_of_opening(app, people["alice"], cid, monkeypatch) == 2
 
 
 def test_opening_a_chat_never_waits_for_a_writer(app, client, people):

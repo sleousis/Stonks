@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from stonks.app.assistant_chat_admin import baseline_allows, mask_accounts, remote_host
+from stonks.app.assistant_chat_admin import mask_accounts, remote_host
+from stonks.assistant.eval_gate import baseline_allows
 
 
 def test_local_models_need_no_acceptance():

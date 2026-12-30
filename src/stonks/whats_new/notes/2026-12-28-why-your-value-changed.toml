@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "See why your portfolio's value changed"
+el = "Δείτε γιατί άλλαξε η αξία του χαρτοφυλακίου σας"
+
+[body]
+en = "Portfolio overview now shows what made your value go up or down: prices, new trades, exchange rates, dividends and costs, in total and for each holding. Money you put in or took out has its own line and never counts as a gain. If Stonks cannot explain part of the change, it says how much."
+el = "Η επισκόπηση χαρτοφυλακίου δείχνει πλέον τι ανέβασε ή κατέβασε την αξία σας: τιμές, νέες συναλλαγές, ισοτιμίες, μερίσματα και κόστη, συνολικά και για κάθε θέση. Τα χρήματα που βάλατε ή βγάλατε έχουν δική τους γραμμή και δεν μετρούν ποτέ ως κέρδος. Αν το Stonks δεν μπορεί να εξηγήσει ένα μέρος της μεταβολής, σας λέει πόσο είναι."

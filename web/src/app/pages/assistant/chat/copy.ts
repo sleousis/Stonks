@@ -176,6 +176,7 @@ const EN = {
   'C-TOOL-6': (reason: string) => t('Not run: {reason}', { reason }),
   'C-TOOL-7': msg('Data store busy, try again'),
   'C-TOOL-27': msg('Not run: the time for this answer ran out'),
+  'C-TOOL-28': msg('Not run: the ticker has to be looked up first'),
   'C-TOOL-10': (n: number) =>
     t('{count} from the earlier version still stand.', {
       count: plural(n, msg('{n} change'), msg('{n} changes')),

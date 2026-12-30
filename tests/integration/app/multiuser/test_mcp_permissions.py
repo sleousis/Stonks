@@ -429,6 +429,9 @@ CASES: dict[str, Case] = {
         "GET", "/api/market/indices/{index_id}/members", lambda i: {"index_id": "nope"}
     ),
     "list_listings": _c("GET", "/api/market/listings", lambda i: {"as_of": "2026-01-05"}),
+    "get_filed_accounts": _c(
+        "GET", "/api/market/instruments/{ticker}/filed-accounts", lambda i: {"ticker": "UP.US"}
+    ),
     "get_bars": _c("GET", "/api/market/bars", lambda i: {"ticker": "UP.US"}),
     "get_coverage": _c("GET", "/api/market/coverage"),
     "get_market_breadth": _c("GET", "/api/market/breadth"),
@@ -601,6 +604,9 @@ CASES: dict[str, Case] = {
     ),
     "get_strategy_returns": _c(
         "GET", "/api/insights/strategy-returns", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
+    "get_value_change": _c(
+        "GET", "/api/insights/value-change", lambda i: {"portfolio_id": i["portfolio"]}
     ),
     "get_period_report": _c(
         "GET",

@@ -225,8 +225,8 @@ class ModelSlot:
         self._mono = monotonic
         self._now = now or (lambda: datetime.now(UTC))
         self._lock = threading.RLock()
-        #: One writer thread keeps the store's rows in phase order and never
-        #: holds the slot up on a slow state write (P49).
+        #: One writer thread keeps the store's rows in phase order, sends the
+        #: admin notices and never holds the slot up on a slow state write (P49).
         self._saver = ThreadPoolExecutor(max_workers=1, thread_name_prefix="model-switch-save")
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -477,8 +477,9 @@ class ModelSlot:
         reason: SwitchReason = "pick",
     ) -> SwitchRecord:
         """Ask for ``model`` to be loaded. A person's newer pick replaces
-        their waiting or running one, and a pick of the loaded model ends
-        a waiting one with no unload (CHAT-MODEL-10)."""
+        their waiting or running one and ends the retries of a failed one,
+        and a pick of the loaded model ends a waiting one with no unload
+        (CHAT-MODEL-10)."""
         cfg = self._cfg()
         if cfg.lock_to_default and reason in ("pick", "warm") and model != cfg.model_name:
             raise SwitchRefused(
@@ -496,6 +497,10 @@ class ModelSlot:
         with self._lock:
             mine = requester_id is not None and reason == "pick"
             if mine:
+                for switch_id in list(self._retries):
+                    failed = self._switches.get(switch_id)
+                    if failed is not None and failed.requester_id == requester_id:
+                        self._drop_retry(switch_id)
                 for entry in list(self._queue):
                     sw = entry.switch
                     if (
@@ -580,9 +585,7 @@ class ModelSlot:
             running = self._running
             if running is not None and running.entry.switch is rec:
                 running.task.cancel()
-            self._retries.pop(switch_id, None)
-            if rec.status == "failed":
-                rec.retry_at = None
+            self._drop_retry(switch_id)
         self._wake()
         return rec
 
@@ -1137,16 +1140,22 @@ class ModelSlot:
     # ---- incidents -----------------------------------------------------------------------
 
     def _incident(self, key: str, title: str, body: str) -> None:
-        """Tell admins once per incident (CHAT-MODEL-13, -34)."""
+        """Tell admins once per incident (CHAT-MODEL-13, -34). The notice is
+        a state write and callers may hold the lock, so the writer thread
+        sends it (P49)."""
         if key in self._incidents:
             return
         self._incidents.add(key)
         _log.warning("assistant.model_incident", incident=key, message=body)
-        if self._notify is not None:
-            try:
-                self._notify(key, title, body)
-            except Exception as exc:
-                _log.warning("assistant.model_incident_notify_failed", error=str(exc))
+        self._write(self._send_notice, key, title, body)
+
+    def _send_notice(self, key: str, title: str, body: str) -> None:
+        if self._notify is None:
+            return
+        try:
+            self._notify(key, title, body)
+        except Exception as exc:
+            _log.warning("assistant.model_incident_notify_failed", error=str(exc))
 
     def _clear_incident(self, key: str) -> None:
         self._incidents.discard(key)
@@ -1201,11 +1210,15 @@ class ModelSlot:
                 self._ended.append((self._mono(), status))
         self._save_and_publish(rec)
 
-    def _save_and_publish(self, rec: SwitchRecord) -> None:
+    def _write(self, fn: Callable[..., None], *args: Any) -> None:
+        """Run a state write on the writer thread, in the order asked."""
         try:
-            self._saver.submit(self._store.save, _copy(rec))
+            self._saver.submit(fn, *args)
         except RuntimeError:  # the slot stopped: write it here
-            self._store.save(_copy(rec))
+            fn(*args)
+
+    def _save_and_publish(self, rec: SwitchRecord) -> None:
+        self._write(self._store.save, _copy(rec))
         event = {"type": "switch", "switch": self.view(rec)}
         self._publish(event)
         with self._lock:
@@ -1697,14 +1710,37 @@ class ModelSlot:
             loop.call_later(wait, lambda: self._auto_retry(rec))
         return wait
 
+    def _drop_retry(self, switch_id: str) -> None:
+        """Under the lock: a failed switch is not tried again by itself."""
+        self._retries.pop(switch_id, None)
+        rec = self._switches.get(switch_id)
+        if rec is not None and rec.status == "failed":
+            rec.retry_at = None
+
+    def _chose_another_since(self, rec: SwitchRecord) -> bool:
+        """The person picked, or sent a message on, another model after
+        ``rec``, whether that switch still waits or is done."""
+        if rec.requester_id is None:
+            return False
+        later = False
+        for other in self._switches.values():  # in the order they were asked for
+            if other is rec:
+                later = True
+            elif (
+                later
+                and other.requester_id == rec.requester_id
+                and other.reason in ("pick", "turn", "admin")
+                and other.to_model != rec.to_model
+            ):
+                return True
+        return False
+
     def _auto_retry(self, rec: SwitchRecord) -> None:
         with self._lock:
             if rec.id not in self._retries or rec.retry_at is None:
-                return  # cancelled, or retried by hand
-            newer = any(
-                e.switch is not None and e.requester_id == rec.requester_id for e in self._queue
-            )
-            if newer:
+                return  # cancelled, or a newer pick took its place
+            if self._chose_another_since(rec):
+                self._drop_retry(rec.id)
                 return
             rec.retry_at = None
             rec.status = "waiting"
@@ -1858,7 +1894,12 @@ class ModelSlot:
 
 
 def _ollama_server(config: AssistantConfig) -> ModelServer:
-    return OllamaServer(config.base_url or "", api_key=AssistantConfig.api_key())
+    return OllamaServer(
+        config.base_url or "",
+        num_ctx=config.num_ctx,
+        keep_alive=config.keep_alive,
+        api_key=AssistantConfig.api_key(),
+    )
 
 
 def _placement(model: LoadedModel) -> Placement:

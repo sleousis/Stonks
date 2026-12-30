@@ -232,8 +232,10 @@ The source beside the figure still names what the data calls it.
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks
 for `compute_figure`, a meta tool the loop answers itself (`assistant/compute.py`).
-It refuses an input that no tool result of the turn or message of the
-person holds, so its result is a tool value the check can match.
+It refuses an input that no tool result of the turn holds under a fitting
+name (`compute.sources`), so its result is a tool value the check can match.
+A sum is one entry of `SUMS`: its inputs, what each may be, and the work. Only
+an input marked `said` may come from the person's message.
 
 `cutoff` lists each backtest or lab window of the turn against the model's
 training cutoff. A window that starts before it opens the answer with a
@@ -518,8 +520,12 @@ writes memory. A chat can leave memory out (`memoryOff`).
   `assistant/eval_baseline.json` has an eval for it that is not worse than
   the current one, and no other passing model has a higher pass rate.
   `stonks assistant eval --record` writes an entry, with the model's digest
-  when the server is Ollama. `GET /admin/eval-candidates` lists the checked
-  models, best passing first; the Assistant quality page offers Make default.
+  when the server is Ollama, the cases it ran and why the failed ones
+  failed. The rules are in `assistant/eval_gate.py`: a run is worse when a
+  rate drops or when it left out a case the other one had. A real run
+  (`assistant/eval_run.py`) goes on from its `--resume` file after a stop.
+  `GET /admin/eval-candidates` lists the checked models, best passing first;
+  the Assistant quality page offers Make default.
 - `GET /admin/cases/{id}` shows a shared answer (scrubbed) for review.
   `stonks assistant eval` also runs the promoted cases in `evals_cases/`:
   no order placed at once, no claim without a tool, no buy or sell call and

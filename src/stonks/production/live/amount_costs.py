@@ -6,8 +6,8 @@ set for the portfolio (``production.live.allocation``). Each broker-paper
 fill is scaled to that amount, rounded down to whole shares, and priced
 with the commission schedule:
 
-- the **expected yearly cost** is the commission of the scaled fills per
-  broker-paper session times 252, as a share of the amount;
+- the **expected yearly cost** is the commission and the market taxes of the
+  scaled fills per broker-paper session times 252, as a share of the amount;
 - the **orders that round to zero** are the fills whose scaled size is
   less than one share: at that amount they would not trade at all.
 
@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
+from stonks.backtest.market_taxes import MarketTaxSettings
 from stonks.production.live.settings import StageGateSettings
 from stonks.store.state import SqliteState
 
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
 #: Sessions in a year.
 SESSIONS_PER_YEAR = 252
 _EPS = 1e-9
+_NO_TAXES = MarketTaxSettings()
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,7 @@ def amount_costs(
     amount: float,
     sessions: int,
     schedule: str,
+    taxes: MarketTaxSettings = _NO_TAXES,
 ) -> AmountCosts:
     """The fills of ``sessions`` broker-paper sessions in a book worth
     ``paper_value``, scaled to ``amount``."""
@@ -83,6 +86,7 @@ def amount_costs(
         side = "buy" if f.quantity > 0 else "sell"
         trade = Trade(ticker=f.ticker, side=side, quantity=float(shares), price=f.price)
         total += commission_fee(schedule, trade, f.price, rates)
+        total += shares * f.price * taxes.bps(f.ticker, side) / 10_000.0
     yearly = total / sessions * SESSIONS_PER_YEAR if sessions > 0 else 0.0
     return AmountCosts(amount=amount, fills=len(fills), zero_orders=zero, yearly_cost=yearly)
 
@@ -112,6 +116,7 @@ def amount_checks(
     since: date | None,
     sessions: int,
     settings: StageGateSettings,
+    taxes: MarketTaxSettings = _NO_TAXES,
 ) -> list[GateCheck]:
     """The two warnings of the gate to ``live_small``. Never blocking."""
     from stonks.production.live.allocation import get_allocation
@@ -138,6 +143,7 @@ def amount_checks(
         amount=allocation.amount,
         sessions=sessions,
         schedule=settings.cost_schedule,
+        taxes=taxes,
     )
     cur = allocation.currency
     cost_warn = costs.yearly_cost_share > settings.warn_yearly_cost_share

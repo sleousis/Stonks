@@ -101,6 +101,26 @@ export type AccessRequestView = {
 };
 
 /**
+ * AccountPeriod
+ */
+export type AccountPeriod = {
+    /**
+     * Figures
+     */
+    figures: {
+        [key: string]: FiledFigure;
+    };
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+};
+
+/**
  * AccountProfileBody
  */
 export type AccountProfileBody = {
@@ -174,6 +194,24 @@ export type AccountProfileView = {
      * Wash Sale Mode
      */
     wash_sale_mode?: 'warn' | 'block';
+};
+
+/**
+ * AccountRatio
+ */
+export type AccountRatio = {
+    /**
+     * Filings
+     */
+    filings: Array<string>;
+    /**
+     * Lines
+     */
+    lines: Array<string>;
+    /**
+     * Ratio
+     */
+    ratio: number;
 };
 
 /**
@@ -1408,6 +1446,10 @@ export type BackfillPhaseView = {
      */
     failed: number;
     /**
+     * Fetched At
+     */
+    fetched_at?: string | null;
+    /**
      * Listed
      */
     listed: boolean;
@@ -1415,6 +1457,14 @@ export type BackfillPhaseView = {
      * Phase
      */
     phase: string;
+    /**
+     * Refresh Days
+     */
+    refresh_days?: number | null;
+    /**
+     * Refresh Left
+     */
+    refresh_left?: number;
     /**
      * Remaining
      */
@@ -1744,6 +1794,18 @@ export type BacktestCostsView = {
      * What the spread and the price impact of the orders took.
      */
     spread_and_impact: number | null;
+    /**
+     * Tax Gaps
+     *
+     * Traded tickers whose tax rests on something the data lacks.
+     */
+    tax_gaps?: Array<MarketTaxGapView>;
+    /**
+     * Taxes
+     *
+     * Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees.
+     */
+    taxes?: Array<MarketTaxPaidView>;
     /**
      * Total
      *
@@ -3094,7 +3156,13 @@ export type BrokerInfo = {
     /**
      * Real Money Books
      */
-    real_money_books?: number;
+    real_money_books: number | null;
+    /**
+     * Trades Real Money
+     *
+     * Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money.
+     */
+    trades_real_money: boolean | null;
 };
 
 /**
@@ -4543,6 +4611,67 @@ export type CommitRef = {
 };
 
 /**
+ * CompanyFiledAccounts
+ */
+export type CompanyFiledAccounts = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Filings
+     */
+    filings?: Array<CompanyFiling>;
+    /**
+     * Missing
+     */
+    missing?: 'not_us_listed' | 'not_stored' | 'not_known_then' | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Quarters
+     */
+    quarters?: Array<AccountPeriod>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    trailing_year?: TrailingYear | null;
+    /**
+     * Years
+     */
+    years?: Array<AccountPeriod>;
+};
+
+/**
+ * CompanyFiling
+ */
+export type CompanyFiling = {
+    /**
+     * Accession Number
+     */
+    accession_number: string;
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Form
+     */
+    form: string;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
  * CompanyRisk
  *
  * One company through every way it is held, or what is left of a fund.
@@ -5624,6 +5753,7 @@ export type CostModelSettings = {
      */
     impact_model?: 'sqrt' | 'sqrt_vol' | 'istar';
     istar?: IStarSettings;
+    market_taxes?: MarketTaxSettings;
     /**
      * Max Half Spread Bps
      */
@@ -9138,6 +9268,62 @@ export type EvidenceView = {
 };
 
 /**
+ * ExchangeState
+ */
+export type ExchangeState = {
+    /**
+     * Always Open
+     *
+     * Never closes (crypto). It has no times then.
+     */
+    always_open: boolean;
+    /**
+     * Calendar
+     *
+     * The calendar name: an exchange code such as XNYS, or 24/7.
+     */
+    calendar: string;
+    /**
+     * Closes At
+     *
+     * The next time it closes.
+     */
+    closes_at: string | null;
+    /**
+     * Early Close
+     *
+     * The session that is on, or the next one today, ends before the usual time.
+     */
+    early_close: boolean;
+    /**
+     * Holiday
+     *
+     * Closed today on a day it normally trades.
+     */
+    holiday: boolean;
+    /**
+     * Instruments
+     *
+     * Followed instruments that trade there.
+     */
+    instruments?: number;
+    /**
+     * Is Open
+     */
+    is_open: boolean;
+    /**
+     * Opens At
+     *
+     * The next time it opens.
+     */
+    opens_at: string | null;
+    /**
+     * Time Zone
+     */
+    time_zone: string;
+};
+
+/**
  * ExchangeView
  *
  * An exchange our instruments name, for the exchange picker.
@@ -9671,6 +9857,10 @@ export type FactorTearSheetView = {
      */
     status: string;
     /**
+     * Tied Dates
+     */
+    tied_dates?: number;
+    /**
      * Top Quantile Turnover
      */
     top_quantile_turnover?: number | null;
@@ -10004,6 +10194,28 @@ export type FetchNamesRequest = {
      * Tickers
      */
     tickers: Array<string>;
+};
+
+/**
+ * FiledFigure
+ */
+export type FiledFigure = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Filings
+     */
+    filings: Array<string>;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Worked Out
+     */
+    worked_out?: boolean;
 };
 
 /**
@@ -11726,6 +11938,42 @@ export type HaltView = {
 };
 
 /**
+ * Headline
+ */
+export type Headline = {
+    /**
+     * Id
+     *
+     * The same story keeps its id between reads.
+     */
+    id: string;
+    /**
+     * Published At
+     */
+    published_at: string;
+    /**
+     * Source Name
+     */
+    source_name?: string | null;
+    /**
+     * Tickers
+     *
+     * The followed instruments it was filed under.
+     */
+    tickers: Array<string>;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Url
+     *
+     * An https link, else null.
+     */
+    url?: string | null;
+};
+
+/**
  * Health
  */
 export type Health = {
@@ -12247,6 +12495,35 @@ export type HoldingAgreement = {
 };
 
 /**
+ * HoldingChangeView
+ */
+export type HoldingChangeView = {
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * End Value
+     *
+     * Null when it had no price or rate.
+     */
+    end_value: number | null;
+    parts: ValuePartsView;
+    /**
+     * Start Value
+     *
+     * Null when it had no price or rate.
+     */
+    start_value: number | null;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
  * HoldingRisk
  */
 export type HoldingRisk = {
@@ -12701,6 +12978,58 @@ export type IndexHistoryView = {
 };
 
 /**
+ * IndexLine
+ */
+export type IndexLine = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Change Pct
+     *
+     * Between the last two closes (0.012 = 1.2 %).
+     */
+    change_pct: number;
+    /**
+     * Closes
+     *
+     * The closes of the chart, oldest first, rounded for drawing.
+     */
+    closes: Array<number>;
+    /**
+     * First Day
+     */
+    first_day: string;
+    /**
+     * Last
+     */
+    last: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Span Change Pct
+     *
+     * From the first close of the chart to the last.
+     */
+    span_change_pct: number;
+    /**
+     * Stand In
+     *
+     * A fund that follows the index is drawn, not the index.
+     */
+    stand_in: boolean;
+    /**
+     * Ticker
+     *
+     * The stored series that is drawn.
+     */
+    ticker: string;
+};
+
+/**
  * IndexMembersView
  */
 export type IndexMembersView = {
@@ -12818,6 +13147,10 @@ export type IngestResultView = {
      * Kind
      */
     kind: string;
+    /**
+     * Outage
+     */
+    outage?: boolean;
     quality?: IngestQualityView | null;
     /**
      * Run Id
@@ -17429,6 +17762,118 @@ export type MarketSessionsView = {
 };
 
 /**
+ * MarketTaxGapView
+ *
+ * A traded ticker whose tax rests on something the data lacks.
+ */
+export type MarketTaxGapView = {
+    /**
+     * Reason
+     *
+     * company_unknown: nothing says where the company is based, so no tax was charged. size_unknown: small companies are spared and this one's value is not known, so it was charged. kind_unknown: nothing says it is a share, so it was charged.
+     */
+    reason: 'company_unknown' | 'size_unknown' | 'kind_unknown';
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * MarketTaxPaidView
+ *
+ * What one market took as tax from a backtest's trades.
+ */
+export type MarketTaxPaidView = {
+    /**
+     * Amount
+     *
+     * The money it took.
+     */
+    amount: number | null;
+    /**
+     * Country
+     *
+     * The country of the companies it covers, as an ISO code.
+     */
+    country: string;
+    /**
+     * Currency
+     *
+     * Of amount, null when it is not known.
+     */
+    currency: string | null;
+    /**
+     * Label
+     *
+     * Its name in English.
+     */
+    label: string;
+    /**
+     * Name
+     *
+     * The tax, such as uk_stamp_duty.
+     */
+    name: string;
+    /**
+     * Rates
+     *
+     * The rates that were charged, oldest first.
+     */
+    rates: Array<MarketTaxRateView>;
+};
+
+/**
+ * MarketTaxRateView
+ *
+ * A market tax's rate from the day it started.
+ */
+export type MarketTaxRateView = {
+    /**
+     * Bps
+     *
+     * The rate in basis points of the trade, 50 for 0.5%.
+     */
+    bps: number;
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Source
+     *
+     * The official page the rate was read from.
+     */
+    source: string;
+};
+
+/**
+ * MarketTaxSettings
+ *
+ * ``[backtest.costs.market_taxes]``: taxes on share trades, by the country of the company.
+ */
+export type MarketTaxSettings = {
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Exempt
+     */
+    exempt?: Array<string>;
+    /**
+     * Facts
+     */
+    facts?: {
+        [key: string]: TaxFacts;
+    };
+    /**
+     * On
+     */
+    on?: string | null;
+};
+
+/**
  * MaxHoldingSettings
  */
 export type MaxHoldingSettings = {
@@ -18461,6 +18906,122 @@ export type MoveGroup = {
      * Tickers
      */
     tickers: Array<string>;
+};
+
+/**
+ * MoveReason
+ *
+ * A dated fact between the two closes. It may explain the move.
+ */
+export type MoveReason = {
+    /**
+     * Amount
+     */
+    amount?: number | null;
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Items
+     */
+    items?: Array<string>;
+    /**
+     * Kind
+     */
+    kind: 'earnings' | 'filing' | 'dividend' | 'news';
+    /**
+     * Reported
+     */
+    reported?: boolean;
+    /**
+     * Source Name
+     */
+    source_name?: string | null;
+    /**
+     * Surprise Percent
+     */
+    surprise_percent?: number | null;
+    /**
+     * Timing
+     */
+    timing?: 'before' | 'during' | 'after' | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Url
+     *
+     * An https link, else null.
+     */
+    url?: string | null;
+};
+
+/**
+ * Mover
+ */
+export type Mover = {
+    /**
+     * Change Pct
+     *
+     * Between the last two closes (0.012 = 1.2 %).
+     */
+    change_pct: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Day
+     *
+     * The day of the last close.
+     */
+    day: string;
+    /**
+     * Held
+     *
+     * In one of your portfolios, else only on a watchlist.
+     */
+    held: boolean;
+    /**
+     * Last
+     *
+     * The last stored close.
+     */
+    last: number;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Previous Day
+     */
+    previous_day: string;
+    /**
+     * Reasons
+     *
+     * Dated facts between the two closes. They may explain the move, nothing says they do.
+     */
+    reasons: Array<MoveReason>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Usual Pct
+     *
+     * The average size of its daily change before that. Null with too few days.
+     */
+    usual_pct: number | null;
 };
 
 /**
@@ -19664,9 +20225,15 @@ export type OrderCostEstimate = {
      */
     spread_and_impact: number;
     /**
+     * Taxes
+     *
+     * Taxes the market takes on the trade, such as UK stamp duty.
+     */
+    taxes?: number;
+    /**
      * Total
      *
-     * spread_and_impact plus fees.
+     * spread_and_impact plus fees plus taxes.
      */
     total: number;
 };
@@ -31493,6 +32060,10 @@ export type SignalIcView = {
      */
     strategy_id: string;
     /**
+     * Tied Dates
+     */
+    tied_dates?: number;
+    /**
      * Top Quantile Turnover
      */
     top_quantile_turnover?: number | null;
@@ -35092,6 +35663,32 @@ export type TaxActionView = {
 };
 
 /**
+ * TaxFacts
+ *
+ * What the lake knows about one instrument that decides its tax.
+ */
+export type TaxFacts = {
+    /**
+     * Company Country
+     */
+    company_country?: string | null;
+    /**
+     * Kind
+     */
+    kind?: string | null;
+    /**
+     * Listed On
+     */
+    listed_on?: string | null;
+    /**
+     * Values Eur
+     */
+    values_eur?: {
+        [key: string]: number;
+    };
+};
+
+/**
  * TaxFileView
  *
  * A tax file as it was made.
@@ -36609,6 +37206,92 @@ export type TimezoneView = {
 };
 
 /**
+ * TodayMarketsView
+ */
+export type TodayMarketsView = {
+    /**
+     * Data As Of
+     *
+     * The last price day behind the moves and the charts; null without any (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
+    /**
+     * Exchanges
+     */
+    exchanges: Array<ExchangeState>;
+    /**
+     * Follows Exchanges
+     *
+     * The exchanges are the ones you use. False: the usual ones, for a start.
+     */
+    follows_exchanges: boolean;
+    /**
+     * Headlines
+     */
+    headlines: Array<Headline>;
+    /**
+     * Headlines About
+     *
+     * followed: what you hold and watch. market: the index charts, while you follow nothing.
+     */
+    headlines_about: 'followed' | 'market';
+    /**
+     * Held
+     *
+     * Instruments your portfolios hold.
+     */
+    held: number;
+    /**
+     * Indices
+     */
+    indices: Array<IndexLine>;
+    /**
+     * Missing
+     *
+     * Kinds of data the lake holds nothing of, so the page can say so.
+     */
+    missing: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Movers
+     *
+     * Held ones first, then watched. The most unusual move comes first.
+     */
+    movers: Array<Mover>;
+    /**
+     * Quiet
+     *
+     * Followed instruments with a recent price that are not listed: they stand out less.
+     */
+    quiet: number;
+    /**
+     * Read At
+     */
+    read_at: string;
+    /**
+     * Unpriced
+     *
+     * Followed instruments without a recent price, the first few.
+     */
+    unpriced: Array<string>;
+    /**
+     * Unpriced Count
+     */
+    unpriced_count: number;
+    /**
+     * Unread
+     *
+     * Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.
+     */
+    unread: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Watched
+     *
+     * Instruments only on your watchlists.
+     */
+    watched: number;
+};
+
+/**
  * TogetherRequest
  */
 export type TogetherRequest = {
@@ -37738,6 +38421,34 @@ export type TradingViewScript = {
 };
 
 /**
+ * TrailingYear
+ *
+ * The twelve months to ``period_end``, with the balance on that day.
+ */
+export type TrailingYear = {
+    /**
+     * Figures
+     */
+    figures: {
+        [key: string]: FiledFigure;
+    };
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Ratios
+     */
+    ratios: {
+        [key: string]: AccountRatio;
+    };
+};
+
+/**
  * TrialCheckView
  *
  * Which of a draft's names the daily trading run trades
@@ -38819,6 +39530,129 @@ export type ValidationIssue = {
 };
 
 /**
+ * ValueChangeView
+ */
+export type ValueChangeView = {
+    /**
+     * What belongs to no holding. The holdings and this row add up to the change.
+     */
+    account: ValuePartsView | null;
+    /**
+     * Change
+     *
+     * end_value less start_value: the sum of the parts.
+     */
+    change: number | null;
+    costs: ValueCostsView | null;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Currency Not Counted
+     *
+     * True when a paper portfolio holds shares in another currency: it counts them one for one, so currency moves are not in its value.
+     */
+    currency_not_counted?: boolean;
+    /**
+     * End Day
+     */
+    end_day: string | null;
+    /**
+     * End Value
+     */
+    end_value: number | null;
+    /**
+     * Fx Missing
+     *
+     * Currencies with no rate.
+     */
+    fx_missing?: Array<string>;
+    /**
+     * Gain
+     *
+     * The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved.
+     */
+    gain: number | null;
+    /**
+     * Holdings
+     *
+     * One row per holding, the largest effect first.
+     */
+    holdings?: Array<HoldingChangeView>;
+    /**
+     * Notes
+     */
+    notes?: Array<string>;
+    parts: ValuePartsView | null;
+    /**
+     * Period
+     */
+    period: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Series
+     *
+     * paper, or live (real money).
+     */
+    series: 'paper' | 'live';
+    /**
+     * Start Day
+     *
+     * Null when the history does not reach back so far.
+     */
+    start_day: string | null;
+    /**
+     * Start Value
+     */
+    start_value: number | null;
+    unexplained: ValueUnexplainedView | null;
+    /**
+     * Unpriced
+     *
+     * Holdings with no price or rate, left out of the split.
+     */
+    unpriced?: Array<string>;
+};
+
+/**
+ * ValueCostsView
+ *
+ * The costs part by kind, negative when paid.
+ */
+export type ValueCostsView = {
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Fees
+     *
+     * Fees of the trades.
+     */
+    fees: number;
+    /**
+     * Other
+     *
+     * Borrow fees, debit interest and fees of no trade.
+     */
+    other: number;
+    /**
+     * Slippage
+     *
+     * Fill price against the market price when the order arrived. 0 when no arrival price was recorded.
+     */
+    slippage: number;
+};
+
+/**
  * ValueCount
  */
 export type ValueCount = {
@@ -38852,6 +39686,74 @@ export type ValueName = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * ValuePartsView
+ *
+ * What each cause added to the value, or took from it when negative.
+ */
+export type ValuePartsView = {
+    /**
+     * Cash
+     *
+     * Interest and other cash entries.
+     */
+    cash: number;
+    /**
+     * Costs
+     *
+     * Fees, slippage and financing, negative when paid.
+     */
+    costs: number;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Deposits
+     *
+     * Deposits less withdrawals. Money moved, never a gain.
+     */
+    deposits: number;
+    /**
+     * Dividends
+     *
+     * Dividends received, net of withholding.
+     */
+    dividends: number;
+    /**
+     * Exchange Rates
+     *
+     * What moves of exchange rates added.
+     */
+    exchange_rates: number;
+    /**
+     * Price
+     *
+     * Price moves of the shares held at the start, up to the end or their sale.
+     */
+    price: number;
+    /**
+     * Total
+     *
+     * The sum of the parts.
+     */
+    total: number;
+    /**
+     * Trades
+     *
+     * What the shares bought (or sold short) in the period made since. The money a purchase cost is not a loss and is not in here.
+     */
+    trades: number;
+    /**
+     * Unexplained
+     *
+     * What is left over, never folded into another part.
+     */
+    unexplained: number;
 };
 
 /**
@@ -38892,6 +39794,38 @@ export type ValueSourceView = {
      * Statement
      */
     statement: string;
+};
+
+/**
+ * ValueUnexplainedView
+ *
+ * Where the left over amount was found. The three can cancel.
+ */
+export type ValueUnexplainedView = {
+    /**
+     * Cash
+     *
+     * Cash that moved with no entry behind it.
+     */
+    cash: number;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Prices
+     *
+     * The snapshots' own values against the prices known now: a price corrected later, a holding with no price, or a split booked late.
+     */
+    prices: number;
+    /**
+     * Shares
+     *
+     * Shares held at the end that no trade or split accounts for, at the end price.
+     */
+    shares: number;
 };
 
 /**
@@ -40699,6 +41633,86 @@ export type PortfolioViewWritable = {
      * Sum of the positions' unrealized_pnl (priced, known cost).
      */
     unrealized_pnl?: number;
+};
+
+/**
+ * TodayMarketsView
+ */
+export type TodayMarketsViewWritable = {
+    /**
+     * Exchanges
+     */
+    exchanges: Array<ExchangeState>;
+    /**
+     * Follows Exchanges
+     *
+     * The exchanges are the ones you use. False: the usual ones, for a start.
+     */
+    follows_exchanges: boolean;
+    /**
+     * Headlines
+     */
+    headlines: Array<Headline>;
+    /**
+     * Headlines About
+     *
+     * followed: what you hold and watch. market: the index charts, while you follow nothing.
+     */
+    headlines_about: 'followed' | 'market';
+    /**
+     * Held
+     *
+     * Instruments your portfolios hold.
+     */
+    held: number;
+    /**
+     * Indices
+     */
+    indices: Array<IndexLine>;
+    /**
+     * Missing
+     *
+     * Kinds of data the lake holds nothing of, so the page can say so.
+     */
+    missing: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Movers
+     *
+     * Held ones first, then watched. The most unusual move comes first.
+     */
+    movers: Array<Mover>;
+    /**
+     * Quiet
+     *
+     * Followed instruments with a recent price that are not listed: they stand out less.
+     */
+    quiet: number;
+    /**
+     * Read At
+     */
+    read_at: string;
+    /**
+     * Unpriced
+     *
+     * Followed instruments without a recent price, the first few.
+     */
+    unpriced: Array<string>;
+    /**
+     * Unpriced Count
+     */
+    unpriced_count: number;
+    /**
+     * Unread
+     *
+     * Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.
+     */
+    unread: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Watched
+     *
+     * Instruments only on your watchlists.
+     */
+    watched: number;
 };
 
 /**
@@ -56044,6 +57058,60 @@ export type GetInsightsTotalsResponses = {
 
 export type GetInsightsTotalsResponse = GetInsightsTotalsResponses[keyof GetInsightsTotalsResponses];
 
+export type GetValueChangeData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Period
+         *
+         * The same periods as pnl in GET /api/insights.
+         */
+        period?: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/insights/value-change';
+};
+
+export type GetValueChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetValueChangeError = GetValueChangeErrors[keyof GetValueChangeErrors];
+
+export type GetValueChangeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ValueChangeView;
+};
+
+export type GetValueChangeResponse = GetValueChangeResponses[keyof GetValueChangeResponses];
+
 export type ListJobsData = {
     body?: never;
     path?: never;
@@ -59642,6 +60710,69 @@ export type GetInstrumentOverviewResponses = {
 };
 
 export type GetInstrumentOverviewResponse = GetInstrumentOverviewResponses[keyof GetInstrumentOverviewResponses];
+
+export type GetFiledAccountsData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Quarters
+         */
+        quarters?: number;
+        /**
+         * Years
+         */
+        years?: number;
+        /**
+         * As Of
+         *
+         * Answer with what was filed by this day (P12). Default: today.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/instruments/{ticker}/filed-accounts';
+};
+
+export type GetFiledAccountsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFiledAccountsError = GetFiledAccountsErrors[keyof GetFiledAccountsErrors];
+
+export type GetFiledAccountsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyFiledAccounts;
+};
+
+export type GetFiledAccountsResponse = GetFiledAccountsResponses[keyof GetFiledAccountsResponses];
 
 export type ListListingsData = {
     body?: never;
@@ -74880,6 +76011,47 @@ export type GetTickResponses = {
 };
 
 export type GetTickResponse = GetTickResponses[keyof GetTickResponses];
+
+export type GetTodayMarketsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/today/markets';
+};
+
+export type GetTodayMarketsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetTodayMarketsError = GetTodayMarketsErrors[keyof GetTodayMarketsErrors];
+
+export type GetTodayMarketsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TodayMarketsView;
+};
+
+export type GetTodayMarketsResponse = GetTodayMarketsResponses[keyof GetTodayMarketsResponses];
 
 export type ListUniversesData = {
     body?: never;

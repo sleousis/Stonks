@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import gc
+import threading
 import weakref
 
 import anyio
@@ -29,8 +30,18 @@ def _run_like_the_plugin() -> tuple[weakref.ref, weakref.ref]:
     return weakref.ref(testargs["app"]), loop
 
 
+def _join_worker_threads(loop: weakref.ref) -> None:
+    """anyio tells its worker thread to stop but does not wait for it, and
+    the thread holds the loop until it ends. On a busy machine that is later."""
+    for thread in threading.enumerate():
+        held = getattr(thread, "loop", None)
+        if held is not None and held is loop():
+            thread.join(10)
+
+
 def test_an_async_test_leaves_neither_its_fixtures_nor_its_loop():
     app, loop = _run_like_the_plugin()
+    _join_worker_threads(loop)
     closed_loops.forget_closed_loops()
     gc.collect()
     assert app() is None

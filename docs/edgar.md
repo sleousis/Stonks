@@ -39,7 +39,7 @@ uv run stonks ingest edgar --kinds holdings --filers 1067983 --since 2025-01-01
 - `--kinds` takes `filings`, `insiders`, `holdings` and `facts` (default `filings,insiders`).
 - Filings keep the forms in `[sources.edgar] forms` (8-K, 10-Q and 10-K by default).
 - Holdings name managers by CIK. A holding gets a ticker when the lake knows its CUSIP.
-- Each ticker or filer is one unit of the `ingest_runs` row. One bad document is skipped with a warning. The rest of the ticker still lands.
+- Each ticker or filer is one unit of the `ingest_runs` row. A document EDGAR does not have is skipped with a warning and the rest of the ticker still lands. When EDGAR refuses or fails half way through, the whole ticker is tried again, so no report goes missing without a word.
 
 ## Statement figures as filed
 
@@ -64,6 +64,27 @@ latest = as_filed_values(view.get_filed_facts(["AAPL.US"], line_items=["net_inco
 ```
 
 `version` is 1 for the value as first filed, 2 for the first correction, and so on.
+
+### Quarters the filings do not print
+
+A quarterly report prints cash flows from the start of the year, and nobody files a report for the fourth quarter. Stonks works both out from what is filed (`src/stonks/store/filed_quarters.py`): nine months less six is the third quarter, the year less nine months is the fourth. Every decision, screen and factor reads them like a printed figure.
+
+- Both inputs are the same element, in the same currency, from the same start. Figures per share are never subtracted.
+- The quarter counts from the day the last of its two inputs was known, and names that filing.
+- A quarter the company printed itself wins.
+- When only one of the two inputs was corrected, the quarter is empty until the other is corrected too. This also holds for a second correction of one input. The two would not stand on the same basis.
+
+Nothing new is stored. The quarters are worked out when they are read.
+
+### The last twelve months and ratios
+
+`GET /api/market/instruments/{ticker}/filed-accounts` gives a US company's quarters, years, last twelve months and basic ratios from its SEC filings alone. The assistant and MCP clients read it with `get_filed_accounts`.
+
+- Every figure lists the accession numbers of its filings. `worked_out` marks a figure Stonks worked out from others.
+- All amounts are in one currency, the one the company files most of its recent figures in.
+- The last twelve months are the year, when it just ended, or four quarters in a row of one element. Otherwise the line is left out.
+- The ratios are gross, operating, net and free cash flow margin, return on equity and on assets, current ratio, liabilities to assets, and long-term debt to equity. A ratio is left out when a figure is missing or the figure to divide by is zero or less.
+- With `as_of` the answer holds only what was filed by that day.
 
 ### Check the load
 
@@ -141,7 +162,7 @@ Do it when no lab run is waiting to be compared. The insider figures change, so 
 
 ## In the backfill
 
-The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.
+The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored. Every week the phase asks again for what was filed since its last fetch.
 
 ## Fair access
 

@@ -270,6 +270,53 @@ def test_two_saves_from_one_version_cannot_both_win(app, people):
     assert store.get(owner, made.id).body == "first"  # type: ignore[union-attr]
 
 
+# ---- renaming a skill ---------------------------------------------------------------
+
+
+def _rename(client, headers, skill, name):
+    body = {"name": name, "description": "d", "body": "b", "baseVersion": skill["version"]}
+    return client.put(f"{API}/skills/{skill['id']}", json=body, headers=headers)
+
+
+def test_a_rename_follows_the_same_name_rules_as_a_new_skill(client, people, model):
+    """CHAT-SKILL-5: a name in use and a built-in's name are refused in words,
+    and nothing is saved."""
+    alice = people["alice"]["headers"]
+    _skill(client, alice, name="one")
+    two = _skill(client, alice, name="two")
+    for taken in ("one", "data-coverage-check"):
+        resp = _rename(client, alice, two, taken)
+        assert resp.status_code == 409 and resp.json()["code"] == "skill_exists", resp.text
+    kept = client.get(f"{API}/skills/{two['id']}", headers=alice).json()
+    assert kept["name"] == "two" and kept["version"] == 1
+    # another person's names are not in the way
+    assert _rename(client, people["bob"]["headers"], two, "one").status_code == 404
+    _skill(client, people["bob"]["headers"], name="three")
+    assert _rename(client, alice, two, "three").status_code == 200
+
+
+def test_a_rename_may_take_the_name_of_a_deleted_skill(client, people, model):
+    alice = people["alice"]["headers"]
+    gone = _skill(client, alice, name="old-name")
+    kept = _skill(client, alice, name="new-name")
+    client.delete(f"{API}/skills/{gone['id']}", headers=alice)
+    resp = _rename(client, alice, kept, "old-name")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["name"] == "old-name" and resp.json()["version"] == 2
+
+
+def test_a_refused_rename_leaves_a_deleted_skill_in_place(app, people):
+    store = SkillStore(app.state.services.assistant_chat.store)
+    owner = people["alice"]["id"]
+    gone = store.create(owner, "gone", "d", "b", None)
+    store.delete(owner, gone.id)
+    mine = store.create(owner, "mine", "d", "b", None)
+    with pytest.raises(SkillError) as err:
+        store.update(owner, mine.id, "gone", "d", "b", None, 7)
+    assert err.value.code == "skill_conflict"
+    assert store.get(owner, gone.id, include_deleted=True) is not None
+
+
 # ---- CHAT-SKILL-14: the editor's dry run --------------------------------------------
 
 
