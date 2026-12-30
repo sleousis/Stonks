@@ -3490,6 +3490,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 | `fee_per_trade` | number | no | `0.0` | money taken off per trade, in the test's currency |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| null | no | `null` | transaction-cost preset (see list_cost_models); replaces slippage_bps/fee_per_trade. Neither: the configured [backtest.costs] |
 | `benchmark` | string \| null | no | `null` | benchmark to compare against: auto (SPY.US when priced, else EW), EW (equal-weight universe), a ticker such as QQQ.US, or none; default [lab] benchmark |
+| `account_currency` | string \| null | no | `null` | the one currency the test keeps its money in, e.g. EUR; shares in other currencies are converted at each day's rate. Default: the one most tickers trade in |
 
 ### `run_draft_backtest`
 
@@ -3652,6 +3653,7 @@ Adds: `preview`, `outside_text`, `truncated`.
 | `seed` | integer | no | `0` | random seed: the same seed gives the same run |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| null | no | `null` | transaction-cost preset (see list_cost_models); default [backtest.costs] |
 | `benchmark` | string \| null | no | `null` | benchmark to compare against: auto (SPY.US when priced, else EW), EW (equal-weight universe), a ticker such as QQQ.US, or none; default [lab] benchmark |
+| `account_currency` | string \| null | no | `null` | the one currency the test keeps its money in, e.g. EUR; shares in other currencies are converted at each day's rate. Default: the one most tickers trade in |
 | `embargo_bars` | integer \| null | no | `null` | trading bars skipped between the train and validation windows (a strategy's label horizon raises it); default [lab] embargo_bars |
 | `preflight` | boolean \| null | no | `null` | check the data before tuning (missing bars, gaps). Default [lab] preflight |
 | `strict_preflight` | boolean \| null | no | `null` | treat preflight warnings as errors. Default [lab] strict_preflight |
@@ -4457,6 +4459,7 @@ Adds: `preview`, `applied`, `warnings`, `next_step`, `outside_text`, `truncated`
 | `mcpt` | any \| null | no | `null` | permutation (MCPT) settings; add 'permutation' to survival_tests |
 | `test_options` | object \| null | no | `null` | options per survival test id, validated by each test (422 on an unknown test or option), e.g. {"oos": {"mode": "sharpe", "min_trades": 0}, "deflated_sharpe": {"min_dsr": 0.9}, "pbo": {"max_pbo": 0.3}, "mc_trades": {"n_paths": 2000}, "cost_stress": {"stress_multiplier": 3}}; each test must be in the suite |
 | `benchmark` | string \| null | no | `null` | benchmark to compare against: auto (SPY.US when priced, else EW), EW (equal-weight universe), a ticker such as QQQ.US, or none; default [lab] benchmark |
+| `account_currency` | string \| null | no | `null` | the one currency the test keeps its money in, e.g. EUR; shares in other currencies are converted at each day's rate. Default: the one most tickers trade in |
 | `embargo_bars` | integer \| null | no | `null` | trading bars skipped between the train and validation windows (a strategy's label horizon raises it); default [lab] embargo_bars |
 | `heatmap` | any \| null | no | `null` | parameter heatmap around the tuned set (22.5) |
 

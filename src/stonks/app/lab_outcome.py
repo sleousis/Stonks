@@ -59,8 +59,9 @@ class LabRunOutcome(BaseModel):
     )
     currency: str | None = Field(
         default=None,
-        description="The unit of both curves: the currency the run's tickers are priced in, such "
-        "as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+        description="The currency of both curves: the one the run kept its money in, such as USD, "
+        "or GBP for London shares. Runs kept from before 2026-12-29 may say GBX (pence). Null when "
+        "a ticker's currency is not known.",
     )
 
     def without_names(self) -> LabRunOutcome:
@@ -85,9 +86,10 @@ def curve_points(stamps: Sequence[date], values: Sequence[float]) -> list[Equity
 
 
 def price_currency(lake: Any, tickers: Iterable[str]) -> str | None:
-    """The one currency ``tickers`` are priced in, as the lake keeps it.
-    Research does not convert, so a minor unit stays (``GBX``, see
-    ``fx.units``) and a mixed or partly unknown basket has none."""
+    """The one unit ``tickers`` are priced in, as the lake keeps it, for a
+    result that never converts (an options backtest): a minor unit stays
+    (``GBX``, see ``fx.units``) and a mixed or partly unknown basket has none.
+    A share backtest names its own (``BacktestReport.currency``)."""
     wanted = sorted(set(tickers))
     if not wanted:
         return None
@@ -119,7 +121,7 @@ def outcome_of(
 ) -> LabRunOutcome:
     """The outcome of a run from its survival reports and the backtest
     report of the fitted strategy over the validation window, with the
-    ``currency`` its curves are in (:func:`price_currency`). With
+    ``currency`` its curves are in. With
     ``n_trials`` (the strategy's tries in the ledger) it carries the haircut
     Sharpe."""
     bench = getattr(validation, "benchmark", None)

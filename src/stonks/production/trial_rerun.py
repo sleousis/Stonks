@@ -117,16 +117,17 @@ def rerun_trials(
             continue  # its first full session is still ahead
         version = version_id(handle, model_version(handle.id), code)
         try:
-            found = ReplayRun.of(
-                run(
-                    [registry.load(handle.id)],
-                    [1.0],
-                    Book(cash=initial_cash, positions={}),
-                    since,
-                    through,
-                )
+            found = run(
+                [registry.load(handle.id)],
+                [1.0],
+                Book(cash=initial_cash, positions={}),
+                since,
+                through,
+                None,  # the currency its names trade in, as in its test
             )
-            points = _growth(found)
+            if isinstance(found, str):
+                raise ValueError(found)
+            points = _growth(ReplayRun.of(found))
         except Exception as exc:  # one strategy never stops the others
             _log.warning("trial_rerun.failed", strategy=handle.id, error=str(exc))
             _keep_reason(state, handle.id, version, since, clock)

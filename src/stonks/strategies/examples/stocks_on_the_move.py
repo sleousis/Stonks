@@ -227,7 +227,8 @@ class StocksOnTheMove(BaseStrategy):
             portfolio=portfolio,
             prices=prices,
             as_of=day,
-            atrs=ev.atrs if ev is not None else {},
+            # the bars are in the lake's unit, the book in its own money
+            atrs={t: a * portfolio.unit(t) for t, a in ev.atrs.items()} if ev is not None else {},
         )
         constructor = get_constructor(
             "atr_parity",

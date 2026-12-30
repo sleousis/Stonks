@@ -116,8 +116,7 @@ def load_history(
     ``open, high, low, close, volume``. OHLC are scaled by
     ``adj_close / close`` (raw where either is missing) and volume divided
     by it, so ``close * volume`` is the dollar volume that traded. Tickers without
-    bars are absent. ``major_units`` (production) reads pence as pounds; a
-    backtest passes ``False`` to stay in the lake's units."""
+    bars are absent. ``major_units`` (the default) reads pence as pounds."""
     if not tickers or bars < 1:
         return {}
     df = lake.sql(

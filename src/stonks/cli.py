@@ -2611,6 +2611,14 @@ _BENCHMARK = typer.Option(
 )
 
 
+_ACCOUNT_CURRENCY = typer.Option(
+    None,
+    "--currency",
+    help="the one currency the run keeps its money in, e.g. EUR; "
+    "default: the one most of the tickers trade in",
+)
+
+
 def _passed_word(report: Any) -> str:
     """The "passed" cell of a survival report."""
     return "not needed" if report.not_needed else "yes" if report.passed else "no"
@@ -2861,6 +2869,7 @@ def lab_run(
     ),
     test_option: list[str] | None = _TEST_OPTION,
     benchmark: str | None = _BENCHMARK,
+    currency: str | None = _ACCOUNT_CURRENCY,
     strict: bool = typer.Option(
         False, "--strict", help="treat data preflight warnings as errors (\\[lab] strict_preflight)"
     ),
@@ -2980,6 +2989,7 @@ def lab_run(
             premortem=premortem,
             test_options=test_options,
             benchmark=benchmark,
+            account_currency=currency,
             embargo_bars=embargo_bars,
             preflight=False if no_preflight else None,
             strict_preflight=True if strict else None,
@@ -3174,6 +3184,7 @@ def lab_sweep(
     ),
     test_option: list[str] | None = _TEST_OPTION,
     benchmark: str | None = _BENCHMARK,
+    currency: str | None = _ACCOUNT_CURRENCY,
     csv_out: str | None = typer.Option(None, "--csv-out", help="write the summary as CSV"),
     json_out: str | None = typer.Option(None, "--json-out", help="write the summary as JSON"),
     hypothesis: str | None = typer.Option(
@@ -3266,6 +3277,7 @@ def lab_sweep(
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
             test_options=_parse_test_options(test_option),
             benchmark=benchmark,
+            account_currency=currency,
             hypothesis=hypothesis,
             premortem=premortem,
         )

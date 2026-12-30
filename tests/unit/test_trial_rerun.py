@@ -36,7 +36,7 @@ class Runner:
         self.returns = returns
         self.asked = []
 
-    def __call__(self, strategies, weights, book, start, end):
+    def __call__(self, strategies, weights, book, start, end, currency):
         self.asked.append((len(strategies), weights, book.cash, start, end))
         days, curve = [start], [book.cash]
         for i, r in enumerate(self.returns, start=1):

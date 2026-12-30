@@ -84,7 +84,20 @@ stored lab run is scored again with the costs in its own manifest, so its number
 Set `fee_min = 0.0` for a class to turn it off.
 
 The simulator charges per fill, so an order that fills over several bars pays the least fee
-on each part. The amount is in the price's currency: a price in pence makes it one penny.
+on each part. The amount is in the major unit of the share's own currency: one pound for a
+London share, also when its price is in pence.
+
+## Changing currency in a test
+
+A test keeps its cash, values and costs in one currency. It is the one asked for
+(`account_currency`, `--currency`, "Test currency" in the console), else the one most of the
+tickers trade in. A share in another currency is converted at the rate known then: the close
+of the day before for a fill at the open, the close of the day for the value at the close.
+`[backtest.costs.conversion]` charges each such buy and sale for the conversion, with the
+figures a live book plans its conversions with. Stops and limits are compared in the share's
+own currency, so a currency move alone never fills one. Without a rate from the last trading
+day nothing is bought, and a test whose rates do not cover its window is refused with the
+pair to load.
 
 ## IBKR fees (23.2)
 

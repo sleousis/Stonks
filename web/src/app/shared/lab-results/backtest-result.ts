@@ -42,6 +42,19 @@ export function drawdownSeries(values: readonly number[]): number[] {
   });
 }
 
+/** What was converted and into what, or '' for a test in one currency. */
+export function convertedText(r: Pick<BacktestResult, 'converted_from' | 'currency'>): string {
+  const from = r.converted_from ?? [];
+  if (!from.length || !r.currency) return '';
+  return t(
+    'Money is in {currency}. Shares in {others} were converted at the rate known each day.',
+    {
+      currency: r.currency,
+      others: from.join(', '),
+    },
+  );
+}
+
 /** Chart time: the date for daily bars, the full timestamp for intraday bars. */
 export function chartTime(timestamp: string, interval: string): string {
   const intraday = /^\d+(m|h)$/.test(interval);
@@ -79,6 +92,9 @@ export function chartTime(timestamp: string, interval: string): string {
           <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
         }
       </p>
+      @if (converted(); as note) {
+        <p class="meta muted converted">{{ note }}</p>
+      }
       <app-flow-result
         [summary]="s"
         [checks]="r.checks"
@@ -117,6 +133,9 @@ export function chartTime(timestamp: string, interval: string): string {
           <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
         }
       </p>
+      @if (converted(); as note) {
+        <p class="meta muted converted">{{ note }}</p>
+      }
       @if (r.checks; as c) {
         <app-test-check-note [check]="c" />
       }
@@ -290,6 +309,7 @@ export class BacktestResultView {
     return why ? noTradesText(why) : null;
   });
 
+  protected readonly converted = computed(() => convertedText(this.result()));
   /** What the trades cost. A run that traded nothing paid nothing to explain. */
   protected readonly costs = computed(() => {
     const r = this.result();

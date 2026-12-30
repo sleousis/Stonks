@@ -496,6 +496,7 @@ class StudioLockbox:
             interval=tested.get("interval") or "1d",
             cost_model=tested.get("cost_model"),
             initial_cash=LAB_INITIAL_CASH,
+            account_currency=tested.get("account_currency"),
             open_lockbox_reason=reason,
         )
         self._lab.check_lab_quota(owner_id)

@@ -47,6 +47,7 @@ NO_MODEL = "the model book has no value for this session or the one before"
 NO_REPLAY = "the replayed backtest has no value for this session"
 NO_EXPECTATION = "no frozen expectation names the strategy versions to replay"
 NO_START_BOOK = "the portfolio's holdings on its first live day are not known"
+NO_START_RATE = "no exchange rate is known for a holding on the first live day"
 
 
 @dataclass(frozen=True)
@@ -261,11 +262,12 @@ class ReplayRun(NamedTuple):
         return found if isinstance(found, ReplayRun) else cls(found[0], found[1])
 
 
-#: Runs a backtest: ``(strategies, weights, start book, first day, day)``
-#: to a :class:`ReplayRun` (or its dates and curve alone).
+#: Runs a backtest: ``(strategies, weights, start book, first day, day,
+#: the book's currency)`` to a :class:`ReplayRun` (or its dates and curve
+#: alone) in that currency, or the reason it cannot.
 BacktestRunner = Callable[
-    [Sequence[Any], Sequence[float], Book, date, date],
-    "ReplayRun | tuple[Sequence[date], Sequence[float]]",
+    [Sequence[Any], Sequence[float], Book, date, date, str | None],
+    "ReplayRun | tuple[Sequence[date], Sequence[float]] | str",
 ]
 
 
@@ -275,22 +277,11 @@ class BacktestReplay:
     The backtest is rerun from the first live day each time, so the
     returns of every session come from one run. A run is kept, so the
     gap's split (:mod:`stonks.production.live.gap_sessions`) reads the same
-    one.
+    one. It is kept in the portfolio's currency, as the real book is."""
 
-    ``cash_rate(state, portfolio, book, first day)`` gives the units the
-    lake prices the holdings in per one unit of the portfolio's currency, so
-    a book in euro that holds dollar stocks starts with the right mix."""
-
-    def __init__(
-        self,
-        load: StrategyLoader,
-        run: BacktestRunner,
-        *,
-        cash_rate: Callable[[SqliteState, str, Book, date], float] | None = None,
-    ) -> None:
+    def __init__(self, load: StrategyLoader, run: BacktestRunner) -> None:
         self._load = load
         self._run = run
-        self._cash_rate = cash_rate
         self._runs: dict[tuple[str, date, date], ReplayRun] = {}
 
     def returns(
@@ -322,12 +313,13 @@ class BacktestReplay:
         book = start_book(state, portfolio_id, first_day)
         if book is None:
             return NO_START_BOOK
-        if self._cash_rate is not None and book.positions:
-            rate = self._cash_rate(state, portfolio_id, book, first_day)
-            book = Book(cash=book.cash * rate, positions=book.positions)
         frozen = expectations[0].strategies
         strategies = [self._load(s) for s in frozen]
-        return ReplayRun.of(self._run(strategies, [s.weight for s in frozen], book, first_day, day))
+        rows = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
+        currency = str(rows[0]["base_currency"]) if rows and rows[0]["base_currency"] else None
+        weights = [s.weight for s in frozen]
+        found = self._run(strategies, weights, book, first_day, day, currency)
+        return found if isinstance(found, str) else ReplayRun.of(found)
 
 
 def session_returns(dates: Sequence[date], curve: Sequence[float]) -> dict[date, float]:
@@ -353,7 +345,10 @@ def lake_backtest_runner(
     options: Mapping[str, Any] | None = None,
 ) -> BacktestRunner:
     """The production :class:`BacktestRunner`: the lab's ``Backtester``
-    with a simulated broker that starts from the portfolio's own book.
+    with a simulated broker that starts from the portfolio's own book, in
+    the portfolio's currency. A holding with no exchange rate on the first
+    day would count as nothing and jump later, so the replay says why it
+    has no return instead.
     ``universe`` is a list, or gives every name of a window's first and
     last day. ``make_broker`` builds the broker with the test's costs and
     fills for a window's names (default: none), ``options`` are the test's other
@@ -368,10 +363,17 @@ def lake_backtest_runner(
         book: Book,
         first_day: date,
         day: date,
-    ) -> ReplayRun:
+        currency: str | None,
+    ) -> ReplayRun | str:
         from stonks.backtest.engine import BacktestConfig, Backtester
         from stonks.backtest.simulated_broker import SimulatedBroker
+        from stonks.fx.account import load_account_money
         from stonks.strategies.base import strategy_data_tickers
+
+        holds = [t for t, q in book.positions.items() if q]
+        fx = load_account_money(lake, holds, currency=currency, end=day).at_close(first_day)
+        if fx is not None and fx.missing:
+            return NO_START_RATE
 
         members = universe(first_day, day) if callable(universe) else universe
         names = sorted({*members, *book.positions})
@@ -382,6 +384,7 @@ def lake_backtest_runner(
             universe=names,
             strategy_weights=list(weights) if len(strategies) > 1 else None,
             listed_tickers=(*names, *read),
+            account_currency=currency,
             **(options or {}),
         )
         held = Book(cash=book.cash, positions=dict(book.positions))

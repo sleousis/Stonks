@@ -33,7 +33,7 @@ from stonks.backtest.tax_facts import with_tax_facts
 from stonks.core.clock import SYSTEM_CLOCK, FixedClock
 from stonks.core.types import Portfolio as Book
 from stonks.logging import get_logger
-from stonks.production.live.gap_sessions import lake_cash_rate, split_gaps
+from stonks.production.live.gap_sessions import split_gaps
 from stonks.production.live.record import (
     BacktestReplay,
     BacktestRunner,
@@ -124,8 +124,13 @@ def _test_runner(settings: Any, lake: Any, *, universe: Any) -> BacktestRunner:
     list, and a strategy that needs it then does not run."""
 
     def run(
-        strategies: Sequence[Any], weights: Sequence[float], book: Book, first_day: date, day: date
-    ) -> ReplayRun | tuple[Sequence[date], Sequence[float]]:
+        strategies: Sequence[Any],
+        weights: Sequence[float],
+        book: Book,
+        first_day: date,
+        day: date,
+        currency: str | None,
+    ) -> ReplayRun | tuple[Sequence[date], Sequence[float]] | str:
         own = {_own_list(s) for s in strategies}
         named = sorted(u for u in own if u is not None)
         if universe is None and None in own:
@@ -139,7 +144,7 @@ def _test_runner(settings: Any, lake: Any, *, universe: Any) -> BacktestRunner:
             found = (t for u in lists for t in window_tickers(lake, u, first_day, day))
             names = list(dict.fromkeys(found))
         runner = _runner_over(settings, lake, universe=names)
-        return runner(strategies, weights, book, first_day, day)
+        return runner(strategies, weights, book, first_day, day, currency)
 
     return run
 
@@ -200,9 +205,7 @@ def record_real_money(
     with open_lake() as lake:
         # without a universe the replay still trades what the book holds
         universe = settings.production.universe if _has_universe(settings, lake, day) else ()
-        replay = BacktestReplay(
-            load, _test_runner(settings, lake, universe=universe), cash_rate=lake_cash_rate(lake)
-        )
+        replay = BacktestReplay(load, _test_runner(settings, lake, universe=universe))
         stored = record_days(state, day, replay=replay, clock=clock)
         split_gaps(
             state,

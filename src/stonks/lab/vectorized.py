@@ -407,12 +407,15 @@ def market_panel(
     """The :class:`MarketPanel` of ``tickers`` with bars in ``[start, end]``
     (split and dividend adjusted the factor engine's way). When
     ``cost_model`` reads lagged statistics they are computed from earlier
-    bars only, with the engine's warm-up before ``start``. Every ticker of
+    bars only, with the engine's warm-up before ``start``. Prices are in the
+    major unit of each ticker's own currency: nothing is converted, so a
+    basket in several currencies is ranked on local returns. Every ticker of
     ``tickers`` is a column, also one without bars. Membership gates the
     decisions (the scores), never the marks, so every bar is loaded."""
     from stonks.backtest.fills import lagged_market_stats
     from stonks.core.timeutil import day_start
     from stonks.factors.engine import prepare_bars, read_bars
+    from stonks.fx.units import price_scales
     from stonks.store.corporate_actions import LakeCorporateActions
 
     names = list(dict.fromkeys(tickers))
@@ -427,6 +430,8 @@ def market_panel(
     raw = pd.DataFrame(raw.loc[np.isfinite(close) & (close > 0)]).reset_index(drop=True)
     actions = LakeCorporateActions(lake).load(names)
     prepared = prepare_bars(raw, actions)
+    # pounds, not pence: the least fee and the cash are in the major unit
+    scale = price_scales(lake, names)
 
     def wide(frame: pd.DataFrame, column: str) -> pd.DataFrame:
         long = frame.drop_duplicates(["timestamp", "ticker"], keep="last")
@@ -443,7 +448,8 @@ def market_panel(
         lagged["ticker"] = np.asarray(raw["ticker"])
         lagged["timestamp"] = np.asarray(pd.to_datetime(raw["timestamp"]))
         stats = {name: wide(lagged, name) for name in _STATS}
-    opens, closes = wide(prepared, "open"), wide(prepared, "close")
+    unit = np.array([scale.get(t, 1.0) for t in names])
+    opens, closes = wide(prepared, "open") * unit, wide(prepared, "close") * unit
     volumes = wide(prepared.assign(volume=prepared["volume"] / prepared["vf"]), "volume")
     factor = wide(prepared, "pf")
     index = pd.DatetimeIndex(opens.index)
