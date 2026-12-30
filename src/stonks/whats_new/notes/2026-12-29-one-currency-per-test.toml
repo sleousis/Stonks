@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/lab"
+
+[title]
+en = "Test US and European shares together"
+el = "Δοκιμάστε μαζί αμερικανικές και ευρωπαϊκές μετοχές"
+
+[body]
+en = "A test now keeps its money in one currency, which you can pick, and converts the other shares at the rate known on each day, with the cost of converting. London shares are counted in pounds. Before, 10,000 meant 10,000 pence, so an old London test you run again can give a new result."
+el = "Μια δοκιμή κρατά πλέον τα χρήματά της σε ένα νόμισμα, που μπορείτε να επιλέξετε, και μετατρέπει τις άλλες μετοχές με την ισοτιμία κάθε ημέρας, μαζί με το κόστος μετατροπής. Οι μετοχές του Λονδίνου μετρούν σε λίρες. Πριν, το 10.000 σήμαινε 10.000 πένες, άρα μια παλιά δοκιμή του Λονδίνου που θα ξανατρέξετε μπορεί να δώσει νέο αποτέλεσμα."

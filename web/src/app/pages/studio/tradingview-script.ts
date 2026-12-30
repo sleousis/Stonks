@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
   input,
   resource,
   signal,
+  viewChild,
 } from '@angular/core';
 
 import { StudioService } from '../../api/studio.service';
@@ -44,6 +46,7 @@ export class TradingViewScriptPanel {
   /** The strategy the person asked a script of. */
   private readonly asked = signal<string | null>(null);
   protected readonly preparing = signal(false);
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
 
   protected readonly result = resource({
     params: () =>
@@ -71,7 +74,12 @@ export class TradingViewScriptPanel {
     if (this.preparing()) return;
     this.preparing.set(true);
     try {
-      if (await this.ready()()) this.asked.set(this.itemId());
+      if (await this.ready()()) {
+        // the button goes away, so the keyboard and the screen reader move to
+        // the heading instead of the top of the page
+        this.title().nativeElement.focus({ preventScroll: true });
+        this.asked.set(this.itemId());
+      }
     } finally {
       this.preparing.set(false);
     }

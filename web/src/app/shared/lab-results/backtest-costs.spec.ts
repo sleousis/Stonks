@@ -4,7 +4,7 @@ import type { BacktestCostsView } from '../../api/models';
 import { BACKTEST_RESULT, BACKTEST_RESULT_FULL } from '../../../testing/lab-fixtures';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { BacktestCosts, costFigures, costRulesText, taxNotes } from './backtest-costs';
-import { BacktestResultView } from './backtest-result';
+import { BacktestResultView, convertedText } from './backtest-result';
 
 const PAID: BacktestCostsView = {
   source: 'configured',
@@ -52,6 +52,23 @@ describe('what a backtest cost', () => {
     expect(rules({ schedules: ['crypto_exchange'] }, 'EUR')).toBe(
       'Charged with the default costs, which use Crypto exchange fees.',
     );
+  });
+
+  it('names what changing currency took, only when a trade paid it', () => {
+    const labels = (c: BacktestCostsView) => costFigures(c, 'EUR').map((f) => f.label);
+    expect(labels({ ...PAID, conversion: 0 })).not.toContain('Currency conversion');
+    expect(costFigures({ ...PAID, conversion: 5.6 }, 'EUR').at(-1)).toMatchObject({
+      label: 'Currency conversion',
+      value: '€5.60',
+    });
+  });
+
+  it('says which shares were converted into the test currency', () => {
+    expect(convertedText({ converted_from: ['GBP', 'USD'], currency: 'EUR' })).toBe(
+      'Money is in EUR. Shares in GBP, USD were converted at the rate known each day.',
+    );
+    expect(convertedText({ converted_from: [], currency: 'EUR' })).toBe('');
+    expect(convertedText({ currency: 'GBX' })).toBe('');
   });
 
   it('shows money and its share of the starting cash', () => {

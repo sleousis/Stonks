@@ -30,6 +30,7 @@ import {
   defaultBacktestForm,
   withUnresolved,
 } from './lab-requests';
+import { AccountCurrencyField } from './account-currency-field';
 import { BenchmarkField } from './benchmark-field';
 import { CostField } from './cost-field';
 import { StrategyPicker } from './strategy-picker';
@@ -44,6 +45,7 @@ import { WindowFields } from './window-fields';
     StrategyPicker,
     ParamForm,
     WindowFields,
+    AccountCurrencyField,
     BenchmarkField,
     CostField,
     PermissionNote,

@@ -1565,7 +1565,7 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
                 equity,
                 float(p["risk_per_trade"]),
                 mult,
-                entry.risk,
+                entry.risk * portfolio.unit(t),
                 float(price),
                 float(p["max_position_weight"]),
             )

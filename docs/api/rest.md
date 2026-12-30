@@ -2051,7 +2051,8 @@ What a backtest's trades cost and which fee rules priced them.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `currency` | string \| null | no | The currency of every amount here, the same as the result's. Null when the basket mixes currencies or one is unknown. |
+| `conversion` | number \| null | no | What changing currency took, for shares that trade in another one than the test's money. It is in the total and not in the fees. |
+| `currency` | string \| null | no | The currency of every amount here, the same as the result's. Null when a ticker's currency is unknown. |
 | `fees` | number \| null | yes | Commissions, percentage fees and regulatory fees. |
 | `preset` | string \| null | no | The preset's name, such as ibkr_tiered, when one was picked. |
 | `schedules` | list[string] | no | Broker fee schedules that priced at least one trade, such as ibkr_tiered. Empty when the trades paid a percentage or a flat fee. |
@@ -2068,6 +2069,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `account_currency` | string \| null | no |  |
 | `benchmark` | string \| null | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
 | `end` | date | yes |  |
@@ -2091,6 +2093,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `cagr` | number \| null | yes |  |
 | `calmar` | number \| null | no |  |
 | `checks` | [TestCheck](#testcheck) \| null | no |  |
+| `converted_from` | list[string] | no |  |
 | `costs` | [BacktestCostsView](#backtestcostsview) \| null | no |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar the test read (REQ-DATA-LOSS-3). |
@@ -3496,6 +3499,7 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `adv_window` | integer | no |  |
 | `asset_classes` | dict[str, [AssetClassCosts](#assetclasscosts)] | no |  |
 | `commissions` | [CommissionSettings](#commissionsettings) | no |  |
+| `conversion` | [CurrencyConversionCosts](#currencyconversioncosts) | no |  |
 | `default` | [AssetClassCosts](#assetclasscosts) | no |  |
 | `exec_algo` | [ExecAlgoAssumption](#execalgoassumption) \| null | no |  |
 | `half_spread_model` | "class" \| "corwin_schultz" \| "abdi_ranaldo" | no |  |
@@ -3591,6 +3595,17 @@ An object a chat created, and the chat to link back to (CHAT-TOOL-10).
 |-------|------|----------|-------------|
 | `exchange` | string \| null | no |  |
 | `liquidity` | "taker" \| "maker" | no |  |
+
+### CurrencyConversionCosts
+
+``[backtest.costs.conversion]``: what a trade in another currency than the book's pays to convert the money, on the way in and on the way out. Free by default. The typical figures are the ones a live book plans with (``stonks.execution.fx_conversion``).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `commission_bps` | number | no |  |
+| `commission_min` | number | no |  |
+| `commission_min_share` | number | no |  |
+| `spread_bps` | number | no |  |
 
 ### CursorPage_AuditEntryView_
 
@@ -4152,6 +4167,7 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `account_currency` | string \| null | no |  |
 | `benchmark` | string \| null | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
 | `end` | date | yes |  |
@@ -4250,6 +4266,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `account_currency` | string \| null | no |  |
 | `benchmark` | string \| null | no |  |
 | `budget` | integer | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
@@ -5274,7 +5291,7 @@ What holding made over the same days. Holding is shown without trading costs, wh
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `calmar` | number \| null | yes | Null when the result has too few trades to judge. |
-| `currency` | string \| null | no | The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
+| `currency` | string \| null | no | The currency of the curves: the one the test kept its money in, such as USD, or GBP for London shares. Results kept from before 2026-12-29 may say GBX (pence). Null when a stock's currency is not known. |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
 | `kind` | "names" \| "market" | yes | names: equal parts of the tested stocks, bought once. market: the benchmark. |
 | `made` | number \| null | yes |  |
@@ -5371,7 +5388,7 @@ The one next step, and why.
 |-------|------|----------|-------------|
 | `calmar` | number \| null | yes | Null when it has too few trades to judge. |
 | `comparisons` | list[[FlowComparison](#flowcomparison)] | yes |  |
-| `currency` | string \| null | no | The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
+| `currency` | string \| null | no | The currency of the curves: the one the test kept its money in, such as USD, or GBP for London shares. Results kept from before 2026-12-29 may say GBX (pence). Null when a stock's currency is not known. |
 | `data_until` | date \| null | yes | The last day the result read. |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes | The value over time, at most 250 points. |
 | `judged` | boolean | yes | False when it has under 30 finished trades or under a year. Yearly return, Sharpe and win rate are then null everywhere in the result. |
@@ -6815,7 +6832,7 @@ The results of one lab run: the best settings over the validation window, which 
 |-------|------|----------|-------------|
 | `benchmark` | [BenchmarkStatsView](#benchmarkstatsview) \| null | no | The best settings against the benchmark; null when off. |
 | `benchmark_equity` | list[[EquityPoint](#equitypoint)] | no | The benchmark on the same dates. |
-| `currency` | string \| null | no | The unit of both curves: the currency the run's tickers are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
+| `currency` | string \| null | no | The currency of both curves: the one the run kept its money in, such as USD, or GBP for London shares. Runs kept from before 2026-12-29 may say GBX (pence). Null when a ticker's currency is not known. |
 | `equity` | list[[EquityPoint](#equitypoint)] | no | Equity of the best settings over the validation window, thinned. |
 | `haircut_sharpe` | number \| null | no | The validation Sharpe after a multiple-testing haircut for every setting tried of the strategy (Harvey and Liu, Bonferroni). Null when there is no Sharpe. |
 | `haircut_trials` | integer \| null | no | The settings tried that the haircut allowed for. |
@@ -6844,6 +6861,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `account_currency` | string \| null | no |  |
 | `benchmark` | string \| null | no |  |
 | `budget` | integer | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
@@ -14159,6 +14177,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `account_currency` | string \| null | no |  |
 | `benchmark` | string \| null | no |  |
 | `budget` | integer | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
