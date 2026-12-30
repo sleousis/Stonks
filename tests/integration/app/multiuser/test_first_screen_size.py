@@ -111,7 +111,9 @@ def test_the_overview_has_the_figures_of_the_whole_history(client, people, old_b
 
 def test_the_list_of_runs_leaves_the_limits_to_the_run_itself(client, people, old_books):
     headers = people["alice"]["headers"]
-    [listed] = client.get("/api/ticks?limit=1", headers=headers).json()["items"]
+    items = client.get("/api/ticks?limit=20", headers=headers).json()["items"]
+    # the shared data holds a run started just now, newest after 21:00 UTC and on weekends
+    listed = next(t for t in items if t["id"].endswith("_x"))
     one = client.get(f"/api/ticks/{listed['id']}", headers=headers).json()
     assert listed["summary"]["orders_placed"] == 4
     for book in old_books:
