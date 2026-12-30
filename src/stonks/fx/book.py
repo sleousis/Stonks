@@ -84,17 +84,22 @@ def book_fx(
     out: dict[str, float] = {}
     missing: dict[str, str] = {}
     stale: dict[str, str] = {}
+    known: dict[str, tuple[float | None, str | None]] = {}  # one look per currency
     for ticker in dict.fromkeys(tickers):
         source = currencies.get(ticker)
         if not source:
             out[ticker] = 1.0
             continue
-        rate = rates.rate(source, target, day)
+        if source not in known:
+            known[source] = (
+                rates.rate(source, target, day),
+                pair_problem(rates, source, target, day),
+            )
+        rate, old = known[source]
         if rate is None:
             missing[ticker] = source
         else:
             out[ticker] = rate
-            old = pair_problem(rates, source, target, day)
             if old is not None:
                 stale[ticker] = old
     return BookFx(currency=target, day=day, rates=out, missing=missing, stale=stale)

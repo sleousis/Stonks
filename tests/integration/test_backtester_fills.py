@@ -232,7 +232,9 @@ def test_default_engine_still_loads_prices_with_a_single_query(tmp_path, monkeyp
     monkeypatch.setattr(lake, "sql", lambda q, p=None: calls.append(q) or real_sql(q, p))
     broker = _bar_broker(cost_model=CostModelSettings(impact_model="istar").build())
     Backtester([_Once([_buy(1.0)])], broker, lake, _config(4, 6)).run()
-    assert len(calls) == 1
+    # one more reads the currency of each share, once per run (REQ-LAB-DATA-15)
+    currencies = [q for q in calls if "currency FROM instruments" in q]
+    assert (len(currencies), len(calls)) == (1, 2)
     lake.close()
 
 
