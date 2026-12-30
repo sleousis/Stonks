@@ -324,7 +324,8 @@ def test_a_chat_is_saved_and_no_file_is_overwritten(tmp_path: Path) -> None:
 
     assert (tmp_path / "a.md").read_text(encoding="utf-8") == "# Ανάλυση\n\nred\n"
     assert json.loads((tmp_path / "a.json").read_text(encoding="utf-8")) == {"title": "Ανάλυση"}
-    assert "is already there" in d.text
+    # a long folder name can break the line inside the sentence
+    assert "is already there" in " ".join(d.text.split())
 
 
 def test_a_refusal_keeps_the_chat_open_and_the_words() -> None:
