@@ -226,8 +226,16 @@ export class AssistantTasksPage {
       condition: this.condition().trim() || null,
       schedule,
       portfolioId: this.portfolio() || null,
-      enabled: this.editing()?.enabled ?? true,
+      enabled: this.enabledNow(),
     };
+  }
+
+  /** Whether the task in the form is on. Its switch stays in reach while the
+   * form is open, so the list knows it and the opened copy may not. */
+  private enabledNow(): boolean {
+    const editing = this.editing();
+    const items = this.tasks.hasValue() ? this.tasks.value().items : [];
+    return (items.find((task) => task.id === editing?.id) ?? editing)?.enabled ?? true;
   }
 
   async save(): Promise<void> {

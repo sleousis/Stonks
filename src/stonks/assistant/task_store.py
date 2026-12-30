@@ -307,6 +307,17 @@ class TaskStore:
             )
         return run_id
 
+    def release(self, run_id: str, task: TaskRow) -> None:
+        """Undo a claim whose turn could not start yet: the task is due again
+        at the same time, unless the person changed it meanwhile."""
+        with self._state() as state, state.transaction():
+            state.execute(
+                "UPDATE assistant_tasks SET next_run_at = ? WHERE id = ? AND enabled = 1"
+                " AND updated_at <= (SELECT started_at FROM assistant_task_runs WHERE id = ?)",
+                [_iso(task.next_run_at), task.id, run_id],
+            )
+            state.execute("DELETE FROM assistant_task_runs WHERE id = ?", [run_id])
+
     def run_now(self, task: TaskRow, now: datetime) -> str:
         """A run the person asked for: the schedule stays as it is."""
         run_id = f"trr_{secrets.token_hex(8)}"

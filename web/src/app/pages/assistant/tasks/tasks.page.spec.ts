@@ -135,6 +135,25 @@ describe('AssistantTasksPage', () => {
     expect(el.querySelector('.last a')!.getAttribute('href')).toBe('/assistant/cnv_1');
   });
 
+  it('keeps a task off that was turned off while its form was open', async () => {
+    await render(view());
+    button('Change').click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.task [role="switch"]')!.click();
+    const off = await nextRequest(http, `${API}/tsk_1`, 'PUT');
+    expect(off.request.body.enabled).toBe(false);
+    off.flush({ ...TASK, enabled: false });
+    await tick();
+    (await nextRequest(http, API)).flush(view({ items: [{ ...TASK, enabled: false }] }));
+    await settle();
+    submit();
+    const save = await nextRequest(http, `${API}/tsk_1`, 'PUT');
+    expect(save.request.body.enabled).toBe(false);
+    save.flush({ ...TASK, enabled: false });
+    await tick();
+    (await nextRequest(http, API)).flush(view());
+  });
+
   it('changes a task with all it had', async () => {
     await render(view());
     button('Change').click();

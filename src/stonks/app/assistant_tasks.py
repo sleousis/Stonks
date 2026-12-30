@@ -457,10 +457,16 @@ class AssistantTaskService:
                 portfolio_id=terms.portfolio_id,
                 use_loaded=self.config.use_loaded_model,
             )
+        except ChatError:  # the person's own message or an update came first
+            if manual:
+                self._fail(run_id, task, "busy", manual)
+            else:
+                self.store.release(run_id, task)
+                self._waits[task.id] = "busy"
+            return None
         except Exception as exc:
             _log.warning("assistant.task_start_failed", task_id=task.id, error=type(exc).__name__)
-            reason = "busy" if isinstance(exc, ChatError) else "interrupted"
-            self._fail(run_id, task, reason, manual)
+            self._fail(run_id, task, "interrupted", manual)
             return None
         self.store.attach(run_id, turn.conversation_id, turn.turn_id)
         return turn

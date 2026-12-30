@@ -25,6 +25,11 @@
   min-width: 0;
 }
 
+// the 44px switch must not push this rule below the form's beside it
+.section-head .switch-control {
+  margin-block: -10px;
+}
+
 .count {
   margin-left: var(--space-2);
   color: var(--ink-2);

@@ -280,6 +280,31 @@ def test_a_task_waits_for_the_persons_own_answer(world, model):
     assert world.run_at(day(0) + timedelta(minutes=5))["status"] == "told"
 
 
+def test_a_message_sent_as_a_task_starts_makes_it_wait_not_fail(world, model, monkeypatch):
+    """The person's message can land between the check and the start: the
+    day's run then goes back to waiting, and nobody hears of a failure."""
+    world.new()
+    alice = world.people["alice"]["id"]
+    tid = world.chat.store.start_turn(
+        world.chat.store.create(alice).id, alice, kind="message", user_message_id=None, model="f",
+        prompt_version="t", thinking=False,
+    )  # fmt: skip
+    real, asked = world.chat.can_start_unattended, []
+
+    def free_at_first(user_id: str) -> bool:
+        asked.append(user_id)
+        return len(asked) == 1 or real(user_id)
+
+    monkeypatch.setattr(world.chat, "can_start_unattended", free_at_first)
+    world.clock.set(day(0))
+    world.step()
+    assert len(asked) == 2, "the start looked again"
+    assert world.last() is None and world.sent == []
+    world.chat.store.finish_turn(tid, status="done", outcome="answered")
+    model.turns = [READ, Script(text="No halts.")]
+    assert world.run_at(day(0) + timedelta(minutes=5))["status"] == "told"
+
+
 def test_a_run_cut_off_by_a_crash_is_a_failure_not_a_silence(world):
     world.new()
     [row] = world.tasks.store.tasks(world.people["alice"]["id"])
