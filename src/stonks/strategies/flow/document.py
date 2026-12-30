@@ -54,6 +54,11 @@ class FlowBlock(_Strict):
         alias="in",
         description="What it reads: the name of the input and the id of the block that feeds it.",
     )
+    off: bool = Field(
+        default=False,
+        description="Switched off: the strategy runs as if the block were not there. It keeps "
+        "its settings and connections (REQ-FLOW-WIRE-6).",
+    )
 
 
 class Decides(_Strict):
@@ -76,6 +81,19 @@ class FlowDocument(_Strict):
     def block(self, block_id: str) -> FlowBlock | None:
         return next((b for b in self.blocks if b.id == block_id), None)
 
+    def switched_on(self) -> FlowDocument:
+        """The document without the blocks that are switched off, and without
+        the connections to them: what a test and the trading run see."""
+        off = {b.id for b in self.blocks if b.off}
+        if not off:
+            return self
+        kept = [
+            b.model_copy(update={"inputs": {k: s for k, s in b.inputs.items() if s not in off}})
+            for b in self.blocks
+            if not b.off
+        ]
+        return self.model_copy(update={"blocks": kept})
+
     def as_json(self) -> dict[str, Any]:
         """The stored form: ``in`` under its own name, empty parts left out."""
         out = self.model_dump(mode="json", by_alias=True, exclude={"blocks"})
@@ -86,7 +104,7 @@ class FlowDocument(_Strict):
             {
                 k: v
                 for k, v in b.model_dump(mode="json", by_alias=True).items()
-                if v or k not in ("set", "in")
+                if v or k not in ("set", "in", "off")
             }
             for b in self.blocks
         ]

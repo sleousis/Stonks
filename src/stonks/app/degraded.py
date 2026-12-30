@@ -56,6 +56,7 @@ LAB_JOB_KINDS: frozenset[str] = frozenset(
         "ideas_recheck",
         "studio_backtest",
         "studio_lab_run",
+        "studio_lockbox",
         "signal_ic",
         "factor_tearsheet",
         "options_backtest",

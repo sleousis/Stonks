@@ -34,8 +34,8 @@ not load, its sandbox worker stopped, it raised on every ticker) is left out
 of ``scores`` and named in :attr:`SignalSet.unscored`, and one that raised on
 some tickers is in both, so whoever decides holds those positions
 (:mod:`stonks.portfolio.unscored`). The same holds when the prices of every
-name stopped: that is a price update that failed, not a market where every
-name stopped trading, so no strategy is scored on it.
+name a strategy chooses from stopped: that is a price update that failed, not
+a market where every name stopped trading, so it is not scored on it.
 
 Shorts (roadmap 16.3): with ``allow_short`` the ranker also keeps the
 negative scores (``score < -threshold``) of strategies that support shorts,
@@ -60,6 +60,7 @@ from stonks.backtest.costs import CostModelSettings
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
+from stonks.production.own_lists import OwnList
 from stonks.registry.store import StrategyRegistry
 from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
@@ -173,6 +174,7 @@ class Ranker:
         costs: CostModelSettings | None = None,
         check: Callable[[], None] | None = None,
         session: PitSession | None = None,
+        own: Mapping[str, OwnList] | None = None,
     ) -> None:
         """``universe_id``: the stored universe the tick trades; names that
         are not members on the tick date are not scored. ``workers`` > 1 scores the strategies that opt in with
@@ -191,7 +193,11 @@ class Ranker:
         cache, so a ticker is read once per tick (performance plan row 1).
         It lists the names a strategy that ranks sees, besides the tickers
         that strategy declares (REQ-PORT-TICK-25). ``None`` opens one per
-        :meth:`rank`, which lists the universe."""
+        :meth:`rank`, which lists the universe. ``own``: the strategies that
+        choose from a stored universe of their own (REQ-FLOW-BLOCK-20). Each
+        is scored over that list and nothing else, and one whose list is
+        empty is not scored, so what it holds stays."""
+        self._own = dict(own or {})
         self._session = session
         self._check = check or _no_check
         self._loaders = None if loaders is None else dict(loaders)
@@ -217,7 +223,7 @@ class Ranker:
     def rank(self, as_of: date) -> list[RankedPick]:
         session = self._session
         if session is None:
-            session = PitSession(self._lake, listed=self._universe)
+            session = PitSession(self._lake, listed=self._universe, traded=self._universe)
         view = session.at(as_of, decision_interval=Interval.DAY_1)
         by_names: dict[tuple[str, ...] | None, PointInTimeLake] = {view.listed: view}
         views: dict[str, PointInTimeLake] = {}
@@ -237,8 +243,16 @@ class Ranker:
         # failed) to equity-only strategies, masking real ingestion
         # problems. To re-enable an unknown ticker, run
         # ``stonks ingest metadata`` for it.
-        asset_classes = self._lake.get_asset_classes(universe)
-        unknown_universe = [t for t in universe if t not in asset_classes]
+        everyone = list(
+            dict.fromkeys(
+                [
+                    *universe,
+                    *(t for sid, *_ in sources if (o := self._own.get(sid)) for t in o.asked),
+                ]
+            )
+        )
+        asset_classes = self._lake.get_asset_classes(everyone)
+        unknown_universe = [t for t in everyone if t not in asset_classes]
         if unknown_universe:
             _log.warning(
                 "ranker.unknown_asset_class.skipped",
@@ -252,11 +266,21 @@ class Ranker:
         unscored: dict[str, ScoreFailure] = {}
         for sid, load, class_path in sources:
             self._check()
+            mine = self._own.get(sid)
+            if mine is not None and not mine.names:
+                unscored[sid] = ScoreFailure("the list it chooses from has no names on this day")
+                continue
             # One broken strategy (renamed class path, corrupt artifact, …)
             # must not take down the whole tick; name it and keep ranking.
             try:
                 strategy = load()
-                own = strategy_view(session, strategy, as_of, decision_interval=Interval.DAY_1)
+                own = strategy_view(
+                    session,
+                    strategy,
+                    as_of,
+                    decision_interval=Interval.DAY_1,
+                    names=None if mine is None else mine.names,
+                )
             except Exception as exc:
                 _log.warning(
                     "ranker.strategy_load.failed",
@@ -266,22 +290,24 @@ class Ranker:
                 )
                 unscored[sid] = ScoreFailure.of(exc)
                 continue
-            views[sid] = by_names.setdefault(own.listed, own)
+            views[sid] = own if mine is not None else by_names.setdefault(own.listed, own)
             instances[sid] = bind_costs(strategy, self._costs)
-        outage = self._prices_stopped(universe, as_of) if instances else None
-        parallel = (
-            {} if outage else self._score_parallel(instances, as_of, asset_classes, universe, views)
-        )
-        for sid, strategy in instances.items():
-            if outage is not None:
+        outages: dict[tuple[str, ...], ScoreFailure | None] = {}
+        for sid in list(instances):
+            names = tuple(self._names(sid, universe))
+            if names not in outages:
+                outages[names] = self._prices_stopped(names, as_of)
+            if (outage := outages[names]) is not None:
                 unscored[sid] = outage
-                continue
+                del instances[sid]
+        parallel = self._score_parallel(instances, as_of, asset_classes, universe, views)
+        for sid, strategy in instances.items():
             short: dict[str, float] = {}
             if sid in parallel:
                 longs, failure = parallel[sid]
             else:
                 longs, short, failure = self._score_one(
-                    sid, strategy, as_of, asset_classes, universe, views[sid]
+                    sid, strategy, as_of, asset_classes, self._names(sid, universe), views[sid]
                 )
             if failure is not None:
                 unscored[sid] = failure
@@ -297,17 +323,18 @@ class Ranker:
             instances=instances,
             shorts=shorts,
             unscored=unscored,
-            universe=tuple(universe),
+            universe=tuple(everyone),
             lake_view=view,
             views=views,
         )
         return self.signals.ranked()
 
     def _prices_stopped(self, universe: Sequence[str], as_of: date) -> ScoreFailure | None:
-        """The failure of every strategy when several names of the universe
-        have daily bars and none has a recent one. ``None`` while one of them
-        still trades. One name alone may well have stopped trading, so it is
-        scored, and what it held can still be sold."""
+        """The failure of a strategy that chooses from ``universe`` when
+        several of its names have daily bars and none has a recent one.
+        ``None`` while one of them still trades. One name alone may well have
+        stopped trading, so it is scored, and what it held can still be
+        sold."""
         if len(universe) < 2:
             return None
         rows = self._lake.sql(
@@ -338,6 +365,11 @@ class Ranker:
             _log.info("ranker.not_members.skipped", universe_id=self._universe_id, tickers=dropped)
         return [t for t in self._universe if t in members]
 
+    def _names(self, strategy_id: str, universe: Sequence[str]) -> Sequence[str]:
+        """The names ``strategy_id`` is scored on: its own list, or the run's."""
+        mine = self._own.get(strategy_id)
+        return universe if mine is None else mine.asked
+
     def _tickers_for(
         self, strategy: Strategy, asset_classes: Mapping[str, str], universe: Sequence[str]
     ) -> list[str]:
@@ -362,7 +394,10 @@ class Ranker:
         safe = {
             sid: s for sid, s in instances.items() if parallel_safe(s) and not self._shorts_for(s)
         }
-        tickers = {sid: self._tickers_for(s, asset_classes, universe) for sid, s in safe.items()}
+        tickers = {
+            sid: self._tickers_for(s, asset_classes, self._names(sid, universe))
+            for sid, s in safe.items()
+        }
         if not safe or sum(len(t) for t in tickers.values()) < self._min_parallel:
             return {}
         try:

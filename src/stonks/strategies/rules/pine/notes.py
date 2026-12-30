@@ -81,6 +81,29 @@ def unknown_measure(kind: str) -> PineNote:
     )
 
 
+def longer_candles() -> PineNote:
+    return _said(
+        "longer_candles",
+        "refused",
+        "The buy or sell rule reads weekly or monthly candles beside the candles of the strategy. "
+        "Stonks has no TradingView form for that yet.",
+        "Ο κανόνας αγοράς ή πώλησης διαβάζει εβδομαδιαία ή μηνιαία κεριά δίπλα στα κεριά της "
+        "στρατηγικής. Το Stonks δεν έχει ακόμη μορφή TradingView για αυτό.",
+    )
+
+
+def set_days() -> PineNote:
+    return _said(
+        "set_days",
+        "refused",
+        "These rules decide on set days only. Stonks has no TradingView form for that yet, and a "
+        "script that decides on every candle would buy and sell on other days.",
+        "Αυτοί οι κανόνες αποφασίζουν μόνο σε ορισμένες ημέρες. Το Stonks δεν έχει ακόμη μορφή "
+        "TradingView για αυτό, και ένας κώδικας που αποφασίζει σε κάθε κερί θα αγόραζε και θα "
+        "πουλούσε άλλες ημέρες.",
+    )
+
+
 def no_such_chart(interval: Interval) -> PineNote:
     size = candle(interval)
     return PineNote(
@@ -132,6 +155,15 @@ def missing(spec: RuleSpec) -> Iterator[PineNote]:
             "Το φίλτρο αγοράς. Στο Stonks κρατά πίσω τις νέες αγορές όσο η αγορά δείχνει "
             "επικίνδυνη. Ο κώδικας δεν έχει φίλτρο, άρα αγοράζει και εκείνες τις ημέρες.",
         )
+    if spec.breadth is not None:
+        yield _said(
+            "enough_names",
+            "missing",
+            "The check that enough names say yes. In Stonks it holds back new buys while too few "
+            "do. The script sees one name, so it buys on those days too.",
+            "Ο έλεγχος ότι αρκετοί τίτλοι λένε ναι. Στο Stonks κρατά πίσω τις νέες αγορές όσο το "
+            "λένε λίγοι. Ο κώδικας βλέπει έναν τίτλο, άρα αγοράζει και εκείνες τις ημέρες.",
+        )
     by_id = {ind.id: ind for ind in spec.indicators}
     if isinstance(by_id.get(spec.rank.by), FundamentalIndicator):
         yield _said(
@@ -152,6 +184,16 @@ def missing(spec: RuleSpec) -> Iterator[PineNote]:
             "Η λίστα με τα ονόματά σας. Έχει {n} και ο κώδικας δεν λέει ποια. Διαλέξτε το γράφημα "
             "ενός από αυτά.",
             n=names,
+        )
+    if spec.universe.universe_id is not None:
+        yield _said(
+            "stored_list",
+            "missing",
+            "The stored list your strategy chooses from. The script does not know its names, or "
+            "when each joined and left. Pick a chart of one of them.",
+            "Η αποθηκευμένη λίστα από την οποία επιλέγει η στρατηγική σας. Ο κώδικας δεν ξέρει "
+            "τους τίτλους της, ούτε πότε μπήκε και βγήκε ο καθένας. Διαλέξτε το γράφημα ενός από "
+            "αυτούς.",
         )
     yield _said(
         "risk_rules",

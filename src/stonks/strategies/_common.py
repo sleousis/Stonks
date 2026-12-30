@@ -662,17 +662,23 @@ def session_bar_cache(session: Any) -> BarCache:
 
 
 def strategy_view(
-    session: PitSession, strategy: Any, as_of: Any, *, decision_interval: Interval
+    session: PitSession,
+    strategy: Any,
+    as_of: Any,
+    *,
+    decision_interval: Interval,
+    names: Sequence[str] | None = None,
 ) -> PointInTimeLake:
     """The view of ``session`` that ``strategy`` scores through. It lists the
     session's names plus the tickers the strategy declares
     (``data_tickers()``), as a lab run's dataset does, so a strategy that
     ranks sees the same names wherever it runs. Views of one session share
-    its bar cache, whatever they list."""
-    listed = session.listed
+    its bar cache, whatever they list. ``names``: the strategy chooses from a
+    list of its own, so its view lists that one."""
+    listed = session.listed if names is None else tuple(names)
     if listed is not None:
         listed = (*listed, *strategy_data_tickers(strategy))
-    return session.at(as_of, decision_interval=decision_interval, listed=listed)
+    return session.at(as_of, decision_interval=decision_interval, listed=listed, traded=names)
 
 
 def memo_scope(lake: Any) -> Any:

@@ -51,7 +51,7 @@ import math
 import re
 import threading
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -62,7 +62,13 @@ from pydantic import ValidationError as PydanticValidationError
 
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
-from stonks.app.draft_history import RevisionChange, actor_of, put_back, record_revision
+from stonks.app.draft_history import (
+    RevisionChange,
+    actor_of,
+    keep_revision,
+    put_back,
+    record_revision,
+)
 from stonks.app.errors import (
     AppError,
     ConflictError,
@@ -93,7 +99,17 @@ from stonks.app.plain_errors import plain_code_errors, strategy_failure
 from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
-from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
+from stonks.app.studio_files import StudioFiles, list_size
+from stonks.app.studio_flow import (
+    DraftFormat,
+    FlowError,
+    StudioFlow,
+    Text,
+    is_blocks,
+    off_names,
+    stored_list,
+)
+from stonks.app.studio_lockbox import StudioLockbox
 from stonks.app.studio_tradingview import StudioTradingView
 from stonks.app.studio_values import (
     RunNames,
@@ -102,6 +118,8 @@ from stonks.app.studio_values import (
     pause_reason,
     sample_names,
 )
+from stonks.app.studio_versions import StudioVersions, after_lockbox, changes_between
+from stonks.app.universe_access import UniverseAccess
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
@@ -120,6 +138,8 @@ from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.sandbox.limits import deadline_passed, run_deadline
 from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.store.pit import PitSession
+from stonks.strategies.flow import FlowDocument
+from stonks.strategies.flow.checking import SLOWER, slower_than_tested
 from stonks.strategies.flow.values import TradeBook
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
@@ -129,6 +149,7 @@ from stonks.strategies.rules.meaning import meaning_hash
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
 from stonks.strategies.rules.templates import FIRST_TEMPLATE, Said
 from stonks.strategies.soft_fail import is_ticker_failure
+from stonks.universes.base import UNIVERSE_ID_PATTERN
 
 STUDIO_BACKTEST_JOB = "studio_backtest"
 STUDIO_LAB_RUN_JOB = "studio_lab_run"
@@ -324,6 +345,17 @@ class DraftRevision(BaseModel):
     created_at: UtcText
     #: Later than ``created_at`` when edits joined this revision.
     updated_at: UtcText
+    changes: list[Text] = Field(
+        default_factory=list,
+        description="What changed since the revision before, one sentence each. Empty for the "
+        "first one and for code.",
+    )
+    tested: bool = Field(default=False, description="A test ran on it. It is never thinned out.")
+    on_trial: bool = Field(default=False, description="It was put on trial.")
+    after_lockbox: bool = Field(
+        default=False,
+        description="Made after the months kept back were seen: say “Made after you looked”.",
+    )
 
 
 class DraftRevisions(Page[DraftRevision]):
@@ -377,7 +409,16 @@ class SpecValidateRequest(BaseModel):
 
 
 class _Window(BaseModel):
-    universe: list[str] = Field(min_length=1)
+    universe: list[str] = Field(
+        default_factory=list,
+        description="The names to test. Leave it out for rules that choose from a stored "
+        "universe: the test then reads its members as of each day.",
+    )
+    universe_id: str | None = Field(
+        default=None,
+        pattern=UNIVERSE_ID_PATTERN,
+        description="A stored universe. Stonks fills in the one the rules choose from.",
+    )
     start: date
     end: date
     interval: str = "1d"
@@ -505,6 +546,46 @@ class TrialCheckView(BaseModel):
     n_untraded: int = Field(description="How many of them the daily trading run does not trade.")
     untraded: list[str] = Field(description="Up to 5 of those.")
     n_traded_daily: int = Field(description="How many names the daily trading run trades.")
+    own_list: str | None = Field(
+        default=None,
+        description="The stored universe the rules choose from. The daily trading run scores the "
+        "strategy over its members of the day instead of its own list.",
+    )
+    off: list[Text] = Field(
+        default_factory=list,
+        description="Each stop, gate or other step that is switched off.",
+    )
+    slower: Text | None = Field(
+        default=None,
+        description="Said when the rules decide more than once a day: the daily trading run "
+        "decides once, so it would not trade them as tested.",
+    )
+    private_lists: list[OpenedList] = Field(
+        default_factory=list,
+        description="Private universes everyone could see from then on. Send their ids as "
+        "`open_lists`.",
+    )
+    notes: str = Field(default="", description="The notes everyone will read.")
+    hypothesis: str = Field(default="", description="The reason everyone will read.")
+
+
+class OpenedList(BaseModel):
+    """A private universe everyone may see once the strategy is on trial and
+    followed or approved."""
+
+    id: str
+    name: str
+    n_names: int
+    yours: bool = Field(description="Only its owner may open it to everyone.")
+
+
+class RegisterDraftRequest(BaseModel):
+    open_lists: list[str] = Field(
+        default_factory=list,
+        max_length=10,
+        description="The private universes the person said everyone may see: each one "
+        "`trial-check` lists. Without them nothing goes on trial.",
+    )
 
 
 class PracticeEndUpdate(BaseModel):
@@ -543,6 +624,9 @@ class StudioService:
         )
         # Cooperative, like API lab runs: stops between trials and tests.
         runner.register(STUDIO_LAB_RUN_JOB, self._handle_lab_run, cancellable=True, restart="wait")
+        self.versions = StudioVersions(self)
+        self.files = StudioFiles(self)
+        self.lockbox = StudioLockbox(self)
 
     # ---- reads -------------------------------------------------------------
 
@@ -633,6 +717,7 @@ class StudioService:
         copied_from: str | None = None,
         from_strategy: str | None = None,
         blocks: tuple[str, str | None] | None = None,
+        imported: bool = False,
     ) -> Draft:
         """A new draft. Its first revision and one ``audit_log`` row (kind
         and id, never the rules) are written with it (REQ-STRAT-AUD-1).
@@ -655,9 +740,10 @@ class StudioService:
             "owner_id": owner_id,
         }
         if body.flow is not None:
-            row |= self.flow.new(body.flow, name=body.name)
+            row |= self.flow.new(body.flow, name=body.name, owner_id=owner_id)
         if blocks is not None:
             row |= {"flow_json": blocks[0], "view_json": blocks[1]}
+        self._check_named(owner_id, row)
         with self._ctx.state() as state, state.transaction():
             if body.copy_of is not None:
                 source = self._row(state, body.copy_of)
@@ -679,6 +765,8 @@ class StudioService:
             change: RevisionChange = "duplicated" if copied_from or body.copy_of else "created"
             record_revision(state, draft_id, change, actor=who)
             details: dict[str, Any] = {"kind": body.kind}
+            if imported:
+                details["imported"] = True
             if copied_from or body.copy_of:
                 details["copied_from"] = copied_from or body.copy_of
             if body.kind == "code":
@@ -755,6 +843,11 @@ class StudioService:
         be sent again. On a draft made of blocks the name and the rules
         become edits of its document. A change is kept in the history, and a
         rename or a code save writes an ``audit_log`` row (REQ-STRAT-AUD-1)."""
+        if body.spec is not None:
+            before = self.get_draft(draft_id)
+            named = _own_list(body.spec)
+            if named is not None and named != _own_list(before.spec):
+                self._check_list(_person_of(actor, before.owner_id), named)
         with self._ctx.state() as state, state.transaction():
             row = self._row(state, draft_id)
             who = actor_of(actor, row["owner_id"])
@@ -820,8 +913,8 @@ class StudioService:
     def revisions(
         self, draft_id: str, *, limit: int, offset: int, principal: Principal | None = None
     ) -> DraftRevisions:
-        """The draft's revisions, newest first."""
-        self.get_draft(draft_id, principal)
+        """The draft's revisions, newest first, each with what it changed."""
+        draft = self.get_draft(draft_id, principal)
         show_source = self._ctx.settings.api.allow_code_strategies
         with self._ctx.state() as state:
             total = int(
@@ -829,16 +922,30 @@ class StudioService:
                     0
                 ]
             )
+            # one more than asked, to say what the last one of the page changed
             rows = state.sql(
                 "SELECT * FROM draft_revisions WHERE draft_id = ? ORDER BY number DESC"
                 " LIMIT ? OFFSET ?",
-                [draft_id, limit, offset],
+                [draft_id, limit + 1, offset],
+            )
+            opened_at = (
+                FairTests(self._ctx.settings, state).checks(draft_id).lockbox_opened_at
+                if draft.kind == "rule"
+                else None
             )
             newest = state.sql(
                 "SELECT MAX(number) FROM draft_revisions WHERE draft_id = ?", [draft_id]
             )[0][0]
         return DraftRevisions(
-            items=[_revision(r, show_source) for r in rows],
+            items=[
+                _revision(
+                    row,
+                    show_source,
+                    before=rows[i + 1] if draft.kind == "rule" and i + 1 < len(rows) else None,
+                    opened_at=opened_at,
+                )
+                for i, row in enumerate(rows[:limit])
+            ],
             total=total,
             limit=limit,
             offset=offset,
@@ -857,14 +964,17 @@ class StudioService:
         revision, so the state before it stays in the history too."""
         draft = self.get_draft(draft_id, principal)
         who = actor_of(actor, draft.owner_id)
-        with self._ctx.state() as state, state.transaction():
+        with self._ctx.state() as state:
             rows = state.sql(
                 "SELECT * FROM draft_revisions WHERE draft_id = ? AND number = ?",
                 [draft_id, number],
             )
-            if not rows:
-                raise NotFoundError(f"draft {draft_id} has no revision {number}")
-            old = rows[0]
+        if not rows:
+            raise NotFoundError(f"draft {draft_id} has no revision {number}")
+        old = rows[0]
+        if draft.kind == "rule":  # its owner may have stopped sharing the list since
+            self._check_named(_person_of(actor, draft.owner_id), dict(old))
+        with self._ctx.state() as state, state.transaction():
             put_back(state, draft_id, old)
             record_revision(state, draft_id, "restored", actor=who, restored_from=number)
             details: dict[str, Any] = {"kind": draft.kind, "revision": number}
@@ -930,7 +1040,8 @@ class StudioService:
         _parse_interval(request.interval)
         if draft.kind == "rule":
             spec = self._rules(draft)
-            cost = self._cost(spec, request)
+            request = _over_own_list(request, spec)
+            cost = self._cost(spec, request, owner_id=owner_id)
             if cost.over:
                 raise SaidError(cost.message.en, cost.message.el)
             ref = StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec})
@@ -942,6 +1053,7 @@ class StudioService:
             )
             self._record_run(draft.id, job, "backtest")
             return job
+        request = _over_own_list(request, {})
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
         self._lab.check_request_limits(request, owner_id=owner_id)
@@ -991,6 +1103,9 @@ class StudioService:
         end = min(end, today) if end is not None else today
         start = _years_before(end, limits.quick_years)
         document = self.flow.get(draft_id, principal).document.as_json()
+        own_list = _own_list(spec)
+        if own_list is not None:
+            UniverseAccess(self._ctx).check_usable(owner_id, own_list)
         with self._ctx.lake() as lake:
             universe = self.values.universe_on(lake, document, end)
         room = max(0, limits.quick_names - len(own))
@@ -1026,6 +1141,13 @@ class StudioService:
             raise NotFoundError(f"no test {job_id!r} of this draft")
         sent = job.params.get("request", job.params)
         names = [str(t) for t in sent.get("universe") or []]
+        if not names and sent.get("universe_id"):
+            with self._ctx.lake() as lake:
+                names = lake.members_between(
+                    sent["universe_id"],
+                    date.fromisoformat(sent["start"]),
+                    date.fromisoformat(sent["end"]),
+                )
         summary = (job.result if isinstance(job.result, dict) else {}).get("summary") or {}
         trades: dict[tuple[str, datetime], TradeBook | None] = {}
         for raw in summary.get("trades") or []:
@@ -1083,15 +1205,24 @@ class StudioService:
         if draft.kind != "rule":
             raise ValidationError("Only a strategy made of rules has an estimate.")
         _parse_interval(request.interval)
-        return self._cost(self._rules(draft), request)
+        spec = self._rules(draft)
+        owner_id = None if principal is None else principal.user_id
+        return self._cost(spec, _over_own_list(request, spec), owner_id=owner_id)
 
-    def _cost(self, spec: dict[str, Any], request: DraftBacktestRequest) -> CostEstimate:
+    def _cost(
+        self, spec: dict[str, Any], request: DraftBacktestRequest, *, owner_id: str | None
+    ) -> CostEstimate:
         limits = self._ctx.settings.studio.tests
+        n_names = len(request.universe)
+        if not n_names and request.universe_id is not None:
+            UniverseAccess(self._ctx).check_usable(owner_id, request.universe_id)
+            with self._ctx.lake() as lake:
+                n_names = len(lake.members_between(request.universe_id, request.start, request.end))
         rules = validate_spec(spec)
         bars = bars_between(request.start, request.end, _parse_interval(request.interval))
         found = estimate(
             rules,
-            names=len(request.universe),
+            names=n_names,
             bars=bars,
             rates=Rates(
                 limits.seconds_per_name_bar,
@@ -1177,9 +1308,9 @@ class StudioService:
         """Count the job as a try of the draft; the count outlives the job."""
         with self._ctx.state() as state:
             state.execute(
-                "INSERT OR IGNORE INTO draft_runs (job_id, draft_id, kind, created_at)"
-                " SELECT ?, id, ?, ? FROM strategy_drafts WHERE id = ?",
-                [job.id, kind, _now(), draft_id],
+                "INSERT OR IGNORE INTO draft_runs (job_id, draft_id, kind, created_at, revision)"
+                " SELECT ?, id, ?, ?, ? FROM strategy_drafts WHERE id = ?",
+                [job.id, kind, _now(), keep_revision(state, draft_id, "tested"), draft_id],
             )
 
     def submit_lab_run(
@@ -1193,6 +1324,7 @@ class StudioService:
         _parse_interval(request.interval)
         self._lab.check_lab_quota(owner_id)
         asked: dict[str, str] = {}
+        request = _over_own_list(request, self._rules(draft) if draft.kind == "rule" else {})
         if draft.kind == "rule":
             request, asked = self._lab.cut_to_practice(
                 RuleStrategy,
@@ -1203,6 +1335,18 @@ class StudioService:
             )
         self._lab.check_request_limits(request, owner_id=owner_id)
         opening = self._lab.check_lockbox(request, owner_id=owner_id)
+        if opening is not None and draft.kind == "rule":
+            raise SaidError(
+                "The months kept back are opened by the final check of this strategy, once and "
+                "for one version. Run the lab without them first.",
+                "Οι μήνες που κρατιούνται στην άκρη ανοίγουν με τον τελικό έλεγχο της "
+                "στρατηγικής, μία φορά και για μία έκδοση. Τρέξτε πρώτα το εργαστήριο χωρίς "
+                "αυτούς.",
+            )
+        if request.registers and draft.kind == "rule":
+            own_list = _own_list(self._rules(draft))
+            UniverseAccess(self._ctx).refuse_unconfirmed(own_list)
+            UniverseAccess(self._ctx).refuse_huge(own_list)
         if request.registers and draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
@@ -1268,6 +1412,37 @@ class StudioService:
         """Which names of the draft the daily trading run would not trade."""
         draft = self.get_draft(draft_id, principal)
         universe = draft.spec.get("universe") if draft.kind == "rule" else None
+        off: list[Text] = []
+        slower: Text | None = None
+        if draft.kind == "rule":
+            _, flow = self.flow.document(draft_id, principal)
+            off = off_names(b.kind for b in flow.blocks if b.off)
+            slower = Text.of(SLOWER) if slower_than_tested(flow.decides.interval) else None
+        said: dict[str, Any] = {
+            "notes": str(draft.spec.get("description") or "") if draft.kind == "rule" else "",
+            "hypothesis": str(draft.spec.get("hypothesis") or "") if draft.kind == "rule" else "",
+        }
+        own_list = universe.get("universe_id") if isinstance(universe, dict) else None
+        if isinstance(own_list, str):
+            # the daily trading run scores it over its own list (FLOW20)
+            UniverseAccess(self._ctx).check_usable(
+                None if principal is None else principal.user_id, own_list
+            )
+            with self._ctx.lake() as lake:
+                members = lake.members_as_of(own_list, SYSTEM_CLOCK.now().date())
+            return TrialCheckView(
+                n_names=len(members),
+                n_untraded=0,
+                untraded=[],
+                n_traded_daily=len(members),
+                own_list=own_list,
+                off=off,
+                slower=slower,
+                private_lists=self._private_lists(
+                    own_list, None if principal is None else principal.user_id
+                ),
+                **said,
+            )
         names = (universe.get("tickers") if isinstance(universe, dict) else None) or []
         if not names:
             jobs = self.latest_jobs(draft_id, principal)
@@ -1290,7 +1465,64 @@ class StudioService:
             n_untraded=len(untraded),
             untraded=untraded[:5],
             n_traded_daily=len(daily),
+            off=off,
+            slower=slower,
+            **said,
         )
+
+    # ---- lists other people may not see (REQ-FLOW-SAFE-4) ------------------------
+
+    def _check_list(self, user_id: str | None, universe_id: str) -> None:
+        """A list the person may not see answers as if it did not exist."""
+        UniverseAccess(self._ctx).check_usable(user_id, universe_id)
+
+    def _check_named(self, user_id: str | None, row: Mapping[str, Any]) -> None:
+        """The stored list a draft or a revision names, if any."""
+        if row.get("flow_json"):
+            named = stored_list(FlowDocument.model_validate(json.loads(row["flow_json"])))
+        else:
+            named = _own_list(json.loads(row.get("spec_json") or "{}"))
+        if named is not None:
+            self._check_list(user_id, named)
+
+    def _private_lists(self, own_list: str | None, user_id: str | None) -> list[OpenedList]:
+        access = UniverseAccess(self._ctx)
+        if own_list is None or not access.is_private(own_list):
+            return []
+        name, n = list_size(self._ctx, own_list)
+        return [
+            OpenedList(
+                id=own_list, name=name, n_names=n, yours=access.owner_of(own_list) == user_id
+            )
+        ]
+
+    def _lists_to_open(
+        self, own_list: str | None, confirmed: Sequence[str], user_id: str | None
+    ) -> list[str]:
+        """The private lists this registration opens to everyone. Only the
+        list's owner may, and only after saying yes."""
+        if own_list is None:
+            return []
+        self._check_list(user_id, own_list)
+        access = UniverseAccess(self._ctx)
+        if not access.is_private(own_list):
+            return []
+        if user_id is None or access.owner_of(own_list) != user_id:
+            raise SaidError(
+                "Only the owner of this private list can put a strategy that chooses from it on "
+                "trial, because everyone could see the list from then on.",
+                "Μόνο ο κάτοχος αυτής της ιδιωτικής λίστας μπορεί να βάλει σε δοκιμή στρατηγική που "
+                "επιλέγει από αυτήν, γιατί από τότε θα μπορούσαν να τη δουν όλοι.",
+            )
+        if own_list not in confirmed:
+            raise SaidError(
+                "Everyone could see your private list once this strategy is on trial. Say yes to "
+                "that first, or choose stocks another way.",
+                "Όλοι θα μπορούσαν να δουν την ιδιωτική σας λίστα μόλις η στρατηγική μπει σε "
+                "δοκιμή. Δώστε πρώτα την έγκρισή σας ή επιλέξτε μετοχές με άλλον "
+                "τρόπο.",
+            )
+        return [own_list]
 
     def latest_jobs(self, draft_id: str, principal: Principal | None = None) -> DraftJobs:
         """The draft's newest backtest and lab run (REQ-STRAT-STATE-8)."""
@@ -1318,26 +1550,41 @@ class StudioService:
 
     # ---- registration + lifecycle -----------------------------------------
 
-    def register_draft(self, draft_id: str, *, actor: str | None = None) -> Draft:
+    def register_draft(
+        self,
+        draft_id: str,
+        *,
+        actor: str | None = None,
+        open_lists: Sequence[str] = (),
+        user_id: str | None = None,
+    ) -> Draft:
         """Register the draft's strategy in ``shadow``: the same registry
         path a lab run with ``register_strategy`` takes. A rule draft takes
         the robustness reports and provenance of its newest finished lab run
         when that run passed on the same rules (REQ-FLOW-TEST-11), so the
-        approval check can read them. Otherwise it has no reports."""
+        approval check can read them. Otherwise it has no reports.
+
+        ``open_lists`` are the private universes ``user_id`` said everyone
+        may see (REQ-FLOW-SAFE-4)."""
         draft = self.get_draft(draft_id)
         if draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
             )
+        opens: list[str] = []
         if draft.kind == "rule":
             rules = self._rules(draft)
+            opens = self._lists_to_open(_own_list(rules), open_lists, user_id)
+            UniverseAccess(self._ctx).refuse_huge(_own_list(rules))
             strategy: Any = RuleStrategy({"spec": rules})
             tested = self._passed_lab_run(draft.id, rules)
         else:
             strategy = self._checked_code(draft).cls(dict(draft.spec))
             tested = None
         if tested is None:
-            self._register(draft.id, draft.name, strategy, [], actor=actor)
+            self._register(
+                draft.id, draft.name, strategy, [], actor=actor, opens=opens, opened_by=user_id
+            )
         else:
             reports, meta, run_id = tested
             self._register(
@@ -1348,6 +1595,8 @@ class StudioService:
                 meta=meta,
                 reason=registration_reason(run_id),
                 actor=actor,
+                opens=opens,
+                opened_by=user_id,
             )
         return self.get_draft(draft_id)
 
@@ -1533,6 +1782,8 @@ class StudioService:
         meta: Mapping[str, Any] | None = None,
         reason: str | None = None,
         actor: str | None = None,
+        opens: Sequence[str] = (),
+        opened_by: str | None = None,
     ) -> str:
         """Claim the draft and register its strategy. A lab run passes its
         provenance (``meta``) and a ``reason`` naming the run, logged as the
@@ -1564,13 +1815,20 @@ class StudioService:
                     )
                     owner_id = owner[0]["owner_id"] if owner else None
                     record_author(registry, sid, owner_id)
+                    keep_revision(state, draft_id, "trial")
+                    for universe_id in opens:
+                        state.execute(
+                            "INSERT INTO strategy_list_opens"
+                            " (strategy_id, universe_id, opened_by, opened_at) VALUES (?, ?, ?, ?)",
+                            [sid, universe_id, opened_by, _now()],
+                        )
                     # REQ-STRAT-AUD-1: putting the draft on trial
                     _audit(
                         state,
                         actor_of(actor, owner_id),
                         "studio.draft.trial",
                         draft_id,
-                        {"strategy_id": sid},
+                        {"strategy_id": sid} | ({"opened_lists": list(opens)} if opens else {}),
                     )
             except BaseException:
                 state.execute(
@@ -1909,7 +2167,16 @@ def _backtest_row(row: Any) -> DraftBacktestRow:
     )
 
 
-def _revision(row: Any, show_source: bool) -> DraftRevision:
+def _person_of(actor: str | None, owner_id: str | None) -> str | None:
+    """The person behind an audit actor, else the draft's owner."""
+    if actor and actor.startswith("user:"):
+        return actor.removeprefix("user:")
+    return owner_id
+
+
+def _revision(
+    row: Any, show_source: bool, *, before: Any = None, opened_at: datetime | None = None
+) -> DraftRevision:
     return DraftRevision(
         number=row["number"],
         change=row["change"],
@@ -1919,6 +2186,10 @@ def _revision(row: Any, show_source: bool) -> DraftRevision:
         restored_from=row["restored_from"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        changes=[Text.of(c.text) for c in changes_between(before, row)],
+        tested=row["tested_at"] is not None,
+        on_trial=row["trial_at"] is not None,
+        after_lockbox=after_lockbox(row, opened_at),
     )
 
 
@@ -1951,6 +2222,26 @@ def _valid_spec(spec: dict[str, Any]) -> dict[str, Any]:
 def _class_path(strategy: Any) -> str:
     cls = type(strategy)
     return f"{cls.__module__}:{cls.__name__}"
+
+
+def _own_list(spec: Mapping[str, Any]) -> str | None:
+    """The stored universe the rules choose from (REQ-FLOW-BLOCK-19)."""
+    universe = spec.get("universe")
+    named = universe.get("universe_id") if isinstance(universe, dict) else None
+    return named if isinstance(named, str) else None
+
+
+def _over_own_list[T: _Window](request: T, spec: Mapping[str, Any]) -> T:
+    """The test over the stored universe the rules choose from: every name
+    that was a member on any of its days, each only while it was one."""
+    own = _own_list(spec)
+    if own is not None:
+        if request.universe_id not in (None, own):
+            raise ValidationError("These rules choose from another stored universe.")
+        request = request.model_copy(update={"universe_id": own})
+    if not request.universe and request.universe_id is None:
+        raise ValidationError("Name at least one stock to test.")
+    return request
 
 
 def _slug(text: str) -> str:

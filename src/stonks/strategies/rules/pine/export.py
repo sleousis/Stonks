@@ -117,6 +117,11 @@ def _refusals(spec: RuleSpec) -> Iterator[PineNote]:
     }
     for kind in sorted(unknown):
         yield words.unknown_measure(kind)
+    if any(ind.id in used and getattr(ind, "every", None) for ind in spec.indicators):
+        yield words.longer_candles()
+    # "every day" on daily candles is every candle, which is what a script does
+    if spec.schedule is not None and (spec.schedule, spec.interval) != ("day", "1d"):
+        yield words.set_days()
     interval = Interval.parse(spec.interval)
     if _chart(interval) is None:
         yield words.no_such_chart(interval)
