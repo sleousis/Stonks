@@ -2756,16 +2756,18 @@ flowchart LR
      meter (one tick per day, accent when done) for the furthest follow.
      Admins get the totals across traders under it, never holdings, or one
      quiet line while there are too few traders with real money to sum.
-  3. The fills tape (`fills-tape.ts`): one row between hairlines, "Fills"
-     and a count badge, each fill of the latest session (side tag, ticker,
-     quantity at price, time) with thin rules between and a fade on the
-     right. It scrolls inside itself. On a phone it lists the first four.
-  4. Two columns (`.cols`): Strategies I follow (`strategies-card.ts`) and
-     Holdings (`holdings-section.ts`, weight bars without a track) on the
-     left, Signals and runs (`signals-card.ts`, a timeline with mono times on
-     a 1px rail, the next run as an accent ring, ticker tags) and Market
-     breadth (a split bar, four figures, a callout reading them) on the
-     right.
+  3. What moved (`moves-section.ts`), see "The markets on Today" below.
+  4. The day's tape (`signals-card.ts`): one clock-ordered list of the price
+     check, signals, runs, waiting tickets, fills, halts, Now and the next
+     run.
+  5. The markets: exchanges (`exchanges-section.ts`), index charts
+     (`index-charts.ts`), headlines (`headlines-section.ts`) and Market
+     breadth (`breadth-card.ts`).
+  6. Holdings (`holdings-section.ts`) and Strategies I follow
+     (`strategies-card.ts`).
+  From 1280 px 3, 4 and 6 stand on the left and 5 is the 380 px side column.
+  The last row takes up the difference in height, so no gap opens. From
+  768 px to there it is one column with the markets two by two.
   The sections share their reads through `HomeStore` (`home-store.ts`,
   provided by the page), so the portfolio, orders and follows are each asked
   for once. A strategy row shows the name, its paper return and the last 30
@@ -2779,8 +2781,44 @@ flowchart LR
   under the list. Approve each trade and Automatic stay hidden until the
   broker portfolio, the paper days and the server's other checks pass, then
   ask for the step-up and a ticket. Automatic asks for the strategy's name as
-  shown, never its id. On a phone the order is setup, portfolio, facts,
-  fills, strategies, holdings, signals, breadth.
+  shown, never its id. On a phone the order is setup, portfolio, what
+  moved, the tape, exchanges, indices, headlines, breadth, holdings,
+  strategies.
+- **The markets on Today** (REQ-UX-TODAY-12 to 15) come from one read,
+  `GET /api/today/markets` (`src/stonks/app/today_markets.py`), which
+  arrives with the first screen, so they add no API call. The server sends
+  it after every other answer, so it never holds up the figures on top. It
+  covers all
+  your portfolios and watchlists and uses only stored data. The sections
+  load once the page is idle.
+  - What moved compares the last two closes. Each row has a gauge whose unit
+    is that instrument's own usual day (its average daily change over the 20
+    sessions before, at least 5), so a calm bond and a wild coin read on one
+    scale. The most unusual moves come first, not the biggest percents. The
+    grey lane is one usual day each way. A cut bar went past the end of the
+    scale, four usual days. Under the row are the dated facts between the
+    two closes: results, an SEC filing, an ex-dividend date, a headline.
+    They are never called the cause. A report whose result is not stored
+    reads "Results were planned for", never as results, and a day the
+    source only estimated is left out until the result is there.
+  - Exchanges shows the ones your instruments trade on, most used first, in
+    your own time, on the server's clock. It turns over on the minute
+    without a request. A lunch break (Hong Kong, Shanghai) is not shown.
+  - Indices draws up to four stored series. A fund that stands in for an
+    index shows its ticker instead of a level. An index that stopped
+    updating gives way to its fund.
+  - Headlines are outside text. They are bound as text, never as markup, and
+    link only over https.
+  - What the data does not hold is said in words (`missing` in the answer),
+    with a link to Data for an admin. Someone with no portfolio and no
+    watchlist sees the usual exchanges, the index charts and headlines about
+    those indices under their first step.
+  - A read that broke says "Could not read this just now" (`unread` in the
+    answer), never that the data is not there.
+  - Someone with a watchlist but no portfolio sees What moved too, above the
+    index charts.
+  - Counts, days and the list of indices are set in `[today]`
+    (`config/default.toml`).
 - **Dashboard** (admins, `pages/dashboard/`): a standfirst from the checks
   and strategy counts ("All 12 checks passed. 4 approved, 2 on trial."), a
   summary strip (value, cash, positions, drawdown, strategies), then the
