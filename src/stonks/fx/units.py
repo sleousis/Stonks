@@ -4,9 +4,8 @@ Some markets quote in a minor unit. EODHD sends London prices in pence,
 and the lake keeps them as sent, marked by the instrument's currency
 (``GBX``). Brokers and cash work in the major unit (pounds). Production
 reads prices through :func:`price_scales` so every order's decision price,
-limit, stop and sizing is in the major unit. Research keeps the lake's
-units: a backtest prices, fills and values in one unit, so returns are the
-same.
+limit, stop and sizing is in the major unit. A backtest does the same, and
+converts other currencies into its own (:mod:`stonks.fx.account`).
 """
 
 from __future__ import annotations

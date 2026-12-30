@@ -6,9 +6,11 @@ from __future__ import annotations
 
 from datetime import date
 
+import pandas as pd
 import pytest
 
 from stonks.app.charts import ChartService
+from stonks.app.errors import ValidationError
 from stonks.app.lab import BacktestRequest, StrategyRef
 from stonks.app.price_currency import model_book_currencies
 from stonks.app.tca import TcaService
@@ -104,13 +106,8 @@ def test_a_model_book_has_a_currency_only_while_its_instruments_share_one(
         assert model_book_currencies(services.context, state, [sid]) == {}
 
 
-@pytest.mark.parametrize(
-    ("other", "expected"), [("EUR", "EUR"), ("USD", None)], ids=["shared", "mixed"]
-)
-def test_a_backtest_names_the_currency_of_its_basket(settings, seeded, services, other, expected):
-    _quote_in(settings, "UP.US", "EUR")
-    _quote_in(settings, "DOWN.US", other)
-    result = services.lab.run_backtest(
+def _backtest(services):
+    return services.lab.run_backtest(
         BacktestRequest(
             strategy=StrategyRef(class_path=BUY_AND_HOLD),
             universe=["UP.US", "DOWN.US"],
@@ -118,4 +115,30 @@ def test_a_backtest_names_the_currency_of_its_basket(settings, seeded, services,
             end=date(2026, 4, 1),
         )
     )
-    assert result.currency == expected
+
+
+def test_a_backtest_names_the_currency_of_its_basket(settings, seeded, services):
+    _quote_in(settings, "UP.US", "EUR")
+    _quote_in(settings, "DOWN.US", "EUR")
+    result = _backtest(services)
+    assert (result.currency, result.converted_from) == ("EUR", [])
+
+
+def test_a_backtest_of_two_currencies_needs_rates_and_names_the_one_it_kept(
+    settings, seeded, services
+):
+    """REQ-LAB-DATA-15: refused while the rates are missing, then converted."""
+    _quote_in(settings, "UP.US", "EUR")
+    _quote_in(settings, "DOWN.US", "USD")
+    with pytest.raises(ValidationError, match="no USD to EUR rate"):
+        _backtest(services)
+    lake = DuckDBLake(settings.lake.path)
+    for day in pd.bdate_range("2025-09-24", "2026-04-01"):
+        lake.con.execute(
+            "INSERT INTO fx_rates (base_currency, quote_currency, observation_date, rate, source)"
+            " VALUES ('EUR', 'USD', ?, 1.25, 'test')",
+            [day.date()],
+        )
+    lake.close()
+    result = _backtest(services)
+    assert (result.currency, result.converted_from) == ("EUR", ["USD"])

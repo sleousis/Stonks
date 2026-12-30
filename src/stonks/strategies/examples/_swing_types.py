@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
 
 import numpy as np
@@ -88,6 +88,20 @@ class Plan:
         risk = price - self.stop + cost
         return (self.targets[0] - price - cost) / risk if risk > 0 else -math.inf
 
+    def in_money(self, unit: float) -> Plan:
+        """This plan's prices in a book's money (:meth:`Outcome.in_money`)."""
+        if unit == 1.0:
+            return self
+        return replace(
+            self,
+            entry=self.entry * unit,
+            max_entry=self.max_entry * unit,
+            stop=self.stop * unit,
+            targets=tuple(t * unit for t in self.targets),
+            pivot=self.pivot * unit,
+            invalidation=self.invalidation * unit,
+        )
+
 
 @dataclass(frozen=True)
 class Held:
@@ -131,6 +145,22 @@ class Outcome:
     @property
     def long(self) -> bool:
         return self.action in ("enter", "hold", "partial", "add")
+
+    def in_money(self, unit: float) -> Outcome:
+        """This outcome's plan and stops in a book's money, at ``unit`` per
+        price of the bars (``Portfolio.unit``)."""
+        if unit == 1.0 or self.held is None:
+            return self
+        h = self.held
+        held = replace(
+            h,
+            plan=h.plan.in_money(unit),
+            fill=h.fill * unit,
+            risk=h.risk * unit,
+            stop=h.stop * unit,
+            partial_price=h.partial_price * unit,
+        )
+        return replace(self, held=held)
 
 
 @dataclass(frozen=True)

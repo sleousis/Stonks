@@ -128,6 +128,15 @@ class Portfolio:
     #: keeps the book's fills just before a strategy decides. ``None``: the
     #: caller keeps none, so a strategy falls back on its own memory.
     entries: Mapping[str, PositionEntry] | None = field(default=None, compare=False, repr=False)
+    #: One unit of the lake's price in this book's money, per ticker: 0.01
+    #: for a stock stored in pence and a book in pounds, times any FX rate.
+    #: Set with ``entries``. A ticker left out counts as 1 (:meth:`unit`).
+    price_units: Mapping[str, float] | None = field(default=None, compare=False, repr=False)
+
+    def unit(self, ticker: str) -> float:
+        """What a price a strategy read from the lake (an ATR, a stop level)
+        is multiplied by to compare with this book's cash and prices."""
+        return (self.price_units or {}).get(ticker, 1.0)
 
     def apply_fill(self, fill: Fill) -> None:
         current = self.positions.get(fill.ticker, 0.0)

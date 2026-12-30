@@ -55,6 +55,11 @@ Implementations
     the country, the day and the exemptions decide the rate
     (:mod:`stonks.backtest.market_taxes`). The tax is part of the fee and
     also apart in ``TradeCost.tax``;
+  * the cost of changing currency (``conversion``, off by default): a book
+    has one currency (REQ-LAB-DATA-15), so a trade in another one converts
+    the money each way at a commission and a spread
+    (:class:`CurrencyConversionCosts`). It is part of the fee and also apart
+    in ``TradeCost.conversion``;
   * the execution algo assumption (``exec_algo``, roadmap 23.16, off by
     default): the half spread and the impact are scaled by the algo's
     ``spread_factor`` and ``impact_factor`` and its ``timing_bps`` is added
@@ -124,6 +129,9 @@ class Trade:
     #: The day of the trade, which picks a market tax's rate. ``None``: the
     #: day in ``MarketTaxSettings.on``.
     day: date | None = None
+    #: Units of the book's currency per unit of the price's, when the two
+    #: differ and the trade converts money. ``None``: the same currency.
+    fx_rate: float | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +141,8 @@ class TradeCost:
     fee: float
     #: The part of ``fee`` a market takes as tax.
     tax: float = 0.0
+    #: The part of ``fee`` the currency conversion takes.
+    conversion: float = 0.0
 
 
 @runtime_checkable
@@ -226,6 +236,58 @@ class ExecAlgoAssumption(BaseModel):
         return self
 
 
+class CurrencyConversionCosts(BaseModel):
+    """``[backtest.costs.conversion]``: what a trade in another currency than
+    the book's pays to convert the money, on the way in and on the way out.
+    Free by default. The typical figures are the ones a live book plans with
+    (``stonks.execution.fx_conversion``)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    #: The broker's commission on the converted value.
+    commission_bps: float = Field(default=0.0, ge=0.0)
+    #: The least commission per conversion, in the book's currency.
+    commission_min: float = Field(default=0.0, ge=0.0)
+    #: The least commission never takes more than this share of the value.
+    commission_min_share: float = Field(default=0.01, gt=0.0, le=1.0)
+    #: The spread paid on the rate.
+    spread_bps: float = Field(default=0.0, ge=0.0)
+
+    @property
+    def charges(self) -> bool:
+        return self.commission_bps > 0 or self.commission_min > 0 or self.spread_bps > 0
+
+    def cost(self, value: float) -> float:
+        """What converting ``value`` costs, both in the book's currency."""
+        least = min(self.commission_min, self.commission_min_share * value)
+        return max(self.commission_bps / _BPS * value, least) + self.spread_bps / _BPS * value
+
+    def scaled(self, m: float) -> CurrencyConversionCosts:
+        return self.model_copy(
+            update={
+                "commission_bps": self.commission_bps * m,
+                "commission_min": self.commission_min * m,
+                "commission_min_share": (
+                    min(self.commission_min_share * m, 1.0)
+                    if self.commission_min * m > 0
+                    else self.commission_min_share
+                ),
+                "spread_bps": self.spread_bps * m,
+            }
+        )
+
+    @classmethod
+    def typical(cls) -> CurrencyConversionCosts:
+        from stonks.execution.fx_conversion import FxConversionSettings
+
+        live = FxConversionSettings()
+        return cls(
+            commission_bps=live.commission_bps,
+            commission_min=live.commission_min,
+            spread_bps=live.spread_bps,
+        )
+
+
 class CostModelSettings(BaseModel):
     """Settings for ``AssetClassCostModel``. Zero costs by default;
     ``CostModelSettings.realistic()`` is a sensible starting point."""
@@ -246,6 +308,8 @@ class CostModelSettings(BaseModel):
     commissions: CommissionSettings = CommissionSettings()
     #: Taxes on share trades, such as UK stamp duty (REQ-LAB-DATA-21).
     market_taxes: MarketTaxSettings = MarketTaxSettings()
+    #: Converting money for a trade in another currency (REQ-LAB-DATA-15).
+    conversion: CurrencyConversionCosts = CurrencyConversionCosts()
     half_spread_model: HalfSpreadModel = "class"
     #: Cap on a per-ticker half-spread estimate, in bps.
     max_half_spread_bps: float = Field(default=200.0, ge=0.0)
@@ -312,7 +376,7 @@ class CostModelSettings(BaseModel):
         (``impact_bps``, ``impact_gamma`` and
         ``istar.a1``) and ``commissions.commission_multiplier``, which the
         commission schedules, the US regulatory fees and the market taxes
-        read. Every other
+        read, and the currency conversion. Every other
         setting (impact model, spread model, windows, schedules, exec algo)
         is kept. ``max_impact_bps`` scales too, but stays below the bound
         that keeps sell fills at a positive price. ``scaled(1.0)`` costs
@@ -355,6 +419,7 @@ class CostModelSettings(BaseModel):
                 "commissions": self.commissions.model_copy(
                     update={"commission_multiplier": self.commissions.commission_multiplier * m}
                 ),
+                "conversion": self.conversion.scaled(m),
             }
         )
 
@@ -362,7 +427,8 @@ class CostModelSettings(BaseModel):
         """True when no trade can cost anything: no fee, spread, impact,
         commission, regulatory fee, market tax or exec algo cost. A
         commission schedule or ``us_sell_fees`` alone is a cost. Market taxes
-        are one once they cover a ticker (``MarketTaxSettings.charges``)."""
+        are one once they cover a ticker (``MarketTaxSettings.charges``). A
+        conversion cost alone is not counted: it needs a foreign share."""
         algo = _algo_assumption(self.exec_algo)
         if algo is not None and algo.timing_bps != 0:
             return False
@@ -405,6 +471,7 @@ class CostModelSettings(BaseModel):
             impact_bps=100.0,
             max_impact_bps=500.0,
             market_taxes=MarketTaxSettings(enabled=True),
+            conversion=CurrencyConversionCosts.typical(),
         )
 
     @classmethod
@@ -496,7 +563,13 @@ class AssetClassCostModel:
         if taxes.charges and trade.asset_class == "equity":
             rate = taxes.bps(trade.ticker, trade.side, trade.day)
             tax = fill_price * trade.quantity * rate / _BPS * rates.commission_multiplier
-        return TradeCost(fill_price=fill_price, fee=fee + tax, tax=tax)
+        conversion = 0.0
+        if trade.fx_rate is not None and self._settings.conversion.charges:
+            value = fill_price * trade.quantity * trade.fx_rate
+            conversion = self._settings.conversion.cost(value) / trade.fx_rate
+        return TradeCost(
+            fill_price=fill_price, fee=fee + tax + conversion, tax=tax, conversion=conversion
+        )
 
     def impact_components(self, trade: Trade) -> tuple[float, float]:
         """``(temporary, permanent)`` impact in bps, capped together at

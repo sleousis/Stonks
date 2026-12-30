@@ -27,6 +27,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { paramFields, rangeText } from '../../shared/ui/param-form/param-spec';
+import { AccountCurrencyField } from './account-currency-field';
 import { BenchmarkField } from './benchmark-field';
 import {
   type BenchmarkForm,
@@ -104,6 +105,7 @@ export const FREE_PARAMS_LIMIT = 5;
     GuardedSection,
     StrategyPicker,
     WindowFields,
+    AccountCurrencyField,
     BenchmarkField,
     HelpTip,
     PermissionNote,

@@ -68,6 +68,11 @@
           <span class="error">{{ e }}</span>
         }
       </div>
+      <app-account-currency-field
+        idPrefix="bt"
+        [value]="form().accountCurrency"
+        (picked)="patch({ accountCurrency: $event })"
+      />
       <div class="field">
         <label for="bt-rebalance">{{ 'Rebalance every' | t }}</label>
         <input
