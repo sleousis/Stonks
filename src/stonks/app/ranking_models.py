@@ -408,23 +408,14 @@ class RankingModelService:
                 _log.warning("ranking_model.fit_failed", model_id=model_id, error=str(exc))
                 self._store(model_id, recipe, start, cutoff, error=str(exc))
                 return
-        target = self._folder(model_id) / cutoff.isoformat()
-        scratch = target.with_name(f".{cutoff.isoformat()}-{secrets.token_hex(4)}")
+        scratch = self._folder(model_id) / f".{cutoff.isoformat()}-{secrets.token_hex(4)}"
+        state = ranker.fitted_state()
+        fit = {"rows": state["n_rows"], "names": state["n_tickers"], "dates": state["n_dates"]}
         try:
             ranker.save(scratch)
-            shutil.rmtree(target, ignore_errors=True)
-            scratch.replace(target)
+            self._store(model_id, recipe, start, cutoff, files=scratch, fit=fit)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
-        state = ranker.fitted_state()
-        self._store(
-            model_id,
-            recipe,
-            start,
-            cutoff,
-            digest=bundle_sha256(target),
-            fit={"rows": state["n_rows"], "names": state["n_tickers"], "dates": state["n_dates"]},
-        )
 
     def _store(
         self,
@@ -433,14 +424,29 @@ class RankingModelService:
         start: date,
         cutoff: date,
         *,
-        digest: str | None = None,
+        files: Path | None = None,
         fit: dict[str, Any] | None = None,
         error: str | None = None,
     ) -> None:
+        """Keep one version: the row, and ``files`` moved to its folder. A
+        version another training finished first stays as it is, files and
+        all, so its digest keeps matching."""
         day = cutoff.isoformat()
+        target = self._folder(model_id) / day
+        digest = None
         with self._ctx.state() as state, state.transaction():
             kept = bool(state.sql("SELECT 1 FROM ranking_models WHERE id = ?", [model_id]))
+            if state.sql(
+                "SELECT 1 FROM ranking_model_versions"
+                " WHERE model_id = ? AND data_end = ? AND status = 'ready'",
+                [model_id, day],
+            ):
+                return
             if kept:
+                if files is not None:
+                    shutil.rmtree(target, ignore_errors=True)
+                    files.replace(target)
+                    digest = bundle_sha256(target)
                 state.execute(
                     "INSERT INTO ranking_model_versions (model_id, data_end, train_start, label_bars,"
                     " status, artifact_path, artifact_sha256, fit_json, error, created_at)"

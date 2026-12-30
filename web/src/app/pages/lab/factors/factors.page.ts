@@ -36,7 +36,15 @@ const KINDS = ['expression', 'fundamental', 'screen'] as const;
 
 const COLUMNS: readonly TableColumn<FactorView>[] = [
   // The human name leads; the id waits in the row detail (F59).
-  { key: 'id', label: msg('Factor'), mobile: 'title', value: (f) => factorName(f), help: false },
+  // Some names are whole sentences, so the cell may wrap and never pushes Details off.
+  {
+    key: 'id',
+    label: msg('Factor'),
+    mobile: 'title',
+    wrap: true,
+    value: (f) => factorName(f),
+    help: false,
+  },
   {
     key: 'family',
     label: msg('Family'),
@@ -309,6 +317,12 @@ function mediaSignal(query: string): Signal<boolean> {
       display: grid;
       gap: 2px;
       min-width: 0;
+      /* "P/E" and "Beta" are short words: still a whole finger wide. */
+      @include bp.phone {
+        .cell-link {
+          min-width: var(--touch-min);
+        }
+      }
     }
     .factor-id {
       color: var(--muted);

@@ -40,7 +40,10 @@
 }
 
 // Wide tables scroll inside this box on tablets; the page never scrolls sideways.
+// It holds its absolutely placed content (visually hidden words) too: without
+// a position of its own, those stick out of the box and widen the page.
 .table-wrap {
+  position: relative;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 

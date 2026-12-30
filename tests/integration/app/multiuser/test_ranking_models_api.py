@@ -152,3 +152,32 @@ def test_a_model_deleted_while_it_trains_leaves_no_files(
     done = client.app.state.services.runner.wait(job["id"], timeout=120)
     assert done.status == "failed"
     assert not (Path(settings.registry.artifacts_dir) / "ranking_models" / mid).exists()
+
+
+def test_two_trainings_at_once_keep_the_first_ones_files(
+    client, people, lake, settings, monkeypatch
+):
+    """The slower training of the same cutoff finds the version ready. Its
+    own files must not replace the ones the stored digest names."""
+    from stonks.strategies.examples.learning_ranker import LearningRanker
+
+    alice = people["alice"]["headers"]
+    recipe = RECIPE | {"last_cutoff": "2025-10-31"}
+    made = client.post(BASE, json={"name": "Twice", "recipe": recipe}, headers=alice).json()
+    folder = Path(settings.registry.artifacts_dir) / "ranking_models" / made["id"]
+    save = LearningRanker.save
+    kept: dict[Path, bytes] = {}
+
+    def slow_save(self, path):
+        monkeypatch.setattr(LearningRanker, "save", save)
+        # the other training finishes first
+        service = client.app.state.services.ranking_models
+        service._train(people["alice"]["id"], made["id"])
+        kept.update({p: p.read_bytes() for p in folder.rglob("*") if p.is_file()})
+        save(self, path)
+        (Path(path) / "params.json").write_text("{}", encoding="utf-8")
+
+    monkeypatch.setattr(LearningRanker, "save", slow_save)
+    model = _train(client, alice, made["id"])
+    assert [v["status"] for v in model["versions"]] == ["ready"]
+    assert kept and {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()} == kept

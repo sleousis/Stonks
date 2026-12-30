@@ -29,6 +29,7 @@ import {
   type Basket,
   FORMULA_ROUTE,
   defaultBasket,
+  factorMeaning,
   factorName,
   directionText,
   historyText,
@@ -106,6 +107,12 @@ import { FormulaEditor } from './formula-editor';
         </div>
         <div class="panel-body">
           <dl class="facts">
+            @if (meaning(f); as what) {
+              <div>
+                <dt>{{ 'What it measures' | t }}</dt>
+                <dd>{{ what }}</dd>
+              </div>
+            }
             <div>
               <dt>{{ 'Why it should work' | t }}</dt>
               <dd>{{ f.hypothesis || ('None written' | t) }}</dd>
@@ -313,6 +320,7 @@ export class FactorDetailPage {
 
   protected readonly formulaRoute = FORMULA_ROUTE;
   protected readonly direction = directionText;
+  protected readonly meaning = factorMeaning;
   protected readonly history = historyText;
   protected readonly assets = assetClassWords;
   /** The one basket the three sections below share. */

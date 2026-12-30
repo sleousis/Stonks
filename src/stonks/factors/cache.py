@@ -95,6 +95,14 @@ def slot_of(
 SHARED_TABLES = frozenset({"fx_rates"})
 
 
+#: Tables a point-in-time read of a statement table also draws on: its
+#: versions, and the SEC figures that take the vendor's place.
+_BEHIND = {
+    name: (f"{name}_versions", "filed_fact_versions")
+    for name in ("income_statement", "balance_sheet", "cash_flow_statement")
+}
+
+
 def data_fingerprint(
     lake: Any,
     tickers: Sequence[str],
@@ -125,7 +133,7 @@ def data_fingerprint(
         parts: list[Any] = [[int(bars["n"].iloc[0]), str(bars["h"].iloc[0])]]
         if callable(getattr(lake, "get_corporate_actions", None)):
             parts.append(_frame_digest(lake.get_corporate_actions(tickers)))
-        for table in tables:
+        for table in dict.fromkeys(b for t in tables for b in (t, *_BEHIND.get(t, ()))):
             every = f"SELECT COUNT(*) AS n, COALESCE(SUM(hash(t)), 0) AS h FROM {table} t"
             row = (
                 sql(every)

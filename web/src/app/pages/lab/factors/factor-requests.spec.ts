@@ -1,5 +1,7 @@
 import type { WatchlistView } from '../../../api/models';
 import {
+  factorMeaning,
+  factorName,
   FACTOR_STRATEGY_CLASS,
   basketError,
   basketFields,
@@ -138,6 +140,19 @@ describe('factor requests', () => {
 });
 
 describe('factor display helpers', () => {
+  it('calls a screener figure by its short name and keeps the sentence apart', () => {
+    const pe = {
+      id: 'pe_ratio',
+      kind: 'screen',
+      description: 'P/E: Market cap over income.',
+    } as const;
+    expect(factorName(pe)).toBe('P/E');
+    expect(factorMeaning(pe)).toBe('Market cap over income.');
+    const vcp = { id: 'vcp', kind: 'expression', description: 'near the high: 1 or 0' } as const;
+    expect(factorName(vcp)).toBe('Near the high: 1 or 0');
+    expect(factorMeaning(vcp)).toBeNull();
+  });
+
   it('words the direction and warm-up', () => {
     expect(directionText(1)).toBe('Higher is better');
     expect(directionText(-1)).toBe('Lower is better');

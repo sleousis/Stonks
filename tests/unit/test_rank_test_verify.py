@@ -42,7 +42,7 @@ def test_the_figures_are_named_per_bucket_and_period():
     assert figures["spread.whole"] == 0.15
     assert figures["bucket 2.whole.yearly_return"] == 0.2
     assert figures["bucket 1.whole.turnover"] == 1.0
-    assert figures["bucket 1.whole.costs"] == 0.01
+    assert figures["bucket 1.whole.cost"] == 0.01  # the name runs were stored under
     assert figures["universe.whole.yearly_return"] == 0.1
     assert figures["decisions"] == 12
 

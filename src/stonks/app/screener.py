@@ -375,7 +375,9 @@ class ScreenerService:
     def _pinned(self, principal: Principal, spec: ScreenSpec) -> ScreenSpec:
         """``spec`` with each ranking system it names written out whole, at
         its newest version unless the spec names one (REQ-LEAD-RANK-2). A
-        version the spec already holds stays, whatever became of the system."""
+        version the spec already holds stays, whatever became of the system.
+        Held text comes from the caller too, so its factors are checked like
+        a saved system's."""
         rename: dict[str, str] = {}
         rankings: dict[str, str] = {}
         for metric in spec.shown_metrics():
@@ -383,12 +385,12 @@ class ScreenerService:
             if named is None:
                 continue
             ref = metric.removeprefix(FACTOR_PREFIX)
-            text = spec.rankings.get(ref)
-            if text is None:
-                text = self._rankings.freeze(principal.user_id, ref, standalone=True)
-                frozen = FrozenRanking.read(text)
-                assert frozen is not None  # freeze wrote it
-                ref = frozen.ref
+            text = self._rankings.freeze(
+                principal.user_id, spec.rankings.get(ref, ref), standalone=True
+            )
+            frozen = FrozenRanking.read(text)
+            assert frozen is not None  # freeze wrote it
+            ref = frozen.ref
             rename[metric] = f"{FACTOR_PREFIX}{ref}"
             rankings[ref] = text
         if not rankings and not spec.rankings:

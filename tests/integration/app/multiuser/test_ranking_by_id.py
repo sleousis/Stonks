@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 import pytest
@@ -256,3 +257,18 @@ def test_the_library_lists_the_screener_figures(client, people):
     assert got.status_code == 200, got.text
     factors = got.json()["factors"]
     assert factors and {f["kind"] for f in factors} == {"screen"}
+
+
+@pytest.mark.parametrize("factor", ["nope(", "rkm_someoneelse"])
+def test_a_screen_checks_the_ranking_text_it_is_handed(client, people, ranking, factor):
+    """The console sends the written-out ranking back, so anyone can send
+    another one: a factor it cannot run is refused in words, never a crash."""
+    ref = "rks_mine@1"
+    spec = {"root": {"children": [{"factor": factor}]}}
+    held = "ranking:" + json.dumps({"id": "rks_mine", "version": 1, "name": "X", "spec": spec})
+    screen = {"asset_classes": ["equity"], "sort_by": f"factor:{ref}", "rankings": {ref: held}}
+    alice = people["alice"]["headers"]
+    run = client.post("/api/screener/run", json={"spec": screen}, headers=alice)
+    assert run.status_code == 422, run.text
+    saved = client.post("/api/screener/screens", json={"name": "S", "spec": screen}, headers=alice)
+    assert saved.status_code == 422, saved.text
