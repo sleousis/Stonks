@@ -116,6 +116,8 @@ def test_templates_are_titled_by_idea_and_say_when_they_fail_in_both_languages()
         "Ride the trend",
         "Buy a new high",
         "Good companies at a fair price",
+        "Move to the strongest each month",
+        "Buy only in a rising market",
     ]
     for t in TEMPLATES.values():
         for said in (t.name, t.idea, t.fails, t.other_side):

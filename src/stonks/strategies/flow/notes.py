@@ -23,7 +23,7 @@ def notes_of(document: FlowDocument) -> list[Note]:
     it with the block and beside every result of the strategy."""
     out: list[Note] = []
     for b in document.blocks:
-        block = get_block(b.kind)
+        block = get_block(b.kind, b.v)
         if block is None or block.hindsight is None:
             continue
         text, made_on = block.hindsight, b.set.get("made_on")

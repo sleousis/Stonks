@@ -21,6 +21,8 @@ import pandas as pd
 
 from stonks.features.indicators import efficiency_ratio, kama
 from stonks.features.library import rolling_zscore, rsi, trailing_return
+from stonks.strategies.rules.formula import bars_needed, fields_of, formula_node, formula_values
+from stonks.strategies.rules.longer import bars_per, closed_candles, period_ids
 from stonks.strategies.rules.spec import (
     AtrIndicator,
     CloseIndicator,
@@ -28,10 +30,12 @@ from stonks.strategies.rules.spec import (
     DonchianLowIndicator,
     EfficiencyRatioIndicator,
     EmaIndicator,
+    FormulaIndicator,
     FundamentalIndicator,
     KamaIndicator,
     RocIndicator,
     RsiIndicator,
+    ScoreIndicator,
     SmaIndicator,
     VolumeIndicator,
     ZScoreIndicator,
@@ -39,6 +43,9 @@ from stonks.strategies.rules.spec import (
 
 #: Warm-up multiple for recursive (exponentially smoothed) indicators.
 RECURSIVE_WARMUP = 4
+
+#: The most bars a decision reads, about 11 years of days.
+MAX_WINDOW = 2800
 
 
 def _col(bars: Any, name: str) -> Any:
@@ -155,6 +162,51 @@ _WINDOWED: dict[type, Callable[..., Any]] = {
 }
 
 
+def needs_frame(ind: object) -> bool:
+    """True for an indicator worked out from a window as a whole, two values
+    at a time (:func:`last_pair`), instead of as a series over it."""
+    return isinstance(ind, FormulaIndicator) or getattr(ind, "every", None) is not None
+
+
+def last_pair(ind: object, bars: pd.DataFrame) -> tuple[float, float]:
+    """``(previous, current)`` on the last bar of a window (NaN: unknown)."""
+    if not needs_frame(ind):
+        series = compute_indicator(ind, bars)
+        previous = float(series.iloc[-2]) if len(series) >= 2 else np.nan
+        return previous, float(series.iloc[-1])
+    columns = {c: bars[c].to_numpy(dtype=float) for c in indicator_columns(ind)}
+    stamps = pd.to_datetime(bars["timestamp"]).to_numpy(dtype="datetime64[us]")
+    current = whole_value(ind, stamps, columns)
+    if len(bars) < 2:
+        return np.nan, current
+    return whole_value(ind, stamps[:-1], {c: v[:-1] for c, v in columns.items()}), current
+
+
+def whole_value(ind: Any, stamps: np.ndarray, columns: Mapping[str, np.ndarray]) -> float:
+    """The value of a :func:`needs_frame` indicator on the last bar."""
+    if ind.every is None:
+        return float(formula_values(ind.expression, _rows(columns), last=1)[0, 0])
+    need = required_bars(ind)
+    candles = closed_candles(period_ids(stamps, ind.every), columns, need)
+    if candles is None:
+        return np.nan
+    if isinstance(ind, FormulaIndicator):
+        held = {c: candles[c].to_numpy(dtype=float) for c in candles}
+        return float(formula_values(ind.expression, _rows(held), last=1)[0, 0])
+    return float(compute_indicator(ind, candles).iloc[-1])
+
+
+def _rows(columns: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
+    return {c: v[None, :] for c, v in columns.items()}
+
+
+def window_bars(ind: Any) -> int:
+    """Bars of the decision's own candles a decision reads for ``ind``."""
+    need = required_bars(ind)
+    every = getattr(ind, "every", None)
+    return need if every is None else (need + 1) * bars_per(every)
+
+
 def compute_indicator(ind: object, bars: pd.DataFrame) -> pd.Series:
     """The indicator's series over ``bars`` (NaN while warming up)."""
     if bars.empty:
@@ -164,6 +216,8 @@ def compute_indicator(ind: object, bars: pd.DataFrame) -> pd.Series:
 
 def indicator_columns(ind: object) -> tuple[str, ...]:
     """The bar columns a price indicator reads."""
+    if isinstance(ind, FormulaIndicator):
+        return fields_of(formula_node(ind.expression))
     if isinstance(ind, VolumeIndicator):
         return ("volume",)
     if isinstance(ind, SmaIndicator | EmaIndicator | ZScoreIndicator):
@@ -197,9 +251,12 @@ def compute_windows(ind: object, columns: Mapping[str, np.ndarray]) -> np.ndarra
 
 
 def required_bars(ind: object) -> int:
-    """Bars needed for the indicator's value on the last bar to be warm."""
-    if isinstance(ind, CloseIndicator | VolumeIndicator | FundamentalIndicator):
+    """Bars (of the candles it reads) needed for the indicator's value on
+    the last bar to be warm."""
+    if isinstance(ind, CloseIndicator | VolumeIndicator | FundamentalIndicator | ScoreIndicator):
         return 1
+    if isinstance(ind, FormulaIndicator):
+        return bars_needed(ind.expression)
     period = int(ind.period)
     if isinstance(ind, EmaIndicator):
         return RECURSIVE_WARMUP * period

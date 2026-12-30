@@ -13,6 +13,8 @@ from tests.integration.app.test_api import AUTH
 
 #: Reference lists whose size is set by the code, not by use.
 CATALOGS = {
+    # One row per block of one draft with a newer version, at most 100 blocks.
+    "/api/studio/drafts/{draft_id}/upgrades",
     "/api/catalog/strategies",
     "/api/catalog/intervals",
     "/api/catalog/asset-classes",

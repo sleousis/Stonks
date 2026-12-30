@@ -52,6 +52,17 @@ import { say } from './flow-model';
         <span>{{ c }}</span>
       </p>
     }
+    @if (pace(); as p) {
+      <!-- Said where the candle is chosen, before a trial (REQ-FLOW-TEST-6). -->
+      <div class="pace callout" data-tone="warn" role="note">
+        <p>{{ say(p.message) }}</p>
+        @if (p.fix.edits.length && !readonly()) {
+          <button type="button" class="btn btn-compact" (click)="useDaily()">
+            {{ say(p.fix.text) }}
+          </button>
+        }
+      </div>
+    }
     @if (describing() || doc()?.description) {
       <div class="field">
         <label for="flow-description">
@@ -109,6 +120,18 @@ import { say } from './flow-model';
     .field:has(textarea) {
       flex: 1 1 100%;
     }
+    .pace {
+      display: grid;
+      flex: 1 1 100%;
+      gap: var(--space-2);
+      p {
+        max-width: 70ch;
+        font-size: var(--text-sm);
+      }
+      .btn {
+        justify-self: start;
+      }
+    }
     .clock {
       display: flex;
       align-items: center;
@@ -154,6 +177,11 @@ export class FlowHead {
   protected readonly interval = computed(() => this.doc()?.decides?.interval ?? '1d');
   /** "Decides after the close, trades at the next open.", from the server. */
   protected readonly clock = computed(() => say(this.editor.flow()?.clock));
+  protected readonly say = say;
+  /** The daily run decides once a day, slower than this strategy was drawn for. */
+  protected readonly pace = computed(
+    () => this.editor.check()?.problems.find((p) => p.code === 'daily_run_is_slower') ?? null,
+  );
   /** The description field shows once there is one, or a person asks for it. */
   protected readonly describing = signal(false);
 
@@ -162,6 +190,10 @@ export class FlowHead {
     void this.editor.apply([{ op: 'set_interval', interval }], {
       label: t('how long each candle is'),
     });
+  }
+
+  protected useDaily(): void {
+    this.setInterval('1d');
   }
 
   protected startDescribing(): void {

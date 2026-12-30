@@ -61,8 +61,13 @@ FIELDS: dict[str, dict[str, bool]] = {
         "risk": True,
         "tunables": True,
         "regime": True,
+        "breadth": True,
+        "schedule": True,
+        # a record of what drew the rules, never read by a decision
+        "blocks": False,
+        "off": False,
     },
-    "UniverseFilter": {"asset_classes": True, "tickers": True},
+    "UniverseFilter": {"asset_classes": True, "tickers": True, "universe_id": True},
     "RankSpec": {"by": True, "order": True},
     "Sizing": {"max_positions": True, "top_k": True, "allocation": True},
     "RiskExits": {
@@ -74,6 +79,7 @@ FIELDS: dict[str, dict[str, bool]] = {
     },
     "Tunable": {"path": True, "low": True, "high": True},
     "RegimeGate": {"conditions": True, "k": True},
+    "BreadthGate": {"condition": True, "at_least": True},
 }
 
 #: Two names of one indicator.
@@ -88,7 +94,7 @@ def meaning_form(spec: Any) -> dict[str, Any]:
     """The plain JSON form of what ``spec`` does (raises ``RuleSpecError``
     for a spec that is not valid)."""
     rule: RuleSpec = validate_spec(spec)
-    defined = {i.id: _indicator(i) for i in rule.indicators}
+    defined = _defined(rule)
     sizing, risk = rule.sizing, rule.risk
     # at most that many slots are free, so a larger pick changes nothing
     top_k = sizing.top_k if (sizing.top_k or sizing.max_positions) < sizing.max_positions else None
@@ -115,6 +121,16 @@ def meaning_form(spec: Any) -> dict[str, Any]:
             rule.regime.k,
             sorted(json.dumps(c, sort_keys=True) for c in rule.regime.conditions),
         ]
+    if rule.universe.universe_id is not None:
+        form["universe_id"] = rule.universe.universe_id
+    if rule.breadth is not None:
+        form["breadth"] = [
+            _condition(rule.breadth.condition, defined),
+            float(rule.breadth.at_least),
+        ]
+    # every bar of daily rules is a day already
+    if rule.schedule is not None and (rule.schedule, rule.interval) != ("day", "1d"):
+        form["schedule"] = rule.schedule
     if rule.tunables:
         form["tunables"] = sorted(
             [_tunable_place(rule, t.path), float(t.low), float(t.high)] for t in rule.tunables
@@ -142,9 +158,17 @@ def _tunable_place(rule: RuleSpec, path: str) -> str:
     head, dot, rest = path.partition("].")
     if head.startswith("indicators[") and dot:
         index = int(head.removeprefix("indicators["))
-        indicator = _indicator(rule.indicators[index])
+        indicator = _defined(rule)[rule.indicators[index].id]
         return json.dumps([indicator, rest], sort_keys=True)
     return path
+
+
+def _defined(rule: RuleSpec) -> dict[str, Any]:
+    """Every indicator by id, a score naming what it scores by its meaning."""
+    out = {i.id: _indicator(i) for i in rule.indicators}
+    for score in rule.scores:
+        out[score.id] = {**out[score.id], "of": out[score.of]}
+    return out
 
 
 def _indicator(indicator: Any) -> dict[str, Any]:

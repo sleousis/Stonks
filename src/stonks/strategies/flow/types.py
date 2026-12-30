@@ -1,4 +1,8 @@
-"""The seven things a connection can carry (REQ-FLOW-WIRE-1)."""
+"""The nine things a connection can carry (REQ-FLOW-WIRE-1).
+
+Seven are about names. ``market`` is one yes or no for the whole market, so
+it never passes for the yes or no of a name (REQ-FLOW-WIRE-3), and ``days``
+is the rhythm of the decisions (REQ-FLOW-BLOCK-6)."""
 
 from __future__ import annotations
 
@@ -7,7 +11,9 @@ from typing import Literal, get_args
 
 from stonks.strategies.flow.words import Words
 
-FlowType = Literal["names", "prices", "number", "yes_no", "score", "picks", "targets"]
+FlowType = Literal[
+    "names", "prices", "number", "yes_no", "score", "picks", "targets", "market", "days"
+]
 FLOW_TYPES: tuple[FlowType, ...] = get_args(FlowType)
 
 
@@ -61,5 +67,18 @@ TYPE_WORDS: dict[FlowType, TypeWords] = {
             "needs a share of the money for each name",
             "χρειάζεται ένα ποσοστό των χρημάτων ανά τίτλο",
         ),
+    ),
+    "market": TypeWords(
+        Words("Yes or no for the market", "Ναι ή όχι για την αγορά"),
+        Words("is one yes or no for the whole market", "είναι ένα ναι ή όχι για όλη την αγορά"),
+        Words(
+            "needs one yes or no for the whole market",
+            "χρειάζεται ένα ναι ή όχι για όλη την αγορά",
+        ),
+    ),
+    "days": TypeWords(
+        Words("Days", "Ημέρες"),
+        Words("gives the days to decide on", "δίνει τις ημέρες των αποφάσεων"),
+        Words("needs the days to decide on", "χρειάζεται τις ημέρες των αποφάσεων"),
     ),
 }

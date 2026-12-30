@@ -123,7 +123,7 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     number = second.get_by_label("Number on the right of condition 2")
     number.fill("0")
     number.press("Tab")
-    expect(step(page, "Buy when")).to_contain_text("Change in price is over 0")
+    expect(step(page, "Buy when")).to_contain_text("“Change in price” is over 0")
     if v.phone:
         form.get_by_role("button", name="Close").click()
 

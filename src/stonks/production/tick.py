@@ -211,6 +211,7 @@ from stonks.production.live.stops import (
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
 from stonks.production.order_lineage import data_lineage, stamp_lineage
+from stonks.production.own_lists import OwnList, names_of, own_lists
 from stonks.production.ownership import (
     drop_unowned_crossings,
     managed_view,
@@ -437,6 +438,15 @@ class TickSettings:
     #: from (REQ-ACCT-SET-7). ``None`` (a direct construction): the tick
     #: fingerprints these tick settings instead.
     settings_hash: str | None = None
+    #: The strategies that choose from a stored universe of their own, each
+    #: with its list on the day (REQ-FLOW-BLOCK-20). ``None``: the tick
+    #: resolves them itself.
+    own_lists: Mapping[str, OwnList] | None = None
+
+    def names(self, strategy_ids: Collection[str] | None = None) -> list[str]:
+        """The tick's universe and what the lists of ``strategy_ids``
+        (default: every strategy) add to it."""
+        return list(dict.fromkeys([*self.universe, *names_of(self.own_lists or {}, strategy_ids)]))
 
     def __post_init__(self) -> None:
         self.simulated_costs  # noqa: B018 - validates costs vs legacy (not both)
@@ -891,6 +901,7 @@ class _TickRun:
                     costs=self.settings.costs,
                     check=self.check_time,
                     session=self.pit_session(),
+                    own=self.settings.own_lists,
                 ).score(as_of=self.as_of)
             except Exception as exc:
                 self._shadow_error = exc
@@ -922,7 +933,7 @@ class _TickRun:
     def vols(self, tickers: Sequence[str]) -> dict[str, float]:
         """Annual volatilities from daily history up to ``as_of``."""
         if self._vols is None:
-            universe = sorted({*self.settings.universe, *tickers})
+            universe = sorted({*self.settings.names(), *tickers})
             history = load_history(self.lake, universe, self.as_of, bars=_VOL_HISTORY_BARS)
             self._vols = vols_from_history(history)
         missing = [t for t in tickers if t not in self._vols]
@@ -936,9 +947,7 @@ class _TickRun:
         reads through it, so each series is read once per tick (P12, plan
         rows 1 and 30). It lists the names the tick was asked for."""
         if self._pit is None:
-            self._pit = PitSession(
-                self.lake, listed=_listed_names(self.settings, self.lake, self.as_of)
-            )
+            self._pit = _pit_session(self.settings, self.lake, self.as_of)
         return self._pit
 
     def market_history(
@@ -950,21 +959,24 @@ class _TickRun:
         return portfolio_returns.market_history(view, tickers, lookback=lookback)
 
 
-def _listed_names(settings: TickSettings, lake: DuckDBLake, as_of: date) -> tuple[str, ...]:
-    """The names the tick's strategies see listed, what a lab run over the
-    same universe lists (REQ-PORT-TICK-25), never the whole lake (P49)."""
+def _pit_session(settings: TickSettings, lake: DuckDBLake, as_of: date) -> PitSession:
+    """The tick's session. It lists the names the tick's strategies see, what
+    a lab run over the same universe lists (REQ-PORT-TICK-25), never the
+    whole lake (P49)."""
     ranked: Sequence[str] = ()
     if settings.ranked_universe:
         try:
             ranked = resolve_tick_universe(lake, settings.ranked_universe, as_of)
         except KeyError:  # a stored universe with no members yet
             _log.warning("tick.ranked_universe_empty", universe_id=settings.ranked_universe)
-    return listed_tickers([*settings.universe, *ranked], settings.benchmark)
+    traded = [*settings.universe, *ranked]
+    return PitSession(lake, listed=listed_tickers(traded, settings.benchmark), traded=traded)
 
 
 def _priced_names(state: SqliteState, settings: TickSettings, plan: TickPlan) -> set[str]:
-    """Every name the tick may buy: the universes and the waiting orders."""
-    names = set(settings.universe)
+    """Every name the tick may buy: the universes, the strategies' own lists
+    and the waiting orders."""
+    names = set(settings.names())
     for book in plan.books:
         names.update(book.spec.universe or ())
     waiting = state.sql(
@@ -992,9 +1004,12 @@ def _run_tick_body(
     if not scoped and any(not b.legacy for b in plan.books):
         raise ValueError("portfolio books need the accounts schema; run `stonks db init`")
 
-    settings = settings.with_market_taxes(lake, _priced_names(state, settings, plan), as_of)
     clock = _PhaseClock()
-    pit = PitSession(lake, listed=_listed_names(settings, lake, as_of))
+    if settings.own_lists is None:
+        only = settings.universe if settings.scoped else None
+        settings = replace(settings, own_lists=own_lists(registry, lake, as_of, tickers=only))
+    settings = settings.with_market_taxes(lake, _priced_names(state, settings, plan), as_of)
+    pit = _pit_session(settings, lake, as_of)
     # 1. signal phase: every active strategy scored once.
     with TickDeadline(
         lake, settings.signal_timeout_seconds, "scoring the strategies", _SIGNAL_LIMIT
@@ -1011,6 +1026,7 @@ def _run_tick_body(
             costs=settings.costs,
             check=deadline.check,
             session=pit,
+            own=settings.own_lists,
         ).score(as_of=as_of)
     pool = StrategyPool(registry, lake, costs=settings.costs)
     pool.add(signals)
@@ -1400,7 +1416,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     scope = portfolio_id if run.scoped else None
     log = log.bind(portfolio_id=portfolio_id) if not book.legacy else log
     universe = (
-        list(book.spec.universe) if book.spec.universe is not None else list(settings.universe)
+        list(book.spec.universe)
+        if book.spec.universe is not None
+        else settings.names(_book_strategies(run, book))
     )
     is_default = portfolio_id == DEFAULT_PORTFOLIO_ID
 
@@ -2013,7 +2031,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     if settings.scoped:
         # the scope is the tick's tickers, even when the portfolio has its own
         # universe: the ranker scored only them (BE-03)
-        allowed = set(settings.universe) & set(universe)
+        allowed = set(settings.names(_book_strategies(run, book))) & set(universe)
         outside = sorted({o.ticker for o in proposed if o.ticker not in allowed})
         if outside:
             log.info("tick.outside_universe_skipped", tickers=outside)
@@ -3571,7 +3589,7 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
         shadow_actions = load_corporate_actions(lake, [*shadow_held, *waiting])
         book = load_prices(
             lake,
-            settings.universe,
+            settings.names(),
             shadow_held,
             run.as_of,
             max_staleness_days=settings.max_price_staleness_days,
@@ -3586,7 +3604,7 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
                 shadow_prices,
                 run.as_of,
                 policy=settings.risk,
-                universe=[*settings.universe, *shadow_held],
+                universe=[*settings.names(), *shadow_held],
                 cost_model=settings.costs,
                 volumes=book.volumes,
             )
@@ -3595,7 +3613,7 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
             run.registry,
             shadow.ranked(),
             book.prices,
-            _asset_classes(lake, [*settings.universe, *shadow_held]),
+            _asset_classes(lake, [*settings.names(), *shadow_held]),
             run.as_of,
             run.tick_id,
             settings,
@@ -3632,6 +3650,8 @@ def _version_book_phase(
     settings, state = run.settings, run.state
     try:
         loaders = {b.store.book_id: b.load for b in books}
+        own = settings.own_lists or {}
+        version_lists = {b.store.book_id: own[b.strategy_id] for b in books if b.strategy_id in own}
         signals = Ranker(
             registry=run.registry,
             lake=run.lake,
@@ -3642,6 +3662,7 @@ def _version_book_phase(
             costs=settings.costs,
             check=run.check_time,
             session=run.pit_session(),
+            own=version_lists,
         ).score(as_of=run.as_of)
 
         def strategy(bid: str) -> Strategy:
@@ -3654,7 +3675,7 @@ def _version_book_phase(
             [b.store for b in books],
             signals.ranked(),
             book.prices,
-            _asset_classes(run.lake, [*settings.universe, *held]),
+            _asset_classes(run.lake, [*settings.names(), *held]),
             run.as_of,
             run.tick_id,
             settings,
@@ -3676,7 +3697,7 @@ def _version_book_phase(
             state,
             run.lake,
             [(b.strategy_id, b.version, strategy(b.store.book_id)) for b in books],
-            [*settings.universe, *held],
+            [*settings.names(), *held],
             run.as_of,
         )
     except Exception as exc:  # a model that fails to load must not fail the tick

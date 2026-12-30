@@ -38,6 +38,7 @@ export type RoutePermission =
   | 'settings.read'
   | 'status.read'
   | 'strategy.go_live'
+  | 'strategy.lockbox'
   | 'strategy.promote'
   | 'strategy.trial'
   | 'tokens.manage'
@@ -457,10 +458,12 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/studio/drafts/{draft_id}/duplicate': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/enable': 'strategy.go_live',
   'POST /api/studio/drafts/{draft_id}/estimate': 'lab.run',
+  'POST /api/studio/drafts/{draft_id}/export': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/flow/edits': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/flow/values': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/flow/values/fetch': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/lab-runs': 'lab.run',
+  'POST /api/studio/drafts/{draft_id}/lockbox': 'strategy.lockbox',
   'POST /api/studio/drafts/{draft_id}/practice-end': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/quick-test': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/register': 'strategy.trial',
@@ -469,6 +472,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/studio/drafts/from-strategy/{strategy_id}': 'lab.run',
   'POST /api/studio/first-visit': 'lab.run',
   'POST /api/studio/flow/check': 'lab.run',
+  'POST /api/studio/imports': 'lab.run',
   'POST /api/studio/spec/validate': 'lab.run',
   'POST /api/subscriptions': 'paper.manage',
   'POST /api/symbol-changes': 'operations.run',
