@@ -192,6 +192,7 @@ def test_every_tool_argument_that_takes_an_instrument_is_checked():
     others = {
         "by", "limit", "top", "scope", "kind", "spec", "csv", "exchange", "targets", "basket",
         "universe_id", "watchlist_id", "n_quantiles", "if_no_prices", "source_code",
+        "account_currency",
     }  # fmt: skip
     seen: set[str] = set()
     for info in tool_index(60.0).for_toolsets(None):

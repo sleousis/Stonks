@@ -215,6 +215,14 @@ Benchmark = Annotated[
         "(equal-weight universe), a ticker such as QQQ.US, or none; default [lab] benchmark",
     ),
 ]
+AccountCurrency = Annotated[
+    str | None,
+    Field(
+        pattern=r"^[A-Z]{3}$",
+        description="the one currency the test keeps its money in, e.g. EUR; shares in other "
+        "currencies are converted at each day's rate. Default: the one most tickers trade in",
+    ),
+]
 EmbargoBars = Annotated[
     int | None,
     Field(

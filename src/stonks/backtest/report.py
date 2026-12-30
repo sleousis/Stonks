@@ -205,6 +205,11 @@ class BacktestReport:
     #: What the trades cost and which fee rules priced them
     #: (``stonks.backtest.costs_paid``); ``None`` until a caller attaches it.
     costs: CostsPaid | None = None
+    #: The one currency every amount is in, in its major unit (ISO code), or
+    #: ``None`` when nothing says what the tickers trade in.
+    currency: str | None = None
+    #: The other currencies whose shares were converted into it.
+    converted_from: tuple[str, ...] = ()
 
     @property
     def profit_factor(self) -> float:

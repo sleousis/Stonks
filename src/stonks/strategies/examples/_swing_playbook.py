@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -87,6 +87,13 @@ class Admitted:
     context: Mapping[str, Any] = field(default_factory=dict)
     adv_dollars: float | None = None
 
+    def in_money(self, unit: float) -> Admitted:
+        """The plan and the traded value in a book's money."""
+        if unit == 1.0:
+            return self
+        adv = None if self.adv_dollars is None else self.adv_dollars * unit
+        return replace(self, plan=self.plan.in_money(unit), adv_dollars=adv)
+
 
 @dataclass(frozen=True)
 class PlaybookEvaluation:
@@ -95,6 +102,16 @@ class PlaybookEvaluation:
     scores: dict[str, float]
     entries: dict[str, Admitted]
     sectors: SectorView | None = None
+
+    def in_money(self, book: Portfolio) -> PlaybookEvaluation:
+        """Every plan and stop in ``book``'s money, the bars' unit undone."""
+        if not book.price_units:
+            return self
+        return replace(
+            self,
+            states={t: o.in_money(book.unit(t)) for t, o in self.states.items()},
+            entries={t: a.in_money(book.unit(t)) for t, a in self.entries.items()},
+        )
 
 
 def _replace_plan(plan: Plan, **changes: Any) -> Plan:
@@ -684,7 +701,7 @@ class PlaybookEngine:
         p = self.params
         at = as_datetime(as_of)
         last = self._pb_last
-        ev = last if last is not None and last.at == at else None
+        ev = last.in_money(portfolio) if last is not None and last.at == at else None
         picked = {t: r for r, t in my_picks if r > 0}
         held = {t: q for t, q in sorted(portfolio.positions.items()) if q > 0}
         self._pb_settle_pending(held)

@@ -47,6 +47,7 @@ from stonks.backtest.report import BacktestReport
 from stonks.core.interval import Interval
 from stonks.core.timeutil import as_datetime
 from stonks.features.price_adjustment import SeriesAdjustment
+from stonks.fx.account import load_account_money
 from stonks.stats.hac import default_lags
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
@@ -121,9 +122,15 @@ def benchmark_curve(
     universe: Sequence[str] = (),
     interval: Interval = Interval.DAY_1,
     initial_value: float = 1.0,
+    currency: str | None = None,
 ) -> BenchmarkCurve | None:
     """Buy-and-hold curve of ``spec`` on ``dates`` (ascending), starting at
-    ``initial_value``; ``None`` for no spec, no dates, or no usable bars."""
+    ``initial_value``; ``None`` for no spec, no dates, or no usable bars.
+
+    With ``currency`` (the book's) a ticker in another one is held the way
+    the book would hold it, at each day's rate (:mod:`stonks.fx.account`). It
+    has no price before its first rate, so ``auto`` then uses the equal
+    weight universe."""
     norm = normalize_spec(spec)
     if norm is None or not dates:
         return None
@@ -136,6 +143,16 @@ def benchmark_curve(
     else:
         tickers = [norm]
     prices = _aligned_prices(lake, tickers, stamps, interval)
+    if currency is not None and prices:
+        money = load_account_money(
+            lake, prices, currency=currency, end=stamps[-1], interval=interval
+        )
+        if money.converts:
+            prices = {
+                t: s * money.factors(t, stamps) if t in money.foreign else s
+                for t, s in prices.items()
+            }
+            prices = {t: s for t, s in prices.items() if not np.isnan(s).all()}
 
     if norm == "auto" and AUTO_BENCHMARK_TICKER in prices:
         series = prices[AUTO_BENCHMARK_TICKER]

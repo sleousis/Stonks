@@ -109,8 +109,8 @@ class BacktestCostsView(BaseModel):
     )
     currency: str | None = Field(
         default=None,
-        description="The currency of every amount here, the same as the result's. Null when the "
-        "basket mixes currencies or one is unknown.",
+        description="The currency of every amount here, the same as the result's. Null when "
+        "a ticker's currency is unknown.",
     )
     total: FiniteFloat = Field(description="Everything the trades cost.")
     fees: FiniteFloat = Field(description="Commissions, percentage fees and regulatory fees.")
@@ -121,6 +121,11 @@ class BacktestCostsView(BaseModel):
     )
     tax_gaps: list[MarketTaxGapView] = Field(
         default=[], description="Traded tickers whose tax rests on something the data lacks."
+    )
+    conversion: FiniteFloat = Field(
+        default=0.0,
+        description="What changing currency took, for shares that trade in another one than the "
+        "test's money. It is in the total and not in the fees.",
     )
     spread_and_impact: FiniteFloat = Field(
         description="What the spread and the price impact of the orders took."
@@ -150,6 +155,7 @@ class BacktestCostsView(BaseModel):
                 for t in paid.taxes
             ],
             tax_gaps=[MarketTaxGapView(ticker=t, reason=r) for t, r in paid.tax_gaps],
+            conversion=paid.conversion,
             spread_and_impact=paid.spread_and_impact,
             share_of_start=paid.share_of_start,
         )
