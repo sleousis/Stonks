@@ -545,6 +545,14 @@ CASES: dict[str, Case] = {
     "get_draft_checks": _c(
         "GET", "/api/studio/drafts/{draft_id}/checks", lambda i: {"draft_id": i["draft"]}
     ),
+    "compare_draft_versions": _c(
+        "GET",
+        "/api/studio/drafts/{draft_id}/compare",
+        lambda i: {"draft_id": i["draft"], "first": 1, "second": 2},
+    ),
+    "get_draft_upgrades": _c(
+        "GET", "/api/studio/drafts/{draft_id}/upgrades", lambda i: {"draft_id": i["draft"]}
+    ),
     "list_connections": _c("GET", "/api/connections"),
     "get_connection_accounts": _c(
         "GET",

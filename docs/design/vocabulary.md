@@ -98,6 +98,7 @@ A strategy drawn in Build a strategy is made of blocks. The words of each block,
 | Off, Not used, Needs setup, Failed, Check this, Updating, Ready | Κλειστό, Δεν χρησιμοποιείται, Χρειάζεται ρύθμιση, Απέτυχε, Ελέγξτε το, Ενημερώνεται, Έτοιμο | What a block says about itself. The first that applies is shown. |
 | Chosen knowing what happened later | Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα | Names typed by hand. Shown with the block and beside every result. |
 | Map | Χάρτης | The blocks left to right through the five columns, from 1100 px wide. Never "graph", "canvas" or "flow". |
+| Place | Θέση | One spot on a block that can take the connection being made. Never port, socket or target. |
 | Steps | Βήματα | The step list: the blocks top to bottom in the order the strategy works. Never "graph" or "flow". |
 | In words | Με λόγια | The strategy read as sentences. For reading: a tap on a sentence opens its block. |
 | Edit in steps | Αλλαγές στα βήματα | On a phone the map is for reading, and changes are made in Steps. |

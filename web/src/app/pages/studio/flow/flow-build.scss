@@ -175,8 +175,13 @@
   align-items: baseline;
   gap: var(--space-1) var(--space-4);
 
+  // One line of names, so the map starts as high as it can.
   .to-fix {
-    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    padding-left: 0;
+    list-style: none;
   }
 }
 
@@ -209,4 +214,17 @@
 
 .panel-sub.unused {
   color: var(--ink-2);
+}
+
+// A block that can be carried to the map. A finger that moves up or down
+// still scrolls the list: moving sideways, toward the map, picks it up.
+.choice.can-carry {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.carry-hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
 }

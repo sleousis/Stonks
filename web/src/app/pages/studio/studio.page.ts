@@ -74,6 +74,21 @@ class MyStrategy(BaseStrategy):
         return []
 `;
 
+/** The largest file the server reads. */
+const MAX_FILE_BYTES = 512 * 1024;
+
+/** The JSON object in a file, or null when it holds none. */
+async function readJson(file: Blob): Promise<Record<string, unknown> | null> {
+  try {
+    const value: unknown = JSON.parse(await file.text());
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Starting points offered when creating a draft. */
 interface StartOption {
   id: string;
@@ -270,6 +285,44 @@ export class StudioPage {
       if (e instanceof ApiError && e.status === 403) this.codeRefused.set(e.message);
     } finally {
       this.createBusy.set(false);
+    }
+  }
+
+  // ---- a strategy as a file (REQ-FLOW-SHARE-1) ----------------------------------
+  protected readonly importing = signal(false);
+  protected readonly importError = signal<string | null>(null);
+
+  /** Read a strategy file and open it as a new draft. The server checks what it holds. */
+  async importFile(input: Pick<HTMLInputElement, 'files' | 'value'>): Promise<void> {
+    const file = input.files?.[0];
+    if (!file || this.importing() || !this.canLab()) return;
+    this.importing.set(true);
+    this.importError.set(null);
+    try {
+      if (file.size > MAX_FILE_BYTES) {
+        this.importError.set(t('This file is too big to be a strategy.'));
+        return;
+      }
+      const content = await readJson(file);
+      if (!content) {
+        this.importError.set(t('This is not a strategy file from Stonks.'));
+        return;
+      }
+      const draft = await this.studio.import(content);
+      const lists = draft.missing_lists.length;
+      this.toasts.success(
+        lists
+          ? t('Opened {name} as a new draft. Choose its stocks, because its list was private.', {
+              name: draft.name,
+            })
+          : t('Opened {name} as a new draft.', { name: draft.name }),
+      );
+      await this.router.navigate(['/studio', draft.draft_id]);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      input.value = ''; // the same file can be picked again
+      this.importing.set(false);
     }
   }
 

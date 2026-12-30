@@ -27,6 +27,7 @@ never waits for the lake writer.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -34,13 +35,15 @@ from typing import Any
 from stonks.accounts import Role
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
-from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.errors import NotFoundError, SaidError, ValidationError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK, today
+from stonks.production.own_lists import own_universe
 from stonks.store.state import SqliteState
 from stonks.universes import UniverseDefinition
 from stonks.universes.store import UniverseStore
-from stonks.universes.usage import open_universes
+from stonks.universes.usage import confirmed_lists, open_universes
 
 #: Shortest reason a trading-universe change takes.
 MIN_REASON = 3
@@ -105,6 +108,16 @@ class UniverseAccess:
             return True
         return universe_id in (self.open_ids() if opened is None else opened)
 
+    def is_private(self, universe_id: str) -> bool:
+        """Whether its owner keeps it to themselves. The universe the tick
+        trades is everybody's, whatever its switch."""
+        row = self.rows().get(universe_id)
+        return row is not None and not row[1] and universe_id != self.trading_universe()
+
+    def owner_of(self, universe_id: str) -> str | None:
+        row = self.rows().get(universe_id)
+        return None if row is None else row[0]
+
     def open_ids(self) -> set[str]:
         """The universes everyone may read whatever their switch: the one
         the tick trades, and the ones an active strategy or an enabled
@@ -136,6 +149,77 @@ class UniverseAccess:
             return
         if not self._readable_by(user_id, universe_id):
             raise NotFoundError(f"no universe {universe_id!r}")
+
+    def check_follow(self, principal: Principal | None, strategy_id: str) -> None:
+        """A strategy that chooses from a list the person may not see cannot
+        be followed, unless the list's owner opened it with that strategy
+        (REQ-FLOW-SAFE-4)."""
+        named = self._unopened_list(strategy_id)
+        if named is not None:
+            self.check_read(principal, named)
+
+    def _unopened_list(self, strategy_id: str) -> str | None:
+        """The stored list a registered strategy chooses from, unless its
+        owner opened it to everyone with that strategy."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT class_path, params_json, status FROM strategies WHERE id = ?",
+                [strategy_id],
+            )
+            if not rows:
+                return None  # the caller says so
+            named = own_universe(rows[0]["class_path"], json.loads(rows[0]["params_json"] or "{}"))
+            if named is None:
+                return None
+            opened = confirmed_lists(state, {strategy_id: (rows[0]["status"], named)})
+        return None if opened else named
+
+    def check_strategy(self, user_id: str | None, ref: Any, *, registers: bool = False) -> None:
+        """The rules of a strategy sent to a test may carry any universe id.
+        One the person may not read is a 404 here too, or the names a test
+        trades would give the list away (REQ-FLOW-SAFE-4). A run that
+        ``registers`` puts no private list on trial: that takes the yes only
+        the Studio asks for."""
+        if getattr(ref, "strategy_id", None) is not None:
+            named = self._unopened_list(ref.strategy_id)
+        elif getattr(ref, "class_path", None) is not None:
+            named = own_universe(ref.class_path, ref.params or {})
+        else:
+            return
+        if named is None:
+            return
+        self.check_usable(user_id, named)
+        if registers:
+            self.refuse_unconfirmed(named)
+            self.refuse_huge(named)
+
+    def refuse_unconfirmed(self, universe_id: str | None) -> None:
+        """A lab run cannot ask whether everyone may see a private list."""
+        if universe_id is not None and self.is_private(universe_id):
+            raise SaidError(
+                "This strategy chooses from your private list, and everyone could see it once it "
+                "is on trial. Run the lab without putting it on trial, then say yes to that under "
+                "Put on trial.",
+                "Η στρατηγική επιλέγει από την ιδιωτική σας λίστα, και όλοι θα μπορούσαν να τη "
+                "δουν μόλις μπει σε δοκιμή. Τρέξτε το εργαστήριο χωρίς αυτό και "
+                "μετά δώστε την έγκρισή σας εκεί που μπαίνει σε δοκιμή.",
+            )
+
+    def refuse_huge(self, universe_id: str | None) -> None:
+        """Everyone's daily trading run scores the names of a strategy on
+        trial, so its list is no longer than a test may read."""
+        if universe_id is None:
+            return
+        most = self._ctx.settings.lab.limits.max_tickers
+        with self._ctx.lake() as lake:
+            n = len(lake.members_as_of(universe_id, today(SYSTEM_CLOCK)))
+        if n > most:
+            raise SaidError(
+                f"The list this strategy chooses from holds {n:,} names, and a strategy on trial "
+                f"takes at most {most:,}. Choose a shorter list.",
+                f"Η λίστα από την οποία επιλέγει αυτή η στρατηγική έχει {n} τίτλους, και μια "
+                f"στρατηγική σε δοκιμή δέχεται το πολύ {most}. Επιλέξτε μικρότερη λίστα.",
+            )
 
     def check_usable(self, user_id: str | None, universe_id: str) -> None:
         """:meth:`check_user`, and 404 as well when the universe does not

@@ -47,3 +47,48 @@
   justify-items: start;
   gap: var(--space-1);
 }
+
+.along {
+  display: grid;
+  gap: var(--space-2);
+  justify-self: stretch;
+  max-width: 65ch;
+
+  h3 {
+    font-size: var(--text-md);
+  }
+
+  dl {
+    margin: 0;
+
+    div {
+      padding: var(--space-2) 0;
+      border-top: 1px solid var(--rule);
+    }
+  }
+
+  dt {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ink-2);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .open-list {
+    align-items: flex-start;
+
+    input {
+      flex: none;
+      margin-top: 3px;
+    }
+
+    .hint {
+      display: block;
+    }
+  }
+}

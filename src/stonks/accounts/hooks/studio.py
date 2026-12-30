@@ -10,11 +10,17 @@ from stonks.accounts.hooks.base import AccountDataHook, EraseContext, ExportCont
 
 class StudioHook(AccountDataHook):
     area = "studio"
-    handles: ClassVar[tuple[str, ...]] = ("strategy_drafts", "flow_lineages")
+    handles: ClassVar[tuple[str, ...]] = (
+        "strategy_drafts",
+        "flow_lineages",
+        "strategy_list_opens",
+    )
 
     def erase(self, ctx: EraseContext) -> None:
         # how often they checked each strategy goes with the person
         ctx.delete("flow_lineages", "owner_id = ?", [ctx.user_id])
+        # their lists go too, so what a yes opened is gone
+        ctx.delete("strategy_list_opens", "opened_by = ?", [ctx.user_id])
         if not ctx.has("strategy_drafts"):
             return
         cols = ctx.columns("strategy_drafts")
@@ -37,5 +43,9 @@ class StudioHook(AccountDataHook):
             ),
             "strategy_lineages": ctx.rows("flow_lineages", "owner_id = ?", [ctx.user_id]),
             "strategy_checks": [{k: v for k, v in r.items() if k != "returns"} for r in looks],
+            "final_checks": ctx.rows("flow_lockbox", mine, [ctx.user_id]),
+            "lists_opened_to_everyone": ctx.rows(
+                "strategy_list_opens", "opened_by = ?", [ctx.user_id]
+            ),
             "practice_end_moves": ctx.rows("flow_practice_moves", mine, [ctx.user_id]),
         }

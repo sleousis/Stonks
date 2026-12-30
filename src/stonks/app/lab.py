@@ -129,6 +129,7 @@ from stonks.lab.tuning import registry as tuner_registry
 from stonks.lab.tuning.base import fix_params, fixed_params_of
 from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
+from stonks.production.own_lists import own_universe
 from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import ReturnMoments, return_moments
 from stonks.strategies._wrapping import runs_user_code
@@ -1941,6 +1942,11 @@ class LabService:
         ``owner_id`` may read (REQ-UNIV-SET-23)."""
         interval = _parse_interval(request.interval)
         n = len(getattr(request, "universe", None) or [])
+        self._universe_access.check_strategy(
+            owner_id,
+            getattr(request, "strategy", None),
+            registers=bool(getattr(request, "registers", False)),
+        )
         universe_id = getattr(request, "universe_id", None)
         if universe_id is not None:
             self._universe_access.check_usable(owner_id, universe_id)
@@ -2193,6 +2199,11 @@ class LabService:
         job's owner becomes its author. Asking twice changes nothing."""
         if view.registered_strategy_id is not None:
             return view
+        job = self._runner.store.get(job_id)
+        sent = {} if job is None else (job.params.get("strategy") or {}).get("params") or {}
+        named = own_universe(view.class_path, {**sent, **view.best_params})
+        self._universe_access.refuse_unconfirmed(named)
+        self._universe_access.refuse_huge(named)
         strategy_id = register_run(
             self._ctx,
             job_id=job_id,

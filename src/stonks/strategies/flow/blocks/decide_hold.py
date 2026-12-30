@@ -16,6 +16,7 @@ from stonks.strategies.flow.base import (
     RulesDraft,
     Setting,
 )
+from stonks.strategies.flow.market import add_signs
 from stonks.strategies.flow.questions import HOW_MANY
 from stonks.strategies.flow.types import FlowType
 from stonks.strategies.flow.words import Words
@@ -133,6 +134,21 @@ class DecideHold(Block):
             "number",
             Words("Best by", "Καλύτεροι κατά"),
             Words("The ranking", "Η κατάταξη"),
+            likely=("measure.roc", "measure.score", "measure.earnings_yield"),
+        ),
+        Input(
+            "market",
+            "market",
+            Words("Buy only while", "Αγορά μόνο όσο"),
+            Words("Buying only while", "Η αγορά μόνο όσο"),
+            required=False,
+        ),
+        Input(
+            "days",
+            "days",
+            Words("Decide on", "Απόφαση στις"),
+            Words("Deciding on", "Η απόφαση στις"),
+            required=False,
         ),
     )
 
@@ -266,6 +282,5 @@ class DecideHold(Block):
             signs.append(trend_sign(s.market_ticker, s.market_average))
         if s.calm_vix_at_most is not None:
             signs.append(vix_sign(s.calm_vix_at_most))
-        # Any one sign holds back new buys (k = 1), so both must be calm.
-        rules.regime = {"conditions": signs, "k": 1} if signs else None
+        add_signs(rules, signs)
         return rules.entry is not None and (sell is None or rules.exit is not None)

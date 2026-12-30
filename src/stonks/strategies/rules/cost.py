@@ -50,6 +50,8 @@ def blocks_of(spec: RuleSpec) -> int:
     """Indicators plus the parts of the buy and sell rules."""
     parts = 0
     stack: list[object] = [spec.entry, spec.exit]
+    if spec.breadth is not None:
+        stack.append(spec.breadth.condition)
     while stack:
         node = stack.pop()
         if node is None:

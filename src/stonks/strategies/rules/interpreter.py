@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.features.indicators import true_range
-from stonks.strategies.rules.indicators import compute_indicator, required_bars
+from stonks.strategies.rules.indicators import last_pair, required_bars, window_bars
 from stonks.strategies.rules.spec import (
     AllCondition,
     AnyCondition,
@@ -30,6 +30,7 @@ from stonks.strategies.rules.spec import (
     NotCondition,
     RiskExits,
     RuleSpec,
+    ScoreIndicator,
     referenced_indicators,
 )
 
@@ -42,7 +43,7 @@ FundamentalLookup = Callable[[str, int], float]
 def window_size(spec: RuleSpec) -> int:
     """Bars to fetch per evaluation: the longest warm-up plus one previous
     bar for the ``crosses_*`` operators."""
-    need = max(required_bars(ind) for ind in spec.indicators)
+    need = max(window_bars(ind) for ind in spec.indicators)
     if spec.risk.has_trailing_stop:
         need = max(need, spec.risk.trailing_stop_period + 1)
     return need + 1
@@ -77,31 +78,72 @@ def used_indicators(spec: RuleSpec) -> set[str]:
     return referenced_indicators(spec.entry) | referenced_indicators(spec.exit) | {spec.rank.by}
 
 
-def snapshot(
+def read_indicators(spec: RuleSpec) -> set[str]:
+    """Every indicator a decision reads: the ones of :func:`used_indicators`,
+    what a score compares and what the share of names that say yes asks."""
+    used = used_indicators(spec)
+    if spec.breadth is not None:
+        used |= referenced_indicators(spec.breadth.condition)
+    return used | {ind.of for ind in spec.scores if ind.id in used}
+
+
+def bar_values(
     spec: RuleSpec, bars: pd.DataFrame, fundamentals: FundamentalLookup | None = None
+) -> dict[str, tuple[float, float]]:
+    """``{indicator id: (previous, current)}`` of everything a decision reads
+    from one name's bars and reports, NaN where there is no value. Scores are
+    not among them: they need every name of the day."""
+    read = read_indicators(spec)
+    values: dict[str, tuple[float, float]] = {}
+    for ind in spec.indicators:
+        if ind.id not in read or isinstance(ind, ScoreIndicator):
+            continue
+        if isinstance(ind, FundamentalIndicator):
+            values[ind.id] = _figure(ind, len(bars), fundamentals)
+        elif len(bars) < required_bars(ind):
+            values[ind.id] = (math.nan, math.nan)
+        else:
+            values[ind.id] = last_pair(ind, bars)
+    return values
+
+
+def warm(spec: RuleSpec, values: Values) -> bool:
+    """Whether every price indicator the rules use has a value."""
+    used = used_indicators(spec)
+    return not any(
+        math.isnan(values[ind.id][1])
+        for ind in spec.indicators
+        if ind.id in used and not isinstance(ind, FundamentalIndicator | ScoreIndicator)
+    )
+
+
+def snapshot(
+    spec: RuleSpec,
+    bars: pd.DataFrame,
+    fundamentals: FundamentalLookup | None = None,
+    scores: Values | None = None,
 ) -> dict[str, tuple[float, float]] | None:
     """``{indicator id: (previous, current)}`` on the last bar of ``bars``,
     or ``None`` while any price indicator the spec uses is still warming up.
-    A company figure ``fundamentals`` does not know is NaN."""
+    A company figure ``fundamentals`` does not know is NaN, and so is a score
+    ``scores`` does not have."""
     if bars is None or bars.empty:
         return None
-    used = used_indicators(spec)
-    values: dict[str, tuple[float, float]] = {}
-    for ind in spec.indicators:
-        if ind.id not in used:
-            continue
-        if len(bars) < required_bars(ind):
-            return None
-        if isinstance(ind, FundamentalIndicator):
-            values[ind.id] = _figure(ind, len(bars), fundamentals)
-            continue
-        series = compute_indicator(ind, bars)
-        current = float(series.iloc[-1])
-        if math.isnan(current):
-            return None
-        previous = float(series.iloc[-2]) if len(series) >= 2 else math.nan
-        values[ind.id] = (previous, current)
-    return values
+    values = bar_values(spec, bars, fundamentals)
+    if not warm(spec, values):
+        return None
+    return with_scores(spec, values, scores)
+
+
+def with_scores(
+    spec: RuleSpec, values: Values, scores: Values | None
+) -> dict[str, tuple[float, float]]:
+    """``values`` with the scores the rules use, NaN for a name with none."""
+    used = read_indicators(spec)
+    unknown = (math.nan, math.nan)
+    return dict(values) | {
+        ind.id: (scores or {}).get(ind.id, unknown) for ind in spec.scores if ind.id in used
+    }
 
 
 def figure_values(

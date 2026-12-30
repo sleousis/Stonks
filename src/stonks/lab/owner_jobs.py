@@ -31,6 +31,7 @@ LAB_JOB_KINDS: frozenset[str] = frozenset(
         "signal_ic",
         "studio_backtest",
         "studio_lab_run",
+        "studio_lockbox",
         "factor_tearsheet",
         "factor_rank_test",
         "ranking_model_train",
