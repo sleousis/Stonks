@@ -24,7 +24,9 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import pandas as pd
 
+from stonks.core.corporate_actions import CorporateActions, Split, split_adjusted_cash
 from stonks.core.interval import Interval
+from stonks.features.price_adjustment import volume_against_price_sql
 from stonks.store.bars import bars_relation
 from stonks.store.duck import registered
 
@@ -297,8 +299,8 @@ class ScreenData:
         ``sma_<n>`` and ``n_sma_<n>`` (the mean adjusted close of the last
         ``n`` sessions and how many there were, for :data:`SMA_WINDOWS`),
         ``volume_1`` and ``volume_avg`` (the last session's volume and the
-        mean of the :data:`RELATIVE_VOLUME_SESSIONS` before it, with
-        ``n_volume``), ``atr`` (the mean true range of the last
+        mean of the :data:`RELATIVE_VOLUME_SESSIONS` before it, in the shares
+        of the adjusted prices, with ``n_volume``), ``atr`` (the mean true range of the last
         :data:`ATR_SESSIONS` sessions, raw prices, with ``n_atr``),
         ``last_close``, ``last_bar``, and ``prices`` (the last :data:`RSI_HISTORY` adjusted
         closes, oldest first, for the RSI)."""
@@ -310,6 +312,8 @@ class ScreenData:
             for n in SMA_WINDOWS
         )
         volume_rows = f"rn BETWEEN 2 AND {RELATIVE_VOLUME_SESSIONS + 1}"
+        # one share count for the whole window: a split inside it is no surge
+        shares = volume_against_price_sql("volume", "close", "adj_close")
         true_range = "greatest(high - low, abs(high - prev_close), abs(low - prev_close))"
         atr_rows = (
             f"rn <= {ATR_SESSIONS} AND high IS NOT NULL AND low IS NOT NULL"
@@ -326,7 +330,7 @@ class ScreenData:
                 ),
                 r AS (
                     SELECT ticker, timestamp, COALESCE(adj_close, close) AS price, close,
-                           high, low, volume,
+                           high, low, {shares} AS volume,
                            row_number() OVER w AS rn,
                            lead(close) OVER w AS prev_close
                       FROM b WHERE COALESCE(adj_close, close) IS NOT NULL
@@ -778,13 +782,34 @@ class ScreenData:
 
     @cached_property
     def dividends_ttm(self) -> dict[str, float]:
-        """Cash dividends per share with an ex date in the last year."""
+        """Cash dividends with an ex date in the last year, per share of the
+        day :attr:`last_close` is from: a payment before a split since then
+        counts in the new shares, as the price does."""
         if not self.tickers:
             return {}
-        rows = self.lake.con.execute(
-            """SELECT ticker, SUM(amount) FROM dividends
+        span = [self.tickers, self.as_of, self.as_of - timedelta(days=365)]
+        paid = self.lake.con.execute(
+            """SELECT ticker, list((ex_date, amount) ORDER BY ex_date) FROM dividends
                 WHERE ticker = ANY(?) AND ex_date <= ? AND ex_date > ?
+                  AND amount IS NOT NULL
                 GROUP BY ticker""",
-            [self.tickers, self.as_of, self.as_of - timedelta(days=365)],
+            span,
         ).fetchall()
-        return finite(dict(rows))
+        splits = self.lake.con.execute(
+            """SELECT ticker, date, ratio FROM stock_splits
+                WHERE ticker = ANY(?) AND date <= ? AND date > ? AND ratio > 0""",
+            span,
+        ).fetchall()
+        actions = CorporateActions.from_events(Split(*row) for row in splits)
+        stats = self.price_stats
+        priced: dict[Any, date] = {}
+        if "last_bar" in stats:
+            priced = pd.to_datetime(stats["last_bar"]).dropna().dt.date.to_dict()
+        return finite(
+            {
+                ticker: split_adjusted_cash(
+                    payments, ticker, actions, priced.get(ticker, self.as_of)
+                )
+                for ticker, payments in paid
+            }
+        )

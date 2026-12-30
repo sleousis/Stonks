@@ -227,7 +227,10 @@ class Job(BaseModel):
     message: str | None = None
     #: Untyped here (it depends on ``kind``); each kind has a typed
     #: ``.../{job_id}/result`` route, e.g. ``GET /api/lab/backtests/{id}/result``.
+    #: Always ``null`` in lists: read it with ``GET /api/jobs/{id}``.
     result: Any = None
+    #: The job stored a result, in lists too.
+    has_result: bool = False
     error: str | None = None
     #: The raw error of a crashed job (``"TypeError: ..."``), for admins
     #: only: other callers get ``null`` and read the plain ``error``.
@@ -303,6 +306,32 @@ class JobExpired(NotFoundError):
 
 #: Jobs newest first, ending in a unique key (REQ-API-LIST-9).
 _JOB_KEYS = Keyset("created_at", "rowid")
+
+#: What a list reads: every column but the two that can be megabytes, the
+#: stored result and the cursor of a parked job. A new column goes here too.
+LIST_COLUMNS = (
+    "id",
+    "kind",
+    "params_json",
+    "status",
+    "progress",
+    "progress_message",
+    "error",
+    "created_at",
+    "started_at",
+    "finished_at",
+    "owner_id",
+    "executor",
+    "worker_id",
+    "heartbeat_at",
+    "cancel_requested_at",
+    "error_detail",
+    "progress_json",
+    "progress_at",
+    "held_at",
+    "parked_at",
+    "interrupted_at",
+)
 
 
 class JobAlreadyFinished(ConflictError):
@@ -586,6 +615,9 @@ class JobStore:
     # ---- reads -------------------------------------------------------------
 
     def get(self, job_id: str) -> Job:
+        # Before the row: a job that ends in between stored its last progress
+        # first, so the row read after that is never older than what was live.
+        live = self._live_doc(job_id)
         with self._state() as s:
             rows = s.sql("SELECT * FROM jobs WHERE id=?", [job_id])
             pruned = not rows and bool(s.sql("SELECT 1 FROM pruned_jobs WHERE id=?", [job_id]))
@@ -593,7 +625,7 @@ class JobStore:
             raise JobExpired(job_id)
         if not rows:
             raise NotFoundError(f"no job with id {job_id!r}")
-        return self._job(rows[0], tree=True)
+        return self._job(rows[0], tree=True, live=live)
 
     def latest_of_draft(
         self,
@@ -633,14 +665,14 @@ class JobStore:
         with self._state() as s:
             return prune_finished_jobs(s, older_than=older_than, kinds=kinds, skip_kinds=skip_kinds)
 
-    def _job(self, row: Any, *, tree: bool = False) -> Job:
+    def _job(self, row: Any, *, tree: bool = False, live: dict[str, Any] | None = None) -> Job:
         try:
             stall_after: float | None = float(self.stall_after_seconds())
         except Exception as exc:  # settings unreadable: no stall marks, never a failed read
             _log.warning("job.stall_limit_unreadable", error=str(exc))
             stall_after = None
-        if tree and row["status"] == "running":
-            row = self._with_live_progress(row)
+        if live is not None and row["status"] == "running":
+            row = self._with_live_progress(row, live)
         job = _row_to_job(
             row, tree=tree, cancellable_kind=self.cancellable_kind, stall_after=stall_after
         )
@@ -658,19 +690,20 @@ class JobStore:
                 job.wait_reason = self.wait_reason(job.id)
         return job
 
-    def _with_live_progress(self, row: Any) -> Any:
-        """``row`` with the in-memory progress of a job this process runs in
-        place of the stored one; the row itself when there is none."""
+    def _live_doc(self, job_id: str) -> dict[str, Any] | None:
+        """The in-memory progress of a job this process runs, else ``None``."""
         hook = self.live_progress
         if hook is None:
-            return row
+            return None
         try:
-            doc = hook(row["id"])
+            return hook(job_id)
         except Exception as exc:  # a live read must never fail a job read
-            _log.warning("job.live_progress_failed", job_id=row["id"], error=str(exc))
-            return row
-        if doc is None:
-            return row
+            _log.warning("job.live_progress_failed", job_id=job_id, error=str(exc))
+            return None
+
+    def _with_live_progress(self, row: Any, doc: dict[str, Any]) -> Any:
+        """``row`` with ``doc``, the in-memory progress, in place of the
+        stored one."""
         live = dict(row)
         live["progress"] = min(1.0, max(0.0, float(doc["fraction"])))
         if live.get("cancel_requested_at") is None:
@@ -767,7 +800,8 @@ class JobStore:
         cursor: str | None = None,
     ) -> CursorPage[Job]:
         """Jobs newest first; ``cursor`` continues after a page's
-        ``next_cursor`` (REQ-API-LIST-3)."""
+        ``next_cursor`` (REQ-API-LIST-3). Without their results: a backtest's
+        holds its whole equity curve and trade list. :meth:`get` has it."""
         where: list[str] = []
         params: list[Any] = []
         if owner_id is not None:
@@ -788,7 +822,8 @@ class JobStore:
             total = int(s.sql(f"SELECT COUNT(*) FROM jobs{clause}", params)[0][0])
             after, after_params = _JOB_KEYS.after(cursor)
             rows = s.sql(
-                f"SELECT *, rowid AS row_key FROM jobs{and_where(clause, after)}"
+                f"SELECT {', '.join(LIST_COLUMNS)}, result_json IS NOT NULL AS has_result,"
+                f" rowid AS row_key FROM jobs{and_where(clause, after)}"
                 f" ORDER BY {_JOB_KEYS.order_by} LIMIT ? OFFSET ?",
                 [*params, *after_params, limit + 1, offset],
             )
@@ -2450,6 +2485,7 @@ def _row_to_job(
     else:
         cancellable = False
     cancel_at = row["cancel_requested_at"] if "cancel_requested_at" in keys else None
+    stored = row["result_json"] if "result_json" in keys else None  # a list leaves it out
     now = datetime.now(UTC)
     updated_at = None if doc is None else _parse_ts(doc.get("updated_at"))
     eta_seconds = None if doc is None else doc.get("eta_seconds")
@@ -2470,7 +2506,8 @@ def _row_to_job(
         status=status,
         progress=float(row["progress"]),
         message=row["progress_message"],
-        result=None if row["result_json"] is None else json.loads(row["result_json"]),
+        result=None if stored is None else json.loads(stored),
+        has_result=bool(row["has_result"]) if "has_result" in keys else stored is not None,
         error=row["error"],
         error_detail=row["error_detail"],
         created_at=datetime.fromisoformat(row["created_at"]),

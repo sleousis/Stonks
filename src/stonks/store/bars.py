@@ -67,6 +67,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
 from stonks.store.bar_revisions import RevisionSink, changed_rows_sql
+from stonks.store.bar_series import stored_series
 from stonks.store.bar_writes import WriteSink, WriteTag
 from stonks.store.duck import connect_memory, registered
 from stonks.store.filelock import FileLock
@@ -179,8 +180,8 @@ class BarStore(ABC):
     #: Hears about every upserted frame and who wrote it, after the write
     #: (``store/bar_writes.py``). The lake sets it once.
     write_sink: WriteSink | None = None
-    #: ``(source, run id)`` of the write in progress (``bar_writes.write_tag``).
-    write_tag: WriteTag = (None, None)
+    #: Who writes the bars in progress (``bar_writes.write_tag``).
+    write_tag: WriteTag = WriteTag()
 
     @abstractmethod
     def upsert(self, frame: pd.DataFrame) -> int:
@@ -1172,11 +1173,9 @@ def canonical_tickers(
     if not wanted:
         return {}
     folded: dict[str, list[str]] = {}
-    store = getattr(lake, "bar_store", None)
-    if store is not None:
-        for key in store.series_tickers(interval):
-            folded.setdefault(key.casefold(), []).append(key)
     lower = sorted({t.lower() for t in wanted})
+    for key in stored_series(lake, _code(interval), lower, fold_sql="lower(ticker)"):
+        folded.setdefault(key.casefold(), []).append(key)
     rows = lake.con.execute(
         "SELECT id FROM instruments WHERE lower(id) = ANY(?) ORDER BY id", [lower]
     ).fetchall()

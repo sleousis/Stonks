@@ -429,6 +429,9 @@ CASES: dict[str, Case] = {
         "GET", "/api/market/indices/{index_id}/members", lambda i: {"index_id": "nope"}
     ),
     "list_listings": _c("GET", "/api/market/listings", lambda i: {"as_of": "2026-01-05"}),
+    "get_filed_accounts": _c(
+        "GET", "/api/market/instruments/{ticker}/filed-accounts", lambda i: {"ticker": "UP.US"}
+    ),
     "get_bars": _c("GET", "/api/market/bars", lambda i: {"ticker": "UP.US"}),
     "get_coverage": _c("GET", "/api/market/coverage"),
     "get_market_breadth": _c("GET", "/api/market/breadth"),
@@ -529,6 +532,14 @@ CASES: dict[str, Case] = {
     "get_draft_checks": _c(
         "GET", "/api/studio/drafts/{draft_id}/checks", lambda i: {"draft_id": i["draft"]}
     ),
+    "compare_draft_versions": _c(
+        "GET",
+        "/api/studio/drafts/{draft_id}/compare",
+        lambda i: {"draft_id": i["draft"], "first": 1, "second": 2},
+    ),
+    "get_draft_upgrades": _c(
+        "GET", "/api/studio/drafts/{draft_id}/upgrades", lambda i: {"draft_id": i["draft"]}
+    ),
     "list_connections": _c("GET", "/api/connections"),
     "get_connection_accounts": _c(
         "GET",
@@ -596,8 +607,14 @@ CASES: dict[str, Case] = {
     "get_look_through": _c(
         "GET", "/api/insights/look-through", lambda i: {"portfolio_id": i["portfolio"]}
     ),
+    "get_moves_together": _c(
+        "POST", "/api/insights/together", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
     "get_strategy_returns": _c(
         "GET", "/api/insights/strategy-returns", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
+    "get_value_change": _c(
+        "GET", "/api/insights/value-change", lambda i: {"portfolio_id": i["portfolio"]}
     ),
     "get_period_report": _c(
         "GET",
@@ -902,6 +919,7 @@ CASES: dict[str, Case] = {
         "/api/connections/{connection_id}/sync",
         lambda i: {"connection_id": i["connection"], "confirm": True},
     ),
+    "sync_all_connections": _c("POST", "/api/connections/sync", lambda i: {"confirm": True}),
     "engage_kill_switch": _c(
         "POST",
         "/api/halts/kill",

@@ -22,11 +22,12 @@ import {
   formatPercent,
   toneClass,
 } from '../../core/format/format';
-import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { PortfolioContextService, liveIn } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { EngineControlPanel } from './engine-control-panel';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { GuideLink } from '../../shared/ui/guide-link';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -42,6 +43,7 @@ import {
   latencyText,
   secondsText,
   staleMarksText,
+  silentFeedWords,
   streamWords,
 } from './live-state';
 import { AdminDetail } from '../../shared/ui/admin-detail';
@@ -82,10 +84,15 @@ export class LivePage {
 
   protected readonly status = resource({ loader: () => this.api.status() });
 
-  /** Your portfolios' latest intraday rows, read only while they are kept. */
+  /**
+   * Your portfolios' latest intraday rows, read only while they are kept and
+   * once the portfolio list has answered, so no line shows before its stamp.
+   */
   protected readonly pnl = resource({
     params: () =>
-      this.status.hasValue() && this.status.value().intraday_pnl.available
+      this.status.hasValue() &&
+      this.status.value().intraday_pnl.available &&
+      bookState(this.portfolios) !== 'pending'
         ? { list: this.portfolios.options() }
         : undefined,
     loader: ({ params }) => this.loadPnl(params.list),
@@ -122,6 +129,7 @@ export class LivePage {
 
   protected readonly state = engineState;
   protected readonly streamWords = streamWords;
+  protected readonly silentFeeds = silentFeedWords;
   protected readonly seconds = secondsText;
   protected readonly latency = latencyText;
   protected readonly latencySummary = latencySummary;
@@ -144,9 +152,12 @@ export class LivePage {
     return this.portfolios.options().find((p) => p.id === id)?.base_currency ?? null;
   }
 
-  /** A portfolio trades real money: its line gets the LIVE stamp and brass (F9). */
+  /**
+   * A portfolio trades real money: its line gets the LIVE stamp and brass (F9).
+   * So does one the list cannot speak for, unless you have no portfolio at all.
+   */
   protected isLive(id: string): boolean {
-    return this.portfolios.options().find((p) => p.id === id)?.trading === 'live';
+    return liveIn(this.portfolios.options(), id) ?? !this.portfolios.noBook();
   }
 
   /** The portfolio's stage, for the stamp's words (BROKER PAPER). */

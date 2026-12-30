@@ -23,6 +23,12 @@ Vendor-specific vocabulary is normalized at parse time — see the
 ``_BEFORE_AFTER_MARKET_MAP``, ``_PERIOD_RELATIVE_MAP``, and
 ``_SECURITY_TYPE_MAP`` translations.
 
+Share volume: the vendor restates the daily volume for later splits and
+leaves the close as traded, so the client asks for the splits when an answer
+shows that something moved since, and returns the volume as traded
+(``ingest/share_volume.py``). The pure parsers label their rows
+``split_adjusted``, and the pipeline refuses such rows.
+
 Things to keep in mind
 ----------------------
 - **Full API catalog**: ``https://eodhd.com/financial-apis/`` is the vendor's
@@ -61,7 +67,7 @@ import threading
 import time
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
@@ -70,6 +76,7 @@ from pydantic import ValidationError
 
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.clock import today as utc_today
+from stonks.core.corporate_actions import Split
 from stonks.core.countries import country_code
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
@@ -133,6 +140,12 @@ from stonks.ingest.schemas import (
     TickerProfile,
     TickerSnapshotRow,
 )
+from stonks.ingest.share_volume import (
+    may_hold_split,
+    split_events,
+    unexplained_move,
+    volume_as_traded,
+)
 from stonks.ingest.sources.base import (
     ApiUsage,
     DataSource,
@@ -141,6 +154,9 @@ from stonks.ingest.sources.base import (
     QuotaExceededError,
     RequestMeter,
     SchemaDriftError,
+    SourceUnavailableError,
+    UnsupportedIntervalError,
+    is_transient,
     read_json_capped,
 )
 from stonks.ingest.sources.eodhd_options import fetch_option_quotes
@@ -502,6 +518,11 @@ def request_cost(path: str, costs: EodhdCallCosts | None = None) -> int:
     return (costs or _DEFAULT_COSTS).cost(path)
 
 
+class EodhdErrorAnswer(DataSourceError):
+    """A JSON object that only carries an error, sent with status 200. The
+    parsers look for rows and would read it as "no data"."""
+
+
 class EodhdAllEndpointsFailedError(DataSourceError):
     """Raised when every parallel sub-fetch in ``fetch_metadata`` failed
     with a transport-class error (network, HTTP, JSON decode). Free-tier
@@ -509,6 +530,11 @@ class EodhdAllEndpointsFailedError(DataSourceError):
     free-tier users and produce empty bundles instead. The pipeline's
     per-ticker soft-fail catches this so the run continues with the
     failed ticker recorded in ``tickers_failed``."""
+
+
+class EodhdUnreachableError(EodhdAllEndpointsFailedError, SourceUnavailableError):
+    """Every endpoint failed because EODHD did not answer, so the failure
+    says nothing about the ticker."""
 
 
 class EodhdFieldParseError(DataSourceError):
@@ -528,6 +554,8 @@ _PRICE_EXPECTED_FIELDS = ("date", "close")
 
 
 def parse_prices_response(ticker: str, payload: Any) -> Iterator[RawPriceBar]:
+    """Parse ``/api/eod/{TICKER}``. The volume is still the vendor's, in the
+    shares of after every split (``split_adjusted``)."""
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return iter(())
@@ -555,6 +583,7 @@ def parse_prices_response(ticker: str, payload: Any) -> Iterator[RawPriceBar]:
             close=row.get("close"),
             adj_close=_adjusted(row),
             volume=row.get("volume"),
+            volume_basis="split_adjusted",
         )
 
 
@@ -599,8 +628,9 @@ def _adjusted(row: dict) -> Any:
 
 def parse_bulk_eod_response(exchange: str, payload: Any) -> list[RawPriceBar]:
     """Parse ``/api/eod-bulk-last-day/{exchange}`` (one row per symbol for
-    one day) into :class:`RawPriceBar` rows keyed ``CODE.EXCHANGE``.
-    Malformed rows are dropped and counted."""
+    one day) into :class:`RawPriceBar` rows keyed ``CODE.EXCHANGE``, with
+    the vendor's ``split_adjusted`` volume. Malformed rows are dropped and
+    counted."""
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return []
@@ -621,6 +651,7 @@ def parse_bulk_eod_response(exchange: str, payload: Any) -> list[RawPriceBar]:
                     close=row.get("close"),
                     adj_close=_adjusted(row),
                     volume=row.get("volume"),
+                    volume_basis="split_adjusted",
                 )
             )
         except (KeyError, TypeError, ValidationError):
@@ -2164,10 +2195,11 @@ class EodhdDataSource(DataSource):
 
     def fetch_bulk_eod(self, exchange: str, day: date) -> list[RawPriceBar]:
         """One call for every symbol's bar on ``day`` (paid plans; the free
-        tier answers with an error, raised as :class:`EodhdFreeTierError`)."""
+        tier answers with an error, raised as :class:`EodhdFreeTierError`).
+        One more call reads the splits since when a bar moved since."""
         url = f"{self._base_url}/eod-bulk-last-day/{exchange}"
         data = self._get(url, params={"fmt": "json", "date": day.isoformat()})
-        return parse_bulk_eod_response(exchange, data)
+        return self._bulk_volume_as_traded(parse_bulk_eod_response(exchange, data), day)
 
     def fetch_prices(
         self, ticker: str, since: date | None = None, until: date | None = None
@@ -2179,7 +2211,59 @@ class EodhdDataSource(DataSource):
         if until is not None:
             params["to"] = until.isoformat()
         data = self._get(url, params=params)
-        return list(parse_prices_response(ticker, data))
+        rows = list(parse_prices_response(ticker, data))
+        return volume_as_traded(rows, self._splits_since(ticker, rows))
+
+    # ---- share volume (ingest/share_volume.py) ----
+
+    def _splits_since(self, ticker: str, rows: Sequence[RawPriceBar]) -> list[Split]:
+        """The ticker's splits, asked for only when ``rows`` may hold one. A
+        failed request fails the fetch, so a volume of an unknown basis is
+        never stored. HTTP 404: the ticker has none."""
+        if classify_asset_class(ticker) != "equity" or not may_hold_split(rows):
+            return []
+        try:
+            payload = self._get_json(f"/splits/{ticker}")
+        except requests.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code == 404:
+                return []
+            raise
+        pairs = ((s.date, s.ratio) for s in parse_splits_response(ticker, payload))
+        return split_events(ticker, pairs, today=utc_today(SYSTEM_CLOCK))
+
+    def _bulk_volume_as_traded(self, rows: list[RawPriceBar], day: date) -> list[RawPriceBar]:
+        """A bulk day's rows with their volume as traded. The split calendar
+        names every split since in one call. A bar that moved more than its
+        calendar entries and a dividend explain is looked up on its own, and
+        so is every such bar on a plan without the calendar."""
+        moved = [r for r in rows if may_hold_split([r])]
+        listed: dict[str, list[Split]] = {}
+        if any(classify_asset_class(r.ticker) == "equity" for r in moved):
+            listed = self._calendar_splits(day + timedelta(days=1))
+        for row in moved:
+            if unexplained_move(row, listed.get(row.ticker, [])):
+                listed[row.ticker] = self._splits_since(row.ticker, [row])
+        return [bar for row in rows for bar in volume_as_traded([row], listed.get(row.ticker, []))]
+
+    def _calendar_splits(self, since: date) -> dict[str, list[Split]]:
+        """Every split from ``since`` to today by ticker, empty when the plan
+        has no split calendar."""
+        today = utc_today(SYSTEM_CLOCK)
+        if since > today:
+            return {}
+        try:
+            events = self.fetch_split_calendar(since, today)
+        except EodhdFreeTierError:
+            self._log.info("eodhd.split_calendar.not_in_plan")
+            return {}
+        out: dict[str, list[Split]] = {}
+        for event in events:
+            if event.old_shares and event.new_shares:
+                pairs = [(event.split_date, event.new_shares / event.old_shares)]
+                out.setdefault(event.ticker, []).extend(
+                    split_events(event.ticker, pairs, today=today)
+                )
+        return out
 
     def fetch_option_quotes(
         self, underlying: str, since: date | None = None, until: date | None = None
@@ -2248,7 +2332,7 @@ class EodhdDataSource(DataSource):
         until: date | None = None,
     ) -> Iterable[IntradayBar]:
         if interval.code not in self._INTRADAY_NATIVE:
-            raise ValueError(
+            raise UnsupportedIntervalError(
                 f"EODHD intraday supports {sorted(self._INTRADAY_NATIVE)}; "
                 f"use aggregation for {interval.code!r}"
             )
@@ -2440,12 +2524,12 @@ class EodhdDataSource(DataSource):
         results: dict[str, Any] = dict.fromkeys(_METADATA_ENDPOINTS)
         results.update({name: fut.result() for name, fut in futures.items()})
 
-        transport_failures = sum(1 for kind in errors.values() if kind == "transport")
-        if transport_failures == len(jobs):
+        kinds = list(errors.values())
+        if len(kinds) == len(jobs) and "free_tier" not in kinds:
             # Every endpoint failed with a network/HTTP/JSON error — that's
             # a real outage, not a steady-state empty bundle. Surface it so
             # the pipeline can record this ticker as failed.
-            raise EodhdAllEndpointsFailedError(
+            raise _all_failed(kinds)(
                 f"all {len(jobs)} metadata endpoints failed for {ticker} with transport errors"
             )
 
@@ -2574,12 +2658,13 @@ class EodhdDataSource(DataSource):
             ticker=ticker,
             errors=errors,
         )
-        if errors.get("fundamentals") == "transport":
+        kind = errors.get("fundamentals")
+        if kind is not None and kind != "free_tier":
             # Sole endpoint failed with a transport-class error — that's
             # an outage, not a steady-state empty bundle. Equity path
             # raises this when *all* endpoints fail; with a single
             # endpoint here, "all" and "the one" coincide.
-            raise EodhdAllEndpointsFailedError(
+            raise _all_failed([kind])(
                 f"sole metadata endpoint /fundamentals failed for {ticker} "
                 f"(non-equity, asset_class={asset_class})"
             )
@@ -2629,7 +2714,7 @@ class EodhdDataSource(DataSource):
         """Run ``fn`` and swallow *known-safe* error types so one blocked
         endpoint doesn't poison the rest of the metadata bundle. Only
         ``EodhdFreeTierError`` (subscription), ``requests.RequestException``
-        (transport), and JSON decode errors are suppressed — everything
+        (transport), JSON decode errors and error answers are suppressed — everything
         else (ValidationError, KeyError, AttributeError, TypeError) is a
         programming bug and propagates so tests can catch it.
 
@@ -2649,8 +2734,8 @@ class EodhdDataSource(DataSource):
                 reason=redact_secrets(str(exc), (self._api_key,)),
             )
             return None
-        except (requests.RequestException, json.JSONDecodeError) as exc:
-            errors[endpoint] = "transport"
+        except (requests.RequestException, json.JSONDecodeError, EodhdErrorAnswer) as exc:
+            errors[endpoint] = "outage" if is_transient(exc) else "refused"
             self._log.warning(
                 "eodhd.metadata.skipped_error",
                 ticker=ticker,
@@ -2663,8 +2748,9 @@ class EodhdDataSource(DataSource):
         """GET ``url`` and decode JSON, retrying only transient failures.
 
         Retried (with exponential backoff): connection errors, timeouts,
-        HTTP 429 and 5xx. Everything else — other 4xx, undecodable bodies,
-        programming errors — raises on the first attempt. 403 maps to
+        HTTP 429 and 5xx, and a body that is not JSON (:func:`is_transient`).
+        Everything else (other 4xx, programming errors) raises on the
+        first attempt. 403 maps to
         :class:`EodhdFreeTierError` without retry.
 
         The API key rides in the query string, and ``requests`` embeds the
@@ -2684,7 +2770,7 @@ class EodhdDataSource(DataSource):
                 raise redact_exception(exc, secrets) from None
             except Exception as exc:
                 redact_exception(exc, secrets)
-                retry = _is_retryable(exc) and attempt < self._max_retries
+                retry = is_transient(exc) and attempt < self._max_retries
                 self._log.warning(
                     "eodhd.request.failed",
                     url=url,
@@ -2717,7 +2803,7 @@ class EodhdDataSource(DataSource):
             raise EodhdQuotaExceededError(response.text.strip() or "HTTP 402 Payment Required")
         response.raise_for_status()
         try:
-            return read_json_capped(
+            payload = read_json_capped(
                 response, self.answer_guard.max_answer_bytes, what=_endpoint_of(url)
             )
         except ValueError:
@@ -2726,6 +2812,33 @@ class EodhdDataSource(DataSource):
             if any(marker in lowered for marker in _FREE_TIER_MARKERS):
                 raise EodhdFreeTierError(text.strip()) from None
             raise
+        said = _error_in(payload)
+        if said is not None:
+            if any(marker in said.lower() for marker in _FREE_TIER_MARKERS):
+                raise EodhdFreeTierError(said)
+            raise EodhdErrorAnswer(f"{_endpoint_of(url)} answered with an error: {said}")
+        return payload
+
+
+def _all_failed(kinds: Collection[str]) -> type[EodhdAllEndpointsFailedError]:
+    """The error for a ticker with no endpoint answered: an outage only when
+    every one of them was (a 404 on each is an unknown ticker)."""
+    if all(kind == "outage" for kind in kinds):
+        return EodhdUnreachableError
+    return EodhdAllEndpointsFailedError
+
+
+#: The keys of an answer that is only an error, and those that name it.
+_ERROR_TEXT_KEYS = frozenset({"error", "errors", "message", "detail"})
+_ERROR_ANSWER_KEYS = _ERROR_TEXT_KEYS | {"code", "status", "success"}
+
+
+def _error_in(payload: Any) -> str | None:
+    """What went wrong when ``payload`` holds an error and nothing else."""
+    if not isinstance(payload, dict) or not payload.keys() <= _ERROR_ANSWER_KEYS:
+        return None
+    said = [str(payload[k]) for k in sorted(_ERROR_TEXT_KEYS & payload.keys()) if payload[k]]
+    return "; ".join(said)[:200] or None
 
 
 def _names_the_key(body: str) -> bool:
@@ -2737,26 +2850,9 @@ def _names_the_key(body: str) -> bool:
     return any(marker in lowered for marker in _KEY_REFUSED_MARKERS)
 
 
-_RETRYABLE_TRANSPORT_ERRORS = (
-    requests.ConnectionError,
-    requests.Timeout,
-    requests.exceptions.ChunkedEncodingError,
-)
-
-
 def _endpoint_of(url: str) -> str:
     """The request path without the host, for messages (never the key)."""
     return url.split("/api", 1)[-1] or url
-
-
-def _is_retryable(exc: BaseException) -> bool:
-    """Transient failures only: transport errors, HTTP 429 and 5xx."""
-    if isinstance(exc, _RETRYABLE_TRANSPORT_ERRORS):
-        return True
-    if isinstance(exc, requests.HTTPError) and exc.response is not None:
-        status = exc.response.status_code
-        return status == 429 or status >= 500
-    return False
 
 
 #: Longest wait a ``Retry-After`` header can ask for (a bad header must not

@@ -47,7 +47,7 @@ from stonks.app.flow_result import (
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
-from stonks.app.lab_jobs import LabFinishNotices
+from stonks.app.lab_jobs import JobFinishNotices
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
 from stonks.app.lab_outcome import haircut_of, outcome_of, price_currency, save_outcome
 from stonks.app.lab_register import (
@@ -79,6 +79,7 @@ from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
 from stonks.backtest.report import BacktestReport
 from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.backtest.tax_facts import with_tax_facts
 from stonks.backtest.trades import with_trades
 from stonks.core.interval import Interval
 from stonks.core.progress import WorkerMessage, current, plan, step
@@ -123,6 +124,7 @@ from stonks.lab.tuning import registry as tuner_registry
 from stonks.lab.tuning.base import fix_params, fixed_params_of
 from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
+from stonks.production.own_lists import own_universe
 from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import ReturnMoments, return_moments
 from stonks.strategies._wrapping import runs_user_code
@@ -1048,6 +1050,26 @@ def lab_costs(settings: Any, option: CostModelOption | None) -> CostModelSetting
     return _cost_settings(option) if option is not None else settings.backtest.costs
 
 
+def taxed_lab_costs(settings: Any, request: Any, lake: Any) -> CostModelSettings:
+    """:func:`lab_costs` with the market taxes of the request's names over
+    its window (:mod:`stonks.backtest.tax_facts`)."""
+    costs = lab_costs(settings, request.cost_model)
+    if lake is None or not costs.market_taxes.enabled:
+        return costs
+    exempt = settings.backtest.costs.market_taxes.exempt
+    if isinstance(request.cost_model, str) and exempt:
+        # a named preset knows no ticker, so the shares an admin exempted count too
+        taxes = costs.market_taxes.model_copy(update={"exempt": exempt})
+        costs = costs.model_copy(update={"market_taxes": taxes})
+    return with_tax_facts(
+        costs,
+        lake,
+        _requested_universe(request, lake),
+        start=request.start,
+        end=request.end,
+    )
+
+
 def execute_lab_run(
     settings: Any,
     cls: type[Strategy],
@@ -1429,7 +1451,7 @@ def lab_dataset(
             end=request.end,
             train_ratio=request.train_ratio,
             interval=interval or _parse_interval(request.interval),
-            costs=lab_costs(settings, request.cost_model),
+            costs=taxed_lab_costs(settings, request, lake),
             benchmark=lab_benchmark(settings, request.benchmark),
             embargo_bars=settings.lab.embargo_bars if embargo is None else embargo,
             execution=settings.backtest.execution,
@@ -1595,8 +1617,11 @@ def backtest_report(
     :class:`BacktestOptions`; the report has its trade ledger attached."""
     interval = _parse_interval(request.interval)
     # 22.10: a cost-aware strategy decides with the costs this backtest charges
-    bind_costs(strategy, lab_costs(settings, request.cost_model))
+    costs = taxed_lab_costs(settings, request, lake)
+    bind_costs(strategy, costs)
     rules = _cost_rules(settings, request)
+    if rules.settings is not None:
+        rules = replace(rules, settings=costs)
     if _backtest_costs_zero(settings, request):
         _log.warning(
             "backtest.zero_costs",
@@ -1869,9 +1894,9 @@ class LabService:
         # The fairness cap (REQ-LAB-PAR-5): a person's third lab job waits.
         self._fairness = fairness_for(context)
         runner.set_start_gate(self._fairness.may_start)
-        # REQ-LAB-PROG-11: a long lab job tells its owner when it ends.
+        # REQ-LAB-PROG-11 and 14: a long job tells its owner when it ends.
         runner.add_finish_listener(
-            LabFinishNotices(
+            JobFinishNotices(
                 runner.store,
                 threshold_seconds=lambda: 60.0 * context.settings.lab.finish_notice_minutes,
                 publish=self._publish,
@@ -1908,6 +1933,11 @@ class LabService:
         ``owner_id`` may read (REQ-UNIV-SET-23)."""
         interval = _parse_interval(request.interval)
         n = len(getattr(request, "universe", None) or [])
+        self._universe_access.check_strategy(
+            owner_id,
+            getattr(request, "strategy", None),
+            registers=bool(getattr(request, "registers", False)),
+        )
         universe_id = getattr(request, "universe_id", None)
         if universe_id is not None:
             self._universe_access.check_usable(owner_id, universe_id)
@@ -2157,6 +2187,11 @@ class LabService:
         job's owner becomes its author. Asking twice changes nothing."""
         if view.registered_strategy_id is not None:
             return view
+        job = self._runner.store.get(job_id)
+        sent = {} if job is None else (job.params.get("strategy") or {}).get("params") or {}
+        named = own_universe(view.class_path, {**sent, **view.best_params})
+        self._universe_access.refuse_unconfirmed(named)
+        self._universe_access.refuse_huge(named)
         strategy_id = register_run(
             self._ctx,
             job_id=job_id,

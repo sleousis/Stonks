@@ -13,6 +13,11 @@ export default [
     loadComponent: () => import('./risk.page').then((m) => m.RiskPage),
   },
   {
+    path: 'together',
+    title: msg('What moves together'),
+    loadComponent: () => import('./together/together.page').then((m) => m.TogetherPage),
+  },
+  {
     path: 'cash-flows',
     title: msg('Cash flows'),
     loadComponent: () => import('./cash-flows.page').then((m) => m.CashFlowsPage),

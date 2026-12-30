@@ -11,6 +11,7 @@ Normalization and persistence are the pipeline's job; sources don't touch the la
 from __future__ import annotations
 
 import functools
+import json
 import math
 from abc import ABC, abstractmethod
 from collections import Counter
@@ -18,6 +19,8 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
+
+import requests
 
 from stonks.core.interval import Interval
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
@@ -110,10 +113,45 @@ class RateLimitedError(DataSourceError):
     with no attempt counted."""
 
 
+class SourceUnavailableError(DataSourceError):
+    """The source did not answer, or answered with something that is not
+    data (a 5xx, a maintenance page), after its own retries. It says nothing
+    about the ticker that was asked for."""
+
+
+#: Transport failures. A later request may well work.
+_TRANSPORT_ERRORS = (
+    requests.ConnectionError,
+    requests.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
+
+
+def is_transient(exc: BaseException) -> bool:
+    """Whether ``exc`` is about the source and not about what was asked: no
+    connection, a timeout, HTTP 429 or 5xx, or a body that is not JSON (a
+    maintenance page comes with status 200). The one rule for what a source
+    retries and for what the pipeline counts as an outage."""
+    if isinstance(exc, SourceUnavailableError | RateLimitedError | json.JSONDecodeError):
+        return True  # requests' own JSON error is a json.JSONDecodeError
+    if isinstance(exc, _TRANSPORT_ERRORS):
+        return True
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        status = exc.response.status_code
+        return status == 429 or status >= 500
+    return False
+
+
 class UnsupportedCapabilityError(DataSourceError):
     """The source does not offer this kind of data at all (e.g. prices from
     a DeFi-TVL vendor). A :class:`DataSourceError`, so the pipeline counts
     the unit as failed and moves on instead of aborting the run."""
+
+
+class UnsupportedIntervalError(UnsupportedCapabilityError, ValueError):
+    """The source has no bars of this size: they are aggregated from finer
+    ones. It fails that ticker, not the run, and stays a ``ValueError`` for
+    callers that check the interval themselves."""
 
 
 class AnswerTooLargeError(DataSourceError):

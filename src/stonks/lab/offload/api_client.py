@@ -9,7 +9,6 @@ takes any ``httpx2.Client``, such as FastAPI's ``TestClient`` in tests.
 
 from __future__ import annotations
 
-import ipaddress
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -17,10 +16,14 @@ from urllib.parse import urlsplit
 
 import httpx2
 
+from stonks.api_http import has_credentials, host_of, problem_text, redact, token_may_go_to
+from stonks.logging import REQUEST_ID_HEADER, get_logger, new_run_id
+
+_log = get_logger("stonks.lab.offload.api_client")
+
 #: The env var that holds the worker's ``lab_worker`` API token.
 TOKEN_ENV = "STONKS_LAB_WORKER_TOKEN"
 _PREFIX = "/api/lab/worker"
-_MAX_DETAIL = 300
 
 
 class LabWorkerApiError(Exception):
@@ -31,17 +34,6 @@ class LabWorkerApiError(Exception):
 
 class LabWorkerApiUnavailable(LabWorkerApiError):
     """The API could not be reached at all."""
-
-
-def _is_loopback(host: str | None) -> bool:
-    if not host:
-        return False
-    if host.lower() == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
 
 
 class LabWorkerApiClient:
@@ -57,15 +49,13 @@ class LabWorkerApiClient:
         if not token:
             raise ValueError(f"a remote lab worker needs its API token in {TOKEN_ENV}")
         parts = urlsplit(base_url)
-        if parts.username or parts.password:
+        if has_credentials(base_url):
             raise ValueError(f"credentials in the API URL are not supported; use {TOKEN_ENV}")
         if parts.scheme not in ("http", "https"):
             raise ValueError(f"the API URL must be http(s), got {base_url!r}")
-        host = (parts.hostname or "").lower()
-        trusted = {h.lower() for h in trusted_hosts}
-        if parts.scheme != "https" and not _is_loopback(host) and host not in trusted:
+        if not token_may_go_to(base_url, trusted_hosts):
             raise ValueError(
-                f"refusing to send the lab worker token over plain http to {host!r}; use "
+                f"refusing to send the lab worker token over plain http to {host_of(base_url)!r}; use "
                 "https, a loopback URL, or list the host in STONKS_API_TRUSTED_HOSTS"
             )
         self.base_url = base_url.rstrip("/")
@@ -80,7 +70,7 @@ class LabWorkerApiClient:
         self._http.close()
 
     def redact(self, text: str) -> str:
-        return text.replace(self._token, "***")
+        return redact(text, self._token)
 
     # ---- routes ------------------------------------------------------------------
 
@@ -118,11 +108,13 @@ class LabWorkerApiClient:
     @contextmanager
     def snapshot(self, name: str) -> Iterator[Iterator[bytes]]:
         """The tar bytes of snapshot ``name``, streamed."""
+        path = f"/snapshots/{name}"
+        headers = self._headers()
         try:
-            with self._http.stream("GET", f"{_PREFIX}/snapshots/{name}", headers=self._auth) as r:
+            with self._http.stream("GET", f"{_PREFIX}{path}", headers=headers) as r:
                 if r.status_code >= 400:
                     r.read()
-                    raise LabWorkerApiError(self._error_message(r), status=r.status_code)
+                    raise self._refused(r, "GET", path, headers)
                 yield r.iter_bytes()
         except (httpx2.TransportError, httpx2.TimeoutException) as exc:
             raise LabWorkerApiUnavailable(
@@ -131,25 +123,30 @@ class LabWorkerApiClient:
 
     # ---- internals ---------------------------------------------------------------
 
+    def _headers(self) -> dict[str, str]:
+        # The API logs its line under this id, so both logs tie together.
+        return {**self._auth, REQUEST_ID_HEADER: new_run_id("labw")}
+
+    def _refused(
+        self, resp: httpx2.Response, method: str, path: str, headers: dict[str, str]
+    ) -> LabWorkerApiError:
+        _log.warning(
+            "lab_worker.api_error",
+            request_id=headers[REQUEST_ID_HEADER],
+            method=method,
+            path=f"{_PREFIX}{path}",
+            status=resp.status_code,
+        )
+        return LabWorkerApiError(self.redact(problem_text(resp)), status=resp.status_code)
+
     def _post(self, path: str, body: dict[str, Any]) -> Any:
+        headers = self._headers()
         try:
-            resp = self._http.request("POST", f"{_PREFIX}{path}", json=body, headers=self._auth)
+            resp = self._http.request("POST", f"{_PREFIX}{path}", json=body, headers=headers)
         except (httpx2.TransportError, httpx2.TimeoutException) as exc:
             raise LabWorkerApiUnavailable(
                 f"Stonks API not reachable at {self.base_url} ({type(exc).__name__})"
             ) from None
         if resp.status_code >= 400:
-            raise LabWorkerApiError(self._error_message(resp), status=resp.status_code)
+            raise self._refused(resp, "POST", path, headers)
         return resp.json() if resp.content else {}
-
-    def _error_message(self, resp: httpx2.Response) -> str:
-        try:
-            body = resp.json()
-        except ValueError:
-            body = None
-        if not isinstance(body, dict):
-            return f"API error {resp.status_code}"
-        msg = f"{body.get('title') or 'API error'} ({resp.status_code})"
-        if body.get("detail"):
-            msg += f": {str(body['detail'])[:_MAX_DETAIL]}"
-        return self.redact(msg)

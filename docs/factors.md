@@ -107,7 +107,7 @@ In the console the formula editor checks as you type. It waits for a pause in ty
 - With a stored universe, a ticker counts only while it was a member (from `start_date` up to the day before `end_date`). History before it joined still feeds rolling windows.
 - Fundamentals count from the day after their filing.
 - A US company's statement figures are the ones it filed with the SEC, known by the decision. The vendor's values fill only what the SEC data lacks.
-- Insider trades count from the acceptance time of the Form 4 that reported them.
+- Insider trades count from the acceptance time of the Form 4 that reported them, every lot of a report once. An amended trade counts from its amendment ([edgar.md](edgar.md#insider-trades-and-amendments)).
 
 ## Panel cache
 
@@ -117,9 +117,10 @@ A panel is keyed by the factor, universe, window and interval plus a fingerprint
 [factors]
 cache = "parquet"                  # or "memory", or "off"
 # cache_dir = "data/factor_panels" # default: factor_panels next to the lake
+cache_max_gb = 5.0                 # disk space for the Parquet panels
 ```
 
-The folder is safe to delete at any time.
+A write over `cache_max_gb` deletes the panels nobody used for the longest time. The folder is safe to delete at any time.
 
 ## Tear sheets
 
@@ -134,7 +135,7 @@ A tear sheet shows, for any factor:
 |------|-----------------|
 | IC per horizon | Does the factor rank returns 1, 5 or 21 bars ahead? Mean IC, ICIR, hit rate and a Newey-West t-stat. |
 | IC by sector, asset class and size | Does it work everywhere, or only in one corner? Size is market cap when the lake has it, else dollar volume. |
-| Returns per quantile | Mean forward return of each bucket, the top minus bottom spread, and cumulative returns. |
+| Returns per quantile | Mean forward return of each bucket, the top minus bottom spread, and cumulative returns. Names with the same value share the buckets between them. |
 | Alpha and beta | The long-short book on the equal-weight universe. |
 | Monthly IC heatmap | Is the edge steady, or a few good months? |
 | Turnover | How fast the ranking and the top bucket change. |
@@ -142,13 +143,17 @@ A tear sheet shows, for any factor:
 
 Returns start at the next open and never read past the window end. Universes under 10 tickers come back `n/a`. Values are raw: a `-1` factor that works shows a negative IC. The sector of each name is the one known on each date, read from `instrument_sector_versions` (P12). Asset class is today's label: it has no history.
 
+**Names with the same value.** A setup is -1, 0 or 1 and an F-score is 0 to 9, so many names tie. Each tied name gets the same share of every bucket its ranks cover (`stats/buckets.py`), so the order of the tickers never changes a result. The IC by size cannot split a name, so names of the same size go to one group together. When a bucket holds nothing but shared names, the sheet counts the date (`tied_dates`) and says so. Signal checks and rank tests use the same rule.
+
+**Statement factors.** The factors that read one strategy's scorecard (ten of the eleven in `fundamentals`) share one pass over the names and dates in a bench, a dataset or a ranking system. A tear sheet job can be stopped while it works, also in the middle of a query.
+
 **After costs.** Each period both legs of the book replace a share of their names. Selling the old ones and buying the new ones is two trades, so a period costs `2 x (long turnover + short turnover) x one-way cost`. The one-way cost is the half spread plus the fees in bps of `[backtest.costs]` for the universe's most common asset class. Market impact and flat fees per trade are left out, because a tear sheet has no book size. The section shows the mean per period before and after costs, its t-stat and the yearly figure. The HTML report and the console show it.
 
 For a factor with a source, the tear sheet adds **Source and decay**: the IC and the top minus bottom spread split into the paper's sample, the years after it and before publication, and the years after publication. McLean and Pontiff found returns about a third lower after publication.
 
 ## Rank tests
 
-A rank test asks what a factor would have earned as a portfolio, after costs. On each decision bar it splits the scored names into 5, 10 or 20 equal buckets (bucket 1 holds the lowest values) and holds each bucket at equal weight until the next decision.
+A rank test asks what a factor would have earned as a portfolio, after costs. On each decision bar it splits the scored names into 5, 10 or 20 equal buckets (bucket 1 holds the lowest values) and holds each bucket at equal weight until the next decision. A name whose value ties across several buckets sits in each of them at its share, so its number of names can be higher than an equal split.
 
 ```bash
 uv run stonks factors ranktest mom_12_1 --universe-id sp500 \

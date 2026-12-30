@@ -30,6 +30,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from stonks.core.corporate_actions import VolumeBasis
 from stonks.core.types import AssetClass
 
 # Closed Literal aliases for the per-asset-class profile fields.
@@ -118,7 +119,10 @@ class FrozenRow(BaseModel):
 class RawPriceBar(FrozenRow):
     """One daily bar as a vendor sent it. Prices may be missing (``None``):
     the ingest quality checker quarantines such a row as ``missing_price``,
-    so one bad vendor row never fails the ticker's whole fetch."""
+    so one bad vendor row never fails the ticker's whole fetch.
+
+    ``volume_basis`` says in whose shares ``volume`` is. The pipeline stores
+    ``as_traded`` rows only and refuses any other (``ingest/share_volume.py``)."""
 
     ticker: str
     date: date
@@ -128,6 +132,7 @@ class RawPriceBar(FrozenRow):
     close: float | None
     adj_close: float | None
     volume: int | None = None
+    volume_basis: VolumeBasis = "as_traded"
 
 
 class IntradayBar(FrozenRow):
@@ -143,6 +148,7 @@ class IntradayBar(FrozenRow):
     close: float | None
     adj_close: float | None
     volume: int | None = None
+    volume_basis: VolumeBasis = "as_traded"
 
 
 class _StatementRowBase(FrozenRow):
@@ -382,7 +388,7 @@ class DividendRow(FrozenRow):
 
 
 class InsiderTransactionRow(FrozenRow):
-    """One insider trade. Captures both the trade event and the SEC filing.
+    """One line of an ownership report: the trade and the SEC filing.
 
     ``transaction_date`` is the actual trade; ``filing_date`` is when the
     Form 4 was filed (typically a few days later). Both are useful: the lag
@@ -412,6 +418,13 @@ class InsiderTransactionRow(FrozenRow):
     #: When the regulator accepted the filing (naive UTC), for sources that
     #: know it (roadmap 23.13). ``None``: only ``filing_date`` is known.
     known_at: datetime | None = None
+    #: The report's accession number and this line's place in it, from 0:
+    #: one report has a line per lot, often several of one size. ``None``
+    #: for a source that does not give them.
+    accession_number: str | None = None
+    line: int | None = Field(default=None, ge=0)
+    #: The form type as filed: ``4``, or ``4/A`` for an amendment.
+    form: str | None = None
 
 
 class NewsArticleRow(FrozenRow):

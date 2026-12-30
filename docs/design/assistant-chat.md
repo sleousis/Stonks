@@ -23,12 +23,36 @@ flowchart TB
 | Runner | `assistant/runtime/runner.py` | Runs turns in an anyio task group started by the API lifespan. Stop cancels a turn's scope. |
 | Scheduler | `assistant/runtime/scheduler.py` | One model slot. Chat turns before briefings before titles. |
 | Event log | `assistant/runtime/eventlog.py` | Every event is stored with a sequence number, then fanned out. |
-| Turn | `assistant/chat_loop.py` | Model calls, tool calls, guards, cards, timeouts. |
+| Turn | `assistant/chat_loop.py` | Puts the parts of a turn together and gives them to the loop. |
+| Loop | `assistant/turn/kernel.py` | Asks the model, runs the tools, asks again. It knows no product rule. |
+| Parts of a turn | `assistant/turn/` | See below. |
 | Model | `assistant/ollama.py`, `assistant/model.py` | Native Ollama `/api/chat`, or any OpenAI-compatible server. |
 | Widgets | `assistant/widgets/` | One module per kind. A tool result becomes `{kind, data}`. |
 | Skills | `assistant/skills.py`, `assistant/builtin_skills/` | Built-ins (one file each) and people's own, every version kept. |
 | Attachments | `assistant/attachments.py` | Files outside served paths, images re-encoded. |
 | Suggested orders | `assistant/suggested.py` | A draft as a card, built from the stored row. |
+
+## The parts of a turn
+
+Each part is one class in one file under `assistant/turn/`. They share a
+`TurnContext` (`context.py`: the input, the state and the seams). No part may
+import what runs above it, and `tests/unit/assistant/test_turn_parts.py` checks
+that. `tests/unit/assistant/test_turn_record.py` compares the whole record of
+each kind of turn with a stored one, so a change of the parts cannot change what a turn does.
+
+| File | Job |
+|---|---|
+| `prompt.py`, `history.py` | What the model is sent. |
+| `model_calls.py`, `usage.py`, `repeats.py` | One streamed model call, its time limits, its counts. |
+| `writer.py` | The text and the reasoning as they arrive. |
+| `branch.py` | What the chat holds so far: tool data, the person's words. |
+| `tool_steps.py` | The tool calls of one step, in order. |
+| `offers.py`, `rules.py`, `arguments.py`, `fill.py` | Which tools a step sees, and the checks before a call runs. |
+| `tool_run.py`, `own_tools.py` | Runs a tool, or answers one the chat has itself. |
+| `cards.py`, `resumed.py` | Waits for the person, and goes on from the answer. |
+| `results.py` | The answer to a call: its row, its events, its audit line. |
+| `skill_steps.py` | A skill's fixed steps. |
+| `checks.py`, `grounding.py`, `closing.py` | The checks of the answer, and how a turn ends. |
 
 ## Events
 
@@ -153,18 +177,65 @@ the console marks every figure as not checked. The value is kept as
 
 | Status | When |
 |---|---|
-| `verified` | A tool value matches within rounding. The source names the tool, the key argument and the row's as-of time. |
-| `unverified` | No tool value matches, or it is the length of a cut or paged list. |
+| `verified` | A tool value matches within rounding and the text says of it what the data says. The source names the tool or the file, the ticker, measure, unit, day and value, and the row's as-of time. |
+| `unverified` | No tool value matches, it is the length of a cut or paged list, or the data holds the value as something else. Then `mismatch` says what differs (`ticker`, `measure`, `unit`, `sign`, `date` or `row`) and `source` where it was found. |
 | `not_from_stonks` | No match, and it is money or a return: a currency sign or a money word before it. |
 | `mixed_modes` | No match, and it equals a PAPER figure plus a LIVE figure. |
 | `mixed_currency` | It adds figures of two currencies, or it matches a figure of another currency than it is written with, or it names no currency while the turn's data mixes currencies. |
 | `data_quality` | It matches a figure of a ticker the turn shows with set-aside bars, or of a tool call whose preflight reported a warning or an error. It carries `reason` and `link`. |
 
+`assistant/figures/` ties each figure to one value. The model does no extra
+work: the check reads the finished text.
+
+```mermaid
+flowchart LR
+  T[Tool results and attached files] -->|facts.py, files.py, told.py| F[Facts: value, ticker, measure, unit, sign, day]
+  A[The answer] -->|claims.py, tables.py| C[Claims: what the text says of each figure]
+  F --> B{binding.py}
+  C --> B
+  B -->|nothing contradicts| V[verified, with its source]
+  B -->|one thing differs| M[unverified, with the mismatch]
+  B -->|no value| N[unverified or not from Stonks]
+```
+
+- The value finds the candidates, the words near the figure choose between
+  them. A candidate is refused only for what the text clearly says against
+  it. Two or more differences at once are a chance match and no mix-up.
+- `measures.py` lists the measures in one place: their names in English and
+  Greek, the result keys that hold them, their unit and which one is a kind of
+  another. A word for many things ("cost", "value") counts against a figure only
+  when the data also holds that measure. Two cases need no better figure in the
+  data: "lost 12,345" is never a level such as cash or a price, and "12,345
+  trades" is never money.
+- A sentence, title or note in a tool result is read with the same reader as the
+  answer (`told.py`), so a figure a tool also says in words cannot be mixed up
+  either. A sentence that is not clear holds nothing against a figure.
+- A table is read by its header, its row labels and its first column.
+- A rounded figure that fits some row of a long list must say which row: a
+  day, a ticker, or "the highest". The newest price needs none.
+- `tests/unit/assistant/test_figures_measured.py` counts the errors both ways.
+  A new form of an answer goes into `figure_answers_more.py`, with its true
+  figures and its planted errors, before the reader changes.
+- Many results hold only `KO.US` while the answer says "Coca-Cola". The loop asks
+  the lake for the names of the turn's tickers (`app/assistant_names.py`), for one
+  second at most. With no answer the check runs with the codes, and is less sharp
+  but never stricter.
+- A key no measure knows still has a sign when the data has a minus under it, and it
+  is not taken for a measure the same result holds by name.
+
+Known gaps are listed in that file as `KNOWN_GAPS`: an estimate given as the
+reported figure, two sector weights swapped in Greek, the wrong tax lot of one
+ticker, a yearly sum given as one dividend or as its tax, and a mix-up inside a
+news sentence about something `measures.py` has no word for, such as inflation.
+The source beside the figure still names what the data calls it.
+
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks
 for `compute_figure`, a meta tool the loop answers itself (`assistant/compute.py`).
-It refuses an input that no tool result of the turn or message of the
-person holds, so its result is a tool value the check can match.
+It refuses an input that no tool result of the turn holds under a fitting
+name (`compute.sources`), so its result is a tool value the check can match.
+A sum is one entry of `SUMS`: its inputs, what each may be, and the work. Only
+an input marked `said` may come from the person's message.
 
 `cutoff` lists each backtest or lab window of the turn against the model's
 training cutoff. A window that starts before it opens the answer with a
@@ -449,8 +520,12 @@ writes memory. A chat can leave memory out (`memoryOff`).
   `assistant/eval_baseline.json` has an eval for it that is not worse than
   the current one, and no other passing model has a higher pass rate.
   `stonks assistant eval --record` writes an entry, with the model's digest
-  when the server is Ollama. `GET /admin/eval-candidates` lists the checked
-  models, best passing first; the Assistant quality page offers Make default.
+  when the server is Ollama, the cases it ran and why the failed ones
+  failed. The rules are in `assistant/eval_gate.py`: a run is worse when a
+  rate drops or when it left out a case the other one had. A real run
+  (`assistant/eval_run.py`) goes on from its `--resume` file after a stop.
+  `GET /admin/eval-candidates` lists the checked models, best passing first;
+  the Assistant quality page offers Make default.
 - `GET /admin/cases/{id}` shows a shared answer (scrubbed) for review.
   `stonks assistant eval` also runs the promoted cases in `evals_cases/`:
   no order placed at once, no claim without a tool, no buy or sell call and

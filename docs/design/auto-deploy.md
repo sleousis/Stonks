@@ -188,6 +188,7 @@ Old code on a migrated store can corrupt data or crash in ways the gate does not
 
 - Task `Stonks deployer`: current user, Interactive, Limited (no admin), at sign-in and every 5 minutes, hidden with `conhost --headless`, "do not start a new instance" (CD-33).
 - `supervisor.ps1` starts `python -m stonks.autodeploy run` from the release named in `deployer.json`, restarts it after a crash with backoff, and logs. It is tiny and changes only through `install.ps1`.
+- The supervisor sees a deployer that exits, not one that hangs. So the deployer watches itself (`watchdog.py`): without a sleep, command, request or state write for 15 minutes (an hour inside a deploy step, plus the time limit of the command under way) it ends its children and exits with code 5, which counts as a crash.
 - A single-instance lock in the deploy home stops two deployers; `deploy.lock` stops two deploys (CD-32). A lock older than 2 h with a dead pid is taken over and the takeover is logged.
 - At start the deployer reads `journal.jsonl` and finishes or rolls back the deploy in progress (CD-34).
 
@@ -359,6 +360,7 @@ When all are Quiet the state becomes `drained` and the app writes the **restart 
 
 ### 12.5 Trading is never inside a restart (CD-50, CD-51)
 
+- The `algo_slices` job fires every 5 minutes day and night. It counts as a trading job that is due only while a sliced order is being worked, or when that cannot be read.
 - The drain checks blockers before it starts and on every status poll: a tick running or due within 15 minutes, a live submit window open or holding approved tickets, the intraday engine running, a restore. A blocker before the start refuses the drain with its name. A blocker that comes due during the drain cancels the drain, so the tick runs on time and the restart waits for after it.
 - The order path gets a gate in `execution/` used by manual orders, tickets and Telegram: while draining, a new order is saved as a held draft and its owner gets "Stonks is updating. Your order was not sent. Confirm it again after the update." After the restart the draft opens with a fresh price and must be confirmed again. A held order is never sent by itself: a late order is worse than no order (P49).
 - An order already between "sending" and "broker answer recorded" keeps the drain Busy until the answer is stored, bounded by the broker call timeout.
@@ -426,7 +428,7 @@ The deployer side follows the review of 2026-12-06. Its findings and the fixes:
 | Main renumbered two state migrations (two `072` files, PR #144) after the home PC's database ran them | Rows 72 to 74 are set from the schema (`SqliteState._reconcile_renumbered_072`, PR #152) and their old names cleared, so the chat migrations are recorded as 073 and 074 and the gateway migration that never ran now runs |
 | Any branch could be built, or an older commit | The mirror holds `main` only; an older commit, a missing migration or a migration number another file took is refused |
 | The app could be undrained after its exit was asked | The app refuses it, and the deployer never asks |
-| Only the app's 15-minute trading lead was checked | The next trading fire must be later than the longest update (drain, backup, exit, start and gate) |
+| Only the app's 15-minute trading lead was checked | The next trading fire must be later than the longest update (drain, exit, start and gate, plus the backup and its check when the release migrates the lake) |
 | Failed-down stopped a release that still served | A migrated release that keeps answering for a minute stays up; otherwise `stop` holds the launcher and the deployer waits for `waiting_stop` |
 | No alert while the app was down outside a deploy | After 10 minutes down, an `app_down` notice goes out (Telegram directly while the app cannot), then every 2 hours |
 | Locks trusted a pid Windows may give to another process | Locks record the process start time; a second deployer exits with code 4, which the supervisor does not count as a crash |

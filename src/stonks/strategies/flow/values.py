@@ -31,22 +31,34 @@ import numpy as np
 from pydantic import TypeAdapter
 
 from stonks.core.interval import Interval
-from stonks.strategies.flow.base import Node
+from stonks.strategies.flow.base import Node, RulesDraft
 from stonks.strategies.flow.checking import Check, check
+from stonks.strategies.flow.measure import CompanyFigure
 from stonks.strategies.flow.rules_v1 import nodes_of
 from stonks.strategies.flow.trace import Blocked, Day, Decision, Pairs, SoldWhy, Tracer
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.company import CompanyFigures, CompanyReports
 from stonks.strategies.rules.gate import NO_FILTER, GateDays
-from stonks.strategies.rules.indicators import required_bars
+from stonks.strategies.rules.indicators import window_bars
+from stonks.strategies.rules.interpreter import window_size
+from stonks.strategies.rules.longer import period_ids
+from stonks.strategies.rules.rhythm import decides_on
+from stonks.strategies.rules.score import aligned
 from stonks.strategies.rules.series import (
     NameBars,
     Pair,
     measure_series,
     rule_series,
+    score_pairs,
     truth_series,
 )
-from stonks.strategies.rules.spec import Condition, FundamentalIndicator, Indicator, RuleSpec
+from stonks.strategies.rules.spec import (
+    Condition,
+    FundamentalIndicator,
+    Indicator,
+    RuleSpec,
+    ScoreIndicator,
+)
 
 #: Bars shown and replayed: about two years of days (design section 10).
 SHOWN_BARS = 500
@@ -62,6 +74,7 @@ Reason = Literal[
     "upstream",
     "error",
     "not_used",
+    "off",
 ]
 
 #: The five reasons a value of the stock shown can be unknown on the day
@@ -113,6 +126,10 @@ REASONS: dict[str, Words] = {
     "not_used": Words(
         "Not used: this step does not reach Holdings.",
         "Δεν χρησιμοποιείται: αυτό το βήμα δεν φτάνει στις Θέσεις.",
+    ),
+    "off": Words(
+        "Off: the strategy runs without this step.",
+        "Κλειστό: η στρατηγική τρέχει χωρίς αυτό το βήμα.",
     ),
 }
 
@@ -302,6 +319,10 @@ class _Work:
             return self._answer(days)
         broken = {p.blocks[0] for p in self.result.problems if p.blocks and p.weight != "warning"}
         unused = set(self.result.unused)
+        for b in document.blocks:
+            if b.off:
+                self.values[b.id] = _empty(b.id, "off")
+        document = document.switched_on()
         nodes = nodes_of(document, skip=broken)
         self.nodes = nodes
         indicators = self._indicators(nodes)
@@ -311,10 +332,14 @@ class _Work:
                 continue
             reason: Reason = "unfinished" if b.id in broken else "upstream"
             self.values[b.id] = _empty(b.id, reason)
-        for node in nodes.values():
+        # what a score or a condition reads comes first
+        in_order = sorted(nodes.values(), key=_reads_others)
+        for node in in_order:
             self._check_cancel()
             try:
-                if node.id in indicators:
+                if isinstance(indicators.get(node.id), ScoreIndicator):
+                    self._score(node, indicators[node.id])
+                elif node.id in indicators:
                     self._measure(node, indicators[node.id], window)
                 elif node.block.condition(node) is not None:
                     self._condition(node)
@@ -330,7 +355,9 @@ class _Work:
                     **_empty(node.id, None, kind="names"),
                     "count": {"yes": len(self.names), "of": len(self.names)},
                 }
+        self._across(nodes)
         self._decisions(nodes, self.result.rules)
+        self._known(nodes)
         for node in nodes.values():
             self.values.setdefault(node.id, _empty(node.id, "unfinished"))
         return self._answer(days)
@@ -356,7 +383,7 @@ class _Work:
             if "number" not in node.block.outputs:
                 continue
             try:
-                raw = node.block.indicator(node.settings)
+                raw = node.block.indicator_of(node)
                 if raw is not None:
                     out[node.id] = _INDICATOR.validate_python({"id": node.id, **raw})
             except Exception:
@@ -367,10 +394,8 @@ class _Work:
         """The window a test of this strategy reads (``window_size``)."""
         rules = self.result.rules
         if rules is not None:
-            from stonks.strategies.rules.interpreter import window_size
-
             return window_size(rules)
-        need = max((required_bars(i) for i in indicators.values()), default=1)
+        need = max((window_bars(i) for i in indicators.values()), default=1)
         return need + 1
 
     def _series(self, ind: Any, bars: NameBars, window: int, start: int) -> tuple[Pair, bool]:
@@ -453,6 +478,147 @@ class _Work:
             value["rows"] = []
         self.values[node.id] = value
 
+    def _members(self, names: Mapping[str, Any]) -> list[str]:
+        """The names the strategy could choose, of ``names``."""
+        members = self.request.members
+        return [t for t in names if members is None or t in members]
+
+    def _score(self, node: Node, ind: ScoreIndicator) -> None:
+        """Every name of a day against the others: only the names a strategy
+        could choose are compared (REQ-FLOW-BLOCK-3)."""
+        base = self.measures.get(ind.of)
+        if base is None:
+            self.values[node.id] = _empty(node.id, "upstream", kind="number")
+            return
+        bars = {b.ticker: b for b in self.names}
+        stamps = {t: bars[t].timestamps[self._start(bars[t]) :] for t in self._members(bars)}
+        found = score_pairs(ind.how, stamps, base)
+        for t in bars:
+            if t not in found:
+                none = np.full(len(base[t].current), np.nan)
+                found[t] = Pair(none, none)
+        self.measures[node.id] = found
+        value = _empty(node.id, None, kind="number")
+        mine = found.get(self.request.ticker)
+        if mine is None:
+            value.update(reason="missing")
+        else:
+            value["chart"] = [_number(v) for v in mine.current]
+            value["value"] = _number(mine.current[-1]) if len(mine.current) else None
+            if self._outside():
+                value["reason"] = "not_member"
+            elif value["value"] is None:
+                value["reason"] = self.values[ind.of].get("reason") or "warming_up"
+            elif self._stale():
+                value["reason"] = "stale"
+            day = self.chosen.timestamps[-1:] if self.chosen is not None else None
+            if day is not None and len(day):
+                of = list(stamps)
+                row = aligned([stamps[t] for t in of], [found[t].current for t in of], day)[0]
+                skipped = int(np.isnan(row).sum())
+                value["count"] = {"yes": len(of) - skipped, "unknown": skipped, "of": len(of)}
+        value["scope"] = AMONG.fill(n=len(stamps)).__dict__
+        value["rows"] = []
+        self.values[node.id] = value
+
+    # ---- one answer for the whole market, and the rhythm ------------------------
+
+    def _across(self, nodes: Mapping[str, Node]) -> None:
+        """The market checks and the schedule, on each day shown."""
+        for node in nodes.values():
+            outputs = set(node.block.outputs)
+            if "market" not in outputs and "days" not in outputs:
+                continue
+            value = _empty(node.id, None, kind="yes_no")
+            if self.chosen is None or not len(self.chosen):
+                value["reason"] = "missing"
+                self.values[node.id] = value
+                continue
+            days = self.chosen.timestamps[self._start(self.chosen) :]
+            if "days" in outputs:
+                every = node.settings.every
+                due = [self._due(every, self.request.ticker, d) for d in days]
+                value["chart"], value["value"] = due, due[-1]
+            else:
+                self._market_value(node, days, value)
+            self.values[node.id] = value
+
+    def _due(self, every: Any, ticker: str, day: np.datetime64) -> bool:
+        document = self.result.document
+        interval = Interval.parse("1d" if document is None else document.decides.interval)
+        at = day.astype("datetime64[us]").item()
+        return decides_on(every, ticker, None, at, interval)
+
+    def _market_value(self, node: Node, days: np.ndarray, value: dict[str, Any]) -> None:
+        if "says" in node.inputs:
+            truths = self.truths.get(node.inputs["says"].id)
+            if truths is None:
+                value.update(reason="upstream")
+                return
+            bars = {b.ticker: b for b in self.names}
+            stamps = {t: bars[t].timestamps[self._start(bars[t]) :] for t in self._members(bars)}
+            yes, known = votes_on(stamps, truths, days)
+            enough = [
+                None if not n else bool(y >= node.settings.at_least * n)
+                for y, n in zip(yes, known, strict=True)
+            ]
+            value["chart"], value["value"] = enough, enough[-1]
+            if enough[-1] is None:
+                value["reason"] = "warming_up"
+            value["count"] = {
+                "yes": int(yes[-1]),
+                "unknown": len(stamps) - int(known[-1]),
+                "of": len(stamps),
+            }
+            value["scope"] = AMONG.fill(n=len(stamps)).__dict__
+            return
+        gate, draft = self.request.market, RulesDraft()
+        node.block.into_rules(node, draft)
+        mine = (draft.regime or {}).get("conditions", [])
+        if gate is None:
+            # the filter could not be worked out, or its rules are unfinished
+            value["reason"] = "unfinished" if self.result.rules is None else "error"
+            return
+        rules = self.result.rules
+        whole = [] if rules is None or rules.regime is None else rules.regime.conditions
+        value["value"] = not any(s in gate.signs for s in mine)
+        if len(whole) == len(mine):
+            value["chart"] = [d not in gate.shut for d in days]
+
+    # ---- when each value became known (REQ-FLOW-TIME-1) -------------------------
+
+    def _known(self, nodes: Mapping[str, Node]) -> None:
+        """Every value carries the time it became known, no earlier than the
+        latest of what it reads, and the note of figures loaded later."""
+        if self.chosen is None or not len(self.chosen):
+            return
+        stamps = self.chosen.timestamps
+        last = stamps[-1]
+        known: dict[str, np.datetime64] = {}
+        later: dict[str, bool] = {}
+        for node in sorted(nodes.values(), key=_depth):
+            at = [known[n.id] for n in node.inputs.values() if n.id in known]
+            corrected = any(later.get(n.id, False) for n in node.inputs.values())
+            if "names" in node.block.outputs:
+                continue  # a list, no value of a day
+            if node.id in self.measures and "score" not in node.block.outputs:
+                at = [_known_at(stamps, getattr(node.settings, "every", None))]
+                if isinstance(node.block, CompanyFigure):
+                    reports = self.request.reports.get(self.request.ticker)
+                    day = last.astype("datetime64[D]").item()
+                    if reports is not None:
+                        out = reports.published_by(day)
+                        self.values[node.id]["published"] = None if out is None else str(out)
+                        corrected = reports.loaded_later(day)
+            elif "yes_no" not in node.block.outputs:
+                at = [*at, last]  # it reads every name on the day
+            known[node.id] = max(at, default=last)
+            later[node.id] = corrected
+            value = self.values.get(node.id)
+            if value is not None:
+                value["known_at"] = str(known[node.id].astype("datetime64[s]"))
+                value["corrections"] = corrected
+
     def _stale(self) -> bool:
         """The stock shown has no price within ``STALE_DAYS`` of the day asked for."""
         if self.chosen is None or not len(self.chosen) or not self.request.day:
@@ -505,7 +671,8 @@ class _Work:
 
     def _decisions(self, nodes: Mapping[str, Node], rules: RuleSpec | None) -> None:
         later = [n for n in nodes.values() if n.id not in self.measures and n.id not in self.truths]
-        later = [n for n in later if not set(n.block.outputs) & {"names", "number", "yes_no"}]
+        across = {"names", "number", "yes_no", "market", "days"}
+        later = [n for n in later if not set(n.block.outputs) & across]
         if not later:
             return
         if rules is None:
@@ -543,6 +710,11 @@ class _Work:
                 bars,
                 start=self._start(bars),
                 measure=lambda ind, b, window, start: self._series(ind, b, window, start)[0],
+                scores={
+                    s.id: self.measures[s.id][bars.ticker]
+                    for s in rules.scores
+                    if s.id in self.measures
+                },
             )
         self.rules = series
         if self.chosen is None:
@@ -610,6 +782,7 @@ class _Work:
                     whole,
                     start=len(chosen),
                     measure=lambda ind, b, window, start: self._series(ind, b, window, start)[0],
+                    scores=self._scores_ahead(rules, whole.ticker, len(chosen)),
                 )
                 hits = np.flatnonzero(ahead.buy)
                 if len(hits):
@@ -619,6 +792,27 @@ class _Work:
             except Exception:  # the next signal is a help, never a failure
                 after = None
         return before, after
+
+    def _scores_ahead(self, rules: RuleSpec, ticker: str, start: int) -> dict[str, Pair]:
+        """The scores of ``ticker`` on its bars after the day. Each name is
+        compared from its last bar by then."""
+        if not rules.scores or self._outside():
+            return {}
+        since = self.full[ticker].timestamps[start]
+        first = {
+            t: max(0, int(np.searchsorted(self.full[t].timestamps, since, side="right")) - 1)
+            for t in self._members(self.full)
+        }
+        stamps = {t: self.full[t].timestamps[lo:] for t, lo in first.items()}
+        window = window_size(rules)
+        out: dict[str, Pair] = {}
+        for score in rules.scores:
+            ind = next(i for i in rules.indicators if i.id == score.of)
+            base = {t: self._series(ind, self.full[t], window, lo)[0] for t, lo in first.items()}
+            pair = score_pairs(score.how, stamps, base)[ticker]
+            skip = start - first[ticker]
+            out[score.id] = Pair(pair.previous[skip:], pair.current[skip:])
+        return out
 
     def _next_day(self) -> str | None:
         """The next day the stock shown has a price, up to the last day a
@@ -741,6 +935,10 @@ def _replay(
     why: dict[str, SoldWhy] = {}
     slots_free = 0
     shut = kept_out = let_in = False
+    share: tuple[int, int] | None = None
+    votes = _votes_of(rules, names, series, members, days)
+    interval = Interval.parse(rules.interval)
+    due: dict[str, bool] = {}
     fits = False
     stops: dict[str, float] = {}
     held: dict[str, float] = {}
@@ -753,7 +951,13 @@ def _replay(
     waiting: list[str] = []
     candidates = 0
     prices: dict[str, float] = {}
-    for day in days:
+    for at, day in enumerate(days):
+        if rules.schedule is not None:
+            moment = day.astype("datetime64[us]").item()
+            due = {
+                b.ticker: decides_on(rules.schedule, b.ticker, None, moment, interval)
+                for b in names
+            }
         picks: list[tuple[float, str]] = []
         exits: set[str] = set()
         prices = {}
@@ -798,9 +1002,10 @@ def _replay(
                     stops[t] = max(stops[t], best[t] - width)
                 trailed = price <= stops[t]
             reason: SoldWhy | None = None
-            if t in exits:
+            decides = due.get(t, True)  # stops act on every bar
+            if t in exits and decides:
                 reason = "rule"
-            elif rules.exit_when_entry_false and t not in picked:
+            elif rules.exit_when_entry_false and t not in picked and decides:
                 reason = "entry_false"
             elif price is not None and _price_exit(risk, price, ref):
                 reason = (
@@ -819,7 +1024,11 @@ def _replay(
             stops.pop(t, None)
             unfilled.discard(t)
         slots = max(0, sizing.max_positions - len(held))
-        shut = day in market.shut
+        shut, share = day in market.shut, None
+        if votes is not None and rules.breadth is not None and votes[1][at]:
+            yes, asked = int(votes[0][at]), int(votes[1][at])
+            if yes < rules.breadth.at_least * asked:
+                shut, share = True, (yes, asked)
         if shut:
             slots = 0
         if sizing.top_k is not None:
@@ -829,7 +1038,10 @@ def _replay(
         fresh = [
             t
             for _, t in sorted(picks, reverse=True)
-            if t not in taken and t in prices and (members is None or t in members)
+            if t not in taken
+            and t in prices
+            and (members is None or t in members)
+            and due.get(t, True)
         ]
         slots_free = slots
         kept_out = kept_out or (shut and bool(fresh))
@@ -869,6 +1081,8 @@ def _replay(
         decision = "waiting"
     elif says and ticker not in prices:
         decision = "no_price"
+    elif says and not due.get(ticker, True):
+        decision, blocked = "not_bought", "schedule"
     else:
         decision = "not_bought"
         blocked = _blocked(series.get(ticker), by_day.get(ticker, {}), days, rules.rank.by)
@@ -898,9 +1112,54 @@ def _replay(
             sold_why=why.get(ticker),
             blocked=blocked,
             signs=market.signs if blocked == "market" else (),
+            share=share if blocked == "market" else None,
             data_changed=tested is not None and not says,
         ),
     }
+
+
+def _votes_of(
+    rules: RuleSpec,
+    names: Sequence[NameBars],
+    series: Mapping[str, Any],
+    members: frozenset[str] | None,
+    days: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """How many names said yes and how many could say, on each day."""
+    if rules.breadth is None:
+        return None
+    asked = [b for b in names if members is None or b.ticker in members]
+    stamps = {b.ticker: b.timestamps[series[b.ticker].start :] for b in asked}
+    return votes_on(stamps, {t: series[t].vote for t in stamps}, days)
+
+
+def votes_on(
+    stamps: Mapping[str, np.ndarray], truths: Mapping[str, np.ndarray], days: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    names = list(stamps)
+    said = aligned([stamps[t] for t in names], [truths[t] for t in names], days)
+    return (said == 1.0).sum(axis=1), (~np.isnan(said)).sum(axis=1)
+
+
+def _known_at(stamps: np.ndarray, every: Any) -> Any:
+    """When the last value of a measure on these bars became known: at its
+    last bar, or at the last bar of the last week or month that has ended."""
+    if every is None:
+        return stamps[-1]
+    ids = period_ids(stamps, every)
+    ended = np.flatnonzero(ids != ids[-1])
+    return stamps[ended[-1]] if len(ended) else stamps[-1]
+
+
+def _depth(node: Node) -> int:
+    return 1 + max((_depth(n) for n in node.inputs.values()), default=0)
+
+
+def _reads_others(node: Node) -> int:
+    """Measures on prices first, then scores, then the rest."""
+    if "number" not in node.block.outputs:
+        return 2
+    return 1 if "score" in node.block.outputs else 0
 
 
 def _blocked(

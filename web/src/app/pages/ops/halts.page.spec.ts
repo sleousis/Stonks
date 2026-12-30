@@ -47,6 +47,8 @@ function halt(over: Partial<HaltView>): HaltView {
     cleared_by: null,
     clear_reason: null,
     active: true,
+    // The server always says it.
+    real_money: false,
     ...over,
   };
 }
@@ -623,6 +625,22 @@ describe('halt actor words (AO-17)', () => {
     expect(
       endedText(halt({ cleared_by: 'user:usr_1', cleared_at: '2026-09-20T10:00:00Z' }), 'usr_1'),
     ).toMatch(/^You, /);
+  });
+
+  it('names where a halt was resumed outside the console (REQ-UX-XAREA-3)', () => {
+    const at = '2026-09-20T10:00:00Z';
+    expect(
+      endedText(
+        halt({ cleared_by: 'user:usr_1', cleared_at: at, cleared_source: 'telegram' }),
+        'usr_1',
+      ),
+    ).toMatch(/^You, in Telegram, /);
+    expect(
+      endedText(
+        halt({ cleared_by: 'user:usr_1', cleared_at: at, cleared_source: 'console' }),
+        'usr_1',
+      ),
+    ).toMatch(/^You, \d/);
   });
 });
 

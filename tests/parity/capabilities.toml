@@ -75,6 +75,15 @@ cli = ["stonks ingest backfill failed", "stonks ingest backfill retry"]
 mcp = { limited = "operator job for admins; backfill_status shows how many units failed" }
 
 [[capability]]
+id = "ingest.backfill_preview"
+domain = "data"
+title = "Say what a backfill phase that runs only on request would read again, and how long it takes"
+routes = ["GET /api/ingest/backfill/preview"]
+console = { limited = "operator job for admins, looked at and started from the CLI" }
+cli = "stonks ingest backfill preview"
+mcp = { limited = "operator job for admins, looked at and started from the CLI" }
+
+[[capability]]
 id = "data.jobs"
 domain = "data"
 title = "See how long ago each scheduled data job last succeeded"
@@ -187,6 +196,15 @@ cli = { limited = "research reads live in the console and MCP" }
 mcp = "get_bars"
 
 [[capability]]
+id = "market.filed_accounts"
+domain = "data"
+title = "Read a company's quarters, last twelve months and ratios from its SEC filings (REQ-LEAD-HIST-12)"
+routes = ["GET /api/market/instruments/{ticker}/filed-accounts"]
+console = { limited = "read through the assistant, no page shows it yet" }
+cli = { limited = "research reads live in the console and MCP" }
+mcp = "get_filed_accounts"
+
+[[capability]]
 id = "market.coverage"
 domain = "data"
 title = "Data coverage"
@@ -212,6 +230,15 @@ routes = ["GET /api/market/breadth"]
 console = "getMarketBreadth"
 cli = { limited = "a display card read live in the console and MCP" }
 mcp = "get_market_breadth"
+
+[[capability]]
+id = "today.markets"
+domain = "data"
+title = "Today: what moved in what you hold and watch, exchange hours, index charts, headlines (REQ-UX-TODAY-12)"
+routes = ["GET /api/today/markets"]
+console = "getTodayMarkets"
+cli = { limited = "calendars show, calendars news and schedule next answer these in the shell" }
+mcp = { limited = "get_calendar, get_news and get_chart already give an agent these facts" }
 
 [[capability]]
 id = "market.data_coverage"
@@ -1008,6 +1035,15 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["get_flow_schema", "check_flow", "get_strategy_flow"]
 
 [[capability]]
+id = "studio.tradingview"
+domain = "studio"
+title = "A strategy as a TradingView script, with what the script leaves out"
+routes = ["GET /api/studio/drafts/{draft_id}/tradingview", "GET /api/studio/strategies/{strategy_id}/tradingview"]
+console = ["getDraftTradingView", "getStrategyTradingView"]
+cli = "stonks studio tradingview"
+mcp = { limited = "a person takes the file to TradingView themselves" }
+
+[[capability]]
 id = "studio.versions"
 domain = "studio"
 title = "A draft's versions, going back to one, and copies"
@@ -1015,6 +1051,33 @@ routes = ["GET /api/studio/drafts/{draft_id}/revisions", "POST /api/studio/draft
 console = ["listDraftRevisions", "restoreDraftRevision", "duplicateDraft", "createDraftFromStrategy"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = { limited = "a person goes back or copies in the Studio, and create_draft copies rules" }
+
+[[capability]]
+id = "studio.compare_versions"
+domain = "studio"
+title = "Two versions of a draft side by side, and newer versions of its blocks"
+routes = ["GET /api/studio/drafts/{draft_id}/compare", "GET /api/studio/drafts/{draft_id}/upgrades"]
+console = ["compareDraftVersions", "listDraftUpgrades"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["compare_draft_versions", "get_draft_upgrades"]
+
+[[capability]]
+id = "studio.final_check"
+domain = "studio"
+title = "The one final check of a strategy on the months kept back"
+routes = ["GET /api/studio/drafts/{draft_id}/lockbox", "POST /api/studio/drafts/{draft_id}/lockbox"]
+console = ["getDraftLockbox", "openDraftLockbox"]
+cli = { limited = "it happens once per strategy, so only its maker does it, in a signed-in browser" }
+mcp = { limited = "it happens once and can't be undone, so the assistant never does it" }
+
+[[capability]]
+id = "studio.files"
+domain = "studio"
+title = "A strategy as a file: look at what goes along, export and import"
+routes = ["GET /api/studio/drafts/{draft_id}/export", "POST /api/studio/drafts/{draft_id}/export", "POST /api/studio/imports"]
+console = ["previewDraftExport", "exportDraft", "importDraft"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "a person looks at what leaves with a file first, and create_draft takes a flow" }
 
 [[capability]]
 id = "studio.first_visit"
@@ -1237,6 +1300,15 @@ cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person opens a book, an assistant should not" }
 
 [[capability]]
+id = "portfolios.close"
+domain = "portfolio"
+title = "Close a portfolio: archived, history kept"
+routes = ["DELETE /api/portfolios/{portfolio_id}"]
+console = { limited = "API only for now: the console's pause, resume and archive actions are REQ-ACCT-PF-5" }
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person closes a book, an assistant should not" }
+
+[[capability]]
 id = "portfolios.trading_scope"
 domain = "portfolio"
 title = "Choose the asset classes and markets a portfolio may open"
@@ -1302,6 +1374,15 @@ cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
 
 [[capability]]
+id = "insights.together"
+domain = "insights"
+title = "What moves together, who carries the risk, and what a basket would change"
+routes = ["POST /api/insights/together"]
+console = "getTogether"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_moves_together"
+
+[[capability]]
 id = "records.seal"
 domain = "insights"
 title = "Declare a portfolio's record before it starts, seal each session, correct and verify it"
@@ -1327,6 +1408,15 @@ routes = ["GET /api/insights/strategy-returns"]
 console = { limited = "read through the API and MCP until the record page shows it (REQ-LEAD-GAP-7)" }
 cli = { limited = "a trader reads it through the API and MCP" }
 mcp = "get_strategy_returns"
+
+[[capability]]
+id = "insights.value_change"
+domain = "insights"
+title = "Why a portfolio's value changed over a period, by cause and by holding"
+routes = ["GET /api/insights/value-change"]
+console = "getValueChange"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_value_change"
 
 [[capability]]
 id = "insights.period_report"
@@ -1539,7 +1629,7 @@ mcp = { limited = "get_journal_breakdown by mistake returns the same figures" }
 id = "journal.playbooks"
 domain = "journal"
 title = "Playbooks"
-routes = ["GET /api/journal/playbooks", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
+routes = ["GET /api/journal/playbooks", "GET /api/journal/playbooks/{playbook_id}", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
 console = ["listPlaybooks", "createPlaybook", "updatePlaybook"]
 cli = ["stonks journal playbooks", "stonks journal playbook-add", "stonks journal playbook-edit"]
 mcp = "list_playbooks"
@@ -2188,6 +2278,15 @@ cli = "python -m stonks.connections sync"
 mcp = "sync_connection"
 
 [[capability]]
+id = "connections.sync_all"
+domain = "connections"
+title = "Sync every connection at once: what worked and what failed, each with a reason"
+routes = ["POST /api/connections/sync"]
+console = { limited = "the Connections page syncs each connection from its own row; one call for all of them serves scripts and MCP clients" }
+cli = "python -m stonks.connections sync"
+mcp = "sync_all_connections"
+
+[[capability]]
 id = "connections.disconnect"
 domain = "connections"
 title = "Disconnect"
@@ -2232,6 +2331,15 @@ title = "Keep your console language (English or Greek) on your account"
 routes = ["PUT /api/auth/me/language"]
 console = "setMyLanguage"
 cli = { limited = "a console preference; the shell has no language" }
+mcp = { limited = "a console preference, set from a browser session" }
+
+[[capability]]
+id = "auth.number_format"
+domain = "accounts"
+title = "Keep your region format for figures and dates on your account"
+routes = ["PUT /api/auth/me/format"]
+console = "setMyFormat"
+cli = { limited = "a console preference; the shell prints machine formats" }
 mcp = { limited = "a console preference, set from a browser session" }
 
 [[capability]]
@@ -2843,6 +2951,15 @@ routes = ["GET /api/charts/{ticker}/forecast", "GET /api/charts/forecast-models"
 console = ["getForecastFan", "listFanModels"]
 cli = { limited = "a fan is visual; the lab runs forecasters on the shell" }
 mcp = { limited = "research only and drawn for people; agents use the lab" }
+
+[[capability]]
+id = "charts.fetch"
+domain = "data"
+title = "Fetch a ticker's missing daily bars from its chart (REQ-UNIV-MKT-10)"
+routes = ["POST /api/charts/{ticker}/fetch"]
+console = "fetchChartData"
+cli = { limited = "the shell fetches bars with stonks universe ensure and ingest prices" }
+mcp = { limited = "agents fetch data through a lab run with ensure_data" }
 
 [[capability]]
 id = "charts.compare"

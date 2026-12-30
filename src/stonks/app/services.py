@@ -25,6 +25,7 @@ from stonks.app.calendar_feeds import CalendarFeedService
 from stonks.app.calendar_push import CalendarPushService
 from stonks.app.calendars import CalendarService
 from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
+from stonks.app.charts import ChartFetchService
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedService
@@ -34,6 +35,7 @@ from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
+from stonks.app.filed_accounts import FiledAccountsService
 from stonks.app.http_metrics import HttpMetrics
 from stonks.app.ideas_recheck import IdeasRecheckService
 from stonks.app.indices import IndexService
@@ -81,6 +83,8 @@ from stonks.app.subscriptions import SubscriptionService
 from stonks.app.telegram import TelegramService
 from stonks.app.tickets import TicketService
 from stonks.app.ticks import TickService
+from stonks.app.today_markets import TodayMarketsService
+from stonks.app.together import TogetherService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install_for, uninstall
@@ -342,6 +346,8 @@ class Services:
     real_money: RealMoneyService
     subscriptions: SubscriptionService
     insights: InsightsService
+    #: What moves together and what carries the risk (REQ-BOOKS-TOG-1).
+    together: TogetherService
     ledger: TrialLedgerService
     assistant: AssistantService
     assistant_chat: AssistantChatService
@@ -359,6 +365,10 @@ class Services:
     calendar_push: CalendarPushService
     #: The instrument page's facts next to the chart (REQ-UNIV-MKT-9).
     instrument: InstrumentService
+    #: Moves, exchanges, index charts and headlines on Today (REQ-UX-TODAY-12).
+    today_markets: TodayMarketsService
+    #: Quarters, last twelve months and ratios from SEC filings (REQ-LEAD-HIST-12).
+    filed_accounts: FiledAccountsService
     screener: ScreenerService
     #: Saved screens that run on a schedule and notify their owner.
     screen_alerts: ScreenAlertService
@@ -383,6 +393,8 @@ class Services:
     #: The stream inside the app (``[streaming] run_in_app``), writing
     #: through the lake-writer lane (REQ-ADV-STREAM-13).
     stream_host: StreamHostService = field(init=False)
+    #: "Fetch data" from a chart without prices (REQ-UNIV-MKT-10).
+    chart_fetch: ChartFetchService = field(init=False)
     #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
     engine_host: EngineHostService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
@@ -438,10 +450,13 @@ class Services:
         )
         # REQ-LAB-PAR-6: every lab pool of this process shares the
         # [lab.parallel] cap, so concurrent lab jobs never start more
-        # worker processes than it and the tick and the API stay responsive
+        # worker processes than it and the tick and the API stay responsive.
+        # The memory guard below counts them, so they must fit its limit too
         from stonks.lab.parallel import PROCESS_BUDGET
 
-        PROCESS_BUDGET.configure(settings.lab.parallel)
+        PROCESS_BUDGET.configure(
+            settings.lab.parallel, memory_limit=settings.jobs.memory_limit_bytes()
+        )
         # P49: a lab job whose progress stops for the health check's limit
         # reads as stalled on every job read (REQ-LAB-RUN-13)
         runner.store.stall_after_seconds = lambda: (
@@ -484,6 +499,7 @@ class Services:
             context, jobs=runner.store, backfill=backfill, assistant=assistant
         )
         deploys = DeployService(context)
+        insights = InsightsService(context, portfolio)
         services = cls(
             context=context,
             runner=runner,
@@ -538,7 +554,8 @@ class Services:
             account=AccountService(context, runner, quotas, auth),
             real_money=RealMoneyService(context),
             subscriptions=SubscriptionService(context),
-            insights=InsightsService(context, portfolio),
+            insights=insights,
+            together=TogetherService(context, portfolio, insights),
             ledger=TrialLedgerService(context),
             assistant=assistant,
             assistant_chat=AssistantChatService(context, assistant),
@@ -562,6 +579,8 @@ class Services:
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
             instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),
+            today_markets=TodayMarketsService(context),
+            filed_accounts=FiledAccountsService(context),
             screener=ScreenerService(context, universes, runner),
             screen_alerts=ScreenAlertService(context, runner),
             backfill_topup=BackfillTopupService(context, runner),
@@ -587,6 +606,7 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        services.chart_fetch = ChartFetchService(context, runner)
         services.engine_host = EngineHostService(context, runner)
         return services
 

@@ -31,6 +31,12 @@ SUMMARY_SQL = (
     "SELECT phase, status, COUNT(*) AS n, SUM(calls) AS calls, SUM(rows) AS rows "
     "FROM backfill_units GROUP BY phase, status"
 )
+#: How many units were fetched before and the newest fetch, per phase and
+#: status, from the covering index ``ix_backfill_units_fetched`` (162).
+FETCHED_SQL = (
+    "SELECT phase, status, COUNT(fetched_at) AS fetched, MAX(fetched_at) AS last "
+    "FROM backfill_units GROUP BY phase, status"
+)
 #: Units marked in flight, read from the partial index
 #: ``ix_backfill_units_in_flight`` (migration 065, P49).
 IN_FLIGHT_SQL = (
@@ -46,11 +52,13 @@ PHASE_IN_FLIGHT_SQL = (
 @dataclass(frozen=True)
 class UnitSpec:
     """A unit a phase lists: its key, the exchange it belongs to (for
-    ``--exchanges``) and its priority (lower runs first)."""
+    ``--exchanges``) and its priority (lower runs first). ``refresh``: its
+    data still changes, so a phase with ``refresh_after`` fetches it again."""
 
     key: str
     exchange: str | None = None
     priority: int = 0
+    refresh: bool = True
 
 
 @dataclass(frozen=True)
@@ -64,6 +72,11 @@ class Unit:
     #: Runs that died while this unit was being written (the runner writes
     #: such a unit on its own, so it cannot take a batch down with it).
     crashes: int = 0
+    #: Rows it has stored so far.
+    rows: int = 0
+    #: When the unit was last fetched in full (``None``: never). Set on a
+    #: unit whose turn is a refresh, so a phase can ask for what is new.
+    fetched_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -103,6 +116,10 @@ class PhaseSummary:
     done_calls: int = 0
     rows: int = 0
     listed_at: datetime | None = None
+    #: The newest fetch of a whole unit.
+    fetched_at: datetime | None = None
+    #: Units waiting to be fetched again (part of ``pending`` and ``retry``).
+    refresh_left: int = 0
 
     @property
     def remaining(self) -> int:
@@ -141,10 +158,16 @@ class BackfillState:
 
     # ---- listing ---------------------------------------------------------------
 
-    def add_units(self, phase: str, units: Iterable[UnitSpec]) -> int:
+    def add_units(
+        self, phase: str, units: Iterable[UnitSpec], *, refresh_after: timedelta | None = None
+    ) -> int:
         """Insert the units not stored yet (stored ones keep their progress)
-        and stamp the phase as listed. Returns how many were new."""
+        and stamp the phase as listed. Units last fetched more than
+        ``refresh_after`` ago go back in the queue (:meth:`_due`).
+        Returns how many were new."""
         now = _iso(self._clock())
+        due = self._due(phase, refresh_after)
+        again: list[str] = []
         before = self._count(phase)
         chunk: list[tuple[object, ...]] = []
 
@@ -159,11 +182,14 @@ class BackfillState:
             chunk.clear()
 
         for unit in units:
+            if unit.refresh and unit.key in due:
+                again.append(unit.key)
             chunk.append((phase, unit.key, unit.exchange, unit.priority, now, now))
             if len(chunk) >= _CHUNK:
                 flush()
         if chunk:
             flush()
+        self._refresh(phase, again)
         after = self._count(phase)
         self._state.execute(
             "INSERT INTO backfill_phases (phase, listed_at, units) VALUES (?, ?, ?) "
@@ -172,6 +198,37 @@ class BackfillState:
             [phase, now, after],
         )
         return after - before
+
+    def refresh_due(self, phase: str, refresh_after: timedelta | None) -> bool:
+        """Whether any unit of ``phase`` was last fetched that long ago."""
+        return bool(self._due(phase, refresh_after, limit=1))
+
+    def _due(self, phase: str, after: timedelta | None, *, limit: int = -1) -> set[str]:
+        """Finished units last fetched more than ``after`` ago. A refresh
+        that failed for good is due again too, as long after its last try,
+        so an outage never ends the updates of a ticker. One that crashed
+        the process stays out."""
+        if after is None:
+            return set()
+        cutoff = _iso(self._clock() - after)
+        rows = self._state.sql(
+            "SELECT unit_key FROM backfill_units WHERE phase = ? AND status IN ('done', 'failed') "
+            "AND fetched_at <= ? AND updated_at <= ? AND crashes < ? LIMIT ?",
+            [phase, cutoff, cutoff, MAX_CRASHES, limit],
+        )
+        return {r["unit_key"] for r in rows}
+
+    def _refresh(self, phase: str, keys: Collection[str]) -> None:
+        """Queue ``keys`` for a fresh fetch, from their first step."""
+        if not keys:
+            return
+        with self._state.transaction():
+            self._state.con.executemany(
+                "UPDATE backfill_units SET status = 'pending', cursor = NULL, attempts = 0, "
+                "crashes = 0, last_error = NULL, next_attempt_at = NULL "
+                "WHERE phase = ? AND unit_key = ?",
+                [(phase, key) for key in keys],
+            )
 
     def listed_at(self, phase: str) -> datetime | None:
         rows = self._state.sql("SELECT listed_at FROM backfill_phases WHERE phase = ?", [phase])
@@ -192,8 +249,8 @@ class BackfillState:
         exclude: Collection[str] = (),
     ) -> list[Unit]:
         """Up to ``limit`` units to run now: pending ones, and retries whose
-        wait is over, by priority then key. ``exclude`` keeps units already
-        in flight out."""
+        wait is over. Units never fetched come first, then refreshes, each by
+        priority then key. ``exclude`` keeps units already in flight out."""
         now = _iso(self._clock())
         sql = (
             "SELECT * FROM backfill_units WHERE phase = ? AND "
@@ -210,7 +267,7 @@ class BackfillState:
             marks = ",".join("?" * len(exclude))
             sql += f" AND unit_key NOT IN ({marks})"
             params.extend(exclude)
-        sql += " ORDER BY priority, unit_key LIMIT ?"
+        sql += " ORDER BY fetched_at IS NOT NULL, priority, unit_key LIMIT ?"
         params.append(limit)
         return [
             Unit(
@@ -221,6 +278,8 @@ class BackfillState:
                 cursor=r["cursor"],
                 attempts=r["attempts"],
                 crashes=r["crashes"],
+                rows=r["rows"],
+                fetched_at=_parse(r["fetched_at"]),
             )
             for r in self._state.sql(sql, params)
         ]
@@ -246,11 +305,12 @@ class BackfillState:
     # ---- outcomes --------------------------------------------------------------
 
     def mark_done(self, unit: Unit, *, calls: int, rows: int, note: str | None = None) -> None:
+        now = _iso(self._clock())
         self._state.execute(
             "UPDATE backfill_units SET status = 'done', attempts = ?, calls = calls + ?, rows = rows + ?, "
-            "last_error = ?, next_attempt_at = NULL, in_flight_at = NULL, updated_at = ? "
-            "WHERE phase = ? AND unit_key = ?",
-            [unit.attempts, calls, rows, note, _iso(self._clock()), unit.phase, unit.key],
+            "last_error = ?, next_attempt_at = NULL, in_flight_at = NULL, updated_at = ?, "
+            "fetched_at = ? WHERE phase = ? AND unit_key = ?",
+            [unit.attempts, calls, rows, note, now, now, unit.phase, unit.key],
         )
 
     def mark_progress(self, unit: Unit, *, cursor: str, calls: int, rows: int) -> None:
@@ -299,6 +359,15 @@ class BackfillState:
         )
         return status
 
+    def put_off(self, unit: Unit, *, error: str, calls: int, wait: timedelta) -> None:
+        """Let a unit wait with its reason, no attempt counted."""
+        now = self._clock()
+        self._state.execute(
+            "UPDATE backfill_units SET status = 'retry', calls = calls + ?, last_error = ?, "
+            "next_attempt_at = ?, updated_at = ? WHERE phase = ? AND unit_key = ?",
+            [calls, error[:_ERROR_CHARS], _iso(now + wait), _iso(now), unit.phase, unit.key],
+        )
+
     def add_unit_calls(self, unit: Unit, calls: int) -> None:
         """Calls a unit spent on an attempt that was stopped by the budget."""
         if calls:
@@ -320,6 +389,18 @@ class BackfillState:
             sql += f" AND phase IN ({','.join('?' * len(phases))})"
             params.extend(phases)
         return self._state.execute(sql, params).rowcount
+
+    def reopen(self, phase: str, keys: Collection[str]) -> int:
+        """Put done units of ``phase`` back in the queue. Returns how many."""
+        done = 0
+        with self._state.transaction():
+            for key in keys:
+                done += self._state.execute(
+                    "UPDATE backfill_units SET status = 'pending', attempts = 0, crashes = 0"
+                    " WHERE phase = ? AND unit_key = ? AND status = 'done'",
+                    [phase, key],
+                ).rowcount
+        return done
 
     def failed_units(
         self, phases: Collection[str] | None = None, *, limit: int, offset: int = 0
@@ -481,4 +562,10 @@ class BackfillState:
         for r in self._state.sql("SELECT phase, listed_at FROM backfill_phases"):
             entry = out.setdefault(r["phase"], {"phase": r["phase"]})
             entry["listed_at"] = _parse(r["listed_at"])
+        for r in self._state.sql(FETCHED_SQL):
+            entry = out.setdefault(r["phase"], {"phase": r["phase"]})
+            if r["status"] == "done":
+                entry["fetched_at"] = _parse(r["last"])
+            elif r["status"] in ("pending", "retry"):
+                entry["refresh_left"] = int(entry.get("refresh_left", 0)) + int(r["fetched"])  # type: ignore[call-overload]
         return {k: PhaseSummary(**v) for k, v in out.items()}  # type: ignore[arg-type]

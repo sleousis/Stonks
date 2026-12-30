@@ -124,6 +124,17 @@ def test_ci_builds_the_console_on_the_node_major_the_image_ships():
     assert _node_versions_in_ci() == {m.group(1)}
 
 
+def test_every_docker_base_image_is_pinned_by_digest():
+    """Each FROM names its tag for people and a sha256 digest for the build,
+    so a retagged base image cannot change the release unseen (OpenSSF
+    Scorecard Pinned-Dependencies, REQ-QUAL-SEC-16). Dependabot moves both."""
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    froms = re.findall(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)", dockerfile, re.M)
+    assert froms
+    loose = [image for image in froms if not re.search(r":[^@]+@sha256:[0-9a-f]{64}$", image)]
+    assert not loose, f"Dockerfile: pin these by tag and digest: {loose}"
+
+
 def test_pages_artifact_keeps_the_dotfiles_the_build_writes():
     """upload-pages-artifact v4 and later drop dotfiles unless asked, so a
     step that writes one into the site must also set include-hidden-files."""

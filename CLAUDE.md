@@ -120,7 +120,7 @@ uv run stonks cash-flows record|list|reverse ID --user E --portfolio ID   # depo
 uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID [--confirm] | save-mapping NAME | mappings | map SYMBOL TICKER | presets   # CSV statements (23.17), DEGIRO presets
 uv run stonks chat [--continue | --chat ID] [--model M]   # talk to the assistant in the terminal, the console's own chats (docs/assistant.md)
 uv run stonks ask "QUESTION" [--json --read-only --chat ID]   # one question, reads a pipe, exit 4 = waits for a yes in the console
-uv run stonks assistant eval [--base-url URL --model M] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
+uv run stonks assistant eval [--base-url URL --model M] [--resume FILE] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
 
 # Servers
 uv run stonks serve              # REST API + built console on 127.0.0.1:8000

@@ -3,12 +3,14 @@ closing units always pass, and each limit is checked by hand."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from stonks.core.options import OptionContract
 from stonks.core.types import Order, Portfolio
+from stonks.options import risk
 from stonks.options.orders import ComboLeg, ComboOrder
 from stonks.options.pricing import Greeks
 from stonks.options.risk import OptionRiskView
@@ -368,3 +370,139 @@ def test_margin_pass_with_share_orders_in_it():
     kept, adj = OptionMargin().apply(shares + csp, ctx_for(rules, v, cash=10_500.0))
     # 10 shares take 1,000 of the cash first, so 9,700 is left for a 10,000 put
     assert ids(kept) == ["sh"] and adj
+
+
+# ---- cover and expiry -------------------------------------------------------------
+
+NEAR, FAR = date(2025, 7, 3), date(2025, 10, 17)
+BOTH_RULES = {
+    "short_option_guard": {"enabled": True, "approval_level": 3},
+    "option_max_loss": {"max_loss_per_group": 1.0},
+}
+
+
+def refused_by(orders: list[Order], ctx) -> set[str]:
+    """The rules that drop ``orders``, each run on its own."""
+    return {r.name for r in (ShortOptionGuard(), OptionMaxLoss()) if not r.apply(orders, ctx)[0]}
+
+
+def test_a_long_call_that_expires_first_covers_nothing():
+    near, far = c(100, expiry=NEAR), c(110, expiry=FAR)
+    v = view(near, far)
+    unit = combo("d", ComboLeg("buy", 1, near), ComboLeg("sell", 1, far))
+    assert refused_by(unit, ctx_for(BOTH_RULES, v, cash=1_000.0)) == {
+        "short_option_guard",
+        "option_max_loss",
+    }
+    # held shares are cover at any date
+    assert refused_by(unit, ctx_for(BOTH_RULES, v, positions={"X.US": 100})) == set()
+
+
+def test_a_long_call_that_expires_later_covers():
+    near, far = c(110, expiry=NEAR), c(100, expiry=FAR)
+    v = view(near, far)
+    unit = combo("cal", ComboLeg("sell", 1, near), ComboLeg("buy", 1, far))
+    assert refused_by(unit, ctx_for(BOTH_RULES, v)) == set()
+
+
+def test_shares_are_not_freed_by_a_held_long_call_that_expires_first():
+    near, far = c(100, expiry=NEAR), c(110, expiry=FAR)
+    book = {"X.US": 100.0, near.contract_id: 1.0, far.contract_id: -1.0}
+    v = view(near, far, c(120, expiry=FAR))
+    assert free_cover(book, v, "X.US") == 0
+    second = combo("n", ComboLeg("sell", 1, c(120, expiry=FAR)))
+    assert "short_option_guard" in refused_by(second, ctx_for(BOTH_RULES, v, positions=book))
+
+
+def test_puts_pair_by_the_same_expiry_rule():
+    near, far = c(90, "put", NEAR), c(100, "put", FAR)
+    v = view(near, far)
+    early = combo("e", ComboLeg("sell", 1, far), ComboLeg("buy", 1, near))
+    assert "short_option_guard" in refused_by(early, ctx_for(BOTH_RULES, v, cash=5_000.0))
+    # a long put that lives on past the short one covers it
+    near, far = c(100, "put", NEAR), c(90, "put", FAR)
+    v = view(near, far)
+    late = combo("l", ComboLeg("sell", 1, near), ComboLeg("buy", 1, far))
+    assert refused_by(late, ctx_for(BOTH_RULES, v, cash=5_000.0)) == set()
+
+
+def test_one_long_put_covers_one_short_put():
+    v = view(c(100, "put"), c(95, "put"), c(90, "put"))
+    unit = combo(
+        "u",
+        ComboLeg("sell", 1, c(100, "put")),
+        ComboLeg("sell", 1, c(95, "put")),
+        ComboLeg("buy", 1, c(90, "put")),
+    )
+    assert "short_option_guard" in refused_by(unit, ctx_for(BOTH_RULES, v, cash=5_000.0))
+
+
+# ---- the total loss cap reads the book ----------------------------------------------
+
+
+def test_a_held_covered_call_leaves_the_loss_cap_open():
+    held, new = c(110), OptionContract("Y.US", EXP, 110.0, "call")
+    book = {"X.US": 100.0, held.contract_id: -1.0, "Y.US": 100.0}
+    v = view(held, new, groups=[{held.contract_id: -1.0}])
+    v = replace(v, spots={"X.US": SPOT, "Y.US": SPOT})
+    second = combo("cc2", ComboLeg("sell", 1, new))
+    rules = {"option_max_loss": {"max_loss_total": 0.10}}
+    kept, adj = OptionMaxLoss().apply(second, ctx_for(rules, v, positions=book))
+    assert kept == second, adj
+
+
+def test_the_loss_cap_counts_the_units_kept_in_the_same_pass():
+    strikes = [80.0, 85.0, 90.0, 95.0, 100.0]
+    v = view(*(c(k, "put") for k in strikes), marks={c(k, "put").contract_id: 9.0 for k in strikes})
+    orders = [
+        o for i, k in enumerate(strikes) for o in combo(f"p{i}", ComboLeg("buy", 1, c(k, "put")))
+    ]
+    rules = {"option_max_loss": {"max_loss_total": 0.10}}
+    # 900 at risk each, so a cap of 1,000 has room for one
+    kept, adj = OptionMaxLoss().apply(orders, ctx_for(rules, v, cash=10_000.0))
+    assert ids(kept) == ["p0:0"]
+    assert "1800.00" in adj[0].reason
+
+
+def test_the_loss_cap_counts_held_positions_without_groups():
+    held, new = c(100, "put"), c(95, "put")
+    v = view(held, new, marks={held.contract_id: 9.0, new.contract_id: 2.0})
+    buy = combo("b", ComboLeg("buy", 1, new))
+    rules = {"option_max_loss": {"max_loss_total": 0.10}}
+    ctx = ctx_for(rules, v, cash=9_100.0, positions={held.contract_id: 1.0})
+    kept, adj = OptionMaxLoss().apply(buy, ctx)
+    assert kept == [] and "book max loss 1100.00" in adj[0].reason
+
+
+def test_the_loss_cap_refuses_a_book_whose_loss_is_unknown():
+    held, new = c(100, "put"), c(95, "put")
+    v = view(held, new, marks={new.contract_id: 2.0})
+    rules = {"option_max_loss": {"max_loss_total": 1.0}}
+    ctx = ctx_for(rules, v, positions={held.contract_id: 1.0})
+    kept, adj = OptionMaxLoss().apply(combo("b", ComboLeg("buy", 1, new)), ctx)
+    assert kept == [] and "unknown" in adj[0].reason
+
+
+def test_a_loss_on_one_expiry_is_not_offset_by_a_gain_on_another():
+    near, far = c(110), c(100, "put", FAR)
+    v = view(near, far, marks={near.contract_id: 2.0, far.contract_id: 9.0})
+    book = {"X.US": 100.0, near.contract_id: -1.0, far.contract_id: 1.0}
+    assert risk.book_max_loss(book, v) == pytest.approx(900.0)
+    # two spreads on different days can both lose in full
+    spreads = {
+        c(100).contract_id: 1.0,
+        c(110).contract_id: -1.0,
+        c(100, expiry=FAR).contract_id: 1.0,
+        c(110, expiry=FAR).contract_id: -1.0,
+    }
+    marks = {k: 4.0 if k.endswith(":100") else 1.0 for k in spreads}
+    v = view(c(100), c(110), c(100, expiry=FAR), c(110, expiry=FAR), marks=marks)
+    assert risk.book_max_loss(spreads, v) == pytest.approx(600.0)
+
+
+def test_a_buy_write_still_puts_the_price_of_its_shares_at_risk():
+    v = view(c(110))
+    unit = combo("bw", ComboLeg("buy", 100, shares="X.US"), ComboLeg("sell", 1, c(110)))
+    rules = {"option_max_loss": {"max_loss_total": 0.05}}
+    kept, adj = OptionMaxLoss().apply(unit, ctx_for(rules, v))
+    assert kept == [] and "book max loss" in adj[0].reason

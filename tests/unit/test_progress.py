@@ -487,3 +487,29 @@ def test_a_failed_trial_keeps_its_inner_steps(tracker):
     trial = _child(tracker.snapshot(), "tuning", "trial-0")
     assert trial["status"] == "failed"
     assert [c["key"] for c in trial["children"]] == ["load"]
+
+
+def test_the_bar_never_goes_back_when_a_step_runs_again(tracker):
+    """REQ-LAB-PROG-3: a test that backtests several periods opens the same
+    steps once per period. The bar waits where it was, it never drops."""
+    seen: list[float] = []
+    for _ in range(3):
+        plan_ = [("load", "Loading data", 1), ("simulate", "Simulating", 8)]
+        with tracking(tracker):
+            plan(plan_)
+            for key, _label, _weight in plan_:
+                with step(key, total=4, unit="day") as running:
+                    for _ in range(4):
+                        running.advance()
+                        seen.append(tracker.snapshot()["fraction"])
+    assert seen == sorted(seen)
+    assert seen[-1] == pytest.approx(0.99)
+
+
+def test_the_bar_never_goes_back_when_a_later_plan_adds_work(tracker):
+    with tracking(tracker):
+        with step("one"):
+            pass
+        before = tracker.snapshot()["fraction"]
+        plan([("two", "Two", 9)])
+        assert tracker.snapshot()["fraction"] == before

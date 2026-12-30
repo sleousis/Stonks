@@ -19,6 +19,8 @@ const PAPER: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: true,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 
 function job(status: Job['status'], progress = 0): Job {

@@ -198,6 +198,38 @@ Status changes (promote, retire, …) need a reason: see below.
 Use `tone: 'danger'` for retire/delete and anything touching a live broker.
 Disable the triggering button while the request runs.
 
+A hold to confirm (`app-hold-button`) works by mouse, touch and a held
+Enter or Space. A screen reader confirms with two presses, and "Can't
+hold? Type instead" under every hold opens a field: type the action's name
+(any case) and one tap confirms (WCAG 2.5.1, REQ-UX-SAFE-8).
+
+### Page state in the address
+
+A tab, a filter, a sort or a range that changes what a list shows lives
+in the address, so Back returns to the same view and a copied link opens
+it (REQ-UX-NAV-12). Use `queryState` from `core/router/url-state.ts`:
+
+```ts
+protected readonly range = queryState<HistoryRange>('range', 'all', ['all', '30', '90', '365']);
+```
+
+It is a writable signal: it reads `?range=`, falls back on an unknown
+value, and setting it rewrites the address in place (no new history entry),
+keeping the other parameters. The fallback leaves the address clean.
+Approvals keeps its tab and History range this way (`?view=history&range=90`).
+
+### Typed input and leaving a page
+
+A page that holds typed input not saved or sent yet implements
+`HasUnsavedChanges` (`core/router/unsaved-changes.ts`), adds
+`canDeactivate: [confirmUnsavedChanges]` to its route and calls
+`warnBeforeUnload` from a `window:beforeunload` host listener. Leaving then
+asks "Discard what you typed?" with Keep editing (REQ-UX-PAGE-12). A link's
+prefill (a ticker, a side) is not typed input. The New order ticket does
+this, Studio drafts save first and ask only when that fails, and System
+settings asks before dropping edits. When the session ends instead,
+`FormKeeperService` keeps the typed text for after sign-in.
+
 #### Status changes need a reason (governance)
 
 Promote, move to shadow, retire (Strategies) and enable, disable (Studio)
@@ -605,10 +637,18 @@ writeStored(KEY, mode, CODEC, 'local', { removeWhen: (m) => m === 'system' });
   `formatQuantity`. Currency, rounding and signs:
   [How figures are shown](design/figures.md).
   Numeric cells get `.num` (mono tabular figures). Never call `Intl` or
-  `toLocaleString` yourself: the formatters follow the trader's locale, time
-  zone and date style from Settings (`FormatService`, kept in `localStorage`)
-  and re-render when they change. Defaults: the browser's locale and zone,
-  ISO dates (`2026-09-26`). Date-only values are never shifted by zone.
+  `toLocaleString` yourself: the formatters follow the trader's region
+  format, time zone and date style from Settings (`FormatService`) and
+  re-render when they change. Signed in, the region format and the zone are
+  kept on the account (`number_locale` and `timezone` in `GET
+  /api/auth/me`, `PUT /api/auth/me/format` and `/me/timezone`), so
+  `1.234,56 €` for de-DE follows the person to every browser
+  (REQ-QUAL-I18N-4). Signed out, the choice stays in `localStorage`.
+  Defaults: the browser's locale and zone, ISO dates (`2026-09-26`).
+  Date-only values are never shifted by zone.
+- Exports are for machines and never follow the region format: CSV files
+  write a dot decimal with no grouping and times in ISO 8601 UTC
+  (`2026-12-15T10:30:00Z`, `stonks.app.exports`).
 - Sentence case, plain verbs, buttons name the action ("Run tick", not "OK").
   Errors say what failed and what to do; empty states say what will fill the
   space and how.
@@ -619,6 +659,14 @@ Every metric shows a "?" tip with one plain sentence and a link to the
 in-app glossary (`/help/glossary#<key>`, account menu, Help). The text
 lives in one file, `core/help/glossary.ts`, and the glossary page is built
 from it. Tips close when the page scrolls.
+
+Help also has task pages (REQ-UX-HELP-4) at `/help/tasks/<id>`: stop
+trading, approve or reject a trade, test an idea, get signals without a
+broker and trade with real money. Each is a short page of steps in the
+console's own button names, the page that does it, and beside the steps the
+words they use, each from the glossary with a link to its entry. They live in
+`core/help/tasks.ts` (one entry per task) and `pages/help/help-task.page.ts`.
+The How do I list on the Help page links each task to its page.
 
 - `app-stat-tile` and `app-data-table` headers add the tip on their own when
   the label is in the glossary ("Sharpe", "Max drawdown", "CAGR"...). Pass
@@ -735,10 +783,12 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   again, never a silent "Finished".
 - Run now on the trading run is the same order ticket as the runner
   (`tickTicket()`): broker, PAPER or LIVE stamp, and the broker label
-  typed. The stamp is LIVE when the system broker is live or when
-  `GET /api/brokers` counts `real_money_books` (portfolios at a real-money
-  stage with an approve or automatic follow). The approval ticket does the
-  same with the go-live report's `real_money_books` for that strategy.
+  typed. The stamp is LIVE when `GET /api/brokers` answers
+  `trades_real_money`: the system broker is live, or `real_money_books`
+  counts portfolios at a real-money stage with an approve or automatic
+  follow. An answer the server could not give also shows LIVE and says so.
+  The approval ticket does the same with the go-live report's
+  `real_money_books` for that strategy.
   Other jobs ask plainly, named by `jobLabel()`
   (`core/schedule/job-labels.ts`: Trading run, Price update, Broker sync,
   Health check, Broker check before the open, ...). Every default job has
@@ -1236,8 +1286,9 @@ flowchart LR
 
 | Page | Route | What it does |
 |---|---|---|
-| Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
+| Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, why the value changed over a period, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
 | Behaviour | `/insights/behaviour` | How you trade by hand: manual and synced broker trades as round trips, P&L by holding time and weekday, win rate, the disposition effect, busy days, revenge trades after a loss, and what trading against the active strategies cost. It says how many trades it is based on, and a group of fewer than 5 trades shows no win rate |
+| What moves together | `/insights/together` | Which holdings move alike and which carry the risk: share of the money against share of the risk, how many independent bets that is, how alike each two are, the companies inside funds, and a basket to try before you buy it. For a portfolio, a watchlist or typed names ([moves-together](moves-together.md)) |
 | Risk | `/insights/risk` | Each measure against the limit it trades under (your own limits where they are stricter), today's VaR and ES with how often the model missed, each strategy's part with its alpha-decay check, and the daily history as a chart and a table |
 
 ```mermaid
@@ -1259,6 +1310,12 @@ flowchart LR
   The Returns panel works one example through change, the time-weighted
   and the money-weighted return. Asset classes read as words ("Equity").
   Strategies are named with `strategyDisplayName()`.
+- **Why the value changed** (`value-change.ts`, `GET /api/insights/value-change`)
+  reads as a statement: the value at the start, one line per cause with a bar
+  that starts where the line above ended, the gain or loss, then deposits and
+  withdrawals on their own neutral line, and the value at the end. What is
+  left over always has a line, and a list under it says where it was found.
+  The table under it has the same causes per holding and adds up to the gain.
 - **Portfolio history** leads with the trading day a snapshot is for
   (`SnapshotView.as_of`) and links it to its trading run. When it was
   saved is a second column, hidden on phones.
@@ -1287,7 +1344,11 @@ flowchart LR
   and drawdown from `GET /api/insights`, against `GET /api/risk/policy`,
   and the VaR violation ratio from `GET /api/risk/live` against its 0.5 to
   1.5 band. At 80% of a limit a row reads "Near the limit". The status is
-  always written out next to the meter.
+  always written out next to the meter. A holding the readings leave out, for
+  want of a price or an exchange rate, is named under the list, and an old
+  exchange rate is dated there. A limit whose
+  measure could not be read says "No reading", never "Within limit", and the
+  page lead counts it.
 - **Your own limits.** The rows use `GET /api/risk/limits` `effective`:
   the system policy tightened by your own limits (largest holding, open
   positions, cash to keep). A row your own limit sets carries a "Your
@@ -1918,6 +1979,27 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 - System settings, Sign-up and quotas: the mode, the new role, limits.
 - A viewer opens paper portfolios and follows on paper (`paper.manage`).
   Live trading needs the Trader role.
+- Names and addresses in any script (REQ-QUAL-I18N-8): the form checks an
+  address with `core/auth/email.ts` (`anyEmail`, which takes
+  `zoë@example.com` and `χρήστης@παράδειγμα.ελ`, where Angular's own check
+  takes ASCII only), and the server keeps names and addresses in Unicode NFC.
+  A name with hidden characters (a direction override, a zero-width space) is
+  refused. Mail to a domain outside ASCII goes to its ASCII form, and a
+  mailbox name outside ASCII goes out as UTF-8 mail.
+
+## State inventory
+
+Every page and section is to list its states, each with a test
+(REQ-UX-STATE-1). The shared states are `shared/ui/states.ts` (loading,
+slow, failed with retry, empty, stale with its as-of time, partial). The
+pages below have their inventory written. A state that cannot happen on a
+page says so.
+
+| Page | First use | Empty | Loading, slow | Partial, stale | Error | No access | Offline | Success |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Help (`/help/glossary`) | Same as success: the page is built in, no data to load | "No term matches" (`glossary.page.spec.ts`) | None: no request | None | None | Open to every signed-in role (`help.routes.ts`) | Works: no request | Tasks, five steps, glossary (`glossary.page.spec.ts`) |
+| Help task (`/help/tasks/<id>`) | Same as success | An unknown task says so and lists the others (`help-task.page.spec.ts`) | None: no request | None | None | Open to every signed-in role | Works: no request | Steps, action, words (`help-task.page.spec.ts`) |
+| Create account (`/signup`) | The form (`signup.page.spec.ts`) | None | The form shows while the config loads | Closed while open keeps the typed values (`signup.page.spec.ts`) | Field and form errors, rate limit (`signup.page.spec.ts`) | Closed sign-up replaces the form (`signup.page.spec.ts`) | The send fails with a plain error and keeps the values (`signup.page.spec.ts`) | Goes to Check your email or Waiting (`signup.page.spec.ts`) |
 
 ## Portfolio picker
 
@@ -1956,7 +2038,16 @@ incubating, go live and "paper trading strategies" in prose
 capitalised labels). Routes, API paths, snake ids, styles and bindings are
 skipped. The glossary is allowlisted, since it explains the system names on
 purpose, and so are the nav and command search keywords, where people may
-still type "kill switch". `node scripts/check-copy.mjs src/app/pages/lab`
+still type "kill switch".
+
+The pages of a first session (landing, sign-up, welcome, Today, the demo,
+the strategy list and page with its Follow panel, and alerts, listed in
+`FIRST_SESSION`) also fail on a word a newcomer must not meet bare
+(REQ-UX-COPY-12): shadow, tick, survival suite, deflated Sharpe, PBO,
+notify, auto, approve mode and stage gate. Say the glossary word instead
+(robustness tests, Alerts only, Automatic, stage checks), or put
+`<app-help-tip term="...">` for that word in the same file.
+`node scripts/check-copy.mjs src/app/pages/lab`
 checks one folder. The rule's own specs are `scripts/check-copy.test.mjs`.
 The words are in `scripts/copy-words.json`, shared with
 `tools/copy_check.py`, which reads the CLI help, alerts, Telegram, the
@@ -2444,13 +2535,13 @@ same moment at the exchange: "Exchange time: 09:30 New York".
   Ctrl+K / Cmd+K opens the command palette (ARIA combobox: the input keeps
   focus, arrows move `aria-activedescendant`, Enter runs, Escape closes and
   returns focus); `?` lists every shortcut; `g` then a key jumps between
-  pages (`g m` Today, `g s` Strategies, `g u` Build a strategy, `g l` Lab,
-  `g o` Orders, `g e` Insights, `g z` Charts, `g x` Watchlists,
-  `g f` Screener, `g w` Trial results, `g b` Leaderboard, `g y` Assistant,
-  `g g` Strategy review, `g t` Trade costs, `g k` Halts, `g n`
-  Notifications, `g p` Profile, `g ,` Settings, `g c` Broker connections,
-  `g i` Help, and for admins `g d` Dashboard, `g h` Health, `g j` Schedule,
-  `g a` Data, `g q` Data quality, `g v` Universes, `g r` Users), and `n b` new
+  pages (`g m` Today, `g o` Orders, `g t` Journal, `g z` Charts,
+  `g x` Watchlists, `g f` Screener, `g s` Strategies, `g b` Ranked strategies,
+  `g w` On trial, `g g` To review, `g u` Build, `g l` Lab, `g v` Universes,
+  `g y` Assistant, `g e` Overview, `g k` Stop and resume, `g c` Broker
+  connections, `g n` Notifications, `g p` Profile, `g i` Help, and for admins
+  `g h` Dashboard, `g j` Schedule, `g a` Data, `g q` Data quality, `g r`
+  People, `g ,` Settings), and `n b` new
   backtest, `n t` a dry-run trading run. The menu shows each page's key
   next to its name. Pages and actions a user may not
   use are hidden from the palette, the shortcuts and the cheat sheet. Single-key shortcuts can
@@ -2665,16 +2756,18 @@ flowchart LR
      meter (one tick per day, accent when done) for the furthest follow.
      Admins get the totals across traders under it, never holdings, or one
      quiet line while there are too few traders with real money to sum.
-  3. The fills tape (`fills-tape.ts`): one row between hairlines, "Fills"
-     and a count badge, each fill of the latest session (side tag, ticker,
-     quantity at price, time) with thin rules between and a fade on the
-     right. It scrolls inside itself. On a phone it lists the first four.
-  4. Two columns (`.cols`): Strategies I follow (`strategies-card.ts`) and
-     Holdings (`holdings-section.ts`, weight bars without a track) on the
-     left, Signals and runs (`signals-card.ts`, a timeline with mono times on
-     a 1px rail, the next run as an accent ring, ticker tags) and Market
-     breadth (a split bar, four figures, a callout reading them) on the
-     right.
+  3. What moved (`moves-section.ts`), see "The markets on Today" below.
+  4. The day's tape (`signals-card.ts`): one clock-ordered list of the price
+     check, signals, runs, waiting tickets, fills, halts, Now and the next
+     run.
+  5. The markets: exchanges (`exchanges-section.ts`), index charts
+     (`index-charts.ts`), headlines (`headlines-section.ts`) and Market
+     breadth (`breadth-card.ts`).
+  6. Holdings (`holdings-section.ts`) and Strategies I follow
+     (`strategies-card.ts`).
+  From 1280 px 3, 4 and 6 stand on the left and 5 is the 380 px side column.
+  The last row takes up the difference in height, so no gap opens. From
+  768 px to there it is one column with the markets two by two.
   The sections share their reads through `HomeStore` (`home-store.ts`,
   provided by the page), so the portfolio, orders and follows are each asked
   for once. A strategy row shows the name, its paper return and the last 30
@@ -2688,8 +2781,44 @@ flowchart LR
   under the list. Approve each trade and Automatic stay hidden until the
   broker portfolio, the paper days and the server's other checks pass, then
   ask for the step-up and a ticket. Automatic asks for the strategy's name as
-  shown, never its id. On a phone the order is setup, portfolio, facts,
-  fills, strategies, holdings, signals, breadth.
+  shown, never its id. On a phone the order is setup, portfolio, what
+  moved, the tape, exchanges, indices, headlines, breadth, holdings,
+  strategies.
+- **The markets on Today** (REQ-UX-TODAY-12 to 15) come from one read,
+  `GET /api/today/markets` (`src/stonks/app/today_markets.py`), which
+  arrives with the first screen, so they add no API call. The server sends
+  it after every other answer, so it never holds up the figures on top. It
+  covers all
+  your portfolios and watchlists and uses only stored data. The sections
+  load once the page is idle.
+  - What moved compares the last two closes. Each row has a gauge whose unit
+    is that instrument's own usual day (its average daily change over the 20
+    sessions before, at least 5), so a calm bond and a wild coin read on one
+    scale. The most unusual moves come first, not the biggest percents. The
+    grey lane is one usual day each way. A cut bar went past the end of the
+    scale, four usual days. Under the row are the dated facts between the
+    two closes: results, an SEC filing, an ex-dividend date, a headline.
+    They are never called the cause. A report whose result is not stored
+    reads "Results were planned for", never as results, and a day the
+    source only estimated is left out until the result is there.
+  - Exchanges shows the ones your instruments trade on, most used first, in
+    your own time, on the server's clock. It turns over on the minute
+    without a request. A lunch break (Hong Kong, Shanghai) is not shown.
+  - Indices draws up to four stored series. A fund that stands in for an
+    index shows its ticker instead of a level. An index that stopped
+    updating gives way to its fund.
+  - Headlines are outside text. They are bound as text, never as markup, and
+    link only over https.
+  - What the data does not hold is said in words (`missing` in the answer),
+    with a link to Data for an admin. Someone with no portfolio and no
+    watchlist sees the usual exchanges, the index charts and headlines about
+    those indices under their first step.
+  - A read that broke says "Could not read this just now" (`unread` in the
+    answer), never that the data is not there.
+  - Someone with a watchlist but no portfolio sees What moved too, above the
+    index charts.
+  - Counts, days and the list of indices are set in `[today]`
+    (`config/default.toml`).
 - **Dashboard** (admins, `pages/dashboard/`): a standfirst from the checks
   and strategy counts ("All 12 checks passed. 4 approved, 2 on trial."), a
   summary strip (value, cash, positions, drawdown, strategies), then the

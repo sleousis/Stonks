@@ -63,10 +63,17 @@ is `get_look_through`.
   allocation.
 - A synced holding with no matching ticker is listed as not looked
   through, with its value. It counts whole as one name and is never dropped.
+- Every value and share is in the portfolio's base currency. A holding with
+  no exchange rate to it is left out and named.
 - Fund lists often leave out small holdings. That rest shows as "Not in the
   fund lists".
 - A holding's sector and country come from `instruments` when Stonks knows
   the company, so direct and fund holdings use the same labels.
+
+## In what moves together
+
+The page [What moves together](moves-together.md) splits the risk of a fund
+into its companies with the same lists.
 
 ## In the sector cap
 

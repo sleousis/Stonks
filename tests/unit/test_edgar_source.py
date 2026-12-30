@@ -174,6 +174,7 @@ def test_insider_trades_from_form4_xml():
     assert trade.post_transaction_amount == 44391
     assert trade.sec_link is not None and trade.sec_link.endswith("/form4.xml")
     assert "xsl" not in trade.sec_link
+    assert (trade.accession_number, trade.line, trade.form) == ("0001140361-26-037584", 0, "4")
 
 
 def test_institutional_holdings_from_13f():
@@ -448,3 +449,75 @@ def test_a_report_after_the_xml_date_is_read_whatever_its_name():
     assert form4_has_xml(filing(date(2003, 6, 30), "edgar.htm"))
     assert form4_has_xml(filing(date(2026, 1, 5), "form4"))
     assert not form4_has_xml(filing(date(2026, 1, 5), None))
+
+
+# ---- a server that starts to refuse in the middle of a company ---------------------
+
+
+class _ManyReports(_Session):
+    """AAPL with eight Form 4 reports and a manager with eight 13F reports,
+    all in the recorded layout. After ``good`` documents the server answers
+    ``then`` to every document."""
+
+    def __init__(self, good: int = 99, then: int = 503) -> None:
+        super().__init__()
+        self.good = good
+        self.then = then
+        self.documents = 0
+
+    def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+        self.calls.append((url, headers))
+        if "/submissions/" in url:
+            holdings = "0001067983" in url
+            recent = {
+                "accessionNumber": [f"0000000001-26-{i:06d}" for i in range(8)],
+                "form": ["13F-HR" if holdings else "4"] * 8,
+                "filingDate": [f"2026-0{i + 1}-15" for i in range(8)],
+                "acceptanceDateTime": [f"2026-0{i + 1}-15T21:00:00.000Z" for i in range(8)],
+                "reportDate": ["2025-12-31"] * 8,
+                "items": [""] * 8,
+                "primaryDocument": ["form4.xml"] * 8,
+            }
+            body = {"cik": "1", "name": "A Co", "filings": {"recent": recent, "files": []}}
+            return _Response(200, json.dumps(body).encode())
+        if "/Archives/" not in url:
+            return _Response(200, (FIX / ROUTES[url]).read_bytes())
+        self.documents += 1
+        if self.documents > self.good:
+            return _Response(self.then, b"")
+        if url.endswith("index.json"):
+            items = {"directory": {"item": [{"name": "56757.xml", "type": "text.gif"}]}}
+            return _Response(200, json.dumps(items).encode())
+        name = "infotable_0001193125-26-352200.xml"
+        if url.endswith("form4.xml"):
+            name = "form4_0001140361-26-037584.xml"
+        return _Response(200, (FIX / name).read_bytes())
+
+
+def _insiders(source: EdgarDataSource) -> list[Any]:
+    return list(source.fetch_insider_filings("AAPL.US"))
+
+
+def _holdings(source: EdgarDataSource) -> list[Any]:
+    return list(source.fetch_institutional_holdings("1067983"))
+
+
+@pytest.mark.parametrize("fetch", [_insiders, _holdings])
+@pytest.mark.parametrize("status", [403, 429, 500, 503])
+def test_a_server_that_refuses_half_way_never_returns_half_the_reports(fetch, status):
+    from stonks.ingest.sources.base import RateLimitedError, SourceUnavailableError
+
+    assert len({r.filing_date for r in fetch(_source(_ManyReports()))}) == 8
+    session = _ManyReports(good=4, then=status)
+    expected = RateLimitedError if status in (403, 429) else SourceUnavailableError
+    with pytest.raises(expected):
+        fetch(_source(session))
+    # one refused document with its retries, not one for every report left
+    assert session.documents <= 4 + 4
+
+
+@pytest.mark.parametrize("fetch", [_insiders, _holdings])
+def test_a_report_edgar_does_not_have_costs_only_itself(fetch):
+    session = _ManyReports(good=4, then=404)
+    rows = fetch(_source(session))
+    assert 0 < len({r.filing_date for r in rows}) < 8

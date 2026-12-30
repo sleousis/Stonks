@@ -13,7 +13,9 @@ way (:func:`~stonks.scheduling.api_backend.tick_job_outcome` and friends).
 
 from __future__ import annotations
 
+import contextlib
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,6 +44,8 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     briefing_outcome,
     build_job_specs,
+    cancel_after,
+    cleanup_outcome,
     closed_day_outcome,
     estimates_body,
     fund_lists_body,
@@ -55,6 +59,7 @@ from stonks.scheduling.jobs import (
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
+    own_list_names,
     price_source,
     retention_outcome,
     retrain_body,
@@ -80,14 +85,23 @@ class InProcessExecutor(JobExecutor):
     def execute(self, ctx: RunContext) -> JobOutcome:
         return IN_PROCESS_ACTIONS.get(ctx.spec.action)(ctx)
 
-    def run_job(self, job: Any, kind: str, result_model: Any) -> tuple[str, str | None, Any, str]:
-        """Wait for a submitted job; its result as a plain dict when it succeeded."""
-        final = self.services.runner.wait(job.id, timeout=self._timeout)
+    def run_job(
+        self, job: Any, kind: str, result_model: Any, *, cancel_after: float | None = None
+    ) -> tuple[str, str | None, Any, str]:
+        """Wait for a submitted job; its result as a plain dict when it succeeded.
+        A job still at work after ``cancel_after`` seconds is asked to stop
+        (it does so after the ticker in hand), so it lets the lake go."""
+        limit = self._timeout if cancel_after is None else min(cancel_after, self._timeout)
+        begun = time.monotonic()
+        final = self.services.runner.wait(job.id, timeout=limit)
         if final.status == "queued" and final.parked:
             from stonks.scheduling.jobs import JobParkedForRestart
 
             raise JobParkedForRestart(job.id)
         if final.status not in TERMINAL_JOB_STATUSES:
+            # a wait that ends early is the app stopping, never a slow job
+            if cancel_after is not None and time.monotonic() - begun >= limit:
+                self._cancel(job.id)
             raise JobWaitTimeoutError(f"job {job.id} still {final.status} after timeout")
         result = None
         if final.status == "succeeded":
@@ -96,6 +110,13 @@ class InProcessExecutor(JobExecutor):
             )
         # the raw error of a crash (a PreTickError) classifies the outcome
         return final.status, final.error_detail or final.error, result, job.id
+
+    def _cancel(self, job_id: str) -> None:
+        from stonks.app.errors import ConflictError
+
+        _log.warning("scheduler.job_cancelled_late", job_id=job_id)
+        with contextlib.suppress(ConflictError):  # it ended in the meantime
+            self.services.runner.cancel(job_id)
 
     def members(self, universe_id: str, day: Any) -> list[str]:
         """A stored universe's members on ``day`` (``job_universe`` resolver)."""
@@ -142,7 +163,9 @@ def in_process_ingest_prices(ctx: RunContext) -> JobOutcome:
         # trading work: first in line on the lake_write lane (SCHED-20)
         priority=True,
     )
-    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+    return ingest_job_outcome(
+        *ex.run_job(job, INGEST_JOB, IngestResultView, cancel_after=cancel_after(ctx))
+    )
 
 
 @IN_PROCESS_ACTIONS.register("ingest_metadata")
@@ -161,7 +184,9 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
         # the price ingest and the tick wait for the splits (SCHED-20)
         priority=True,
     )
-    status, error, result, job_id = ex.run_job(job, INGEST_JOB, IngestResultView)
+    status, error, result, job_id = ex.run_job(
+        job, INGEST_JOB, IngestResultView, cancel_after=cancel_after(ctx)
+    )
     outcome = ingest_job_outcome(status, error, result, job_id)
     return metadata_outcome(ctx, outcome, (result or {}).get("events_unread") or [])
 
@@ -231,9 +256,10 @@ def in_process_tick(ctx: RunContext) -> JobOutcome:
 
     ex = _executor(ctx)
     universe = job_universe(ctx, ex.members)
-    if not universe:
+    names = list(dict.fromkeys([*universe, *own_list_names(ctx, ex.members)]))
+    if not names:
         return JobOutcome("skipped", {"reason": "empty_universe"})
-    closed = closed_day_outcome(ctx, universe, ex.asset_classes(universe))
+    closed = closed_day_outcome(ctx, names, ex.asset_classes(names))
     if closed is not None:
         return closed
     job = ex.services.ticks.submit(
@@ -433,7 +459,7 @@ def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping on the server's state file."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(_executor(ctx).services.context.settings))
+    return cleanup_outcome(run_cleanup(_executor(ctx).services.context.settings))
 
 
 @IN_PROCESS_ACTIONS.register("retention")
@@ -653,6 +679,19 @@ def in_process_backfill_topup(ctx: RunContext) -> JobOutcome:
     return backfill_topup_outcome(status, error, result, job_id)
 
 
+@IN_PROCESS_ACTIONS.register("backfill_refresh")
+def in_process_backfill_refresh(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action."""
+    from stonks.scheduling.jobs import backfill_refresh_wait
+
+    backfill = _executor(ctx).services.backfill
+    wait = backfill_refresh_wait(backfill.status().state)
+    if wait is not None:
+        return JobOutcome("skipped", {"reason": wait})
+    view = backfill.resume(actor=SCHEDULER_ACTOR, reason=f"scheduled job {ctx.spec.name}")
+    return JobOutcome("succeeded", {"state": view.state})
+
+
 @IN_PROCESS_ACTIONS.register("data_plan_reminders")
 def in_process_data_plan_reminders(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import data_plan_reminders_action
@@ -722,7 +761,7 @@ def in_process_options_live(ctx: RunContext) -> JobOutcome:
 
 @IN_PROCESS_ACTIONS.register("stop_watch")
 def in_process_stop_watch(ctx: RunContext) -> JobOutcome:
-    """The check for entries with no stop reads the state DB only, so every
+    """The check for entries with no stop reads the state DB and the splits, so every
     backend runs it the same way (REQ-EXEC-DOWN-4)."""
     from stonks.scheduling.local import stop_watch_action
 
@@ -750,7 +789,7 @@ def in_process_algo_slices(ctx: RunContext) -> JobOutcome:
 @IN_PROCESS_ACTIONS.register("live_stops")
 def in_process_live_stops(ctx: RunContext) -> JobOutcome:
     """Protective stops live in the state DB and at the broker, so every
-    backend syncs them the same way (the lake only for the ATR, read only)."""
+    backend syncs them the same way (the lake only for the ATR and splits, read only)."""
     from stonks.scheduling.local import live_stops_action
 
     return live_stops_action(ctx)

@@ -41,6 +41,7 @@ uv run python -m tools.benchmark password             # one password hash, again
 uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
+uv run python -m tools.release_bench --report release-bench.md   # the release benchmark on the home PC (warns only)
 uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
 uv run python -m tools.benchmark engine                 # every engine book's decision step per minute bar close, 500 tickers, against 5 s (warns only)
 ```
@@ -110,6 +111,16 @@ Measured on the home PC on 2026-12-21 with seeded random-walk bars (320 days).
 These rows are one process from start to end. Earlier rows here were lower because `--workers 1` only held the tuner to one process: the survival tests still started pools on every core. Now `[lab.parallel] max_workers` caps every pool in the run.
 
 With pools of 4 processes for the survival tests, the same promotion run took 82 s. The target is under 120 s on 4 processes (REQ-QUAL-PERF-6). On 2026-12-13 it took 119.4 s while other heavy work ran on the PC, so it has no margin left and needs a new reading on an idle machine. The quick and standard runs were no faster with a pool, because starting it costs as much as it saves. The pool pays off once one task takes seconds.
+
+The rows above are from before every preset ran the look-ahead check (REQ-LAB-SURV-18). It adds this to a quick run, measured with and without it on 2026-12-28, one process, while other work ran on the PC:
+
+| Strategy | Tickers x days | Trials | Quick run without | Quick run with |
+|----------|----------------|--------|-------------------|----------------|
+| momentum | 10 x 500 | 10 | 1.6 s | 2.2 to 2.5 s |
+| momentum | 100 x 1,250 | 10 | 16.7 s | 22.7 s |
+| learning_ranker (trains a model) | 10 x 500 | 5 | 910 s | 956 s |
+
+The added time is the same in every preset, so it is a small part of a standard or promotion run. It depends on tickers and history, not on trials. A strategy that learns is trained twice on each of its 2 days, so its check costs about four fits plus the scoring.
 
 Run time grows with tickers, bars and trials. A promotion run on 100 tickers over 5 years with 50 trials is more than 100 times the work of the promotion row, many hours on one core (estimate). Give lab work several cores.
 
@@ -195,6 +206,8 @@ Measured on the same PC, best of several runs.
 | Quick test, RSI template | 20 names, 1,260 daily bars | 3.0 to 3.5 s, 4.5 to 5.0 s with the indicator memo alone, 20 to 62 s bar by bar | under 10 s (REQ-FLOW-SPEED-3) |
 | Flow check and compile | 40 blocks | p95 0.7 to 1.2 ms | part of opening within 2 s (REQ-FLOW-SPEED-6) |
 | A 40-block flow ready to edit | The console in Chromium, files cached from the sign-in | 0.79 to 1.08 s on a desktop, 1.98 to 2.22 s on a phone with a 4x slower CPU over Fast 4G | 2 s on a desktop, 3 s on a phone (REQ-FLOW-SPEED-6) |
+| Connecting on a 100-block map | Chromium on the development PC, at p75 | 72 to 143 frames a second with its graphics card on a 144 Hz clock, the same with a 4x slower CPU. 60 without a graphics card, the most it can draw | 50 on a desktop, 30 on a tablet (REQ-FLOW-SPEED-4) |
+| Zooming a 100-block map | The same | 141 to 143 frames a second with its graphics card, 60 without. With a 4x slower CPU 29 to 72, the first zoom being the slowest, was 21 to 36 | 50 on a desktop, 30 on a tablet (REQ-FLOW-SPEED-4). No real tablet measured |
 | Ticks and health with previews non-stop | 30 names, 10 tick jobs, 3,000 `/api/health` calls, 2 people changing the day every 250 ms | tick -4% to +2%, health p95 +2% to +3% (3.1 to 3.2 ms) | under 10% each (REQ-FLOW-LIVE-7) |
 | Lab permutation sample (MCPT, vs_random, stress) | 10 names, 500 daily bars, momentum, one process | 0.17 to 0.18 s, was 0.98 to 1.09 s | under 0.5 s a sample (performance plan row 3) |
 
@@ -298,6 +311,14 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 - **Warn, never block.** Everything except the tick and ingest cases only warns, as the owner decided (EXEC11, QUAL11). A warning case that cannot run is reported as a warning too.
 - **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`. GitHub hands out faster and slower runners, and the calibration does not cancel all of the difference: the tick reads up to 1.4 times higher on a fast one. Take the entry from a run with a `calibration` under 0.04 s, or a blocking case can fail on a fast runner with no change in the code. A new case needs its entry before its pull request can pass.
 
+## Release benchmark
+
+For each release the owner runs `uv run python -m tools.release_bench --report release-bench.md` on the home PC before the tag (the release checklist in CONTRIBUTING.md). It runs `tools.benchmark all` (storage, tick, lab and API, about ten minutes), and compares the figures behind the budgets above with `tools/release_bench_baseline.json`: the tick times, the lab runs, the API's p95 and p99 and its memory, and the lake's bytes per ticker-year (REQ-QUAL-PERF-8).
+
+- **Warns past 20 %.** A figure more than 1.2 times its baseline prints a warning. The command always exits 0, so it never blocks a release (owner decision QUAL11).
+- **Calibrated.** Times are divided by the same calibration run as the slowdown gate. Memory and bytes are compared as they are. Changes under 50 ms, 5 ms of latency or 15 MB are ignored.
+- **Baseline.** One entry per machine under `local-<system>`. With no entry the run passes with a notice. After a release that is meant to be slower, or on a new PC, run it with `--update` and commit the file. `--input FILE` judges a stored `tools.benchmark all` run instead of measuring again.
+
 ## Weekly speed check
 
 The benchmarks above run on small, made-up lakes. The weekly speed check times the reads Stonks does most on the real, full-size lake, so a slowdown that only shows at full size is seen within a week (REQ-OPS-PERF-13).
@@ -330,6 +351,8 @@ Why these sizes:
 - The tick is a few seconds a day even at 20 traders. What grows with traders is lab work, and that goes to the worker.
 - Keep the disk under 70 % full. Backups snapshot the data, and with the DuckDB bar table each lab snapshot copies the whole lake (two are kept). Use the Parquet bar store before you turn the worker on: its snapshots are hard links.
 - For a big search, resize the VM for an hour rather than buying for the peak.
+
+**Before Stonks gets a public address.** These sizes are for a family install. Open sign-up has no cap on people, so before the address is public (owner decision S8 keeps it private today) the owner sets the expected number of people, measures the PC or VM with `uv run python -m tools.load_target --people N`, and updates this table and the load target (REQ-QUAL-PORT-9).
 
 ### Add-ons
 

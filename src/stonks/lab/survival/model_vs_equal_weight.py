@@ -20,6 +20,7 @@ from typing import Any, ClassVar, Literal
 
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import run_backtest
+from stonks.lab.parallel import run_tasks
 
 __all__ = ["ModelVsEqualWeightTest"]
 
@@ -47,8 +48,13 @@ class ModelVsEqualWeightTest:
             return SurvivalReport(self.id, True, {}, "n/a: the strategy has no trained model")
         baseline = strategy.equal_weight_baseline()  # type: ignore[attr-defined]
         window = context.val_window if self._window == "val" else context.full_window
-        model = run_backtest(strategy, context, window, benchmark=None)
-        plain = run_backtest(baseline, context, window, benchmark=None)
+        model, plain = run_tasks(
+            lambda _, tested: run_backtest(tested, context, window, benchmark=None),
+            [strategy, baseline],
+            max_workers=1,
+            label="Backtests",
+            unit="backtest",
+        )
         n = len(getattr(baseline, "feature_names", []) or [])
         metrics = {
             "model_cagr": float(model.cagr),

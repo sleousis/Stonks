@@ -14,7 +14,9 @@ what was known on the pricing day (P12):
   ex-date, so it never counts as a future dividend;
 - after the last known ex-date (or from the pricing day when none is
   declared) a trailing yield fills the rest of the tenor: the cash paid
-  over the last ``trailing_days`` divided by the spot.
+  over the last ``trailing_days`` divided by the spot. Payments are stored
+  per share as it was on the ex-date, so each one is put into the shares of
+  the pricing day first (``split_adjusted_cash``).
 
 Ex-dates strictly after the pricing day and on or before the expiry
 count. A dividend going ex on the pricing day is already in the spot.
@@ -24,13 +26,14 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from stonks.core.corporate_actions import CorporateActions, Split, split_adjusted_cash
 from stonks.options.rates import RateCurve
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -99,16 +102,20 @@ class KnownDividendForecast(DividendForecast):
         records: Mapping[str, Sequence[DividendRecord]],
         *,
         trailing_days: int = 365,
+        splits: Iterable[Split] = (),
     ) -> None:
         if trailing_days < 0:
             raise ValueError(f"trailing_days must be non-negative, got {trailing_days}")
         self._records = {u: sorted(rs, key=lambda r: r.ex_date) for u, rs in records.items()}
         self._trailing_days = trailing_days
+        self._splits = CorporateActions.from_events(splits)
 
     @classmethod
     def from_lake(
         cls, lake: DuckDBLake, underlyings: Sequence[str], *, trailing_days: int = 365
     ) -> KnownDividendForecast:
+        from stonks.store.corporate_actions import LakeCorporateActions
+
         records: dict[str, list[DividendRecord]] = {}
         for ticker in underlyings:
             frame = lake.get_dividends(ticker)
@@ -121,7 +128,11 @@ class KnownDividendForecast(DividendForecast):
                     continue
                 rows.append(DividendRecord(ex_day, float(amount), _day(declared)))
             records[ticker] = rows
-        return cls(records, trailing_days=trailing_days)
+        actions = LakeCorporateActions(lake).load(list(underlyings))
+        splits = [
+            e for ticker in underlyings for e in actions.for_ticker(ticker) if isinstance(e, Split)
+        ]
+        return cls(records, trailing_days=trailing_days, splits=splits)
 
     def known_dividends(
         self, underlying: str, as_of: date, expiry: date
@@ -141,11 +152,14 @@ class KnownDividendForecast(DividendForecast):
         return self.known_dividends(underlying, as_of, expiry)
 
     def trailing_cash(self, underlying: str, as_of: date) -> float:
-        """Cash per share gone ex over the last ``trailing_days``."""
+        """Cash gone ex over the last ``trailing_days``, per share of ``as_of``."""
         start = as_of - timedelta(days=self._trailing_days)
-        return sum(
-            r.amount for r in self._records.get(underlying, ()) if start < r.ex_date <= as_of
-        )
+        paid = [
+            (r.ex_date, r.amount)
+            for r in self._records.get(underlying, ())
+            if start < r.ex_date <= as_of
+        ]
+        return split_adjusted_cash(paid, underlying, self._splits, as_of)
 
     def dividend_yield(
         self, underlying: str, as_of: date, expiry: date, spot: float, curve: RateCurve

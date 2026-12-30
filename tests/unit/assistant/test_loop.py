@@ -144,7 +144,7 @@ def test_reject_records_the_refusal(store):
     loop, model, bridge = _loop(
         store, [Script(calls=(call("delete_price_alert", {"ticker": "UP.US"}),)), Script(text="OK")]
     )
-    events = _run(loop.send(conv.id, "note it"))
+    events = _run(loop.send(conv.id, "drop the UP.US alert"))
     action_id = events[1].data["action_id"]
     # no preview for a tool without confirm; nothing ran
     assert events[1].data["preview"] is None and bridge.calls == []
@@ -250,7 +250,9 @@ def test_tool_results_are_capped(store):
         max_tool_result_chars=300,
     )
     events = _run(loop.send(conv.id, "x"))
-    assert "truncated" in next(e for e in events if e.kind == "tool_result").data["result"]
+    # cut by structure: still valid JSON, and it says how much is missing
+    shown = json.loads(next(e for e in events if e.kind == "tool_result").data["result"])
+    assert "more characters" in shown["blob"]
     assert len(model.requests[1][0][-1].content) < 400
 
 

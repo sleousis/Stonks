@@ -25,6 +25,7 @@ Data contract
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -34,6 +35,13 @@ from typing import Literal, Protocol
 #: history for splits and dividends (for signals); ``raw`` is what the
 #: market actually quoted (for fills and marks).
 PriceBasis = Literal["adjusted", "raw"]
+
+#: In whose shares a bar's volume is counted. ``as_traded``: the shares of the
+#: bar's own day, the one basis the lake stores. It goes with the as-traded
+#: close, so close times volume is the money that traded, and no later split
+#: ever restates a stored bar (P12). ``split_adjusted``: today's shares, as
+#: some vendors send it. A source converts it before the rows leave it.
+VolumeBasis = Literal["as_traded", "split_adjusted"]
 
 CorporateActionKind = Literal["split", "dividend"]
 
@@ -92,8 +100,44 @@ class CorporateActions:
     def for_ticker(self, ticker: str) -> tuple[CorporateAction, ...]:
         return self.by_ticker.get(ticker, ())
 
+    def splits(self, ticker: str, *, after: date, through: date) -> tuple[Split, ...]:
+        """The splits of ``ticker`` with ``after < ex_date <= through``: what
+        lies between a price or a share count of day ``after`` and one of
+        day ``through``."""
+        return tuple(
+            e
+            for e in self.for_ticker(ticker)
+            if isinstance(e, Split) and after < e.ex_date <= through
+        )
+
+    def split_factor(self, ticker: str, *, after: date, through: date) -> float:
+        """How many shares of day ``through`` one share of day ``after``
+        became. Quantities multiply by it and prices divide by it."""
+        splits = self.splits(ticker, after=after, through=through)
+        return math.prod((e.ratio for e in splits), start=1.0)
+
+    def without(self, events: Iterable[CorporateAction]) -> CorporateActions:
+        """These events less ``events``."""
+        left_out = set(events)
+        if not left_out:
+            return self
+        return CorporateActions(
+            {t: tuple(e for e in evs if e not in left_out) for t, evs in self.by_ticker.items()}
+        )
+
     def __bool__(self) -> bool:
         return any(self.by_ticker.values())
+
+
+def split_adjusted_cash(
+    payments: Iterable[tuple[date, float]], ticker: str, actions: CorporateActions, on: date
+) -> float:
+    """The sum of ``payments`` (ex-date and cash per share of that day) per
+    share of day ``on``: a payment before a 10:1 split counts a tenth. Splits
+    after ``on`` are not read (P12)."""
+    return sum(
+        amount / actions.split_factor(ticker, after=ex, through=on) for ex, amount in payments
+    )
 
 
 class CorporateActionsProvider(Protocol):

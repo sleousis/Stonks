@@ -136,6 +136,13 @@ It works in Windows Terminal, the old Windows console and Linux, in English and 
   for example "it is in the lab category, which is off in this chat". The
   model's tool search finds a tool by its own name and says whether its
   category is on.
+- The assistant never uses a ticker from memory. A tool runs for a ticker you
+  wrote (`NVDA` or `NVDA.US`), attached with @ or picked, or for one a Stonks
+  result in the chat holds, such as a holding. For any other it searches
+  first or asks you, and the tool row says "Not run: the ticker has to be
+  looked up first". A company name or a code in small letters is searched. A
+  ticker in the news never counts. A suggested order is stricter: it takes
+  only a search result or an @ ticker.
 - A change with arguments its tool does not take is refused before any
   card reaches you, so a card never shows a call that cannot do what it says.
 - Asked to improve a Python strategy, the assistant tunes that strategy's
@@ -144,11 +151,16 @@ It works in Windows Terminal, the old Windows console and Linux, in English and 
 ## Checked numbers
 
 After each answer Stonks checks its figures against the tool results of
-that turn.
+that turn and the files you attached.
 
-- A figure a tool returned gets a small dot. The dot names the tool, what
-  it was about (a ticker or a portfolio) and when the data was true, and
-  opens that tool's card.
+- A figure gets a small dot when the data holds it for the same ticker,
+  measure, unit, sign and day. Tap the dot to see the source beside the
+  figure, for example "Source: Company figures, AAPL.US, P/E, as of 5 Dec,
+  22:00". "Show data" opens that tool's card.
+- A figure the data holds as something else is underlined, and a tap says
+  what it is: "Unverified figure. In the data this is KO.US, P/E." So a P/E
+  of the wrong company, a P/E written as a price or a loss written as a gain
+  does not pass as checked.
 - A figure no tool returned is underlined and says "Unverified". A money or
   return figure the model worked out itself says "Not from Stonks data". A
   total that adds a PAPER and a LIVE book says they are kept apart.
@@ -169,6 +181,11 @@ that turn.
 - A figure marked "Not from Stonks data" offers "Compute it". It asks the
   assistant to work the figure out with `compute_figure`, which does the sum
   in Stonks over values a tool returned in that turn.
+- `compute_figure` knows sixteen sums by name, for example yearly return,
+  P/E, dividend yield, market cap, net margin, free cash flow and risk to
+  reward. It traces each input to a value in the turn's results that is
+  called that, and refuses a made-up one, a P/E given as a price, or inputs
+  of two companies, two currencies or two reporting periods.
 - When more than a third of the numbers are not checked, the answer opens
   with "Most numbers here are not checked against Stonks data".
 - A figure of a ticker with prices set aside by the data checks, or of a lab
@@ -235,6 +252,12 @@ since you last looked sits where you left: an answer that finished or
 failed, a suggested order that expired or was approved or rejected
 elsewhere, a lab run the chat started that ended, and a trading halt that
 covers you. The chat counts as seen while it is open in a visible tab.
+
+A job a chat started (a lab run, a backtest, a research session) shows its end in
+that chat by itself, under the last answer: what ran, the verdict or the
+reason it failed, and a link to the result. No model writes it, so it also
+comes while the model is off. A job you cancelled adds nothing, and neither
+does one whose result the assistant already read to you.
 
 ## Languages
 

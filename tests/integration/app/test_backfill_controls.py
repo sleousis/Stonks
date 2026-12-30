@@ -21,6 +21,7 @@ from stonks.ingest.backfill.pulse import read_pulse
 from stonks.ingest.backfill.service import low_disk_watch
 from stonks.ingest.backfill.state import BackfillState, UnitSpec
 from stonks.ops.disk import GB, DiskSpace
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from tests.integration.app.conftest import AUTH, LOOPBACK
 from tests.integration.app.test_backfill_job import (
@@ -32,6 +33,7 @@ from tests.integration.app.test_backfill_job import (
     one_ticker_batches,
     paid,
 )
+from tests.integration.test_insider_lines import FIRST, SALES, report, store_as_before
 
 __all__ = ["one_ticker_batches", "paid"]
 
@@ -200,7 +202,7 @@ def test_every_control_is_audited_with_actor_and_reason(paid, disk):
         assert _audit(paid) == []
 
         started = post("start", phases=PHASES, reason="first fill")
-        assert started.status_code == 200, started.text
+        assert started.status_code == 202, started.text
         assert vendor.waiting.wait(WAIT)
         assert post("start", phases=PHASES, reason="again").status_code == 409
         assert post("pause", reason="quiet evening").status_code == 200
@@ -280,3 +282,24 @@ def test_a_retry_while_it_runs_is_picked_up_before_it_ends(paid, disk):
     finally:
         vendor.release.set()
         svc.shutdown()
+
+
+# ---- a phase that runs on request only --------------------------------------------------
+
+
+def test_the_preview_of_a_repair_reads_the_lake_and_starts_nothing(paid, disk):
+    with DuckDBLake(paid.lake.path) as lake:
+        lake.migrate()
+        store_as_before(lake, report(1, FIRST, SALES))
+    with TestClient(
+        create_app(paid), client=LOOPBACK, headers=AUTH, base_url="http://127.0.0.1"
+    ) as client:
+        path = "/api/ingest/backfill/preview"
+        body = client.get(path, params={"phase": "insider_lines"}).json()
+        # one stored row of one ticker: its report and the ticker's list of them
+        assert (body["units"], body["rows"], body["requests"]) == (1, 1, 2)
+        assert "insider trades" in body["title"]
+        assert client.get(path, params={"phase": "edgar"}).status_code == 422
+        assert client.get(path, params={"phase": "nope"}).status_code == 422
+        assert client.get("/api/ingest/backfill/status").json()["state"] in ("idle", "off")
+    assert _audit(paid) == []

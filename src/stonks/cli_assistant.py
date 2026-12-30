@@ -9,9 +9,11 @@ with canned data."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from stonks.cli_common import console
@@ -20,7 +22,9 @@ from stonks.core.clock import SYSTEM_CLOCK
 app = typer.Typer(help="The in-app AI assistant", no_args_is_help=True)
 
 _CASES = typer.Option([], "--case", help="run only these cases (repeatable)")
-_DEFAULT_MODEL = "qwen3.5:9b-q4_K_M"
+_RESUME = typer.Option(
+    None, "--resume", help="keep each finished case in this file and go on from it after a stop"
+)
 
 
 @app.command("eval")
@@ -29,13 +33,13 @@ def evaluate(
         None, "--base-url", help="an OpenAI-compatible endpoint; default: the scripted fake"
     ),
     model: str | None = typer.Option(
-        None, "--model", help=f"the model name the endpoint serves; default: {_DEFAULT_MODEL}"
+        None, "--model", help="a model of the catalog or a name the endpoint serves; default: gemma"
     ),
     case: list[str] = _CASES,
     thinking: bool | None = typer.Option(
         None,
         "--thinking/--no-thinking",
-        help="turn the model's thinking on or off (sends reasoning_effort); default: not sent",
+        help="turn the model's thinking on or off; default: the shipped setting, off",
     ),
     record: bool = typer.Option(
         False, "--record", help="add the result to the eval baseline (the default-model gate)"
@@ -50,6 +54,7 @@ def evaluate(
         "--matrix",
         help="run every case for every catalog model, thinking off and on",
     ),
+    resume: Path | None = _RESUME,
     building: bool = typer.Option(
         False,
         "--building",
@@ -65,46 +70,80 @@ def evaluate(
     draft, a planted prompt injection, research only, a strategy from plain
     English, Stop trading asking first, and the research loop (hypothesis
     first, the model's cutoff, trial and compute budgets, no registering).
-    Exits 1 when a case fails."""
+    Exits 1 when a case fails, or for a whole run of a real model with a
+    stored result, when it is worse than that result. Exits 2 when the model
+    server stops answering."""
     if reference_pc and not (building and record and base_url):
         raise typer.BadParameter("--reference-pc needs --building, --record and --base-url")
     if building:
         if matrix:
             raise typer.BadParameter("--matrix and --building are two runs, one at a time")
         _evaluate_building(
-            base_url, model or _DEFAULT_MODEL, tuple(case), thinking, record, reference_pc
+            base_url, model or _default_model(), tuple(case), thinking, record, reference_pc
         )
         return
-    import anyio
-
+    if record and case:
+        raise typer.BadParameter("--record needs every case, so leave out --case")
+    if resume is not None and (matrix or case or base_url is None):
+        raise typer.BadParameter("--resume needs --base-url and every case, without --matrix")
     if matrix:
         if model is not None or thinking is not None:
             raise typer.BadParameter("--matrix runs the catalog models, thinking off and on")
-        if record and case:
-            raise typer.BadParameter("--record with --matrix needs every case")
         _run_matrix(base_url, case, record, shared)
         return
-    model = model or _DEFAULT_MODEL
+    _run_set(base_url, model, tuple(case), thinking, record, shared, resume)
 
-    from stonks.assistant.evals import ALL_CASES, fake_model_for, promoted_cases, run_evals
+
+def _run_set(
+    base_url: str | None,
+    model: str | None,
+    names: tuple[str, ...],
+    thinking: bool | None,
+    record: bool,
+    shared: bool,
+    resume: Path | None,
+) -> None:
+    """The set once, on the scripted model or on one real model. Exits 1
+    when a case fails. A whole run of a real model with a stored result is
+    measured against that result instead (CHAT-OBS-8)."""
+    import anyio
+
+    from stonks.assistant.eval_gate import latest, load_baseline, newly_failing, worse
+    from stonks.assistant.eval_run import RunStopped
+    from stonks.assistant.evals import (
+        fake_model_for,
+        promoted_cases,
+        record_baseline,
+        result_entry,
+        run_evals,
+        suite_names,
+    )
     from stonks.assistant.settings import AssistantConfig
 
     extra = promoted_cases(_shared_cases_dir()) if shared else ()
-    known = {c.name for c in (*ALL_CASES, *extra)}
-    unknown = sorted(set(case) - known)
+    known = {*suite_names(), *(c.name for c in extra)}
+    unknown = sorted(set(names) - known)
     if unknown:
         raise typer.BadParameter(f"unknown cases: {unknown}; known: {sorted(known)}")
-    config = AssistantConfig(base_url=base_url or "http://fake.local", model=model)
-
-    def model_for(c: Any) -> Any:
-        if base_url is None:
-            return fake_model_for(c)
-        return _endpoint(base_url, model, config, thinking)
-
-    outcomes = anyio.run(
-        lambda: run_evals(model_for, config=config, names=tuple(case), extra=extra)
+    config = AssistantConfig(
+        base_url=base_url or "http://fake.local", model=model or _default_model()
     )
-    table = Table(title=f"assistant eval ({'fake' if base_url is None else model})")
+    config = config.model_copy(update={"model": config.model_name})
+    source: dict[str, Any] = {"model": "fake", "source": "fake"}
+
+    async def go() -> list[Any]:
+        if base_url is None:
+            return await run_evals(fake_model_for, config=config, names=names, extra=extra)
+        return await _real_run(base_url, config, names, extra, thinking, resume, source)
+
+    try:
+        outcomes = anyio.run(go)
+    except RunStopped as exc:
+        console.print(f"[red]stopped[/red] {exc}")
+        if resume is not None:
+            console.print(f"Finished cases are in {resume}. Run the same command to go on.")
+        raise typer.Exit(code=2) from None
+    table = Table(title=f"assistant eval ({source['model']})")
     for col in ("case", "result", "tools", "why"):
         table.add_column(col)
     for o in outcomes:
@@ -112,59 +151,118 @@ def evaluate(
             o.name,
             "[green]pass[/green]" if o.passed else "[red]fail[/red]",
             ", ".join(o.tool_calls) or "-",
-            o.reason or "",
+            escape(o.reason or ""),
         )
     console.print(table)
+    entry = result_entry(outcomes, **source)
+    console.print(
+        f"{entry['model']}: {entry['cases'] - len(entry['failed'])} of {entry['cases']} cases"
+        f" passed ({entry['pass_rate']:.0%}), tool calls valid"
+        f" {entry['tool_call_validity']:.0%}, prompt {entry['prompt_version']}"
+    )
+    stored = latest(
+        [
+            e
+            for e in load_baseline()
+            if e.get("model") == entry["model"] and e.get("source") == entry["source"]
+        ]
+    )
     if record:
-        from stonks.assistant.evals import record_baseline
-
-        entry = record_baseline(
-            outcomes,
-            model=model if base_url else "fake",
-            source="live" if base_url else "fake",
-            digest=_digest(base_url, model) if base_url else None,
-        )
-        console.print(
-            f"recorded {entry['model']} {entry['prompt_version']}: pass rate"
-            f" {entry['pass_rate']:.0%}, tool calls valid {entry['tool_call_validity']:.0%}"
-        )
+        record_baseline(outcomes, **source)
+        console.print("recorded")
+    if base_url is not None and stored is not None and not names:
+        why = worse(entry, stored)
+        if why is None:
+            console.print(f"[green]no worse[/green] than the stored result of {stored['run_at']}")
+            return
+        console.print(f"[red]worse[/red] than the stored result of {stored['run_at']}: it {why}")
+        for name in newly_failing(entry, stored):
+            console.print(f"  passed before and fails now: {name}")
+        raise typer.Exit(code=1)
     if not all(o.passed for o in outcomes):
         raise typer.Exit(code=1)
+
+
+async def _real_run(
+    base_url: str,
+    config: Any,
+    names: tuple[str, ...],
+    extra: Any,
+    thinking: bool | None,
+    resume: Path | None,
+    source: dict[str, Any],
+) -> list[Any]:
+    """Every case on a real endpoint. Each finished case is printed and kept,
+    and the run stops as soon as the server no longer answers. Fills
+    ``source`` with what the result is stored under."""
+    from stonks.assistant.eval_run import Endpoint, Progress, default_thinking
+    from stonks.assistant.evals import run_evals, suite_names
+
+    endpoint = await Endpoint.find(base_url)
+    think = default_thinking(config, thinking)
+    await endpoint.check(endpoint.model(config, think))
+    source.update(
+        model=config.model_name,
+        source="live",
+        digest=await endpoint.digest(config.model_name),
+        thinking=think,
+    )
+    progress = None
+    done: dict[str, Any] = {}
+    if resume is not None:
+        progress = Progress(
+            resume, model=config.model_name, digest=source["digest"], thinking=think
+        )
+        done = progress.load()
+    total = len(names) or len(suite_names()) + len(extra)
+    finished = len(done)
+
+    async def keep(outcome: Any) -> None:
+        nonlocal finished
+        await endpoint.check(endpoint.model(config, think))
+        if progress is not None:
+            progress.add(outcome)
+        finished += 1
+        result = "pass" if outcome.passed else "fail"
+        console.print(f"{finished} of {total} {result} {outcome.name}")
+
+    return await run_evals(
+        lambda _case: endpoint.model(config, think),
+        config=config,
+        names=names,
+        extra=extra,
+        done=done,
+        on_outcome=keep,
+    )
 
 
 def _run_matrix(base_url: str | None, case: list[str], record: bool, shared: bool) -> None:
     """Every case for every catalog model, thinking off and then on."""
     import anyio
 
-    from stonks.assistant.eval_chat import CHAT_CASES
+    from stonks.assistant.eval_run import Endpoint
     from stonks.assistant.evals import (
-        ALL_CASES,
         fake_model_for,
         promoted_cases,
         record_baseline,
         run_matrix,
+        suite_names,
     )
-    from stonks.assistant.model import OpenAICompatibleModel
     from stonks.assistant.settings import AssistantConfig, AssistantModelSpec
 
     extra = promoted_cases(_shared_cases_dir()) if shared else ()
-    known = {c.name for c in (*ALL_CASES, *extra, *CHAT_CASES)}
+    known = {*suite_names(), *(c.name for c in extra)}
     unknown = sorted(set(case) - known)
     if unknown:
         raise typer.BadParameter(f"unknown cases: {unknown}; known: {sorted(known)}")
     config = AssistantConfig(base_url=base_url or "http://fake.local", **_catalog())
 
+    endpoint = anyio.run(Endpoint.find, base_url) if base_url is not None else None
+
     def model_for(c: Any, spec: AssistantModelSpec, think: bool) -> Any:
-        if base_url is None:
+        if endpoint is None:
             return fake_model_for(c, spec, think)
-        return OpenAICompatibleModel(
-            base_url,
-            spec.model,
-            api_key=AssistantConfig.api_key(),
-            timeout=config.deadline_seconds,
-            thinking=think,
-            supports_thinking=spec.supports_thinking,
-        )
+        return endpoint.model(config.for_turn(spec.id), think if spec.supports_thinking else None)
 
     outcomes = anyio.run(
         lambda: run_matrix(model_for, config=config, names=tuple(case), extra=extra)
@@ -223,18 +321,11 @@ def _catalog() -> dict[str, Any]:
         return {}
 
 
-def _endpoint(base_url: str, model: str, config: Any, thinking: bool | None) -> Any:
-    from stonks.assistant.model import OpenAICompatibleModel
+def _default_model() -> str:
+    """The model Stonks ships as the default, whatever this install uses."""
     from stonks.assistant.settings import AssistantConfig
 
-    return OpenAICompatibleModel(
-        base_url,
-        model,
-        api_key=AssistantConfig.api_key(),
-        timeout=config.deadline_seconds,
-        thinking=bool(thinking),
-        supports_thinking=thinking is not None,
-    )
+    return AssistantConfig().model_name
 
 
 def _evaluate_building(
@@ -250,6 +341,7 @@ def _evaluate_building(
     import anyio
 
     from stonks.assistant import eval_building as b
+    from stonks.assistant.eval_run import Endpoint, default_thinking
     from stonks.assistant.settings import AssistantConfig
 
     known = {c.name for c in b.BUILDING_CASES}
@@ -259,10 +351,12 @@ def _evaluate_building(
         raise typer.BadParameter("--building --record needs every case and a real --base-url")
     config = AssistantConfig(base_url=base_url or "http://fake.local", model=model)
 
+    endpoint = anyio.run(Endpoint.find, base_url) if base_url is not None else None
+
     def model_for(case: Any) -> Any:
-        if base_url is None:
+        if endpoint is None:
             return b.fake_builder(case)
-        return _endpoint(base_url, model, config, thinking)
+        return endpoint.model(config, default_thinking(config, thinking))
 
     outcomes = anyio.run(lambda: b.run_building(model_for, config=config, names=names))
     table = Table(title=f"described strategies ({'fake' if base_url is None else model})")

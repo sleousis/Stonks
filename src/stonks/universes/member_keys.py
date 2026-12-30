@@ -38,6 +38,7 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
+from stonks.store.bar_series import stored_series
 from stonks.universes.base import MembershipSpan
 from stonks.universes.symbol_changes import US_SYMBOL_CHANGES
 
@@ -148,6 +149,10 @@ def family(ticker: str) -> str:
     if not dot:
         symbol, exchange = ticker, ""
     return (_OLD.sub("", symbol) + dot + exchange).lower()
+
+
+#: :func:`family` in SQL, over the column put in the braces.
+_FAMILY_SQL = r"lower(regexp_replace({}, '(?i)_old[0-9]*(\.[^.]*)?$', '\1'))"
 
 
 def _is_old(ticker: str) -> bool:
@@ -262,14 +267,9 @@ def _stored_families(lake: DuckDBLake, families: set[str]) -> dict[str, list[str
     out: dict[str, list[str]] = {}
     if not families:
         return out
-    store = getattr(lake, "bar_store", None)
-    keys: list[str] = list(store.series_tickers(Interval.DAY_1)) if store is not None else []
+    keys = stored_series(lake, Interval.DAY_1.code, families, fold_sql=_FAMILY_SQL.format("ticker"))
     rows = lake.con.execute(
-        r"""
-        SELECT id FROM instruments
-         WHERE lower(regexp_replace(id, '(?i)_old[0-9]*(\.[^.]*)?$', '\1')) = ANY(?)
-         ORDER BY id
-        """,
+        f"SELECT id FROM instruments WHERE {_FAMILY_SQL.format('id')} = ANY(?) ORDER BY id",
         [sorted(families)],
     ).fetchall()
     keys += [str(r[0]) for r in rows]

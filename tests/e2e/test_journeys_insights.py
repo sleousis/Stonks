@@ -1,7 +1,8 @@
 """Insights journeys (roadmap 18.7): a trader opens their own book's
 insights, sees the allocation, returns, which strategies agree with each
 holding and the snapshot history, then the Risk screen with each measure
-against its limit. Runs on desktop and on a 375px phone.
+against its limit, then what moves together and what a basket would change.
+Runs on desktop and on a 375px phone.
 
 Each run uses its own trader with a seeded holding, so the shared trader's
 home figures stay as the other journeys expect them.
@@ -80,6 +81,15 @@ def test_a_trader_reads_insights_on_their_own_book(browse, stack, viewport):
     _open(v, "Overview")
     expect(page.get_by_role("heading", level=1)).to_have_text("Portfolio overview")
 
+    # REQ-PORT-PNL-22: the seeded shares came with no trade behind them, so
+    # they are left over and said in words, never passed off as a gain.
+    why = page.locator("app-value-change")
+    expect(why.get_by_role("heading", name="Why the value changed")).to_be_visible()
+    expect(why.locator("[data-cause=unexplained]")).to_contain_text("No trade, price or cash")
+    expect(why.locator(".reasons")).to_contain_text("shares came or went")
+    why.get_by_role("radio", name="1W", exact=True).click()
+    expect(why.locator(".statement")).to_be_visible()
+
     alloc = page.locator(".slices")
     expect(alloc).to_contain_text("Equity")
     page.get_by_role("radio", name="Holding", exact=True).click()
@@ -123,6 +133,30 @@ def test_a_trader_reads_insights_on_their_own_book(browse, stack, viewport):
     expect(page.get_by_role("heading", name="On a bad day")).to_be_visible()
     expect(page.get_by_text("No risk readings yet")).to_be_visible()
     v.check_page("insights-risk")
+
+    # REQ-BOOKS-TOG-1 and -9: one holding is one bet, then a basket is tried
+    # beside it. Nothing is ordered.
+    page.get_by_role("link", name="What moves together", exact=True).click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("What moves together")
+    expect(page.get_by_text("There is 1 holding with a figure")).to_be_visible()
+    expect(page.locator("app-risk-ledger")).to_contain_text("AAA.US")
+    # The name keeps its width on a phone card too: text in a box of no width
+    # is still found by its words.
+    who = page.locator("app-risk-ledger tbody th").first.bounding_box()
+    assert who and who["width"] > 120, who
+    basket = page.locator("app-basket-try")
+    basket.get_by_role("combobox", name="Names to try").fill("BBB.US")
+    basket.get_by_role("combobox", name="Names to try").press("Enter")
+    if viewport == "phone":
+        basket.locator("app-ticker-input").get_by_role("button", name="Done").click()
+    basket.get_by_label("Amount for BBB.US in USD").fill("500")
+    basket.get_by_role("button", name="Compare", exact=True).click()
+    change = basket.get_by_role("row", name="Independent bets")
+    expect(change.get_by_role("cell").first).to_have_text("1.0")
+    expect(basket).to_contain_text("BBB.US")
+    expect(basket).to_contain_text("Both sides use the same days")
+    expect(basket).to_contain_text("Nothing is ordered.")
+    v.check_page("insights-together")
 
 
 def test_an_admin_sees_totals_across_every_book(browse, stack, viewport):

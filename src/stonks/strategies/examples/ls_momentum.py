@@ -34,11 +34,10 @@ from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
 from stonks.features.momentum import is_quarter_rebalance_day, trailing_return_skip
 from stonks.portfolio.orders import orders_from_targets
-from stonks.strategies._common import LakeBarCaches
+from stonks.strategies._common import LakeBarCaches, is_fresh
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
-    is_fresh,
     lake_universe,
     parse_universe,
     session_cutoff,

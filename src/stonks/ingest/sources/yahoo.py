@@ -65,8 +65,11 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
+from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
+from stonks.features.price_adjustment import later_split_ratio
+from stonks.fx.rates import quote_code
 from stonks.ingest.metadata_bundle import MetadataBundle
 from stonks.ingest.schemas import (
     DividendRow,
@@ -78,7 +81,14 @@ from stonks.ingest.schemas import (
     StockSplitRow,
     TickerProfile,
 )
-from stonks.ingest.sources.base import DataSource, DataSourceError
+from stonks.ingest.sources.base import (
+    DataSource,
+    DataSourceError,
+    RateLimitedError,
+    SourceUnavailableError,
+    UnsupportedCapabilityError,
+    UnsupportedIntervalError,
+)
 from stonks.ingest.sources.eodhd import classify_asset_class
 from stonks.logging import get_logger
 
@@ -91,7 +101,7 @@ class YahooUnsupportedTickerError(YahooDataSourceError):
     """The canonical ticker (or Yahoo symbol) has no mapping."""
 
 
-class YahooUnsupportedOperationError(YahooDataSourceError):
+class YahooUnsupportedOperationError(YahooDataSourceError, UnsupportedCapabilityError):
     """Yahoo does not offer reliable data for this operation."""
 
 
@@ -99,7 +109,11 @@ class YahooLookbackError(YahooDataSourceError):
     """The requested window starts before Yahoo's intraday lookback limit."""
 
 
-class YahooRateLimitError(YahooDataSourceError):
+class YahooUnreachableError(YahooDataSourceError, SourceUnavailableError):
+    """Yahoo did not answer after all retries."""
+
+
+class YahooRateLimitError(YahooDataSourceError, RateLimitedError):
     """Yahoo kept rate-limiting after all retries."""
 
 
@@ -327,11 +341,8 @@ def _unsplit(frame: pd.DataFrame, splits: pd.Series | None) -> pd.DataFrame:
 def _later_splits(index: pd.DatetimeIndex, splits: pd.Series) -> np.ndarray:
     """For each stamp of ``index`` the product of every split ratio whose
     ex-date falls after its exchange-local date."""
-    days = _local_dates(index)
-    factor = np.ones(len(days))
-    for day, ratio in _events(splits):
-        factor = np.where(days < pd.Timestamp(day), factor * ratio, factor)
-    return factor
+    events = [Split("", day, ratio) for day, ratio in _events(splits)]
+    return later_split_ratio(_to_local_dates(index), events)
 
 
 def _events(series: pd.Series) -> list[tuple[date, float]]:
@@ -516,7 +527,7 @@ class YahooDataSource(DataSource):
     ) -> Iterable[IntradayBar]:
         spec = _INTRADAY_SPECS.get(interval.code)
         if spec is None:
-            raise ValueError(
+            raise UnsupportedIntervalError(
                 f"Yahoo intraday supports {sorted(_INTRADAY_SPECS)}; "
                 f"use aggregation for {interval.code!r}"
             )
@@ -605,7 +616,7 @@ class YahooDataSource(DataSource):
             asset_class=asset_class,
             # Canonical exchange code from our ticker, not Yahoo's ("NMS").
             exchange=ticker.rsplit(".", 1)[1].upper(),
-            currency=_str_or_none(info.get("currency")),
+            currency=quote_code(info.get("currency")),
             name=_str_or_none(info.get("longName") or info.get("shortName") or info.get("name")),
             sector=_str_or_none(info.get("sector")) if is_equity else None,
             industry=_str_or_none(info.get("industry")) if is_equity else None,
@@ -683,7 +694,7 @@ class YahooDataSource(DataSource):
                     # 4xx (unknown symbol, bad request): retrying won't help.
                     raise YahooDataSourceError(f"{symbol}: HTTP {status}: {exc}") from exc
                 if attempt >= self._max_retries:
-                    error_cls = YahooRateLimitError if rate_limited else YahooDataSourceError
+                    error_cls = YahooRateLimitError if rate_limited else YahooUnreachableError
                     kind = "rate limited" if rate_limited else "transport error"
                     raise error_cls(
                         f"{symbol}: {kind} after {attempt + 1} attempts: {exc}"

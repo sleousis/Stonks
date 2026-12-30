@@ -42,7 +42,8 @@ from typing import Any, Literal
 
 import anyio
 
-from stonks.assistant import catalog, disclaimer
+from stonks.assistant import catalog, disclaimer, instruments
+from stonks.assistant.context import Shortened, shorten_result
 from stonks.assistant.grounding import (
     check_grounding,
     flag_note,
@@ -62,7 +63,7 @@ from stonks.assistant.model import (
 from stonks.assistant.prompt import PROMPT_VERSION, system_prompt
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.store import ConversationStore, PendingAction, ThinkingRecord, WriteCheck
-from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
+from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome, draft_retry_key
 from stonks.features.forecasters.runtime import mark_assistant_active
 from stonks.logging import get_logger
 
@@ -178,6 +179,8 @@ class AgentLoop:
         self._trace: list[dict[str, Any]] = []
         self._draft_ids: list[str] = []
         self._final_text = ""
+        #: The stored message whose tool calls run now.
+        self._asked_by = 0
         #: "Answer now" was pressed (CHAT-THINK-5).
         self._answer_now = answer_now or (lambda: False)
         self._model_id = model_id
@@ -325,7 +328,7 @@ class AgentLoop:
                 )
                 yield self._done(conversation_id, step)
                 return
-            self._store.add_message(
+            self._asked_by = self._store.add_message(
                 conversation_id,
                 ChatMessage(role="assistant", content=turn.text, tool_calls=turn.tool_calls),
             )
@@ -506,9 +509,13 @@ class AgentLoop:
             outcome = ToolOutcome(ok=False, error=RESEARCH_ONLY)
         elif name == "draft_order" and not self._resolved(conversation_id, arguments):
             outcome = ToolOutcome(ok=False, error=UNRESOLVED)
+        elif unknown := self._unknown_instruments(conversation_id, name, arguments):
+            outcome = ToolOutcome(ok=False, error=instruments.refusal(unknown))
         elif runs_at_once:
             if name == "draft_order":
-                arguments["retry_key"] = f"{conversation_id}:{tool_call.id}"
+                arguments["retry_key"] = draft_retry_key(
+                    conversation_id, self._asked_by, tool_call.id
+                )
             reserved: PendingAction | None = None
             if writes:
                 # counted before it runs, in one transaction with the check
@@ -674,6 +681,24 @@ class AgentLoop:
                 return True
         return False
 
+    def _unknown_instruments(
+        self, conversation_id: str, name: str, arguments: dict[str, Any]
+    ) -> list[str]:
+        """The instruments a call names that neither the person nor a Stonks
+        result in this conversation gave (CHAT-SAFE-35)."""
+        wanted = instruments.named(name, arguments)
+        if not wanted:
+            return []
+        messages = self._store.messages(conversation_id)
+        asked = {c.id: c.arguments for m in messages for c in m.tool_calls}
+        results = (
+            (m.tool_name or "", asked.get(m.tool_call_id or "", {}), _read(m.content))
+            for m in reversed(messages)
+            if m.role == "tool"
+        )
+        said = instruments.said(m.content for m in messages if m.role == "user")
+        return instruments.unknown(wanted, said, results)
+
     def _note(
         self,
         name: str,
@@ -782,8 +807,12 @@ class AgentLoop:
             stored = stored[1:]
         return [_untrusted(m.chat()) for m in stored]
 
+    def _short(self, tool: str, value: Any) -> Shortened:
+        """A tool's result within the limit. A time series keeps its newest rows."""
+        return shorten_result(tool, value, self._config.max_tool_result_chars)
+
     def _answer(self, conversation_id: str, tool_call: ToolCall, payload: dict[str, Any]) -> None:
-        text, _ = _clip(payload, self._config.max_tool_result_chars)
+        text = self._short(tool_call.name, payload).text
         self._store.add_message(
             conversation_id,
             ChatMessage(role="tool", content=text, tool_call_id=tool_call.id, name=tool_call.name),
@@ -797,8 +826,8 @@ class AgentLoop:
     def _result_event(self, call_id: str, name: str, outcome: ToolOutcome) -> AssistantEvent:
         data: dict[str, Any] = {"id": call_id, "name": name, "ok": outcome.ok}
         if outcome.ok:
-            text, clipped = _clip(outcome.content, self._config.max_tool_result_chars)
-            data["result"] = text if clipped else outcome.content
+            short = self._short(name, outcome.content)
+            data["result"] = short.text if short.trimmed else outcome.content
         else:
             data["error"] = outcome.error
         return AssistantEvent("tool_result", data)
@@ -836,3 +865,11 @@ def _untrusted(message: ChatMessage) -> ChatMessage:
 
 
 _instrument_ids = catalog.instrument_ids
+
+
+def _read(content: str) -> Any:
+    """A stored tool answer, or None for one that was cut short."""
+    try:
+        return json.loads(content)
+    except ValueError:
+        return None

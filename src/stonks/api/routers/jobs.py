@@ -21,6 +21,7 @@ from stonks.api.deps import (
     needs,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep, WaitReason
 from stonks.app.pagination import CursorPage
@@ -83,8 +84,10 @@ def list_jobs(
     status: JobStatus | None = None,
     kind: str | None = None,
 ) -> CursorPage[Job]:
-    """Your jobs, newest first. Admins see every job. Page with ``limit``
-    and ``offset``, or with ``cursor`` (stable while new jobs arrive)."""
+    """Your jobs, newest first, without their results: ``has_result`` says
+    whether ``GET /api/jobs/{job_id}`` has one. Admins see every job. Page
+    with ``limit`` and ``offset``, or with ``cursor`` (stable while new jobs
+    arrive)."""
     return services.jobs.list(
         principal,
         status=status,
@@ -275,3 +278,10 @@ def _beat(job: Job) -> JobEvent:
         stalled_since=job.stalled_since,
         stalled_step=job.stalled_step,
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router),
+    Mount(events_router, "stream"),
+)

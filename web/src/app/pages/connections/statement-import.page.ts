@@ -193,6 +193,9 @@ function withCurrent(list: Choice[], current: string): Choice[] {
     : [...list, { value: current, label: current }];
 }
 
+/** What the form says is no longer what the preview was read with. */
+const SETTINGS_CHANGED = msg('The settings changed since the preview. Preview again.');
+
 /** Rough bytes cap for a file read in the browser (the API allows 5 MB of text). */
 const MAX_FILE_BYTES = 5_000_000;
 
@@ -1081,9 +1084,11 @@ export class StatementImportPage {
     }
     this.filename.set(file.name);
     this.content.set(await file.text());
-    // A fresh file starts from a fresh guess.
+    // A fresh file starts from a fresh guess. A preview of the one before it
+    // may have come back while this one was read.
     this.mapping.set(null);
     this.headers.set([]);
+    this.result.set(null);
   }
 
   private body(): StatementImportRequest {
@@ -1115,7 +1120,17 @@ export class StatementImportPage {
     this.busy.set('preview');
     this.error.set(null);
     try {
-      const out = await this.api.preview(this.body());
+      const sent = this.body();
+      const out = await this.api.preview(sent);
+      // Another file, portfolio or currency was picked while this one was
+      // read: its rows are not what Import would send, so they never show.
+      if (JSON.stringify(this.body()) !== JSON.stringify(sent)) {
+        this.result.set(null);
+        this.error.set(t(SETTINGS_CHANGED));
+        return;
+      }
+      // A day left from an earlier file was not sent: it does not count now.
+      if (!sent.as_of) this.asOf.set('');
       if (!this.mapping() && out.mapping) {
         this.mapping.set(out.mapping);
         this.typesText.set(typesToText(out.mapping.types));
@@ -1146,7 +1161,7 @@ export class StatementImportPage {
     // what would be imported, or into which portfolio.
     if (JSON.stringify(body) !== this.previewed) {
       this.result.set(null);
-      this.error.set(t('The settings changed since the preview. Preview again.'));
+      this.error.set(t(SETTINGS_CHANGED));
       return;
     }
     this.busy.set('commit');

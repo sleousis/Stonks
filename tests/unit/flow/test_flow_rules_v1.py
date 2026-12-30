@@ -37,7 +37,10 @@ def test_the_golden_set_covers_every_part_of_version_1():
             }
             # Blocks hold no tunables: opening names them in left_out
             # (tests/unit/flow/test_flow_market_filter.py).
-            assert used or name in ("version", "tunables"), f"no golden spec changes {part}.{name}"
+            # The record of blocks is written when a strategy runs, never by the rules.
+            assert used or name in ("version", "tunables", "blocks", "off"), (
+                f"no golden spec changes {part}.{name}"
+            )
     text = json.dumps([g["spec"] for g in GOLDEN])
     assert all(f'"{op}"' in text for op in ("<", "<=", ">", ">=", "crosses_above", "crosses_below"))
 
@@ -106,10 +109,13 @@ def test_block_bounds_are_the_version_1_bounds():
         ours = (
             block_registry()[f"measure.{kind}"].Settings.model_json_schema().get("properties", {})
         )
-        theirs = {k: v for k, v in known.items() if k not in ("id", "kind")}
-        assert set(ours) == set(theirs), kind
+        # A score reads its number through a connection, and a formula can come
+        # from the factor library by name.
+        theirs = {k: v for k, v in known.items() if k not in ("id", "kind", "of")}
+        assert set(ours) - {"factor"} == set(theirs), kind
         for name, prop in theirs.items():
-            assert {b: prop.get(b) for b in bounds} == {b: ours[name].get(b) for b in bounds}
+            if name != "expression":  # empty while a person writes it
+                assert {b: prop.get(b) for b in bounds} == {b: ours[name].get(b) for b in bounds}
 
 
 # ---- unfinished drafts ----------------------------------------------------------
@@ -262,7 +268,7 @@ def test_a_block_outside_version_1_is_refused_by_name(monkeypatch):
     monkeypatch.setattr(
         block_class, "indicator", lambda self, settings: {"kind": "sma", "period": 5000}
     )
-    assert _refusal(dip(), "cannot_run_yet").blocks == ("avg",)
+    assert _refusal(dip(), "too_far_back").blocks == ("avg",)
 
 
 def test_the_document_model_reads_back_what_it_writes():

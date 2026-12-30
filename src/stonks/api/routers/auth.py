@@ -40,6 +40,7 @@ from stonks.api.deps import (
     session_token,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.mounts import Mount
 from stonks.api.routers.access_requests import AccessRequestView, access_request_view
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
@@ -192,6 +193,9 @@ class MeView(BaseModel):
     idle_sign_out_seconds: int | None = None
     #: The console language kept on the account; null follows the browser.
     language: UiLanguage | None = None
+    #: The region format for figures and dates kept on the account (a BCP 47
+    #: tag such as ``de-DE``); null follows the browser (REQ-QUAL-I18N-4).
+    number_locale: str | None = None
     #: Signed in with the first password an admin set: nothing else opens
     #: until the person chooses their own (``POST /api/auth/password``).
     password_change_due: bool = False
@@ -220,6 +224,15 @@ class LanguageRequest(BaseModel):
 
 class LanguageView(BaseModel):
     language: UiLanguage | None
+
+
+class FormatRequest(BaseModel):
+    #: A BCP 47 tag such as ``de-DE``; null goes back to the browser's.
+    number_locale: str | None = Field(max_length=64)
+
+
+class FormatView(BaseModel):
+    number_locale: str | None
 
 
 class TimezoneRequest(BaseModel):
@@ -727,7 +740,11 @@ def verify_passkey(
     "/logout", status_code=204, operation_id="logout", dependencies=needs(Permission.SIGN_IN)
 )
 def logout(request: Request, response: Response, auth: AuthDep) -> Response:
-    """End the browser session (safe to call when already signed out)."""
+    """End the browser session (safe to call when already signed out).
+
+    Reads are kept by the browser and asked again with their ``ETag``
+    (:mod:`stonks.api.etag`), so signing out also tells it to drop them:
+    nobody finds this person's portfolios in the cache of a shared device."""
     try:
         session = auth.session(
             session_token(request),
@@ -739,6 +756,7 @@ def logout(request: Request, response: Response, auth: AuthDep) -> Response:
     if session is not None:
         auth.logout(session.id_hash, actor=f"user:{session.user.id}", ip=client_ip(request))
     response.status_code = 204
+    response.headers["Clear-Site-Data"] = '"cache"'
     clear_session_cookies(response, secure=auth.settings.cookie_secure)
     return response
 
@@ -1011,6 +1029,7 @@ def _me_view(principal: Principal, auth: AuthService) -> MeView:
         if principal.via == "session"
         else None,
         language=info.user.language,
+        number_locale=info.user.number_locale,
         password_change_due=principal.password_due,
         timezone=info.user.timezone if info.user.timezone_set_at else None,
         access_request=access_request_view(info.access_request) if info.access_request else None,
@@ -1027,6 +1046,20 @@ def set_my_language(body: LanguageRequest, principal: PrincipalDep, auth: AuthDe
     """Keep the console language on your account (REQ-QUAL-I18N-9), so
     every browser you sign in on opens in it. Null follows the browser."""
     return LanguageView(language=auth.set_language(principal, body.language).language)
+
+
+@router.put(
+    "/me/format",
+    response_model=FormatView,
+    operation_id="setMyFormat",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def set_my_format(body: FormatRequest, principal: PrincipalDep, auth: AuthDep) -> FormatView:
+    """Keep the region format for figures and dates on your account
+    (REQ-QUAL-I18N-4), so every browser you sign in on shows ``1.234,56 €``
+    or ``€1,234.56`` the same way. Null follows the browser."""
+    user = auth.set_number_locale(principal, body.number_locale)
+    return FormatView(number_locale=user.number_locale)
 
 
 @router.put(
@@ -1678,3 +1711,10 @@ def reset_user_mfa(
     the next login."""
     auth.reset_mfa(principal, user_id, ip=client_ip(request))
     return Response(status_code=204)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router, "token"),
+    Mount(public_router, "public"),
+)

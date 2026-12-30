@@ -131,6 +131,49 @@ def test_a_strategy_that_does_not_load_keeps_its_positions(env):
     assert _summary(state, result.tick_id)["reason"] == "not_scored"
 
 
+def test_prices_that_stopped_for_every_name_sell_nothing(env):
+    """Weeks without one new price is an update that failed, not a market
+    where every company left: the book is held and the operators are told."""
+    lake, state, registry = env
+    sid = _register(registry, Momentum(PARAMS))
+    _hold(state, sid, {"UP.US": 10.0}, cash=1_000.0)
+    notices = Notices()
+
+    result = run_tick(state, lake, registry, _settings(), as_of=date(2026, 4, 20), notifier=notices)
+
+    assert _sells(state) == []
+    assert _positions(state) == {"UP.US": 10.0}
+    assert _summary(state, result.tick_id)["not_scored"] == {"strategies": [sid], "held": ["UP.US"]}
+    assert "strategies not scored" in [n.title for n in notices.sent]
+
+
+def test_one_name_that_stopped_is_sold_while_the_others_trade(env):
+    lake, state, registry = env
+    sid = _register(registry, Momentum(PARAMS))
+    _hold(state, sid, {"UP.US": 10.0}, cash=1_000.0)
+    day = date(2026, 4, 20)
+    lake.upsert_prices(
+        pd.DataFrame(
+            [
+                {
+                    "ticker": "FLAT.US",
+                    "date": day,
+                    "open": 50.0,
+                    "high": 50.0,
+                    "low": 50.0,
+                    "close": 50.0,
+                    "adj_close": 50.0,
+                    "volume": 1_000_000,
+                }
+            ]
+        )
+    )
+
+    run_tick(state, lake, registry, _settings(), as_of=day)
+
+    assert _sells(state) == ["UP.US"]
+
+
 def test_a_risk_rule_still_sells_what_a_failed_strategy_holds(env):
     lake, state, registry = env
     sid = _register(registry, Momentum(PARAMS))

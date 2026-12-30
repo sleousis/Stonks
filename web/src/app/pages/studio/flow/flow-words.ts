@@ -35,6 +35,8 @@ export interface Said {
   sentence: string;
   /** Not used: it does not reach Holdings (REQ-FLOW-WIRE-5). */
   unused: boolean;
+  /** Switched off by a person (REQ-FLOW-WIRE-6). */
+  off: boolean;
 }
 
 export interface SaidLane {
@@ -52,6 +54,7 @@ export function flowSentences(
   doc: FlowDocument | null,
   catalogue: BlockCatalogue | null,
   unused: readonly string[] = [],
+  off: readonly string[] = [],
 ): SaidLane[] {
   return stepLanes(doc, catalogue)
     .filter((l) => l.rows.length)
@@ -63,6 +66,7 @@ export function flowSentences(
         name: nameOf(row),
         sentence: sentenceOf(row.block, doc, catalogue),
         unused: unused.includes(row.block.id),
+        off: off.includes(row.block.id),
       })),
     }));
 }
@@ -89,7 +93,7 @@ export function flowSentences(
                   class="said"
                   [attr.data-block]="s.id"
                   [class.selected]="selected() === s.id"
-                  [class.unused]="s.unused"
+                  [class.unused]="s.unused || s.off"
                   [class.off-path]="!!live?.path() && !live?.path()?.has(s.id)"
                   [class.said-no]="live?.firstNo() === s.id"
                   [attr.aria-current]="selected() === s.id ? 'true' : null"
@@ -97,10 +101,12 @@ export function flowSentences(
                 >
                   <span class="said-name">{{ s.name }}.</span>
                   <span class="said-sentence">{{ s.sentence }}</span>
-                  @if (s.unused) {
+                  @if (s.off) {
+                    <span class="said-unused">{{ 'Off, so it changes nothing.' | t }}</span>
+                  } @else if (s.unused) {
                     <span class="said-unused">{{ 'Not used, so it changes nothing.' | t }}</span>
                   }
-                  @if (live?.byId()?.get(s.id); as v) {
+                  @if (!s.off && live?.byId()?.get(s.id); as v) {
                     <app-block-value
                       class="said-value"
                       [value]="v"
@@ -276,6 +282,7 @@ export class FlowWords {
       this.editor.document(),
       this.editor.catalogue(),
       this.editor.check()?.unused ?? [],
+      this.editor.check()?.off ?? [],
     ),
   );
   protected readonly sells = computed(() => sellsWords(this.editor.document()));

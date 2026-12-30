@@ -11,9 +11,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase
+from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, PhasePreview
 from stonks.ingest.backfill.budget import CallBudget
-from stonks.ingest.backfill.registry import select_phases
+from stonks.ingest.backfill.registry import all_phases, select_phases
 from stonks.ingest.backfill.runner import BackfillRunner, RunPulse, RunReport
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import BackfillState, DayCalls
@@ -221,6 +221,19 @@ def build_runner(
     return runner, budget
 
 
+def phase_preview(lake: DuckDBLake, phase_id: str) -> PhasePreview:
+    """What the on-request phase ``phase_id`` would do now."""
+    [phase] = select_phases([phase_id])
+    found = phase.preview(lake)
+    if found is None:
+        raise ValueError(
+            f"{phase_id} has no preview: docs/backfill.md says how to check it first"
+            if phase.on_request
+            else f"{phase_id} is part of the whole backfill: its status says what is left"
+        )
+    return found
+
+
 # ---- status --------------------------------------------------------------------------
 
 
@@ -237,6 +250,12 @@ class PhaseStatus:
     rows: int
     #: Calls the remaining units should take (``None``: not listed yet).
     calls_left: int | None
+    #: When a unit of the phase was last fetched (``None``: never).
+    fetched_at: datetime | None = None
+    #: Units among the remaining ones that are waiting to be fetched again.
+    refresh_left: int = 0
+    #: Days after which the phase fetches a unit again (``None``: never).
+    refresh_days: float | None = None
 
     @property
     def remaining(self) -> int:
@@ -272,9 +291,11 @@ class BackfillStatus:
 def _average_cost(
     phase: BackfillPhase, done: int, calls: int, settings: BackfillSettings, now: datetime
 ) -> float:
+    fresh = phase.eta_cost(settings, now.date())
     if done > 0 and calls > 0:
-        return calls / done
-    return phase.eta_cost(settings, now.date())
+        # the calls of a unit fetched several times add up
+        return calls / done if phase.refresh_after is None else min(calls / done, fresh)
+    return fresh
 
 
 def backfill_status(
@@ -286,12 +307,20 @@ def backfill_status(
 ) -> BackfillStatus:
     """Per phase: units done, failed, waiting to retry and left, calls spent
     and the calls left at the average cost so far; today's calls; and the
-    days left at the daily budget. Reads the state only (no network)."""
+    days left at the daily budget. A phase that runs on request only shows
+    once someone started it. Reads the state only (no network)."""
     summary = state.summary()
     now = today or datetime.now(UTC)
     rows: list[PhaseStatus] = []
-    for phase in select_phases(phases):
+    # a phase that runs on request only shows once someone asked for it
+    shown = (
+        select_phases(phases)
+        if phases
+        else [p for p in all_phases() if not p.on_request or p.phase_id in summary]
+    )
+    for phase in shown:
         s = summary.get(phase.phase_id)
+        every = phase.refresh_interval(settings)
         if s is None or s.listed_at is None:
             rows.append(PhaseStatus(phase.phase_id, phase.title, False, 0, 0, 0, 0, 0, 0, None))
             continue
@@ -308,6 +337,9 @@ def backfill_status(
                 calls=s.calls,
                 rows=s.rows,
                 calls_left=round(per_unit * s.remaining),
+                fetched_at=s.fetched_at,
+                refresh_left=s.refresh_left,
+                refresh_days=every.total_seconds() / 86_400 if every is not None else None,
             )
         )
     return BackfillStatus(
@@ -328,4 +360,5 @@ __all__ = [
     "low_disk_problem",
     "low_disk_watch",
     "make_pipeline_factory",
+    "phase_preview",
 ]

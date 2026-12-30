@@ -98,6 +98,51 @@ describe('DraftShip', () => {
     expect(emitted.at(-1)?.strategy_status).toBe('shadow');
   });
 
+  it('lists what everyone will see and opens a private list only after a yes (REQ-FLOW-SHARE-3, REQ-FLOW-SAFE-4)', async () => {
+    setup(makeDraft());
+    (await nextRequest(controller, TRIAL_CHECK)).flush({
+      n_names: 1,
+      n_untraded: 0,
+      untraded: [],
+      n_traded_daily: 1,
+      own_list: 'mine',
+      notes: 'my own thoughts',
+      hypothesis: 'Panic sellers pay',
+      private_lists: [{ id: 'mine', name: 'My picks', n_names: 43, yours: true }],
+    });
+    await tick(2);
+    fixture.detectChanges();
+    const along = el.querySelector('.along')!;
+    for (const part of ['my own thoughts', 'Panic sellers pay', 'My picks', '43'])
+      expect(along.textContent).toContain(part);
+    expect(buttonNamed(LIFECYCLE.paper.label).disabled).toBe(true);
+    along.querySelector<HTMLInputElement>('input')!.click();
+    fixture.detectChanges();
+    buttonNamed(LIFECYCLE.paper.label).click();
+    await tick();
+    expect(confirm.mock.calls[0][0].points.join(' ')).toContain('My picks');
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/register', 'POST');
+    expect(req.request.body).toEqual({ open_lists: ['mine'] });
+    req.flush(registered('shadow'));
+    await tick();
+  });
+
+  it('refuses a list that is private to somebody else', async () => {
+    setup(makeDraft());
+    (await nextRequest(controller, TRIAL_CHECK)).flush({
+      n_names: 0,
+      n_untraded: 0,
+      untraded: [],
+      n_traded_daily: 0,
+      private_lists: [{ id: 'x', name: 'Theirs', n_names: 0, yours: false }],
+    });
+    await tick(2);
+    fixture.detectChanges();
+    expect(buttonNamed(LIFECYCLE.paper.label).disabled).toBe(true);
+    expect(el.querySelector('.along input')).toBeNull();
+    expect(el.textContent).toContain('private to someone else');
+  });
+
   it('says a code draft takes no robustness reports to its trial', async () => {
     setup(makeDraft({ kind: 'code' }), false);
     buttonNamed(LIFECYCLE.paper.label).click();
@@ -105,6 +150,29 @@ describe('DraftShip', () => {
     const said = confirm.mock.calls[0][0].points.join(' ');
     expect(said).toMatch(/starts without robustness reports.*override/);
     expect(said).not.toContain('newest lab run');
+  });
+
+  it('lists what is off, its own list and the pace before the trial (REQ-FLOW-WIRE-6, REQ-FLOW-TEST-6)', async () => {
+    setup(makeDraft(), false);
+    (await nextRequest(controller, TRIAL_CHECK)).flush({
+      n_names: 2,
+      n_untraded: 0,
+      untraded: [],
+      n_traded_daily: 2,
+      own_list: 'mine',
+      off: [{ en: 'Market is calm', el: '' }],
+      slower: { en: 'The daily trading run decides once a day.', el: '' },
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('over the members of mine');
+    expect(el.querySelector('.off-steps')?.textContent).toContain('Market is calm');
+    expect(el.querySelector('.slower')?.textContent).toContain('Use the daily version in Build');
+    buttonNamed(LIFECYCLE.paper.label).click();
+    await tick();
+    const said = confirm.mock.calls[0][0].points.join(' ');
+    expect(said).toContain('This step is off, so it will not act: Market is calm.');
+    expect(said).toContain('once a day');
   });
 
   it('names the stocks the daily run does not trade before the trial (REQ-FLOW-TEST-10)', async () => {
@@ -192,6 +260,8 @@ describe('DraftShip', () => {
       paper: true,
       allow_live: false,
       credentials_configured: false,
+      real_money_books: 0,
+      trades_real_money: false,
     });
     (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
     await tick(5);

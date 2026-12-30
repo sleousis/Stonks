@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
@@ -32,7 +33,9 @@ def list_ticks(
     """Every tick run, newest first. Summaries keep the global outcome
     and the parts about your own portfolios only: ``orders_placed`` and
     ``fills`` count your own books and are null when none took part.
-    Admins find a run's whole counts in ``/api/portfolio/totals``."""
+    Admins find a run's whole counts in ``/api/portfolio/totals``. The list
+    leaves out ``risk_limits`` and ``bar_sessions``, which
+    ``/api/ticks/{tick_id}`` has."""
     runs = services.ticks.list(principal, status=status, limit=page.limit, offset=page.offset)
     return Page[TickRun](
         items=[typed_tick_run(r) for r in runs.items],
@@ -74,3 +77,7 @@ def start_tick(
     """Queue a production tick (``dry_run`` ranks and logs only). A run that
     is not a dry run needs a ``reason`` (422 without one)."""
     return accepted(services.ticks.start(principal, body), response)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

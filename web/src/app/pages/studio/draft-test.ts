@@ -72,6 +72,7 @@ import {
   suitesFromPresets,
 } from '../lab/lab-requests';
 import { DraftCompare } from './draft-compare';
+import { FinalCheck, type FinalCheckStep } from './final-check';
 import { PracticeNote } from './practice-note';
 import { INTERVALS, type RuleSpecDoc, intervalWord } from './rule-spec';
 
@@ -165,6 +166,7 @@ class DraftRun<T, B> {
     LockboxNote,
     SharedHistoryNote,
     DraftCompare,
+    FinalCheck,
     PracticeNote,
     TestCheckNote,
     TranslatePipe,
@@ -195,6 +197,8 @@ export class DraftTest {
   readonly spec = input<RuleSpecDoc | null>(null);
   readonly specInterval = input('1d');
   readonly specTickers = input<readonly string[] | null>(null);
+  /** The stored list the strategy chooses from: its tests read that one. */
+  readonly ownList = input<string | null>(null);
   readonly assetClass = input('equity');
   /** Why a rule draft should work: it belongs to the spec, so the page keeps it. */
   readonly hypothesis = input('');
@@ -265,7 +269,7 @@ export class DraftTest {
   });
   protected readonly suite = signal<SuiteChoice>('quick');
   /** The tests ticked for a custom suite. */
-  protected readonly tests = signal<SurvivalTestName[]>(['oos', 'period_stability']);
+  protected readonly tests = signal<SurvivalTestName[]>(['oos', 'lookahead', 'period_stability']);
   protected readonly objective = signal<'sharpe' | 'cagr' | 'final_return'>('sharpe');
   protected readonly submitted = signal(false);
   /** A lab run was asked for: from then on a missing hypothesis shows as an error. */
@@ -297,12 +301,13 @@ export class DraftTest {
   protected readonly tickers = computed(() => parseTickers(this.tickersText()));
   /** Typed codes the ticker field could not match; they hold the submit. */
   protected readonly unresolved = signal<string[]>([]);
-  protected readonly tickersError = computed(
-    () =>
-      withUnresolved(
-        this.tickers().length ? {} : { tickers: t('Enter at least one ticker.') },
-        this.unresolved(),
-      )['tickers'] ?? null,
+  protected readonly tickersError = computed(() =>
+    this.ownList()
+      ? null
+      : (withUnresolved(
+          this.tickers().length ? {} : { tickers: t('Enter at least one ticker.') },
+          this.unresolved(),
+        )['tickers'] ?? null),
   );
   protected readonly tickersHint = computed(() =>
     this.usesStarterTickers()
@@ -315,7 +320,12 @@ export class DraftTest {
       : t('The start date must be before the end date.'),
   );
   /** Counts the runs that ended, so the checks are read again. */
-  private readonly ended = signal(0);
+  protected readonly ended = signal(0);
+  protected readonly plusOne = (n: number): number => n + 1;
+  /** Changes when the final check may answer something else. */
+  protected readonly finalStamp = computed(() =>
+    JSON.stringify([this.ended(), this.spec(), this.practiceEnd()]),
+  );
   /** The checks of a rule draft: their count and its practice end. */
   private readonly checksRead = resource({
     params: () =>
@@ -413,7 +423,9 @@ export class DraftTest {
 
   private window() {
     return {
-      universe: this.tickers(),
+      ...(this.ownList()
+        ? { universe: [], universe_id: this.ownList() }
+        : { universe: this.tickers() }),
       start: this.start(),
       end: this.end(),
       interval: this.interval(),
@@ -649,6 +661,19 @@ export class DraftTest {
         const id = this.draft().registered_strategy_id;
         if (id) void this.router.navigate(['/strategies', id], { fragment: 'follow-title' });
       }
+    }
+  }
+
+  /** What the final check still waits for, one tap away. */
+  protected towards(step: FinalCheckStep): void {
+    switch (step) {
+      case 'unfinished':
+        return this.goTo.emit('build');
+      case 'hypothesis':
+        return this.focus('t-hypothesis');
+      case 'lab_run':
+        this.setSuite('standard');
+        return this.focus('t-run-lab');
     }
   }
 

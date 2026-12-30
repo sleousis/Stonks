@@ -61,6 +61,7 @@ export function reasonLine(row: ToolRow): string | null {
     case 'not_run':
       if (m.reason === 'moved_on') return COPY['C-TOOL-22'];
       if (m.reason === 'out_of_time') return COPY['C-TOOL-27'];
+      if (m.reason === 'look_up_first') return COPY['C-TOOL-28'];
       return COPY['C-TOOL-6'](m.reason ?? t('not allowed'));
     default:
       return null;

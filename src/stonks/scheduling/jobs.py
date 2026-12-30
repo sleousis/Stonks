@@ -24,6 +24,7 @@ the scheduler alerts.
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 from abc import ABC, abstractmethod
@@ -33,6 +34,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from stonks.ingest.run_errors import OUTAGE_MESSAGE
 from stonks.logging import get_logger
 from stonks.scheduling.calendar import universe_trades_on
 from stonks.scheduling.config import (
@@ -59,6 +61,10 @@ if TYPE_CHECKING:
 #: The actor recorded on every scheduled run (see docs/design/accounts-and-modes.md).
 SCHEDULER_ACTOR = "service:scheduler"
 
+#: What an update that stopped because the provider did not answer adds to
+#: its run's detail. The scheduler keeps asking on it (``retry_outages``).
+OUTAGE_DETAIL: dict[str, Any] = {"outage": True, "error": OUTAGE_MESSAGE}
+
 _log = get_logger("stonks.scheduling.jobs")
 
 JobRunStatus = Literal["succeeded", "skipped", "failed"]
@@ -75,6 +81,9 @@ class JobSpec:
     ping_url: str | None = None
     #: Tries after a failed one (idempotent jobs only, REQ-OPS-SCHED-18).
     retries: int = 0
+    #: Keep trying after ``retries`` while the data provider does not answer,
+    #: until the deadline (REQ-OPS-SCHED-18).
+    retry_outages: bool = False
     #: The job's own time limit; the scheduler uses the shorter of this and
     #: ``[scheduler].job_timeout_minutes`` (REQ-OPS-SCHED-19).
     timeout: timedelta | None = None
@@ -223,10 +232,44 @@ def job_universe(ctx: RunContext, members: MembersResolver | None = None) -> lis
         return []
 
 
+def own_list_names(ctx: RunContext, members: MembersResolver | None = None) -> list[str]:
+    """The members, on the fire's date, of the stored universes that
+    strategies choose from themselves (REQ-FLOW-BLOCK-20). A universe that
+    cannot be read is logged and left out: the tick then reports its
+    strategies as not scored. A job with its own ``params.tickers`` adds
+    none."""
+    from pathlib import Path
+
+    from stonks.production.own_lists import own_universe_ids
+    from stonks.store.state import SqliteState
+
+    path = Path(ctx.settings.state.path)
+    if members is None or job_is_scoped(ctx) or not path.exists():
+        return []
+    found: list[str] = []
+    try:
+        with SqliteState(path) as state:
+            named = own_universe_ids(state)
+    except Exception as exc:  # the rest of the job still runs
+        _log.warning("scheduler.own_lists_unreadable", error=f"{type(exc).__name__}: {exc}")
+        return []
+    for universe_id in named:
+        try:
+            found += members(universe_id, ctx.fire.as_of)
+        except Exception as exc:
+            _log.warning(
+                "scheduler.universe_unresolved",
+                universe_id=universe_id,
+                error=f"{type(exc).__name__}: {exc}",
+            )
+    return list(dict.fromkeys(found))
+
+
 def ingest_universe(
     ctx: RunContext, members: MembersResolver | None = None, *, watched: bool = False
 ) -> list[str]:
-    """What a daily ingest covers: the job's universe, then every ticker
+    """What a daily ingest covers: the job's universe, the stored universes
+    strategies choose from themselves, then every ticker
     held in a portfolio and, with ``watched``, the ones people set a price
     alert on or keep on a watchlist (at most ``params.max_watched``, see
     :mod:`stonks.scheduling.followed`). A job with its own
@@ -236,6 +279,7 @@ def ingest_universe(
     universe = job_universe(ctx, members)
     if job_is_scoped(ctx):
         return universe
+    universe = list(dict.fromkeys([*universe, *own_list_names(ctx, members)]))
     settings = ctx.settings
     return with_followed(
         universe,
@@ -614,6 +658,7 @@ def build_job_specs(
                 catch_up=job.catch_up or config.catch_up,
                 ping_url=ping,
                 retries=job.retries,
+                retry_outages=job.retry_outages,
                 timeout=timedelta(minutes=job.timeout_minutes) if job.timeout_minutes else None,
                 lane=job.lane or job_lane(config, job.action),
             )
@@ -633,6 +678,14 @@ def _validate_calendar(trigger: Trigger) -> None:
     name = getattr(trigger, "calendar", None)
     if name:
         get_calendar(name)
+
+
+def cancel_after(ctx: RunContext) -> float:
+    """Seconds an ingest the trading lane waits for may take before the
+    scheduler asks it to stop: the job's own limit. Without one the
+    executor's limit counts."""
+    limit = ctx.spec.timeout
+    return limit.total_seconds() if limit is not None else math.inf
 
 
 def price_source(ctx: RunContext) -> str:
@@ -735,6 +788,29 @@ def backfill_topup_outcome(
     keys = ("stopped", "detail", "phases", "units_done", "units_failed", "units_retry", "calls")
     detail |= {k: result.get(k) for k in keys if k in result}
     return JobOutcome("failed" if result.get("units_failed") else "succeeded", detail)
+
+
+def backfill_refresh_wait(state: str) -> str | None:
+    """Why ``backfill_refresh`` leaves the backfill inside the app alone
+    (``None``: start it). One that runs refreshes by itself, a pause is a
+    person's choice, and the first full fill is started by a person."""
+    return {
+        "off": "backfill_not_in_app",
+        "idle": "backfill_never_started",
+        "running": "backfill_running",
+        "pausing": "backfill_paused",
+        "paused": "backfill_paused",
+    }.get(state)
+
+
+def cleanup_outcome(result: Mapping[str, Any]) -> JobOutcome:
+    """An account cleanup as a job outcome: ``failed`` when a step failed or
+    left a record behind (the scheduler then alerts)."""
+    detail = dict(result)
+    if not detail.get("failed"):
+        detail.pop("failed", None)
+        return JobOutcome("succeeded", detail)
+    return JobOutcome("failed", detail)
 
 
 def retention_outcome(view: Mapping[str, Any]) -> JobOutcome:

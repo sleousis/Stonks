@@ -176,6 +176,7 @@ const EN = {
   'C-TOOL-6': (reason: string) => t('Not run: {reason}', { reason }),
   'C-TOOL-7': msg('Data store busy, try again'),
   'C-TOOL-27': msg('Not run: the time for this answer ran out'),
+  'C-TOOL-28': msg('Not run: the ticker has to be looked up first'),
   'C-TOOL-10': (n: number) =>
     t('{count} from the earlier version still stand.', {
       count: plural(n, msg('{n} change'), msg('{n} changes')),
@@ -249,6 +250,13 @@ const EN = {
   'C-GRND-20': msg('See why'),
   'C-GRND-21': (time: string, age: string) =>
     t('Broker sync failed. Broker data as of {time}, last sync {age}.', { time, age }),
+  'C-GRND-22': (what: string) => t('Source: your file {what}', { what }),
+  'C-GRND-23': (what: string) => t('In the data this is {what}.', { what }),
+  'C-GRND-24': (what: string) => t('In the data this is below zero: {what}.', { what }),
+  'C-GRND-25': (what: string) => t('In the data this is above zero: {what}.', { what }),
+  'C-GRND-26': msg('Show data'),
+  'C-GRND-27': msg('It is close to a figure in the data, but the answer does not say which one.'),
+  'C-GRND-28': (tool: string, key: string) => t('Source: {tool}, {key}, as of now', { tool, key }),
   'C-GRND-forecast': msg('Model forecast'),
   'C-GRND-backtest': msg('Backtest, not a promise'),
 

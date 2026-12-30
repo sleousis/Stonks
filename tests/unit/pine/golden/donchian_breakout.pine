@@ -1,0 +1,91 @@
+//@version=6
+// Strategy: Buy a new high
+// Exported from Stonks on 2026-12-28: draft, version 3
+//
+// Results here will differ from Stonks, because the price data and the fills differ. This
+// is a copy of the rules to study, not advice, and nothing here reaches Stonks or a
+// broker.
+//
+// To use it: open a chart with candles of 1 day, open the Pine Editor, paste all of this
+// and press Add to chart. Each candle decides at its close and the order fills at the next
+// open, as in Stonks.
+//
+// Not in this script:
+// - Choosing between stocks. Stonks compares every name on its list each time, buys the
+//   best ones and holds up to 5. The script buys the one stock on your chart whenever the
+//   buy rule holds, also when Stonks would have picked others.
+// - The safety limits of a Stonks portfolio, such as the cap on one name, the loss limits
+//   and Stop trading.
+//
+// Different from Stonks:
+// - The prices. TradingView uses its own data, and leaves dividends out unless you turn on
+//   the ADJ button under the chart. Stonks reads prices with dividends counted in.
+// - The stops. Stonks watches them on prices without dividends. With ADJ on, the stops of
+//   the script count dividends too, so one can sell on another day.
+// - The history. A chart loads a limited number of candles, so the first trade can come on
+//   another day.
+// - The size. Each buy uses 20% of the money, the size of one holding in Stonks. The rest
+//   stays in cash here, while Stonks would hold other names with it.
+// - The costs. The script takes a flat 0.025% of each buy and each sell, for the spread
+//   and the fee. Stonks also counts how much an order moves the price, and your broker's
+//   own fees when they are set up.
+
+strategy(
+     title = "Buy a new high",
+     overlay = true,
+     initial_capital = 100000,
+     default_qty_type = strategy.percent_of_equity,
+     default_qty_value = 20,
+     pyramiding = 0,
+     commission_type = strategy.commission.percent,
+     commission_value = 0.025,
+     calc_on_every_tick = false,
+     process_orders_on_close = false)
+
+// The rules only mean something on the candles they were made for.
+if barstate.isfirst and not (timeframe.isdaily and timeframe.multiplier == 1)
+    runtime.error("These rules read candles of 1 day. Change the chart to 1 day.")
+if barstate.isfirst and not chart.is_standard
+    runtime.error("Use normal candles. Heikin Ashi, Renko and similar charts show prices nobody traded at.")
+
+// The measures.
+// close: the close
+float now_close = close
+// high20: highest high of the 20 candles before this one
+float now_high20 = ta.highest(high, 20)[1]
+// low10: lowest low of the 10 candles before this one
+float now_low10 = ta.lowest(low, 10)[1]
+// roc20: change of the close over 20 candles (0.05 is 5%)
+float now_roc20 = close / close[20] - 1
+
+// Nothing is decided until every measure is known.
+bool ready = (
+       bar_index >= 20 and
+       not na(now_close) and
+       not na(now_high20) and
+       not na(now_low10) and
+       not na(now_roc20))
+
+// The rules.
+bool buyRule = (now_close[1] <= now_high20[1] and now_close > now_high20)
+bool sellRule = now_close < now_low10
+bool wanted = ready and buyRule and not sellRule
+bool holding = strategy.position_size > 0
+
+// The stops compare the close with the price paid, as Stonks does.
+bool lossStop = close <= strategy.position_avg_price * (1 - 0.1)
+bool stopped = holding and lossStop
+
+// The orders. A market order made at the close fills at the next open.
+if stopped
+    strategy.close("Long", comment = "Stop")
+else if holding and ready and sellRule
+    strategy.close("Long", comment = "Sell rule")
+if not holding and wanted
+    strategy.entry("Long", strategy.long)
+
+// Averages and channels are drawn on the chart. Every measure is in the Data Window,
+// so you can compare it with the value Stonks shows for the same day.
+plot(now_high20, "high20", color = color.blue)
+plot(now_low10, "low10", color = color.orange)
+plot(now_roc20, "roc20", display = display.data_window)

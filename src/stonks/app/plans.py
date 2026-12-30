@@ -794,9 +794,9 @@ class PlanService:
             {t: q[0] for t, q in quotes.items()},
             held,
         )
-        from stonks.execution.cost_estimate import OrderCostEstimator
+        from stonks.app.order_costs import order_costs
 
-        estimator = OrderCostEstimator.from_settings(self._ctx.settings)
+        estimator = order_costs(self._ctx, terms.tickers, today)
         fees = 0.0
         lines: list[PlanBuyLineView] = []
         for line in sizing.lines:

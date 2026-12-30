@@ -177,11 +177,12 @@ CHAT_OLLAMA_ENV = {
     "OLLAMA_KV_CACHE_TYPE": "q8_0",
     "OLLAMA_NUM_PARALLEL": "1",
     "OLLAMA_MAX_LOADED_MODELS": "1",
+    "OLLAMA_CONTEXT_LENGTH": "32768",
 }
 
 
 def test_the_model_server_runs_with_the_chats_settings_and_its_healthcheck_needs_them():
-    """CHAT-PERF-3: the four Ollama settings are set, and the healthcheck
+    """CHAT-PERF-3: the five Ollama settings are set, and the healthcheck
     fails when any is missing (``$$`` reaches the container as ``$``)."""
     server = _base()["model-server"]
     assert {k: server["environment"][k] for k in CHAT_OLLAMA_ENV} == CHAT_OLLAMA_ENV
@@ -232,6 +233,12 @@ def test_third_party_images_are_pinned_by_tag_and_digest(name):
 
 def test_the_model_server_matches_the_native_ollama_version():
     assert _base()["model-server"]["image"].startswith("ollama/ollama:0.40.21@")
+
+
+def test_dependabot_leaves_the_model_server_version_alone():
+    config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    compose = next(u for u in config["updates"] if u["package-ecosystem"] == "docker-compose")
+    assert {"dependency-name": "ollama/ollama"} in compose["ignore"]
 
 
 # ---- monitoring profile ---------------------------------------------------------

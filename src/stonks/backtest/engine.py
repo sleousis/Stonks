@@ -238,6 +238,7 @@ from stonks.core.protocols import Strategy
 from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.core.types import AssetClass, Order
 from stonks.execution.orders import SideToken, classify, classify_all
+from stonks.features.price_adjustment import volume_against_price
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotResult, LotSettings, LotStats
 from stonks.portfolio.unscored import hold_decided, unscored_holdings
@@ -420,7 +421,7 @@ class Backtester:
         self.delistings: list[DelistingRecord] = []
         # BL-49: strategies read the lake through a point-in-time view of
         # the current decision bar; the views of one run share a session.
-        self._pit = PitSession(lake, listed=config.listed_tickers)
+        self._pit = PitSession(lake, listed=config.listed_tickers, traded=config.universe)
         #: Typed ``Any``: strategies take it where they take a lake.
         self._view: Any = None
         #: The target book of every pipeline decision, by bar.
@@ -444,7 +445,9 @@ class Backtester:
         self._scorers = [TickerScorer(s) for s in self._strategies]
         self._equity, self._attribution, self._fill_owner, self._fill_seq = [], {}, {}, 0
         self._open_lots = OpenLots()
-        self._pit = PitSession(self._lake, listed=self._config.listed_tickers)
+        self._pit = PitSession(
+            self._lake, listed=self._config.listed_tickers, traded=self._config.universe
+        )
         self.target_books = {}
         self.decision_prices = {}
         self.forced_orders = []
@@ -1275,7 +1278,7 @@ class Backtester:
         # prices), so close x volume stays the dollar volume that traded and
         # a split after the slice drops out of the liquidity rule too
         if "volume" in out:
-            out["volume"] = out["volume"] / factor
+            out["volume"] = volume_against_price(cast(pd.Series, out["volume"]), factor)
         return out
 
 

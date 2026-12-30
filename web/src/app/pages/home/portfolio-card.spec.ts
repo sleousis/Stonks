@@ -338,12 +338,13 @@ describe('PortfolioCard', () => {
 
   it('lists cash, invested, open orders and the worst drop beside the figure', async () => {
     const rows = [
-      { ...pnl('2026-09-24').rows[0], drawdown: -0.0231 },
+      { ...pnl('2026-09-24').rows[0], drawdown: -0.02 },
       { ...pnl('2026-09-25').rows[0], drawdown: -0.01 },
     ];
     const el = await render([book({ id: 'pf_1', name: 'Paper', is_default: true })], undefined, {
       portfolio: { cash: 3_108.52, positions_value: 7_303.85 },
-      pnl: { rows },
+      // the worst day may be older than the rows the first screen gets
+      pnl: { rows, max_drawdown: -0.0231 },
       orders: [{ status: 'submitted' }, { status: 'filled' }, { status: 'pending' }],
     });
     const facts = [...el.querySelectorAll('.fact-list > div')].map((d) => [
@@ -371,6 +372,56 @@ describe('PortfolioCard', () => {
       b.textContent?.trim(),
     );
     expect(ranges).toEqual(['1W', '1M', '3M', '1Y', 'All']);
+  });
+
+  it('reads the older days only when a longer range is picked', async () => {
+    const day = (d: string, total_value: number) => ({ ...pnl(d).rows[0], total_value });
+    const recent = [day('2026-09-24', 1_000), day('2026-09-25', 1_100)];
+    const el = await render([book({ id: 'pf_1', name: 'Paper', is_default: true })], undefined, {
+      pnl: { rows: recent, first_day: '2025-01-02' },
+    });
+    const pick = (label: string) =>
+      [...el.querySelectorAll<HTMLElement>('.range [role="radio"]')]
+        .find((b) => b.textContent?.trim() === label)!
+        .click();
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) {
+        TestBed.tick();
+        await tick(2);
+      }
+    };
+    pick('3M');
+    await settle();
+    http.expectNone((r) => r.url.startsWith('/api/pnl'));
+
+    pick('All');
+    await settle();
+    // never three months drawn under "All"
+    expect(el.querySelector('app-equity-area')).toBeNull();
+    expect(el.querySelector('.curve-wait app-loading-state')).not.toBeNull();
+    const asked = await nextRequest(http, '/api/pnl');
+    expect(asked.request.urlWithParams).not.toContain('view=');
+    asked.flush({ ...pnl('2026-09-25'), rows: [day('2025-01-02', 500), ...recent] });
+    await settle();
+    expect(el.querySelector('app-equity-area [role="img"]')?.getAttribute('aria-label')).toBe(
+      'Portfolio value over all time: from $500.00 to $1,100.00.',
+    );
+  });
+
+  it('says so when the older days do not load', async () => {
+    const el = await render([book({ id: 'pf_1', name: 'Paper', is_default: true })], undefined, {
+      pnl: {
+        rows: [pnl('2026-09-24').rows[0], pnl('2026-09-25').rows[0]],
+        first_day: '2025-01-02',
+      },
+    });
+    [...el.querySelectorAll<HTMLElement>('.range [role="radio"]')].at(-1)!.click();
+    TestBed.tick();
+    (await nextRequest(http, '/api/pnl')).flush(null, { status: 503, statusText: 'busy' });
+    await tick(2);
+    TestBed.tick();
+    expect(el.querySelector('.curve-wait')?.textContent).toContain('Could not load the older days');
+    expect(el.querySelector('app-equity-area')).toBeNull();
   });
 
   it('counts paper days toward a broker account on the meter', async () => {

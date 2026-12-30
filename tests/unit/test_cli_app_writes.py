@@ -362,6 +362,22 @@ def test_a_forwarded_backfill_says_why_and_drops_no_option(answers):
     assert len(answers.calls) == 2
 
 
+def test_a_backfill_preview_asks_the_app_that_holds_the_lake(app):
+    """It only reads, but the lake is the app's while it runs."""
+    path = "/api/ingest/backfill/preview?phase=insider_lines"
+    app.answers[path] = {
+        "phase": "insider_lines",
+        "units": 2,
+        "rows": 1500,
+        "requests": 900,
+        "hours": 0.1,
+    }
+    result = _invoke("ingest backfill preview")
+    assert result.exit_code == 0, result.output
+    assert app.calls == [("GET", path, None)]
+    assert "1,500 stored rows of 2 tickers" in result.output
+
+
 def test_pinned_lab_params_go_along(app):
     args = [
         "lab",
@@ -397,7 +413,7 @@ READS = {
     "options chain", "options covered-calls", "options iv-history", "options strategies",
     "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
-    "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
+    "report", "retention show", "studio tradingview", "screener list", "screener metrics", "screener run", "tax dividends",
     "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe coverage",
     "universe history", "universe list", "universe listed", "universe members", "universe show",
     "registry swap-check", "registry calibration", "ops away",

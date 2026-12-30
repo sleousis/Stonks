@@ -1,8 +1,11 @@
 """Profit and loss as a card (get_pnl, CHAT-GENUI-2, CHAT-GENUI-7).
 
 Every figure is read from the tool result: the latest value, the last
-day's change, the change over the rows less deposits and withdrawals, and
-the costs. A shadow book carries no stamp: it is never money.
+day's change, the change over the range less deposits and withdrawals, and
+the costs. A long range arrives with its newest days only (the result cap):
+the figures still cover the whole range, so its first day comes from the
+returns, and a change only the missing days could give stays empty. A
+shadow book carries no stamp: it is never money.
 """
 
 from __future__ import annotations
@@ -19,15 +22,26 @@ def _num(value: Any) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def _range_start(result: dict[str, Any]) -> Any:
+    """The first day the server's figures cover, or None when it names none."""
+    returns = result.get("returns")
+    for figure in returns if isinstance(returns, list) else []:
+        if isinstance(figure, dict) and figure.get("start_day"):
+            return figure["start_day"]
+    return None
+
+
 def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shaped | None:
     if not isinstance(result, dict) or not isinstance(result.get("rows"), list):
         return None
     days = [r for r in result["rows"] if isinstance(r, dict)]
     if not days:
         return None
-    first, last = days[0], days[-1]
+    last = days[-1]
+    cut = isinstance(result.get("truncated"), dict)
+    first_day = _range_start(result) if cut else days[0].get("day")
     value = _num(last.get("total_value"))
-    start = _num(first.get("total_value"))
+    start = None if cut else _num(days[0].get("total_value"))
     flows = _num(result.get("net_flows")) or 0.0
     costs = result.get("costs")
     # The server's change with deposits and withdrawals taken out, when it has one.
@@ -56,7 +70,7 @@ def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shape
         data={
             "currency": currency,
             "items": items,
-            "from": first.get("day"),
+            "from": first_day,
             "to": last.get("day"),
         },
         markdown=md,

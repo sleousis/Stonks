@@ -6,8 +6,10 @@ from datetime import UTC, datetime
 
 import pytest
 
+from stonks.app.lab_views import BacktestCostsView
 from stonks.backtest.costs import AssetClassCosts, CostModelSettings
 from stonks.backtest.costs_paid import CostRules, costs_paid
+from stonks.backtest.market_taxes import MarketTaxSettings, TaxFacts
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.types import Order, Portfolio
 
@@ -70,3 +72,48 @@ def test_a_book_that_traded_nothing_paid_nothing():
     rules = CostRules("preset", CostModelSettings.ibkr("fixed"), preset="ibkr_fixed")
     paid = costs_paid(_broker(rules, {}), rules, start=10_000.0)
     assert (paid.total, paid.share_of_start, paid.schedules) == (0.0, 0.0, ())
+
+
+def _taxed(base: CostModelSettings, **facts: TaxFacts) -> CostRules:
+    rules = MarketTaxSettings(
+        enabled=True, facts={k.replace("_", "."): v for k, v in facts.items()}
+    )
+    return CostRules("configured", base.model_copy(update={"market_taxes": rules}))
+
+
+def test_taxes_are_apart_from_the_fees():
+    """REQ-LAB-DATA-22: a market's tax has its own line, with its source."""
+    share = TaxFacts(company_country="GB", kind="common_stock")
+    rules = _taxed(CostModelSettings.ibkr("fixed"), A_LSE=share, B_LSE=TaxFacts())
+    broker = _broker(rules, {"A.LSE": 10.0, "B.LSE": 1.0, "C.US": 1.0})
+    broker.place_order(Order(client_id="s", ticker="A.LSE", side="sell", quantity=5.0))
+    paid = costs_paid(broker, rules, start=10_000.0)
+    (tax,) = paid.taxes
+    assert tax.tax.name == "uk_stamp_duty"
+    assert tax.amount == pytest.approx(1_000.0 * 0.005, rel=1e-3)
+    assert [(r.bps, r.source) for r in tax.rates] == [
+        (50.0, "https://www.legislation.gov.uk/ukpga/1996/8/section/194")
+    ]
+    assert paid.tax_gaps == (("B.LSE", "company_unknown"),)
+    charged = sum(f.fee for f in broker.fills)
+    assert paid.fees + paid.tax == pytest.approx(charged)
+    assert paid.total == pytest.approx(charged + paid.spread_and_impact)
+    assert paid.share_of_start == pytest.approx(paid.total / 10_000.0)
+
+
+def test_a_test_with_no_taxed_share_names_no_tax():
+    rules = CostRules("configured", CostModelSettings.realistic())
+    paid = costs_paid(_broker(rules, {"A.US": 10.0}), rules, start=10_000.0)
+    assert (paid.taxes, paid.tax_gaps, paid.tax) == ((), (), 0.0)
+
+
+def test_the_view_carries_the_taxes_and_reads_an_old_result():
+    share = TaxFacts(company_country="FR", kind=None, values_eur={2026: 5e9})
+    rules = _taxed(CostModelSettings.realistic(), A_PA=share)
+    paid = costs_paid(_broker(rules, {"A.PA": 10.0}), rules, start=10_000.0)
+    view = BacktestCostsView.of(paid, "EUR").model_dump(mode="json")
+    assert [(t["name"], t["country"]) for t in view["taxes"]] == [("france_transaction_tax", "FR")]
+    assert view["taxes"][0]["rates"][0]["since"] == "2025-04-01"
+    assert view["tax_gaps"] == [{"ticker": "A.PA", "reason": "kind_unknown"}]
+    del view["taxes"], view["tax_gaps"]
+    assert BacktestCostsView.model_validate(view).taxes == []

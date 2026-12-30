@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Connect your strategy by hand on the Studio map"
+el = "Συνδέστε τη στρατηγική σας με το χέρι στον χάρτη του Studio"
+
+[body]
+en = "On a wide screen you can now pull a line from the dot on a block's right edge to the block that should read it. Only the places where it fits stay lit. You can also drag new blocks onto the map, pull a line off again, find any block by name and fit the whole strategy on the screen."
+el = "Σε μεγάλη οθόνη μπορείτε πλέον να τραβήξετε μια γραμμή από την κουκκίδα στη δεξιά πλευρά ενός μπλοκ ως το μπλοκ που πρέπει να το διαβάζει. Φωτισμένες μένουν μόνο οι θέσεις όπου ταιριάζει. Μπορείτε επίσης να σύρετε νέα μπλοκ στον χάρτη, να αποσυνδέσετε μια γραμμή, να βρείτε ένα μπλοκ με το όνομά του και να χωρέσετε όλη τη στρατηγική στην οθόνη."

@@ -503,6 +503,16 @@ half_spread_bps = 5.0
 fee_bps = 1.0
 fee_min = 1.0
 
+[backtest.costs.market_taxes]
+# Taxes markets take when shares are bought, such as UK stamp duty
+# (REQ-LAB-DATA-21). The rates with their dates, exemptions and official
+# sources are in src/stonks/backtest/market_taxes/. The country of the company
+# decides, read from its ISIN. Backtests, paper books and the cost shown on an
+# order use the same rates. false: charge none.
+enabled = true
+# Shares that pay none, where the data cannot tell, such as shares on AIM.
+# exempt = ["ABC.LSE"]
+
 # Rates of the commission schedules and regulatory fees. The values below are
 # the defaults. Check them against the sources before trusting a figure.
 # [backtest.costs.commissions.ibkr_fixed]
@@ -583,9 +593,9 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
-# A lab run, sweep, Studio lab run or verify that ran at least this many
-# minutes tells the person who started it when it ends, on the channels they
-# chose (web push, Telegram). 0 turns the notice off.
+# A job (a lab run, a backtest, a data update and so on) that ran at least
+# this many minutes tells the person who started it when it ends, on the
+# channels they chose (web push, Telegram). 0 turns the notice off.
 finish_notice_minutes = 2
 # A run warns when its strategy class was already scored this many times on
 # the same validation window, which has then become in-sample (P7). 0 = off.
@@ -613,11 +623,13 @@ matrix = false                     # also run the train x test matrix (--wf-matr
 max_workers = 0
 # BLAS/OpenMP threads per worker (the pool is the parallelism).
 blas_threads = 1
-# Memory cap: the peak memory of one worker in GB. Above 0 a pool starts at
-# most (machine memory - memory_reserve_gb) / worker_memory_gb workers (at
-# least one). 0 turns the cap off. See docs/operations.md for measured sizes.
-worker_memory_gb = 0.0
+# Memory cap: the peak memory of one worker in GB. A pool starts at most
+# (machine memory - memory_reserve_gb) / worker_memory_gb workers (at least
+# one). In the app the workers must also fit the [jobs] memory limit, which
+# counts them. 0 turns the cap off. See docs/operations.md for measured sizes.
+worker_memory_gb = 2.0
 # Memory left for the app, the OS and the parent process, in GB.
+# Env: STONKS_LAB_MEMORY_RESERVE_GB.
 memory_reserve_gb = 8.0
 
 [lab.offload]
@@ -780,17 +792,23 @@ timeout_seconds = 10.0
 enabled = false
 source = "eodhd"          # eodhd | ibkr | replay
 tickers = []
-calendar = "XNYS"         # when a silent stream counts as stale
+calendar = "XNYS"         # the startup gap, and tickers whose exchange has no known calendar
 bar_mode = "auto"         # auto | trades | quotes
 accept_delayed_quotes = false  # bars from delayed quotes (IBKR paper), kept out of the lake
 delayed_lag_seconds = 900 # how far a delayed feed runs behind
 delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leave out
-stale_after_seconds = 60
+stale_after_seconds = 60  # a feed silent this long while its market is open is reconnected
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
 max_symbols = 50          # subscribe at most this many, refuse and log the rest
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
+# How long a failed bar write waits before the next try. The bars stay buffered.
+write_retry = { initial_seconds = 5, multiplier = 2, max_seconds = 60, jitter = 0 }
+# How long a failed gap backfill waits before the next try, and for how many
+# hours after the gap it is tried. The status counts the gap as open until filled.
+refill_retry = { initial_seconds = 120, multiplier = 2, max_seconds = 900, jitter = 0 }
+refill_retry_hours = 8
 run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
 
 [streaming.record]
@@ -1388,7 +1406,7 @@ max_trials = 200                  # tuning trials per session
 max_proposals = 10                # proposals per session, rejected ones too
 max_cpu_seconds = 3600.0          # lab wall time x lab workers per session
 max_budget_per_proposal = 50      # tuning trials per proposal
-survival_tests = ["oos", "deflated_sharpe", "pbo"]
+survival_tests = ["oos", "lookahead", "deflated_sharpe", "pbo"]
 min_hypothesis_chars = 40
 min_premortem_chars = 20
 
@@ -1409,6 +1427,24 @@ lookback_days = 400
 wait_seconds = 1.0                # the route answers within this, with the last value (P49)
 fresh_seconds = 900               # served without a new measurement; an ingest makes it stale
 first_run_seconds = 20            # what the card says a first run takes before one is timed
+
+[today]
+# The markets part of Today: what moved, exchanges, index charts and
+# headlines (REQ-UX-TODAY-12 to 15). Display only, from stored data.
+max_held = 5                      # rows of "What moved" for things you hold
+max_watched = 3                   # and for things you only watch
+usual_days = 20                   # sessions that say what a usual day looks like
+max_gap_days = 7                  # a last close this far behind the newest one has stopped
+max_exchanges = 6
+default_exchanges = ["US", "LSE", "XETRA"]  # shown to a person who follows nothing yet
+max_indices = 4                   # index charts drawn, of the person's own exchanges first
+index_sessions = 63               # closes in one chart (about three months)
+max_headlines = 12
+headlines_per_ticker = 3          # before others get a turn
+headline_days = 5
+# Your own list replaces the built-in one. The first ticker with stored bars
+# is drawn, and a fund is always named as a stand-in for the index.
+# indices = [{ name = "S&P 500", exchange = "US", tickers = ["GSPC.INDX", "SPY.US"] }]
 
 # Estimated tax rates for the pre-trade tax preview and the tax owed this
 # year (roadmap 23.5). A guide, not tax advice: set the rates that apply to
@@ -1555,6 +1591,8 @@ lab_job_days = 180                # finished lab jobs with their results; the tr
 quarantine_days = 730
 ingest_run_days = 730
 option_quote_days = 0             # days of option quotes kept; 0 keeps every day
+scheduled_run_days = 120          # the scheduler's run records (at least 100, a quarter and a margin)
+skipped_run_days = 7              # those of a job that fires all day and had nothing to do (7 to 90)
 dormant_months = 24
 dormant_grace_days = 30
 

@@ -13,7 +13,14 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../testing/http';
-import { AGREEMENT, INSIGHTS, LOOK_THROUGH, SNAPSHOTS, TOTALS } from './insights.fixtures';
+import {
+  AGREEMENT,
+  INSIGHTS,
+  LOOK_THROUGH,
+  SNAPSHOTS,
+  TOTALS,
+  VALUE_CHANGE,
+} from './insights.fixtures';
 import { InsightsPage, agreementLine } from './insights.page';
 
 describe('InsightsPage', () => {
@@ -25,7 +32,6 @@ describe('InsightsPage', () => {
   let insightsBody: typeof INSIGHTS = INSIGHTS;
   const selected = signal<string | null>(null);
   const live = signal(false);
-  let base = 'USD';
   const seen: string[] = [];
   const PNL = {
     strategy_id: null,
@@ -66,7 +72,7 @@ describe('InsightsPage', () => {
           useValue: {
             selectedId: selected,
             live,
-            current: () => ({ base_currency: base }),
+            current: () => ({ base_currency: 'USD' }),
             state: () => 'ready',
             noBook: () => false,
             query: () => (selected() ? { portfolio_id: selected() } : {}),
@@ -86,7 +92,6 @@ describe('InsightsPage', () => {
     insightsBody = INSIGHTS;
     selected.set(null);
     live.set(false);
-    base = 'USD';
     seen.length = 0;
     pnlBody = PNL;
   });
@@ -103,6 +108,8 @@ describe('InsightsPage', () => {
         return req.flush(AGREEMENT);
       case '/api/insights/look-through':
         return req.flush(LOOK_THROUGH);
+      case '/api/insights/value-change':
+        return req.flush(VALUE_CHANGE);
       case '/api/insights/totals':
         return req.flush(totalsBody);
       case '/api/portfolio/snapshots':
@@ -244,13 +251,6 @@ describe('InsightsPage', () => {
     expect(panel.textContent).toContain('never count as return');
   });
 
-  it('shows the value in the base currency when it differs', async () => {
-    base = 'EUR';
-    setup();
-    await flushAll();
-    expect(el.querySelector('.base-line')?.textContent).toContain('Value in EUR: €92,000.00');
-  });
-
   it('switches the allocation between asset class, sector, currency and holding', async () => {
     setup();
     await flushAll();
@@ -314,29 +314,31 @@ describe('InsightsPage', () => {
     expect(el.querySelector('app-page-header')?.textContent).toContain('All of it sits in cash.');
   });
 
-  it('says a missing exchange rate once', async () => {
-    base = 'EUR';
+  it('names a holding with no exchange rate, once (REQ-BOOKS-ST-2)', async () => {
+    insightsBody = {
+      ...INSIGHTS,
+      currency: 'EUR',
+      unpriced: ['AAA.US'],
+      unconverted: ['7203.TSE'],
+      fx_missing: ['GBP', 'JPY'],
+      total_value_base: null,
+      notes: [
+        'JPY holdings are left out of the EUR total until an exchange rate is loaded.',
+        'Returns and drawdown are left out until an exchange rate for a GBP deposit or withdrawal is loaded.',
+      ],
+    };
     setup();
-    for (let i = 0; i < 6; i++) {
-      http
-        .match(() => true)
-        .forEach((req) => {
-          if (new URL(req.request.url, 'http://localhost').pathname === '/api/insights') {
-            req.flush({
-              ...INSIGHTS,
-              fx_missing: ['USD'],
-              total_value_base: null,
-              notes: [
-                'USD holdings are left out of the EUR total until an exchange rate is loaded.',
-              ],
-            });
-          } else respond(req);
-        });
-      await tick(5);
-      fixture.detectChanges();
-    }
-    expect(el.querySelector('.base-line')?.textContent).toContain('No exchange rate yet for USD');
-    expect(el.querySelector('.notes')).toBeNull();
+    await flushAll();
+    const partial = [...el.querySelectorAll('app-left-out-note.partial-note')];
+    expect(partial.map((n) => n.textContent?.replace('Partial', '').trim())).toEqual([
+      '1 holding has no price and is left out: AAA.US.',
+      '1 holding has no exchange rate to EUR and is left out: 7203.TSE.',
+    ]);
+    // The value beside them is what could be converted, so nothing says there is none.
+    expect(el.textContent).not.toContain('there is no total');
+    const notes = el.querySelector('.notes')?.textContent ?? '';
+    expect(notes).toContain('Returns and drawdown are left out');
+    expect(notes).not.toContain('JPY holdings are left out');
   });
 
   it('lists what each strategy thinks of each holding, in words', async () => {
@@ -436,19 +438,15 @@ describe('InsightsPage', () => {
       '2 agree, 0 disagree',
     );
   });
-  it('splits the change into market moves, fees, financing and slippage (REQ-PORT-PNL-15)', async () => {
+  it('says why the value changed for the shown portfolio (REQ-PORT-PNL-22)', async () => {
+    selected.set('pf_2');
     setup();
     await flushAll();
-    const split = el.querySelector('section[aria-labelledby="costs-title"]')!;
-    expect(split).not.toBeNull();
-    const text = split.textContent ?? '';
-    expect(text).toContain('Market moves');
-    expect(text).toContain('+$1,020.00');
-    expect(text).toContain('-$12.00');
-    expect(text).toContain('-$3.00');
-    expect(text).toContain('-$5.00');
-    expect(text).toContain('+$1,000.00');
-    expect(text).not.toContain('Corrected days');
+    const why = el.querySelector('app-value-change')!;
+    expect(why.textContent).toContain('Why the value changed');
+    expect(why.textContent).toContain('+$1,000.00');
+    expect(seen).toContain('/api/insights/value-change?portfolio_id=pf_2&period=inception');
+    expect(el.textContent).not.toContain('Corrected days');
   });
 
   it('lists corrected days with what changed and who changed it (REQ-PORT-PNL-19)', async () => {
@@ -551,13 +549,13 @@ describe('InsightsPage', () => {
     const failed = [...el.querySelectorAll<HTMLElement>('app-error-state')];
     expect(failed).toHaveLength(3);
     failed
-      .find((f) => f.textContent?.includes('Could not load what moved the value'))!
+      .find((f) => f.textContent?.includes('Could not load the corrected days'))!
       .querySelector('button')!
       .click();
     (await nextRequest(http, '/api/pnl')).flush(pnlBody);
     await tick(5);
     fixture.detectChanges();
     expect(el.querySelectorAll('app-error-state')).toHaveLength(2);
-    expect(el.querySelector('.cost-split')).not.toBeNull();
+    expect(el.querySelector('app-value-change .statement')).not.toBeNull();
   });
 });

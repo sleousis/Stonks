@@ -27,7 +27,10 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_tax_lot_picks(
-        portfolio_id: PortfolioId = None, sell_fill_id: int | None = None
+        portfolio_id: PortfolioId = None,
+        sell_fill_id: Annotated[
+            int | None, Field(description="only the picks of this sell (its fill id)")
+        ] = None,
     ) -> dict[str, Any]:
         """The specific lots each sell closes (used with lot method specific)."""
         query = drop_none({"portfolio_id": portfolio_id, "sell_fill_id": sell_fill_id})
@@ -35,9 +38,15 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def preview_trade_tax(
-        ticker: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._\-^=]{0,31}$")],
-        side: Literal["buy", "sell"],
-        quantity: Annotated[float, Field(gt=0, le=1e9)],
+        ticker: Annotated[
+            str,
+            Field(
+                pattern=r"^[A-Za-z0-9][A-Za-z0-9._\-^=]{0,31}$",
+                description="instrument id, e.g. AAPL.US or BTC-USD.CC",
+            ),
+        ],
+        side: Annotated[Literal["buy", "sell"], Field(description="buy or sell")],
+        quantity: Annotated[float, Field(gt=0, le=1e9, description="how many shares or units")],
         price: Annotated[float | None, Field(gt=0, description="Default: latest close")] = None,
         portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
@@ -58,7 +67,9 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_tax_year(
-        year: Annotated[int | None, Field(ge=1900, le=2200)] = None,
+        year: Annotated[
+            int | None, Field(ge=1900, le=2200, description="the tax year; default this year")
+        ] = None,
         portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """The gains one of your portfolios realised this year (or ``year``)

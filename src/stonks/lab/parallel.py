@@ -64,7 +64,7 @@ in the worker.
 ``STONKS_LAB_MAX_WORKERS`` environment variable when set, else
 ``os.cpu_count()``. :class:`ParallelSettings` is the settings-model form
 (``max_workers=0`` for all cores, capped at :data:`MAX_AUTO_WORKERS`).
-With ``worker_memory_gb`` set it also never starts more workers than fit
+With ``worker_memory_gb`` above 0 it also never starts more workers than fit
 in the machine's memory less ``memory_reserve_gb`` (each lab worker holds
 the run's bars and a strategy's caches, so a wide universe can run out of
 memory before it runs out of cores).
@@ -110,6 +110,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from stonks import memory
 from stonks.core.cancel import checkpoint as job_checkpoint
 from stonks.core.progress import WorkerMessage, WorkerReporter, current, step, tracking
 from stonks.core.protocols import Strategy
@@ -163,9 +164,13 @@ class ProcessBudget:
             raise ValueError("cap must be >= 1")
         self._cap = cap
 
-    def configure(self, settings: ParallelSettings) -> None:
-        """Cap at ``settings``' resolved worker count (``[lab.parallel]``)."""
-        self.set_cap(settings.resolved_workers())
+    def configure(self, settings: ParallelSettings, *, memory_limit: int | None = None) -> None:
+        """Cap at ``settings``' resolved worker count (``[lab.parallel]``).
+        ``memory_limit`` is what the app's memory guard allows in bytes: a
+        pool planned past it would only be stopped half way."""
+        workers = settings.resolved_workers()
+        fit = settings.workers_within(memory_limit)
+        self.set_cap(workers if fit is None else min(workers, fit))
 
     @contextmanager
     def reserve(self, wanted: int) -> Iterator[int]:
@@ -188,32 +193,9 @@ PROCESS_BUDGET = ProcessBudget()
 
 
 def physical_memory_bytes() -> int | None:
-    """The machine's physical memory in bytes, or ``None`` when unknown."""
-    try:
-        if os.name == "nt":
-            import ctypes
-
-            class _MemoryStatus(ctypes.Structure):
-                _fields_ = (
-                    ("dwLength", ctypes.c_ulong),
-                    ("dwMemoryLoad", ctypes.c_ulong),
-                    ("ullTotalPhys", ctypes.c_ulonglong),
-                    ("ullAvailPhys", ctypes.c_ulonglong),
-                    ("ullTotalPageFile", ctypes.c_ulonglong),
-                    ("ullAvailPageFile", ctypes.c_ulonglong),
-                    ("ullTotalVirtual", ctypes.c_ulonglong),
-                    ("ullAvailVirtual", ctypes.c_ulonglong),
-                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
-                )
-
-            status = _MemoryStatus()
-            status.dwLength = ctypes.sizeof(_MemoryStatus)
-            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
-                return None
-            return int(status.ullTotalPhys)
-        return int(os.sysconf("SC_PAGE_SIZE")) * int(os.sysconf("SC_PHYS_PAGES"))
-    except (AttributeError, OSError, ValueError):
-        return None
+    """The memory this process may use in bytes (a container's limit when
+    that is lower than the machine's), or ``None`` when unknown."""
+    return memory.total_ram_bytes()
 
 
 @contextmanager

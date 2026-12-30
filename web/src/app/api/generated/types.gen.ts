@@ -101,6 +101,26 @@ export type AccessRequestView = {
 };
 
 /**
+ * AccountPeriod
+ */
+export type AccountPeriod = {
+    /**
+     * Figures
+     */
+    figures: {
+        [key: string]: FiledFigure;
+    };
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+};
+
+/**
  * AccountProfileBody
  */
 export type AccountProfileBody = {
@@ -174,6 +194,24 @@ export type AccountProfileView = {
      * Wash Sale Mode
      */
     wash_sale_mode?: 'warn' | 'block';
+};
+
+/**
+ * AccountRatio
+ */
+export type AccountRatio = {
+    /**
+     * Filings
+     */
+    filings: Array<string>;
+    /**
+     * Lines
+     */
+    lines: Array<string>;
+    /**
+     * Ratio
+     */
+    ratio: number;
 };
 
 /**
@@ -1408,6 +1446,10 @@ export type BackfillPhaseView = {
      */
     failed: number;
     /**
+     * Fetched At
+     */
+    fetched_at?: string | null;
+    /**
      * Listed
      */
     listed: boolean;
@@ -1415,6 +1457,14 @@ export type BackfillPhaseView = {
      * Phase
      */
     phase: string;
+    /**
+     * Refresh Days
+     */
+    refresh_days?: number | null;
+    /**
+     * Refresh Left
+     */
+    refresh_left?: number;
     /**
      * Remaining
      */
@@ -1431,6 +1481,38 @@ export type BackfillPhaseView = {
      * Title
      */
     title: string;
+};
+
+/**
+ * BackfillPreviewView
+ *
+ * What a phase that runs on request only would do. Nothing runs.
+ */
+export type BackfillPreviewView = {
+    /**
+     * Hours
+     */
+    hours: number;
+    /**
+     * Phase
+     */
+    phase: string;
+    /**
+     * Requests
+     */
+    requests: number;
+    /**
+     * Rows
+     */
+    rows: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Units
+     */
+    units: number;
 };
 
 /**
@@ -1713,6 +1795,18 @@ export type BacktestCostsView = {
      */
     spread_and_impact: number | null;
     /**
+     * Tax Gaps
+     *
+     * Traded tickers whose tax rests on something the data lacks.
+     */
+    tax_gaps?: Array<MarketTaxGapView>;
+    /**
+     * Taxes
+     *
+     * Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees.
+     */
+    taxes?: Array<MarketTaxPaidView>;
+    /**
      * Total
      *
      * Everything the trades cost.
@@ -1994,7 +2088,7 @@ export type BarSeries = {
     /**
      * Adjusted
      *
-     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.
+     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted.
      */
     adjusted?: boolean;
     /**
@@ -2061,6 +2155,145 @@ export type BarView = {
      * Volume
      */
     volume: number | null;
+};
+
+/**
+ * BasketLine
+ */
+export type BasketLine = {
+    /**
+     * Amount
+     *
+     * Money to put in, in the portfolio's currency.
+     */
+    amount: number;
+    /**
+     * Currency
+     *
+     * Currency of amount. It has to be the answer's own, which is the default.
+     */
+    currency?: string | null;
+    /**
+     * Ticker
+     *
+     * Instrument id, for example AAPL.US
+     */
+    ticker: string;
+};
+
+/**
+ * BasketRow
+ */
+export type BasketRow = {
+    /**
+     * Amount
+     *
+     * Money the basket adds to it, null for the rest.
+     */
+    amount: number | null;
+    /**
+     * Closest
+     *
+     * For a basket name: the holding you have that moves most like it.
+     */
+    closest?: string | null;
+    /**
+     * Closest Alike
+     */
+    closest_alike?: number | null;
+    /**
+     * Currency
+     *
+     * Currency of amount.
+     */
+    currency: string;
+    /**
+     * Held
+     *
+     * The portfolio already holds it.
+     */
+    held: boolean;
+    /**
+     * In Funds
+     *
+     * For a basket name: the part of everything, before the basket, that is already in it through funds you hold. Null when no stored list has it.
+     */
+    in_funds?: number | null;
+    /**
+     * Money After
+     */
+    money_after: number | null;
+    /**
+     * Money Before
+     */
+    money_before: number | null;
+    /**
+     * Risk After
+     */
+    risk_after: number;
+    /**
+     * Risk Before
+     */
+    risk_before: number | null;
+    /**
+     * Same Companies
+     *
+     * How much of the basket name and its closest holding is the same companies, by the funds' stored lists. Null when no list is stored.
+     */
+    same_companies?: number | null;
+    /**
+     * Through
+     *
+     * The funds behind in_funds.
+     */
+    through?: Array<string>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * BasketView
+ *
+ * The portfolio with and without the basket, over the same days.
+ */
+export type BasketView = {
+    /**
+     * Null when a basket name has no figures: see unmeasured.
+     */
+    after: WholeRisk | null;
+    before: WholeRisk;
+    /**
+     * Cash After
+     */
+    cash_after: number;
+    /**
+     * Cost
+     */
+    cost: number;
+    /**
+     * Currency
+     *
+     * Currency of every amount here: the portfolio's.
+     */
+    currency: string;
+    /**
+     * New Money
+     *
+     * The part of the cost the portfolio's cash cannot pay.
+     */
+    new_money: number;
+    /**
+     * Rows
+     */
+    rows: Array<BasketRow>;
+    /**
+     * Unmeasured
+     *
+     * Basket names with no figures (see left_out).
+     */
+    unmeasured: Array<string>;
 };
 
 /**
@@ -2310,6 +2543,60 @@ export type BlockCatalogue = {
 };
 
 /**
+ * BlockUpgrade
+ *
+ * A block with a newer version of its maths, and what it would change.
+ */
+export type BlockUpgrade = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * What the newest version does differently.
+     */
+    changed: Text | null;
+    /**
+     * Examples
+     */
+    examples: Array<SignalExample>;
+    message: Text;
+    /**
+     * N Days
+     */
+    n_days: number;
+    /**
+     * N Differ
+     *
+     * Buy signals only one of the two gives.
+     */
+    n_differ: number;
+    /**
+     * N Names
+     *
+     * Names both versions were asked about.
+     */
+    n_names: number;
+    name: Text;
+    /**
+     * Newest
+     */
+    newest: number;
+    /**
+     * Signals After
+     */
+    signals_after: number;
+    /**
+     * Signals Before
+     */
+    signals_before: number;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * BlockValue
  */
 export type BlockValue = {
@@ -2319,6 +2606,10 @@ export type BlockValue = {
      * One value per day of `days`, for the chosen stock.
      */
     chart?: Array<number | boolean | null> | null;
+    /**
+     * Said when Stonks first loaded the reports behind this value after the day.
+     */
+    corrections?: Text | null;
     count?: ValueCount | null;
     /**
      * Current
@@ -2336,9 +2627,21 @@ export type BlockValue = {
      */
     kind?: 'number' | 'yes_no' | 'picks' | 'holdings' | 'names' | null;
     /**
+     * Known At
+     *
+     * When this value became known, never earlier than what it reads.
+     */
+    known_at?: string | null;
+    /**
      * Not Used
      */
     not_used?: boolean;
+    /**
+     * Published
+     *
+     * A company figure: the day its newest report came out.
+     */
+    published?: string | null;
     /**
      * Reason
      *
@@ -2923,7 +3226,13 @@ export type BrokerInfo = {
     /**
      * Real Money Books
      */
-    real_money_books?: number;
+    real_money_books: number | null;
+    /**
+     * Trades Real Money
+     *
+     * Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money.
+     */
+    trades_real_money: boolean | null;
 };
 
 /**
@@ -3056,6 +3365,22 @@ export type BtwView = {
      * Another answer holds the model: ask again in a moment.
      */
     waiting?: boolean;
+};
+
+/**
+ * BulkFailure
+ *
+ * One item a bulk route could not act on.
+ */
+export type BulkFailure = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -3631,7 +3956,13 @@ export type CatalogueBlock = {
      *
      * Also takes any number of inputs of this type, each under a name of its own.
      */
-    named_inputs: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | null;
+    named_inputs: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | 'market' | 'days' | null;
+    /**
+     * Named Suggested
+     *
+     * At most 6 kinds to connect under a new name, most likely first.
+     */
+    named_suggested: Array<string>;
     /**
      * Offered
      *
@@ -3641,7 +3972,7 @@ export type CatalogueBlock = {
     /**
      * Outputs
      */
-    outputs: Array<'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets'>;
+    outputs: Array<'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | 'market' | 'days'>;
     /**
      * Question
      *
@@ -3653,6 +3984,14 @@ export type CatalogueBlock = {
      * Settings
      */
     settings: Array<CatalogueSetting>;
+    /**
+     * Start
+     *
+     * Settings to send with a new block of this kind.
+     */
+    start: {
+        [key: string]: unknown;
+    };
     trade_name: Text;
     /**
      * Version
@@ -3687,9 +4026,15 @@ export type CatalogueInput = {
      */
     required: boolean;
     /**
+     * Suggested
+     *
+     * At most 6 kinds that fit here and work as soon as they are added, most likely first.
+     */
+    suggested: Array<string>;
+    /**
      * Takes
      */
-    takes: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets';
+    takes: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | 'market' | 'days';
 };
 
 /**
@@ -3798,7 +4143,7 @@ export type CatalogueType = {
     /**
      * Id
      */
-    id: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets';
+    id: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | 'market' | 'days';
     name: Text;
     /**
      * Ends a sentence: "Buy needs a yes or no".
@@ -3996,6 +4341,24 @@ export type ChartView = {
      */
     readonly data_as_of: string | null;
     /**
+     * Day Change Since
+     *
+     * Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed.
+     */
+    day_change_since?: string | null;
+    /**
+     * Delisted
+     *
+     * True when the name is delisted.
+     */
+    delisted?: boolean;
+    /**
+     * Delisted On
+     *
+     * The day the name stopped trading; null while listed or unknown.
+     */
+    delisted_on?: string | null;
+    /**
      * Fills
      */
     fills: Array<ChartFillView>;
@@ -4003,6 +4366,18 @@ export type ChartView = {
      * Interval
      */
     interval: string;
+    /**
+     * Last Session
+     *
+     * The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8).
+     */
+    last_session?: string | null;
+    /**
+     * Name
+     *
+     * The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it.
+     */
+    name?: string | null;
     /**
      * Portfolio Id
      */
@@ -4012,9 +4387,21 @@ export type ChartView = {
      */
     signals: Array<ChartSignalView>;
     /**
+     * Stale
+     *
+     * True when the newest bar is older than last_session (a delisted name is never stale).
+     */
+    stale?: boolean;
+    /**
      * Ticker
      */
     ticker: string;
+    /**
+     * Trading
+     *
+     * Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio.
+     */
+    trading?: 'paper' | 'live' | null;
     /**
      * Truncated
      */
@@ -4311,6 +4698,115 @@ export type CommitRef = {
      * Title
      */
     title?: string | null;
+};
+
+/**
+ * CompanyFiledAccounts
+ */
+export type CompanyFiledAccounts = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Filings
+     */
+    filings?: Array<CompanyFiling>;
+    /**
+     * Missing
+     */
+    missing?: 'not_us_listed' | 'not_stored' | 'not_known_then' | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Quarters
+     */
+    quarters?: Array<AccountPeriod>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    trailing_year?: TrailingYear | null;
+    /**
+     * Years
+     */
+    years?: Array<AccountPeriod>;
+};
+
+/**
+ * CompanyFiling
+ */
+export type CompanyFiling = {
+    /**
+     * Accession Number
+     */
+    accession_number: string;
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Form
+     */
+    form: string;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
+ * CompanyRisk
+ *
+ * One company through every way it is held, or what is left of a fund.
+ */
+export type CompanyRisk = {
+    /**
+     * Count
+     *
+     * Companies in the line (more than 1 for others).
+     */
+    count?: number;
+    /**
+     * Direct Share
+     *
+     * Part of money_share held directly.
+     */
+    direct_share: number | null;
+    /**
+     * Funds
+     *
+     * Funds it is held through.
+     */
+    funds?: Array<string>;
+    /**
+     * Kind
+     */
+    kind: 'company' | 'rest_of_fund' | 'others';
+    /**
+     * Money Share
+     */
+    money_share: number | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Risk Share
+     */
+    risk_share: number;
+    /**
+     * Ticker
+     *
+     * The company, or the fund for the rest of it.
+     */
+    ticker: string;
 };
 
 /**
@@ -5347,6 +5843,7 @@ export type CostModelSettings = {
      */
     impact_model?: 'sqrt' | 'sqrt_vol' | 'istar';
     istar?: IStarSettings;
+    market_taxes?: MarketTaxSettings;
     /**
      * Max Half Spread Bps
      */
@@ -7137,8 +7634,16 @@ export type DraftBacktestRequest = {
     threshold?: number;
     /**
      * Universe
+     *
+     * The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day.
      */
-    universe: Array<string>;
+    universe?: Array<string>;
+    /**
+     * Universe Id
+     *
+     * A stored universe. Stonks fills in the one the rules choose from.
+     */
+    universe_id?: string | null;
 };
 
 /**
@@ -7496,8 +8001,16 @@ export type DraftLabRunRequest = {
     } | null;
     /**
      * Universe
+     *
+     * The names to test. Leave it out for rules that choose from a stored universe: the test then reads its members as of each day.
      */
-    universe: Array<string>;
+    universe?: Array<string>;
+    /**
+     * Universe Id
+     *
+     * A stored universe. Stonks fills in the one the rules choose from.
+     */
+    universe_id?: string | null;
     walk_forward?: WalkForwardConfig | null;
 };
 
@@ -7530,11 +8043,23 @@ export type DraftRefView = {
  */
 export type DraftRevision = {
     /**
+     * After Lockbox
+     *
+     * Made after the months kept back were seen: say “Made after you looked”.
+     */
+    after_lockbox?: boolean;
+    /**
      * Change
      *
      * What made it: created, edited, renamed, restored or duplicated.
      */
     change: 'created' | 'edited' | 'renamed' | 'restored' | 'duplicated';
+    /**
+     * Changes
+     *
+     * What changed since the revision before, one sentence each. Empty for the first one and for code.
+     */
+    changes?: Array<Text>;
     /**
      * Created At
      */
@@ -7550,6 +8075,12 @@ export type DraftRevision = {
      */
     number: number;
     /**
+     * On Trial
+     *
+     * It was put on trial.
+     */
+    on_trial?: boolean;
+    /**
      * Restored From
      */
     restored_from?: number | null;
@@ -7563,6 +8094,12 @@ export type DraftRevision = {
     spec: {
         [key: string]: unknown;
     };
+    /**
+     * Tested
+     *
+     * A test ran on it. It is never thinned out.
+     */
+    tested?: boolean;
     /**
      * Updated At
      */
@@ -8861,6 +9398,62 @@ export type EvidenceView = {
 };
 
 /**
+ * ExchangeState
+ */
+export type ExchangeState = {
+    /**
+     * Always Open
+     *
+     * Never closes (crypto). It has no times then.
+     */
+    always_open: boolean;
+    /**
+     * Calendar
+     *
+     * The calendar name: an exchange code such as XNYS, or 24/7.
+     */
+    calendar: string;
+    /**
+     * Closes At
+     *
+     * The next time it closes.
+     */
+    closes_at: string | null;
+    /**
+     * Early Close
+     *
+     * The session that is on, or the next one today, ends before the usual time.
+     */
+    early_close: boolean;
+    /**
+     * Holiday
+     *
+     * Closed today on a day it normally trades.
+     */
+    holiday: boolean;
+    /**
+     * Instruments
+     *
+     * Followed instruments that trade there.
+     */
+    instruments?: number;
+    /**
+     * Is Open
+     */
+    is_open: boolean;
+    /**
+     * Opens At
+     *
+     * The next time it opens.
+     */
+    opens_at: string | null;
+    /**
+     * Time Zone
+     */
+    time_zone: string;
+};
+
+/**
  * ExchangeView
  *
  * An exchange our instruments name, for the exchange picker.
@@ -9020,6 +9613,62 @@ export type ExpectationView = {
      * Yearly Return Mid
      */
     yearly_return_mid: number | null;
+};
+
+/**
+ * ExportPreview
+ *
+ * ``GET /api/studio/drafts/{id}/export``: what would go along.
+ */
+export type ExportPreview = {
+    /**
+     * Hypothesis
+     */
+    hypothesis: string;
+    /**
+     * N Checks
+     *
+     * How often it was checked: the file says so.
+     */
+    n_checks: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     *
+     * Left out unless the person asks for them.
+     */
+    notes: string;
+    /**
+     * Private Lists
+     */
+    private_lists: Array<PrivateList>;
+    /**
+     * Signed
+     *
+     * False on a server without a signing key: the next person then reads “Earlier checks unknown”.
+     */
+    signed: boolean;
+    /**
+     * Typed Names
+     *
+     * Every stock the person typed.
+     */
+    typed_names: Array<string>;
+};
+
+/**
+ * ExportRequest
+ */
+export type ExportRequest = {
+    /**
+     * Notes
+     *
+     * Put the notes in the file too.
+     */
+    notes?: boolean;
 };
 
 /**
@@ -9394,6 +10043,10 @@ export type FactorTearSheetView = {
      */
     status: string;
     /**
+     * Tied Dates
+     */
+    tied_dates?: number;
+    /**
      * Top Quantile Turnover
      */
     top_quantile_turnover?: number | null;
@@ -9730,6 +10383,28 @@ export type FetchNamesRequest = {
 };
 
 /**
+ * FiledFigure
+ */
+export type FiledFigure = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Filings
+     */
+    filings: Array<string>;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Worked Out
+     */
+    worked_out?: boolean;
+};
+
+/**
  * FilingEvent
  *
  * A current report (8-K) a company filed (roadmap 23.13).
@@ -9884,6 +10559,12 @@ export type FlowBlock = {
      */
     kind: string;
     /**
+     * Off
+     *
+     * Switched off: the strategy runs as if the block were not there. It keeps its settings and connections (REQ-FLOW-WIRE-6).
+     */
+    off?: boolean;
+    /**
      * Set
      *
      * Settings. One that is left out has its default.
@@ -9910,6 +10591,22 @@ export type FlowCheck = {
      */
     meaning: string | null;
     /**
+     * What it needs, or null while it cannot be tested.
+     */
+    needs?: FlowNeedsView | null;
+    /**
+     * Off
+     *
+     * Blocks that are switched off. The strategy runs as if they were not there.
+     */
+    off?: Array<string>;
+    /**
+     * Optional
+     *
+     * Blocks a `set_off` edit can switch off and the strategy still works.
+     */
+    optional?: Array<string>;
+    /**
      * Problems
      */
     problems: Array<FlowProblem>;
@@ -9928,11 +10625,21 @@ export type FlowCheck = {
         [key: string]: unknown;
     } | null;
     /**
+     * The scale of the score it gives a shared portfolio.
+     */
+    scale?: Text | null;
+    /**
      * Unused
      *
      * Blocks that do not reach Holdings.
      */
     unused: Array<string>;
+    /**
+     * Upgrades
+     *
+     * Blocks with a newer version of their maths. They keep the one they were built on until an `upgrade_block` edit.
+     */
+    upgrades?: Array<FlowUpgrade>;
 };
 
 /**
@@ -9959,6 +10666,24 @@ export type FlowChecksView = {
      * With seen_until: from this day on there are enough new months for a final check.
      */
     clean_from: string | null;
+    /**
+     * Earlier Checks
+     *
+     * Results other people had seen before the strategy file this came from.
+     */
+    earlier_checks?: number;
+    /**
+     * Earlier Unknown
+     *
+     * It came from a file that does not prove how often it was checked: show “Earlier checks unknown”.
+     */
+    earlier_unknown?: boolean;
+    /**
+     * Lockbox Opened At
+     *
+     * When the months kept back were first seen. Every later change of the strategy was made after that.
+     */
+    lockbox_opened_at?: string | null;
     /**
      * Moves
      *
@@ -10102,7 +10827,7 @@ export type FlowEditRequest = {
     /**
      * Edits
      */
-    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetText | SetInterval | SetView>;
+    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetOff | UpgradeBlock | SetText | SetInterval | SetView>;
     /**
      * Revision
      *
@@ -10146,6 +10871,54 @@ export type FlowLuck = {
      * Tries
      */
     tries: number;
+};
+
+/**
+ * FlowNeedsView
+ *
+ * What the strategy needs, worked out from its blocks.
+ */
+export type FlowNeedsView = {
+    /**
+     * Asset Classes
+     */
+    asset_classes: Array<string>;
+    /**
+     * History Bars
+     *
+     * Candles it needs before its first decision.
+     */
+    history_bars: number;
+    /**
+     * Label Horizon Bars
+     *
+     * Candles a learned label looks ahead. 0: none.
+     */
+    label_horizon_bars: number;
+    /**
+     * Models
+     *
+     * Forecast models it asks.
+     */
+    models: Array<string>;
+    /**
+     * Tables
+     *
+     * Tables of the lake it reads.
+     */
+    tables: Array<string>;
+    /**
+     * Tickers
+     *
+     * Tickers it reads and never buys.
+     */
+    tickers: Array<string>;
+    /**
+     * Universe Id
+     *
+     * The stored universe it chooses from.
+     */
+    universe_id: string | null;
 };
 
 /**
@@ -10370,6 +11143,28 @@ export type FlowTrade = {
 };
 
 /**
+ * FlowUpgrade
+ */
+export type FlowUpgrade = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * What the newest version does differently.
+     */
+    changed: Text | null;
+    /**
+     * Newest
+     */
+    newest: number;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * FlowValues
  *
  * Block values for one stock and day. `waiting` comes back again with the
@@ -10550,6 +11345,12 @@ export type FlowVerdict = {
  */
 export type FollowNotes = {
     /**
+     * Off
+     *
+     * Each stop, gate or other step its author switched off before the trial.
+     */
+    off?: Array<Text>;
+    /**
      * Portfolios
      */
     portfolios: Array<PortfolioNotes>;
@@ -10666,6 +11467,26 @@ export type ForecasterInfo = {
 };
 
 /**
+ * FormatRequest
+ */
+export type FormatRequest = {
+    /**
+     * Number Locale
+     */
+    number_locale: string | null;
+};
+
+/**
+ * FormatView
+ */
+export type FormatView = {
+    /**
+     * Number Locale
+     */
+    number_locale: string | null;
+};
+
+/**
  * FundCoverage
  */
 export type FundCoverage = {
@@ -10713,6 +11534,42 @@ export type FundCoverage = {
      * Market value of the fund in the book.
      */
     value: number;
+};
+
+/**
+ * FundListView
+ *
+ * A held fund that was split into what it holds.
+ */
+export type FundListView = {
+    /**
+     * As Of
+     *
+     * The day its list describes.
+     */
+    as_of: string;
+    /**
+     * Fund
+     */
+    fund: string;
+    /**
+     * Listed
+     *
+     * Share of the fund its list explains.
+     */
+    listed: number;
+    /**
+     * Measured
+     *
+     * Share of the fund in companies with prices here.
+     */
+    measured: number;
+    /**
+     * Stale
+     *
+     * The list is more than 120 days old.
+     */
+    stale: boolean;
 };
 
 /**
@@ -11393,6 +12250,42 @@ export type HaltView = {
 };
 
 /**
+ * Headline
+ */
+export type Headline = {
+    /**
+     * Id
+     *
+     * The same story keeps its id between reads.
+     */
+    id: string;
+    /**
+     * Published At
+     */
+    published_at: string;
+    /**
+     * Source Name
+     */
+    source_name?: string | null;
+    /**
+     * Tickers
+     *
+     * The followed instruments it was filed under.
+     */
+    tickers: Array<string>;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Url
+     *
+     * An https link, else null.
+     */
+    url?: string | null;
+};
+
+/**
  * Health
  */
 export type Health = {
@@ -11914,6 +12807,89 @@ export type HoldingAgreement = {
 };
 
 /**
+ * HoldingChangeView
+ */
+export type HoldingChangeView = {
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * End Value
+     *
+     * Null when it had no price or rate.
+     */
+    end_value: number | null;
+    parts: ValuePartsView;
+    /**
+     * Start Value
+     *
+     * Null when it had no price or rate.
+     */
+    start_value: number | null;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
+ * HoldingRisk
+ */
+export type HoldingRisk = {
+    /**
+     * Closest
+     *
+     * The holding it moves most like.
+     */
+    closest?: string | null;
+    /**
+     * Closest Alike
+     */
+    closest_alike?: number | null;
+    /**
+     * Currency
+     *
+     * Currency of value: the answer's.
+     */
+    currency: string;
+    /**
+     * Money Share
+     *
+     * value / everything, cash included. A short holding is negative.
+     */
+    money_share: number | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Risk Share
+     *
+     * Its part of the day-to-day risk. The parts sum to 1. Negative: it takes risk away. Null when it could not be measured (see left_out).
+     */
+    risk_share: number | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Value
+     *
+     * Money in it.
+     */
+    value: number | null;
+    /**
+     * Yearly Swing
+     *
+     * Its own yearly volatility (0.2 = a typical year stays within 20% of its average), null when not measured.
+     */
+    yearly_swing: number | null;
+};
+
+/**
  * HoldingsValue
  *
  * What would be held among the names shown, on the day. An estimate,
@@ -12266,6 +13242,52 @@ export type ImageUpload = {
 };
 
 /**
+ * ImportRequest
+ */
+export type ImportRequest = {
+    /**
+     * File
+     *
+     * The content of a strategy file.
+     */
+    file: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * ImportedDraft
+ */
+export type ImportedDraft = {
+    /**
+     * Draft Id
+     */
+    draft_id: string;
+    /**
+     * Earlier Checks
+     *
+     * Checks it brought along from another person.
+     */
+    earlier_checks: number;
+    /**
+     * Earlier Unknown
+     *
+     * Say “Earlier checks unknown”.
+     */
+    earlier_unknown: boolean;
+    /**
+     * Missing Lists
+     *
+     * Lists that did not travel: choose stocks for these blocks.
+     */
+    missing_lists: Array<PrivateList>;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * IndexHistoryImport
  *
  * An index constituent history as CSV (``date,ticker,action`` with
@@ -12311,6 +13333,58 @@ export type IndexHistoryView = {
      * Index Id
      */
     index_id: string;
+};
+
+/**
+ * IndexLine
+ */
+export type IndexLine = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Change Pct
+     *
+     * Between the last two closes (0.012 = 1.2 %).
+     */
+    change_pct: number;
+    /**
+     * Closes
+     *
+     * The closes of the chart, oldest first, rounded for drawing.
+     */
+    closes: Array<number>;
+    /**
+     * First Day
+     */
+    first_day: string;
+    /**
+     * Last
+     */
+    last: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Span Change Pct
+     *
+     * From the first close of the chart to the last.
+     */
+    span_change_pct: number;
+    /**
+     * Stand In
+     *
+     * A fund that follows the index is drawn, not the index.
+     */
+    stand_in: boolean;
+    /**
+     * Ticker
+     *
+     * The stored series that is drawn.
+     */
+    ticker: string;
 };
 
 /**
@@ -12431,6 +13505,10 @@ export type IngestResultView = {
      * Kind
      */
     kind: string;
+    /**
+     * Outage
+     */
+    outage?: boolean;
     quality?: IngestQualityView | null;
     /**
      * Run Id
@@ -12649,7 +13727,7 @@ export type InsightsView = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -12672,7 +13750,7 @@ export type InsightsView = {
     /**
      * Fx As Of
      *
-     * The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).
+     * The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12).
      */
     fx_as_of?: string | null;
     /**
@@ -12768,14 +13846,22 @@ export type InsightsView = {
     taken_at: string | null;
     /**
      * Total Value
+     *
+     * Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted.
      */
     total_value: number;
     /**
      * Total Value Base
      *
-     * Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.
+     * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Uncovered
      *
@@ -13306,6 +14392,10 @@ export type Job = {
      * Finished At
      */
     finished_at?: string | null;
+    /**
+     * Has Result
+     */
+    has_result?: boolean;
     /**
      * Held
      */
@@ -15459,6 +16549,30 @@ export type LiquiditySettings = {
 };
 
 /**
+ * ListedName
+ */
+export type ListedName = {
+    /**
+     * Amount
+     *
+     * Money in it, in the answer's currency. Leave it out of every name to count the same money in each.
+     */
+    amount?: number | null;
+    /**
+     * Currency
+     *
+     * Currency of amount. It has to be the answer's own, which is the default.
+     */
+    currency?: string | null;
+    /**
+     * Ticker
+     *
+     * Instrument id, for example AAPL.US
+     */
+    ticker: string;
+};
+
+/**
  * ListingView
  *
  * An instrument that was listed on the day asked about.
@@ -15898,6 +17012,114 @@ export type LocalizedText = {
 };
 
 /**
+ * LockboxAnswer
+ *
+ * The answer in words first. The figures below it are only its reason.
+ */
+export type LockboxAnswer = {
+    advice: Text;
+    /**
+     * Answer
+     */
+    answer: 'worse' | 'same' | 'too_little';
+    headline: Text;
+    kept_back: LockboxStretch;
+    practice: LockboxStretch;
+    reason: Text;
+};
+
+/**
+ * LockboxCheckView
+ *
+ * ``GET /api/studio/drafts/{id}/lockbox``.
+ */
+export type LockboxCheckView = {
+    /**
+     * Can Open
+     */
+    can_open: boolean;
+    /**
+     * Clean
+     *
+     * False when it is, or would be, no longer a clean check.
+     */
+    clean: boolean;
+    opened?: LockboxOpened | null;
+    /**
+     * Revision
+     *
+     * The version that would be checked. Send it when opening.
+     */
+    revision: number | null;
+    /**
+     * Times
+     *
+     * How often this person opened any part of these months, over all their strategies.
+     */
+    times: number;
+    times_text: Text;
+    /**
+     * Unclean
+     *
+     * Why it is not a clean check.
+     */
+    unclean: Array<Text>;
+    /**
+     * Waits For
+     *
+     * What is missing, the first to do first.
+     */
+    waits_for: Array<LockboxWait>;
+    /**
+     * Window End
+     */
+    window_end: string | null;
+    /**
+     * Window Start
+     *
+     * The first day kept back.
+     */
+    window_start: string | null;
+};
+
+/**
+ * LockboxOpened
+ */
+export type LockboxOpened = {
+    /**
+     * Job Id
+     */
+    job_id: string | null;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    result?: LockboxAnswer | null;
+    /**
+     * Revision
+     *
+     * The version that was checked.
+     */
+    revision: number;
+    /**
+     * Status
+     */
+    status: 'open' | 'answered';
+    /**
+     * Window End
+     */
+    window_end: string;
+    /**
+     * Window Start
+     */
+    window_start: string;
+};
+
+/**
  * LockboxOpeningView
  */
 export type LockboxOpeningView = {
@@ -15940,6 +17162,52 @@ export type LockboxOpeningView = {
 };
 
 /**
+ * LockboxRequest
+ */
+export type LockboxRequest = {
+    /**
+     * Reason
+     *
+     * Why now. It is recorded.
+     */
+    reason: string;
+    /**
+     * Revision
+     *
+     * The version to check, as the last read gave it.
+     */
+    revision: number;
+};
+
+/**
+ * LockboxStretch
+ */
+export type LockboxStretch = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Made
+     */
+    made: number | null;
+    /**
+     * N Trades
+     *
+     * Finished trades.
+     */
+    n_trades: number;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Worst Drop
+     */
+    worst_drop: number | null;
+};
+
+/**
  * LockboxView
  *
  * ``GET /api/lab/lockbox``.
@@ -15957,6 +17225,19 @@ export type LockboxView = {
      * Start
      */
     start?: string | null;
+};
+
+/**
+ * LockboxWait
+ *
+ * One thing that is missing before the final check can run.
+ */
+export type LockboxWait = {
+    /**
+     * Code
+     */
+    code: 'not_yours' | 'off' | 'done' | 'running' | 'seen' | 'unfinished' | 'hypothesis' | 'lab_run';
+    text: Text;
 };
 
 /**
@@ -16139,7 +17420,7 @@ export type LookThroughView = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -16148,6 +17429,12 @@ export type LookThroughView = {
      * Held funds (ETFs) with no holdings list, counted as one name each.
      */
     funds_without_list?: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts when it is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     look_through: LookThrough;
     /**
      * Not Looked Through
@@ -16167,6 +17454,12 @@ export type LookThroughView = {
      * Total Value
      */
     total_value: number;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Unpriced
      *
@@ -16994,6 +18287,118 @@ export type MarketSessionsView = {
 };
 
 /**
+ * MarketTaxGapView
+ *
+ * A traded ticker whose tax rests on something the data lacks.
+ */
+export type MarketTaxGapView = {
+    /**
+     * Reason
+     *
+     * company_unknown: nothing says where the company is based, so no tax was charged. size_unknown: small companies are spared and this one's value is not known, so it was charged. kind_unknown: nothing says it is a share, so it was charged.
+     */
+    reason: 'company_unknown' | 'size_unknown' | 'kind_unknown';
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * MarketTaxPaidView
+ *
+ * What one market took as tax from a backtest's trades.
+ */
+export type MarketTaxPaidView = {
+    /**
+     * Amount
+     *
+     * The money it took.
+     */
+    amount: number | null;
+    /**
+     * Country
+     *
+     * The country of the companies it covers, as an ISO code.
+     */
+    country: string;
+    /**
+     * Currency
+     *
+     * Of amount, null when it is not known.
+     */
+    currency: string | null;
+    /**
+     * Label
+     *
+     * Its name in English.
+     */
+    label: string;
+    /**
+     * Name
+     *
+     * The tax, such as uk_stamp_duty.
+     */
+    name: string;
+    /**
+     * Rates
+     *
+     * The rates that were charged, oldest first.
+     */
+    rates: Array<MarketTaxRateView>;
+};
+
+/**
+ * MarketTaxRateView
+ *
+ * A market tax's rate from the day it started.
+ */
+export type MarketTaxRateView = {
+    /**
+     * Bps
+     *
+     * The rate in basis points of the trade, 50 for 0.5%.
+     */
+    bps: number;
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Source
+     *
+     * The official page the rate was read from.
+     */
+    source: string;
+};
+
+/**
+ * MarketTaxSettings
+ *
+ * ``[backtest.costs.market_taxes]``: taxes on share trades, by the country of the company.
+ */
+export type MarketTaxSettings = {
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Exempt
+     */
+    exempt?: Array<string>;
+    /**
+     * Facts
+     */
+    facts?: {
+        [key: string]: TaxFacts;
+    };
+    /**
+     * On
+     */
+    on?: string | null;
+};
+
+/**
  * MaxHoldingSettings
  */
 export type MaxHoldingSettings = {
@@ -17084,6 +18489,10 @@ export type MeView = {
      * Mfa Fresh
      */
     mfa_fresh: boolean;
+    /**
+     * Number Locale
+     */
+    number_locale?: string | null;
     /**
      * Passkeys
      */
@@ -17999,6 +19408,148 @@ export type MonthlyReturn = {
 };
 
 /**
+ * MoveGroup
+ *
+ * Holdings that move closely together, so they act like one.
+ */
+export type MoveGroup = {
+    /**
+     * Alike
+     *
+     * Average likeness of its pairs.
+     */
+    alike: number;
+    /**
+     * Money Share
+     */
+    money_share: number | null;
+    /**
+     * Risk Share
+     */
+    risk_share: number;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
+ * MoveReason
+ *
+ * A dated fact between the two closes. It may explain the move.
+ */
+export type MoveReason = {
+    /**
+     * Amount
+     */
+    amount?: number | null;
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Items
+     */
+    items?: Array<string>;
+    /**
+     * Kind
+     */
+    kind: 'earnings' | 'filing' | 'dividend' | 'news';
+    /**
+     * Reported
+     */
+    reported?: boolean;
+    /**
+     * Source Name
+     */
+    source_name?: string | null;
+    /**
+     * Surprise Percent
+     */
+    surprise_percent?: number | null;
+    /**
+     * Timing
+     */
+    timing?: 'before' | 'during' | 'after' | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Url
+     *
+     * An https link, else null.
+     */
+    url?: string | null;
+};
+
+/**
+ * Mover
+ */
+export type Mover = {
+    /**
+     * Change Pct
+     *
+     * Between the last two closes (0.012 = 1.2 %).
+     */
+    change_pct: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Day
+     *
+     * The day of the last close.
+     */
+    day: string;
+    /**
+     * Held
+     *
+     * In one of your portfolios, else only on a watchlist.
+     */
+    held: boolean;
+    /**
+     * Last
+     *
+     * The last stored close.
+     */
+    last: number;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Previous Day
+     */
+    previous_day: string;
+    /**
+     * Reasons
+     *
+     * Dated facts between the two closes. They may explain the move, nothing says they do.
+     */
+    reasons: Array<MoveReason>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Usual Pct
+     *
+     * The average size of its daily change before that. Null with too few days.
+     */
+    usual_pct: number | null;
+};
+
+/**
  * MutedStrategyView
  */
 export type MutedStrategyView = {
@@ -18046,6 +19597,10 @@ export type NewBlock = {
      * Kind
      */
     kind: string;
+    /**
+     * Off
+     */
+    off?: boolean;
     /**
      * Set
      */
@@ -18110,6 +19665,58 @@ export type NewsView = {
      * Tickers
      */
     tickers: Array<string>;
+};
+
+/**
+ * NoFigureView
+ *
+ * A name with no figures, and why.
+ */
+export type NoFigureView = {
+    /**
+     * Currency
+     *
+     * The currency with no rate.
+     */
+    currency?: string | null;
+    /**
+     * Days
+     *
+     * Daily returns it has in the period.
+     */
+    days?: number;
+    /**
+     * First Day
+     */
+    first_day?: string | null;
+    /**
+     * Last Day
+     */
+    last_day?: string | null;
+    /**
+     * Money Share
+     *
+     * Its part of the money, if known.
+     */
+    money_share?: number | null;
+    /**
+     * Needed
+     *
+     * Fewest daily returns that count.
+     */
+    needed?: number;
+    /**
+     * Reason
+     *
+     * no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency, or on too few of the days. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with.
+     */
+    reason: 'no_prices' | 'short_history' | 'starts_late' | 'stopped' | 'few_shared_days' | 'no_ticker' | 'no_rate' | 'no_value';
+    /**
+     * Ticker
+     *
+     * The ticker, or the broker's symbol.
+     */
+    ticker: string;
 };
 
 /**
@@ -18325,6 +19932,33 @@ export type OpenHaltView = {
      * Tripped At
      */
     tripped_at?: string | null;
+};
+
+/**
+ * OpenedList
+ *
+ * A private universe everyone may see once the strategy is on trial and
+ * followed or approved.
+ */
+export type OpenedList = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * N Names
+     */
+    n_names: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Yours
+     *
+     * Only its owner may open it to everyone.
+     */
+    yours: boolean;
 };
 
 /**
@@ -19147,9 +20781,15 @@ export type OrderCostEstimate = {
      */
     spread_and_impact: number;
     /**
+     * Taxes
+     *
+     * Taxes the market takes on the trade, such as UK stamp duty.
+     */
+    taxes?: number;
+    /**
      * Total
      *
-     * spread_and_impact plus fees.
+     * spread_and_impact plus fees plus taxes.
      */
     total: number;
 };
@@ -21539,6 +23179,46 @@ export type PageWatchlistView = {
 };
 
 /**
+ * PairLikeness
+ *
+ * How alike two holdings moved, day by day.
+ */
+export type PairLikeness = {
+    /**
+     * A
+     */
+    a: string;
+    /**
+     * Alike
+     *
+     * Correlation of the daily returns: 1 moves as one, 0 unrelated, -1 opposite.
+     */
+    alike: number;
+    /**
+     * B
+     */
+    b: string;
+    /**
+     * High
+     *
+     * High end of its 95% range.
+     */
+    high: number;
+    /**
+     * Low
+     *
+     * Low end of its 95% range for this many days.
+     */
+    low: number;
+    /**
+     * Same Companies
+     *
+     * With a fund in the pair: the share of the two that is the same companies, by the funds' stored lists. Null when no list is stored.
+     */
+    same_companies?: number | null;
+};
+
+/**
  * PaperFigures
  *
  * The model book's result. Every figure is null without two days.
@@ -23852,6 +25532,10 @@ export type PnlSeries = {
     costs?: PnlCostSplitView | null;
     day_change?: DayChangeView | null;
     /**
+     * First Day
+     */
+    first_day?: string | null;
+    /**
      * Fx As Of
      */
     fx_as_of?: string | null;
@@ -23867,6 +25551,10 @@ export type PnlSeries = {
      * Live
      */
     live?: boolean | null;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown?: number | null;
     /**
      * Mwr
      */
@@ -24672,6 +26360,8 @@ export type PositionView = {
     unrealized_pnl_pct?: number | null;
     /**
      * Weight
+     *
+     * market_value_base over the book's value in its base currency (cash plus every holding with a price and an FX rate); null for a holding without either.
      */
     weight: number | null;
 };
@@ -25660,6 +27350,26 @@ export type PrivacyUpdate = {
      * Hide Amounts
      */
     hide_amounts: boolean;
+};
+
+/**
+ * PrivateList
+ *
+ * A universe only its owner may see.
+ */
+export type PrivateList = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * N Names
+     */
+    n_names: number;
+    /**
+     * All that leaves with a file: “private list, 43 names”.
+     */
+    text: Text;
 };
 
 /**
@@ -27378,6 +29088,18 @@ export type RegenerateRequest = {
 };
 
 /**
+ * RegisterDraftRequest
+ */
+export type RegisterDraftRequest = {
+    /**
+     * Open Lists
+     *
+     * The private universes the person said everyone may see: each one `trial-check` lists. Without them nothing goes on trial.
+     */
+    open_lists?: Array<string>;
+};
+
+/**
  * RehearsalBody
  */
 export type RehearsalBody = {
@@ -28865,7 +30587,13 @@ export type RiskSummaryView = {
 export type RiskView = {
     concentration: Concentration;
     /**
-     * From the portfolio's own daily values; null with under three days.
+     * Flow Fx Missing
+     *
+     * The currency of a deposit or withdrawal with no FX rate, which leaves history null.
+     */
+    flow_fx_missing?: string | null;
+    /**
+     * From the portfolio's own daily values, deposits and withdrawals taken out; null with under three days, or while one of those has no FX rate.
      */
     history: RiskStats | null;
     /**
@@ -30017,6 +31745,19 @@ export type ScreenUniverseView = {
 };
 
 /**
+ * ScriptNote
+ */
+export type ScriptNote = {
+    /**
+     * Id
+     *
+     * A stable name for the note, such as `ranking`.
+     */
+    id: string;
+    text: Text;
+};
+
+/**
  * SearchHitView
  */
 export type SearchHitView = {
@@ -30365,6 +32106,27 @@ export type SetInterval = {
      * Op
      */
     op: 'set_interval';
+};
+
+/**
+ * SetOff
+ *
+ * Switch a block off or on again. A block that is off keeps its settings
+ * and connections, and the strategy runs as if it were not there.
+ */
+export type SetOff = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Off
+     */
+    off: boolean;
+    /**
+     * Op
+     */
+    op: 'set_off';
 };
 
 /**
@@ -30817,6 +32579,26 @@ export type SignOffView = {
 };
 
 /**
+ * SignalExample
+ */
+export type SignalExample = {
+    /**
+     * Added
+     *
+     * Only the newest version gives this buy signal.
+     */
+    added: boolean;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * SignalICRequest
  */
 export type SignalIcRequest = {
@@ -30906,6 +32688,10 @@ export type SignalIcView = {
      * Strategy Id
      */
     strategy_id: string;
+    /**
+     * Tied Dates
+     */
+    tied_dates?: number;
     /**
      * Top Quantile Turnover
      */
@@ -32554,6 +34340,36 @@ export type StrategyFigures = {
 };
 
 /**
+ * StrategyFile
+ */
+export type StrategyFile = {
+    /**
+     * Checks
+     *
+     * A line this server signed: how often the strategy was checked. Null without a signing key.
+     */
+    checks: string | null;
+    /**
+     * Document
+     */
+    document: {
+        [key: string]: unknown;
+    };
+    /**
+     * Format
+     */
+    format?: 'stonks.strategy';
+    /**
+     * Private Lists
+     */
+    private_lists: Array<PrivateList>;
+    /**
+     * Version
+     */
+    version?: 1;
+};
+
+/**
  * StrategyFlow
  *
  * A registered rule strategy as blocks, to read only.
@@ -33082,6 +34898,10 @@ export type StreamHealthView = {
      */
     gaps: number;
     /**
+     * Gaps Open
+     */
+    gaps_open?: number;
+    /**
      * Last Error
      */
     last_error: string | null;
@@ -33105,6 +34925,10 @@ export type StreamHealthView = {
      * Recording
      */
     recording?: string;
+    /**
+     * Silent Feeds
+     */
+    silent_feeds?: Array<string>;
     /**
      * Source
      */
@@ -34260,6 +36084,24 @@ export type SymbolMappingView = {
 };
 
 /**
+ * SyncAllView
+ *
+ * Every connection of the caller synced at once (REQ-API-ERR-10):
+ * ``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``),
+ * ``failed`` each connection that could not sync, with the reason.
+ */
+export type SyncAllView = {
+    /**
+     * Failed
+     */
+    failed: Array<BulkFailure>;
+    /**
+     * Ok
+     */
+    ok: Array<SyncResultView>;
+};
+
+/**
  * SyncResultView
  */
 export type SyncResultView = {
@@ -34477,6 +36319,32 @@ export type TaxActionView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * TaxFacts
+ *
+ * What the lake knows about one instrument that decides its tax.
+ */
+export type TaxFacts = {
+    /**
+     * Company Country
+     */
+    company_country?: string | null;
+    /**
+     * Kind
+     */
+    kind?: string | null;
+    /**
+     * Listed On
+     */
+    listed_on?: string | null;
+    /**
+     * Values Eur
+     */
+    values_eur?: {
+        [key: string]: number;
+    };
 };
 
 /**
@@ -35807,6 +37675,12 @@ export type TicketView = {
      */
     decided_by: string | null;
     /**
+     * Decided Source
+     *
+     * Where a person approved or rejected it (REQ-UX-XAREA-3): ``console``, ``telegram``, ``cli`` (the server's shell), ``api`` (a token) or ``assistant``. Null for an automatic decision, a shared reader and one made before this was recorded.
+     */
+    decided_source?: 'console' | 'telegram' | 'cli' | 'api' | 'assistant' | 'system' | null;
+    /**
      * Decided With
      *
      * How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh second factor in the browser, ``typed`` with the typed phrase on the server. Null for a rejection, an automatic decision and one made before this was recorded.
@@ -35988,6 +37862,326 @@ export type TimezoneView = {
      * Timezone
      */
     timezone: string;
+};
+
+/**
+ * TodayMarketsView
+ */
+export type TodayMarketsView = {
+    /**
+     * Data As Of
+     *
+     * The last price day behind the moves and the charts; null without any (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
+    /**
+     * Exchanges
+     */
+    exchanges: Array<ExchangeState>;
+    /**
+     * Follows Exchanges
+     *
+     * The exchanges are the ones you use. False: the usual ones, for a start.
+     */
+    follows_exchanges: boolean;
+    /**
+     * Headlines
+     */
+    headlines: Array<Headline>;
+    /**
+     * Headlines About
+     *
+     * followed: what you hold and watch. market: the index charts, while you follow nothing.
+     */
+    headlines_about: 'followed' | 'market';
+    /**
+     * Held
+     *
+     * Instruments your portfolios hold.
+     */
+    held: number;
+    /**
+     * Indices
+     */
+    indices: Array<IndexLine>;
+    /**
+     * Missing
+     *
+     * Kinds of data the lake holds nothing of, so the page can say so.
+     */
+    missing: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Movers
+     *
+     * Held ones first, then watched. The most unusual move comes first.
+     */
+    movers: Array<Mover>;
+    /**
+     * Quiet
+     *
+     * Followed instruments with a recent price that are not listed: they stand out less.
+     */
+    quiet: number;
+    /**
+     * Read At
+     */
+    read_at: string;
+    /**
+     * Unpriced
+     *
+     * Followed instruments without a recent price, the first few.
+     */
+    unpriced: Array<string>;
+    /**
+     * Unpriced Count
+     */
+    unpriced_count: number;
+    /**
+     * Unread
+     *
+     * Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.
+     */
+    unread: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Watched
+     *
+     * Instruments only on your watchlists.
+     */
+    watched: number;
+};
+
+/**
+ * TogetherRequest
+ */
+export type TogetherRequest = {
+    /**
+     * As Of
+     *
+     * Last day of prices, and the fund lists known on it. Default today. The holdings are always the latest ones.
+     */
+    as_of?: string | null;
+    /**
+     * Basket
+     *
+     * With a portfolio: names you think of buying. Nothing is ordered.
+     */
+    basket?: Array<BasketLine>;
+    /**
+     * Currency
+     *
+     * Currency of a list or a watchlist. Default: the one its names share, else your own portfolio's. A portfolio always uses its own.
+     */
+    currency?: string | null;
+    /**
+     * Names
+     */
+    names?: Array<ListedName>;
+    /**
+     * Pairs
+     *
+     * Every pair of the largest names, for a grid. False sends only the most and the least alike.
+     */
+    pairs?: boolean;
+    /**
+     * Period
+     *
+     * How far back, ending on as_of.
+     */
+    period?: '3m' | '6m' | '1y' | '3y' | '5y';
+    /**
+     * Portfolio Id
+     *
+     * Default: your own book.
+     */
+    portfolio_id?: string | null;
+    /**
+     * Source
+     *
+     * portfolio (one of yours), watchlist (one of yours) or list (names below).
+     */
+    source?: 'portfolio' | 'watchlist' | 'list';
+    /**
+     * Start
+     *
+     * First day, instead of a period.
+     */
+    start?: string | null;
+    /**
+     * Watchlist Id
+     */
+    watchlist_id?: string | null;
+};
+
+/**
+ * TogetherView
+ */
+export type TogetherView = {
+    /**
+     * As Of
+     *
+     * Last day that may be read.
+     */
+    as_of: string;
+    basket?: BasketView | null;
+    /**
+     * Cash
+     */
+    cash: number | null;
+    /**
+     * Closest
+     */
+    closest: Array<PairLikeness>;
+    /**
+     * Companies
+     *
+     * The same risk with funds split into companies. Empty without a fund list.
+     */
+    companies: Array<CompanyRisk>;
+    /**
+     * Converted
+     *
+     * Currencies converted with the rate of each day.
+     */
+    converted: Array<string>;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Currency Assumed
+     *
+     * Names with no stored currency. Their prices count as the answer's currency.
+     */
+    currency_assumed: Array<string>;
+    /**
+     * Data As Of
+     *
+     * The last price day behind the figures (REQ-API-CORE-18).
+     */
+    readonly data_as_of: string | null;
+    /**
+     * Different Hours
+     *
+     * Some of these markets close hours apart, so by the day they look less alike than they are.
+     */
+    different_hours: boolean;
+    /**
+     * Equal Money
+     *
+     * The same money is counted in each name.
+     */
+    equal_money: boolean;
+    /**
+     * Farthest
+     *
+     * The least alike pairs, the lowest first.
+     */
+    farthest: Array<PairLikeness>;
+    /**
+     * First Day
+     *
+     * First close behind the figures.
+     */
+    first_day: string | null;
+    /**
+     * Funds
+     */
+    funds: Array<FundListView>;
+    /**
+     * Funds Without List
+     */
+    funds_without_list: Array<string>;
+    /**
+     * Groups
+     */
+    groups: Array<MoveGroup>;
+    /**
+     * Holdings
+     *
+     * The largest risk share first.
+     */
+    holdings: Array<HoldingRisk>;
+    /**
+     * Last Day
+     *
+     * Last close behind the figures.
+     */
+    last_day: string | null;
+    /**
+     * Left Out
+     */
+    left_out: Array<NoFigureView>;
+    /**
+     * Limited By
+     *
+     * Names whose first price, or first exchange rate, makes the days start late.
+     */
+    limited_by: Array<string>;
+    /**
+     * Names Left
+     *
+     * Names past the limit that were not read.
+     */
+    names_left: number;
+    /**
+     * Needed Days
+     */
+    needed_days?: number;
+    /**
+     * Order
+     *
+     * Names of the grid, those that move alike side by side.
+     */
+    order: Array<string>;
+    /**
+     * Pairs
+     *
+     * Every pair of the names in order.
+     */
+    pairs: Array<PairLikeness>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Shared Days
+     *
+     * Daily returns every name has.
+     */
+    shared_days: number;
+    /**
+     * Source
+     */
+    source: 'portfolio' | 'watchlist' | 'list';
+    /**
+     * Stale Day
+     *
+     * last_day when it is older than one trading day, null when it is fresh.
+     */
+    stale_day: string | null;
+    /**
+     * Start
+     *
+     * First day asked for.
+     */
+    start: string;
+    /**
+     * Title
+     *
+     * The watchlist's name.
+     */
+    title?: string | null;
+    /**
+     * Total Value
+     *
+     * Everything, cash included. Null for a list.
+     */
+    total_value: number | null;
+    /**
+     * Watchlist Id
+     */
+    watchlist_id?: string | null;
+    whole: WholeRisk;
 };
 
 /**
@@ -36832,12 +39026,100 @@ export type TradingScopeView = {
 };
 
 /**
+ * TradingViewScript
+ *
+ * The rules as a Pine Script file, or the reasons there is none.
+ */
+export type TradingViewScript = {
+    /**
+     * Different
+     *
+     * What the script does in another way than Stonks. Also in the file.
+     */
+    different: Array<ScriptNote>;
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Made On
+     */
+    made_on: string;
+    /**
+     * Missing
+     *
+     * What Stonks does that the script does not. Also in the file.
+     */
+    missing: Array<ScriptNote>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Pine Version
+     */
+    pine_version: number;
+    /**
+     * Refused
+     *
+     * Why there is no script. Empty when there is.
+     */
+    refused: Array<ScriptNote>;
+    /**
+     * Script
+     *
+     * The whole file. Null when `refused` has a reason.
+     */
+    script: string | null;
+    /**
+     * Version
+     *
+     * Which rules these are, as the script's header says it: `draft, version 3`, or `strategy` and its id.
+     */
+    version: string;
+};
+
+/**
+ * TrailingYear
+ *
+ * The twelve months to ``period_end``, with the balance on that day.
+ */
+export type TrailingYear = {
+    /**
+     * Figures
+     */
+    figures: {
+        [key: string]: FiledFigure;
+    };
+    /**
+     * Filing Date
+     */
+    filing_date: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Ratios
+     */
+    ratios: {
+        [key: string]: AccountRatio;
+    };
+};
+
+/**
  * TrialCheckView
  *
  * Which of a draft's names the daily trading run trades
  * (REQ-FLOW-TEST-10).
  */
 export type TrialCheckView = {
+    /**
+     * Hypothesis
+     *
+     * The reason everyone will read.
+     */
+    hypothesis?: string;
     /**
      * N Names
      *
@@ -36856,6 +39138,34 @@ export type TrialCheckView = {
      * How many of them the daily trading run does not trade.
      */
     n_untraded: number;
+    /**
+     * Notes
+     *
+     * The notes everyone will read.
+     */
+    notes?: string;
+    /**
+     * Off
+     *
+     * Each stop, gate or other step that is switched off.
+     */
+    off?: Array<Text>;
+    /**
+     * Own List
+     *
+     * The stored universe the rules choose from. The daily trading run scores the strategy over its members of the day instead of its own list.
+     */
+    own_list?: string | null;
+    /**
+     * Private Lists
+     *
+     * Private universes everyone could see from then on. Send their ids as `open_lists`.
+     */
+    private_lists?: Array<OpenedList>;
+    /**
+     * Said when the rules decide more than once a day: the daily trading run decides once, so it would not trade them as tested.
+     */
+    slower?: Text | null;
     /**
      * Untraded
      *
@@ -37730,6 +40040,23 @@ export type UnprotectedPositionView = {
 };
 
 /**
+ * UpgradeBlock
+ *
+ * Move a block to the newest version of its maths. Until somebody does,
+ * a strategy keeps the version it was built on.
+ */
+export type UpgradeBlock = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Op
+     */
+    op: 'upgrade_block';
+};
+
+/**
  * UsRegulatoryFees
  *
  * US regulatory transaction fees, passed through by IBKR on either plan.
@@ -37913,6 +40240,129 @@ export type ValidationIssue = {
 };
 
 /**
+ * ValueChangeView
+ */
+export type ValueChangeView = {
+    /**
+     * What belongs to no holding. The holdings and this row add up to the change.
+     */
+    account: ValuePartsView | null;
+    /**
+     * Change
+     *
+     * end_value less start_value: the sum of the parts.
+     */
+    change: number | null;
+    costs: ValueCostsView | null;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Currency Not Counted
+     *
+     * True when a paper portfolio holds shares in another currency: it counts them one for one, so currency moves are not in its value.
+     */
+    currency_not_counted?: boolean;
+    /**
+     * End Day
+     */
+    end_day: string | null;
+    /**
+     * End Value
+     */
+    end_value: number | null;
+    /**
+     * Fx Missing
+     *
+     * Currencies with no rate.
+     */
+    fx_missing?: Array<string>;
+    /**
+     * Gain
+     *
+     * The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved.
+     */
+    gain: number | null;
+    /**
+     * Holdings
+     *
+     * One row per holding, the largest effect first.
+     */
+    holdings?: Array<HoldingChangeView>;
+    /**
+     * Notes
+     */
+    notes?: Array<string>;
+    parts: ValuePartsView | null;
+    /**
+     * Period
+     */
+    period: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Series
+     *
+     * paper, or live (real money).
+     */
+    series: 'paper' | 'live';
+    /**
+     * Start Day
+     *
+     * Null when the history does not reach back so far.
+     */
+    start_day: string | null;
+    /**
+     * Start Value
+     */
+    start_value: number | null;
+    unexplained: ValueUnexplainedView | null;
+    /**
+     * Unpriced
+     *
+     * Holdings with no price or rate, left out of the split.
+     */
+    unpriced?: Array<string>;
+};
+
+/**
+ * ValueCostsView
+ *
+ * The costs part by kind, negative when paid.
+ */
+export type ValueCostsView = {
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Fees
+     *
+     * Fees of the trades.
+     */
+    fees: number;
+    /**
+     * Other
+     *
+     * Borrow fees, debit interest and fees of no trade.
+     */
+    other: number;
+    /**
+     * Slippage
+     *
+     * Fill price against the market price when the order arrived. 0 when no arrival price was recorded.
+     */
+    slippage: number;
+};
+
+/**
  * ValueCount
  */
 export type ValueCount = {
@@ -37946,6 +40396,74 @@ export type ValueName = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * ValuePartsView
+ *
+ * What each cause added to the value, or took from it when negative.
+ */
+export type ValuePartsView = {
+    /**
+     * Cash
+     *
+     * Interest and other cash entries.
+     */
+    cash: number;
+    /**
+     * Costs
+     *
+     * Fees, slippage and financing, negative when paid.
+     */
+    costs: number;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Deposits
+     *
+     * Deposits less withdrawals. Money moved, never a gain.
+     */
+    deposits: number;
+    /**
+     * Dividends
+     *
+     * Dividends received, net of withholding.
+     */
+    dividends: number;
+    /**
+     * Exchange Rates
+     *
+     * What moves of exchange rates added.
+     */
+    exchange_rates: number;
+    /**
+     * Price
+     *
+     * Price moves of the shares held at the start, up to the end or their sale.
+     */
+    price: number;
+    /**
+     * Total
+     *
+     * The sum of the parts.
+     */
+    total: number;
+    /**
+     * Trades
+     *
+     * What the shares bought (or sold short) in the period made since. The money a purchase cost is not a loss and is not in here.
+     */
+    trades: number;
+    /**
+     * Unexplained
+     *
+     * What is left over, never folded into another part.
+     */
+    unexplained: number;
 };
 
 /**
@@ -37986,6 +40504,38 @@ export type ValueSourceView = {
      * Statement
      */
     statement: string;
+};
+
+/**
+ * ValueUnexplainedView
+ *
+ * Where the left over amount was found. The three can cancel.
+ */
+export type ValueUnexplainedView = {
+    /**
+     * Cash
+     *
+     * Cash that moved with no entry behind it.
+     */
+    cash: number;
+    /**
+     * Currency
+     *
+     * The base currency every amount is in.
+     */
+    currency: string;
+    /**
+     * Prices
+     *
+     * The snapshots' own values against the prices known now: a price corrected later, a holding with no price, or a split booked late.
+     */
+    prices: number;
+    /**
+     * Shares
+     *
+     * Shares held at the end that no trade or split accounts for, at the end price.
+     */
+    shares: number;
 };
 
 /**
@@ -38218,6 +40768,23 @@ export type VerifyResultView = {
 };
 
 /**
+ * VersionChange
+ */
+export type VersionChange = {
+    /**
+     * Block
+     *
+     * The block it is about. Null: the whole strategy.
+     */
+    block: string | null;
+    /**
+     * Kind
+     */
+    kind: 'added' | 'removed' | 'changed' | 'text';
+    text: Text;
+};
+
+/**
  * VersionChangeRequest
  *
  * Body of a swap or a reject. Both need a ``reason``. A swap
@@ -38235,6 +40802,26 @@ export type VersionChangeRequest = {
      * Why, kept in the status history and the audit log.
      */
     reason: string;
+};
+
+/**
+ * VersionComparison
+ *
+ * ``GET /api/studio/drafts/{id}/compare``: two versions, the older first.
+ */
+export type VersionComparison = {
+    after: VersionSide;
+    before: VersionSide;
+    /**
+     * Said when the two results do not answer the same question.
+     */
+    caveat: Text | null;
+    /**
+     * Changes
+     *
+     * Empty when both are the same strategy.
+     */
+    changes: Array<VersionChange>;
 };
 
 /**
@@ -38369,6 +40956,87 @@ export type VersionLineageView = {
      * Uv Lock
      */
     uv_lock?: string | null;
+};
+
+/**
+ * VersionResult
+ *
+ * The newest finished backtest of one version.
+ */
+export type VersionResult = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Made
+     */
+    made: number | null;
+    /**
+     * N Checks
+     *
+     * Results of this strategy seen by then.
+     */
+    n_checks: number | null;
+    /**
+     * N Names
+     */
+    n_names: number | null;
+    /**
+     * N Trades
+     */
+    n_trades: number | null;
+    /**
+     * Sharpe
+     *
+     * Null when it has too few trades to judge.
+     */
+    sharpe: number | null;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Worst Drop
+     */
+    worst_drop: number | null;
+};
+
+/**
+ * VersionSide
+ */
+export type VersionSide = {
+    /**
+     * After Lockbox
+     *
+     * Made after the months kept back were seen.
+     */
+    after_lockbox: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * On Trial
+     */
+    on_trial: boolean;
+    result: VersionResult | null;
+    /**
+     * Tested
+     */
+    tested: boolean;
+    /**
+     * Updated At
+     */
+    updated_at: string;
 };
 
 /**
@@ -38738,6 +41406,48 @@ export type WhileAwayView = {
      * The last event you saw.
      */
     sinceSeq: number;
+};
+
+/**
+ * WholeRisk
+ *
+ * Everything held, seen as one.
+ */
+export type WholeRisk = {
+    /**
+     * Holdings
+     *
+     * Holdings behind the figures.
+     */
+    holdings: number;
+    /**
+     * Independent Bets
+     *
+     * How many equal, unrelated holdings would spread risk as well (the square of the diversification ratio). Null when too little could be measured.
+     */
+    independent_bets: number | null;
+    /**
+     * Largest
+     *
+     * The holding with the largest risk share.
+     */
+    largest: string | null;
+    /**
+     * Largest Risk Share
+     */
+    largest_risk_share: number | null;
+    /**
+     * Measured Share
+     *
+     * Part of the invested money that has figures (1 = all).
+     */
+    measured_share: number;
+    /**
+     * Yearly Swing
+     *
+     * Yearly volatility of today's holdings over these days, cash included.
+     */
+    yearly_swing: number | null;
 };
 
 /**
@@ -39229,7 +41939,7 @@ export type BarSeriesWritable = {
     /**
      * Adjusted
      *
-     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.
+     * True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13), and the volume of daily and longer bars is in today's shares. False: prices and volume as traded. adj_close is always adjusted.
      */
     adjusted?: boolean;
     /**
@@ -39329,6 +42039,24 @@ export type ChartViewWritable = {
      */
     currency?: string | null;
     /**
+     * Day Change Since
+     *
+     * Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed.
+     */
+    day_change_since?: string | null;
+    /**
+     * Delisted
+     *
+     * True when the name is delisted.
+     */
+    delisted?: boolean;
+    /**
+     * Delisted On
+     *
+     * The day the name stopped trading; null while listed or unknown.
+     */
+    delisted_on?: string | null;
+    /**
      * Fills
      */
     fills: Array<ChartFillView>;
@@ -39336,6 +42064,18 @@ export type ChartViewWritable = {
      * Interval
      */
     interval: string;
+    /**
+     * Last Session
+     *
+     * The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8).
+     */
+    last_session?: string | null;
+    /**
+     * Name
+     *
+     * The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it.
+     */
+    name?: string | null;
     /**
      * Portfolio Id
      */
@@ -39345,9 +42085,21 @@ export type ChartViewWritable = {
      */
     signals: Array<ChartSignalView>;
     /**
+     * Stale
+     *
+     * True when the newest bar is older than last_session (a delisted name is never stale).
+     */
+    stale?: boolean;
+    /**
      * Ticker
      */
     ticker: string;
+    /**
+     * Trading
+     *
+     * Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio.
+     */
+    trading?: 'paper' | 'live' | null;
     /**
      * Truncated
      */
@@ -39474,7 +42226,7 @@ export type InsightsViewWritable = {
     /**
      * Currency
      *
-     * Reporting currency. Amounts are not FX-converted.
+     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -39491,7 +42243,7 @@ export type InsightsViewWritable = {
     /**
      * Fx As Of
      *
-     * The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).
+     * The oldest exchange rate day behind the amounts; null when no rate was needed (REQ-BOOKS-X-12).
      */
     fx_as_of?: string | null;
     /**
@@ -39587,14 +42339,22 @@ export type InsightsViewWritable = {
     taken_at: string | null;
     /**
      * Total Value
+     *
+     * Cash plus every holding with a price and an FX rate. What it leaves out is named in unpriced and unconverted.
      */
     total_value: number;
     /**
      * Total Value Base
      *
-     * Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate.
+     * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconverted
+     *
+     * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unconverted?: Array<string>;
     /**
      * Uncovered
      *
@@ -39701,6 +42461,252 @@ export type PortfolioViewWritable = {
      * Sum of the positions' unrealized_pnl (priced, known cost).
      */
     unrealized_pnl?: number;
+};
+
+/**
+ * TodayMarketsView
+ */
+export type TodayMarketsViewWritable = {
+    /**
+     * Exchanges
+     */
+    exchanges: Array<ExchangeState>;
+    /**
+     * Follows Exchanges
+     *
+     * The exchanges are the ones you use. False: the usual ones, for a start.
+     */
+    follows_exchanges: boolean;
+    /**
+     * Headlines
+     */
+    headlines: Array<Headline>;
+    /**
+     * Headlines About
+     *
+     * followed: what you hold and watch. market: the index charts, while you follow nothing.
+     */
+    headlines_about: 'followed' | 'market';
+    /**
+     * Held
+     *
+     * Instruments your portfolios hold.
+     */
+    held: number;
+    /**
+     * Indices
+     */
+    indices: Array<IndexLine>;
+    /**
+     * Missing
+     *
+     * Kinds of data the lake holds nothing of, so the page can say so.
+     */
+    missing: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Movers
+     *
+     * Held ones first, then watched. The most unusual move comes first.
+     */
+    movers: Array<Mover>;
+    /**
+     * Quiet
+     *
+     * Followed instruments with a recent price that are not listed: they stand out less.
+     */
+    quiet: number;
+    /**
+     * Read At
+     */
+    read_at: string;
+    /**
+     * Unpriced
+     *
+     * Followed instruments without a recent price, the first few.
+     */
+    unpriced: Array<string>;
+    /**
+     * Unpriced Count
+     */
+    unpriced_count: number;
+    /**
+     * Unread
+     *
+     * Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none.
+     */
+    unread: Array<'prices' | 'calendars' | 'news' | 'indices'>;
+    /**
+     * Watched
+     *
+     * Instruments only on your watchlists.
+     */
+    watched: number;
+};
+
+/**
+ * TogetherView
+ */
+export type TogetherViewWritable = {
+    /**
+     * As Of
+     *
+     * Last day that may be read.
+     */
+    as_of: string;
+    basket?: BasketView | null;
+    /**
+     * Cash
+     */
+    cash: number | null;
+    /**
+     * Closest
+     */
+    closest: Array<PairLikeness>;
+    /**
+     * Companies
+     *
+     * The same risk with funds split into companies. Empty without a fund list.
+     */
+    companies: Array<CompanyRisk>;
+    /**
+     * Converted
+     *
+     * Currencies converted with the rate of each day.
+     */
+    converted: Array<string>;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Currency Assumed
+     *
+     * Names with no stored currency. Their prices count as the answer's currency.
+     */
+    currency_assumed: Array<string>;
+    /**
+     * Different Hours
+     *
+     * Some of these markets close hours apart, so by the day they look less alike than they are.
+     */
+    different_hours: boolean;
+    /**
+     * Equal Money
+     *
+     * The same money is counted in each name.
+     */
+    equal_money: boolean;
+    /**
+     * Farthest
+     *
+     * The least alike pairs, the lowest first.
+     */
+    farthest: Array<PairLikeness>;
+    /**
+     * First Day
+     *
+     * First close behind the figures.
+     */
+    first_day: string | null;
+    /**
+     * Funds
+     */
+    funds: Array<FundListView>;
+    /**
+     * Funds Without List
+     */
+    funds_without_list: Array<string>;
+    /**
+     * Groups
+     */
+    groups: Array<MoveGroup>;
+    /**
+     * Holdings
+     *
+     * The largest risk share first.
+     */
+    holdings: Array<HoldingRisk>;
+    /**
+     * Last Day
+     *
+     * Last close behind the figures.
+     */
+    last_day: string | null;
+    /**
+     * Left Out
+     */
+    left_out: Array<NoFigureView>;
+    /**
+     * Limited By
+     *
+     * Names whose first price, or first exchange rate, makes the days start late.
+     */
+    limited_by: Array<string>;
+    /**
+     * Names Left
+     *
+     * Names past the limit that were not read.
+     */
+    names_left: number;
+    /**
+     * Needed Days
+     */
+    needed_days?: number;
+    /**
+     * Order
+     *
+     * Names of the grid, those that move alike side by side.
+     */
+    order: Array<string>;
+    /**
+     * Pairs
+     *
+     * Every pair of the names in order.
+     */
+    pairs: Array<PairLikeness>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Shared Days
+     *
+     * Daily returns every name has.
+     */
+    shared_days: number;
+    /**
+     * Source
+     */
+    source: 'portfolio' | 'watchlist' | 'list';
+    /**
+     * Stale Day
+     *
+     * last_day when it is older than one trading day, null when it is fresh.
+     */
+    stale_day: string | null;
+    /**
+     * Start
+     *
+     * First day asked for.
+     */
+    start: string;
+    /**
+     * Title
+     *
+     * The watchlist's name.
+     */
+    title?: string | null;
+    /**
+     * Total Value
+     *
+     * Everything, cash included. Null for a list.
+     */
+    total_value: number | null;
+    /**
+     * Watchlist Id
+     */
+    watchlist_id?: string | null;
+    whole: WholeRisk;
 };
 
 /**
@@ -45782,6 +48788,55 @@ export type UpdateMeResponses = {
 
 export type UpdateMeResponse = UpdateMeResponses[keyof UpdateMeResponses];
 
+export type SetMyFormatData = {
+    body: FormatRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/format';
+};
+
+export type SetMyFormatErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetMyFormatError = SetMyFormatErrors[keyof SetMyFormatErrors];
+
+export type SetMyFormatResponses = {
+    /**
+     * Successful Response
+     */
+    200: FormatView;
+};
+
+export type SetMyFormatResponse = SetMyFormatResponses[keyof SetMyFormatResponses];
+
 export type SetMyLanguageData = {
     body: LanguageRequest;
     path?: never;
@@ -49710,6 +52765,54 @@ export type GetChartResponses = {
 
 export type GetChartResponse = GetChartResponses[keyof GetChartResponses];
 
+export type FetchChartDataData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: never;
+    url: '/api/charts/{ticker}/fetch';
+};
+
+export type FetchChartDataErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type FetchChartDataError = FetchChartDataErrors[keyof FetchChartDataErrors];
+
+export type FetchChartDataResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type FetchChartDataResponse = FetchChartDataResponses[keyof FetchChartDataResponses];
+
 export type GetForecastFanData = {
     body?: never;
     path: {
@@ -50129,6 +53232,47 @@ export type ListProvidersResponses = {
 };
 
 export type ListProvidersResponse = ListProvidersResponses[keyof ListProvidersResponses];
+
+export type SyncAllConnectionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/connections/sync';
+};
+
+export type SyncAllConnectionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SyncAllConnectionsError = SyncAllConnectionsErrors[keyof SyncAllConnectionsErrors];
+
+export type SyncAllConnectionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SyncAllView;
+};
+
+export type SyncAllConnectionsResponse = SyncAllConnectionsResponses[keyof SyncAllConnectionsResponses];
 
 export type DeleteConnectionData = {
     body?: never;
@@ -53840,6 +56984,52 @@ export type PauseBackfillResponses = {
 
 export type PauseBackfillResponse = PauseBackfillResponses[keyof PauseBackfillResponses];
 
+export type PreviewBackfillPhaseData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Phase
+         */
+        phase: string;
+    };
+    url: '/api/ingest/backfill/preview';
+};
+
+export type PreviewBackfillPhaseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PreviewBackfillPhaseError = PreviewBackfillPhaseErrors[keyof PreviewBackfillPhaseErrors];
+
+export type PreviewBackfillPhaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: BackfillPreviewView;
+};
+
+export type PreviewBackfillPhaseResponse = PreviewBackfillPhaseResponses[keyof PreviewBackfillPhaseResponses];
+
 export type ResumeBackfillData = {
     body: BackfillReasonBody;
     path?: never;
@@ -53958,7 +57148,7 @@ export type StartBackfillResponses = {
     /**
      * Successful Response
      */
-    200: BackfillStatusView;
+    202: BackfillStatusView;
 };
 
 export type StartBackfillResponse = StartBackfillResponses[keyof StartBackfillResponses];
@@ -54614,6 +57804,47 @@ export type GetStrategyReturnsResponses = {
 
 export type GetStrategyReturnsResponse = GetStrategyReturnsResponses[keyof GetStrategyReturnsResponses];
 
+export type GetTogetherData = {
+    body: TogetherRequest;
+    path?: never;
+    query?: never;
+    url: '/api/insights/together';
+};
+
+export type GetTogetherErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetTogetherError = GetTogetherErrors[keyof GetTogetherErrors];
+
+export type GetTogetherResponses = {
+    /**
+     * Successful Response
+     */
+    200: TogetherView;
+};
+
+export type GetTogetherResponse = GetTogetherResponses[keyof GetTogetherResponses];
+
 export type GetInsightsTotalsData = {
     body?: never;
     path?: never;
@@ -54654,6 +57885,60 @@ export type GetInsightsTotalsResponses = {
 };
 
 export type GetInsightsTotalsResponse = GetInsightsTotalsResponses[keyof GetInsightsTotalsResponses];
+
+export type GetValueChangeData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Period
+         *
+         * The same periods as pnl in GET /api/insights.
+         */
+        period?: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/insights/value-change';
+};
+
+export type GetValueChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetValueChangeError = GetValueChangeErrors[keyof GetValueChangeErrors];
+
+export type GetValueChangeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ValueChangeView;
+};
+
+export type GetValueChangeResponse = GetValueChangeResponses[keyof GetValueChangeResponses];
 
 export type ListJobsData = {
     body?: never;
@@ -55711,6 +58996,52 @@ export type CreatePlaybookResponses = {
 };
 
 export type CreatePlaybookResponse = CreatePlaybookResponses[keyof CreatePlaybookResponses];
+
+export type GetPlaybookData = {
+    body?: never;
+    path: {
+        /**
+         * Playbook Id
+         */
+        playbook_id: string;
+    };
+    query?: never;
+    url: '/api/journal/playbooks/{playbook_id}';
+};
+
+export type GetPlaybookErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlaybookError = GetPlaybookErrors[keyof GetPlaybookErrors];
+
+export type GetPlaybookResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlaybookView;
+};
+
+export type GetPlaybookResponse = GetPlaybookResponses[keyof GetPlaybookResponses];
 
 export type UpdatePlaybookData = {
     body: PlaybookUpdate;
@@ -58207,6 +61538,69 @@ export type GetInstrumentOverviewResponses = {
 };
 
 export type GetInstrumentOverviewResponse = GetInstrumentOverviewResponses[keyof GetInstrumentOverviewResponses];
+
+export type GetFiledAccountsData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Quarters
+         */
+        quarters?: number;
+        /**
+         * Years
+         */
+        years?: number;
+        /**
+         * As Of
+         *
+         * Answer with what was filed by this day (P12). Default: today.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/instruments/{ticker}/filed-accounts';
+};
+
+export type GetFiledAccountsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFiledAccountsError = GetFiledAccountsErrors[keyof GetFiledAccountsErrors];
+
+export type GetFiledAccountsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyFiledAccounts;
+};
+
+export type GetFiledAccountsResponse = GetFiledAccountsResponses[keyof GetFiledAccountsResponses];
 
 export type ListListingsData = {
     body?: never;
@@ -62172,6 +65566,12 @@ export type GetPnlData = {
          */
         since?: string | null;
         /**
+         * View
+         *
+         * ``overview``: the same figures with the last three months of ``rows`` only, and without ``base_rows``.
+         */
+        view?: 'full' | 'overview';
+        /**
          * Portfolio Id
          *
          * One of your portfolios (404 otherwise). Default: your own book.
@@ -62554,6 +65954,52 @@ export type ListTradingModesResponses = {
 };
 
 export type ListTradingModesResponse = ListTradingModesResponses[keyof ListTradingModesResponses];
+
+export type ClosePortfolioData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}';
+};
+
+export type ClosePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClosePortfolioError = ClosePortfolioErrors[keyof ClosePortfolioErrors];
+
+export type ClosePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ClosePortfolioResponse = ClosePortfolioResponses[keyof ClosePortfolioResponses];
 
 export type RenamePortfolioData = {
     body: PortfolioRename;
@@ -69879,6 +73325,69 @@ export type GetDraftChecksResponses = {
 
 export type GetDraftChecksResponse = GetDraftChecksResponses[keyof GetDraftChecksResponses];
 
+export type CompareDraftVersionsData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query: {
+        /**
+         * First
+         *
+         * The number of one version.
+         */
+        first: number;
+        /**
+         * Second
+         *
+         * The number of the other one.
+         */
+        second: number;
+    };
+    url: '/api/studio/drafts/{draft_id}/compare';
+};
+
+export type CompareDraftVersionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CompareDraftVersionsError = CompareDraftVersionsErrors[keyof CompareDraftVersionsErrors];
+
+export type CompareDraftVersionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: VersionComparison;
+};
+
+export type CompareDraftVersionsResponse = CompareDraftVersionsResponses[keyof CompareDraftVersionsResponses];
+
 export type DisableDraftData = {
     body: StatusChangeRequest;
     path: {
@@ -70078,6 +73587,106 @@ export type EstimateDraftTestResponses = {
 };
 
 export type EstimateDraftTestResponse = EstimateDraftTestResponses[keyof EstimateDraftTestResponses];
+
+export type PreviewDraftExportData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/export';
+};
+
+export type PreviewDraftExportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PreviewDraftExportError = PreviewDraftExportErrors[keyof PreviewDraftExportErrors];
+
+export type PreviewDraftExportResponses = {
+    /**
+     * Successful Response
+     */
+    200: ExportPreview;
+};
+
+export type PreviewDraftExportResponse = PreviewDraftExportResponses[keyof PreviewDraftExportResponses];
+
+export type ExportDraftData = {
+    body: ExportRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/export';
+};
+
+export type ExportDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportDraftError = ExportDraftErrors[keyof ExportDraftErrors];
+
+export type ExportDraftResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyFile;
+};
+
+export type ExportDraftResponse = ExportDraftResponses[keyof ExportDraftResponses];
 
 export type GetDraftFlowData = {
     body?: never;
@@ -70382,6 +73991,106 @@ export type StartDraftLabRunResponses = {
 
 export type StartDraftLabRunResponse = StartDraftLabRunResponses[keyof StartDraftLabRunResponses];
 
+export type GetDraftLockboxData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/lockbox';
+};
+
+export type GetDraftLockboxErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDraftLockboxError = GetDraftLockboxErrors[keyof GetDraftLockboxErrors];
+
+export type GetDraftLockboxResponses = {
+    /**
+     * Successful Response
+     */
+    200: LockboxCheckView;
+};
+
+export type GetDraftLockboxResponse = GetDraftLockboxResponses[keyof GetDraftLockboxResponses];
+
+export type OpenDraftLockboxData = {
+    body: LockboxRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/lockbox';
+};
+
+export type OpenDraftLockboxErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type OpenDraftLockboxError = OpenDraftLockboxErrors[keyof OpenDraftLockboxErrors];
+
+export type OpenDraftLockboxResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type OpenDraftLockboxResponse = OpenDraftLockboxResponses[keyof OpenDraftLockboxResponses];
+
 export type MoveDraftPracticeEndData = {
     body: PracticeEndUpdate;
     path: {
@@ -70486,7 +74195,10 @@ export type QuickTestDraftResponses = {
 export type QuickTestDraftResponse = QuickTestDraftResponses[keyof QuickTestDraftResponses];
 
 export type RegisterDraftData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: RegisterDraftRequest | null;
     path: {
         /**
          * Draft Id
@@ -70650,6 +74362,56 @@ export type RestoreDraftRevisionResponses = {
 
 export type RestoreDraftRevisionResponse = RestoreDraftRevisionResponses[keyof RestoreDraftRevisionResponses];
 
+export type GetDraftTradingViewData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/tradingview';
+};
+
+export type GetDraftTradingViewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDraftTradingViewError = GetDraftTradingViewErrors[keyof GetDraftTradingViewErrors];
+
+export type GetDraftTradingViewResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingViewScript;
+};
+
+export type GetDraftTradingViewResponse = GetDraftTradingViewResponses[keyof GetDraftTradingViewResponses];
+
 export type GetDraftTrialCheckData = {
     body?: never;
     path: {
@@ -70699,6 +74461,58 @@ export type GetDraftTrialCheckResponses = {
 };
 
 export type GetDraftTrialCheckResponse = GetDraftTrialCheckResponses[keyof GetDraftTrialCheckResponses];
+
+export type ListDraftUpgradesData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/upgrades';
+};
+
+export type ListDraftUpgradesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDraftUpgradesError = ListDraftUpgradesErrors[keyof ListDraftUpgradesErrors];
+
+export type ListDraftUpgradesResponses = {
+    /**
+     * Response Listdraftupgrades
+     *
+     * Successful Response
+     */
+    200: Array<BlockUpgrade>;
+};
+
+export type ListDraftUpgradesResponse = ListDraftUpgradesResponses[keyof ListDraftUpgradesResponses];
 
 export type ValidateDraftData = {
     /**
@@ -70892,6 +74706,51 @@ export type GetFlowSchemaResponses = {
 
 export type GetFlowSchemaResponse = GetFlowSchemaResponses[keyof GetFlowSchemaResponses];
 
+export type ImportDraftData = {
+    body: ImportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/studio/imports';
+};
+
+export type ImportDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ImportDraftError = ImportDraftErrors[keyof ImportDraftErrors];
+
+export type ImportDraftResponses = {
+    /**
+     * Successful Response
+     */
+    201: ImportedDraft;
+};
+
+export type ImportDraftResponse = ImportDraftResponses[keyof ImportDraftResponses];
+
 export type GetRuleSpecSchemaData = {
     body?: never;
     path?: never;
@@ -71035,6 +74894,56 @@ export type GetStrategyFlowResponses = {
 };
 
 export type GetStrategyFlowResponse = GetStrategyFlowResponses[keyof GetStrategyFlowResponses];
+
+export type GetStrategyTradingViewData = {
+    body?: never;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/studio/strategies/{strategy_id}/tradingview';
+};
+
+export type GetStrategyTradingViewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStrategyTradingViewError = GetStrategyTradingViewErrors[keyof GetStrategyTradingViewErrors];
+
+export type GetStrategyTradingViewResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingViewScript;
+};
+
+export type GetStrategyTradingViewResponse = GetStrategyTradingViewResponses[keyof GetStrategyTradingViewResponses];
 
 export type ListStudioTemplatesData = {
     body?: never;
@@ -73294,6 +77203,47 @@ export type GetTickResponses = {
 
 export type GetTickResponse = GetTickResponses[keyof GetTickResponses];
 
+export type GetTodayMarketsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/today/markets';
+};
+
+export type GetTodayMarketsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetTodayMarketsError = GetTodayMarketsErrors[keyof GetTodayMarketsErrors];
+
+export type GetTodayMarketsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TodayMarketsView;
+};
+
+export type GetTodayMarketsResponse = GetTodayMarketsResponses[keyof GetTodayMarketsResponses];
+
 export type ListUniversesData = {
     body?: never;
     path?: never;
@@ -73677,7 +77627,7 @@ export type DeleteUniverseResponses = {
     /**
      * Successful Response
      */
-    200: UniverseView;
+    204: void;
 };
 
 export type DeleteUniverseResponse = DeleteUniverseResponses[keyof DeleteUniverseResponses];

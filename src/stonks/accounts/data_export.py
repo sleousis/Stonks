@@ -68,7 +68,8 @@ _SECRET = re.compile(
     r"(hash|_enc$|secret|password|token$|^token|p256dh|^auth$|endpoint|keys_json|credential|body_sealed)",
     re.IGNORECASE,
 )
-#: Tables never exported (only hashes or link tokens in them).
+#: Tables never exported: only hashes or link tokens in them, or an email
+#: anyone can type at the sign-in page.
 _SKIP = frozenset(
     {
         "sessions",
@@ -403,9 +404,11 @@ class DataExportService:
 
     # ---- cleanup -------------------------------------------------------------------
 
-    def expire(self) -> int:
-        """Delete files of exports past their 24 hours (``account_cleanup``)."""
+    def expire(self) -> dict[str, int]:
+        """Delete files of exports past their 24 hours (``account_cleanup``).
+        One that fails (its file is in use) stays for the next run."""
         now = _iso(self._now())
+        failed = 0
         with self._state() as state:
             rows = state.sql(
                 "SELECT * FROM account_exports WHERE status IN ('ready', 'queued', 'failed')"
@@ -413,18 +416,29 @@ class DataExportService:
                 [now],
             )
             for row in rows:
-                if row["path"]:
-                    (self._data_dir() / row["path"]).unlink(missing_ok=True)
-                with state.transaction():
-                    state.execute(
-                        "UPDATE account_exports SET status = 'expired', path = NULL WHERE id = ?",
-                        [row["id"]],
+                try:
+                    self._expire_one(state, row)
+                except Exception as exc:  # one export never stops the others
+                    failed += 1
+                    _log.error(
+                        "account.export.expire_failed",
+                        export_id=row["id"],
+                        error_type=type(exc).__name__,
                     )
-                    AuditLog(state).record(
-                        "service:scheduler",
-                        "account.export.expired",
-                        "user",
-                        row["user_id"],
-                        details={"export_id": row["id"]},
-                    )
-        return len(rows)
+        return {"expired": len(rows) - failed, "failed": failed}
+
+    def _expire_one(self, state: SqliteState, row: Any) -> None:
+        if row["path"]:
+            (self._data_dir() / row["path"]).unlink(missing_ok=True)
+        with state.transaction():
+            state.execute(
+                "UPDATE account_exports SET status = 'expired', path = NULL WHERE id = ?",
+                [row["id"]],
+            )
+            AuditLog(state).record(
+                "service:scheduler",
+                "account.export.expired",
+                "user",
+                row["user_id"],
+                details={"export_id": row["id"]},
+            )

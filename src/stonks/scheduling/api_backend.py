@@ -25,14 +25,17 @@ interpretation in :func:`tick_job_outcome` and :func:`health_view_outcome`.
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
-from stonks.scheduling.api_client import SchedulerApiClient
+from stonks.logging import get_logger
+from stonks.scheduling.api_client import SchedulerApiClient, SchedulerApiError
 from stonks.scheduling.jobs import (
+    OUTAGE_DETAIL,
     ActionRegistry,
     JobExecutor,
     JobOutcome,
@@ -40,6 +43,8 @@ from stonks.scheduling.jobs import (
     RunContext,
     borrow_markets,
     briefing_outcome,
+    cancel_after,
+    cleanup_outcome,
     closed_day_outcome,
     ensure_window,
     estimates_body,
@@ -54,6 +59,7 @@ from stonks.scheduling.jobs import (
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
+    own_list_names,
     price_source,
     retention_outcome,
     retrain_body,
@@ -62,6 +68,8 @@ from stonks.scheduling.jobs import (
 )
 
 API_ACTIONS = ActionRegistry("api")
+
+_log = get_logger("stonks.scheduling.api_backend")
 
 TERMINAL_JOB_STATUSES = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
 
@@ -112,6 +120,8 @@ def ingest_job_outcome(
             "tickers_ok": result.get("tickers_ok"),
             "tickers_failed": result.get("tickers_failed"),
         }
+        if result.get("outage"):
+            detail |= OUTAGE_DETAIL
         return JobOutcome("failed" if result.get("status") == "error" else "succeeded", detail)
     return JobOutcome(
         "failed", {"job_id": job_id, "error": job_error or f"ingest job {job_status}"}
@@ -202,9 +212,12 @@ class ApiExecutor(JobExecutor):
     def bind_stop(self, stop: threading.Event) -> None:
         self._stop = stop
 
-    def wait_for_job(self, job_id: str) -> dict[str, Any]:
-        """Poll ``GET /api/jobs/{id}`` until the job is terminal."""
-        deadline = self._monotonic() + self._timeout
+    def wait_for_job(self, job_id: str, *, cancel_after: float | None = None) -> dict[str, Any]:
+        """Poll ``GET /api/jobs/{id}`` until the job is terminal. An ingest
+        job still at work after ``cancel_after`` seconds is asked to stop (it
+        does so after the ticker in hand), so it lets the lake go."""
+        limit = self._timeout if cancel_after is None else min(cancel_after, self._timeout)
+        deadline = self._monotonic() + limit
         while True:
             job = self.client.get(f"/api/jobs/{job_id}")
             if job["status"] in TERMINAL_JOB_STATUSES:
@@ -214,6 +227,10 @@ class ApiExecutor(JobExecutor):
                     f"scheduler stopping; job {job_id} keeps running in the API"
                 )
             if self._monotonic() >= deadline:
+                if cancel_after is not None:
+                    _log.warning("scheduler.job_cancelled_late", job_id=job_id)
+                    with contextlib.suppress(SchedulerApiError):  # it ended in the meantime
+                        self.client.post(f"/api/ingest/jobs/{job_id}/cancel", {})
                 raise JobWaitTimeoutError(f"job {job_id} still {job['status']} after timeout")
             self._sleep(self._poll)
 
@@ -243,11 +260,16 @@ def _with_reason(ctx: RunContext, body: dict[str, Any]) -> dict[str, Any]:
 
 
 def _run_job(
-    ex: ApiExecutor, start_path: str, body: dict[str, Any], result_path: str
+    ex: ApiExecutor,
+    start_path: str,
+    body: dict[str, Any],
+    result_path: str,
+    *,
+    cancel_after: float | None = None,
 ) -> tuple[str, str, str | None, dict[str, Any] | None]:
     job = ex.client.post(start_path, body)
     job_id = job["id"]
-    final = ex.wait_for_job(job_id)
+    final = ex.wait_for_job(job_id, cancel_after=cancel_after)
     result = None
     if final["status"] == "succeeded":
         result = ex.client.get(result_path.format(job_id=job_id))
@@ -273,7 +295,11 @@ def api_ingest_prices(ctx: RunContext) -> JobOutcome:
         "until": until,
     }
     job_id, status, error, result = _run_job(
-        ex, "/api/ingest/runs", _with_reason(ctx, body), "/api/ingest/jobs/{job_id}/result"
+        ex,
+        "/api/ingest/runs",
+        _with_reason(ctx, body),
+        "/api/ingest/jobs/{job_id}/result",
+        cancel_after=cancel_after(ctx),
     )
     return ingest_job_outcome(status, error, result, job_id)
 
@@ -289,7 +315,11 @@ def api_ingest_metadata(ctx: RunContext) -> JobOutcome:
         return closed
     body = metadata_request(ctx, universe)
     job_id, status, error, result = _run_job(
-        ex, "/api/ingest/runs", _with_reason(ctx, body), "/api/ingest/jobs/{job_id}/result"
+        ex,
+        "/api/ingest/runs",
+        _with_reason(ctx, body),
+        "/api/ingest/jobs/{job_id}/result",
+        cancel_after=cancel_after(ctx),
     )
     outcome = ingest_job_outcome(status, error, result, job_id)
     return metadata_outcome(ctx, outcome, (result or {}).get("events_unread") or [])
@@ -374,9 +404,10 @@ def api_options_chain_snapshot(ctx: RunContext) -> JobOutcome:
 def api_tick(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
     universe = job_universe(ctx, _members(ex))
-    if not universe:
+    names = list(dict.fromkeys([*universe, *own_list_names(ctx, _members(ex))]))
+    if not names:
         return JobOutcome("skipped", {"reason": "empty_universe"})
-    closed = closed_day_outcome(ctx, universe, {})
+    closed = closed_day_outcome(ctx, names, {})
     if closed is not None:
         return closed
     body = {
@@ -482,7 +513,7 @@ def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     so it runs here like in every backend."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+    return cleanup_outcome(run_cleanup(ctx.settings))
 
 
 @API_ACTIONS.register("retention")
@@ -822,6 +853,21 @@ def api_backfill_topup(ctx: RunContext) -> JobOutcome:
     return backfill_topup_outcome(status, error, result, job_id)
 
 
+@API_ACTIONS.register("backfill_refresh")
+def api_backfill_refresh(ctx: RunContext) -> JobOutcome:
+    """Start the finished backfill inside the app again, so it fetches the
+    parts that are due (docs/backfill.md, "Keeping it current"). It runs on
+    in the background with its own budget, and its status shows how it goes."""
+    from stonks.scheduling.jobs import backfill_refresh_wait
+
+    ex = _executor(ctx)
+    wait = backfill_refresh_wait(str(ex.client.get("/api/ingest/backfill/status")["state"]))
+    if wait is not None:
+        return JobOutcome("skipped", {"reason": wait})
+    view = ex.client.post("/api/ingest/backfill/resume", _with_reason(ctx, {}))
+    return JobOutcome("succeeded", {"state": view["state"]})
+
+
 @API_ACTIONS.register("live_submit")
 def api_live_submit(ctx: RunContext) -> JobOutcome:
     """Order tickets live in the state DB only, so every backend sends them
@@ -841,7 +887,7 @@ def api_options_live(ctx: RunContext) -> JobOutcome:
 
 @API_ACTIONS.register("stop_watch")
 def api_stop_watch(ctx: RunContext) -> JobOutcome:
-    """The check for entries with no stop reads the state DB only, so every
+    """The check for entries with no stop reads the state DB and the splits, so every
     backend runs it the same way (REQ-EXEC-DOWN-4)."""
     from stonks.scheduling.local import stop_watch_action
 
@@ -869,7 +915,7 @@ def api_algo_slices(ctx: RunContext) -> JobOutcome:
 @API_ACTIONS.register("live_stops")
 def api_live_stops(ctx: RunContext) -> JobOutcome:
     """Protective stops live in the state DB and at the broker, so every
-    backend syncs them the same way (the lake only for the ATR, read only)."""
+    backend syncs them the same way (the lake only for the ATR and splits, read only)."""
     from stonks.scheduling.local import live_stops_action
 
     return live_stops_action(ctx)

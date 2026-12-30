@@ -43,7 +43,12 @@ export interface RuleSpecDoc {
   /** Why the rules should work (P1); left out until someone writes it. */
   hypothesis?: string;
   interval: string;
-  universe: { asset_classes: string[]; tickers?: string[] | null };
+  universe: {
+    asset_classes: string[];
+    tickers?: string[] | null;
+    /** The stored universe it chooses from, instead of tickers. */
+    universe_id?: string | null;
+  };
   indicators: IndicatorDef[];
   entry: ConditionNode;
   exit: ConditionNode | null;

@@ -549,7 +549,9 @@ def test_api_start_pause_resume_status(paid):
         resp = tc.post(
             "/api/ingest/backfill/start", json={"phases": PHASES, "reason": "r"}, headers=_headers()
         )
-        assert resp.status_code == 200, resp.text
+        # REQ-API-JOBS-2: accepted, with where to follow it.
+        assert resp.status_code == 202, resp.text
+        assert resp.headers["Location"] == "/api/ingest/backfill/status"
         assert resp.json()["running"] is True
         assert vendor.waiting.wait(WAIT)
         again = tc.post("/api/ingest/backfill/start", json={"reason": "r"}, headers=_headers())
@@ -744,3 +746,48 @@ def test_a_scheduled_ingest_starts_between_backfill_batches(paid, monkeypatch):
     assert order[:2] == ["backfill", "ingest"], order
     assert order.count("backfill") >= 2, order
     assert status.state == "finished", status
+
+
+# ---- the refresh job --------------------------------------------------------------------
+
+
+def test_the_refresh_job_starts_a_finished_backfill_again_and_nothing_else(paid):
+    from datetime import date
+
+    from stonks.scheduling.config import default_jobs
+    from stonks.scheduling.in_process import InProcessExecutor
+    from tests.integration.app.test_scheduling_backends import _ctx
+
+    job = next(j for j in default_jobs() if j.name == "backfill_refresh")
+    assert job.enabled is False
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    try:
+        ex = InProcessExecutor(svc)
+
+        def fire():
+            ctx, _ = _ctx(paid, ex, "backfill_refresh", date(2026, 10, 15))
+            out = ex.execute(ctx)
+            return out.status, out.detail.get("reason") or out.detail.get("state")
+
+        # a person starts the first fill
+        assert fire() == ("skipped", "backfill_never_started")
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        assert fire() == ("skipped", "backfill_running")
+        svc.backfill.pause()
+        vendor.release.set()
+        assert svc.backfill.wait(WAIT)
+        assert fire() == ("skipped", "backfill_paused")
+        svc.backfill.resume()
+        assert svc.backfill.wait(WAIT)
+        assert svc.backfill.status().state == "finished"
+        assert fire()[0] == "succeeded"
+        assert svc.backfill.wait(WAIT)
+        status = svc.backfill.status()
+        assert status.state == "finished"
+        # the phases it was started with
+        assert status.request is not None and status.request.phases == PHASES
+    finally:
+        vendor.release.set()
+        svc.shutdown()

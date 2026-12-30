@@ -106,7 +106,8 @@ _Desired = Literal["running", "paused", "finished"]
 class BackfillStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    #: Backfill phase ids to run (default: every phase, in order).
+    #: Backfill phase ids to run (default: every phase, in order, but those
+    #: that run on request only).
     phases: list[str] | None = None
     #: Only units of these exchange codes, e.g. ``["US", "LSE"]``.
     exchanges: list[str] | None = None
@@ -171,6 +172,27 @@ class BackfillPhaseView(BaseModel):
     rows: int
     #: Calls the remaining units should take (``None``: not listed yet).
     calls_left: int | None
+    #: When a part of the phase was last fetched (``None``: never).
+    fetched_at: UtcDatetime | None = None
+    #: How many of the remaining parts are waiting to be fetched again.
+    refresh_left: int = 0
+    #: Days after which the phase fetches a part again (``None``: it is
+    #: fetched once).
+    refresh_days: float | None = None
+
+
+class BackfillPreviewView(BaseModel):
+    """What a phase that runs on request only would do. Nothing runs."""
+
+    phase: str
+    title: str
+    #: Parts it would run (tickers).
+    units: int
+    #: Stored rows it would read again.
+    rows: int
+    #: Requests to the source, at least, and the hours they take at its pace.
+    requests: int
+    hours: float
 
 
 class BackfillDayView(BaseModel):
@@ -392,9 +414,9 @@ class BackfillJobService:
     ) -> Page[BackfillFailedUnitView]:
         """The units given up on with their last error, newest first in
         each phase."""
-        from stonks.ingest.backfill.registry import select_phases
+        from stonks.ingest.backfill.registry import all_phases
 
-        titles = {p.phase_id: p.title for p in select_phases(None)}
+        titles = {p.phase_id: p.title for p in all_phases()}
         ids = _phase_ids(phases)
         with self._ctx.state() as sqlite:
             units, total = self._backfill_state(sqlite).failed_units(
@@ -417,6 +439,26 @@ class BackfillJobService:
             total=total,
             limit=window.limit,
             offset=window.offset,
+        )
+
+    def preview(self, phase: str) -> BackfillPreviewView:
+        """What the on-request ``phase`` would do. Reads the lake only."""
+        from stonks.ingest.backfill.registry import select_phases
+        from stonks.ingest.backfill.service import phase_preview
+
+        try:
+            with self._ctx.lake() as lake:
+                found = phase_preview(lake, phase)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        [chosen] = select_phases([phase])
+        return BackfillPreviewView(
+            phase=phase,
+            title=chosen.title,
+            units=found.units,
+            rows=found.rows,
+            requests=found.requests,
+            hours=found.hours,
         )
 
     def _backfill_state(self, sqlite: SqliteState) -> BackfillState:
@@ -656,6 +698,9 @@ class BackfillJobService:
                     calls=p.calls,
                     rows=p.rows,
                     calls_left=p.calls_left,
+                    fetched_at=p.fetched_at,
+                    refresh_left=p.refresh_left,
+                    refresh_days=p.refresh_days,
                 )
                 for p in report.phases
             ],

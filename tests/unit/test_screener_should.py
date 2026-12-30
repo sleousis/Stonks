@@ -146,6 +146,30 @@ def test_relative_volume_compares_the_last_session_with_the_twenty_before(market
     )
 
 
+def test_a_split_is_no_surge_in_relative_volume(market):
+    """Ten times the shares change hands after a ten for one split, for the
+    same money. The bars before it keep the volume that traded."""
+    days = pd.bdate_range(START, END)
+    after = np.arange(len(days)) >= len(days) - 5
+    close = np.where(after, 10.0, 100.0)
+    market.upsert_prices(
+        pd.DataFrame(
+            {
+                "ticker": "SPLIT.US",
+                "date": [d.date() for d in days],
+                "open": close,
+                "high": close,
+                "low": close,
+                "close": close,
+                "adj_close": 10.0,
+                "volume": np.where(after, 1_000_000, 100_000),
+            }
+        )
+    )
+    held = ScreenData(market, ["SPLIT.US"], END).metric("relative_volume")
+    assert held["SPLIT.US"] == pytest.approx(1.0)
+
+
 def _seed_returns(lake, ticker: str, returns: np.ndarray) -> None:
     days = pd.bdate_range(end=END, periods=len(returns) + 1)
     closes = 100.0 * np.cumprod(np.concatenate([[1.0], 1.0 + returns]))
@@ -259,7 +283,12 @@ def test_the_data_stamp_moves_when_bars_or_statements_change(market):
             ]
         )
     )
-    assert data_stamp(market) != after_bars
+    after_statements = data_stamp(market)
+    assert after_statements != after_bars
+    # the dividend yield reads the splits
+    split = {"ticker": "AAA.US", "date": END, "ratio": 2.0}
+    market.upsert_stock_splits(pd.DataFrame([split]))
+    assert data_stamp(market) != after_statements
 
 
 def test_the_cache_misses_when_the_stamp_changes(market):

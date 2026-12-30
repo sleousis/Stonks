@@ -12,7 +12,8 @@ import {
 import type { BlockCatalogue, CatalogueBlock } from '../../../api/models';
 import { StudioService } from '../../../api/studio.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { type Lane, say } from './flow-model';
+import { CarryBlock, FlowDrag } from './flow-drag';
+import { type Lane, type RuleRole, say } from './flow-model';
 
 const SEARCH_MS = 250;
 
@@ -24,7 +25,7 @@ const SEARCH_MS = 250;
 @Component({
   selector: 'app-add-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, CarryBlock],
   host: { '(keydown.escape)': 'onEscape($event)', '[class.plain]': 'plain()' },
   template: `
     <section class="add" [attr.aria-labelledby]="id() + '-title'">
@@ -46,6 +47,9 @@ const SEARCH_MS = 250;
           (input)="query.set($any($event.target).value)"
         />
       </div>
+      @if (drag?.ready()) {
+        <p class="carry-hint">{{ 'Tap to add it, or drag it onto the map.' | t }}</p>
+      }
       <div class="groups" aria-live="polite">
         @for (g of groups(); track g.question) {
           <section class="group" [attr.aria-labelledby]="id() + '-q-' + g.question">
@@ -53,7 +57,13 @@ const SEARCH_MS = 250;
             <ul class="choices">
               @for (b of g.blocks; track b.kind) {
                 <li>
-                  <button type="button" class="choice" (click)="picked.emit(b)">
+                  <button
+                    type="button"
+                    class="choice"
+                    [appCarryBlock]="b"
+                    [carryRole]="roles()?.get(b.kind) ?? null"
+                    (click)="picked.emit(b)"
+                  >
                     <span class="choice-name">
                       {{ say(b.name) }}
                       @if (say(b.trade_name) !== say(b.name)) {
@@ -83,7 +93,12 @@ export class AddBlock {
 
   /** Prefix of the ids inside, one per lane. */
   readonly id = input('add');
-  readonly lane = input.required<Lane>();
+  /** One lane, or null for every lane. */
+  readonly lane = input.required<Lane | null>();
+  /** Only these kinds, for the list over every lane. */
+  readonly only = input<ReadonlySet<string> | null>(null);
+  /** What a new rule of a kind feeds, when it is dragged onto the map. */
+  readonly roles = input<ReadonlyMap<string, RuleRole | undefined> | null>(null);
   /** The whole catalogue, for the list before any search. */
   readonly catalogue = input.required<BlockCatalogue | null>();
   readonly title = input('');
@@ -93,6 +108,7 @@ export class AddBlock {
   readonly cancelled = output<void>();
 
   protected readonly say = say;
+  protected readonly drag = inject(FlowDrag, { optional: true });
 
   protected onEscape(event: Event): void {
     event.preventDefault();
@@ -126,7 +142,11 @@ export class AddBlock {
         : null
       : this.catalogue();
     const questions = this.catalogue()?.questions ?? [];
-    const offered = (source?.blocks ?? []).filter((b) => b.offered && b.lane === this.lane());
+    const lane = this.lane();
+    const only = this.only();
+    const offered = (source?.blocks ?? []).filter(
+      (b) => b.offered && (!lane || b.lane === lane) && (!only || only.has(b.kind)),
+    );
     const order = questions.map((q) => q.id);
     // A search keeps the server's best match first, the full list its question order.
     const ids = [...new Set(offered.map((b) => b.question))];

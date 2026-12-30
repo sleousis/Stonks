@@ -184,7 +184,7 @@ def test_a_refused_write_never_reaches_the_tool(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at AAPL.US")
             await h.runtime.wait(tid)
 
     run(go)
@@ -212,7 +212,7 @@ def test_a_failing_write_check_fails_closed(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at AAPL.US")
             await h.runtime.wait(tid)
 
     run(go)
@@ -231,7 +231,7 @@ def test_reads_never_count_against_the_write_rate(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "look at $x T0 T1 T2 T3 T4 T5 T6")
             await h.runtime.wait(tid)
 
     run(go)

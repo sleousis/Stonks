@@ -223,6 +223,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/auth/login` | - |
 | `POST /api/auth/logout` | - |
 | `PATCH /api/auth/me` | - |
+| `PUT /api/auth/me/format` | - |
 | `PUT /api/auth/me/language` | - |
 | `PUT /api/auth/me/timezone` | - |
 | `POST /api/auth/mfa/enrol` | - |
@@ -268,10 +269,12 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/calendars/push/run` | - |
 | `POST /api/calendars/push/{provider}/connect` | - |
 | `POST /api/calendars/refresh` | `stonks calendars refresh` |
+| `POST /api/charts/{ticker}/fetch` | - |
 | `POST /api/connections/gateways` | - |
 | `DELETE /api/connections/gateways/{name}` | - |
 | `POST /api/connections/keys` | - |
 | `POST /api/connections/portal` | - |
+| `POST /api/connections/sync` | - |
 | `DELETE /api/connections/{connection_id}` | - |
 | `POST /api/connections/{connection_id}/link` | - |
 | `POST /api/connections/{connection_id}/sync` | - |
@@ -312,6 +315,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ingest/backfill/topup` | - |
 | `POST /api/ingest/jobs/{job_id}/cancel` | - |
 | `POST /api/ingest/runs` | `stonks ingest prices`, `stonks ingest fundamentals`, `stonks ingest metadata`, `stonks ingest intraday`, `stonks ingest macro`, `stonks ingest tvl`, `stonks ingest fx`, `stonks ingest borrow`, `stonks ingest funds`, `stonks ingest edgar`, `stonks ingest aggregate`, `stonks ingest all-intervals`, `stonks audit statements`, `stonks options ingest` |
+| `POST /api/insights/together` | - |
 | `POST /api/jobs/{job_id}/cancel` | - |
 | `POST /api/jobs/{job_id}/stream-token` | - |
 | `PUT /api/journal/days/{day}` | - |
@@ -385,6 +389,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/plans/{plan_id}/dates/{due_date}/catch-up` | - |
 | `POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}` | - |
 | `POST /api/portfolios` | - |
+| `DELETE /api/portfolios/{portfolio_id}` | - |
 | `PATCH /api/portfolios/{portfolio_id}` | - |
 | `POST /api/portfolios/{portfolio_id}/cash-flows` | `stonks cash-flows record` |
 | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | `stonks cash-flows reverse` |
@@ -456,10 +461,12 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/duplicate` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
 | `POST /api/studio/drafts/{draft_id}/estimate` | - |
+| `POST /api/studio/drafts/{draft_id}/export` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/edits` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/values` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/values/fetch` | - |
 | `POST /api/studio/drafts/{draft_id}/lab-runs` | - |
+| `POST /api/studio/drafts/{draft_id}/lockbox` | - |
 | `POST /api/studio/drafts/{draft_id}/practice-end` | - |
 | `POST /api/studio/drafts/{draft_id}/quick-test` | - |
 | `POST /api/studio/drafts/{draft_id}/register` | - |
@@ -467,6 +474,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/validate` | - |
 | `POST /api/studio/first-visit` | - |
 | `POST /api/studio/flow/check` | - |
+| `POST /api/studio/imports` | - |
 | `POST /api/studio/spec/validate` | - |
 | `POST /api/subscriptions` | - |
 | `PATCH /api/subscriptions/{subscription_id}` | - |

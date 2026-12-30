@@ -1,0 +1,11 @@
+kind = "better"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Company data can keep itself up to date"
+el = "Τα δεδομένα εταιρειών μπορούν να ανανεώνονται μόνα τους"
+
+[body]
+en = "After the first big download, Stonks can fetch company figures, news, dividends and filings again as they get old. It is off until you turn on the backfill refresh under Schedule, because it uses part of your daily data allowance. The Backfill page shows when each kind was last fetched."
+el = "Μετά την πρώτη μεγάλη λήψη, το Stonks μπορεί να κατεβάζει ξανά στοιχεία εταιρειών, ειδήσεις και μερίσματα όταν παλιώνουν. Είναι κλειστό μέχρι να το ενεργοποιήσετε στο Πρόγραμμα, γιατί χρησιμοποιεί μέρος του ημερήσιου ορίου σας. Η σελίδα Συμπλήρωση ιστορικού δείχνει την τελευταία λήψη."

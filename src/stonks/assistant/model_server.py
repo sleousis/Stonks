@@ -7,7 +7,7 @@ which models sit in memory, use Ollama's native routes next to them:
 - ``GET /api/version``: is the server up (the reachability probe)
 - ``GET /api/tags``: the installed models and their size on disk
 - ``GET /api/ps``: the loaded models, their size and how much is on the GPU
-- ``POST /api/generate`` with only ``model``: load it (``done_reason: load``)
+- ``POST /api/generate`` with no prompt: load it (``done_reason: load``)
 - ``POST /api/generate`` with ``keep_alive: 0``: unload it
 - ``POST /api/generate`` with a one-token prompt: the warm-up
 
@@ -30,7 +30,7 @@ from typing import Any
 
 import httpx2
 
-from stonks.assistant.model_load import LOADS, LoadCeiling, ModelLoads
+from stonks.assistant.model_load import LOADS, LoadCeiling, ModelLoads, load_body
 
 #: Raw error text kept for admins (``error_detail``).
 _MAX_DETAIL = 500
@@ -156,11 +156,15 @@ class OllamaServer(ModelServer):
         self,
         base_url: str,
         *,
+        num_ctx: int,
+        keep_alive: str,
         api_key: str | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
         loads: ModelLoads | None = None,
     ) -> None:
         self.root = server_root(base_url)
+        self._num_ctx = num_ctx
+        self._keep_alive = keep_alive
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._transport = transport
         self._loads = loads if loads is not None else LOADS
@@ -233,13 +237,18 @@ class OllamaServer(ModelServer):
             for m in _models(data)
         ]
 
+    def _load_body(self, model: str) -> dict[str, Any]:
+        return load_body(model, num_ctx=self._num_ctx, keep_alive=self._keep_alive)
+
     async def load(self, model: str, *, bound: float) -> None:
         """Load ``model``, waiting at most ``bound`` seconds. The load runs
         on past the bound (and past a cancelled caller): Ollama would abort
         it if the connection closed."""
 
         async def go() -> Any:
-            return await self._call("POST", "/api/generate", bound=None, body={"model": model})
+            return await self._call(
+                "POST", "/api/generate", bound=None, body=self._load_body(model)
+            )
 
         try:
             await self._loads.wait(self.root, model, go, bound)
@@ -263,16 +272,17 @@ class OllamaServer(ModelServer):
             return  # nothing to unload
 
     async def warm(self, model: str, *, bound: float) -> None:
+        body = self._load_body(model)
         await self._call(
             "POST",
             "/api/generate",
             bound=bound,
             body={
-                "model": model,
+                **body,
                 "prompt": "Reply with OK.",
                 "stream": False,
                 "think": False,
-                "options": {"num_predict": 1},
+                "options": {**body["options"], "num_predict": 1},
             },
         )
 

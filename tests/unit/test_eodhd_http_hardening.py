@@ -202,11 +202,19 @@ def test_programming_errors_are_not_retried(no_sleep):
     assert no_sleep == []
 
 
-def test_non_json_body_is_not_retried(no_sleep):
-    session = _ScriptedSession([_Response(200, "<html>not json</html>")])
+def test_an_answer_that_cannot_be_read_is_asked_again(no_sleep):
+    """A maintenance page comes with status 200 and lasts a few seconds."""
+    session = _ScriptedSession([_Response(200, "<html>back soon</html>"), _status(200, [])])
+    assert list(_source(session).fetch_prices("AAPL.US")) == []
+    assert session.calls == 2
+    assert no_sleep == [1.0]
+
+
+def test_an_answer_that_stays_unreadable_fails_after_the_retries(no_sleep):
+    session = _ScriptedSession([_Response(200, "<html>back soon</html>")])
     with pytest.raises(ValueError):
         _source(session).fetch_prices("AAPL.US")
-    assert session.calls == 1
+    assert session.calls == 3
 
 
 # ---------------------------------------------------------------- executor reuse
@@ -229,3 +237,42 @@ def test_fetch_metadata_reuses_one_executor_across_tickers(monkeypatch, no_sleep
     source.fetch_metadata("GOOG.US")
     assert len(created) <= 1
     source.close()
+
+
+# ---------------------------------------------------------------- error answers
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"error": "Something went wrong"}, {"code": 500, "message": "try later"}, {"errors": ["x"]}],
+)
+def test_an_error_object_with_status_200_is_not_no_data(no_sleep, body):
+    session = _ScriptedSession([_Response(200, body)])
+    with pytest.raises(eodhd.EodhdErrorAnswer):
+        _source(session).fetch_prices("AAPL.US")
+    assert session.calls == 1
+
+
+@pytest.mark.parametrize("body", [{}, [], {"error": None}, {"data": [], "message": "ok"}])
+def test_an_answer_with_no_error_in_it_is_no_data(no_sleep, body):
+    assert _source(_ScriptedSession([_Response(200, body)])).fetch_prices("AAPL.US") == []
+
+
+def test_an_error_object_about_the_plan_is_the_free_tier_answer(no_sleep):
+    """The same words as plain text already mean the plan lacks the data, so
+    the metadata fetch does not count them as a vendor it cannot reach."""
+    body = {"message": "Only EOD data allowed for free users"}
+    with pytest.raises(eodhd.EodhdFreeTierError, match="free users"):
+        _source(_ScriptedSession([_Response(200, body)])).fetch_prices("AAPL.US")
+
+
+@pytest.mark.parametrize(("status", "outage"), [(503, True), (404, False)])
+def test_a_ticker_with_no_endpoint_answered_is_an_outage_only_when_the_vendor_is_down(
+    no_sleep, status, outage
+):
+    from stonks.ingest.sources.base import is_transient
+
+    source = _source(_ScriptedSession([_status(status)]))
+    with pytest.raises(eodhd.EodhdAllEndpointsFailedError) as info:
+        source.fetch_metadata("AAPL.US")
+    assert is_transient(info.value) is outage

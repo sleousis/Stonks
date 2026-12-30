@@ -37,6 +37,7 @@ import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
 import { costsLine } from '../../shared/ui/order-costs';
 import { refusalOf } from '../orders/order-refusal';
 import { TaxPreviewPanel, type TaxQuestion } from '../orders/tax-preview';
+import { plainValue } from '../../core/http/open-enum';
 
 type DraftStatus = OrderDraftView['status'];
 
@@ -60,7 +61,9 @@ const SOURCES: Record<OrderDraftView['source'], string> = {
 /** A suggested order's status in trader words, with its pill tone. */
 export function draftStatus(status: DraftStatus): { label: string; tone: PillTone } {
   const known = STATUS[status];
-  return known ? { ...known, label: t(known.label) } : { label: status, tone: 'neutral' };
+  return known
+    ? { ...known, label: t(known.label) }
+    : { label: plainValue(status), tone: 'neutral' };
 }
 
 /** Who suggested the order, in lower case to sit inside a sentence. */
@@ -466,7 +469,7 @@ export class SuggestedOrders {
       },
       { label: t('Last close'), value: formatPrice(d.reference_price, currency) },
       { label: t('About'), value: formatMoney(d.notional, { currency }) },
-      costsLine(d.estimated_costs?.total ?? null, currency),
+      costsLine(d.estimated_costs?.total ?? null, currency, d.estimated_costs?.taxes),
     ];
   }
 

@@ -4,11 +4,25 @@ An edge that lives in one ticker is a story about that ticker, not a
 strategy. This test backtests the tuned params on each ticker alone over
 the validation window: every universe ticker, plus held-out tickers of the
 same asset class(es) as the universe (``held_out`` names them;
-``held_out_auto`` picks that many more from the lake's instruments, in id
-order, among those with bars in the validation window). Each run rebuilds
-and fits the strategy with the tuned params on a one-ticker dataset; a
-strategy with a ``ticker`` parameter (single-ticker strategies) gets that
-parameter set to the ticker under test.
+``held_out_auto`` picks that many more from the lake, see below). Each run
+rebuilds and fits the strategy with the tuned params on a one-ticker
+dataset; a strategy with a ``ticker`` parameter (single-ticker strategies)
+gets that parameter set to the ticker under test.
+
+Held-out tickers are votes like any other, so :func:`pick_held_out` picks
+names the strategy could have traded instead of the universe's:
+
+- the asset class and the exchange suffix of a universe ticker;
+- enough bars before the validation window for the strategy's warm-up, and
+  a bar in the window's first days;
+- of those, the names whose median traded value before the window is
+  closest to that of the universe on the same exchange. Equal distances
+  (and lakes without volumes) are settled by a draw seeded with the
+  universe and the window, never by the alphabet.
+
+Nothing later in the window steers the pick (P12): a name that is delisted
+inside it stays a candidate, so the pick does not keep survivors only. The
+same run always picks the same names, and the report's notes list them.
 
 Per ticker, P&L is the sum of its round trips' P&L (open lots marked at
 the last close) and expectancy is the mean P&L per round trip. It passes
@@ -22,10 +36,10 @@ when:
 Fewer than ``min_tickers`` tickers fails for insufficient data (RS-24):
 there is nothing to be consistent across, and a pass would let every
 single-ticker strategy skip the P4 check. The ``promotion`` preset sets
-``held_out_auto`` to ``min_tickers``, so a small universe is topped up
-with held-out tickers of the same class from the lake. With enough
-tickers but no trade in any of them the test also fails for insufficient
-data.
+``held_out_auto`` to ``min_tickers``, so every universe is also judged on
+names it was not tuned on, and a single ticker has enough of them. With
+enough tickers but no trade in any of them the test also fails for
+insufficient data.
 
 The per-ticker backtests run on the lab process pool (``lab.parallel``
 via ``_reruns``); nothing is random, so the report does not depend on
@@ -34,18 +48,33 @@ via ``_reruns``); nothing is random, so the report does not depend on
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
+import math
+from collections.abc import Collection, Sequence
+from datetime import timedelta
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.backtest.tax_facts import with_tax_facts
 from stonks.core.protocols import Strategy, SurvivalReport
+from stonks.core.timeutil import day_start
+from stonks.lab.dataset import embargo_calendar_days
 from stonks.lab.survival._reruns import Rerun, RerunResult, run_reruns
 from stonks.logging import get_logger
+from stonks.strategies.base import strategy_metadata
 
 _log = get_logger("stonks.lab.survival.cross_instrument")
 
 _DEFAULT_ASSET_CLASS = "equity"
+#: Fewest bars before the validation window a held-out name needs, and the
+#: least its traded value is measured on (about a month of daily bars).
+_MIN_HISTORY_BARS = 20
+#: A held-out name must have a bar this early in the validation window.
+_OPENING_BARS = 5
 
 
 class CrossInstrumentOptions(BaseModel):
@@ -72,7 +101,7 @@ class CrossInstrumentOptions(BaseModel):
         default_factory=list,
         description="Extra tickers to test that the strategy was not tuned on. Tickers of other asset classes are dropped.",
     )
-    #: How many more same-class tickers to pick from the lake, in id order.
+    #: How many more tickers to pick from the lake (see :func:`pick_held_out`).
     held_out_auto: int = Field(
         default=0,
         ge=0,
@@ -101,13 +130,16 @@ class CrossInstrumentTest:
     def run(self, strategy: Strategy, context: Any) -> SurvivalReport:
         opts = self.options
         universe = list(context.universe)
-        held_out, dropped = self._held_out(context, universe)
+        held_out, dropped = self._held_out(strategy, context, universe)
         tickers = universe + held_out
         notes: list[str] = []
         if held_out:
             notes.append(f"held out: {', '.join(held_out)}")
         if dropped:
             notes.append(f"dropped (other asset class): {', '.join(dropped)}")
+        found = sum(t not in opts.held_out for t in held_out)
+        if found < opts.held_out_auto:
+            notes.append(f"only {found} of {opts.held_out_auto} comparable tickers found")
         metrics: dict[str, float] = {
             "n_tickers": float(len(tickers)),
             "n_held_out": float(len(held_out)),
@@ -128,7 +160,7 @@ class CrossInstrumentTest:
         ]
         results = run_reruns(
             strategy,
-            context,
+            _with_market_taxes(context, held_out),
             reruns,
             max_workers=opts.max_workers,
             log_prefix="cross_instrument",
@@ -171,7 +203,9 @@ class CrossInstrumentTest:
         notes.insert(0, "; ".join(failures) if failures else "edge holds across tickers")
         return SurvivalReport(self.id, not failures, metrics, "; ".join(notes))
 
-    def _held_out(self, context: Any, universe: list[str]) -> tuple[list[str], list[str]]:
+    def _held_out(
+        self, strategy: Strategy, context: Any, universe: list[str]
+    ) -> tuple[list[str], list[str]]:
         """``(kept, dropped)`` held-out tickers (see module doc)."""
         opts = self.options
         explicit = [t for t in dict.fromkeys(opts.held_out) if t not in universe]
@@ -183,30 +217,101 @@ class CrossInstrumentTest:
         kept = [t for t in explicit if classes[t] in wanted]
         dropped = [t for t in explicit if classes[t] not in wanted]
         if opts.held_out_auto:
-            start, end = context.val_window
-            frame = lake.sql(
-                """
-                SELECT i.id
-                  FROM instruments i
-                 WHERE COALESCE(i.asset_class, ?) = ANY(?)
-                   AND NOT (i.id = ANY(?))
-                   AND EXISTS (
-                        SELECT 1 FROM bars b
-                         WHERE b.ticker = i.id AND b.interval = ?
-                           AND CAST(b.timestamp AS DATE) BETWEEN ? AND ?)
-                 ORDER BY i.id
-                """,
-                [
-                    _DEFAULT_ASSET_CLASS,
-                    sorted(wanted),
-                    universe + explicit,
-                    context.interval.code,
-                    start,
-                    end,
-                ],
+            kept += pick_held_out(
+                strategy,
+                context,
+                universe,
+                classes=wanted,
+                n=opts.held_out_auto,
+                exclude=explicit,
             )
-            kept += list(frame["id"])[: opts.held_out_auto]
         return kept, dropped
+
+
+def _with_market_taxes(context: Any, tickers: list[str]) -> Any:
+    """``context`` with the market taxes of the held-out tickers too, which
+    the run did not look up."""
+    costs = getattr(context, "costs", None)
+    if costs is None or not tickers:
+        return context
+    start, end = context.val_window
+    taxed = with_tax_facts(costs, context.lake, tickers, start=start, end=end)
+    return context if taxed is costs else dataclasses.replace(context, costs=taxed)
+
+
+def pick_held_out(
+    strategy: Any,
+    context: Any,
+    universe: Sequence[str],
+    *,
+    classes: Collection[str],
+    n: int,
+    exclude: Collection[str] = (),
+) -> list[str]:
+    """Up to ``n`` tickers of the lake that trade like ``universe`` and are
+    not in it or in ``exclude`` (see the module doc), the closest first."""
+    interval = context.interval
+    opening = context.val_window[0]
+    needed = max(strategy_metadata(strategy).required_history_bars, _MIN_HISTORY_BARS)
+    # twice the calendar time those bars take, so a name with holes still counts
+    since = opening - timedelta(days=2 * embargo_calendar_days(needed, interval))
+    until = opening + timedelta(days=embargo_calendar_days(_OPENING_BARS, interval))
+    frame: pd.DataFrame = context.lake.sql(
+        """
+        WITH names AS (
+            SELECT i.id
+              FROM instruments i
+             WHERE COALESCE(i.asset_class, ?) = ANY(?)
+               AND CASE WHEN contains(i.id, '.')
+                        THEN string_split(i.id, '.')[-1] ELSE '' END = ANY(?)
+               AND NOT (i.id = ANY(?))
+            UNION
+            SELECT unnest(?)
+        )
+        SELECT b.ticker,
+               COUNT(*) FILTER (WHERE b.timestamp < ?) AS history,
+               COUNT(*) FILTER (WHERE b.timestamp >= ?) AS opening,
+               MEDIAN(b.close * b.volume) FILTER (WHERE b.timestamp < ?) AS traded
+          FROM bars b JOIN names ON names.id = b.ticker
+         WHERE b.interval = ? AND b.timestamp >= ? AND b.timestamp < ?
+         GROUP BY b.ticker
+        """,
+        [
+            _DEFAULT_ASSET_CLASS,
+            sorted(classes),
+            sorted({_exchange_suffix(t) for t in universe}),
+            list(exclude),
+            list(universe),
+            *[day_start(opening)] * 3,
+            interval.code,
+            day_start(since),
+            day_start(until),
+        ],
+    )
+    names: list[dict[str, Any]] = frame.to_dict("records")
+    own = set(universe)
+    traded: dict[str, list[float]] = {}
+    for row in names:
+        if row["ticker"] in own and row["traded"] > 0:  # NaN, no value, fails this too
+            traded.setdefault(_exchange_suffix(row["ticker"]), []).append(row["traded"])
+    seed = "|".join([str(opening), *sorted(universe)])
+    ranked: list[tuple[float, str, str]] = []
+    for row in names:
+        ticker = row["ticker"]
+        if ticker in own or row["history"] < needed or row["opening"] == 0:
+            continue
+        reference = traded.get(_exchange_suffix(ticker))
+        distance = math.inf  # no volume to compare: after every name that has one
+        if reference and row["traded"] > 0:
+            distance = abs(math.log(row["traded"] / float(np.median(reference))))
+        draw = hashlib.sha256(f"{seed}|{ticker}".encode()).hexdigest()
+        ranked.append((distance, draw, ticker))
+    return [ticker for _, _, ticker in sorted(ranked)[:n]]
+
+
+def _exchange_suffix(ticker: str) -> str:
+    """``US`` for ``AAPL.US``, empty for a ticker without a suffix."""
+    return ticker.rpartition(".")[2] if "." in ticker else ""
 
 
 def _asset_classes(lake: Any, tickers: list[str]) -> dict[str, str]:

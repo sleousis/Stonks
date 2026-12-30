@@ -24,9 +24,11 @@ from stonks.app.strategy_names import strategy_title
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import step
 from stonks.core.types import AssetClass
 from stonks.execution.brokers.base import BrokerMode
+from stonks.production.own_lists import names_of, own_lists, own_universe_ids
 from stonks.production.settings_builder import build_tick_runtime
 from stonks.production.tick import BackdatedTickError, TickResult, run_tick
 from stonks.production.tick_failures import PreTickError, tick_row_added, tick_row_count
@@ -158,7 +160,7 @@ class TickService:
         self, who: Who, *, status: TickStatus | None = None, limit: int, offset: int
     ) -> Page[TickRunView]:
         """Every tick run, newest first, each summary cut to what ``who``
-        may see (:func:`scope_summary`)."""
+        may see (:func:`scope_summary`) and without :data:`DETAIL_KEYS`."""
         clause = " WHERE status = ?" if status else ""
         params: list[Any] = [status] if status else []
         visible = self._visible(who)
@@ -171,7 +173,7 @@ class TickService:
                 [*params, limit, offset],
             )
         return Page[TickRunView](
-            items=[_row_to_view(r, visible, show_overrides=overrides) for r in rows],
+            items=[_row_to_view(r, visible, show_overrides=overrides, listed=True) for r in rows],
             total=total,
             limit=limit,
             offset=offset,
@@ -258,7 +260,10 @@ class TickService:
 
     def submit(self, request: TickRequest) -> Job:
         if not request.tickers and not self._ctx.settings.production.universe:
-            self._universe(None, request)  # fail fast on an empty universe
+            with self._ctx.state() as state:
+                own = own_universe_ids(state)
+            if not own:
+                self._universe(None, request)  # fail fast on an empty universe
         return self._runner.submit(TICK_JOB, request.model_dump(mode="json"))
 
     def run(self, request: TickRequest) -> TickResultView:
@@ -326,18 +331,36 @@ def execute_tick(
 def _execute_tick(
     settings: Any, state: Any, lake: Any, registry: Any, request: TickRequest
 ) -> TickResult:
-    universe = request_universe(settings, lake, request)
+    # REQ-FLOW-BLOCK-20: a strategy that chooses from a stored universe is
+    # scored over that one, so its names count as the run's too
+    lists = own_lists(
+        registry,
+        lake,
+        request.as_of or SYSTEM_CLOCK.now().date(),
+        tickers=(request.tickers or None) if request.is_scoped else None,
+        asset_class=request.asset_class,
+    )
+    own = names_of(lists)
+    try:
+        universe = request_universe(settings, lake, request)
+    except ValidationError:
+        if not own:
+            raise
+        universe = []  # every strategy that trades brings its own list
     if request.asset_class is not None:
         classes = lake.get_asset_classes(universe)
         universe = [t for t in universe if classes.get(t) == request.asset_class]
-        if not universe:
+        if not universe and not own:
             raise ValidationError(
                 f"no instruments in the universe match asset_class={request.asset_class!r}"
             )
     due = None
     if request.bars_due_at is not None:
-        due = bars_due(universe, lake.get_asset_classes(universe), _utc(request.bars_due_at))
-    runtime = build_tick_runtime(settings, universe, scoped=request.is_scoped, bars_due=due)
+        names = list(dict.fromkeys([*universe, *own]))
+        due = bars_due(names, lake.get_asset_classes(names), _utc(request.bars_due_at))
+    runtime = build_tick_runtime(
+        settings, universe, scoped=request.is_scoped, bars_due=due, own_lists=lists
+    )
     try:
         return run_tick(
             state=state,
@@ -390,25 +413,44 @@ def _reads_settings(who: Who) -> bool:
 
 
 def _row_to_view(
-    row: Any, visible: set[str] | None, *, show_overrides: bool = False
+    row: Any, visible: set[str] | None, *, show_overrides: bool = False, listed: bool = False
 ) -> TickRunView:
-    summary = row["summary_json"]
-    if summary is not None:
-        parsed = json.loads(summary)
-        parsed.pop("owner", None)  # the running row's host and process (BE-44)
-        summary = json.dumps(parsed) if parsed else None
+    raw = row["summary_json"]
+    summary = json.loads(raw) if raw is not None else None
+    if summary:
+        summary.pop("owner", None)  # the running row's host and process (BE-44)
+    if summary and listed:
+        summary = _without_details(summary)
     return TickRunView(
         id=row["id"],
         as_of=_as_of(row),
         started_at=row["started_at"],
         finished_at=row["finished_at"],
         status=row["status"],
-        summary=None if summary is None else scope_summary(json.loads(summary), visible),
+        summary=scope_summary(summary, visible) if summary else None,
         settings_hash=_column(row, "settings_hash"),
         settings_overrides=(
             _overrides(_column(row, "settings_overrides_json")) if show_overrides else None
         ),
     )
+
+
+#: What only one run's own page needs: every limit the book applied and the
+#: price day of every holding. They are most of a summary's bytes, so a list
+#: of runs leaves them out, for the run and for each of its portfolios.
+DETAIL_KEYS = frozenset({"risk_limits", "bar_sessions"})
+
+
+def _without_details(summary: dict[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in summary.items() if k not in DETAIL_KEYS}
+    if isinstance(books := out.get("portfolios"), dict):
+        out["portfolios"] = {
+            pid: {k: v for k, v in book.items() if k not in DETAIL_KEYS}
+            if isinstance(book, dict)
+            else book
+            for pid, book in books.items()
+        }
+    return out
 
 
 def _column(row: Any, name: str) -> Any:

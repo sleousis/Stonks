@@ -586,6 +586,55 @@ describe('ChatSession', () => {
     },
   );
 
+  it.each([
+    [
+      'an edit',
+      'updateQueueItem',
+      (s: ChatSession) => s.editQueueItem('local:cm-q', 'better'),
+      ['cnv_1', 'q1', 'better'],
+      ['better'],
+    ],
+    [
+      'a removal',
+      'removeQueueItem',
+      (s: ChatSession) => s.removeQueueItem('local:cm-q'),
+      ['cnv_1', 'q1'],
+      [],
+    ],
+  ] as const)(
+    'CHAT-QUEUE-2: %s pressed just after the server took the row still reaches it',
+    async (_name, call, press, args, left) => {
+      // ACHAT-E2E-30 on CI: the press still carried the local id, so the edit
+      // was dropped without a word.
+      await session.open('cnv_1', 'cnv_1');
+      stream.emit(
+        ev({
+          type: 'RUN_STARTED',
+          threadId: 'cnv_1',
+          runId: 'trn_1',
+          input: { userMessageId: 1, kind: 'message' },
+        }),
+      );
+      api['send'].mockResolvedValueOnce({
+        message: { id: 9, createdAt: '' },
+        queueItem: {
+          id: 'q1',
+          clientMessageId: 'cm-q',
+          text: 'first',
+          attachmentIds: [],
+          contextRefs: [],
+          state: 'queued',
+          createdAt: T0,
+        },
+      });
+      await session.send({ text: 'first', attachmentIds: [], contextRefs: [] }, 'cm-q');
+      expect(session.queue().items.map((q) => q.id)).toEqual(['q1']);
+      await press(session);
+      expect(api[call]).toHaveBeenCalledWith(...args);
+      expect(session.queue().items.map((q) => q.text)).toEqual(left);
+    },
+  );
+
   it('CHAT-QUEUE-2: a hold that fails does not block the save', async () => {
     await session.open('cnv_1', 'cnv_1');
     api['holdQueueItem'].mockRejectedValueOnce(new Error('gone'));
