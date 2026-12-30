@@ -90,6 +90,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#tca">tca</a></li>
     <li><a href="#telegram">telegram</a></li>
     <li><a href="#ticks">ticks</a></li>
+    <li><a href="#today">today</a></li>
     <li><a href="#universes">universes</a></li>
     <li><a href="#watchlists">watchlists</a></li>
     <li><a href="#whats-new">whats-new</a></li>
@@ -526,6 +527,11 @@ export TOKEN=stk_...</code></pre>
   <h3>List Ticks</h3>
   <p><code>GET /api/ticks</code>. Any signed-in user may call it.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/ticks" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="today">today</h2>
+  <h3>Get Today Markets</h3>
+  <p><code>GET /api/today/markets</code>. It needs the <code>data.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/today/markets" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="universes">universes</h2>
   <h3>List Universes</h3>

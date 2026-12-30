@@ -116,7 +116,7 @@ const TOP_HOLDINGS = 8;
     }
     .grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 8.5rem 6.5rem 7.5rem 5rem 8.5rem;
+      grid-template-columns: minmax(0, 1fr) 8.5rem 8rem 7.5rem 5rem 8.5rem;
       column-gap: var(--space-4);
       align-items: center;
     }

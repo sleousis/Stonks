@@ -8,7 +8,8 @@ and 2, changes 1 and 9), on a 390 x 844 phone with touch:
 - a paper run of 3 approves in 3 taps, the code counted, through the same
   run ticket Approvals uses;
 - a live run keeps the LIVE stamp, the brass button and the code;
-- a viewer sees no setup card and no Approve.
+- a viewer sees no setup card and no Approve,
+- the markets around what a trader holds, with only prices stored.
 
 Each test has its own trader and portfolios, with order tickets written the
 way a trading run writes them, so the shared trader's figures stay as the
@@ -17,6 +18,7 @@ other journeys expect them. A tap is one click; a code entry counts as one.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -281,3 +283,45 @@ def test_a_viewer_sees_no_setup_and_no_approve(browse, stack):
     expect(main.get_by_role("link", name="Follow a strategy").first).to_be_visible()
     expect(main.get_by_role("button", name=re.compile("^Approve"))).to_have_count(0)
     v.check_page("today-ux-viewer")
+
+
+def _holds(stack: Stack, person: Person, name: str, positions: dict[str, float]) -> None:
+    """A paper portfolio of ``person`` that holds ``positions``."""
+    with SqliteState(stack.data_dir / "state.sqlite") as state:
+        owner = Scope.for_user(UserRepository(state).get(person.user_id))
+        book = PortfolioRepository(state).create(owner, name=name, initial_cash=100_000)
+        run = state.sql("SELECT id FROM tick_runs ORDER BY started_at DESC LIMIT 1")[0]["id"]
+        state.execute(
+            "INSERT INTO portfolio_snapshots (tick_id, portfolio_id, as_of, taken_at, cash,"
+            " positions_json, total_value) VALUES (?, ?, ?, ?, 90000, ?, 100000)",
+            [
+                run,
+                book.id,
+                stack.market_end.isoformat(),
+                f"{stack.market_end}T21:00:00+00:00",
+                json.dumps(positions),
+            ],
+        )
+
+
+def test_today_shows_the_markets_around_what_you_hold(browse, stack):
+    """REQ-UX-TODAY-12 to 15: what moved, the exchanges in use, an index
+    chart from the fund that stands in, and what the data does not hold said
+    in words. The seeded install has prices only, as on a free data plan."""
+    person = _trader(stack, "markets")
+    _holds(stack, person, "Markets book", {"AAA.US": 20, "BTC-USD.CC": 0.1})
+    v = browse(person)
+    page = _today(v)
+    moves = page.locator("app-moves-section")
+    expect(moves.get_by_role("heading", name="What moved")).to_be_visible()
+    expect(moves.locator(".move")).to_have_count(2)
+    expect(moves.locator(".move").first).to_contain_text(re.compile(r"\d+\.\d\d%"))
+    expect(moves).to_contain_text("No earnings or dividend dates are stored.")
+    exchanges = page.get_by_role("list", name="Exchanges").get_by_role("listitem")
+    expect(exchanges).to_have_count(2)
+    expect(exchanges.filter(has_text="Crypto")).to_contain_text("Never closes")
+    index = page.get_by_role("list", name="Indices").get_by_role("listitem").first
+    expect(index).to_contain_text("Fund SPY.US")
+    expect(page.locator("app-headlines-section")).to_contain_text("none are stored yet")
+    expect(page.locator("main").locator("app-error-state")).to_have_count(0)
+    v.check_page("today-ux-markets")
