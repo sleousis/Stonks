@@ -247,12 +247,18 @@ def _ready(state: SqliteState, artifacts: Path, model_id: str) -> list[ModelVers
     ]
 
 
+def _version_folder(data_end: str, digest: str) -> str:
+    """The folder of one trained version. It carries the files' digest, so
+    two trainings of the same cutoff never write over each other."""
+    return f"{data_end}-{digest[:16]}"
+
+
 def _loader(artifacts: Path, model_id: str, data_end: str, digest: str) -> Callable[[], Predictor]:
     def load() -> Predictor:
         from stonks.strategies.examples.learning_ranker import LearningRanker
 
         # the folder follows from the ids, never from a stored path
-        folder = Path(artifacts) / _FOLDER / model_id / data_end
+        folder = Path(artifacts) / _FOLDER / model_id / _version_folder(data_end, digest)
         if bundle_sha256(folder) != digest:
             raise ValidationError(
                 f"the model file of {data_end} is missing or changed since it was trained: "
@@ -413,7 +419,13 @@ class RankingModelService:
         fit = {"rows": state["n_rows"], "names": state["n_tickers"], "dates": state["n_dates"]}
         try:
             ranker.save(scratch)
-            self._store(model_id, recipe, start, cutoff, files=scratch, fit=fit)
+            digest = bundle_sha256(scratch)
+            target = scratch.with_name(_version_folder(cutoff.isoformat(), digest))
+            if not target.exists() or bundle_sha256(target) != digest:
+                shutil.rmtree(target, ignore_errors=True)
+                scratch.replace(target)
+            if self._store(model_id, recipe, start, cutoff, digest=digest, fit=fit) != digest:
+                shutil.rmtree(target, ignore_errors=True)  # another training was first
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
 
@@ -424,29 +436,17 @@ class RankingModelService:
         start: date,
         cutoff: date,
         *,
-        files: Path | None = None,
+        digest: str | None = None,
         fit: dict[str, Any] | None = None,
         error: str | None = None,
-    ) -> None:
-        """Keep one version: the row, and ``files`` moved to its folder. A
-        version another training finished first stays as it is, files and
-        all, so its digest keeps matching."""
+    ) -> str | None:
+        """Keep the row of one version and return the digest it holds. A
+        version another training finished first stays as it is."""
         day = cutoff.isoformat()
-        target = self._folder(model_id) / day
-        digest = None
+        held = digest
         with self._ctx.state() as state, state.transaction():
             kept = bool(state.sql("SELECT 1 FROM ranking_models WHERE id = ?", [model_id]))
-            if state.sql(
-                "SELECT 1 FROM ranking_model_versions"
-                " WHERE model_id = ? AND data_end = ? AND status = 'ready'",
-                [model_id, day],
-            ):
-                return
             if kept:
-                if files is not None:
-                    shutil.rmtree(target, ignore_errors=True)
-                    files.replace(target)
-                    digest = bundle_sha256(target)
                 state.execute(
                     "INSERT INTO ranking_model_versions (model_id, data_end, train_start, label_bars,"
                     " status, artifact_path, artifact_sha256, fit_json, error, created_at)"
@@ -462,16 +462,24 @@ class RankingModelService:
                         start.isoformat(),
                         recipe.label_bars,
                         "failed" if error else "ready",
-                        None if error else f"{_FOLDER}/{model_id}/{day}",
+                        None
+                        if digest is None
+                        else f"{_FOLDER}/{model_id}/{_version_folder(day, digest)}",
                         digest,
                         json.dumps(fit or {}),
                         error,
                         iso_now(),
                     ],
                 )
+                held = state.sql(
+                    "SELECT artifact_sha256 FROM ranking_model_versions"
+                    " WHERE model_id = ? AND data_end = ?",
+                    [model_id, day],
+                )[0][0]
         if not kept:
             shutil.rmtree(self._folder(model_id), ignore_errors=True)
             raise NotFoundError("this ranking model was deleted while it was training")
+        return held
 
     # ---- internals -----------------------------------------------------------------
 

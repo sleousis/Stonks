@@ -104,7 +104,7 @@ def test_a_changed_model_file_is_never_used(client, people, lake, settings):
     recipe = RECIPE | {"last_cutoff": "2025-10-31"}
     mid = client.post(BASE, json={"name": "M", "recipe": recipe}, headers=alice).json()["id"]
     _train(client, alice, mid)
-    folder = Path(settings.registry.artifacts_dir) / "ranking_models" / mid / "2025-10-31"
+    [folder] = (Path(settings.registry.artifacts_dir) / "ranking_models" / mid).iterdir()
     (folder / "params.json").write_text("{}", encoding="utf-8")
     spec = {"root": {"children": [{"factor": mid}]}}
     rid = client.post(
