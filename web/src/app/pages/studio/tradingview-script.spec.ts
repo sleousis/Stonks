@@ -81,6 +81,18 @@ describe('TradingViewScriptPanel', () => {
     expect(el.querySelector('pre b')).toBeNull();
   });
 
+  it('keeps the keyboard in the section when the button goes away', async () => {
+    setup();
+    document.body.append(el);
+    button('Make the script')!.focus();
+    await ask();
+    (await nextRequest(controller, DRAFT_URL)).flush(view());
+    await settle();
+    expect(button('Make the script')).toBeUndefined();
+    expect(document.activeElement).toBe(el.querySelector('h2'));
+    el.remove();
+  });
+
   it('downloads the script under its own name', async () => {
     setup();
     await ask();
