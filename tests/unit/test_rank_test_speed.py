@@ -108,6 +108,28 @@ def test_the_market_tables_are_the_same_in_parts_and_from_the_cache(lake, tmp_pa
     assert len(list((tmp_path / "market").iterdir())) == 1
 
 
+def test_a_price_unit_learned_later_is_not_served_from_the_cache(lake, tmp_path):
+    """The lake keeps London prices in pence. Once it knows that a share is
+    in pence, its prices are read as pounds, also with a kept panel."""
+    cache = MarketPanelCache(tmp_path, keep=2)
+
+    def load():
+        return cached_market_panel(
+            lake, NAMES, START, END, interval=Interval.DAY_1, cost_model=None, cache=cache
+        )
+
+    before = load()
+    lake.con.execute(
+        "INSERT INTO instruments (id, asset_class, currency) VALUES ('S3.US', 'equity', 'GBX')"
+    )
+    after = load()
+    for name in ("opens", "closes"):
+        old, new = getattr(before, name), getattr(after, name)
+        pd.testing.assert_series_equal(new["S3.US"], old["S3.US"] * 0.01, check_freq=False)
+        pd.testing.assert_series_equal(new["S4.US"], old["S4.US"], check_freq=False)
+    pd.testing.assert_frame_equal(after.volumes, before.volumes, check_freq=False)
+
+
 def test_a_torn_cache_file_reads_the_lake_again(lake, tmp_path):
     cache = MarketPanelCache(tmp_path, keep=2)
 

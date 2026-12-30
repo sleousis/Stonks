@@ -24,7 +24,6 @@ from stonks.app.evidence_views import (
     YearCoverageView,
 )
 from stonks.app.jobs import Job, JobContext, JobRunner
-from stonks.app.lab_outcome import price_currency
 from stonks.app.rank_test_views import RankTestView
 from stonks.app.ranking import RankedSystem, RankingService, build_factor
 from stonks.app.ranking_models import leaf_resolver
@@ -56,6 +55,7 @@ from stonks.factors.registry import (
 from stonks.factors.settings import make_market_cache, make_panel_cache
 from stonks.factors.sources import statement_tables, value_sources
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
+from stonks.fx.units import instrument_currencies
 from stonks.lab.governance import check_request_limits
 from stonks.lab.rank_gap import RankGapComparison
 from stonks.lab.rank_test import RankTestOptions, RankTestResult, rank_test
@@ -548,9 +548,12 @@ def _checked(expression: str) -> ExpressionCheckView:
 
 
 def _check_currency(request: RankTestRequest, lake: Any, names: Sequence[str]) -> str | None:
-    """The one currency ``names`` trade in, refused when the request counts
-    its money in another."""
-    found = price_currency(lake, names)
+    """The one currency ``names`` trade in, in its major unit as the books
+    count it (pounds for London), refused when the request counts its money
+    in another. ``None`` when they differ or one is not known."""
+    known = instrument_currencies(lake, names)
+    one = set(known.values()) if len(known) == len(set(names)) else set()
+    found = one.pop() if len(one) == 1 else None
     if request.currency is not None and found != request.currency:
         raise ValidationError(
             f"these names do not all trade in {request.currency}"

@@ -60,20 +60,28 @@ class RecordedCosts:
 
     def filled(self, fills: Sequence[Any]) -> list[Trade]:
         """The trades behind ``fills``: a broker may price an order more
-        than once before it settles on a size."""
-        by_fill = {(t.ticker, t.side, t.quantity, c.fill_price): t for t, c in self.priced}
+        than once before it settles on a size. A fill is in the book's
+        currency, a trade in the share's own (REQ-LAB-DATA-15)."""
+        by_fill = {
+            (t.ticker, t.side, t.quantity, c.fill_price * _rate(t)): t for t, c in self.priced
+        }
         found = (by_fill.get((f.ticker, f.side, f.quantity, f.price)) for f in fills)
         return [t for t in found if t is not None]
 
 
+def _rate(trade: Trade) -> float:
+    """Units of the book's currency per unit of the trade's."""
+    return 1.0 if trade.fx_rate is None else trade.fx_rate
+
+
 def trades_cost(model: CostModel, trades: Sequence[Trade], times: float) -> float:
-    """What ``trades`` cost in cash at ``times`` their size, divided by
+    """What ``trades`` cost in the book's cash at ``times`` their size, divided by
     ``times``: comparable with the cost at the tested size."""
     total = 0.0
     for trade in trades:
         big = dataclasses.replace(trade, quantity=trade.quantity * times)
         cost = model.cost(big)
-        total += cost.fee + abs(cost.fill_price - big.price) * big.quantity
+        total += (cost.fee + abs(cost.fill_price - big.price) * big.quantity) * _rate(big)
     return total / times
 
 

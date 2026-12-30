@@ -272,6 +272,11 @@ def test_a_rank_test_names_the_currency_of_its_money(service):
     for refuse in (service.rank_test_size, service.rank_test):
         with pytest.raises(ValidationError, match="they trade in EUR"):
             refuse(in_dollars)
+    # the books count London shares in pounds, so the amount is in pounds too
+    with service._ctx.lake() as lake:
+        lake.con.execute("UPDATE instruments SET currency = 'GBX' WHERE currency = 'EUR'")
+    in_pounds = service.rank_test(request.model_copy(update={"currency": "GBP"}))
+    assert in_pounds.capacity is not None and in_pounds.capacity.currency == "GBP"
 
 
 def test_rank_test_requests_are_checked():

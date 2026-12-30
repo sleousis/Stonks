@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from stonks.backtest.costs import AssetClassCosts, CostModelSettings
+from stonks.backtest.costs import AssetClassCosts, CostModelSettings, CurrencyConversionCosts
 from stonks.core.interval import Interval
 from stonks.lab.capacity import doubling_cash
 from stonks.lab.dataset import LabDataset
@@ -100,6 +100,35 @@ def test_the_capacity_prices_the_same_trades_with_the_backtests_model(dataset):
     times = report.metrics["doubling_cash"] / LAB_INITIAL_CASH
     assert trades_cost(COSTS.build(), trades, times) >= 2 * base
     assert trades_cost(COSTS.build(), trades, times / 1.25) < 2 * base
+
+
+def test_the_capacity_counts_shares_in_another_currency(dataset):
+    """A share in euros in a book in dollars: every trade counts, in dollars,
+    with what changing the money cost (REQ-LAB-DATA-15)."""
+    from dataclasses import replace
+
+    from stonks.lab.backtesting import run_backtest_with_fills
+
+    lake = _lake(_closes())
+    euros = UNIVERSE[::2]
+    lake.con.execute(
+        "UPDATE instruments SET currency = CASE WHEN id = ANY(?) THEN 'EUR' ELSE 'USD' END", [euros]
+    )
+    lake.con.executemany(
+        "INSERT INTO fx_rates (base_currency, quote_currency, observation_date, rate, source)"
+        " VALUES ('EUR', 'USD', ?, ?, 'test')",
+        [[d.date(), 1.25 + 0.0001 * i] for i, d in enumerate(DATES)],
+    )
+    charged = COSTS.model_copy(update={"conversion": CurrencyConversionCosts(spread_bps=10.0)})
+    mixed = replace(dataset, lake=lake, costs=charged, account_currency="USD")
+    costs = RecordedCosts(charged)
+    run, fills = run_backtest_with_fills(
+        FactorStrategy(FIXED), replace(mixed, costs=costs), mixed.val_window, benchmark=None
+    )
+    trades = costs.filled(fills)
+    assert {f.ticker for f in fills} & set(euros)
+    assert len(trades) == len(fills) > 0
+    assert trades_cost(charged.build(), trades, 1.0) == pytest.approx(run.trade_stats.costs_paid)
 
 
 def test_no_costs_have_nothing_to_double(dataset):

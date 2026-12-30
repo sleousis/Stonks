@@ -74,9 +74,8 @@ def old_books(client, people, settings):
                 " VALUES (?, ?, ?, 'ok', ?)",
                 [
                     f"tick_{day}_x",
-                    # the end of the day: today's stays newer than a run seeded now
-                    f"{day}T23:59:00+00:00",
-                    f"{day}T23:59:30+00:00",
+                    f"{day}T23:59:58+00:00",  # after the seeded run, at any hour
+                    f"{day}T23:59:59+00:00",
                     json.dumps(_summary(books, day.isoformat())),
                 ],
             )

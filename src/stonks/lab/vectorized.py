@@ -407,7 +407,9 @@ def market_panel(
     """The :class:`MarketPanel` of ``tickers`` with bars in ``[start, end]``
     (split and dividend adjusted the factor engine's way). When
     ``cost_model`` reads lagged statistics they are computed from earlier
-    bars only, with the engine's warm-up before ``start``. Every ticker of
+    bars only, with the engine's warm-up before ``start``. Prices are in the
+    major unit of each ticker's own currency: nothing is converted, so a
+    basket in several currencies is ranked on local returns. Every ticker of
     ``tickers`` is a column, also one without bars. Membership gates the
     decisions (the scores), never the marks, so every bar is loaded."""
     names = list(dict.fromkeys(tickers))
@@ -464,6 +466,7 @@ def _panel_tables(
     """The tables of :func:`market_panel` for some of its names."""
     from stonks.backtest.fills import lagged_market_stats
     from stonks.factors.engine import prepare_bars, read_bars
+    from stonks.fx.units import price_scales
     from stonks.store.corporate_actions import LakeCorporateActions
 
     raw = read_bars(lake, names, interval, warm, hi)
@@ -482,6 +485,10 @@ def _panel_tables(
         return table.reindex(columns=names).astype(float)
 
     out = {c: wide(prepared, c) for c in ("open", "close", "pf")}
+    # pounds, not pence: the least fee and the cash are in the major unit
+    scale = price_scales(lake, names)
+    unit = np.array([scale.get(t, 1.0) for t in names])
+    out |= {c: out[c] * unit for c in ("open", "close")}
     out["volume"] = wide(prepared.assign(volume=prepared["volume"] / prepared["vf"]), "volume")
     if spec is not None:
         lagged = lagged_market_stats(raw, spec)

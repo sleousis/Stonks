@@ -5,8 +5,8 @@ rows for 3,000 names over 15 years. The next test of another ranking system
 on the same names and dates needs the same tables, so they are kept as
 plain numpy files next to the factor panels.
 
-A panel is served only when the bars and corporate actions it was built from
-are unchanged (:func:`~stonks.factors.cache.data_fingerprint`) and the code
+A panel is served only when the bars, corporate actions and price units
+(pence or pounds) it was built from are unchanged (:func:`~stonks.factors.cache.data_fingerprint`) and the code
 is the same (:func:`~stonks.factors.cache.slot_of`). Asset classes are read
 from the lake each time. The newest ``keep`` panels stay, older ones go, so
 the folder has a known size. Deleting it is always safe.
@@ -27,6 +27,7 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.factors.cache import data_fingerprint, slot_of
+from stonks.fx.units import price_scales
 from stonks.lab.vectorized import MarketPanel, asset_classes_of, market_panel, panel_window
 from stonks.logging import get_logger
 
@@ -128,7 +129,8 @@ def cached_market_panel(
     if data is None:
         return build()
     spec = getattr(cost_model, "market_stats_spec", None)
-    key = f"{slot_of('market_panel', names, (lo, hi), interval.code, repr(spec))}.{data}"
+    units = sorted(price_scales(lake, names).items())
+    key = f"{slot_of('market_panel', names, (lo, hi), interval.code, repr((spec, units)))}.{data}"
     found = cache.get(key, names, interval, asset_classes_of(lake, names))
     if found is not None:
         return found
