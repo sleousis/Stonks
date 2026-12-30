@@ -12101,6 +12101,7 @@
   "Pick a block to read all of it here.": "Επιλέξτε ένα μπλοκ για να το διαβάσετε ολόκληρο εδώ.",
   "This strategy was changed somewhere else, so it now shows the newer version. Make your change again. To go back to an earlier one, use Versions.": "Η στρατηγική άλλαξε από αλλού, γι' αυτό δείχνει τώρα τη νεότερη εκδοχή. Κάντε ξανά την αλλαγή σας. Για να γυρίσετε σε παλιότερη, δείτε τις «Εκδόσεις».",
   "The lab tries {range} for “{what}”.": "Το εργαστήριο δοκιμάζει {range} για «{what}».",
+  "The lab tries {range} for: {what}.": "Το εργαστήριο δοκιμάζει {range} για: {what}.",
   "This run tries:": "Αυτή η εκτέλεση δοκιμάζει:",
   "This run tests the strategy as it is. To let it try other values, open a step in Build and choose Try a range.": "Αυτή η εκτέλεση δοκιμάζει τη στρατηγική όπως είναι. Για να δοκιμάσει και άλλες τιμές, ανοίξτε ένα βήμα στη «Δημιουργία» και επιλέξτε «Δοκιμή εύρους».",
   "All {most} ranges of this strategy are used. Stop one to try another number.": "Χρησιμοποιείτε και τα {most} εύρη αυτής της στρατηγικής. Σταματήστε ένα για να δοκιμάσετε άλλον αριθμό.",

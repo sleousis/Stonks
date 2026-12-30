@@ -79,7 +79,7 @@ def test_every_route_of_a_draft_is_not_found_for_another_person(alice, bob, clie
         if method != "get":
             assert (method, path) in BODIES, f"{method} {path} has no body in BODIES"
         url = DRAFTS + path.format(draft_id=draft_id, number=1)
-        body = BODIES.get((method, path)) 
+        body = BODIES.get((method, path))
         resp = client.request(method, url, json=body, params=QUERIES.get(path), headers=bob.headers)
         assert resp.status_code == 404, f"{method} {path}: {resp.status_code} {resp.text}"
         assert before["name"] not in resp.text

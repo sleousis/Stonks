@@ -143,16 +143,14 @@ export function triesOf(
   catalogue: BlockCatalogue | null,
 ): string[] {
   if (!block.try) return [];
-  return triables(block, doc, catalogue).flatMap((x) =>
-    x.range
-      ? [
-          t('The lab tries {range} for “{what}”.', {
-            range: rangeWords(x, x.range, doc),
-            what: x.what,
-          }),
-        ]
-      : [],
-  );
+  return triables(block, doc, catalogue).flatMap((x) => {
+    if (!x.range) return [];
+    const words = { range: rangeWords(x, x.range, doc), what: x.what };
+    // A condition already names its block in quotes.
+    return x.what.includes('“') || x.what.includes('«')
+      ? [t('The lab tries {range} for: {what}.', words)]
+      : [t('The lab tries {range} for “{what}”.', words)];
+  });
 }
 
 /** Every range of the strategy, each with the name of its block: what a lab run tries. */

@@ -63,12 +63,14 @@ describe('StrategyRules (REQ-FLOW-MIG-3)', () => {
     await answer();
     for (let i = 0; i < 100 && !el.querySelector('app-flow-map .block'); i++) await settle();
     expect(el.querySelectorAll('app-flow-map .block')).toHaveLength(9);
-    expect(el.querySelector('.add-btn, input, select, textarea')).toBeNull();
+    // Find a block is there to read with. Nothing that changes the strategy is.
+    const changes = '.add-btn, .dot, input:not([type=search]), select, textarea';
+    expect(el.querySelector(changes)).toBeNull();
     el.querySelector<HTMLButtonElement>('app-flow-map [data-block="buy"]')!.click();
     await settle();
     expect(el.querySelector('.block h3')!.textContent).toContain('Buy when');
     expect(el.querySelector('div.block')!.textContent).toContain(
-      'How hard it fell or rose is under 30',
+      '“How hard it fell or rose” is under 30',
     );
   });
 
