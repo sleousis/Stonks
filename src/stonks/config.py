@@ -81,6 +81,7 @@ from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
 from stonks.tax.settings import TaxConfig
 from stonks.telegram.settings import TelegramConfig
+from stonks.today.settings import TodaySettings
 from stonks.values.settings import StudioSettings
 
 #: The shipped config, relative to the working folder. Callers that need the
@@ -1142,6 +1143,9 @@ class Settings(BaseSettings):
     engine: EngineSettings = Field(default_factory=EngineSettings)
     # ``[breadth]``: the market breadth card on Today (roadmap 23.14).
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
+    # ``[today]``: moves, exchanges, index charts and headlines on Today
+    # (REQ-UX-TODAY-12 to 15).
+    today: TodaySettings = Field(default_factory=TodaySettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
     # ``[deploy]``: automatic deploys on the home PC and the restart drain

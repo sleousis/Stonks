@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## Conventions
 
@@ -1220,6 +1220,14 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/ticks` | Start Tick | `operations.run` | [TickRequest](#tickrequest) | [Job](#job) |
 | GET | `/api/ticks/jobs/{job_id}/result` | Get Tick Result | sign-in |  | [TickResultView](#tickresultview) |
 | GET | `/api/ticks/{tick_id}` | Get Tick | sign-in |  | [TickRunWithOrders](#tickrunwithorders) |
+
+## today endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#today)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/today/markets` | Get Today Markets | `data.read` |  | [TodayMarketsView](#todaymarketsview) |
 
 ## universes endpoints
 
@@ -4787,6 +4795,20 @@ How point in time the data behind a result is, per year (REQ-LEAD-HIST-2 to -4, 
 | `sentence` | string | no |  |
 | `statements` | list[[YearGradesView](#yeargradesview)] | no |  |
 
+### ExchangeState
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `always_open` | boolean | yes | Never closes (crypto). It has no times then. |
+| `calendar` | string | yes | The calendar name: an exchange code such as XNYS, or 24/7. |
+| `closes_at` | date-time \| null | yes | The next time it closes. |
+| `early_close` | boolean | yes | The session that is on, or the next one today, ends before the usual time. |
+| `holiday` | boolean | yes | Closed today on a day it normally trades. |
+| `instruments` | integer | no | Followed instruments that trade there. |
+| `is_open` | boolean | yes |  |
+| `opens_at` | date-time \| null | yes | The next time it opens. |
+| `time_zone` | string | yes |  |
+
 ### ExchangeView
 
 An exchange our instruments name, for the exchange picker.
@@ -5734,6 +5756,17 @@ What became of one broker order Stop trading set out to cancel.
 | `tripped_by` | string | yes |  |
 | `user_id` | string \| null | yes |  |
 
+### Headline
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes | The same story keeps its id between reads. |
+| `published_at` | date-time | yes |  |
+| `source_name` | string \| null | no |  |
+| `tickers` | list[string] | yes | The followed instruments it was filed under. |
+| `title` | string | yes |  |
+| `url` | string \| null | no | An https link, else null. |
+
 ### Health
 
 | Field | Type | Required | Description |
@@ -6097,6 +6130,20 @@ An index constituent history as CSV (``date,ticker,action`` with ``add``, ``remo
 | `changes` | integer | yes |  |
 | `constituents` | integer | yes |  |
 | `index_id` | string | yes |  |
+
+### IndexLine
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `change_pct` | number | yes | Between the last two closes (0.012 = 1.2 %). |
+| `closes` | list[number] | yes | The closes of the chart, oldest first, rounded for drawing. |
+| `first_day` | date | yes |  |
+| `last` | number | yes |  |
+| `name` | string | yes |  |
+| `span_change_pct` | number | yes | From the first close of the chart to the last. |
+| `stand_in` | boolean | yes | A fund that follows the index is drawn, not the index. |
+| `ticker` | string | yes | The stored series that is drawn. |
 
 ### IndexMembersView
 
@@ -8078,6 +8125,40 @@ Holdings that move closely together, so they act like one.
 | `money_share` | number \| null | yes |  |
 | `risk_share` | number | yes |  |
 | `tickers` | list[string] | yes |  |
+
+### MoveReason
+
+A dated fact between the two closes. It may explain the move.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number \| null | no |  |
+| `at` | date-time \| null | no |  |
+| `currency` | string \| null | no |  |
+| `day` | date | yes |  |
+| `items` | list[string] | no |  |
+| `kind` | "earnings" \| "filing" \| "dividend" \| "news" | yes |  |
+| `reported` | boolean | no |  |
+| `source_name` | string \| null | no |  |
+| `surprise_percent` | number \| null | no |  |
+| `timing` | "before" \| "during" \| "after" \| null | no |  |
+| `title` | string \| null | no |  |
+| `url` | string \| null | no | An https link, else null. |
+
+### Mover
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `change_pct` | number | yes | Between the last two closes (0.012 = 1.2 %). |
+| `currency` | string \| null | no |  |
+| `day` | date | yes | The day of the last close. |
+| `held` | boolean | yes | In one of your portfolios, else only on a watchlist. |
+| `last` | number | yes | The last stored close. |
+| `name` | string \| null | no |  |
+| `previous_day` | date | yes |  |
+| `reasons` | list[[MoveReason](#movereason)] | yes | Dated facts between the two closes. They may explain the move, nothing says they do. |
+| `ticker` | string | yes |  |
+| `usual_pct` | number \| null | yes | The average size of its daily change before that. Null with too few days. |
 
 ### MutedStrategyView
 
@@ -14870,6 +14951,26 @@ One order ticket: the order a live book decided, why, and what became of it.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `timezone` | string | yes |  |
+
+### TodayMarketsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `data_as_of` | date \| null | yes | The last price day behind the moves and the charts; null without any (REQ-API-CORE-18). |
+| `exchanges` | list[[ExchangeState](#exchangestate)] | yes |  |
+| `follows_exchanges` | boolean | yes | The exchanges are the ones you use. False: the usual ones, for a start. |
+| `headlines` | list[[Headline](#headline)] | yes |  |
+| `headlines_about` | "followed" \| "market" | yes | followed: what you hold and watch. market: the index charts, while you follow nothing. |
+| `held` | integer | yes | Instruments your portfolios hold. |
+| `indices` | list[[IndexLine](#indexline)] | yes |  |
+| `missing` | list["prices" \| "calendars" \| "news" \| "indices"] | yes | Kinds of data the lake holds nothing of, so the page can say so. |
+| `movers` | list[[Mover](#mover)] | yes | Held ones first, then watched. The most unusual move comes first. |
+| `quiet` | integer | yes | Followed instruments with a recent price that are not listed: they stand out less. |
+| `read_at` | date-time | yes |  |
+| `unpriced` | list[string] | yes | Followed instruments without a recent price, the first few. |
+| `unpriced_count` | integer | yes |  |
+| `unread` | list["prices" \| "calendars" \| "news" \| "indices"] | yes | Kinds of data whose read broke this time. They may well be stored, so nothing here says there are none. |
+| `watched` | integer | yes | Instruments only on your watchlists. |
 
 ### TogetherRequest
 

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/"
+
+[title]
+en = "Today shows what moved in your names"
+el = "Το Σήμερα δείχνει τι κινήθηκε σε όσα σας αφορούν"
+
+[body]
+en = "Today now shows what moved in what you hold and watch, how unusual that is, and the results, dividends and news that came out around it. Next to that you see if your exchanges are open, a few index charts and the latest headlines. When something is not in your data, the page says so."
+el = "Το Σήμερα δείχνει πλέον τι κινήθηκε σε όσα κρατάτε και παρακολουθείτε, πόσο ασυνήθιστη είναι η κίνηση για το καθένα, και τα αποτελέσματα, τα μερίσματα και τις ειδήσεις που βγήκαν γύρω της. Δίπλα βλέπετε αν είναι ανοιχτά τα χρηματιστήριά σας, μερικά γραφήματα δεικτών και τους τελευταίους τίτλους. Όταν κάτι λείπει από τα δεδομένα σας, η σελίδα το λέει."
