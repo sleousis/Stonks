@@ -25,6 +25,7 @@ def run_replay(
     *,
     as_of: date | None = None,
 ) -> ReplayReport:
+    from stonks.production.own_lists import names_of, own_lists
     from stonks.production.universe import EmptyUniverseError, production_tickers
 
     settings = context.settings
@@ -34,9 +35,13 @@ def run_replay(
             universe = production_tickers(lake, settings.production.universe, day)
         except EmptyUniverseError:
             universe = []
+        registry = context.registry_on(state)
+        # a rule strategy reads only its own list among these names
+        own = names_of(own_lists(registry, lake, day), set(strategy_ids))
+        universe = list(dict.fromkeys([*universe, *own]))
         return replay_check(
             lake,
-            context.registry_on(state),
+            registry,
             list(strategy_ids),
             universe,
             day,

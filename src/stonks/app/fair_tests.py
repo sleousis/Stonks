@@ -32,7 +32,7 @@ import numpy as np
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
-from stonks.app.errors import ValidationError
+from stonks.app.errors import SaidError, ValidationError
 from stonks.app.lab_lockbox import LabLockbox
 from stonks.app.serialize import UtcDatetime
 from stonks.core.interval import Interval
@@ -43,6 +43,7 @@ from stonks.lab.trials import LineageEvidence
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 from stonks.strategies.rules.meaning import RuleInside, meaning_hash, rule_inside, shipped_meanings
+from stonks.strategies.rules.templates import Said
 
 __all__ = [
     "ASKED_END",
@@ -59,6 +60,13 @@ __all__ = [
 
 _log = get_logger("stonks.app.fair_tests")
 
+#: The lockbox of one strategy opens once, whoever asks (REQ-FLOW-HONEST-8).
+ONCE = Said(
+    "The final check of this strategy was already done, and it happens once. Copies and changed "
+    "versions count as the same strategy.",
+    "Ο τελικός έλεγχος αυτής της στρατηγικής έγινε ήδη, και γίνεται μία φορά. Τα αντίγραφα και "
+    "οι αλλαγμένες εκδόσεις μετρούν ως η ίδια στρατηγική.",
+)
 #: The job parameter that keeps the end a person asked for when the practice
 #: end cut it, so the result can say so.
 ASKED_END = "asked_end"
@@ -76,6 +84,15 @@ class Sender:
     job_id: str | None = None
     #: The end the person asked for, when it was cut before the job started.
     asked_end: date | None = None
+
+
+@dataclass(frozen=True)
+class Past:
+    """How often a strategy was checked before, as its file carries it."""
+
+    lineage_id: str
+    n_checks: int
+    seen_until: date | None
 
 
 @dataclass(frozen=True)
@@ -143,6 +160,20 @@ class FlowChecksView(BaseModel):
     )
     clean_from: date | None = Field(
         description="With seen_until: from this day on there are enough new months for a final check."
+    )
+    earlier_checks: int = Field(
+        default=0,
+        description="Results other people had seen before the strategy file this came from.",
+    )
+    earlier_unknown: bool = Field(
+        default=False,
+        description="It came from a file that does not prove how often it was checked: show "
+        "“Earlier checks unknown”.",
+    )
+    lockbox_opened_at: UtcDatetime | None = Field(
+        default=None,
+        description="When the months kept back were first seen. Every later change of the "
+        "strategy was made after that.",
     )
 
 
@@ -345,6 +376,52 @@ class FairTests:
                 "UPDATE strategy_drafts SET lineage_id = ? WHERE id = ?", [lineage.id, draft_id]
             )
 
+    def carry_over(self, draft_id: str, past: Past | None) -> None:
+        """Give a draft made from a file the past the file proves
+        (REQ-FLOW-HONEST-15). Its own maker's strategy goes on counting. For
+        anybody else it starts a line of its own with the sender's numbers.
+        A file that proves nothing says "Earlier checks unknown", unless the
+        rules lead back to a strategy this person already had."""
+        with self._state.transaction():
+            lineage = self._of_draft(draft_id)
+            if lineage is None:
+                return
+            if past is None:
+                others = self._state.sql(
+                    "SELECT 1 FROM strategy_drafts WHERE lineage_id = ? AND id != ? LIMIT 1",
+                    [lineage.id, draft_id],
+                )
+                if not others and self._store.n_looks(lineage.id) == 0:
+                    self._store.came_from_file(
+                        lineage.id, checks=lineage.earlier_checks, unknown=True
+                    )
+                return
+            try:
+                source = self._store.get(past.lineage_id)
+            except KeyError:
+                source = None
+            if source is not None and source.owner_id == lineage.owner_id:
+                if source.id != lineage.id:
+                    older, newer = sorted((source, lineage), key=lambda x: (x.created_at, x.id))
+                    self._store.join(newer, older)
+                return
+            # an older file of the same strategy takes nothing back
+            self._store.came_from_file(
+                lineage.id,
+                checks=max(lineage.earlier_checks, past.n_checks),
+                unknown=lineage.earlier_unknown,
+            )
+            if past.seen_until is not None:
+                self._store.saw_until(lineage.id, past.seen_until)
+
+    def past_of(self, draft_id: str) -> Past | None:
+        """What a file of the draft says of its past."""
+        lineage = self._of_draft(draft_id)
+        if lineage is None or lineage.earlier_unknown:
+            return None
+        seen = self._store.n_looks(lineage.id) + lineage.earlier_checks
+        return Past(lineage.id, seen, lineage.seen_until)
+
     def lineage_of(self, draft_id: str) -> str | None:
         """The id of the draft's lineage: shared by its copies and versions."""
         lineage = self._of_draft(draft_id)
@@ -383,6 +460,13 @@ class FairTests:
             seen_until=seen if past else None,
             clean_from=(
                 add_months(seen, months) + timedelta(days=1) if past and seen and latest else None
+            ),
+            earlier_checks=lineage.earlier_checks,
+            earlier_unknown=lineage.earlier_unknown,
+            lockbox_opened_at=(
+                datetime.fromisoformat(lineage.lockbox_opened_at)
+                if lineage.lockbox_opened_at
+                else None
             ),
         )
 
@@ -429,7 +513,11 @@ class FairTests:
 
     def _within_practice(self, flow: Flow | None, request: Any) -> Any:
         """Refused in words when nothing of the window is left."""
-        if flow is None or self.opens_lockbox(request):
+        if flow is None:
+            return request
+        if self.opens_lockbox(request):
+            if flow.lineage.lockbox_opened_at is not None:
+                raise SaidError(ONCE.en, ONCE.el)
             return request
         end, latest = flow.lineage.practice_end, self.latest_practice_end()
         if end is not None and latest is not None:

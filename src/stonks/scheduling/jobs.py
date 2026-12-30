@@ -232,10 +232,44 @@ def job_universe(ctx: RunContext, members: MembersResolver | None = None) -> lis
         return []
 
 
+def own_list_names(ctx: RunContext, members: MembersResolver | None = None) -> list[str]:
+    """The members, on the fire's date, of the stored universes that
+    strategies choose from themselves (REQ-FLOW-BLOCK-20). A universe that
+    cannot be read is logged and left out: the tick then reports its
+    strategies as not scored. A job with its own ``params.tickers`` adds
+    none."""
+    from pathlib import Path
+
+    from stonks.production.own_lists import own_universe_ids
+    from stonks.store.state import SqliteState
+
+    path = Path(ctx.settings.state.path)
+    if members is None or job_is_scoped(ctx) or not path.exists():
+        return []
+    found: list[str] = []
+    try:
+        with SqliteState(path) as state:
+            named = own_universe_ids(state)
+    except Exception as exc:  # the rest of the job still runs
+        _log.warning("scheduler.own_lists_unreadable", error=f"{type(exc).__name__}: {exc}")
+        return []
+    for universe_id in named:
+        try:
+            found += members(universe_id, ctx.fire.as_of)
+        except Exception as exc:
+            _log.warning(
+                "scheduler.universe_unresolved",
+                universe_id=universe_id,
+                error=f"{type(exc).__name__}: {exc}",
+            )
+    return list(dict.fromkeys(found))
+
+
 def ingest_universe(
     ctx: RunContext, members: MembersResolver | None = None, *, watched: bool = False
 ) -> list[str]:
-    """What a daily ingest covers: the job's universe, then every ticker
+    """What a daily ingest covers: the job's universe, the stored universes
+    strategies choose from themselves, then every ticker
     held in a portfolio and, with ``watched``, the ones people set a price
     alert on or keep on a watchlist (at most ``params.max_watched``, see
     :mod:`stonks.scheduling.followed`). A job with its own
@@ -245,6 +279,7 @@ def ingest_universe(
     universe = job_universe(ctx, members)
     if job_is_scoped(ctx):
         return universe
+    universe = list(dict.fromkeys([*universe, *own_list_names(ctx, members)]))
     settings = ctx.settings
     return with_followed(
         universe,

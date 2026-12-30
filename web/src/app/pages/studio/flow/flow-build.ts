@@ -26,14 +26,15 @@ import { Sheet } from '../../../shared/ui/sheet';
 import { KeyboardViewport } from '../../assistant/shell/keyboard-viewport';
 import { AddBlock } from './add-block';
 import { BlockForm } from './block-form';
-import { ADD_WORDS, type AddChoice, addChoices, addingEdits } from './flow-add';
+import { ADD_WORDS, type AddChoice, addChoices, addingEdits, offeredIn } from './flow-add';
 import { reducedMotion } from './flash';
 import { FlowEditor } from './flow-editor';
 import { FlowHead } from './flow-head';
+import { CarryBlock, FlowDrag } from './flow-drag';
 import { FlowDay } from './flow-day';
 import { FlowLive } from './flow-live';
 import { FlowWhy } from './flow-why';
-import { type Lane, kinds, say, shortName } from './flow-model';
+import { type FlowEdit, LANES, type Lane, kinds, say, shortName } from './flow-model';
 import { FlowSteps } from './flow-steps';
 import { FlowWords } from './flow-words';
 import { FlowMap } from './map/flow-map';
@@ -106,10 +107,11 @@ function typing(target: EventTarget | null): boolean {
     FlowDay,
     ErrorState,
     LoadingState,
+    CarryBlock,
   ],
   // Block values live as long as the build view (REQ-FLOW-LIVE-1). The keyboard's
   // height reaches the settings sheet as --kb-inset (REQ-FLOW-PHONE-4).
-  providers: [FlowLive, KeyboardViewport],
+  providers: [FlowLive, FlowDrag, KeyboardViewport],
   templateUrl: './flow-build.html',
   styleUrl: './flow-build.scss',
   host: {
@@ -167,7 +169,7 @@ export class FlowBuild {
   });
   /** Beside the steps the panel always stands; beside the map only while it has a block or a list. */
   protected readonly panel = computed(
-    () => this.view() === 'steps' || !!this.open() || !!this.adding(),
+    () => this.view() === 'steps' || !!this.open() || !!this.adding() || this.browsing(),
   );
   protected readonly leftOut = computed(() => this.editor.flow()?.left_out ?? []);
   /** Blocks that do not reach Holdings, with the names a person reads. */
@@ -179,6 +181,11 @@ export class FlowBuild {
       name: shortName(doc, catalogue, id),
     }));
   });
+  /** A few of them, so a long list never pushes the map off the screen. */
+  protected readonly allUnused = signal(false);
+  protected readonly unusedShown = computed(() =>
+    this.allUnused() || this.unused().length <= 5 ? this.unused() : this.unused().slice(0, 4),
+  );
 
   /** The lane whose Add list is open beside the map. */
   protected readonly adding = signal<Lane | null>(null);
@@ -191,6 +198,24 @@ export class FlowBuild {
     const lane = this.adding();
     return lane ? addChoices(lane, this.editor.document(), this.editor.catalogue()) : [];
   });
+
+  /** The list of every block that can be added now is open beside the map. */
+  protected readonly browsing = signal(false);
+  /** Every way to add, over all lanes: by kind, with what a new rule feeds. */
+  protected readonly addable = computed(() => {
+    const doc = this.editor.document();
+    const catalogue = this.editor.catalogue();
+    const out = new Map<string, AddChoice['role']>();
+    if (!this.browsing()) return out;
+    for (const lane of LANES) {
+      for (const c of addChoices(lane, doc, catalogue)) {
+        const kinds = c.kind ? [c.kind] : offeredIn(catalogue, lane);
+        for (const k of kinds) if (!out.has(k.kind)) out.set(k.kind, c.role ?? null);
+      }
+    }
+    return out;
+  });
+  protected readonly addableKinds = computed(() => new Set(this.addable().keys()));
 
   constructor() {
     inject(KeyboardViewport).attach(this.host.nativeElement);
@@ -273,6 +298,7 @@ export class FlowBuild {
    */
   protected choose(view: FlowView): void {
     this.adding.set(null);
+    this.browsing.set(false);
     if (!this.wide()) {
       this.narrowView.set(view);
       // The phone map is for reading: a phone opens on Steps or In words.
@@ -306,6 +332,7 @@ export class FlowBuild {
   /** A block was picked or added: open its settings and take focus there. */
   protected openBlock(id: string): void {
     this.adding.set(null);
+    this.browsing.set(false);
     this.selected.set(id);
     const block = this.editor.document()?.blocks?.find((b) => b.id === id);
     this.openLane = (block && kinds(this.editor.catalogue()).get(block.kind)?.lane) || null;
@@ -362,6 +389,7 @@ export class FlowBuild {
       return;
     }
     this.selected.set(null);
+    this.browsing.set(false);
     this.adding.set(lane);
     afterNextRender(
       () =>
@@ -372,7 +400,41 @@ export class FlowBuild {
     );
   }
 
+  /** All blocks: the whole list beside the map, to tap or to drag over (REQ-FLOW-MAP-3). */
+  protected toggleBrowse(): void {
+    if (this.browsing()) {
+      this.closeAdd();
+      return;
+    }
+    this.selected.set(null);
+    this.adding.set(null);
+    this.browsing.set(true);
+    afterNextRender(() => document.querySelector<HTMLElement>('#map-add-all-search')?.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  protected pickAny(kind: CatalogueBlock): void {
+    this.pick(kind, this.addable().get(kind.kind) ?? null);
+  }
+
+  /** The change the refusal offers, such as a comparison in between (REQ-FLOW-WIRE-2). */
+  protected fix(edits: FlowEdit[], label: string): void {
+    void this.editor.apply(edits, { label }).then((ok) => {
+      const added = edits.find((e) => e.op === 'add_block');
+      if (ok && added?.op === 'add_block' && added.block.id) this.openBlock(added.block.id);
+    });
+  }
+
   protected closeAdd(): void {
+    if (this.browsing()) {
+      this.browsing.set(false);
+      afterNextRender(
+        () => document.querySelector<HTMLElement>('app-map-tools .blocks-btn')?.focus(),
+        { injector: this.injector },
+      );
+      return;
+    }
     const lane = this.adding();
     this.adding.set(null);
     if (lane) afterNextRender(() => this.mapView()?.focusAdd(lane), { injector: this.injector });
@@ -391,6 +453,7 @@ export class FlowBuild {
       role ?? null,
     );
     this.adding.set(null);
+    this.browsing.set(false);
     void this.editor.apply(edits, { label }).then((ok) => {
       if (ok) this.openBlock(id);
     });
@@ -404,7 +467,7 @@ export class FlowBuild {
         if (this.open()) {
           event.preventDefault();
           this.closeBlock();
-        } else if (this.adding()) {
+        } else if (this.adding() || this.browsing()) {
           event.preventDefault();
           this.closeAdd();
         }

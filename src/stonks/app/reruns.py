@@ -37,15 +37,18 @@ from stonks.production.live.gap_sessions import lake_cash_rate, split_gaps
 from stonks.production.live.record import (
     BacktestReplay,
     BacktestRunner,
+    ReplayRun,
     lake_backtest_runner,
     real_money_portfolios,
     record_days,
 )
+from stonks.production.own_lists import own_universe
 from stonks.production.trial_rerun import rerun_trials
 from stonks.production.universe import EmptyUniverseError, production_tickers, window_tickers
 from stonks.registry.store import StrategyRegistry
 from stonks.registry.versions import ModelVersionRegistry
 from stonks.store.state import SqliteState
+from stonks.strategies.rules.meaning import rule_inside
 
 _log = get_logger("stonks.app.reruns")
 
@@ -104,7 +107,44 @@ def _has_universe(settings: Any, lake: Any, day: date) -> bool:
     return True
 
 
+def _own_list(strategy: Any) -> str | None:
+    """The stored universe a loaded strategy chooses from itself, or
+    ``None`` for the list of the daily trading run (REQ-FLOW-BLOCK-20)."""
+    inside = rule_inside(strategy)
+    named = inside.spec["universe"].get("universe_id") if inside is not None else None
+    return named if isinstance(named, str) and named else None
+
+
 def _test_runner(settings: Any, lake: Any, *, universe: Any) -> BacktestRunner:
+    """Reruns over the names the strategies of a run choose from: the stored
+    universe of their own, as in their test, else ``universe``, the list of
+    the daily trading run. A book whose strategies choose from different
+    lists trades the names of all of them, and a rule strategy reads only
+    its own list among these. ``universe`` is ``None`` when there is no daily
+    list, and a strategy that needs it then does not run."""
+
+    def run(
+        strategies: Sequence[Any], weights: Sequence[float], book: Book, first_day: date, day: date
+    ) -> ReplayRun:
+        own = {_own_list(s) for s in strategies}
+        named = sorted(u for u in own if u is not None)
+        if universe is None and None in own:
+            raise EmptyUniverseError("the list of the daily trading run is empty")
+        if not named:
+            names: Any = universe
+        elif len(own) == 1:
+            names = named[0]
+        else:
+            lists = [*([universe] if None in own and universe else []), *named]
+            found = (t for u in lists for t in window_tickers(lake, u, first_day, day))
+            names = list(dict.fromkeys(found))
+        runner = _runner_over(settings, lake, universe=names)
+        return runner(strategies, weights, book, first_day, day)
+
+    return run
+
+
+def _runner_over(settings: Any, lake: Any, *, universe: Any) -> BacktestRunner:
     """A backtest with the costs, fills and construction a test has, so a
     difference from a real or a trial result is never one of those.
 
@@ -183,7 +223,8 @@ def rerun_on_trial(
     from stonks.lab.manifest import source_hash
 
     registry = _registry(settings, state)
-    if not registry.list_all(status="shadow"):
+    on_trial = registry.list_all(status="shadow")
+    if not on_trial:
         return TrialRerunsView(ran=0, failed=[], moved={}, reason="nothing_on_trial")
     versions = ModelVersionRegistry.on(registry)
 
@@ -194,12 +235,16 @@ def rerun_on_trial(
             return None  # a strategy that fits no model
 
     with open_lake() as lake:
+        universe = settings.production.universe
         if not _has_universe(settings, lake, through):
-            return TrialRerunsView(ran=0, failed=[], moved={}, reason="empty_universe")
+            # a strategy with a list of its own needs no list of the daily run
+            if not any(own_universe(h.class_path, h.params) for h in on_trial):
+                return TrialRerunsView(ran=0, failed=[], moved={}, reason="empty_universe")
+            universe = None
         found = rerun_trials(
             state,
             registry,
-            _test_runner(settings, lake, universe=settings.production.universe),
+            _test_runner(settings, lake, universe=universe),
             through=through,
             initial_cash=settings.production.initial_cash,
             code=f"{source_hash()}:{_setup_id(settings)}",

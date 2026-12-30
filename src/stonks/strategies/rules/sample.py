@@ -46,6 +46,18 @@ class SampleLake:
     def tickers(self) -> list[str]:
         return sorted(self._frames)
 
+    def bar_tickers(self, interval: Any) -> list[str]:
+        return self.tickers
+
+    def bar_first_stamps(self, interval: Any, *, tickers: Any = None) -> dict[str, Any]:
+        """Each name's first bar: a point-in-time view lists a name from then on."""
+        asked = self.tickers if tickers is None else [t for t in tickers if t in self._frames]
+        return {
+            t: pd.Timestamp(self._frames[t]["timestamp"].iloc[0]).to_pydatetime()
+            for t in asked
+            if len(self._frames[t])
+        }
+
     def get_bars(self, ticker: str, interval: Any, start: Any, end: Any) -> pd.DataFrame:
         frame = self._frames.get(ticker)
         if frame is None:

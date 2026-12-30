@@ -105,10 +105,12 @@ def test_every_error_text_in_the_source_is_in_both_languages():
 
 def test_a_block_starts_with_working_settings():
     """Except for a list of names and a condition, which only a person has."""
+    only_a_person = {"names.typed", "names.stored", "decide.when"}
     for kind, block in block_registry().items():
-        if kind not in {"names.typed", "decide.when"}:
-            block.Settings.model_validate({})
-            assert not list(block.problems({}, {})), kind
+        if kind not in only_a_person:
+            start = dict(block.start)
+            block.Settings.model_validate(start)
+            assert not list(block.problems(start, {})), kind
 
 
 def test_names_do_not_repeat():

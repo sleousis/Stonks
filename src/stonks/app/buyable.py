@@ -157,20 +157,23 @@ class BuyableService:
 
     def choices(self, state: SqliteState, strategy_id: str) -> list[str]:
         """Every instrument the strategy can choose."""
+        from stonks.production.own_lists import own_universe
         from stonks.production.universe import EmptyUniverseError, production_tickers
 
         handles = {h.id: h for h in self._ctx.registry_on(state).list_all()}
         handle = handles.get(strategy_id)
         if handle is None:
             raise NotFoundError(f"strategy {strategy_id!r} not found")
+        # a strategy may choose from a stored universe of its own (FLOW20)
+        own = own_universe(handle.class_path, handle.params)
         with self._ctx.lake() as lake:
             try:
                 universe = production_tickers(
-                    lake, self._ctx.settings.production.universe, today(SYSTEM_CLOCK)
+                    lake, own or self._ctx.settings.production.universe, today(SYSTEM_CLOCK)
                 )
             except EmptyUniverseError:
                 universe = []
-        return strategy_choices(handle.params, universe)
+        return universe if own else strategy_choices(handle.params, universe)
 
     @staticmethod
     def _portfolio(

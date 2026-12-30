@@ -8,12 +8,7 @@ import {
   subscribe,
   updateSubscription,
 } from './generated/sdk.gen';
-import type {
-  PortfolioNotes,
-  SubscribeRequest,
-  SubscriptionUpdate,
-  SubscriptionView,
-} from './models';
+import type { FollowNotes, SubscribeRequest, SubscriptionUpdate, SubscriptionView } from './models';
 
 /*
  * The trader's strategy subscriptions (design: accounts-and-modes.md,
@@ -36,10 +31,10 @@ export class SubscriptionsService {
     return allItems((query) => unwrap(listSubscriptions({ query })));
   }
 
-  /** What each of your portfolios does differently with a rule strategy. */
-  async notes(strategyId: string): Promise<PortfolioNotes[]> {
+  /** What each of your portfolios does differently with a rule strategy, and what it has off. */
+  notes(strategyId: string): Promise<FollowNotes> {
     const query = { strategy_id: strategyId };
-    return (await unwrap(getFollowNotes({ query, headers: SILENT_HEADERS }))).portfolios;
+    return unwrap(getFollowNotes({ query, headers: SILENT_HEADERS }));
   }
 
   /** `silent`: the caller says a refusal in its own words (no interceptor toast). */

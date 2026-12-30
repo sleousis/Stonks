@@ -206,6 +206,8 @@ Measured on the same PC, best of several runs.
 | Quick test, RSI template | 20 names, 1,260 daily bars | 3.0 to 3.5 s, 4.5 to 5.0 s with the indicator memo alone, 20 to 62 s bar by bar | under 10 s (REQ-FLOW-SPEED-3) |
 | Flow check and compile | 40 blocks | p95 0.7 to 1.2 ms | part of opening within 2 s (REQ-FLOW-SPEED-6) |
 | A 40-block flow ready to edit | The console in Chromium, files cached from the sign-in | 0.79 to 1.08 s on a desktop, 1.98 to 2.22 s on a phone with a 4x slower CPU over Fast 4G | 2 s on a desktop, 3 s on a phone (REQ-FLOW-SPEED-6) |
+| Connecting on a 100-block map | Chromium on the development PC, at p75 | 72 to 143 frames a second with its graphics card on a 144 Hz clock, the same with a 4x slower CPU. 60 without a graphics card, the most it can draw | 50 on a desktop, 30 on a tablet (REQ-FLOW-SPEED-4) |
+| Zooming a 100-block map | The same | 141 to 143 frames a second with its graphics card, 60 without. With a 4x slower CPU 29 to 72, the first zoom being the slowest, was 21 to 36 | 50 on a desktop, 30 on a tablet (REQ-FLOW-SPEED-4). No real tablet measured |
 | Ticks and health with previews non-stop | 30 names, 10 tick jobs, 3,000 `/api/health` calls, 2 people changing the day every 250 ms | tick -4% to +2%, health p95 +2% to +3% (3.1 to 3.2 ms) | under 10% each (REQ-FLOW-LIVE-7) |
 | Lab permutation sample (MCPT, vs_random, stress) | 10 names, 500 daily bars, momentum, one process | 0.17 to 0.18 s, was 0.98 to 1.09 s | under 0.5 s a sample (performance plan row 3) |
 

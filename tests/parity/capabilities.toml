@@ -1071,6 +1071,33 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = { limited = "a person goes back or copies in the Studio, and create_draft copies rules" }
 
 [[capability]]
+id = "studio.compare_versions"
+domain = "studio"
+title = "Two versions of a draft side by side, and newer versions of its blocks"
+routes = ["GET /api/studio/drafts/{draft_id}/compare", "GET /api/studio/drafts/{draft_id}/upgrades"]
+console = ["compareDraftVersions", "listDraftUpgrades"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["compare_draft_versions", "get_draft_upgrades"]
+
+[[capability]]
+id = "studio.final_check"
+domain = "studio"
+title = "The one final check of a strategy on the months kept back"
+routes = ["GET /api/studio/drafts/{draft_id}/lockbox", "POST /api/studio/drafts/{draft_id}/lockbox"]
+console = ["getDraftLockbox", "openDraftLockbox"]
+cli = { limited = "it happens once per strategy, so only its maker does it, in a signed-in browser" }
+mcp = { limited = "it happens once and can't be undone, so the assistant never does it" }
+
+[[capability]]
+id = "studio.files"
+domain = "studio"
+title = "A strategy as a file: look at what goes along, export and import"
+routes = ["GET /api/studio/drafts/{draft_id}/export", "POST /api/studio/drafts/{draft_id}/export", "POST /api/studio/imports"]
+console = ["previewDraftExport", "exportDraft", "importDraft"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "a person looks at what leaves with a file first, and create_draft takes a flow" }
+
+[[capability]]
 id = "studio.first_visit"
 domain = "studio"
 title = "A person's first visit opens a template as a private draft"

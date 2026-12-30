@@ -22,6 +22,10 @@ from stonks.strategies.rules.spec import (
 from tests.unit.pine.kit import cmp, num, of, rules, script_of, walk
 from tests.unit.pine.runner import PineRun
 
+#: Measures the export refuses for good: a formula can read anything of the
+#: factor library, and a score compares every name of the day.
+NO_FORM = {"formula", "score"}
+
 MEASURES: list[dict[str, Any]] = [
     {"kind": "close"},
     {"kind": "volume"},
@@ -103,7 +107,7 @@ def test_every_price_measure_has_a_pine_form() -> None:
     """A new measure block fails here until it has a form (or the export
     refuses it, which it does on its own)."""
     kinds = {k for model in FORMS for k in model.model_fields["kind"].annotation.__args__}
-    assert kinds == set(INDICATOR_KINDS) - set(FUNDAMENTAL_KINDS)
+    assert kinds == set(INDICATOR_KINDS) - set(FUNDAMENTAL_KINDS) - NO_FORM
 
 
 def test_pines_own_functions_would_give_other_numbers() -> None:

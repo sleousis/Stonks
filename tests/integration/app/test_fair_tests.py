@@ -458,17 +458,12 @@ def test_the_practice_end_stays_while_the_lockbox_moves_on(services, studio, mon
     assert job.params["end"] == "2026-02-01"
 
 
-def test_an_admin_can_still_open_the_lockbox_for_a_lab_run(services, studio):
+def test_a_lab_run_cannot_open_the_months_kept_back(studio):
+    """The final check opens them, once (REQ-FLOW-HONEST-8)."""
     draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
     request = DraftLabRunRequest(**WINDOW, **LAB, open_lockbox_reason="the final check")
-    job = studio.submit_lab_run(draft.id, request)
-    assert job.params["request"]["end"] == "2026-04-01"
-    assert _done(services, job).result["checks"]["asked_end"] is None
-    view = studio.checks(draft.id)
-    assert view.seen_until == date(2026, 4, 1)
-    assert view.clean_from == date(2027, 4, 2)
-    with services.context.state() as state:
-        assert state.sql("SELECT lockbox_opened_at FROM flow_lineages")[0][0]
+    with pytest.raises(ValidationError, match="opened by the final check"):
+        studio.submit_lab_run(draft.id, request)
 
 
 def test_a_reason_on_a_window_before_the_lockbox_opens_nothing(services, studio, monkeypatch):

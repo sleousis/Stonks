@@ -17,10 +17,12 @@ from stonks.core.interval import Interval
 from stonks.core.types import Portfolio
 from stonks.production.live.record import lake_backtest_runner
 from stonks.production.trial_rerun import latest_rerun
+from stonks.production.universe import EmptyUniverseError
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
+from stonks.strategies.rule_based import RuleStrategy
 
 SINCE = date(2026, 3, 2)
 
@@ -139,3 +141,81 @@ def test_a_rerun_pays_the_market_taxes_a_test_pays(settings, seeded):
             return float(run.curve[-1])
 
         assert end(False) - end(True) == pytest.approx(50_000 * 0.004, rel=0.05)
+
+
+def _rule(**universe: Any) -> RuleStrategy:
+    return RuleStrategy(
+        {
+            "spec": {
+                "version": 1,
+                "indicators": [{"id": "close", "kind": "close"}],
+                "entry": {
+                    "type": "compare",
+                    "left": {"type": "indicator", "id": "close"},
+                    "op": ">",
+                    "right": {"type": "constant", "value": 0},
+                },
+                "rank": {"by": "close"},
+                "sizing": {"max_positions": 10},
+                "universe": {"asset_classes": ["equity"], **universe},
+            }
+        }
+    )
+
+
+def test_a_rerun_trades_the_stored_universe_the_strategy_chooses_from(settings, seeded):
+    """REQ-FLOW-BLOCK-20: as its test and the trading run do, also when the
+    daily list is another one or there is none."""
+    _join(settings, "UP.US", date(2026, 1, 1))
+    with DuckDBLake(settings.lake.path) as lake:
+
+        def bought(strategies: list[Any], universe: Any) -> set[str]:
+            run = _test_runner(settings, lake, universe=universe)(
+                strategies,
+                [1.0 / len(strategies)] * len(strategies),
+                Portfolio(cash=100_000.0, positions={}),
+                SINCE,
+                date(2026, 3, 13),
+            )
+            return {f.ticker for f in run.fills}
+
+        own, daily = _rule(universe_id="mine"), _rule()
+        assert bought([own], ["FLAT.US"]) == {"UP.US"}
+        assert bought([own], ()) == {"UP.US"}
+        assert bought([daily], ["FLAT.US"]) == {"FLAT.US"}
+        with pytest.raises(EmptyUniverseError):  # and holds nobody else back
+            bought([daily], None)
+        hold = BuyAndHold({"ticker": "FLAT.US", "allocation": 1.0})
+        assert bought([own, hold], ["FLAT.US"]) == {"UP.US", "FLAT.US"}
+
+
+def test_a_strategy_on_trial_with_its_own_list_needs_no_daily_list(settings, seeded):
+    settings.production.universe = []
+    _join(settings, "UP.US", date(2026, 1, 1))
+    with SqliteState(settings.state.path) as state:
+        StrategyRegistry(
+            state=state,
+            artifacts_dir=settings.registry.artifacts_dir,
+            clock=FixedClock(datetime(2026, 3, 2, 9, tzinfo=UTC)).now,
+        ).register(_rule(universe_id="mine"), [], strategy_id="own")
+        found = _rerun(settings, state, date(2026, 3, 13))
+        grown = latest_rerun(state, "own")
+    assert (found.ran, found.failed, found.reason) == (1, [], None)
+    assert grown is not None and grown.points[-1][1] > 1.0
+
+
+def test_the_buy_check_asks_about_the_strategys_own_list(settings, seeded):
+    """REQ-LEAD-COST-5: never about the daily list the strategy cannot choose from."""
+    from stonks.app.buyable import BuyableService
+    from stonks.app.context import AppContext
+
+    settings.production.universe = ["FLAT.US"]
+    _join(settings, "UP.US", date(2026, 1, 1))
+    context = AppContext(settings)
+    with context.state() as state:
+        registry = context.registry_on(state)
+        registry.register(_rule(universe_id="mine"), [], strategy_id="own")
+        registry.register(_rule(), [], strategy_id="daily")
+        service = BuyableService(context)
+        assert service.choices(state, "own") == ["UP.US"]
+        assert service.choices(state, "daily") == ["FLAT.US"]
