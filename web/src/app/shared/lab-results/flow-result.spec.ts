@@ -230,6 +230,23 @@ describe('results of a rule strategy', () => {
     expect(words(rate.querySelector('dd'))).toBe(TOO_FEW);
   });
 
+  it('says when a forecasting model may know the years of a test (REQ-FLOW-BLOCK-10)', () => {
+    const fixture = TestBed.createComponent(BacktestResultView);
+    fixture.componentRef.setInput('result', BACKTEST_RESULT_FULL);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.known-years')).toBeNull();
+    fixture.componentRef.setInput('result', {
+      ...BACKTEST_RESULT_FULL,
+      known_years: { model: 'chronos_2', until: '2025-10-30' },
+    });
+    fixture.detectChanges();
+    expect(words(el.querySelector('.known-years'))).toContain(
+      'This model may already know these years.',
+    );
+    expect(words(el.querySelector('.known-years'))).toContain('2025-10-30');
+  });
+
   it('a lab run keeps its robustness verdict and has one next step', () => {
     const fixture = TestBed.createComponent(LabRunResultView);
     fixture.componentRef.setInput('result', { ...LAB_RUN_VIEW_FULL, summary: flowSummary() });

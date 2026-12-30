@@ -55,6 +55,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+// The names as text, the shares as figures, in columns that wrap on a phone.
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.size {
+  display: flex;
+  gap: var(--space-2);
+
+  dt {
+    color: var(--ink-2);
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 .corrections,
 .scale {
   font-size: var(--text-sm);

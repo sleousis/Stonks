@@ -66,6 +66,22 @@ function stopWords(doc: RuleSpecDoc): string {
   return parts.length ? parts.join(', ') : MISSING;
 }
 
+/** What a pair buys and sells on, in its own words, or null for other rules. */
+function pairWords(doc: RuleSpecDoc): { buy: string; sell: string } | null {
+  const limit = (node: ConditionNode | null) =>
+    node?.type === 'compare' && node.right.type === 'constant'
+      ? formatPercent(Math.abs(node.right.value), { digits: 1 })
+      : null;
+  const open = limit(doc.entry);
+  const first = doc.exit?.type === 'any' ? doc.exit.conditions[0] : doc.exit;
+  const close = limit(first);
+  if (!doc['pair'] || !open || !close) return null;
+  return {
+    buy: t('one of the two fell behind by {open}', { open }),
+    sell: t('the gap is under {close}', { close }),
+  };
+}
+
 /** The rules of a spec, one line each: buy, sell, ranking, positions, stops. */
 export function specLines(raw: unknown): SpecLine[] {
   const doc = toDoc(raw);
@@ -76,11 +92,13 @@ export function specLines(raw: unknown): SpecLine[] {
   const sizing = [
     t('at most {n}', { n: formatNumber(max_positions, { digits: 0 }) }),
     top_k ? t('{n} new at a time', { n: formatNumber(top_k, { digits: 0 }) }) : '',
+    doc.sizing.own ? t('a size worked out for each name') : '',
     t('{pct} of the money', { pct: formatPercent(allocation, { digits: 0 }) }),
   ].filter(Boolean);
+  const pair = pairWords(doc);
   return [
-    { label: msg('Buy when'), text: conditionWords(doc.entry, names) },
-    { label: msg('Sell when'), text: exitWords(doc, names) },
+    { label: msg('Buy when'), text: pair?.buy ?? conditionWords(doc.entry, names) },
+    { label: msg('Sell when'), text: pair?.sell ?? exitWords(doc, names) },
     {
       label: msg('Ranked by'),
       text: t(

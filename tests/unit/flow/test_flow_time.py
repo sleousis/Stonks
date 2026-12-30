@@ -96,7 +96,10 @@ def test_every_block_declares_the_tables_it_reads() -> None:
         elif isinstance(block, Measure):
             assert {"bars", "splits", "dividends"} <= set(block.reads), kind
         # A check of the whole market reads a market ticker or who is asked.
-        market = "market" in block.outputs
+        # A pair measures the gap of its two names itself, and a size how much
+        # a name swings.
+        measures = kind in ("decide.pairs", "size.volatility")
+        market = "market" in block.outputs or measures
         if block.lane in ("decide", "how_much", "holdings") and not market:
             assert block.reads == (), f"{kind} reads only its inputs"
 

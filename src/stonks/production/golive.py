@@ -53,7 +53,8 @@ Its defaults are 63 days and 20 trades, and it adds:
   recorded a non-zero cost model), ``hypothesis_recorded`` and
   ``backtest_min_trades`` (the ``oos`` or ``mc_trades`` trade count).
 
-A strategy that shorts (its artifact's ``short_mode`` is ``short``,
+A strategy that shorts (its artifact's ``short_mode`` is ``short``, or its
+rules trade a pair that also sells short,
 roadmap 16.4) gets one more check, ``short_borrow_costs``: its latest
 ``cost_stress`` report must show the lab charged a realistic borrow fee
 (``borrow_fee_rate`` at least ``min_borrow_fee_annual``, default
@@ -95,6 +96,7 @@ from stonks.production.tca import cost_comparison
 from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import min_trl
 from stonks.store.state import SqliteState
+from stonks.strategies.rule_based import asks_to_short
 
 #: ``portfolio`` (the whole shared book) is what an approved strategy was
 #: measured on before REQ-STRAT-GATE-17; it stays readable in stored reports.
@@ -188,8 +190,9 @@ class PaperPeriod:
 
     @property
     def shorts(self) -> bool:
-        """The strategy was registered with ``short_mode = "short"``."""
-        return self.params.get("short_mode") == "short"
+        """The strategy was registered with ``short_mode = "short"``, or its
+        rules trade a pair that also sells short."""
+        return self.params.get("short_mode") == "short" or asks_to_short(self.params)
 
     def report(self, test_id: str) -> SurvivalReport | None:
         """The latest stored survival report for ``test_id``."""

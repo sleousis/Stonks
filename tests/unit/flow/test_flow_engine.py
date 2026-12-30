@@ -258,6 +258,11 @@ def test_a_stored_list_is_not_offered_blind():
     assert names is not None and suggested(names) == ["names.daily_run"]
 
 
+def test_a_pair_is_not_offered_a_list_it_would_refuse():
+    names = block_registry()["decide.pairs"].input("names")
+    assert names is not None and suggested(names, "decide.pairs") == []
+
+
 # ---- what it needs (REQ-FLOW-DOC-6) -------------------------------------------------------
 
 

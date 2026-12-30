@@ -67,11 +67,23 @@ def _spec(risk: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _own_size(own: dict[str, Any]) -> dict[str, Any]:
+    spec = _spec({"stop_loss_pct": 0.05})
+    spec["sizing"] |= {"own": {"cap": 0.5, **own}}
+    if own["kind"] == "score":
+        spec["indicators"].append({"id": "place", "kind": "score", "of": "roc", "how": "place"})
+    return spec
+
+
 SPECS = {
     "stop_loss": _spec({"stop_loss_pct": 0.04}),
     "take_profit": _spec({"stop_loss_pct": 0.05, "take_profit_pct": 0.06}),
     "trailing": _spec({"trailing_stop_atr_multiple": 2.0, "trailing_stop_period": 10}),
     "trailing_vol": _spec({"trailing_stop_vol_multiple": 0.25, "trailing_stop_period": 15}),
+    # sizes the strategy works out for one portfolio (REQ-FLOW-BLOCK-8)
+    "size_volatility": _own_size({"kind": "volatility", "swing": 0.03, "period": 15}),
+    "size_stop": _own_size({"kind": "stop", "risk": 0.02}),
+    "size_score": _own_size({"kind": "score", "by": "place"}),
 }
 
 

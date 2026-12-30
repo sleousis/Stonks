@@ -308,6 +308,9 @@ class FlowNote(BaseModel):
     block: str
     text: Text
     made_on: str | None
+    known_until: str | None = Field(
+        default=None, description="The last day a trained model behind the block may already know."
+    )
 
 
 class _Flow(BaseModel):
@@ -727,7 +730,12 @@ def _flow(document: FlowDocument, fills: Literal["next_open", "close"]) -> dict[
         "clock": Text.of(clock_words(document.decides.interval, fills)),
         "check": FlowCheck.of(check(document.as_json())),
         "notes": [
-            FlowNote(block=n.block, text=Text.of(n.text), made_on=n.made_on)
+            FlowNote(
+                block=n.block,
+                text=Text.of(n.text),
+                made_on=n.made_on,
+                known_until=n.known_until,
+            )
             for n in notes_of(document)
         ],
     }
@@ -747,7 +755,11 @@ def _block(block: Block) -> CatalogueBlock:
                 stamped=words.stamped,
                 choices=None
                 if choices is None
-                else [CatalogueChoice(id=c, name=Text.of(words.choices[c])) for c in choices],
+                else [
+                    CatalogueChoice(id=c, name=Text.of(words.choices[c]))
+                    for c in choices
+                    if block.offers(name, c)
+                ],
                 **fact,
             )
         )

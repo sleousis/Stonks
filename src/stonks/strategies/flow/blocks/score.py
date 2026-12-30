@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from stonks.strategies.flow.base import Block, BlockSettings, Input, Lane, Node, Setting
 from stonks.strategies.flow.questions import COMPARE
 from stonks.strategies.flow.types import FlowType
 from stonks.strategies.flow.words import Words
-from stonks.strategies.rules.score import ScoreHow
 
 
 class Score(Block):
@@ -39,7 +38,7 @@ class Score(Block):
     reads = ("membership",)
 
     class Settings(BlockSettings):
-        how: ScoreHow = "place"
+        how: Literal["place", "distance"] = "place"
 
     settings: ClassVar[Mapping[str, Setting]] = {
         "how": Setting(

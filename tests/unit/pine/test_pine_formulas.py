@@ -24,7 +24,7 @@ from tests.unit.pine.runner import PineRun
 
 #: Measures the export refuses for good: a formula can read anything of the
 #: factor library, and a score compares every name of the day.
-NO_FORM = {"formula", "score"}
+NO_FORM = {"forecast", "formula", "score"}
 
 MEASURES: list[dict[str, Any]] = [
     {"kind": "close"},

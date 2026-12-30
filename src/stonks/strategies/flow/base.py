@@ -11,13 +11,17 @@ from abc import ABC
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from dataclasses import field as default
-from typing import Any, ClassVar, Literal
+from datetime import date
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from stonks.strategies.flow.questions import Question
 from stonks.strategies.flow.types import FlowType
 from stonks.strategies.flow.words import Words
+
+if TYPE_CHECKING:
+    from stonks.strategies.flow.document import FlowBlock
 
 Lane = Literal["choose_from", "measure", "decide", "how_much", "holdings"]
 
@@ -76,6 +80,8 @@ class SettingProblem:
     #: New values that would repair it.
     set: Mapping[str, Any] = default(default_factory=dict)
     weight: Literal["refused", "unfinished"] = "unfinished"
+    #: The input whose block takes :attr:`set`, instead of this one.
+    on: str = ""
 
 
 @dataclass(frozen=True)
@@ -105,6 +111,10 @@ class RulesDraft:
     breadth: dict[str, Any] | None = None
     #: How often the rules decide.
     schedule: str | None = None
+    #: Trades two names against each other (REQ-FLOW-BLOCK-11), or none.
+    pair: dict[str, Any] | None = None
+    #: Measures a block brings with it, not drawn as blocks of their own.
+    indicators: list[dict[str, Any]] = default(default_factory=list)
 
 
 #: The tables a block may read beside its inputs (REQ-FLOW-TIME-2). The
@@ -197,10 +207,24 @@ class Block(ABC):
         """The settings of an earlier version, as this one names them."""
         return dict(settings)
 
+    def offers(self, setting: str, choice: str) -> bool:
+        """Whether this machine can use the choice. The others stay readable."""
+        return True
+
+    def known_until(self, settings: Mapping[str, Any]) -> date | None:
+        """The last day a trained model behind the block may already know."""
+        return None
+
     def problems(
         self, settings: Mapping[str, Any], inputs: Mapping[str, str]
     ) -> Iterator[SettingProblem]:
         """Checks the settings model cannot express. Both mappings are raw."""
+        yield from ()
+
+    def problems_behind(
+        self, settings: Mapping[str, Any], sources: Mapping[str, FlowBlock]
+    ) -> Iterator[SettingProblem]:
+        """Checks of the blocks connected to this one, by input, as written."""
         yield from ()
 
     def meaning(self, settings: Mapping[str, Any], inputs: Mapping[str, str]) -> Any:

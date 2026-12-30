@@ -54,7 +54,7 @@ export interface RuleSpecDoc {
   exit: ConditionNode | null;
   exit_when_entry_false: boolean;
   rank: { by: string; order: 'desc' | 'asc' };
-  sizing: { max_positions: number; top_k?: number | null; allocation: number };
+  sizing: { max_positions: number; top_k?: number | null; allocation: number; own?: unknown };
   risk: { stop_loss_pct: number | null; take_profit_pct: number | null };
   // Unknown keys typed in the JSON view survive so the API can reject them.
   [extra: string]: unknown;
@@ -101,6 +101,7 @@ const KIND_LABELS: Record<string, string> = {
   roc: msg('Rate of change'),
   trailing_return: msg('Return'),
   zscore: msg('Z-score'),
+  forecast: msg('Forecast'),
   atr: msg('Average daily move (ATR)'),
   donchian_high: msg('Highest high'),
   donchian_low: msg('Lowest low'),

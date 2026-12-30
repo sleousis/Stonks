@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PERFORMANCE = ("return", "sharpe", "drawdown", "profit", "cagr", "win", "gain", "best", "top")
 
 #: Every setting that sizes a position. None can depend on a past loss.
-SIZING = {"max_positions", "top_k", "allocation"}
+SIZING = {"max_positions", "top_k", "allocation", "own"}
 
 
 def test_templates_keep_the_order_a_person_reads_them_in() -> None:
@@ -46,7 +46,8 @@ def test_no_template_raises_the_stake_after_a_loss() -> None:
     for template in TEMPLATES.values():
         spec = validate_spec(template.spec)
         # Equal parts of the money every time: a loss never changes the size.
-        assert set(spec.sizing.model_dump()) == SIZING, template.id
+        assert set(spec.sizing.model_dump()) == SIZING - {"own"}, template.id
+        assert spec.sizing.own is None and spec.pair is None, template.id
         assert 0 < spec.sizing.allocation <= 1.0, template.id
 
 

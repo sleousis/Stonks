@@ -3390,6 +3390,16 @@
             "title": "Interval",
             "type": "string"
           },
+          "known_years": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KnownYearsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kurtosis": {
             "anyOf": [
               {
@@ -19740,6 +19750,18 @@
             "title": "Block",
             "type": "string"
           },
+          "known_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day a trained model behind the block may already know.",
+            "title": "Known Until"
+          },
           "made_on": {
             "anyOf": [
               {
@@ -23299,8 +23321,24 @@
             "type": "array"
           },
           "weight": {
+            "description": "The equal part of each place.",
             "title": "Weight",
             "type": "number"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part each held name took as it was bought, when the strategy works out its own sizes.",
+            "title": "Weights"
           }
         },
         "required": [
@@ -27687,6 +27725,26 @@
           "reason"
         ],
         "title": "KillSwitchRequest",
+        "type": "object"
+      },
+      "KnownYearsView": {
+        "description": "A trained model and the last day of prices it learned from.",
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "until": {
+            "format": "date",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "until"
+        ],
+        "title": "KnownYearsView",
         "type": "object"
       },
       "LabRunOutcome": {
@@ -46285,6 +46343,12 @@
             "title": "Own Exits Ignored",
             "type": "boolean"
           },
+          "own_sizes_ignored": {
+            "default": false,
+            "description": "The strategy works out its own sizes, and the portfolio uses equal parts because it does not follow this strategy alone.",
+            "title": "Own Sizes Ignored",
+            "type": "boolean"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -46292,6 +46356,12 @@
           "scores_differ": {
             "description": "The portfolio gives the money to the best raw score, and the strategy's score is not on one scale with the other strategies there.",
             "title": "Scores Differ",
+            "type": "boolean"
+          },
+          "shorts_not_allowed": {
+            "default": false,
+            "description": "The strategy also sells short, and the portfolio does not allow it.",
+            "title": "Shorts Not Allowed",
             "type": "boolean"
           }
         },

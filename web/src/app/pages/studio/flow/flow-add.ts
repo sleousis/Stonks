@@ -2,7 +2,7 @@
 // both offer the same choices and send the same edits (REQ-FLOW-MAP-2,
 // REQ-FLOW-STEP-1). Pure functions over the server's document and catalogue.
 
-import type { BlockCatalogue, CatalogueBlock, FlowDocument } from '../../../api/models';
+import type { BlockCatalogue, CatalogueBlock, FlowBlock, FlowDocument } from '../../../api/models';
 import { msg, t } from '../../../core/i18n/translate';
 import {
   type FlowEdit,
@@ -11,6 +11,7 @@ import {
   addEdits,
   blocksOf,
   givers,
+  inputsOf,
   kinds,
   say,
   source,
@@ -59,6 +60,8 @@ export function addChoices(
   if (lane === 'decide') {
     const out: AddChoice[] = [];
     const hold = blocksOf(doc).find((b) => b.kind === 'decide.hold') ?? null;
+    // A pair brings its own rules: when it buys, sells and how many it holds.
+    if (blocksOf(doc).some((b) => b.kind === 'decide.pairs')) return [];
     const when = offered.find((b) => b.kind === 'decide.when');
     const holdKind = offered.find((b) => b.kind === 'decide.hold');
     if (when && (!hold || !source(hold, 'buy'))) {
@@ -68,10 +71,14 @@ export function addChoices(
       out.push({ label: t('Add a sell rule'), kind: when, role: 'sell' });
     }
     if (holdKind && !hold) out.push({ label: t('Add how many it holds'), kind: holdKind });
+    const pairs = offered.find((b) => b.kind === 'decide.pairs');
+    if (pairs && !hold && !givers(doc, catalogue, 'yes_no').length) {
+      out.push({ label: t('Add “{name}”', { name: say(pairs.name) }), kind: pairs });
+    }
     // The steps that hold back buys come after the rules they hold back.
     const rule = givers(doc, catalogue, 'yes_no').length > 0;
     const has = (kind: string) => blocksOf(doc).some((b) => b.kind === kind);
-    for (const kind of offered.filter((b) => b !== when && b !== holdKind)) {
+    for (const kind of offered.filter((b) => b !== when && b !== holdKind && b !== pairs)) {
       if (!hold || has(kind.kind)) continue; // one of each is enough
       if (!rule && kind.inputs.some((i) => i.required && i.takes === 'yes_no')) continue;
       out.push({ label: t('Add “{name}”', { name: say(kind.name) }), kind });
@@ -81,7 +88,67 @@ export function addChoices(
   const present = blocksOf(doc).some((b) => kinds(catalogue).get(b.kind)?.lane === lane);
   if ((lane === 'holdings' || lane === 'how_much') && present) return [];
   if (!offered.length) return [];
-  return [{ label: t(ADD_WORDS[lane]), kind: offered.length === 1 ? offered[0] : null }];
+  // One tap splits the money equally. The block's settings switch to another way.
+  const atOnce = lane === 'how_much' || offered.length === 1;
+  return [{ label: t(ADD_WORDS[lane]), kind: atOnce ? offered[0] : null }];
+}
+
+/** The other ways to work out how much money goes into each name. */
+export function sizeChoices(
+  block: FlowBlock | null,
+  catalogue: BlockCatalogue | null,
+): CatalogueBlock[] {
+  const now = block ? kinds(catalogue).get(block.kind) : undefined;
+  if (now?.lane !== 'how_much') return [];
+  const offered = offeredIn(catalogue, 'how_much');
+  return offered.length > 1 ? offered : [];
+}
+
+/**
+ * The edits that turn `block` into another kind of the same lane. It keeps its
+ * id, its place, what reads it, and every connection and setting the new kind
+ * has too, so a person tries another way to size without wiring anything.
+ */
+export function swapEdits(
+  block: FlowBlock,
+  kind: CatalogueBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+): FlowEdit[] {
+  const had = block.set ?? {};
+  const set = {
+    ...(kind.start ?? {}),
+    ...Object.fromEntries(
+      kind.settings.flatMap((s) => (s.name in had ? [[s.name, had[s.name]]] : [])),
+    ),
+  };
+  const inputs: Record<string, string> = {};
+  for (const input of kind.inputs) {
+    const used = new Set(Object.values(inputs));
+    const from =
+      source(block, input.name) ??
+      givers(doc, catalogue, input.takes, block.id).find((b) => !used.has(b.id))?.id;
+    if (from) inputs[input.name] = from;
+  }
+  const readers = blocksOf(doc).flatMap((b) =>
+    inputsOf(b)
+      .filter(([, from]) => from === block.id)
+      .map(([input]): FlowEdit => ({ op: 'connect', to: b.id, input, from: block.id })),
+  );
+  return [
+    { op: 'remove_block', id: block.id },
+    {
+      op: 'add_block',
+      at: blocksOf(doc).findIndex((b) => b.id === block.id),
+      block: {
+        id: block.id,
+        kind: kind.kind,
+        ...(Object.keys(set).length ? { set } : {}),
+        ...(Object.keys(inputs).length ? { in: inputs } : {}),
+      },
+    },
+    ...readers,
+  ];
 }
 
 /**

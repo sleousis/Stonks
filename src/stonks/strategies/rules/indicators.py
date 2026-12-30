@@ -21,6 +21,7 @@ import pandas as pd
 
 from stonks.features.indicators import efficiency_ratio, kama
 from stonks.features.library import rolling_zscore, rsi, trailing_return
+from stonks.strategies.rules.forecast import forecast_columns, forecast_values
 from stonks.strategies.rules.formula import bars_needed, fields_of, formula_node, formula_values
 from stonks.strategies.rules.longer import bars_per, closed_candles, period_ids
 from stonks.strategies.rules.spec import (
@@ -30,6 +31,7 @@ from stonks.strategies.rules.spec import (
     DonchianLowIndicator,
     EfficiencyRatioIndicator,
     EmaIndicator,
+    ForecastIndicator,
     FormulaIndicator,
     FundamentalIndicator,
     KamaIndicator,
@@ -165,7 +167,10 @@ _WINDOWED: dict[type, Callable[..., Any]] = {
 def needs_frame(ind: object) -> bool:
     """True for an indicator worked out from a window as a whole, two values
     at a time (:func:`last_pair`), instead of as a series over it."""
-    return isinstance(ind, FormulaIndicator) or getattr(ind, "every", None) is not None
+    return (
+        isinstance(ind, FormulaIndicator | ForecastIndicator)
+        or getattr(ind, "every", None) is not None
+    )
 
 
 def last_pair(ind: object, bars: pd.DataFrame) -> tuple[float, float]:
@@ -185,7 +190,7 @@ def last_pair(ind: object, bars: pd.DataFrame) -> tuple[float, float]:
 def whole_value(ind: Any, stamps: np.ndarray, columns: Mapping[str, np.ndarray]) -> float:
     """The value of a :func:`needs_frame` indicator on the last bar."""
     if ind.every is None:
-        return float(formula_values(ind.expression, _rows(columns), last=1)[0, 0])
+        return float(frame_values(ind, _rows(columns))[0])
     need = required_bars(ind)
     candles = closed_candles(period_ids(stamps, ind.every), columns, need)
     if candles is None:
@@ -194,6 +199,14 @@ def whole_value(ind: Any, stamps: np.ndarray, columns: Mapping[str, np.ndarray])
         held = {c: candles[c].to_numpy(dtype=float) for c in candles}
         return float(formula_values(ind.expression, _rows(held), last=1)[0, 0])
     return float(compute_indicator(ind, candles).iloc[-1])
+
+
+def frame_values(ind: Any, columns: Mapping[str, np.ndarray]) -> np.ndarray:
+    """A formula or a forecast on the last bar of every window. ``columns``
+    holds ``(windows, bars)`` arrays."""
+    if isinstance(ind, ForecastIndicator):
+        return forecast_values(ind, columns)
+    return formula_values(ind.expression, columns, last=1)[:, 0]
 
 
 def _rows(columns: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
@@ -216,6 +229,8 @@ def compute_indicator(ind: object, bars: pd.DataFrame) -> pd.Series:
 
 def indicator_columns(ind: object) -> tuple[str, ...]:
     """The bar columns a price indicator reads."""
+    if isinstance(ind, ForecastIndicator):
+        return forecast_columns(ind)
     if isinstance(ind, FormulaIndicator):
         return fields_of(formula_node(ind.expression))
     if isinstance(ind, VolumeIndicator):
@@ -257,6 +272,8 @@ def required_bars(ind: object) -> int:
         return 1
     if isinstance(ind, FormulaIndicator):
         return bars_needed(ind.expression)
+    if isinstance(ind, ForecastIndicator):
+        return ind.context
     period = int(ind.period)
     if isinstance(ind, EmaIndicator):
         return RECURSIVE_WARMUP * period

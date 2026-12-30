@@ -40,4 +40,5 @@ def tunable_numbers(spec: Any) -> int:
     _, top_k, allocation = form["sizing"]
     holding = 1 + (top_k is not None) + (allocation != 1.0)
     stops = sum(1 for s in form["stops"] if s is not None)
-    return days + limits + holding + stops
+    own = sum(1 for v in form.get("own_sizing", {}).values() if isinstance(v, float))
+    return days + limits + holding + stops + own

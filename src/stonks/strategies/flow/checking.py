@@ -87,6 +87,7 @@ def check(raw: Any) -> Check:
     _check_off(graph, found)
     whole, graph = graph, _Wiring(document.switched_on())
     _check_inputs(graph, found, whole)
+    _check_behind(graph, found)
     _check_pace(document, graph, found)
     unused = graph.unused if graph.holdings else ()
     items = [p.lighter() if p.blocks and p.blocks[0] in unused else p for p in found.items]
@@ -714,6 +715,25 @@ def _check_inputs(graph: _Wiring, found: Problems, whole: _Wiring) -> None:
                     fix,
                     edits=edits,
                 )
+
+
+def _check_behind(graph: _Wiring, found: Problems) -> None:
+    """What a block asks of the blocks it reads, beside their type."""
+    for b in graph.blocks.values():
+        block = graph.defined(b.id)
+        assert block is not None  # an unknown kind was refused
+        sources = {name: graph.blocks[s] for name, s in b.inputs.items() if s in graph.blocks}
+        for p in block.problems_behind(b.set, sources):
+            on = sources[p.on].id if p.on else b.id
+            found.add(
+                "does_not_suit",
+                tuple(dict.fromkeys((b.id, on))),
+                p.field,
+                p.message,
+                p.fix,
+                edits=({"op": "set_fields", "id": on, "set": dict(p.set)},) if p.set else (),
+                weight=p.weight,
+            )
 
 
 def _fill_input(

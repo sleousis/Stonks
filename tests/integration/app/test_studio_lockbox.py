@@ -212,6 +212,26 @@ def test_a_list_made_after_the_practice_end_is_not_a_clean_check(services, studi
     assert not view.clean and view.unclean[0].en.startswith("Not a clean check: its list")
 
 
+def test_a_model_that_knows_these_months_is_not_a_clean_check(services, studio, monkeypatch):
+    """REQ-FLOW-BLOCK-10: the check says the last day the model learned from."""
+    from stonks.features.forecasters.registry import get_forecaster_class
+
+    flow = {
+        "format": "stonks.flow",
+        "version": 1,
+        **dict(studio.flow.get(_ready(services, studio).id).document.as_json().items()),
+    }
+    measure = next(b for b in flow["blocks"] if b["kind"].startswith("measure."))
+    measure.update(kind="measure.forecast", v=1, set={"model": "theta"})
+    draft = studio.create_draft(DraftCreate(name="model", flow=flow))
+    assert studio.lockbox.view(draft.id).clean
+    monkeypatch.setattr(
+        get_forecaster_class("theta"), "cutoff", classmethod(lambda cls: date(2026, 3, 1))
+    )
+    view = studio.lockbox.view(draft.id)
+    assert not view.clean and "2026-03-01" in view.unclean[0].en
+
+
 def test_only_its_maker_does_it(services, studio):
     from stonks.accounts import Role
     from stonks.accounts.users import UserRepository

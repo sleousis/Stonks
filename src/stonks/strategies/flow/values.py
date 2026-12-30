@@ -52,12 +52,15 @@ from stonks.strategies.rules.series import (
     score_pairs,
     truth_series,
 )
+from stonks.strategies.rules.sizing import own_weights
 from stonks.strategies.rules.spec import (
     Condition,
     FundamentalIndicator,
     Indicator,
     RuleSpec,
     ScoreIndicator,
+    ScoreSizing,
+    VolatilitySizing,
 )
 
 #: Bars shown and replayed: about two years of days (design section 10).
@@ -307,6 +310,8 @@ class _Work:
         self.market_shut = False
         #: ticker -> its rule at every bar shown, from the holdings replay.
         self.rules: dict[str, Any] = {}
+        #: The scores of measures that have no block of their own.
+        self.hidden: dict[str, dict[str, Pair]] = {}
         self.companies: dict[str, CompanyFigures] = {}
         self.nodes: Mapping[str, Node] = {}
 
@@ -703,6 +708,7 @@ class _Work:
         """Day by day over the sample: which names would be held (an
         estimate, among these names only)."""
         series = {}
+        self._hidden_scores(rules)
         for bars in self.names:
             self._check_cancel()
             series[bars.ticker] = rule_series(
@@ -711,9 +717,9 @@ class _Work:
                 start=self._start(bars),
                 measure=lambda ind, b, window, start: self._series(ind, b, window, start)[0],
                 scores={
-                    s.id: self.measures[s.id][bars.ticker]
+                    s.id: found[bars.ticker]
                     for s in rules.scores
-                    if s.id in self.measures
+                    if (found := self.measures.get(s.id) or self.hidden.get(s.id))
                 },
             )
         self.rules = series
@@ -739,6 +745,23 @@ class _Work:
         self.day = found.pop("_day")
         self.market_shut = found.pop("_market_shut")
         return found
+
+    def _hidden_scores(self, rules: RuleSpec) -> None:
+        """The scores a block brings with it, like the gap of a pair."""
+        window = window_size(rules)
+        for score in rules.scores:
+            if score.id in self.measures:
+                continue
+            ind = next(i for i in rules.indicators if i.id == score.of)
+            bars = {b.ticker: b for b in self.names}
+            base = {t: self._series(ind, b, window, self._start(b))[0] for t, b in bars.items()}
+            stamps = {t: bars[t].timestamps[self._start(bars[t]) :] for t in self._members(bars)}
+            found = score_pairs(score.how, stamps, base)
+            for t, pair in base.items():
+                if t not in found:
+                    none = np.full(len(pair.current), np.nan)
+                    found[t] = Pair(none, none)
+            self.hidden[score.id] = found
 
     # ---- the day view: prices, signals and why -------------------------------------
 
@@ -910,8 +933,9 @@ def _replay(
     members: frozenset[str] | None = None,
     market: GateDays = NO_FILTER,
 ) -> dict[str, Any]:
-    """Equal places as ``RuleStrategy.decide`` fills them, decided on the
-    closes and bought at the next open.
+    """The places as ``RuleStrategy.decide`` fills them, decided on the
+    closes and bought at the next open. Rules with sizes of their own get
+    ``weights``: the part each held name took as it was bought.
     With ``tested`` the last day is a day a test bought ``ticker``: it starts
     from what the test held, and the buy is a fact. A name that is not among
     ``members`` counts among the ones that say buy and is never bought, so it
@@ -932,6 +956,9 @@ def _replay(
         if "open" in bars.raw:
             opens[bars.ticker] = bars.raw["open"][start:] * factor
     widths = {b.ticker: _trail_widths(rules, b, series[b.ticker].start) for b in names}
+    gets = _size_measures(rules, names, series, widths)
+    weights: dict[str, float] = {}
+    no_size: set[str] = set()
     why: dict[str, SoldWhy] = {}
     slots_free = 0
     shut = kept_out = let_in = False
@@ -1022,6 +1049,7 @@ def _replay(
             held.pop(t)
             best.pop(t, None)
             stops.pop(t, None)
+            weights.pop(t, None)
             unfilled.discard(t)
         slots = max(0, sizing.max_positions - len(held))
         shut, share = day in market.shut, None
@@ -1043,6 +1071,15 @@ def _replay(
             and (members is None or t in members)
             and due.get(t, True)
         ]
+        measured: dict[str, float] = {}
+        if gets is not None:
+            for t in fresh:
+                k, sized = by_day[t].get(day), gets[t]
+                size = math.nan if k is None or sized is None else float(sized[k])
+                if math.isfinite(size):
+                    measured[t] = size
+            no_size = {t for t in fresh if t not in measured}
+            fresh = [t for t in fresh if t in measured]
         slots_free = slots
         kept_out = kept_out or (shut and bool(fresh))
         candidates = len(fresh)
@@ -1050,6 +1087,15 @@ def _replay(
         fits = ticker in bought
         if tested is not None and day == days[-1] and not fits:
             bought = [ticker, *bought][: max(1, slots)]  # a fact: the test bought it
+        if gets is not None:
+            sized = own_weights(
+                rules, [(t, measured[t]) for t in bought if t in measured], sum(weights.values())
+            )
+            weights |= sized
+            if tested is None:
+                bought = [t for t in bought if t in sized]
+        elif rules.pair is not None:
+            weights |= dict.fromkeys(bought, sizing.allocation / 2.0)
         waiting = [t for t in fresh if t not in bought]
         for t in bought:
             held[t] = best[t] = prices.get(t, math.nan)
@@ -1083,6 +1129,8 @@ def _replay(
         decision = "no_price"
     elif says and not due.get(ticker, True):
         decision, blocked = "not_bought", "schedule"
+    elif ticker in no_size:
+        decision, blocked = "not_bought", "no_size"
     else:
         decision = "not_bought"
         blocked = _blocked(series.get(ticker), by_day.get(ticker, {}), days, rules.rank.by)
@@ -1091,6 +1139,7 @@ def _replay(
     return {
         "held": sorted(held),
         "weight": sizing.allocation / sizing.max_positions,
+        **({"weights": weights} if rules.sizing.own is not None or rules.pair is not None else {}),
         "places": sizing.max_positions,
         "free": max(0, sizing.max_positions - len(held)),
         "bought": bought,
@@ -1212,6 +1261,47 @@ def _trail_widths(rules: RuleSpec, bars: NameBars, start: int) -> np.ndarray | N
     with np.errstate(invalid="ignore"):
         tightest = np.fmin.reduce(np.vstack(widths), axis=0)
     return tightest[start:]
+
+
+def _size_measures(
+    rules: RuleSpec,
+    names: Sequence[NameBars],
+    series: Mapping[str, Any],
+    widths: Mapping[str, np.ndarray | None],
+) -> dict[str, np.ndarray | None] | None:
+    """What the rules' own size of each name rests on at every bar shown, as
+    ``RuleStrategy`` measures it (an estimate). ``None``: equal parts."""
+    own = rules.sizing.own
+    if own is None:
+        return None
+    if isinstance(own, ScoreSizing):
+        return {b.ticker: series[b.ticker].values[own.by].current for b in names}
+    import pandas as pd
+
+    from stonks.features.volatility import periods_per_year
+
+    per_year = periods_per_year(
+        rules.universe.asset_classes[0],
+        Interval.parse(rules.interval),
+    )
+    out: dict[str, np.ndarray | None] = {}
+    for bars in names:
+        price = bars.adjustment.price
+        close = pd.Series(bars.raw["close"] * (1.0 if price is None else price / price[-1]))
+        start = series[bars.ticker].start
+        if isinstance(own, VolatilitySizing):
+            moves = pd.Series(np.log(close.where(close > 0))).diff()
+            swing = moves.rolling(own.period, min_periods=own.period).std(ddof=1)
+            yearly = swing.to_numpy(dtype=float) * math.sqrt(per_year)
+            out[bars.ticker] = np.where(yearly > 1e-9, yearly, np.nan)[start:]
+            continue
+        far = np.full(len(close) - start, rules.risk.stop_loss_pct or np.nan, dtype=float)
+        if rules.risk.has_trailing_stop:
+            width = widths.get(bars.ticker)
+            trail = np.nan if width is None else width / close.to_numpy(dtype=float)[start:]
+            far = np.where(np.isfinite(trail), np.fmin(far, trail), np.nan)
+        out[bars.ticker] = np.where(far > 0, far, np.nan)
+    return out
 
 
 def _price_exit(risk: Any, price: float, ref: float) -> bool:

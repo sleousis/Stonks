@@ -469,6 +469,16 @@ export class FollowPanel {
             ),
           ]
         : []),
+      ...(n.own_sizes_ignored
+        ? [t('This portfolio sets the sizes, because it follows more than one strategy.')]
+        : []),
+      ...(n.shorts_not_allowed
+        ? [
+            t(
+              'This portfolio does not allow short positions, so only the buying side of the pair trades.',
+            ),
+          ]
+        : []),
       ...(n.scores_differ
         ? [
             t(

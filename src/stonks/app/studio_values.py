@@ -204,7 +204,12 @@ class HoldingsValue(BaseModel):
     never the strategy's own decision (REQ-FLOW-LIVE-11)."""
 
     held: list[str]
-    weight: float
+    weight: float = Field(description="The equal part of each place.")
+    weights: dict[str, float] | None = Field(
+        default=None,
+        description="The part each held name took as it was bought, when the strategy works out "
+        "its own sizes.",
+    )
     places: int
     free: int
     bought: list[str]

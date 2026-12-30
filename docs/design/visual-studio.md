@@ -312,6 +312,14 @@ Stage 4 adds own sizing, and one set of weights per strategy per day is not enou
 - Sizes that are not finite, add up to more than 100% or go short without permission are refused. Every limit, risk rule and halt still runs afterwards.
 - It works only in a portfolio that follows that one strategy. Mixing several own-sized strategies in one portfolio raises questions nobody has answered (who owns a name two strategies hold), so it needs its own design.
 
+### How it is built (stage 4, own sizing)
+
+- **One seam.** `core/sizes.py` holds the question (`SizeAsk`) and the three answers. `decide_for_book` asks a strategy for one portfolio and tells it two facts: whether that portfolio follows it alone, and whether it may short. The trading run, the backtest, the model books and the intraday engine all ask through it.
+- **A bad answer trades nothing.** The whole answer is refused when one size is not a number, goes short without permission, or all of them pass 100%. In the trading run only that portfolio fails, and the others go on. Risk rules, halts and lot sizes run on what is left.
+- **Three ways to size.** "By how much it swings" gives less to a name that moves more. "By the stop" divides by how far the stop is, so each name can lose the same. "By score" divides by a score. All of them have a most in one name. The settings of the block switch between them, and the block keeps its place and its connections.
+- **A pair is rules, not an engine.** The gap is how far each name moved from its own average, compared with the other. It compiles to a formula, a score and one condition, so it is tested and traded like every other strategy. The short half needs a yes in the block and in the portfolio, and it is dropped when its bought half cannot trade.
+- **A forecast is a measure.** Only models installed on the machine are offered. The simple ones learn from the last bars alone. A trained one shows the last day it learned from, and a test that starts before then says "This model may already know these years."
+
 ## 9. Time and missing data
 
 - Every value has the time it became known. A block's output is known no earlier than its latest input.

@@ -398,6 +398,14 @@ export function sentenceOf(
           ? t('How far “{what}” stands from the average of all names that day.', { what })
           : t('The place of “{what}” among all names that day, from 0 to 1.', { what });
       }
+      if (block.kind === 'measure.forecast') {
+        const model = kind.settings.find((s) => s.name === 'model');
+        const ahead = Number(value('horizon'));
+        return t('What “{model}” expects, {time} ahead.', {
+          model: model ? valueWords(model, value('model'), doc) : '',
+          time: lengthWords(ahead, doc),
+        });
+      }
       // "Over the last 14 days.", then one sentence per setting changed from its default.
       const parts: string[] = [];
       for (const st of kind.settings.filter((x) => !x.stamped)) {
@@ -429,6 +437,15 @@ export function sentenceOf(
         return `${capital(groupWords(form, rows, block, doc, catalogue, false))}.`;
       }
       if (block.kind === 'decide.hold') return holdWords(block, kind, doc, catalogue);
+      if (block.kind === 'decide.pairs') {
+        const words = t(
+          'Buys the one that fell behind by {open}, and sells once the gap is under {close}.',
+          { open: percent(Number(value('open_at'))), close: percent(Number(value('close_at'))) },
+        );
+        return value('also_short') === true
+          ? `${words} ${t('It also sells the other one short.')}`
+          : words;
+      }
       if (block.kind === 'decide.market') {
         const words = marketWords({
           market_above_average: value('above_average'),
@@ -466,6 +483,28 @@ export function sentenceOf(
     }
     case 'how_much': {
       const share = value('share');
+      const most = percent(Number(value('most_in_one')));
+      if (block.kind === 'size.volatility') {
+        return t('Less money in names that move more, at most {most} in one.', { most });
+      }
+      if (block.kind === 'size.stop') {
+        return t(
+          'A name that hits its stop costs {risk} of the money, with at most {most} in one.',
+          {
+            risk: percent(Number(value('risk'))),
+            most,
+          },
+        );
+      }
+      if (block.kind === 'size.score') {
+        const by = source(block, 'score');
+        return by
+          ? t('More money where “{by}” is better, at most {most} in one.', {
+              by: shortName(doc, catalogue, by),
+              most,
+            })
+          : say(kind.sentence);
+      }
       if (block.kind === 'size.equal' && typeof share === 'number') {
         return t('{share} of the money, split equally between the names it holds.', {
           share: percent(share),
@@ -547,6 +586,13 @@ export function marketWords(set: Record<string, unknown>): string {
  * rule and no stop it says so, so nobody thinks a stop is there.
  */
 export function sellsWords(doc: FlowDocument | null): string {
+  const pair = blocksOf(doc).find((b) => b.kind === 'decide.pairs');
+  if (pair) {
+    const limit = pair.set?.['give_up_at'];
+    return typeof limit === 'number'
+      ? t('Sells when the two are close again, or when the gap reaches {p}.', { p: percent(limit) })
+      : t('Sells when the two are close again.');
+  }
   const hold = blocksOf(doc).find((b) => b.kind === 'decide.hold');
   if (!hold) return t('Never sells by its own rule.');
   const set = hold.set ?? {};

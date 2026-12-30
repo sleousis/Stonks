@@ -27,7 +27,7 @@ class FlowNeeds:
     history_bars: int
     #: Bars a label looks ahead. Rules learn from no label.
     label_horizon_bars: int
-    #: Forecast models asked. No block forecasts yet.
+    #: Forecast models asked (REQ-FLOW-BLOCK-10).
     models: tuple[str, ...]
     asset_classes: tuple[str, ...]
     #: The stored universe it chooses from.
@@ -52,7 +52,7 @@ def needs_of(result: Check) -> FlowNeeds | None:
         tickers=strategy.data_tickers(),
         history_bars=strategy.required_history_bars,
         label_horizon_bars=strategy.label_horizon_bars,
-        models=(),
+        models=strategy.forecast_models(strategy.params),
         asset_classes=tuple(result.rules.universe.asset_classes),
         universe_id=result.rules.universe.universe_id,
     )

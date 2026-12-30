@@ -23,6 +23,7 @@ from stonks.strategies.flow.registry import block_registry
 from stonks.strategies.rule_based import RuleStrategy
 from stonks.strategies.rules.sample import synthetic_bars
 from tests.unit.flow.kit import block, dip
+from tests.unit.flow.test_flow_sizing import pair, sized
 
 NAMES = ("ONE.US", "TWO.US")
 #: The table each read of the lake opens. ``None``: what an instrument is
@@ -88,6 +89,10 @@ def lake(tmp_path_factory):
 
 def _with(kind: str) -> dict[str, Any]:
     """A strategy that uses a block of ``kind``."""
+    if kind == "decide.pairs":
+        return pair(list(NAMES))
+    if kind.startswith("size."):
+        return sized(kind)
     doc = copy.deepcopy(dip())
     found = block_registry()[kind]
     if isinstance(found, Measure):
@@ -146,7 +151,7 @@ def _run(lake: RecordingLake, doc: dict[str, Any]) -> tuple[set[str], set[str]]:
 @pytest.mark.parametrize("kind", sorted(block_registry()))
 def test_every_table_a_block_reads_is_declared(lake: RecordingLake, kind: str) -> None:
     doc = _with(kind)
-    assert any(b["kind"] == kind for b in doc["blocks"]) or kind.startswith("size.")
+    assert any(b["kind"] == kind for b in doc["blocks"])
     read, declared = _run(lake, doc)
     assert "bars" in read
     assert read <= declared, f"{kind} reads {read - declared} and declares it nowhere"

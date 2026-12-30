@@ -70,6 +70,18 @@ export function chartTime(timestamp: string, interval: string): string {
   ],
   template: `
     @let r = result();
+    @if (r.known_years; as k) {
+      <!-- A trained model saw these prices, so the result proves little (REQ-FLOW-BLOCK-10). -->
+      <div class="callout known-years" data-tone="warn" role="note">
+        <p class="callout-title">{{ 'This model may already know these years.' | t }}</p>
+        <p>
+          {{
+            'It learned from prices up to {day}. Test a period that starts after that day.'
+              | t: { day: date(k.until) }
+          }}
+        </p>
+      </div>
+    }
     @if (r.summary; as s) {
       <p class="meta muted">
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·

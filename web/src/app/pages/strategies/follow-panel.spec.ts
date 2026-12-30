@@ -152,6 +152,29 @@ describe('FollowPanel', () => {
     expect(notes()[0]).toContain('not on the same scale');
   });
 
+  it('says who sets the sizes and where a pair cannot short (REQ-FLOW-BLOCK-9, -11)', async () => {
+    const el = await render([]);
+    (await nextRequest(controller, '/api/subscriptions/notes')).flush({
+      portfolios: [
+        {
+          portfolio_id: 'pf_1',
+          own_exits_ignored: false,
+          scores_differ: false,
+          own_sizes_ignored: true,
+          shorts_not_allowed: true,
+        },
+      ],
+    });
+    await tick();
+    pick(el, 'paper');
+    fixture.detectChanges();
+    const notes = [...el.querySelectorAll('.book-note')].map((n) => n.textContent!.trim());
+    expect(notes).toEqual([
+      'This portfolio sets the sizes, because it follows more than one strategy.',
+      'This portfolio does not allow short positions, so only the buying side of the pair trades.',
+    ]);
+  });
+
   it('lists each stop or gate its author switched off (REQ-FLOW-WIRE-6)', async () => {
     const el = await render([]);
     (await nextRequest(controller, '/api/subscriptions/notes')).flush({

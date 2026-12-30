@@ -2104,6 +2104,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `final_return` | number \| null | yes |  |
 | `fitness` | number \| null | no |  |
 | `interval` | string | yes |  |
+| `known_years` | [KnownYearsView](#knownyearsview) \| null | no |  |
 | `kurtosis` | number \| null | no |  |
 | `lots` | [LotView](#lotview) \| null | no |  |
 | `max_dd_duration_bars` | integer | no |  |
@@ -5351,6 +5352,7 @@ The one next step, and why.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `block` | string | yes |  |
+| `known_until` | string \| null | no | The last day a trained model behind the block may already know. |
 | `made_on` | string \| null | yes |  |
 | `text` | [Text](#text) | yes |  |
 
@@ -6033,7 +6035,8 @@ What would be held among the names shown, on the day. An estimate, never the str
 | `trades_per_year` | number | yes |  |
 | `unpriced` | list[string] | no | Held names with no price on the day. They stay held and their stops stay armed. |
 | `waiting` | list[string] | yes |  |
-| `weight` | number | yes |  |
+| `weight` | number | yes | The equal part of each place. |
+| `weights` | dict[str, number] \| null | no | The part each held name took as it was bought, when the strategy works out its own sizes. |
 
 ### HorizonICView
 
@@ -6806,6 +6809,15 @@ Where the keys a restore needs are kept. Never a key value.
 | `portfolio_id` | string \| null | no |  |
 | `reason` | string | yes |  |
 | `scope` | "global" \| "user" \| "portfolio" | yes |  |
+
+### KnownYearsView
+
+A trained model and the last day of prices it learned from.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `model` | string | yes |  |
+| `until` | date | yes |  |
 
 ### LabRunOutcome
 
@@ -10541,8 +10553,10 @@ One portfolio's own limits (REQ-ACCT-PF-6).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `own_exits_ignored` | boolean | yes | The portfolio picks the sizes and ignores the strategy's own stops and sizing. |
+| `own_sizes_ignored` | boolean | no | The strategy works out its own sizes, and the portfolio uses equal parts because it does not follow this strategy alone. |
 | `portfolio_id` | string | yes |  |
 | `scores_differ` | boolean | yes | The portfolio gives the money to the best raw score, and the strategy's score is not on one scale with the other strategies there. |
+| `shorts_not_allowed` | boolean | no | The strategy also sells short, and the portfolio does not allow it. |
 
 ### PortfolioRefView
 

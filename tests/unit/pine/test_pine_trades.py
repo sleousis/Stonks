@@ -31,6 +31,7 @@ def _exportable() -> list[tuple[str, dict[str, Any]]]:
         figures = [i for i in spec["indicators"] if i["kind"] in _FIGURES]
         no_form = [i for i in spec["indicators"] if i["kind"] in NO_FORM or i.get("every")]
         refused = figures or no_form or spec.get("schedule", "day") != "day"
+        refused = refused or spec.get("pair") or spec.get("sizing", {}).get("own")
         spec.pop("breadth", None)
         if spec.get("interval", "1d") == "1d" and not refused:
             out.append((row["id"], spec))

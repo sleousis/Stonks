@@ -1935,6 +1935,7 @@ export type BacktestResult = {
      * Interval
      */
     interval: string;
+    known_years?: KnownYearsView | null;
     /**
      * Kurtosis
      */
@@ -10950,6 +10951,12 @@ export type FlowNote = {
      */
     block: string;
     /**
+     * Known Until
+     *
+     * The last day a trained model behind the block may already know.
+     */
+    known_until?: string | null;
+    /**
      * Made On
      */
     made_on: string | null;
@@ -12948,8 +12955,18 @@ export type HoldingsValue = {
     waiting: Array<string>;
     /**
      * Weight
+     *
+     * The equal part of each place.
      */
     weight: number;
+    /**
+     * Weights
+     *
+     * The part each held name took as it was bought, when the strategy works out its own sizes.
+     */
+    weights?: {
+        [key: string]: number;
+    } | null;
 };
 
 /**
@@ -15245,6 +15262,22 @@ export type KillSwitchRequest = {
      * Scope
      */
     scope: 'global' | 'user' | 'portfolio';
+};
+
+/**
+ * KnownYearsView
+ *
+ * A trained model and the last day of prices it learned from.
+ */
+export type KnownYearsView = {
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Until
+     */
+    until: string;
 };
 
 /**
@@ -25825,6 +25858,12 @@ export type PortfolioNotes = {
      */
     own_exits_ignored: boolean;
     /**
+     * Own Sizes Ignored
+     *
+     * The strategy works out its own sizes, and the portfolio uses equal parts because it does not follow this strategy alone.
+     */
+    own_sizes_ignored?: boolean;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -25834,6 +25873,12 @@ export type PortfolioNotes = {
      * The portfolio gives the money to the best raw score, and the strategy's score is not on one scale with the other strategies there.
      */
     scores_differ: boolean;
+    /**
+     * Shorts Not Allowed
+     *
+     * The strategy also sells short, and the portfolio does not allow it.
+     */
+    shorts_not_allowed?: boolean;
 };
 
 /**
@@ -41874,6 +41919,7 @@ export type BacktestResultWritable = {
      * Interval
      */
     interval: string;
+    known_years?: KnownYearsView | null;
     /**
      * Kurtosis
      */
