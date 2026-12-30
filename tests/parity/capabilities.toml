@@ -241,6 +241,15 @@ cli = { limited = "a display card read live in the console and MCP" }
 mcp = "get_market_breadth"
 
 [[capability]]
+id = "today.markets"
+domain = "data"
+title = "Today: what moved in what you hold and watch, exchange hours, index charts, headlines (REQ-UX-TODAY-12)"
+routes = ["GET /api/today/markets"]
+console = "getTodayMarkets"
+cli = { limited = "calendars show, calendars news and schedule next answer these in the shell" }
+mcp = { limited = "get_calendar, get_news and get_chart already give an agent these facts" }
+
+[[capability]]
 id = "market.data_coverage"
 domain = "data"
 title = "Which paid data kinds are stored (fundamentals, calendars, news, option chains)"
