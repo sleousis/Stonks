@@ -92,7 +92,7 @@ from stonks.production.ledger import ledger_filter
 from stonks.production.own_lists import own_universe
 from stonks.production.pnl import PnlRow, daily_pnl, load_pnl
 from stonks.production.tca import cost_comparison
-from stonks.registry.store import StrategyRegistry
+from stonks.registry.store import StrategyHandle, StrategyRegistry
 from stonks.stats.sharpe import min_trl
 from stonks.store.state import SqliteState
 
@@ -160,6 +160,17 @@ class TradedScope:
     universe_id: str | None = None
     tickers: tuple[str, ...] | None = None
     interval: str = TICK_INTERVAL
+
+
+@dataclass(frozen=True)
+class StrategyRecord:
+    """What a reader of many strategies already holds about one, so its
+    paper period does not read it from the state again."""
+
+    handle: StrategyHandle
+    reports: list[SurvivalReport]
+    #: Every day of its test book (``load_pnl`` of the strategy).
+    book: list[PnlRow]
 
 
 @dataclass(frozen=True)
@@ -279,7 +290,7 @@ class GoLiveReport:
 
     @property
     def passed(self) -> bool:
-        return bool(self.checks) and all(c.passed for c in self.checks)
+        return _all_passed(self.checks)
 
     @property
     def failures(self) -> list[GoLiveCheck]:
@@ -293,22 +304,30 @@ def load_paper_period(
     since: date | None = None,
     *,
     production_universe: Sequence[str] | str | None = None,
+    record: StrategyRecord | None = None,
 ) -> PaperPeriod:
     """The strategy's paper period. Raises ``KeyError`` for an unknown id.
     ``production_universe`` (``[production].universe``) is what a book
-    without its own universe trades."""
-    handle = next((h for h in registry.list_all() if h.id == strategy_id), None)
-    if handle is None:
-        raise KeyError(strategy_id)
-    reports = registry.get_reports(strategy_id)
+    without its own universe trades. ``record`` is what the caller already
+    read of the strategy."""
+    if record is not None:
+        handle, reports = record.handle, record.reports
+    else:
+        found = next((h for h in registry.list_all() if h.id == strategy_id), None)
+        if found is None:
+            raise KeyError(strategy_id)
+        handle, reports = found, registry.get_reports(strategy_id)
 
     source: PaperSource
     points: list[tuple[date, float]]
     if handle.status == "shadow":
         source = "shadow"
-        points = [
-            (r.day, r.total_value) for r in load_pnl(state, since=since, strategy_id=strategy_id)
-        ]
+        book = (
+            record.book
+            if record is not None and since is None
+            else load_pnl(state, since=since, strategy_id=strategy_id)
+        )
+        points = [(r.day, r.total_value) for r in book]
         trades = _shadow_trades(state, strategy_id, since)
     elif handle.status == "active":
         source = "sleeve"
@@ -482,6 +501,16 @@ def gate_checks(period: PaperPeriod, policy: GoLivePolicy) -> list[GoLiveCheck]:
             _crisis_window_check(period),
         ]
     return checks
+
+
+def gate_passes(period: PaperPeriod, policy: GoLivePolicy) -> bool:
+    """The verdict alone, by the very checks of :func:`evaluate_golive`: a
+    list of strategies needs no checklist and no costs."""
+    return _all_passed(gate_checks(period, policy))
+
+
+def _all_passed(checks: Sequence[GoLiveCheck]) -> bool:
+    return bool(checks) and all(c.passed for c in checks)
 
 
 def promotion_checklist(period: PaperPeriod, *, min_sessions: int = 63) -> dict[str, Any]:
