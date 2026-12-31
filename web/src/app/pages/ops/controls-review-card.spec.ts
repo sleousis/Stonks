@@ -6,6 +6,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ADMIN } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { FirstView } from '../../shared/first-view';
 import {
   ControlsReviewCard,
   bookSummary,
@@ -87,6 +88,7 @@ describe('ControlsReviewCard', () => {
   let fixture: ComponentFixture<ControlsReviewCard>;
   let http: HttpTestingController;
   let el: HTMLElement;
+  const wait = vi.fn();
 
   async function settle(): Promise<void> {
     for (let i = 0; i < 4; i++) {
@@ -96,7 +98,14 @@ describe('ControlsReviewCard', () => {
   }
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+    wait.mockClear();
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideApi(),
+        provideHttpClientTesting(),
+        { provide: FirstView, useValue: { wait } },
+      ],
+    });
     http = TestBed.inject(HttpTestingController);
     const signingIn = TestBed.inject(SessionService).load();
     (await nextRequest(http, '/api/auth/me')).flush(ADMIN);
@@ -119,6 +128,10 @@ describe('ControlsReviewCard', () => {
     expect(el.textContent).toContain('uv run stonks halts drill');
     expect(el.textContent).toContain('Restore test');
     expect(el.textContent).toContain('Family live');
+  });
+
+  it('never holds the Halts page back: a slow review must not hide a halt', () => {
+    expect(wait).not.toHaveBeenCalled();
   });
 
   it('signs the review off with notes', async () => {

@@ -14,7 +14,6 @@ import { formatDate, formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
-import { FirstView } from '../../shared/first-view';
 import { BusyButton } from '../../shared/ui/busy-button';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -293,12 +292,8 @@ export class ControlsReviewCard {
   private readonly toasts = inject(ToastService);
   protected readonly session = inject(SessionService);
 
+  /** The page never waits for it: it stands last, and a slow review must not hide a halt. */
   protected readonly review = resource({ loader: () => this.api.get() });
-
-  constructor() {
-    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
-    inject(FirstView, { optional: true })?.wait(this.review);
-  }
   protected readonly notes = signal('');
   protected readonly busy = signal(false);
   protected readonly drill = DRILL_COMMAND;
