@@ -222,7 +222,7 @@
   font-size: var(--text-md);
 
   > * {
-    max-width: 68ch;
+    max-width: var(--measure);
   }
 
   > * + * {
@@ -336,6 +336,7 @@
     }
 
     dt {
+      flex-shrink: 99;
       color: var(--ink-2);
     }
 
@@ -345,6 +346,9 @@
       font-size: var(--mono-scale);
       font-variant-numeric: tabular-nums slashed-zero;
       text-align: right;
+      // Long values wrap (`.num` keeps a figure on one line). The label gives
+      // way first, and .whole keeps each figure in a sentence together.
+      white-space: normal;
       overflow-wrap: anywhere;
       min-width: 0;
     }
@@ -353,7 +357,6 @@
     dd.ticket-text {
       font-family: inherit;
       font-size: inherit;
-      white-space: normal;
     }
   }
 }
