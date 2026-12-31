@@ -20,6 +20,7 @@ SQL, no writes, no connection.
 from __future__ import annotations
 
 import base64
+import copy
 import dataclasses
 import json
 import math
@@ -292,6 +293,17 @@ class SandboxedStrategy(BaseStrategy):
     def __reduce__(self) -> tuple[Any, ...]:
         return (type(self), (dict(self.params),))
 
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> SandboxedStrategy:
+        """A copy of the strategy where it lives, in the worker, with what it
+        fitted and what it remembers. Raises :class:`SandboxError` when a
+        restarted worker lost the fitted state, so nobody decides without it."""
+        state = self._call("copy", {})
+        twin = type(self).__new__(type(self))
+        memo[id(self)] = twin
+        twin.__dict__.update({k: copy.deepcopy(v, memo) for k, v in self.__dict__.items()})
+        twin._adopt(state)
+        return twin
 
 def _inside(root: Path, rel: Any) -> Path:
     """``root / rel`` for a plain relative path, else ``SandboxError``."""
