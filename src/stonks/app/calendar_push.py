@@ -10,8 +10,9 @@ private install that Google cannot reach.
 Flow: :meth:`start` returns Google's consent URL with a one-time state;
 Google sends the browser back to :meth:`finish`, which keeps the refresh
 token sealed with ``STONKS_SECRET_KEYS``; the person picks a calendar
-(:meth:`choose`); :meth:`push` writes the events (a background job, also
-run for everyone after each ``calendars_refresh``). :meth:`disconnect`
+(:meth:`choose`); a background job per person writes the events
+(:meth:`submit_push`, and :meth:`submit_all` for everyone linked after each
+``calendars_refresh``). :meth:`disconnect`
 revokes the grant at Google and deletes the link.
 
 A push sends only what is new or changed and records each event as Google
@@ -136,7 +137,7 @@ class CalendarPushService:
         self._providers: dict[tuple[str, str], CalendarPushProvider] = {}
         if runner is not None:
             # One person's push is short: a restart waits for it (P49).
-            runner.register(CALENDAR_PUSH_JOB, self._handle_push, restart="wait")
+            runner.register(CALENDAR_PUSH_JOB, self._handle_push, restart="wait", cancellable=True)
 
     # ---- helpers ------------------------------------------------------------
 
@@ -354,25 +355,59 @@ class CalendarPushService:
         link = self._link(principal.user_id)
         if link is None or not link["calendar_id"]:
             raise ConflictError("connect a calendar and pick one first")
+        return self._submit(principal.user_id)
+
+    def submit_all(self) -> list[Job]:
+        """Queue a push for every linked person, each a job of their own, and
+        return at once. A person whose push still waits to start is left
+        out: it reads the calendars when it starts. A push that cannot be
+        queued is noted on the person's link."""
         if self._runner is None:  # pragma: no cover - wiring error
             raise RuntimeError("CalendarPushService has no job runner")
-        return self._runner.submit(
-            CALENDAR_PUSH_JOB, {"user_id": principal.user_id}, owner_id=principal.user_id
-        )
+        waiting = {
+            job.params.get("user_id")
+            for job in self._runner.store.pending([CALENDAR_PUSH_JOB])
+            if job.status == "queued"
+        }
+        jobs: list[Job] = []
+        for link in self._links():
+            user_id = link["user_id"]
+            if user_id in waiting:
+                continue
+            try:
+                jobs.append(self._submit(user_id))
+            except Exception as exc:
+                _log.warning("calendar_push.not_queued", user_id=user_id, error=type(exc).__name__)
+                self._note_error(user_id, "the push could not start")
+        return jobs
 
-    def _handle_push(self, params: dict[str, Any], ctx: JobContext) -> CalendarPushResult:
-        return self.push_all(user_ids=[str(params["user_id"])])
+    def _submit(self, user_id: str) -> Job:
+        if self._runner is None:  # pragma: no cover - wiring error
+            raise RuntimeError("CalendarPushService has no job runner")
+        return self._runner.submit(CALENDAR_PUSH_JOB, {"user_id": user_id}, owner_id=user_id)
 
-    def push_all(self, user_ids: list[str] | None = None) -> CalendarPushResult:
-        """Push every linked person's calendar (or only ``user_ids``). One
-        person's failure is recorded on their link and never stops the rest."""
+    def _links(self) -> list[Any]:
+        """The links of active people who picked a calendar."""
         with self._ctx.state() as state:
-            rows = state.sql(
+            return state.sql(
                 "SELECT l.* FROM calendar_push_links l JOIN users u ON u.id = l.user_id"
                 " WHERE l.calendar_id IS NOT NULL AND u.status = 'active'"
                 " AND u.deleted_at IS NULL ORDER BY l.user_id"
             )
-        links = [r for r in rows if user_ids is None or r["user_id"] in user_ids]
+
+    def _note_error(self, user_id: str, error: str) -> None:
+        with self._ctx.state() as state:
+            state.execute(
+                "UPDATE calendar_push_links SET last_error = ? WHERE user_id = ?", [error, user_id]
+            )
+
+    def _handle_push(self, params: dict[str, Any], ctx: JobContext) -> CalendarPushResult:
+        return self.push([str(params["user_id"])])
+
+    def push(self, user_ids: list[str]) -> CalendarPushResult:
+        """Push the calendars of ``user_ids``. One person's failure is
+        recorded on their link and never stops the rest."""
+        links = [r for r in self._links() if r["user_id"] in user_ids]
         events = failed = 0
         for link in links:
             checkpoint()
@@ -431,6 +466,10 @@ class CalendarPushService:
         """One push to one calendar, recorded also when it stops half way."""
         done: list[str] = []
 
+        def took(key: str) -> None:
+            done.append(key)
+            checkpoint()  # a cancelled push stops between two events
+
         def record(now: PushedState) -> None:
             if calendar_id != link["calendar_id"]:
                 now.left(calendar_id, done)
@@ -443,7 +482,7 @@ class CalendarPushService:
 
         provider = self._provider(link["provider"])
         try:
-            provider.push(self._refresh_token(link), calendar_id, send, remove, done.append)
+            provider.push(self._refresh_token(link), calendar_id, send, remove, took)
         finally:
             self._update_pushed(link, record)
 
