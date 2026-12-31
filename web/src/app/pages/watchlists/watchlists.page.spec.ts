@@ -249,6 +249,43 @@ describe('WatchlistsPage', () => {
     http.expectNone((r) => r.method === 'POST');
   });
 
+  it('links what is missing to its field, and Cancel gives the focus back to Edit (WCAG 3.3.1, 2.4.3)', async () => {
+    const fixture = await render([TECH]);
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.append(el);
+    flushBars();
+    await tick(3);
+    fixture.detectChanges();
+    button(el, 'Save list').click();
+    await tick(3);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const name = el.querySelector<HTMLInputElement>('#wl-name')!;
+    expect(name.getAttribute('aria-describedby')).toBe('wl-new-error');
+    expect(el.querySelector('#wl-new-error')?.textContent).toContain('Give the list a name.');
+    button(el, 'Edit').click();
+    fixture.detectChanges();
+    const cancel = button(el, 'Cancel');
+    cancel.focus();
+    cancel.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(button(el, 'Edit'));
+    el.remove();
+  });
+
+  it('shows the page in one go, once the lists and their prices are in (REQ-UX-PAGE-8)', async () => {
+    const fixture = await render([TECH]);
+    const el: HTMLElement = fixture.nativeElement;
+    const content = el.querySelector('app-first-view .content') as HTMLElement;
+    expect(content.hidden).toBe(true);
+    flushBars();
+    await tick(3);
+    fixture.detectChanges();
+    expect(content.hidden).toBe(false);
+    expect(el.querySelector('app-first-view app-loading-state.hold')).toBeNull();
+  });
+
   it('edits a list with the ticker field, keeping the API shape', async () => {
     const fixture = await render([TECH]);
     const el: HTMLElement = fixture.nativeElement;

@@ -20,6 +20,7 @@ import { keepLoaded, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState } from '../../shared/ui/states';
 import { TickerName } from '../../shared/ticker/ticker-name';
+import { FirstView } from '../../shared/first-view';
 
 type HoldReason = HeldOrderView['reason'];
 
@@ -172,6 +173,8 @@ export class DataHoldsPanel {
   protected readonly when = formatDateTime;
 
   constructor() {
+    // The page shows its first view once this is read too.
+    inject(FirstView, { optional: true })?.wait(this.holds);
     effect(() => {
       if (this.holds.hasValue()) this.loaded.emit(this.holds.value());
     });

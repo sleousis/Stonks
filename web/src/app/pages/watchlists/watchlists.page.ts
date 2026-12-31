@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   inject,
   linkedSignal,
@@ -38,6 +39,9 @@ import { formatPrice } from '../../core/format/format';
 import { LivePricesService } from '../../core/live/live-prices.service';
 import { LivePrice } from '../../shared/ui/live-price';
 import { Sparkline } from '../../shared/chart/sparkline';
+import { BusyButton } from '../../shared/ui/busy-button';
+import { FirstView } from '../../shared/first-view';
+import { MoveFocus } from '../../shared/ui/move-focus';
 
 /** A ticker's last close, its day change and the last 60 closes. */
 export interface TickerQuote {
@@ -101,6 +105,8 @@ export const LIST_MAX = 5000;
   selector: 'app-watchlists-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FirstView,
+    BusyButton,
     AssistantOrigin,
     GuardedSection,
     TranslatePipe,
@@ -128,6 +134,8 @@ export class WatchlistsPage {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly formFocus = inject(FormFocusService);
+  private readonly moveFocus = inject(MoveFocus);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly live = inject(LivePricesService);
   protected readonly session = inject(SessionService);
 
@@ -253,9 +261,10 @@ export class WatchlistsPage {
     return this.quotes.hasValue() ? (this.quotes.value().get(ticker) ?? null) : null;
   }
 
+  protected readonly lead = t('Your own ticker lists, to chart, test and filter Today.');
   /** "3 lists, 24 tickers. Tech rose most today at +1.20%." */
   protected readonly standfirst = computed(() => {
-    if (!this.lists.hasValue()) return t('Your own ticker lists, to chart, test and filter Today.');
+    if (!this.lists.hasValue()) return this.lead;
     const lists = this.lists.value();
     if (!lists.length) {
       return t('Save the tickers you follow, then chart them or test them in the lab.');
@@ -300,12 +309,12 @@ export class WatchlistsPage {
     const name = this.newName().trim();
     const tickers = this.newTickers();
     if (!name) {
-      this.formFocus.fail('wl-name');
+      this.formFocus.fail('wl-name', 'wl-new-error');
       return this.newError.set(t('Give the list a name.'));
     }
     const unknown = unknownProblem(this.newUnknown());
     if (unknown) {
-      this.formFocus.fail('wl-tickers-input');
+      this.formFocus.fail('wl-tickers-input', 'wl-new-error');
       return this.newError.set(unknown);
     }
     this.creating.set(true);
@@ -329,6 +338,12 @@ export class WatchlistsPage {
     this.editing.set({ id: w.id, name: w.name, tickers: [...w.tickers] });
   }
 
+  /** Back to the list: the focus goes to its Edit button, where the form was opened. */
+  protected closeEdit(): void {
+    this.editing.set(null);
+    this.moveFocus.to(() => this.host.nativeElement.querySelector<HTMLElement>('.edit-list'));
+  }
+
   protected patchEdit(patch: Partial<{ name: string; tickers: string[] }>): void {
     this.editing.update((e) => (e ? { ...e, ...patch } : e));
   }
@@ -340,19 +355,19 @@ export class WatchlistsPage {
     if (!e) return;
     const name = e.name.trim();
     if (!name) {
-      this.formFocus.fail(`wl-edit-name-${e.id}`);
+      this.formFocus.fail(`wl-edit-name-${e.id}`, 'wl-edit-error');
       return this.editError.set(t('Give the list a name.'));
     }
     const unknown = unknownProblem(this.editUnknown());
     if (unknown) {
-      this.formFocus.fail(`wl-edit-tickers-${e.id}-input`);
+      this.formFocus.fail(`wl-edit-tickers-${e.id}-input`, 'wl-edit-error');
       return this.editError.set(unknown);
     }
     this.saving.set(true);
     this.editError.set(null);
     try {
       const saved = await this.api.update(e.id, { name, tickers: e.tickers });
-      this.editing.set(null);
+      this.closeEdit();
       this.toasts.success(t('Saved {name}.', { name: saved.name }));
       this.refresh();
     } catch (err) {

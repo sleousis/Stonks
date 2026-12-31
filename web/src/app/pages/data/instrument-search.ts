@@ -20,6 +20,7 @@ import { assetClassLabel, exchangeLabel, instrumentClassLabel } from './data-lab
 import { EmptyDataHints } from './empty-data';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 
 type AssetClass = NonNullable<NonNullable<ListInstrumentsData['query']>['asset_class']>;
 
@@ -158,6 +159,11 @@ export class InstrumentSearch {
     }),
     loader: ({ params }) => this.market.instruments(params),
   });
+
+  constructor() {
+    // The page shows its first view once this is read too.
+    inject(FirstView, { optional: true })?.wait(this.list);
+  }
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepRows(this.list, () => `${this.q()}|${this.assetClass()}`);
   protected readonly readAt = loadedAt(this.list);

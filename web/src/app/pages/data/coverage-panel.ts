@@ -32,6 +32,7 @@ import { intervalLabel, writerLabel } from './data-labels';
 import { FRESHNESS_LABEL, FRESHNESS_TONE, type Freshness, behindText } from './freshness';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 
 const PAGE_SIZE = 25;
 const INTRADAY = /^\d+(m|h)$/;
@@ -315,6 +316,11 @@ export class CoveragePanel {
     },
     loader: ({ params }) => this.market.coverage(params),
   });
+
+  constructor() {
+    // The page shows its first view once this is read too.
+    inject(FirstView, { optional: true })?.wait(this.list);
+  }
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepRows(this.list, () =>
     [this.ticker(), this.q(), this.freshness()].join('|'),

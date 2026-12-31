@@ -494,6 +494,7 @@
               class="input"
               type="date"
               [attr.aria-invalid]="ensureSubmitted() && !!windowError()"
+              [attr.aria-describedby]="ensureSubmitted() && windowError() ? 'e-window-error' : null"
               [value]="start()"
               (change)="start.set($any($event.target).value)"
             />
@@ -505,6 +506,7 @@
               class="input"
               type="date"
               [attr.aria-invalid]="ensureSubmitted() && !!windowError()"
+              [attr.aria-describedby]="ensureSubmitted() && windowError() ? 'e-window-error' : null"
               [value]="end()"
               (change)="end.set($any($event.target).value)"
             />
@@ -541,7 +543,7 @@
           }
         </div>
         @if (ensureSubmitted() && windowError(); as e) {
-          <p class="error">{{ e }}</p>
+          <p class="error" id="e-window-error">{{ e }}</p>
         }
         <div class="form-actions">
           <button

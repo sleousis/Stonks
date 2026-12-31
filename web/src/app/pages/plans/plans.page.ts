@@ -37,6 +37,7 @@ import {
   targetLine,
 } from './plan-text';
 import { type MixRow, PlanWeights, readMix } from './plan-weights';
+import { BusyButton } from '../../shared/ui/busy-button';
 
 type Cadence = 'weekly' | 'monthly' | 'quarterly';
 type TargetKind = 'mix' | 'strategy';
@@ -54,6 +55,7 @@ type TargetKind = 'mix' | 'strategy';
   selector: 'app-plans-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     RouterLink,
     PageHeader,
@@ -274,7 +276,12 @@ type TargetKind = 'mix' | 'strategy';
             <p class="callout" data-tone="error" role="alert">{{ e }}</p>
           }
           <div class="actions">
-            <button type="submit" class="btn btn-primary" [disabled]="busy() || !canManage()">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="!canManage()"
+              [appBusy]="busy()"
+            >
               {{ 'Save plan' | t }}
             </button>
             <app-permission-note permission="portfolio.manage" />

@@ -1,4 +1,4 @@
-<app-page-header [title]="'Watchlists' | t" [description]="standfirst()">
+<app-page-header [title]="'Watchlists' | t" [description]="first.ready() ? standfirst() : lead">
   <ng-container actions>
     @if (selected(); as w) {
       @if (w.tickers.length) {
@@ -14,231 +14,238 @@
   </ng-container>
 </app-page-header>
 
-<div class="cols-facts">
-  <div class="main">
-    @if (lists.error(); as err) {
-      <app-error-state
-        [title]="'Could not load your lists' | t"
-        [error]="err"
-        (retry)="lists.reload()"
-      />
-    } @else if (!lists.hasValue()) {
-      <app-loading-state [label]="'Loading your lists' | t" [rows]="4" />
-    } @else if (lists.value().length === 0) {
-      <app-empty-state
-        compact
-        [title]="'No lists yet' | t"
-        [message]="
-          'Use New list to save tickers by hand, or from an index, a universe or another list. Today and the charts can then show only them.'
-            | t
-        "
-      />
-    } @else {
-      <div class="tab-row">
-        <app-page-tabs
-          #tabBar
-          idPrefix="wl"
-          [label]="'Your lists' | t"
-          [tabs]="tabs()"
-          [(selected)]="selectedId"
+<app-first-view #first [label]="'Loading your lists' | t" [reads]="[lists, quotes]">
+  <div class="cols-facts">
+    <div class="main">
+      @if (lists.error(); as err) {
+        <app-error-state
+          [title]="'Could not load your lists' | t"
+          [error]="err"
+          (retry)="lists.reload()"
         />
-        @if (canEdit() && selected(); as w) {
-          @if (editing()?.id !== w.id) {
-            <div class="head-actions">
-              <button
-                type="button"
-                class="btn btn-ghost btn-compact"
-                [attr.aria-label]="'Edit {name}' | t: { name: w.name }"
-                (click)="edit(w)"
-              >
-                {{ 'Edit' | t }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-ghost btn-compact danger"
-                [attr.aria-label]="'Delete {name}' | t: { name: w.name }"
-                (click)="remove(w)"
-              >
-                {{ 'Delete' | t }}
-              </button>
-            </div>
-          }
-        }
-      </div>
-      @if (selected(); as w) {
-        <section
-          *appSection
-          class="page-section section-flush list"
-          role="tabpanel"
-          [id]="tabBar.panelId(w.id)"
-          [attr.aria-labelledby]="tabBar.tabId(w.id)"
-        >
-          @if (editing()?.id === w.id) {
-            <form class="sheet-box edit form-grid" (submit)="save($event)">
-              <p class="edit-title">{{ 'Edit {name}' | t: { name: w.name } }}</p>
-              <div class="field">
-                <label [for]="'wl-edit-name-' + w.id">{{ 'Name' | t }}</label>
-                <input
-                  class="input"
-                  maxlength="80"
-                  [id]="'wl-edit-name-' + w.id"
-                  [value]="editing()!.name"
-                  (input)="patchEdit({ name: $any($event.target).value })"
-                />
-              </div>
-              <app-ticker-input
-                [label]="'Tickers' | t"
-                [idPrefix]="'wl-edit-tickers-' + w.id"
-                [allowSave]="false"
-                [max]="maxTickers"
-                [tickers]="editing()!.tickers"
-                (tickersChange)="patchEdit({ tickers: $event })"
-                (unresolvedChange)="editUnknown.set($event)"
-              />
-              @if (editError(); as e) {
-                <p class="form-error" role="alert">{{ e }}</p>
-              }
-              <div class="actions">
-                <button type="submit" class="btn btn-primary" [disabled]="saving()">
-                  {{ 'Save changes' | t }}
-                </button>
-                <button type="button" class="btn btn-ghost" (click)="editing.set(null)">
-                  {{ 'Cancel' | t }}
-                </button>
-              </div>
-            </form>
-          } @else {
-            <h2 class="visually-hidden">
-              {{ '{name}, {n} tickers' | t: { name: w.name, n: w.tickers.length } }}
-            </h2>
-            <app-assistant-origin [origin]="origins().get(w.id)" />
-            <div class="list-body">
-              @if (w.tickers.length) {
-                <app-data-table
-                  urlKey="quotes"
-                  [watch]="false"
-                  class="quotes"
-                  [caption]="'Tickers in {name}' | t: { name: w.name }"
-                  [rows]="quoteRows()"
-                  [columns]="quoteColumns"
-                  [rowKey]="quoteKey"
-                  [pageSize]="0"
-                  [busy]="quotes.isLoading()"
-                  [error]="quotes.error()"
-                  [errorTitle]="'Could not load the prices' | t"
-                  (retry)="quotes.reload()"
-                >
-                  <ng-template appCell="ticker" [appCellOf]="quoteRows()" let-q>
-                    <a
-                      class="ticker-link ticker"
-                      [routerLink]="['/charts', q.ticker]"
-                      [attr.aria-label]="'Chart of {ticker}' | t: { ticker: q.ticker }"
-                      >{{ q.ticker }}</a
-                    >
-                  </ng-template>
-                  <ng-template appCell="change" [appCellOf]="quoteRows()" let-q>
-                    @if (q.change !== null) {
-                      <span class="day">
-                        <app-value [text]="dayText(q)" />
-                        @if (sinceOf(q); as since) {
-                          <span class="since num-text">{{ since }}</span>
-                        }
-                      </span>
-                    } @else {
-                      <app-value text="" />
-                    }
-                  </ng-template>
-                  <ng-template appCell="last" [appCellOf]="quoteRows()" let-q>
-                    @if (q.last !== null) {
-                      <span class="last-price">
-                        <span class="num">{{ price(q.last, q.currency) }}</span>
-                        <app-live-price class="price-age" part="age" [ticker]="q.ticker" />
-                      </span>
-                    } @else {
-                      <span class="muted">{{ missingPrice(q) }}</span>
-                    }
-                  </ng-template>
-                  <ng-template appCell="spark" [appCellOf]="quoteRows()" let-q>
-                    @if (q.closes.length > 1) {
-                      <app-sparkline [values]="q.closes" />
-                    }
-                  </ng-template>
-                </app-data-table>
-                @if (w.tickers.length > quoteLimit()) {
-                  <p class="more-quotes">
-                    <button type="button" class="btn" (click)="showAllQuotes()">
-                      {{ 'Show quotes for all {n}' | t: { n: w.tickers.length } }}
-                    </button>
-                  </p>
-                }
-              } @else {
-                <app-empty-state
-                  compact
-                  [title]="'No tickers in this list' | t"
-                  [message]="'Edit the list to add the tickers you follow.' | t"
-                />
-              }
-            </div>
-          }
-        </section>
-      }
-    }
-  </div>
-
-  <aside class="side">
-    <section *appSection class="page-section create" aria-labelledby="new-title">
-      <header class="section-head">
-        <h2 id="new-title">{{ 'New list' | t }}</h2>
-      </header>
-      <form class="section-body form-grid" (submit)="create($event)">
-        <div class="field">
-          <label for="wl-name">{{ 'Name' | t }}</label>
-          <input
-            id="wl-name"
-            class="input"
-            maxlength="80"
-            [placeholder]="'e.g. Tech leaders' | t"
-            [disabled]="!canEdit()"
-            [value]="newName()"
-            (input)="newName.set($any($event.target).value)"
-          />
-        </div>
-        <app-ticker-input
-          [label]="'Tickers' | t"
-          idPrefix="wl-tickers"
-          [allowSave]="false"
-          [hint]="'Type to search, paste a list, or add a whole index, universe or list.' | t"
-          [max]="maxTickers"
-          [disabled]="!canEdit()"
-          [tickers]="newTickers()"
-          (tickersChange)="newTickers.set($event)"
-          (unresolvedChange)="newUnknown.set($event)"
-        />
-        @if (newError(); as e) {
-          <p class="form-error" role="alert">{{ e }}</p>
-        }
-        <div class="actions">
-          <button type="submit" class="btn btn-primary" [disabled]="creating() || !canEdit()">
-            {{ 'Save list' | t }}
-          </button>
-          <app-permission-note permission="portfolio.manage" />
-        </div>
-      </form>
-    </section>
-    <!-- Price alerts are a market tool: reach them from the lists they watch (F37). -->
-    <section *appSection class="page-section alerts-link" aria-labelledby="alerts-title">
-      <header class="section-head">
-        <h2 id="alerts-title">{{ 'Price alerts' | t }}</h2>
-      </header>
-      <div class="section-body">
-        <p class="muted">
-          {{
-            'Get a message when a ticker, or every ticker in a list, crosses a price or moves sharply.'
+      } @else if (!lists.hasValue()) {
+        <app-loading-state [label]="'Loading your lists' | t" [rows]="4" />
+      } @else if (lists.value().length === 0) {
+        <app-empty-state
+          compact
+          [title]="'No lists yet' | t"
+          [message]="
+            'Use New list to save tickers by hand, or from an index, a universe or another list. Today and the charts can then show only them.'
               | t
-          }}
-        </p>
-        <a class="btn" routerLink="/notifications/price-alerts">{{ 'Set price alerts' | t }}</a>
-      </div>
-    </section>
-  </aside>
-</div>
+          "
+        />
+      } @else {
+        <div class="tab-row">
+          <app-page-tabs
+            #tabBar
+            idPrefix="wl"
+            [label]="'Your lists' | t"
+            [tabs]="tabs()"
+            [(selected)]="selectedId"
+          />
+          @if (canEdit() && selected(); as w) {
+            @if (editing()?.id !== w.id) {
+              <div class="head-actions">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact edit-list"
+                  [attr.aria-label]="'Edit {name}' | t: { name: w.name }"
+                  (click)="edit(w)"
+                >
+                  {{ 'Edit' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact danger"
+                  [attr.aria-label]="'Delete {name}' | t: { name: w.name }"
+                  (click)="remove(w)"
+                >
+                  {{ 'Delete' | t }}
+                </button>
+              </div>
+            }
+          }
+        </div>
+        @if (selected(); as w) {
+          <section
+            *appSection
+            class="page-section section-flush list"
+            role="tabpanel"
+            [id]="tabBar.panelId(w.id)"
+            [attr.aria-labelledby]="tabBar.tabId(w.id)"
+          >
+            @if (editing()?.id === w.id) {
+              <form class="sheet-box edit form-grid" (submit)="save($event)">
+                <p class="edit-title">{{ 'Edit {name}' | t: { name: w.name } }}</p>
+                <div class="field">
+                  <label [for]="'wl-edit-name-' + w.id">{{ 'Name' | t }}</label>
+                  <input
+                    class="input"
+                    maxlength="80"
+                    [id]="'wl-edit-name-' + w.id"
+                    [value]="editing()!.name"
+                    (input)="patchEdit({ name: $any($event.target).value })"
+                  />
+                </div>
+                <app-ticker-input
+                  [label]="'Tickers' | t"
+                  [idPrefix]="'wl-edit-tickers-' + w.id"
+                  [allowSave]="false"
+                  [max]="maxTickers"
+                  [tickers]="editing()!.tickers"
+                  (tickersChange)="patchEdit({ tickers: $event })"
+                  (unresolvedChange)="editUnknown.set($event)"
+                />
+                @if (editError(); as e) {
+                  <p class="form-error" id="wl-edit-error" role="alert">{{ e }}</p>
+                }
+                <div class="actions">
+                  <button type="submit" class="btn btn-primary" [appBusy]="saving()">
+                    {{ 'Save changes' | t }}
+                  </button>
+                  <button type="button" class="btn btn-ghost" (click)="closeEdit()">
+                    {{ 'Cancel' | t }}
+                  </button>
+                </div>
+              </form>
+            } @else {
+              <h2 class="visually-hidden">
+                {{ '{name}, {n} tickers' | t: { name: w.name, n: w.tickers.length } }}
+              </h2>
+              <app-assistant-origin [origin]="origins().get(w.id)" />
+              <div class="list-body">
+                @if (w.tickers.length) {
+                  <app-data-table
+                    urlKey="quotes"
+                    [watch]="false"
+                    class="quotes"
+                    [caption]="'Tickers in {name}' | t: { name: w.name }"
+                    [rows]="quoteRows()"
+                    [columns]="quoteColumns"
+                    [rowKey]="quoteKey"
+                    [pageSize]="0"
+                    [busy]="quotes.isLoading()"
+                    [error]="quotes.error()"
+                    [errorTitle]="'Could not load the prices' | t"
+                    (retry)="quotes.reload()"
+                  >
+                    <ng-template appCell="ticker" [appCellOf]="quoteRows()" let-q>
+                      <a
+                        class="ticker-link ticker"
+                        [routerLink]="['/charts', q.ticker]"
+                        [attr.aria-label]="'Chart of {ticker}' | t: { ticker: q.ticker }"
+                        >{{ q.ticker }}</a
+                      >
+                    </ng-template>
+                    <ng-template appCell="change" [appCellOf]="quoteRows()" let-q>
+                      @if (q.change !== null) {
+                        <span class="day">
+                          <app-value [text]="dayText(q)" />
+                          @if (sinceOf(q); as since) {
+                            <span class="since num-text">{{ since }}</span>
+                          }
+                        </span>
+                      } @else {
+                        <app-value text="" />
+                      }
+                    </ng-template>
+                    <ng-template appCell="last" [appCellOf]="quoteRows()" let-q>
+                      @if (q.last !== null) {
+                        <span class="last-price">
+                          <span class="num">{{ price(q.last, q.currency) }}</span>
+                          <app-live-price class="price-age" part="age" [ticker]="q.ticker" />
+                        </span>
+                      } @else {
+                        <span class="muted">{{ missingPrice(q) }}</span>
+                      }
+                    </ng-template>
+                    <ng-template appCell="spark" [appCellOf]="quoteRows()" let-q>
+                      @if (q.closes.length > 1) {
+                        <app-sparkline [values]="q.closes" />
+                      }
+                    </ng-template>
+                  </app-data-table>
+                  @if (w.tickers.length > quoteLimit()) {
+                    <p class="more-quotes">
+                      <button type="button" class="btn" (click)="showAllQuotes()">
+                        {{ 'Show quotes for all {n}' | t: { n: w.tickers.length } }}
+                      </button>
+                    </p>
+                  }
+                } @else {
+                  <app-empty-state
+                    compact
+                    [title]="'No tickers in this list' | t"
+                    [message]="'Edit the list to add the tickers you follow.' | t"
+                  />
+                }
+              </div>
+            }
+          </section>
+        }
+      }
+    </div>
+
+    <aside class="side">
+      <section *appSection class="page-section create" aria-labelledby="new-title">
+        <header class="section-head">
+          <h2 id="new-title">{{ 'New list' | t }}</h2>
+        </header>
+        <form class="section-body form-grid" (submit)="create($event)">
+          <div class="field">
+            <label for="wl-name">{{ 'Name' | t }}</label>
+            <input
+              id="wl-name"
+              class="input"
+              maxlength="80"
+              [placeholder]="'e.g. Tech leaders' | t"
+              [disabled]="!canEdit()"
+              [value]="newName()"
+              (input)="newName.set($any($event.target).value)"
+            />
+          </div>
+          <app-ticker-input
+            [label]="'Tickers' | t"
+            idPrefix="wl-tickers"
+            [allowSave]="false"
+            [hint]="'Type to search, paste a list, or add a whole index, universe or list.' | t"
+            [max]="maxTickers"
+            [disabled]="!canEdit()"
+            [tickers]="newTickers()"
+            (tickersChange)="newTickers.set($event)"
+            (unresolvedChange)="newUnknown.set($event)"
+          />
+          @if (newError(); as e) {
+            <p class="form-error" id="wl-new-error" role="alert">{{ e }}</p>
+          }
+          <div class="actions">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="!canEdit()"
+              [appBusy]="creating()"
+            >
+              {{ 'Save list' | t }}
+            </button>
+            <app-permission-note permission="portfolio.manage" />
+          </div>
+        </form>
+      </section>
+      <!-- Price alerts are a market tool: reach them from the lists they watch (F37). -->
+      <section *appSection class="page-section alerts-link" aria-labelledby="alerts-title">
+        <header class="section-head">
+          <h2 id="alerts-title">{{ 'Price alerts' | t }}</h2>
+        </header>
+        <div class="section-body">
+          <p class="muted">
+            {{
+              'Get a message when a ticker, or every ticker in a list, crosses a price or moves sharply.'
+                | t
+            }}
+          </p>
+          <a class="btn" routerLink="/notifications/price-alerts">{{ 'Set price alerts' | t }}</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+</app-first-view>

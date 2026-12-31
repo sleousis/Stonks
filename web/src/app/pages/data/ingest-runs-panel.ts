@@ -22,6 +22,7 @@ import { EmptyDataHints } from './empty-data';
 import { INGEST_KINDS } from './ingest-request';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 
 const PAGE_SIZE = 15;
 const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
@@ -125,6 +126,8 @@ export class IngestRunsPanel {
   readonly latest = output<IngestRunView[]>();
 
   constructor() {
+    // The page shows its first view once this is read too.
+    inject(FirstView, { optional: true })?.wait(this.list);
     effect(() => {
       const p = this.page();
       if (p && !this.status() && !this.kind() && this.offset() === 0) this.latest.emit(p.items);

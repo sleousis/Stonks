@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   inject,
   input,
@@ -35,6 +36,9 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { BusyButton } from '../../shared/ui/busy-button';
+import { MoveFocus } from '../../shared/ui/move-focus';
+import { NoBook, bookState } from '../../shared/ui/no-book';
 
 type Source = 'targets' | 'strategy';
 type AlgoChoice = 'plain' | 'adaptive' | 'twap' | 'vwap';
@@ -160,6 +164,8 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
   selector: 'app-rebalance-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NoBook,
+    BusyButton,
     GuardedSection,
     TranslatePipe,
     FormsModule,
@@ -173,303 +179,322 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     ErrorState,
   ],
   template: `
-    <section *appSection class="panel plan" aria-labelledby="plan-title">
-      <div class="panel-head">
-        <h2 id="plan-title">{{ 'Plan' | t }}</h2>
-        <app-segmented [label]="'Plan towards' | t" [options]="sources" [(value)]="source" />
-      </div>
-      <form class="body form-grid form-grid-2" (submit)="$event.preventDefault(); preview()">
-        @if (source() === 'targets') {
-          <!-- One row per ticker: the ticker field and its weight (F71). -->
-          <fieldset class="wide targets">
-            <legend>{{ 'Target weights' | t }}</legend>
-            <ol class="target-rows">
-              @for (row of rows(); track row.id; let i = $index) {
-                <li class="target-row">
-                  <app-ticker-input
-                    [label]="'Ticker {n}' | t: { n: i + 1 }"
-                    [idPrefix]="'rb-ticker-' + row.id"
-                    [single]="true"
-                    [tickers]="row.ticker ? [row.ticker] : []"
-                    (tickersChange)="setRow(row.id, { ticker: $event[0] ?? '' })"
-                  />
-                  <div class="field weight">
-                    <label [for]="'rb-weight-' + row.id">{{
-                      'Weight {n}' | t: { n: i + 1 }
-                    }}</label>
-                    <span class="with-unit">
-                      <input
-                        class="input num"
-                        type="number"
-                        inputmode="decimal"
-                        min="0"
-                        max="100"
-                        step="any"
-                        placeholder="0"
-                        [id]="'rb-weight-' + row.id"
-                        [value]="row.weight"
-                        (input)="setRow(row.id, { weight: $any($event.target).value })"
-                      />
-                      <span class="unit" aria-hidden="true">%</span>
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon remove"
-                    [attr.aria-label]="'Remove row {n}' | t: { n: i + 1 }"
-                    [disabled]="rows().length === 1"
-                    (click)="removeRow(row.id)"
-                  >
-                    <svg
-                      viewBox="0 0 12 12"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.6"
-                      aria-hidden="true"
+    @if (book() === 'none' || book() === 'failed') {
+      <app-no-book class="wide" [state]="book()" />
+    } @else {
+      <section *appSection class="panel plan" aria-labelledby="plan-title">
+        <div class="panel-head">
+          <h2 id="plan-title">{{ 'Plan' | t }}</h2>
+          <app-segmented [label]="'Plan towards' | t" [options]="sources" [(value)]="source" />
+        </div>
+        <form class="body form-grid form-grid-2" (submit)="$event.preventDefault(); preview()">
+          @if (source() === 'targets') {
+            <!-- One row per ticker: the ticker field and its weight (F71). -->
+            <fieldset class="wide targets">
+              <legend>{{ 'Target weights' | t }}</legend>
+              <ol class="target-rows">
+                @for (row of rows(); track row.id; let i = $index) {
+                  <li class="target-row">
+                    <app-ticker-input
+                      [label]="'Ticker {n}' | t: { n: i + 1 }"
+                      [idPrefix]="'rb-ticker-' + row.id"
+                      [single]="true"
+                      [tickers]="row.ticker ? [row.ticker] : []"
+                      (tickersChange)="setRow(row.id, { ticker: $event[0] ?? '' })"
+                    />
+                    <div class="field weight">
+                      <label [for]="'rb-weight-' + row.id">{{
+                        'Weight {n}' | t: { n: i + 1 }
+                      }}</label>
+                      <span class="with-unit">
+                        <input
+                          class="input num"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          max="100"
+                          step="any"
+                          placeholder="0"
+                          [id]="'rb-weight-' + row.id"
+                          [value]="row.weight"
+                          (input)="setRow(row.id, { weight: $any($event.target).value })"
+                        />
+                        <span class="unit" aria-hidden="true">%</span>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon remove"
+                      [attr.aria-label]="'Remove row {n}' | t: { n: i + 1 }"
+                      [disabled]="rows().length === 1"
+                      (click)="removeRow(row.id)"
                     >
-                      <path d="M3 3l6 6M9 3l-6 6" />
-                    </svg>
-                  </button>
-                </li>
-              }
-            </ol>
-            <p class="total num" aria-live="polite">{{ total() }}</p>
-            <div class="row-tools">
-              <button type="button" class="btn btn-compact" (click)="addRow()">
-                {{ 'Add a ticker' | t }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-ghost btn-compact"
-                [disabled]="holdingsBusy()"
-                (click)="fromHoldings()"
-              >
-                {{ 'Start from my holdings' | t }}
-              </button>
-            </div>
-          </fieldset>
-        } @else {
-          <div class="field wide">
-            <label for="rb-strategy">{{ 'Strategy id' | t }}</label>
-            <input
-              id="rb-strategy"
-              class="input"
-              name="strategy"
-              autocomplete="off"
-              [(ngModel)]="strategyId"
-            />
-            <small class="hint">{{
-              'The latest weights of its test book are the targets.' | t
-            }}</small>
-          </div>
-        }
-        <div class="field">
-          <label for="rb-min">{{ 'Smallest trade' | t }}</label>
-          <input
-            id="rb-min"
-            class="input num"
-            type="number"
-            min="0"
-            name="min"
-            [(ngModel)]="minTrade"
-          />
-        </div>
-        <details class="wide tax" [open]="shortRate !== null || longRate !== null">
-          <summary>
-            <span class="disclosure-chev" aria-hidden="true"></span
-            >{{ 'Tax rates for the estimate' | t }}
-          </summary>
-          <p class="hint">{{ 'Optional. Leave them empty to plan without a tax estimate.' | t }}</p>
-          <div class="form-grid form-grid-2">
-            <div class="field">
-              <label for="rb-short">{{ 'Tax on short-term gains (%)' | t }}</label>
+                      <svg
+                        viewBox="0 0 12 12"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        aria-hidden="true"
+                      >
+                        <path d="M3 3l6 6M9 3l-6 6" />
+                      </svg>
+                    </button>
+                  </li>
+                }
+              </ol>
+              <p class="total num" aria-live="polite">{{ total() }}</p>
+              <div class="row-tools">
+                <button type="button" id="rb-add" class="btn btn-compact" (click)="addRow()">
+                  {{ 'Add a ticker' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
+                  [appBusy]="holdingsBusy()"
+                  (click)="fromHoldings()"
+                >
+                  {{ 'Start from my holdings' | t }}
+                </button>
+              </div>
+            </fieldset>
+          } @else {
+            <div class="field wide">
+              <label for="rb-strategy">{{ 'Strategy id' | t }}</label>
               <input
-                id="rb-short"
-                class="input num"
-                type="number"
-                min="0"
-                max="100"
-                name="short"
-                [(ngModel)]="shortRate"
+                id="rb-strategy"
+                class="input"
+                name="strategy"
+                autocomplete="off"
+                [(ngModel)]="strategyId"
               />
+              <small class="hint">{{
+                'The latest weights of its test book are the targets.' | t
+              }}</small>
             </div>
-            <div class="field">
-              <label for="rb-long">{{ 'Tax on long-term gains (%)' | t }}</label>
-              <input
-                id="rb-long"
-                class="input num"
-                type="number"
-                min="0"
-                max="100"
-                name="long"
-                [(ngModel)]="longRate"
-              />
-            </div>
-          </div>
-        </details>
-        <div class="actions wide">
-          <button type="submit" class="btn btn-primary" [disabled]="busy() || !portfolioId()">
-            {{ 'Preview trades' | t }}
-          </button>
-        </div>
-      </form>
-      @if (problem(); as p) {
-        <p class="failure callout" data-tone="loss" role="alert">{{ p }}</p>
-      }
-      @if (plan(); as pl) {
-        <div class="summary" aria-live="polite">
-          <p>
-            <span class="muted">{{ 'Value' | t }}</span> <b class="num">{{ money(pl.equity) }}</b>
-          </p>
-          <p>
-            <span class="muted">{{ 'Turnover' | t }}</span>
-            <b class="num">{{ pct(pl.turnover) }}</b>
-          </p>
-          <p>
-            <span class="muted">{{ 'Costs' | t }}</span>
-            <b class="num">{{ money(pl.total_cost) }}</b>
-          </p>
-          <p>
-            <span class="muted">{{ 'Cash after' | t }}</span>
-            <b class="num">{{ money(pl.cash_after) }}</b>
-          </p>
-          @if (pl.tax_total !== null) {
-            <p>
-              <span class="muted">{{ 'Estimated tax' | t }}</span>
-              <b class="num">{{ money(pl.tax_total) }}</b>
-            </p>
           }
-        </div>
-        @if (pl.algo) {
-          <p class="note">{{ 'Worked with {algo}.' | t: { algo: algoLine(pl.algo) } }}</p>
-        }
-        @for (n of pl.notes; track n) {
-          <p class="note">{{ n }}</p>
-        }
-        <app-data-table
-          urlKey="trades"
-          [caption]="'Planned trades' | t"
-          [rows]="pl.lines"
-          [columns]="columns"
-          [rowKey]="lineKey"
-          [emptyMessage]="'Nothing to trade: the book is already within its targets.' | t"
-        />
-        <div class="actions body">
-          <input
-            class="input reason"
-            [attr.aria-label]="'Why you rebalance' | t"
-            aria-required="true"
-            [placeholder]="'Why you rebalance (needed)' | t"
-            name="reason"
-            [(ngModel)]="reason"
-          />
-          <button
-            type="button"
-            class="btn btn-primary"
-            [disabled]="busy() || trades().length === 0 || !canTrade() || reason.trim().length < 3"
-            (click)="write()"
-          >
-            {{
-              trades().length === 1
-                ? ('Write 1 ticket' | t)
-                : ('Write {n} tickets' | t: { n: trades().length })
-            }}
-          </button>
-        </div>
-        <p class="note">
-          {{ 'Tickets wait on' | t }} <a routerLink="/orders/approvals">{{ 'Approvals' | t }}</a>
-          {{ 'for your code before they are sent.' | t }}
-        </p>
-        <div class="note-row"><app-permission-note permission="portfolio.trade" /></div>
-      }
-    </section>
-
-    <section *appSection class="panel algo" aria-labelledby="algo-title">
-      <div class="panel-head">
-        <h2 id="algo-title">{{ 'How orders are worked' | t }}</h2>
-      </div>
-      @if (settings.error(); as err) {
-        <app-error-state
-          [title]="'Could not load the setting' | t"
-          [error]="err"
-          (retry)="settings.reload()"
-        />
-      } @else if (!settings.hasValue()) {
-        <app-loading-state [label]="'Loading the setting' | t" [rows]="1" />
-      } @else {
-        <p class="body">
-          {{ 'Now:' | t }} <b>{{ algoLine(ownSetting()) }}</b>
-        </p>
-        <form class="body form-grid form-grid-2" (submit)="$event.preventDefault(); saveAlgo()">
           <div class="field">
-            <label for="rb-algo">{{ 'Algo' | t }}</label>
-            <select id="rb-algo" class="input" name="algo" [(ngModel)]="algo">
-              <option value="plain">{{ 'Plain limit orders' | t }}</option>
-              <option value="adaptive">{{ 'Adaptive (IBKR)' | t }}</option>
-              <option value="twap">{{ 'TWAP' | t }}</option>
-              <option value="vwap">{{ 'VWAP' | t }}</option>
-            </select>
+            <label for="rb-min">{{ 'Smallest trade' | t }}</label>
+            <input
+              id="rb-min"
+              class="input num"
+              type="number"
+              min="0"
+              name="min"
+              [(ngModel)]="minTrade"
+            />
           </div>
-          @if (algo() === 'adaptive') {
-            <div class="field">
-              <label for="rb-priority">{{ 'Priority' | t }}</label>
-              <select id="rb-priority" class="input" name="priority" [(ngModel)]="priority">
-                <option value="patient">{{ 'Patient' | t }}</option>
-                <option value="normal">{{ 'Normal' | t }}</option>
-                <option value="urgent">{{ 'Urgent' | t }}</option>
-              </select>
+          <details class="wide tax" [open]="shortRate !== null || longRate !== null">
+            <summary>
+              <span class="disclosure-chev" aria-hidden="true"></span
+              >{{ 'Tax rates for the estimate' | t }}
+            </summary>
+            <p class="hint">
+              {{ 'Optional. Leave them empty to plan without a tax estimate.' | t }}
+            </p>
+            <div class="form-grid form-grid-2">
+              <div class="field">
+                <label for="rb-short">{{ 'Tax on short-term gains (%)' | t }}</label>
+                <input
+                  id="rb-short"
+                  class="input num"
+                  type="number"
+                  min="0"
+                  max="100"
+                  name="short"
+                  [(ngModel)]="shortRate"
+                />
+              </div>
+              <div class="field">
+                <label for="rb-long">{{ 'Tax on long-term gains (%)' | t }}</label>
+                <input
+                  id="rb-long"
+                  class="input num"
+                  type="number"
+                  min="0"
+                  max="100"
+                  name="long"
+                  [(ngModel)]="longRate"
+                />
+              </div>
             </div>
-          } @else if (algo() !== 'plain') {
-            <div class="field">
-              <label for="rb-end">{{ 'Minutes after the open to finish' | t }}</label>
-              <input
-                id="rb-end"
-                class="input num"
-                type="number"
-                min="1"
-                name="end"
-                [(ngModel)]="endMinutes"
-              />
-            </div>
-          }
+          </details>
           <div class="actions wide">
-            <button type="submit" class="btn btn-primary" [disabled]="busy() || !canManage()">
-              {{ 'Save' | t }}
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="!portfolioId()"
+              [appBusy]="busy()"
+            >
+              {{ 'Preview trades' | t }}
             </button>
           </div>
         </form>
-        <p class="note">
-          {{
-            'This setting is for the whole portfolio, not only this plan. IBKR runs these itself. At other brokers Stonks sends TWAP and VWAP in smaller parts through the window, and Adaptive goes out as a plain order.'
-              | t
-          }}
-        </p>
-        <div class="note-row"><app-permission-note permission="portfolio.manage" /></div>
-      }
-      @if (parents.hasValue() && parents.value().items.length > 0) {
-        <h3 class="body">{{ 'Orders sent in parts' | t }}</h3>
-        <ul class="parents body">
-          @for (p of parents.value().items; track p.client_id) {
-            <li>
-              {{ p.side }} {{ num(p.quantity) }} {{ p.ticker }} {{ 'by' | t }}
-              {{ p.algo.toUpperCase() }}: {{ '{n} filled' | t: { n: num(p.filled) } }},
-              {{ p.state }}
-              @if (stoppedByHalt(p)) {
-                <span class="stopped"
-                  >, {{ 'stopped by halt' | t }},
-                  {{ '{n} not filled' | t: { n: num(p.unfilled ?? 0) } }}</span
-                >
-              }
-            </li>
+        @if (problem(); as p) {
+          <p class="failure callout" data-tone="loss" id="rb-problem" role="alert">{{ p }}</p>
+        }
+        @if (plan(); as pl) {
+          <div class="summary" aria-live="polite">
+            <p>
+              <span class="muted">{{ 'Value' | t }}</span> <b class="num">{{ money(pl.equity) }}</b>
+            </p>
+            <p>
+              <span class="muted">{{ 'Turnover' | t }}</span>
+              <b class="num">{{ pct(pl.turnover) }}</b>
+            </p>
+            <p>
+              <span class="muted">{{ 'Costs' | t }}</span>
+              <b class="num">{{ money(pl.total_cost) }}</b>
+            </p>
+            <p>
+              <span class="muted">{{ 'Cash after' | t }}</span>
+              <b class="num">{{ money(pl.cash_after) }}</b>
+            </p>
+            @if (pl.tax_total !== null) {
+              <p>
+                <span class="muted">{{ 'Estimated tax' | t }}</span>
+                <b class="num">{{ money(pl.tax_total) }}</b>
+              </p>
+            }
+          </div>
+          @if (pl.algo) {
+            <p class="note">{{ 'Worked with {algo}.' | t: { algo: algoLine(pl.algo) } }}</p>
           }
-        </ul>
-      } @else if (parents.hasValue()) {
-        <app-empty-state
-          [title]="'No orders sent in parts' | t"
-          [message]="'A large order Stonks sends in smaller parts through the day shows here.' | t"
-        />
-      }
-    </section>
+          @for (n of pl.notes; track n) {
+            <p class="note">{{ n }}</p>
+          }
+          <app-data-table
+            urlKey="trades"
+            [caption]="'Planned trades' | t"
+            [rows]="pl.lines"
+            [columns]="columns"
+            [rowKey]="lineKey"
+            [emptyMessage]="'Nothing to trade: the book is already within its targets.' | t"
+          />
+          <div class="actions body">
+            <input
+              class="input reason"
+              [attr.aria-label]="'Why you rebalance' | t"
+              aria-required="true"
+              [placeholder]="'Why you rebalance (needed)' | t"
+              name="reason"
+              [(ngModel)]="reason"
+            />
+            <button
+              type="button"
+              class="btn btn-primary"
+              [appBusy]="busy()"
+              [disabled]="trades().length === 0 || !canTrade() || reason.trim().length < 3"
+              (click)="write()"
+            >
+              {{
+                trades().length === 1
+                  ? ('Write 1 ticket' | t)
+                  : ('Write {n} tickets' | t: { n: trades().length })
+              }}
+            </button>
+          </div>
+          <p class="note">
+            {{ 'Tickets wait on' | t }} <a routerLink="/orders/approvals">{{ 'Approvals' | t }}</a>
+            {{ 'for your code before they are sent.' | t }}
+          </p>
+          <div class="note-row"><app-permission-note permission="portfolio.trade" /></div>
+        }
+      </section>
+
+      <section *appSection class="panel algo" aria-labelledby="algo-title">
+        <div class="panel-head">
+          <h2 id="algo-title">{{ 'How orders are worked' | t }}</h2>
+        </div>
+        @if (settings.error(); as err) {
+          <app-error-state
+            [title]="'Could not load the setting' | t"
+            [error]="err"
+            (retry)="settings.reload()"
+          />
+        } @else if (!settings.hasValue()) {
+          <app-loading-state [label]="'Loading the setting' | t" [rows]="1" />
+        } @else {
+          <p class="body">
+            {{ 'Now:' | t }} <b>{{ algoLine(ownSetting()) }}</b>
+          </p>
+          <form class="body form-grid form-grid-2" (submit)="$event.preventDefault(); saveAlgo()">
+            <div class="field">
+              <label for="rb-algo">{{ 'Algo' | t }}</label>
+              <select id="rb-algo" class="input" name="algo" [(ngModel)]="algo">
+                <option value="plain">{{ 'Plain limit orders' | t }}</option>
+                <option value="adaptive">{{ 'Adaptive (IBKR)' | t }}</option>
+                <option value="twap">{{ 'TWAP' | t }}</option>
+                <option value="vwap">{{ 'VWAP' | t }}</option>
+              </select>
+            </div>
+            @if (algo() === 'adaptive') {
+              <div class="field">
+                <label for="rb-priority">{{ 'Priority' | t }}</label>
+                <select id="rb-priority" class="input" name="priority" [(ngModel)]="priority">
+                  <option value="patient">{{ 'Patient' | t }}</option>
+                  <option value="normal">{{ 'Normal' | t }}</option>
+                  <option value="urgent">{{ 'Urgent' | t }}</option>
+                </select>
+              </div>
+            } @else if (algo() !== 'plain') {
+              <div class="field">
+                <label for="rb-end">{{ 'Minutes after the open to finish' | t }}</label>
+                <input
+                  id="rb-end"
+                  class="input num"
+                  type="number"
+                  min="1"
+                  name="end"
+                  [(ngModel)]="endMinutes"
+                />
+              </div>
+            }
+            <div class="actions wide">
+              <button
+                type="submit"
+                class="btn btn-primary"
+                [disabled]="!canManage()"
+                [appBusy]="busy()"
+              >
+                {{ 'Save' | t }}
+              </button>
+            </div>
+          </form>
+          <p class="note">
+            {{
+              'This setting is for the whole portfolio, not only this plan. IBKR runs these itself. At other brokers Stonks sends TWAP and VWAP in smaller parts through the window, and Adaptive goes out as a plain order.'
+                | t
+            }}
+          </p>
+          <div class="note-row"><app-permission-note permission="portfolio.manage" /></div>
+        }
+        @if (parents.hasValue() && parents.value().items.length > 0) {
+          <h3 class="body">{{ 'Orders sent in parts' | t }}</h3>
+          <ul class="parents body">
+            @for (p of parents.value().items; track p.client_id) {
+              <li>
+                {{ p.side }} {{ num(p.quantity) }} {{ p.ticker }} {{ 'by' | t }}
+                {{ p.algo.toUpperCase() }}: {{ '{n} filled' | t: { n: num(p.filled) } }},
+                {{ p.state }}
+                @if (stoppedByHalt(p)) {
+                  <span class="stopped"
+                    >, {{ 'stopped by halt' | t }},
+                    {{ '{n} not filled' | t: { n: num(p.unfilled ?? 0) } }}</span
+                  >
+                }
+              </li>
+            }
+          </ul>
+        } @else if (parents.hasValue()) {
+          <app-empty-state
+            [title]="'No orders sent in parts' | t"
+            [message]="
+              'A large order Stonks sends in smaller parts through the day shows here.' | t
+            "
+          />
+        }
+      </section>
+    }
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -675,6 +700,8 @@ export class RebalancePage {
   private readonly confirmer = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly formFocus = inject(FormFocusService);
+  private readonly moveFocus = inject(MoveFocus);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly sources = SOURCES;
   protected readonly source = signal<Source>('targets');
@@ -699,6 +726,8 @@ export class RebalancePage {
   protected readonly problem = signal<string | null>(null);
   /** The request the shown plan was made from; Write tickets sends only this. */
   private planned: PlanRequest | null = null;
+  /** Without a portfolio there is nothing to plan, and the reads below never start. */
+  protected readonly book = computed(() => bookState(this.ctx, { needsList: true }));
   protected readonly portfolioId = computed(() => this.ctx.current()?.id ?? null);
   /** The plan on screen. Another portfolio picked: it goes at once (REQ-UX-SHELL-14). */
   protected readonly plan = linkedSignal<string | null, RebalancePlanView | null>({
@@ -834,6 +863,7 @@ export class RebalancePage {
 
   protected removeRow(id: number): void {
     this.rows.update((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : rows));
+    this.moveFocus.to(() => this.host.nativeElement.querySelector<HTMLElement>('#rb-add'));
   }
 
   /** The rows from what the portfolio holds now, at today's weights. */
@@ -868,7 +898,7 @@ export class RebalancePage {
     const body = this.request();
     if (typeof body === 'string') {
       this.problem.set(body);
-      this.formFocus.fail(this.failingField());
+      this.formFocus.fail(this.failingField(), 'rb-problem');
       return;
     }
     this.busy.set(true);

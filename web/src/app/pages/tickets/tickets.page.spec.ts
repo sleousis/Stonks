@@ -305,6 +305,26 @@ describe('TicketsPage', () => {
     expect(success).toHaveBeenCalledWith(expect.stringContaining('It goes to your broker'));
   });
 
+  it('keeps the focus while it approves, then goes to the list title (WCAG 2.4.3)', async () => {
+    vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    const el = await render([ticket(), MSFT]);
+    document.body.append(el);
+    const approve = button(el, 'Approve', 1);
+    approve.focus();
+    approve.click();
+    const sent = await nextRequest(controller, '/api/tickets/approve', 'POST');
+    fixture.detectChanges();
+    expect(approve.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(approve);
+    sent.flush({ items: [ticket({ status: 'approved' })] });
+    await tick();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    // Never on the next order's buttons: a second Enter must not decide it.
+    expect(document.activeElement).toBe(el.querySelector('.view h2'));
+    el.remove();
+  });
+
   it('shows the most an options strategy can lose, and which strategy asked', async () => {
     const el = await render([
       ticket({

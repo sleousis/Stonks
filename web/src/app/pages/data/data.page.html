@@ -1,100 +1,109 @@
 <!-- Leads with price freshness (F63). The page refreshes itself (F119), and
      Update data is the form's one button. Universes sits in the update basket. -->
-<app-page-header [title]="'Data' | t" [description]="standfirst()">
+<app-page-header [title]="'Data' | t" [description]="first.ready() ? standfirst() : intro">
   <app-updated-ago [at]="auto.updatedAt()" />
 </app-page-header>
 <!-- Prices, the in-app backfill and data quality (System > Data). -->
 <app-data-tabs />
 
-<app-data-holds-panel [refresh]="refreshKey()" (loaded)="holds.set($event)" />
+<!-- The freshness line, what is held back, the last update and the first
+     rows come in one go: each one that came later pushed the page. -->
+<app-first-view #first [label]="'Loading the price data' | t" [reads]="[daily]">
+  <app-data-holds-panel [refresh]="refreshKey()" (loaded)="holds.set($event)" />
 
-@if (troubled(); as n) {
-  <div class="band-warn trouble" role="status">
-    <p>
-      <strong>
-        @if (recent()!.length === 1) {
-          {{ 'The last update had tickers that failed.' | t }}
-        } @else {
-          {{
-            '{n} of the last {count} updates had tickers that failed.'
-              | t: { n: n, count: recent()!.length }
-          }}
-        }
-      </strong>
-      {{ 'Prices that fail the checks are set aside for review, never stored.' | t }}
-    </p>
-    <div class="trouble-actions">
-      <button type="button" class="btn btn-compact" (click)="goToRuns()">
-        {{ 'See the updates' | t }}
-      </button>
-      <a class="btn btn-ghost btn-compact" routerLink="/ops/data-quality">{{
-        'Data quality' | t
-      }}</a>
+  @if (troubled(); as n) {
+    <div class="band-warn trouble" role="status">
+      <p>
+        <strong>
+          @if (recent()!.length === 1) {
+            {{ 'The last update had tickers that failed.' | t }}
+          } @else {
+            {{
+              '{n} of the last {count} updates had tickers that failed.'
+                | t: { n: n, count: recent()!.length }
+            }}
+          }
+        </strong>
+        {{ 'Prices that fail the checks are set aside for review, never stored.' | t }}
+      </p>
+      <div class="trouble-actions">
+        <button type="button" class="btn btn-compact" (click)="goToRuns()">
+          {{ 'See the updates' | t }}
+        </button>
+        <a class="btn btn-ghost btn-compact" routerLink="/ops/data-quality">{{
+          'Data quality' | t
+        }}</a>
+      </div>
     </div>
-  </div>
-}
+  }
 
-@if (last(); as l) {
-  <div class="summary-strip">
-    <app-stat-tile [label]="'Last update' | t" [value]="lastAgo()" [detail]="lastStatus()" />
-    <app-stat-tile [label]="'Tickers updated' | t" [value]="'' + (l.tickers_ok ?? 0)" />
-    <app-stat-tile
-      [label]="'Tickers failed' | t"
-      [value]="'' + (l.tickers_failed ?? 0)"
-      [detailTone]="l.tickers_failed ? 'loss' : ''"
-      [detail]="l.tickers_failed ? ('in the last update' | t) : ('none' | t)"
-    />
-    <app-stat-tile
-      [label]="'Problem updates' | t"
-      [value]="'' + troubled()"
-      [detail]="'of the last {n}' | t: { n: recent()!.length }"
-    />
-  </div>
-}
+  @if (last(); as l) {
+    <div class="summary-strip">
+      <app-stat-tile [label]="'Last update' | t" [value]="lastAgo()" [detail]="lastStatus()" />
+      <app-stat-tile [label]="'Tickers updated' | t" [value]="'' + (l.tickers_ok ?? 0)" />
+      <app-stat-tile
+        [label]="'Tickers failed' | t"
+        [value]="'' + (l.tickers_failed ?? 0)"
+        [detailTone]="l.tickers_failed ? 'loss' : ''"
+        [detail]="l.tickers_failed ? ('in the last update' | t) : ('none' | t)"
+      />
+      <app-stat-tile
+        [label]="'Problem updates' | t"
+        [value]="'' + troubled()"
+        [detail]="'of the last {n}' | t: { n: recent()!.length }"
+      />
+    </div>
+  }
 
-<div class="layout">
-  <app-coverage-panel
-    *appSection
-    class="coverage"
-    [ticker]="ticker()"
-    [refresh]="refreshKey()"
-    [liveTickers]="liveTickers()"
-    (picked)="pickSeries($event)"
-    (cleared)="ticker.set(null)"
-  />
-  <app-instrument-search class="search" [selected]="ticker()" (picked)="pickTicker($event)" />
-  <!-- What is below the first view waits for it, so its code and reads never
-       slow the freshness line, the rows and the last update (REQ-DATA-PERF-1). -->
-  @defer (when firstViewIn(); on timer(3s)) {
-    <app-price-panel
+  <div class="layout">
+    <app-coverage-panel
       *appSection
-      class="prices"
-      [(ticker)]="ticker"
-      [(interval)]="interval"
-      [intervals]="priceIntervals()"
-      [empty]="empty()"
+      class="coverage"
+      [ticker]="ticker()"
       [refresh]="refreshKey()"
+      [liveTickers]="liveTickers()"
+      (picked)="pickSeries($event)"
+      (cleared)="ticker.set(null)"
     />
-  } @placeholder {
-    <div class="prices waiting"></div>
-  }
-  <app-ingest-runs-panel
-    *appSection
-    class="runs"
-    [refresh]="refreshKey()"
-    (latest)="recent.set($event)"
-  />
+    <app-instrument-search class="search" [selected]="ticker()" (picked)="pickTicker($event)" />
+    <!-- What is below the first view waits for it, so its code and reads never
+       slow the freshness line, the rows and the last update (REQ-DATA-PERF-1). -->
+    @defer (when firstViewIn(); on timer(3s)) {
+      <app-price-panel
+        *appSection
+        class="prices"
+        [(ticker)]="ticker"
+        [(interval)]="interval"
+        [intervals]="priceIntervals()"
+        [empty]="empty()"
+        [refresh]="refreshKey()"
+      />
+    } @placeholder {
+      <div class="prices waiting"></div>
+    }
+    <app-ingest-runs-panel
+      *appSection
+      class="runs"
+      [refresh]="refreshKey()"
+      (latest)="recent.set($event)"
+    />
+    @defer (when firstViewIn(); on timer(3s)) {
+      <app-ingest-panel
+        *appSection
+        class="ingest"
+        [intervals]="intervals()"
+        (finished)="refresh()"
+      />
+      <app-data-jobs-panel *appSection class="jobs" [refresh]="refreshKey()" />
+    }
+  </div>
+
   @defer (when firstViewIn(); on timer(3s)) {
-    <app-ingest-panel *appSection class="ingest" [intervals]="intervals()" (finished)="refresh()" />
-    <app-data-jobs-panel *appSection class="jobs" [refresh]="refreshKey()" />
-  }
-</div>
+    <app-history-panel *appSection />
 
-@defer (when firstViewIn(); on timer(3s)) {
-  <app-history-panel *appSection />
-
-  @if (session.can('operations.run')) {
-    <app-option-storage-panel *appSection />
-    <app-raw-trades-panel *appSection />
+    @if (session.can('operations.run')) {
+      <app-option-storage-panel *appSection />
+      <app-raw-trades-panel *appSection />
+    }
   }
-}
+</app-first-view>
