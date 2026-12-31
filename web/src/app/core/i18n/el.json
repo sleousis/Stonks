@@ -965,6 +965,7 @@
   "Approving anyway lets people follow it without the evidence the check asks for.": "Αν την εγκρίνετε παρ' όλα αυτά, οι χρήστες θα μπορούν να την ακολουθούν χωρίς τα στοιχεία που ζητά ο έλεγχος.",
   "Approving asks for a code from your authenticator app.": "Η έγκριση ζητά κωδικό από την εφαρμογή ταυτοποίησης.",
   "Approving lets portfolios at {broker} send real orders for it.": "Η έγκριση επιτρέπει στα χαρτοφυλάκια στον {broker} να στέλνουν πραγματικές εντολές για αυτήν.",
+  "Approving moves no real money: orders trade paper money.": "Η έγκριση δεν κινεί πραγματικά χρήματα: οι εντολές γίνονται με εικονικά χρήματα.",
   "Approving moves no real money: {broker} trades paper money.": "Η έγκριση δεν κινεί πραγματικά χρήματα: ο {broker} συναλλάσσεται με εικονικά χρήματα.",
   "Approving places this order at your broker with real money, through every check.": "Η έγκριση στέλνει αυτή την εντολή στον χρηματιστή σας με πραγματικά χρήματα, μέσα από κάθε έλεγχο.",
   "Approving places this order in your paper portfolio, through every check. No real money moves.": "Η έγκριση καταχωρεί αυτή την εντολή στο εικονικό σας χαρτοφυλάκιο, μέσα από κάθε έλεγχο. Δεν κινούνται πραγματικά χρήματα.",

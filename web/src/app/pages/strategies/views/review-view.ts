@@ -111,6 +111,8 @@ export class ReviewView {
     const broker = brokerName(b);
     if (isRealMoneyBroker(b))
       return t('Approving lets portfolios at {broker} send real orders for it.', { broker });
+    if (!tradesRealMoney(b) && b.kind === 'simulated')
+      return t('Approving moves no real money: orders trade paper money.');
     if (!tradesRealMoney(b))
       return t('Approving moves no real money: {broker} trades paper money.', { broker });
     return b.real_money_books === null ? approvalUnreadLine() : realMoneyBooksLine(b);
