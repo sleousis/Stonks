@@ -259,17 +259,18 @@ describe('WatchlistsPage', () => {
     button(el, 'Save list').click();
     await tick(3);
     fixture.detectChanges();
-    await fixture.whenStable();
+    await tick(3);
     const name = el.querySelector<HTMLInputElement>('#wl-name')!;
     expect(name.getAttribute('aria-describedby')).toBe('wl-new-error');
     expect(el.querySelector('#wl-new-error')?.textContent).toContain('Give the list a name.');
     button(el, 'Edit').click();
     fixture.detectChanges();
-    const cancel = button(el, 'Cancel');
+    // The ticker field's own sheet has a Cancel too.
+    const cancel = el.querySelector<HTMLButtonElement>('.edit > .actions .btn-ghost')!;
     cancel.focus();
     cancel.click();
     fixture.detectChanges();
-    await fixture.whenStable();
+    await tick(3);
     expect(document.activeElement).toBe(button(el, 'Edit'));
     el.remove();
   });
@@ -279,9 +280,11 @@ describe('WatchlistsPage', () => {
     const el: HTMLElement = fixture.nativeElement;
     const content = el.querySelector('app-first-view .content') as HTMLElement;
     expect(content.hidden).toBe(true);
-    flushBars();
-    await tick(3);
-    fixture.detectChanges();
+    for (let i = 0; i < 4; i++) {
+      flushBars();
+      await tick(3);
+      fixture.detectChanges();
+    }
     expect(content.hidden).toBe(false);
     expect(el.querySelector('app-first-view app-loading-state.hold')).toBeNull();
   });

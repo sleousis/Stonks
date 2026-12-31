@@ -558,14 +558,14 @@ describe('ManualTicketPage', () => {
     button(el, 'Review order').click();
     button(el, 'Review order').click();
     fixture.detectChanges();
-    expect(button(el, 'Review order').disabled).toBe(true);
+    expect(button(el, 'Review order').getAttribute('aria-disabled')).toBe('true');
     await tick();
     const previews = http.match((r) => r.url === '/api/orders/manual/preview');
     expect(previews.length).toBe(1);
     previews[0].flush(result({}));
     const placed = await nextRequest(http, '/api/orders/manual', 'POST');
     fixture.detectChanges();
-    expect(button(el, 'Review order').disabled).toBe(true);
+    expect(button(el, 'Review order').getAttribute('aria-disabled')).toBe('true');
     placed.flush(result({ status: 'filled', fill_price: 25 }));
     await settle();
     http.expectNone('/api/orders/manual');

@@ -513,7 +513,7 @@ describe('TicketsPage', () => {
     await tick();
     fixture.detectChanges();
     // The row's Reject is off until the answer.
-    expect(button(el, 'Reject').disabled).toBe(true);
+    expect(button(el, 'Reject').getAttribute('aria-disabled')).toBe('true');
     const reqs = controller.match('/api/tickets/tkt_0000000000000001/reject');
     expect(reqs.length).toBe(1);
     reqs[0].flush(ticket({ status: 'rejected', decision_reason: 'not today' }));

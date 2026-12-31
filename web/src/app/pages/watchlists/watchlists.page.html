@@ -1,6 +1,7 @@
 <app-page-header [title]="'Watchlists' | t" [description]="first.ready() ? standfirst() : lead">
   <ng-container actions>
-    @if (selected(); as w) {
+    <!-- With the rest of the page, or the row of buttons pushes what loads. -->
+    @if (first.ready() && selected(); as w) {
       @if (w.tickers.length) {
         <a
           class="btn"
