@@ -27,6 +27,7 @@ Findings that can be real are **warnings**: reported and alerted on, never dropp
 | `zero_volume_streak` | 5 or more zero-volume bars in a row. |
 | `calendar_gap` | Sessions missing against the market calendar (only when a calendar is wired in). |
 | `volume_drop` | The whole run stored bars for fewer than half the tickers it asked for (runs of 20 tickers or more). Check the vendor before trusting the day. |
+| `not_served` | The run asked for company data the source does not have, such as news from Yahoo. Nothing was stored for it. Ask another source. |
 | `schema_drift` | The vendor answer lost a field Stonks expects, such as `date` or `close`. That ticker stores nothing until the adapter is fixed. |
 
 Splits are checked against the lake's `stock_splits` (and the vendor's adjusted close) before a move counts, so a 4:1 split is neither a spike nor a warning. Ingest `metadata` for the ticker to record its splits.
