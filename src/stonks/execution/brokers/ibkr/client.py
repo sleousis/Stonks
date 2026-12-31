@@ -460,6 +460,9 @@ class IbEndpoint:
     client_id: int
     connect_timeout: float = 5.0
     request_timeout: float = 10.0
+    #: Seconds a quote snapshot may take: IBKR ends one with missing ticks
+    #: about 11 seconds after the request.
+    snapshot_timeout: float = 13.0
     #: Reconnect attempts stop at this many seconds after the first failure.
     reconnect_deadline: float = 60.0
     readonly: bool = False

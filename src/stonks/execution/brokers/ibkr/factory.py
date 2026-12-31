@@ -89,6 +89,7 @@ def endpoint_for(config: IbkrBrokerConfig, gateway: IbkrGatewayConfig, role: Rol
         client_id=getattr(config.client_ids, role),
         connect_timeout=probe_timeout if health else config.connect_timeout_seconds,
         request_timeout=probe_timeout if health else config.request_timeout_seconds,
+        snapshot_timeout=config.snapshot_timeout_seconds,
         reconnect_deadline=0.0 if health else config.reconnect_deadline_seconds,
         readonly=health or role == "stream",
     )

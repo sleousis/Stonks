@@ -87,6 +87,8 @@ class FakeIB:
         self.shortable: dict[int, tuple[float, float]] = {}
         self.mkt_requests: list = []
         self.mkt_cancels: list = []
+        #: con ids whose snapshot never ends
+        self.quiet: set[int] = set()
         #: The start-up read of the positions gets no answer.
         self.positions_time_out = False
         self.all_open: list[Trade] = []
@@ -157,6 +159,8 @@ class FakeIB:
     async def reqTickersAsync(self, *contracts):
         out = []
         for c in contracts:
+            if c.conId in self.quiet:
+                await asyncio.Event().wait()
             t = Ticker(contract=c, time=NOW, marketDataType=3)
             t.bid, t.ask = 1.0, 1.2
             out.append(t)
@@ -325,6 +329,27 @@ def test_a_start_that_never_read_the_positions_is_not_a_connection():
         with pytest.raises(IbConnectionError, match="positions"):
             c.connect_within(0.0)
         assert not c.status().connected
+    finally:
+        c.close()
+
+
+def quotes_client(ib: FakeIB) -> IbAsyncClient:
+    ep = IbEndpoint("gw", 4004, 11, connect_timeout=1, request_timeout=1, snapshot_timeout=0.2)
+    c = IbAsyncClient(ep, ib_factory=lambda: ib, sleep=lambda s: None)
+    c.connect()
+    return c
+
+
+def test_one_quiet_ticker_keeps_the_quotes_of_the_others():
+    ib = FakeIB()
+    ib.quiet = {77}
+    c = quotes_client(ib)
+    try:
+        quiet = IbContract(77, "QUIET", "STK", "USD", "SMART")
+        assert [s.con_id for s in c.snapshots([quiet, IB_AAPL])] == [265598]
+        assert [s.con_id for s in c.option_snapshots([IB_AAPL, quiet])] == [265598]
+        with pytest.raises(TimeoutError):  # nobody answered: not "no quotes"
+            c.snapshots([quiet])
     finally:
         c.close()
 
