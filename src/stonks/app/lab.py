@@ -2093,6 +2093,48 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
     )
 
 
+#: The five ways a person starts a test (:meth:`LabService.admit`).
+AdmitKind = Literal["backtest", "code_backtest", "lab_run", "studio_lab_run", "sweep"]
+
+
+@dataclass(frozen=True)
+class AdmitRules:
+    """What one kind of test is checked for besides the rules all of them
+    share: the person's quota, the size limits and the window."""
+
+    #: The window stops at the practice end of the rules it tests. A code
+    #: draft has none, and each strategy of a sweep is cut in its own run.
+    practice: bool = False
+    #: A window into the lockbox needs an admin's reason. A backtest reads
+    #: the practice end instead.
+    lockbox: bool = False
+    #: A strategy that can never trade is refused. The lab fits models and
+    #: explains an empty result per test.
+    tradeable: bool = False
+    #: The search itself is checked: heatmap axes and the size of a grid.
+    search: bool = False
+
+
+ADMIT_RULES: Mapping[AdmitKind, AdmitRules] = {
+    "backtest": AdmitRules(practice=True, tradeable=True),
+    "code_backtest": AdmitRules(tradeable=True),
+    "lab_run": AdmitRules(practice=True, lockbox=True, search=True),
+    "studio_lab_run": AdmitRules(practice=True, lockbox=True, search=True),
+    "sweep": AdmitRules(lockbox=True),
+}
+
+
+@dataclass(frozen=True)
+class Admitted:
+    """A request that may be queued."""
+
+    #: As it will run: its window may be cut at the practice end.
+    request: Any
+    #: Job parameters that remember the end that was asked for.
+    asked: dict[str, str]
+    opening: LockboxOpening | None
+
+
 class LabService:
     def __init__(self, context: AppContext, strategies: StrategyService, runner: JobRunner) -> None:
         self._ctx = context
@@ -2134,7 +2176,40 @@ class LabService:
         with self._ctx.state() as state:
             configured_router(state).publish(event)
 
-    # ---- backtests ---------------------------------------------------------
+    # ---- admission ---------------------------------------------------------
+
+    def admit(
+        self,
+        kind: AdmitKind,
+        request: Any,
+        *,
+        owner_id: str | None,
+        strategy: Any = None,
+        fixed_params: Mapping[str, Any] | None = None,
+        draft_id: str | None = None,
+    ) -> Admitted:
+        """Every check before a backtest, lab run or sweep is queued, in one
+        order for all of them (``ADMIT_RULES`` holds what differs). A refusal
+        is a sentence for the person, and nothing was queued or counted.
+        ``strategy`` is the class or the instance under test."""
+        rules = ADMIT_RULES[kind]
+        self.check_lab_quota(owner_id)
+        _parse_interval(request.interval)
+        if rules.search:
+            check_heatmap_axes(strategy, request.heatmap, set(fixed_params or {}))
+            check_search_size(strategy, request, fixed_params)
+        asked: dict[str, str] = {}
+        if rules.practice:
+            request, asked = self.cut_to_practice(
+                strategy, fixed_params, request, owner_id=owner_id, draft_id=draft_id
+            )
+        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(strategy))
+        if rules.tradeable:
+            with self._ctx.lake() as lake:
+                refuse_untradeable(strategy, request, lake)
+        self.check_window(request)
+        opening = self.check_lockbox(request, owner_id=owner_id) if rules.lockbox else None
+        return Admitted(request, asked, opening)
 
     def check_lab_quota(self, owner_id: str | None) -> None:
         """Open sign-up quotas: lab jobs a day and at once (429
@@ -2192,7 +2267,8 @@ class LabService:
                 f"the window ends on {request.end}, which is in the future (today is "
                 f"{today}): pick an end on or before today"
             )
-        if getattr(request, "ensure_data", False):
+        can_fetch = hasattr(request, "ensure_data")
+        if can_fetch and request.ensure_data:
             return
         interval = _parse_interval(request.interval)
         tickers = list(getattr(request, "universe", None) or [])
@@ -2205,8 +2281,8 @@ class LabService:
         if priced == 0:
             raise ValidationError(
                 f"the lake has no priced {interval} bars for these tickers between "
-                f"{request.start} and {request.end}: ingest prices for the window first, "
-                "or turn on ensure_data to fetch them"
+                f"{request.start} and {request.end}: ingest prices for the window first"
+                + (", or turn on ensure_data to fetch them" if can_fetch else "")
             )
 
     def check_lockbox(self, request: Any, *, owner_id: str | None) -> LockboxOpening | None:
@@ -2262,17 +2338,12 @@ class LabService:
         """Queue a backtest. ``draft_id`` is kept with the job, so a Studio
         draft finds its last backtest again, and so is ``extra`` (what made
         it a quick test)."""
-        self.check_lab_quota(owner_id)
-        _parse_interval(request.interval)
         request = self._strategies.pinned(request, owner_id)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
-        request, asked = self.cut_to_practice(
-            strategy, None, request, owner_id=owner_id, draft_id=draft_id
+        admitted = self.admit(
+            "backtest", request, owner_id=owner_id, strategy=strategy, draft_id=draft_id
         )
-        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(strategy))
-        with self._ctx.lake() as lake:
-            refuse_untradeable(strategy, request, lake)
-        params = request.model_dump(mode="json") | asked
+        params = admitted.request.model_dump(mode="json") | admitted.asked
         if draft_id is not None:
             params["draft_id"] = draft_id
         params |= dict(extra or {})
@@ -2327,6 +2398,9 @@ class LabService:
         result = backtest_result(ran.report, ran.interval, ran.request)
         if ran.summary is not None and not ran.summary.judged:
             result = unjudged(result)
+        if job is not None and result.no_trades is not None:
+            # the job's own line says why, as the result does (REQ-LAB-RUN-20)
+            job.progress(1.0, result.no_trades.message)
         return result.model_copy(
             update={
                 "checks": ran.check,
@@ -2344,17 +2418,13 @@ class LabService:
     # ---- lab runs ----------------------------------------------------------
 
     def submit_lab_run(self, request: LabRunRequest, *, owner_id: str | None = None) -> Job:
-        self.check_lab_quota(owner_id)
-        _parse_interval(request.interval)
         request = self._strategies.pinned(request, owner_id)
         cls = self._strategies.strategy_class(request.strategy)
         pinned = self._lab_params(cls, request.strategy)
-        check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
-        check_search_size(cls, request, pinned)
-        request, asked = self.cut_to_practice(cls, pinned, request, owner_id=owner_id)
-        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(cls))
-        self.check_window(request)
-        opening = self.check_lockbox(request, owner_id=owner_id)
+        admitted = self.admit(
+            "lab_run", request, owner_id=owner_id, strategy=cls, fixed_params=pinned
+        )
+        request, asked, opening = admitted.request, admitted.asked, admitted.opening
         if request.ensure_data:
             self._ctx.build_source(None)  # fail fast when it isn't configured
             from stonks.quotas.service import estimate_credits, quotas_for
@@ -2468,9 +2538,10 @@ class LabService:
         tickers, and a strict run stops on it (REQ-DATA-ENS-10). A cancelled
         one still ends the run. While it waits, the "Fetching missing data"
         step mirrors that job's own progress tree each second, so the run
-        shows what is being fetched. When a restart parks the data job (or
-        holds it), the lab run has done nothing yet: it parks too and waits
-        for the same job again."""
+        shows what is being fetched, and other jobs use its worker
+        (:meth:`~stonks.app.jobs.JobRunner.without_worker`). When a restart
+        parks the data job (or holds it), the lab run has done nothing yet: it
+        parks too and waits for the same job again."""
         job = self._ensure_job_before(ctx) or self._runner.submit(
             LAB_ENSURE_JOB,
             request.model_dump(mode="json"),
@@ -2479,28 +2550,31 @@ class LabService:
         ctx.cursor = {**_cursor(ctx), ENSURE_CURSOR: job.id}
         with step("ensure", "Fetching missing data", weight=4) as ensure:
             ensure.detail(f"Data job {job.id}")
-            while True:
-                final = self._runner.wait(job.id, timeout=1.0)
-                mirror_job_progress(ensure, final, f"Data job {job.id}")
-                if final.is_terminal:
-                    break
-                # one job writes at a time: the run waits its turn (REQ-LAB-XAREA-5)
-                ensure.detail(
-                    "Waiting for the data writer"
-                    if final.status == "queued"
-                    else f"Data job {job.id}"
-                )
-                ctx.check_cancelled()
-                if not self._runner.is_tracked(job.id):
-                    # read again: it may have ended since the wait gave up
-                    final = self._runner.store.get(job.id)
+            with self._runner.without_worker(
+                ctx, on_wait=lambda: ensure.detail("Waiting for other work to finish")
+            ):
+                while True:
+                    final = self._runner.wait(job.id, timeout=1.0)
+                    mirror_job_progress(ensure, final, f"Data job {job.id}")
                     if final.is_terminal:
                         break
-                    if final.status != "queued":
-                        raise ConflictError(f"data job {job.id} stopped without finishing")
-                    if self._runner.holding:
-                        raise JobParked(ctx.cursor)
-                    # else: the runner is about to start it again
+                    # one job writes at a time: the run waits its turn (REQ-LAB-XAREA-5)
+                    ensure.detail(
+                        "Waiting for the data writer"
+                        if final.status == "queued"
+                        else f"Data job {job.id}"
+                    )
+                    ctx.check_cancelled()
+                    if not self._runner.is_tracked(job.id):
+                        # read again: it may have ended since the wait gave up
+                        final = self._runner.store.get(job.id)
+                        if final.is_terminal:
+                            break
+                        if final.status != "queued":
+                            raise ConflictError(f"data job {job.id} stopped without finishing")
+                        if self._runner.holding:
+                            raise JobParked(ctx.cursor)
+                        # else: the runner is about to start it again
             if final.status == "cancelled":
                 raise ConflictError(f"data job {job.id} was cancelled")
             if final.status != "succeeded":
@@ -2566,11 +2640,7 @@ class LabService:
     # ---- job handlers ------------------------------------------------------
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> BacktestResult:
-        result = self.run_backtest(BacktestRequest.model_validate(params), job=ctx)
-        if result.no_trades is not None:
-            # the job's own line says why, as the result does (REQ-LAB-RUN-20)
-            ctx.progress(1.0, result.no_trades.message)
-        return result
+        return self.run_backtest(BacktestRequest.model_validate(params), job=ctx)
 
     def _handle_lab_run(self, params: dict[str, Any], ctx: JobContext) -> LabRunView:
         request = LabRunRequest.model_validate(params)
@@ -2603,9 +2673,8 @@ class LabService:
         ``SweepResultView``."""
         from stonks.app.sweep import plan_sweep
 
-        self.check_lab_quota(owner_id)
-        _parse_interval(request.interval)
-        self.check_request_limits(request, owner_id=owner_id)
+        admitted = self.admit("sweep", request, owner_id=owner_id)
+        opening = admitted.opening
         tickers = list(request.universe)
         if request.universe_id is not None:
             with self._ctx.lake() as lake:
@@ -2619,7 +2688,6 @@ class LabService:
             )
         except ValueError as exc:
             raise ValidationError(str(exc)) from None
-        opening = self.check_lockbox(request, owner_id=owner_id)
         job = self._runner.submit(LAB_SWEEP_JOB, request.model_dump(mode="json"), owner_id=owner_id)
         if opening is not None:
             self.lockbox.record(
