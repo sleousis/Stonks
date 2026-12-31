@@ -161,6 +161,8 @@ _NO_REASON = {
     " row, and only a hash ever leaves",
     ("POST", "/api/records/{record_id}/withdraw"): "taking your own page down needs no excuse, and"
     " the audit row keeps who and when",
+    ("POST", "/api/records/{record_id}/broker-months/not-mine"): "the owner's answer about one"
+    " deposit on the statement is the record, kept for good with who, when and which item",
 }
 
 

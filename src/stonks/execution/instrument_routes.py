@@ -54,9 +54,9 @@ def _names(route: str, ticker: str, pinned: Collection[str]) -> bool:
         except UnsupportedTickerError:
             return False
     if route == "etoro":
-        from stonks.execution.brokers.etoro.instruments import symbol_candidates
+        from stonks.execution.brokers.etoro.instruments import _symbol_candidates
 
-        return ticker in {p.strip().upper() for p in pinned} or bool(symbol_candidates(ticker))
+        return ticker in {p.strip().upper() for p in pinned} or bool(_symbol_candidates(ticker))
     return True
 
 
