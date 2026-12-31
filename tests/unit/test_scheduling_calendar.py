@@ -3,7 +3,7 @@ holiday rules with the package, no network."""
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -13,6 +13,9 @@ from stonks.scheduling.calendar import (
     MarketCalendar,
     Session,
     UnknownCalendarError,
+    WeekdayCalendar,
+    business_day_offset,
+    business_days_between,
     calendar_for_exchange,
     calendar_for_ticker,
     get_calendar,
@@ -237,3 +240,67 @@ def test_market_sessions_carry_the_exchange_zone():
     view = service.market_sessions()
     assert view is not None
     assert view.calendar == "XNYS" and view.time_zone == "America/New_York"
+
+
+# ---- business days -----------------------------------------------------------
+
+#: Labor Day, a Monday: New York is closed, Frankfurt trades.
+LABOR_DAY = date(2026, 9, 7)
+FRIDAY_BEFORE = date(2026, 9, 4)
+
+
+def test_business_days_leave_out_the_markets_own_holidays():
+    tuesday, wednesday = date(2026, 9, 8), date(2026, 9, 9)
+    assert business_days_between("US", FRIDAY_BEFORE, wednesday) == 2
+    assert business_days_between("XNYS", FRIDAY_BEFORE, wednesday) == 2  # a calendar name works
+    assert business_days_between("XETRA", FRIDAY_BEFORE, wednesday) == 3
+    assert business_days_between("US", tuesday, tuesday) == 0
+    assert business_day_offset("US", FRIDAY_BEFORE, 1) == tuesday
+    assert business_day_offset("XETRA", FRIDAY_BEFORE, 1) == LABOR_DAY
+    assert business_day_offset("US", tuesday, -1) == FRIDAY_BEFORE
+
+
+def test_a_closed_day_moves_to_the_nearest_session_first():
+    assert business_day_offset("US", LABOR_DAY, 0) == FRIDAY_BEFORE
+    assert business_day_offset("US", LABOR_DAY, 1) == date(2026, 9, 9)  # Tuesday, then one more
+    assert business_day_offset("US", LABOR_DAY, -1) == date(2026, 9, 3)
+
+
+@pytest.mark.parametrize(
+    ("market", "day"),
+    [
+        ("XX", FRIDAY_BEFORE),  # no calendar knows it
+        ("CC", FRIDAY_BEFORE),  # never closes
+        ("US", date(1950, 9, 1)),  # before the calendar starts, a Friday
+    ],
+)
+def test_weekdays_count_where_no_calendar_can_say(market, day):
+    assert business_day_offset(market, day, 1) == day + timedelta(days=3)
+    assert business_days_between(market, day, day + timedelta(days=4)) == 2
+
+
+def test_the_fast_count_agrees_with_the_day_by_day_one():
+    nyse = get_calendar("XNYS")
+    start = date(2026, 11, 20)
+    for i in range(20):
+        day = start + timedelta(days=i)
+        for n in (-6, -1, 0, 1, 6):
+            assert nyse.session_offset(day, n) == MarketCalendar.session_offset(nyse, day, n)
+        assert nyse.sessions_between(start, day) == MarketCalendar.sessions_between(
+            nyse, start, day
+        )
+
+
+def test_the_weekday_calendar_is_monday_to_friday():
+    cal = WeekdayCalendar()
+    assert not cal.is_trading_day(date(2026, 9, 5))
+    assert cal.is_trading_day(LABOR_DAY)
+    assert cal.sessions_between(FRIDAY_BEFORE, date(2026, 9, 12)) == 6
+
+
+def test_an_exchange_calendar_refuses_days_it_does_not_cover():
+    nyse = get_calendar("XNYS")
+    with pytest.raises(CalendarRangeError):
+        nyse.sessions_between(date(1960, 1, 1), date(2026, 1, 1))
+    with pytest.raises(CalendarRangeError):
+        nyse.session_offset(date(2040, 12, 28), 30)
