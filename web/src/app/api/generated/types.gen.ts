@@ -10543,6 +10543,36 @@ export type FilingEvent = {
 };
 
 /**
+ * FilingPassage
+ */
+export type FilingPassage = {
+    /**
+     * Heading
+     */
+    heading: string | null;
+    /**
+     * Item
+     */
+    item: string | null;
+    /**
+     * Link
+     */
+    link: string;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Part
+     */
+    part: string | null;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
  * FilingReviewDraw
  */
 export type FilingReviewDraw = {
@@ -10601,6 +10631,71 @@ export type FilingReviewView = {
      */
     required: number;
     vendor: VendorShare;
+};
+
+/**
+ * FilingSection
+ */
+export type FilingSection = {
+    /**
+     * Heading
+     */
+    heading: string | null;
+    /**
+     * Item
+     */
+    item: string;
+    /**
+     * Part
+     */
+    part: string | null;
+    /**
+     * Passages
+     */
+    passages: number;
+};
+
+/**
+ * FilingText
+ */
+export type FilingText = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    filing?: CompanyFiling | null;
+    /**
+     * Forms
+     */
+    forms?: Array<string>;
+    /**
+     * Missing
+     */
+    missing?: 'not_us_listed' | 'not_stored' | 'not_known_then' | 'not_set_up' | 'no_text' | 'no_section' | null;
+    /**
+     * Next Offset
+     */
+    next_offset?: number | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Passages
+     */
+    passages?: Array<FilingPassage>;
+    /**
+     * Sections
+     */
+    sections?: Array<FilingSection>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Total
+     */
+    total?: number;
 };
 
 /**
@@ -63108,6 +63203,93 @@ export type GetFiledAccountsResponses = {
 };
 
 export type GetFiledAccountsResponse = GetFiledAccountsResponses[keyof GetFiledAccountsResponses];
+
+export type GetFilingTextData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Form
+         *
+         * The newest filing of this form, e.g. 10-K, 10-Q, 8-K.
+         */
+        form?: string;
+        /**
+         * Accession Number
+         *
+         * This filing instead.
+         */
+        accession_number?: string | null;
+        /**
+         * Section
+         *
+         * An item, e.g. 1A, 2.02 or Part II, Item 1A.
+         */
+        section?: string | null;
+        /**
+         * Find
+         *
+         * Only passages that hold these words.
+         */
+        find?: string | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * As Of
+         *
+         * Only a filing made by this day (P12). Default: today.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/instruments/{ticker}/filing-text';
+};
+
+export type GetFilingTextErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFilingTextError = GetFilingTextErrors[keyof GetFilingTextErrors];
+
+export type GetFilingTextResponses = {
+    /**
+     * Successful Response
+     */
+    200: FilingText;
+};
+
+export type GetFilingTextResponse = GetFilingTextResponses[keyof GetFilingTextResponses];
 
 export type ListListingsData = {
     body?: never;

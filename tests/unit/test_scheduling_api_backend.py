@@ -529,7 +529,7 @@ def test_a_job_that_failed_for_every_ticker_still_says_why(down, backend):
         job = SimpleNamespace(
             id="job_1", status="failed", parked=False, error=said, error_detail="x", result=result
         )
-        runner = SimpleNamespace(wait=lambda job_id, timeout: job)
+        runner = SimpleNamespace(wait=lambda job_id, timeout, until_paused: job)
         ex = InProcessExecutor(SimpleNamespace(runner=runner))
         out = ingest_job_outcome(*ex.run_job(job, "ingest", None))
     assert out.status == "failed" and out.detail["tickers_failed"] == 9

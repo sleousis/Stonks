@@ -49,6 +49,11 @@ SOURCES: tuple[OutsideSource, ...] = (
     ),
     OutsideSource("/api/market", "vendor names", ("name", "sector", "industry")),
     OutsideSource(
+        "/api/market/instruments/{}/filing-text",
+        "a company's own words in a filing",
+        ("text", "heading"),
+    ),
+    OutsideSource(
         "/api/screener", "vendor names and typed labels", ("name", "sector", "screen_name")
     ),
     OutsideSource("/api/insights", "vendor names", ("name", "sector")),

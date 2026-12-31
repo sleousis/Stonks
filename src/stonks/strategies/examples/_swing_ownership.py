@@ -158,15 +158,13 @@ def _holdings(lake: Any, ticker: str, as_of: Any) -> dict[str, Any] | None:
         return {"inst_adding": 0, "inst_cutting": 0, "inst_corroborated": False}
     last, prev = periods[-1], periods[-2]
     stamp = pd.to_datetime(rows["report_period"])
-    # the latest amendment of a filer's period wins: sum lines of its last filing
+    # the lake gives the reports that stand (amendments applied): sum their lines
     rows = rows.assign(_period=stamp)
 
     def positions(period: Any) -> pd.Series:
         sub = rows[rows["_period"] == period]
         if sub.empty:
             return pd.Series(dtype=float)
-        latest = sub.sort_values("known_at").groupby("filer_cik")["accession_number"].last()
-        sub = sub[sub["accession_number"].isin(set(latest))]
         return sub.groupby("filer_cik")["amount"].sum()
 
     now, before = positions(last), positions(prev)

@@ -521,3 +521,114 @@ def test_a_report_edgar_does_not_have_costs_only_itself(fetch):
     session = _ManyReports(good=4, then=404)
     rows = fetch(_source(session))
     assert 0 < len({r.filing_date for r in rows}) < 8
+
+
+def _cover(kind: str | None, number: int | None = None, flag: str = "true") -> bytes:
+    """A 13F cover page in EDGAR's layout, with made-up values."""
+    info = f"<amendmentInfo><amendmentType>{kind}</amendmentType></amendmentInfo>" if kind else ""
+    no = f"<amendmentNo>{number}</amendmentNo>" if number is not None else ""
+    return (
+        '<?xml version="1.0"?><edgarSubmission xmlns="http://www.sec.gov/edgar/thirteenffiler">'
+        f"<formData><coverPage><isAmendment>{flag}</isAmendment>{no}{info}"
+        "</coverPage></formData></edgarSubmission>"
+    ).encode()
+
+
+@pytest.mark.parametrize(
+    ("form", "cover", "expected"),
+    [
+        ("13F-HR", _cover(None, flag="false"), ("original", None)),
+        ("13F-HR/A", _cover("RESTATEMENT", 1), ("restatement", 1)),
+        ("13F-HR/A", _cover("NEW HOLDINGS", 2), ("new_holdings", 2)),
+        # the form type and the cover page disagree in some filings, both ways
+        ("13F-HR", _cover("NEW HOLDINGS", 1), ("new_holdings", 1)),
+        ("13F-HR/A", _cover(None, flag="false"), ("unspecified", None)),
+        ("13F-HR/A", _cover("SOMETHING ELSE", 3), ("unspecified", 3)),
+        ("13F-HR/A", None, ("unspecified", None)),
+        ("13F-HR", None, ("original", None)),
+    ],
+)
+def test_the_cover_page_says_what_a_13f_report_does(form, cover, expected):
+    from stonks.ingest.sources.edgar import report_role
+
+    assert report_role(form, cover) == expected
+
+
+def test_a_13f_report_carries_the_role_of_its_cover_page(monkeypatch):
+    class _WithCover(_Session):
+        def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+            if url.endswith("/000119312526352200/primary_doc.xml"):
+                return _Response(200, _cover("RESTATEMENT", 1))
+            return super().get(url, headers, timeout)
+
+    rows = _source(_WithCover()).fetch_institutional_holdings("1067983", since=date(2026, 8, 1))
+    assert {(r.report_role, r.amendment_number) for r in rows} == {("restatement", 1)}
+    # a cover page EDGAR does not have costs nothing: the form type decides
+    rows = _source().fetch_institutional_holdings("1067983", since=date(2026, 8, 1))
+    assert len(rows) == 3 and {r.report_role for r in rows} == {"original"}
+
+
+ARCHIVE = "https://www.sec.gov/Archives/edgar/data/320193/000032019326000001"
+
+
+def _filing(url: str | None) -> Any:
+    from stonks.ingest.filing_schemas import CorporateFilingRow
+
+    return CorporateFilingRow(
+        accession_number="0000320193-26-000001",
+        ticker="AAPL.US",
+        issuer_cik="0000320193",
+        form="10-K",
+        filing_date=date(2026, 1, 30),
+        known_at=datetime(2026, 1, 30, 21),
+        url=url,
+    )
+
+
+class _Document(_Session):
+    def __init__(self, body: bytes) -> None:
+        super().__init__()
+        self.body = body
+
+    def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+        self.calls.append((url, headers))
+        return _Response(200, self.body)
+
+
+def test_the_main_document_of_a_filing_is_read_as_text():
+    session = _Document("<p>Securities. Caf\u00e9 \u201csales\u201d</p>".encode())
+    source = _source(session)
+    assert "Caf\u00e9" in source.fetch_filing_document(_filing(f"{ARCHIVE}/a10-k.htm"))
+    assert session.calls[0][1]["User-Agent"] == AGENT
+    old = _source(_Document("<p>Securities. \u201csales\u201d</p>".encode("cp1252")))
+    assert "\u201csales\u201d" in old.fetch_filing_document(_filing(f"{ARCHIVE}/a10-k.htm"))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        None,
+        "https://example.org/Archives/edgar/data/320193/000032019326000001/a.htm",
+        "https://www.sec.gov/files/320193/000032019326000001/a.htm",
+        f"{ARCHIVE}/../../../../a.htm",
+        f"{ARCHIVE}/%2e%2e/a.htm",
+        f"{ARCHIVE}/a.htm?x=1",
+        f"{ARCHIVE}/a.pdf",
+        f"{ARCHIVE}/a.txt",
+    ],
+)
+def test_only_a_page_of_the_archive_is_asked_for(url):
+    from stonks.ingest.sources.edgar import EdgarNoTextError
+
+    session = _Document(b"")
+    with pytest.raises(EdgarNoTextError):
+        _source(session).fetch_filing_document(_filing(url))
+    assert session.calls == []
+
+
+def test_every_source_of_the_process_shares_one_pace():
+    """The SEC counts requests per address, and the backfill, an ingest job
+    and a person reading a filing each hold their own source."""
+    one, two = EdgarDataSource(user_agent=AGENT), EdgarDataSource(user_agent=AGENT)
+    assert one._pace is two._pace
+    assert _source()._pace is not one._pace  # a test clock keeps its own

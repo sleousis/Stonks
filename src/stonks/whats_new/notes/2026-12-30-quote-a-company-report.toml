@@ -1,0 +1,9 @@
+kind = "new"
+
+[title]
+en = "Ask what a US company wrote in its own reports"
+el = "Ρωτήστε τι έγραψε μια αμερικανική εταιρεία στις εκθέσεις της"
+
+[body]
+en = "Ask the assistant about the risks a company names or what it says about its year. It quotes the company's own words, tells you which part of the report they come from and gives you a link to check. This works once an admin has loaded the list of the company's reports."
+el = "Ρωτήστε τον βοηθό ποιους κινδύνους αναφέρει μια εταιρεία ή τι λέει για τη χρονιά της. Παραθέτει τα ίδια τα λόγια της εταιρείας, σας λέει από ποιο μέρος της έκθεσης προέρχονται και σας δίνει σύνδεσμο για να το ελέγξετε. Λειτουργεί αφού ένας διαχειριστής φορτώσει τη λίστα με τις εκθέσεις της εταιρείας."
