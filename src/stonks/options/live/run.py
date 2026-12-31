@@ -1,6 +1,8 @@
 """The ``options_live`` and ``options_expiry_watch`` jobs (roadmap 17.8).
 
-Both skip while ``[production.options] live = false`` (the default).
+While an admin has live options off (``[production.options] live =
+false``) both still run: nothing opens, and closes, expiry closes and
+expiry alerts go on, so a held option is never left alone (P28).
 
 ``options_live`` runs after the close, per live option portfolio (a broker
 portfolio at ``live_small`` or higher, or one with an approval level):
@@ -23,13 +25,27 @@ portfolio at ``live_small`` or higher, or one with an approval level):
 ``options_expiry_watch`` runs on expiry days before the close: a short
 option that expires today, still held and in or near the money, raises a
 high urgency alert. It never sends an order.
+
+An options strategy (REQ-LEAD-OPT-1, ``strategies.py``) plans through the
+same steps: its orders are priced, gated, checked by the risk rules,
+previewed and written as tickets here, on paper and with real money. An
+order it opens also needs:
+
+- on a real account, the evidence of ``evidence.py`` and, for an option it
+  buys, a key information document where the account needs one;
+- a worst loss known before entry and covered by cash or shares
+  (``known_loss.py``), which the ticket shows in euro.
+
+On a paper portfolio the gate asks for no install switch, live stage or
+approval level (nothing real can open), the strategy works under the
+``spreads`` level, and the system approves its tickets.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -45,7 +61,10 @@ from stonks.logging import get_logger
 from stonks.options.chain import OptionQuote
 from stonks.options.live.approval import approvals_enabled, get_approval
 from stonks.options.live.broker import OptionBroker
+from stonks.options.live.decide import STRATEGY_KEY, StrategyDay
+from stonks.options.live.documents import buy_refusal, names_missing_document
 from stonks.options.live.events import book_events
+from stonks.options.live.evidence import evidence_of
 from stonks.options.live.expiry import (
     ExpiryWarning,
     SessionsLeft,
@@ -53,7 +72,8 @@ from stonks.options.live.expiry import (
     expiry_watch,
     plan_expiry,
 )
-from stonks.options.live.gate import NO_OPTION_QUOTES, options_live_state
+from stonks.options.live.gate import NO_OPTION_QUOTES, OptionsLiveState, options_live_state
+from stonks.options.live.known_loss import KnownLoss, known_losses, strategy_level
 from stonks.options.live.notices import tell_events, tell_tickets
 from stonks.options.live.orders import to_leg_orders
 from stonks.options.live.pricing import price_combo
@@ -66,13 +86,16 @@ from stonks.options.live.risk import (
     live_view,
 )
 from stonks.options.live.settings import OptionsLiveSettings
+from stonks.options.live.strategy_runs import RUN_KEY, RunCombo, record_combo
 from stonks.production.live.settings import LiveSettings
 from stonks.production.live.stages import get_stage, stages_enabled
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.options.live.run")
 
-Phase = Literal["plan", "watch"]
+#: ``strategy``: the orders of the options strategies alone (a real
+#: account's expiry closes were planned by the ``options_live`` job).
+Phase = Literal["plan", "watch", "strategy"]
 Publish = Callable[[Any], object]
 BrokerOpener = Callable[[str], Broker]
 
@@ -172,11 +195,16 @@ def run_options_live(
     publish: Publish | None = None,
     sessions_left: SessionsLeft | None = None,
     portfolio_ids: Sequence[str] | None = None,
+    strategies: Mapping[str, StrategyDay] | None = None,
+    window: Any = None,
+    initial_cash: float = 0.0,
 ) -> OptionsLiveRun:
     """Run one phase for every live option portfolio. Never raises for one
-    portfolio's broker."""
-    if not settings.live:
-        return OptionsLiveRun(enabled=False, phase=phase)
+    portfolio's broker.
+
+    ``strategies``: the options strategy of a portfolio and its day (phase
+    ``strategy``). ``window``: the submit window of the tickets, the live
+    one by default. ``initial_cash``: what a paper book started with."""
     run = _Run(
         state=state,
         settings=settings,
@@ -186,6 +214,8 @@ def run_options_live(
         clock=clock,
         publish=publish,
         sessions_left=sessions_left or calendar_sessions((live or LiveSettings()).submit.calendar),
+        window=window,
+        initial_cash=initial_cash,
     )
     results: list[PortfolioOptionsRun] = []
     for pid in portfolio_ids if portfolio_ids is not None else option_portfolios(state):
@@ -204,7 +234,7 @@ def run_options_live(
             if phase == "watch":
                 results.append(_watch(run, pid, broker))
             else:
-                results.append(_plan(run, pid, broker))
+                results.append(_plan(run, pid, broker, (strategies or {}).get(pid)))
         except Exception as exc:
             _log.warning("options.live.failed", portfolio_id=pid, error=str(exc))
             results.append(_errored(pid, RUN_FAILED, exc))
@@ -215,7 +245,7 @@ def run_options_live(
                     close()
                 except Exception as exc:  # the run's outcome matters more
                     _log.warning("options.live.close_failed", error=str(exc))
-    return OptionsLiveRun(enabled=True, phase=phase, portfolios=tuple(results))
+    return OptionsLiveRun(enabled=settings.live, phase=phase, portfolios=tuple(results))
 
 
 @dataclass(frozen=True)
@@ -228,6 +258,8 @@ class _Run:
     clock: Clock
     publish: Publish | None
     sessions_left: SessionsLeft
+    window: Any = None
+    initial_cash: float = 0.0
 
 
 # ---- plan -----------------------------------------------------------------------------
@@ -252,9 +284,14 @@ def _spots(
     return spots
 
 
-def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
+def _plan(
+    run: _Run, pid: str, broker: Any, strategy: StrategyDay | None = None
+) -> PortfolioOptionsRun:
     state, s = run.state, run.settings
-    booked = book_events(state, pid, broker.option_events(), clock=run.clock)
+    paper = strategy is not None and strategy.paper
+    #: A real account's expiry work was done by the ``options_live`` job.
+    expiry = strategy is None or paper
+    booked = book_events(state, pid, broker.option_events(), clock=run.clock) if expiry else []
     tell_events(state, pid, booked, run.publish)
     account = broker.fetch_portfolio()
     positions = dict(account.positions)
@@ -268,17 +305,36 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         )
         return [r.contract for r in rows]
 
-    items = plan_expiry(
-        positions,
-        run.as_of,
-        s.expiry,
-        portfolio_id=pid,
-        sessions_left=run.sessions_left,
-        chain=chain if s.expiry.action == "roll" else None,
+    items = (
+        plan_expiry(
+            positions,
+            run.as_of,
+            s.expiry,
+            portfolio_id=pid,
+            sessions_left=run.sessions_left,
+            # a stopped strategy opens nothing, so it does not roll either
+            chain=chain
+            if s.expiry.action == "roll" and (strategy is None or strategy.run.running)
+            else None,
+        )
+        if expiry
+        else []
     )
-    combos = [i.combo for i in items]
+    dropped: dict[str, str] = {}
+    warnings: list[str] = []
+    groups: tuple[Mapping[str, float], ...] = ()
+    asked: list[ComboOrder] = []
+    if strategy is not None:
+        decision = strategy.decide(state, account, run.initial_cash)
+        groups = decision.groups
+        warnings.extend(decision.notes)
+        asked = _strategy_orders(run, pid, strategy, decision.combos, dropped)
+    closing = {leg.instrument for c in asked if c.effect == "close" for leg in c.legs}
+    combos = [i.combo for i in items if i.contract.contract_id not in closing] + asked
     if not combos:
-        return PortfolioOptionsRun(pid, "ok", events_booked=len(booked))
+        return PortfolioOptionsRun(
+            pid, "ok", events_booked=len(booked), dropped=dropped, warnings=tuple(warnings)
+        )
 
     wanted = sorted(
         {leg.instrument for c in combos for leg in c.legs if leg.is_option}
@@ -288,7 +344,7 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
     # REQ-ADV-OPTLIVE-12: none at all means the account has no options
     # market data. Kept, so the gate and the Going live card say so.
     quotes_ok = bool(quotes) if wanted else None
-    if quotes_ok is not None:
+    if quotes_ok is not None and not paper:
         record_check(
             state,
             pid,
@@ -298,16 +354,19 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
             clock=run.clock,
         )
     underlyings = {parse_contract_id(k).underlying for k in wanted}
+    if strategy is not None:
+        underlyings |= set(strategy.run.underlyings)
     spots = _spots(broker, underlyings, quotes)
 
-    gate = options_live_state(
-        s.live,
-        get_stage(state, pid) if stages_enabled(state) else None,
-        get_approval(state, pid).level,
-        quotes=quotes_ok,
-    )
-    dropped: dict[str, str] = {}
-    warnings: list[str] = []
+    if paper:
+        gate = paper_gate(quotes_ok)
+    else:
+        gate = options_live_state(
+            s.live,
+            get_stage(state, pid) if stages_enabled(state) else None,
+            get_approval(state, pid).level,
+            quotes=quotes_ok,
+        )
     priced: list[ComboOrder] = []
     leg_limits: dict[str, dict[str, float]] = {}
     for combo in combos:
@@ -317,7 +376,11 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
                 warnings.append(f"cannot roll {combo.legs[0].instrument}: {NO_OPTION_QUOTES}")
             continue
         got = price_combo(
-            combo, quotes, collar_share=s.collar_share, max_spread_pct=s.max_spread_pct
+            combo,
+            quotes,
+            collar_share=s.collar_share,
+            max_spread_pct=s.max_spread_pct,
+            spots=spots if paper else None,
         )
         if got.combo is None:
             dropped[combo.client_id] = got.reason or "not priced"
@@ -343,20 +406,35 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
             continue
         allowed.append(combo)
 
-    policy = live_policy(_book_policy(state, pid, run.risk), gate.level, s)
+    view = replace(live_view(run.as_of, quotes, spots), groups=groups)
+    losses: dict[str, KnownLoss] = {}
+    if strategy is not None:
+        allowed = _with_known_loss(strategy, allowed, account, view, losses, dropped)
+    level = gate.level if strategy is None else strategy_level(gate.level)
+    policy = live_policy(_book_policy(state, pid, run.risk), level, s)
     outcome = check_combos(
         allowed,
         portfolio=account,
         prices=contract_prices(quotes, spots),
-        view=live_view(run.as_of, quotes, spots),
+        view=view,
         policy=policy,
         as_of=run.as_of,
         portfolio_id=pid,
     )
     dropped.update(outcome.dropped)
-    _record_refusals(run, pid, outcome.refusals)
-    tickets, awaiting = _write_tickets(run, pid, broker, list(outcome.kept), positions, leg_limits)
-    if warnings:
+    _record_refusals(run, pid, outcome.refusals, strategy)
+    tickets, awaiting = _write_tickets(
+        run,
+        pid,
+        broker,
+        list(outcome.kept),
+        positions,
+        leg_limits,
+        losses=losses,
+        dropped=dropped,
+        paper=paper,
+    )
+    if warnings and strategy is None:
         _tell(
             run, pid, "Option expiry needs you", "An option expiry order could not be made.", "exp"
         )
@@ -371,21 +449,120 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
     )
 
 
-def _record_refusals(run: _Run, pid: str, refusals: Sequence[ComboRefusal]) -> None:
+def _record_refusals(
+    run: _Run, pid: str, refusals: Sequence[ComboRefusal], strategy: StrategyDay | None
+) -> None:
     """The combos the option rules dropped, as decision rows of this
-    portfolio (REQ-ADV-OPTRISK-7). A second run of the day replaces them."""
+    portfolio (REQ-ADV-OPTRISK-7). A second run of the day replaces them.
+    The strategy pass has its own rows, so it never wipes those of the
+    expiry pass before it."""
     from stonks.production.decisions import record_decisions
 
     try:
         record_decisions(
             run.state,
-            tick_id=f"{OPTIONS_RUN_PREFIX}{run.as_of.isoformat()}",
+            tick_id=f"{OPTIONS_RUN_PREFIX}{run.as_of.isoformat()}"
+            + ("" if strategy is None else ":strategy"),
             portfolio_id=pid,
             as_of=run.as_of,
             decisions=combo_decisions(refusals),
         )
     except Exception as exc:  # the explanation is a nicety, the orders are not
         _log.warning("options.live.decisions_failed", portfolio_id=pid, error=str(exc))
+
+
+def paper_gate(quotes: bool | None) -> OptionsLiveState:
+    """The gate of a paper portfolio: nothing real can open there, so only
+    the quotes count. The strategy works under the ``spreads`` level."""
+    reasons = (NO_OPTION_QUOTES,) if quotes is False else ()
+    return OptionsLiveState(enabled=True, stage="sim_paper", level="spreads", reasons=reasons)
+
+
+def _strategy_orders(
+    run: _Run,
+    pid: str,
+    strategy: StrategyDay,
+    combos: Sequence[ComboOrder],
+    dropped: dict[str, str],
+) -> list[ComboOrder]:
+    """The strategy's orders that may go on: not one a ticket already works
+    on, and an opening one on a real account only with the evidence and the
+    documents it needs. The rest lands in ``dropped`` with its reason."""
+    waiting = _waiting_contracts(run.state, pid)
+    evidence = (
+        None
+        if strategy.paper
+        else evidence_of(run.state, _owner(run.state, pid), strategy.run.fingerprint)
+    )
+    kept: list[ComboOrder] = []
+    for combo in combos:
+        why = None
+        busy = sorted({leg.instrument for leg in combo.legs} & waiting)
+        if busy:
+            why = f"an order for {busy[0]} is already on its way"
+        elif any(leg.contract and leg.contract.settlement == "cash" for leg in combo.legs):
+            why = "options settled in cash (index options) are not supported here"
+        elif combo.effect != "close" and evidence is not None:
+            why = evidence.refusal or _real_open_refusal(run.state, pid, combo)
+        if why is None:
+            kept.append(combo)
+        else:
+            dropped[combo.client_id] = why
+    return kept
+
+
+def _real_open_refusal(state: SqliteState, pid: str, combo: ComboOrder) -> str | None:
+    if not combo.option_legs:
+        return "a strategy does not buy shares in a real account: it uses the shares you hold"
+    bought = [
+        leg.contract.underlying
+        for leg in combo.option_legs
+        if leg.side == "buy" and leg.contract is not None
+    ]
+    return buy_refusal(state, pid, bought)
+
+
+def _waiting_contracts(state: SqliteState, pid: str) -> set[str]:
+    """What the portfolio's open tickets and working orders trade."""
+    from stonks.production.tickets import OPEN_STATUSES, tickets_recorded
+
+    if not tickets_recorded(state):
+        return set()
+    statuses = sorted({*OPEN_STATUSES, "submitted"})
+    marks = ", ".join("?" for _ in statuses)
+    rows = state.sql(
+        f"SELECT ticker FROM order_tickets WHERE portfolio_id = ? AND status IN ({marks})",
+        [pid, *statuses],
+    )
+    return {r["ticker"] for r in rows}
+
+
+def _owner(state: SqliteState, pid: str) -> str | None:
+    rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [pid])
+    return rows[0]["owner_id"] if rows else None
+
+
+def _with_known_loss(
+    strategy: StrategyDay,
+    combos: Sequence[ComboOrder],
+    account: Any,
+    view: Any,
+    losses: dict[str, KnownLoss],
+    dropped: dict[str, str],
+) -> list[ComboOrder]:
+    """The closes, and the opens whose worst loss is known and covered
+    (REQ-LEAD-OPT-3)."""
+    known, refused = known_losses(
+        [c for c in combos if c.effect != "close" and RUN_KEY in c.tags],
+        strategy.strategy,
+        account=account,
+        view=view,
+        base_currency=strategy.base_currency,
+        convert=strategy.convert,
+    )
+    losses.update(known)
+    dropped.update(refused)
+    return [c for c in combos if c.client_id not in refused]
 
 
 def _halt_refusal(state: SqliteState, pid: str, as_of: date) -> str | None:
@@ -411,6 +588,10 @@ def _write_tickets(
     combos: list[ComboOrder],
     positions: Mapping[str, float],
     leg_limits: Mapping[str, Mapping[str, float]],
+    *,
+    losses: Mapping[str, KnownLoss],
+    dropped: dict[str, str],
+    paper: bool = False,
 ) -> tuple[int, int]:
     from stonks.production.tickets import submit_window, tickets_recorded, write_tickets
 
@@ -420,8 +601,15 @@ def _write_tickets(
     previews: dict[str, dict[str, Any]] = {}
     closing: set[str] = set()
     for combo in combos:
-        legs = to_leg_orders(combo, positions, leg_limits[combo.client_id])
         what_if = _what_if(broker, combo)
+        warning = (what_if.get("what_if") or {}).get("warning")
+        if RUN_KEY in combo.tags and combo.effect != "close" and names_missing_document(warning):
+            dropped[combo.client_id] = f"the broker would refuse it: {warning}"[:300]
+            continue
+        legs = to_leg_orders(combo, positions, leg_limits[combo.client_id])
+        loss = losses.get(combo.client_id)
+        if RUN_KEY in combo.tags:
+            _keep_combo(run, pid, combo, loss)
         for o in legs:
             multiplier = float((o.decision_context or {}).get("multiplier", 100.0))
             previews[o.client_id] = {
@@ -430,11 +618,15 @@ def _write_tickets(
                 "net_limit": combo.net_limit,
                 "structure": combo.structure,
                 "combo_id": combo.client_id,
+                **({STRATEGY_KEY: combo.tags[STRATEGY_KEY]} if STRATEGY_KEY in combo.tags else {}),
+                **(loss.preview() if loss is not None else {}),
                 **what_if,
             }
             if combo.effect == "close":
                 closing.add(o.client_id)
         orders.extend(legs)
+    if not orders:
+        return 0, 0
     auto = run.settings.auto_approve_closes
     written = write_tickets(
         run.state,
@@ -442,8 +634,10 @@ def _write_tickets(
         portfolio_id=pid,
         tick_id=None,
         as_of=run.as_of,
-        window=submit_window(run.as_of, run.live.submit),
-        hold=lambda o: None if auto and o.client_id in closing else OPTIONS_HOLD,  # type: ignore[arg-type,return-value]
+        window=run.window or submit_window(run.as_of, run.live.submit),
+        hold=lambda o: (  # type: ignore[arg-type,return-value]
+            None if paper or (auto and o.client_id in closing) else OPTIONS_HOLD
+        ),
         now=datetime.now(UTC),
         previews=previews,
     )
@@ -452,6 +646,31 @@ def _write_tickets(
     awaiting = len(waiting)
     _log.info("options.live.tickets", portfolio_id=pid, written=len(written), awaiting=awaiting)
     return len(written), awaiting
+
+
+def _keep_combo(run: _Run, pid: str, combo: ComboOrder, loss: KnownLoss | None) -> None:
+    """Remember what the strategy asked for: the next day's book and the
+    evidence are read from it."""
+    expiries = [leg.contract.expiry for leg in combo.option_legs if leg.contract is not None]
+    record_combo(
+        run.state,
+        pid,
+        RunCombo(
+            run_id=combo.tags[RUN_KEY],
+            combo_id=combo.client_id,
+            group_id=combo.group_id or combo.client_id,
+            structure=combo.structure,
+            underlying=min(combo.underlyings),
+            effect=combo.effect,
+            decided_on=run.as_of,
+            first_expiry=min(expiries) if expiries else None,
+            max_loss=None if loss is None else loss.amount,
+            max_loss_currency=None if loss is None else loss.currency,
+            max_loss_eur=None if loss is None else loss.eur,
+            covered_by=None if loss is None else loss.covered_by,
+        ),
+        clock=run.clock,
+    )
 
 
 def _what_if(broker: Any, combo: ComboOrder) -> dict[str, Any]:
@@ -556,5 +775,6 @@ __all__ = [
     "OptionsLiveRun",
     "PortfolioOptionsRun",
     "option_portfolios",
+    "paper_gate",
     "run_options_live",
 ]

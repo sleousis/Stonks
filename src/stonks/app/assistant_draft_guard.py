@@ -102,7 +102,8 @@ def stage_refusal(
     if read_only_refusal(stage) is not None:
         return Refusal(
             f"Not drafted: this portfolio is at the {stage} stage, which sends no orders."
-            " It needs the broker_paper stage gate first.",
+            " It needs the gate to broker_paper first (exchange_practice at an exchange with"
+            " no test account).",
             "stage_refused",
             {"stage": stage, "needs": "broker_paper"},
         )

@@ -31,6 +31,7 @@ CID = "2026-09-28:s1:AAPL.US:buy"
         "stonks.execution.brokers.ibkr.broker:IbkrBroker",
         "stonks.execution.brokers.etoro.broker:EtoroBroker",
         "stonks.engine.sim_broker:IntradaySimBroker",
+        "stonks.options.live.paper:PaperOptionBroker",
     ],
 )
 def test_every_adapter_says_where_it_looks(path):
@@ -38,6 +39,15 @@ def test_every_adapter_says_where_it_looks(path):
     module, name = path.split(":")
     adapter = getattr(importlib.import_module(module), name)
     assert adapter.order_lookup_covers == frozenset(LOOKUP_PLACES)
+
+
+def test_an_exchange_says_where_it_looks():
+    """A coin order whose answer was lost is found or proven absent too, at
+    the exchange and in practice."""
+    from stonks.execution.brokers.crypto.profiles.registry import exchange_profiles
+
+    for name, profile in exchange_profiles().items():
+        assert profile.lookup_covers == frozenset(LOOKUP_PLACES), name
 
 
 class LookupOnly:

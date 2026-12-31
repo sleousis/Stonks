@@ -561,8 +561,8 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
   },
   plan_draft_only: {
     status: 409,
-    meaning: 'A change to a real-money plan cannot be made from here.',
-    action: "Send it as a draft. The plan's owner applies it in the web app.",
+    meaning: 'Only you can change a real-money plan, and only in the app.',
+    action: 'Send the change as a draft, then apply it in the app.',
     refusal: true,
     generic: false,
   },

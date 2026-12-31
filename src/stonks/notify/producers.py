@@ -251,6 +251,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "`event:{kind}:{ticker}:{date}[:{event id}]`",
     ),
     _p(
+        "connections/exchange_checks.py",
+        "an exchange key can withdraw or was not checked, or the EU register stops new buys",
+        "risk",
+        ("warning", "error"),
+        ("normal", "high"),
+        "users",
+        "`exchange_key:{connection id}:{day}`, `exchange_register:{exchange}:{day}`",
+    ),
+    _p(
         "engine/crash_guard.py",
         "the intraday engine crashed too often",
         "risk",

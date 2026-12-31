@@ -22,6 +22,7 @@ from stonks.app.studio import (
     StudioService,
     studio_service,
 )
+from stonks.lab.lineage import LineageStore
 from tests.integration.app.test_studio import TREND, _lab
 
 
@@ -266,6 +267,64 @@ def test_a_copy_of_somebody_elses_strategy_keeps_back_their_months(studio, svc, 
         }
     assert ends[_lineage(svc, copy.id)] == ends[_lineage(svc, source.id)] == "2025-01-14"
     assert ends[_lineage(svc, own.id)] == "2026-01-14"
+
+
+def _saw(svc, draft_id: str, n: int, *, tries: int = 1) -> None:
+    """``n`` results of the draft somebody saw, each of ``tries`` settings."""
+    with svc.context.state() as state:
+        store = LineageStore(state)
+        lineage = _lineage(svc, draft_id)
+        for i in range(n):
+            look = store.open_look(
+                lineage,
+                f"{draft_id}-{i}",
+                meaning="m",
+                kind="backtest",
+                start=date(2020, 1, 1),
+                end=date(2023, 1, 1),
+            )
+            store.show(look, n_trials=tries)
+
+
+def test_a_copy_of_somebody_elses_strategy_keeps_their_count_in_view(studio, svc):
+    """REQ-LEAD-LIB-6: the best of twelve tries stays the best of twelve
+    tries. The copy's own count starts at nothing, and the author hears of
+    no copy."""
+    with svc.context.state() as state:
+        for user in ("usr_a", "usr_b", "usr_c"):
+            state.execute(
+                "INSERT INTO users (id, email, display_name, role, kind, status, created_at)"
+                " VALUES (?, ?, ?, 'trader', 'human', 'active', '2026-01-01T00:00:00+00:00')",
+                [user, f"{user}@example.com", user],
+            )
+    source = studio.create_draft(DraftCreate(name="Trend", spec=TREND), owner_id="usr_a")
+    _saw(svc, source.id, 3, tries=4)
+    sid = studio.register_draft(source.id, actor="user:usr_a").registered_strategy_id
+    copy = studio.draft_from_strategy(sid, owner_id="usr_b", actor="user:usr_b")
+    checks = studio.checks(copy.id)
+    assert (checks.n_checks, checks.n_checks_before, checks.n_checks_person) == (0, 3, 0)
+    with svc.context.state() as state:
+        store = LineageStore(state)
+        assert store.evidence(_lineage(svc, copy.id)).n_before == 12
+
+    # copied again: raised to the newest count, never added twice
+    _saw(svc, source.id, 4, tries=4)
+    again = studio.draft_from_strategy(sid, owner_id="usr_b", actor="user:usr_b")
+    assert studio.checks(again.id).n_checks_before == 4
+
+    # a copy of the copy carries both
+    _saw(svc, copy.id, 2)
+    theirs = studio.register_draft(copy.id, actor="user:usr_b").registered_strategy_id
+    third = studio.draft_from_strategy(theirs, owner_id="usr_c", actor="user:usr_c")
+    assert studio.checks(third.id).n_checks_before == 6
+
+    # the author's own copy is the same strategy, and nobody told them
+    own = studio.draft_from_strategy(sid, owner_id="usr_a", actor="user:usr_a")
+    assert studio.checks(own.id).n_checks_before == 0
+    with svc.context.state() as state:
+        told = state.sql("SELECT COUNT(*) FROM alerts")[0][0]
+        told += state.sql("SELECT COUNT(*) FROM notification_outbox")[0][0]
+    assert told == 0
 
 
 def test_a_code_strategy_cannot_start_a_rule_draft(studio, svc):

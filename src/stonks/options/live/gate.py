@@ -2,9 +2,11 @@
 
 An option order may **open** a position only when:
 
-1. ``[production.options] live = true``;
+1. no admin turned live options off for the whole install
+   (``[production.options] live = false``);
 2. the portfolio's live stage is ``live_small`` or higher;
-3. its options approval level is above ``none``.
+3. its options approval level is above ``none``, which only its own
+   trader sets (REQ-LEAD-OPT-5).
 4. The broker's last answer for option quotes was not empty
    (REQ-ADV-OPTLIVE-12: without the IBKR options data add-on the quotes
    come back empty, and an open is refused as "no option quotes").
@@ -35,7 +37,8 @@ _log = get_logger("stonks.options.live.gate")
 class OptionsLiveState:
     """Where a portfolio stands for live options."""
 
-    #: ``[production.options] live``.
+    #: ``[production.options] live``: ``False`` when an admin turned live
+    #: options off for the whole install.
     enabled: bool
     #: The portfolio's live stage (``None``: unknown).
     stage: str | None
@@ -96,7 +99,7 @@ def options_live_state(
         reasons.append(NO_OPTION_QUOTES)
     if not enabled:
         reasons.append(
-            "real-money options are turned off: an admin turns them on in System settings"
+            "real-money options are turned off for the whole install by an admin (System settings)"
         )
     if stage not in REAL_MONEY:
         reasons.append(f"the portfolio is at stage {stage or 'unknown'}, not live_small or higher")

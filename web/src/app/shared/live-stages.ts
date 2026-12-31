@@ -3,9 +3,18 @@ import { msg, t } from '../core/i18n/translate';
 import type { PillTone } from './ui/status-pill';
 
 export type LiveStage =
-  'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+  | 'sim_paper'
+  | 'gateway_readonly'
+  | 'broker_paper'
+  | 'exchange_practice'
+  | 'live_small'
+  | 'live_scale';
 
-/** The stages in order, lowest first. */
+/**
+ * The stages in order, lowest first, at a broker with a paper account. An
+ * exchange with none has Practice in place of Broker paper: the API's `path`
+ * says which a portfolio walks (REQ-LEAD-COIN-18).
+ */
 export const STAGES: readonly LiveStage[] = [
   'sim_paper',
   'gateway_readonly',
@@ -51,6 +60,15 @@ export const STAGE_WORDS: Record<LiveStage, StageWords> = {
     },
     live: false,
   },
+  exchange_practice: {
+    get label() {
+      return t('Practice');
+    },
+    get means() {
+      return t("Stonks fills orders itself at the exchange's current prices. No order is placed.");
+    },
+    live: false,
+  },
   live_small: {
     get label() {
       return t('Real money, small');
@@ -81,7 +99,8 @@ export function atBroker(p: { kind: string; trading: string }): boolean {
 
 /**
  * The paper stamp's word for a portfolio stage: "BROKER PAPER" at the
- * broker's paper account, else "PAPER". Real money is always "LIVE".
+ * broker's paper account, else "PAPER" (Practice too: Stonks fills it).
+ * Real money is always "LIVE".
  */
 export function paperStampLabel(stage: string | null | undefined): string {
   return stage === 'broker_paper' ? t('BROKER PAPER') : t('PAPER');
@@ -90,6 +109,7 @@ export function paperStampLabel(stage: string | null | undefined): string {
 /** How a portfolio reads next to its name in a list: "live", "broker paper" or nothing. */
 export function portfolioModeNote(p: { trading: string; live_stage?: string | null }): string {
   if (p.trading === 'live') return ` (${t('live')})`;
+  if (p.live_stage === 'exchange_practice') return ` (${t('practice')})`;
   return p.live_stage === 'broker_paper' ? ` (${t('broker paper')})` : '';
 }
 
@@ -100,7 +120,7 @@ export function stageWords(stage: string): StageWords {
 /** A server sentence with stage ids ("live_small") put in trader words ("Real money, small"). */
 export function stageText(text: string): string {
   return text.replace(
-    /\b(sim_paper|gateway_readonly|broker_paper|live_small|live_scale)\b/g,
+    /\b(sim_paper|gateway_readonly|broker_paper|exchange_practice|live_small|live_scale)\b/g,
     (id) => stageWords(id).label,
   );
 }
@@ -129,6 +149,9 @@ const CHECK_LABELS: Record<string, string> = {
   tca_gap: msg('Costs close to what was expected'),
   read_only_kept: msg('No order sent while read-only'),
   opening_auction: msg('Orders went in at the opening auction'),
+  practice_path: msg('Practised where this broker lets you'),
+  practice_cash: msg('An amount to practise with'),
+  order_checks: msg('The exchange would take each order type'),
   top_stage: msg('Top stage'),
   uptime: msg('Broker link up in submit windows'),
   algos_in_paper: msg('Algos tried in paper'),
@@ -199,8 +222,16 @@ export function dirtyReasons(day: GateDayView, maxRejectRate = 0.02): string[] {
   return out;
 }
 
-/** The stages a demotion may lead to: every stage below `stage`. */
-export function lowerStages(stage: string): LiveStage[] {
-  const i = STAGES.indexOf(stage as LiveStage);
-  return i > 0 ? STAGES.slice(0, i) : [];
+/** Where `stage` stands on `path`. Practice and Broker paper are the same step. */
+export function stageStep(stage: string, path: readonly LiveStage[] = STAGES): number {
+  const at = path.indexOf(stage as LiveStage);
+  if (at >= 0) return at;
+  if (stage === 'exchange_practice') return path.indexOf('broker_paper');
+  return stage === 'broker_paper' ? path.indexOf('exchange_practice') : -1;
+}
+
+/** The stages a demotion may lead to: every stage of the path below `stage`. */
+export function lowerStages(stage: string, path: readonly LiveStage[] = STAGES): LiveStage[] {
+  const i = stageStep(stage, path);
+  return i > 0 ? path.slice(0, i) : [];
 }

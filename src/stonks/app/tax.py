@@ -55,6 +55,7 @@ from stonks.fx import FxRates, RatesUsed, load_fx_rates
 from stonks.fx.units import latest_marks, money_units
 from stonks.insights.realised import Realised, tax_realised
 from stonks.options.live.events import settled_fills
+from stonks.production.live.practice import own_fills
 from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 from stonks.tax import (
@@ -1124,7 +1125,8 @@ class TaxService:
                 f"SELECT f.id, f.ticker, {AS_TRADED}, f.fee, f.fee_currency, f.filled_at,"
                 " o.side"
                 " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
-                " WHERE f.portfolio_id = ? ORDER BY f.filled_at, f.id",
+                f" WHERE f.portfolio_id = ?{own_fills(state, portfolio_id)}"
+                " ORDER BY f.filled_at, f.id",
                 [portfolio_id],
             )
             pick_rows = state.sql(
@@ -1660,7 +1662,7 @@ def _fill(state: SqliteState, portfolio_id: str, fill_id: int) -> Any:
     rows = state.sql(
         f"SELECT f.id, f.ticker, {AS_TRADED}, f.filled_at, o.side FROM fills f"
         " JOIN orders o ON o.client_id = f.order_client_id"
-        " WHERE f.id = ? AND f.portfolio_id = ?",
+        f" WHERE f.id = ? AND f.portfolio_id = ?{own_fills(state, portfolio_id)}",
         [fill_id, portfolio_id],
     )
     return rows[0] if rows else None
@@ -1682,7 +1684,7 @@ def _refuse_locked_change(
     if changed and trades_real_money(stage):
         raise ConflictError(
             "the jurisdiction and base currency are locked while the portfolio trades real"
-            f" money ({stage}): demote it to broker_paper to change them"
+            f" money ({stage}): demote it to a lower stage to change them"
         )
 
 

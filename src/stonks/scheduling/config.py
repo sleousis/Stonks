@@ -52,7 +52,9 @@ DEFAULT_TRADING_ACTIONS: tuple[str, ...] = (
 #: Jobs whose run can send, change or cancel orders of a book that trades
 #: real money: the trading run, ticket submission, protective stops, algo
 #: slices and live options.
-LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
+LIVE_ORDER_ACTIONS = frozenset(
+    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "options_strategies"}
+)
 ResolvedBackend = Literal["api", "in_process", "local"]
 
 
@@ -102,7 +104,7 @@ class JobConfig(BaseModel):
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
     #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
-    #: ``stream_final``, ``data_plan_reminders``, ``trial_reruns``, ``plans``).
+    #: ``exchange_checks``, ``stream_final``, ``data_plan_reminders``, ``trial_reruns``, ``plans``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -165,7 +167,7 @@ def default_jobs() -> list[JobConfig]:
     owner of a real-money entry with no confirmed stop an hour after its
     fill, and skips while no portfolio trades real money. ``options_live`` (close plus 55 minutes) and
     ``options_expiry_watch`` (close minus 60 minutes) handle live options
-    and skip while ``[production.options] live = false``.
+    and skip while no portfolio trades them.
     ``live_gate_days`` (close plus 75 minutes)
     records the live stages' gate metrics and skips while no portfolio is
     past ``sim_paper``. ``engine_start`` (open minus 15 minutes) and
@@ -187,7 +189,9 @@ def default_jobs() -> list[JobConfig]:
     read-only snapshot of the full lake and records them.
     ``options_chain_snapshot`` (close plus 70 minutes, off by default)
     stores the end-of-day option chains of every held and watched
-    underlying.
+    underlying and those the running options strategies need.
+    ``options_strategies`` (close plus 110 minutes) runs one day of every
+    options strategy, on paper or as tickets, and skips while none runs.
     ``notification_digest`` (every 15 minutes) sends the daily summaries
     whose local time has passed.
     ``lab_stalls`` (every 10 minutes) alerts the owner and the admins of a
@@ -365,6 +369,16 @@ def default_jobs() -> list[JobConfig]:
             trigger=IntervalTriggerConfig(every_minutes=60),
             catch_up="none",
         ),
+        # REQ-LEAD-COIN-7 and -9: four times a day, what each connected crypto
+        # exchange key may do and whether the exchange is still in the EU
+        # register. Six hours apart, so a failed pass or two never makes a
+        # reading older than a day. Skips while no exchange is connected.
+        JobConfig(
+            name="exchange_checks",
+            action="exchange_checks",
+            trigger=IntervalTriggerConfig(every_minutes=360),
+            catch_up="latest",
+        ),
         JobConfig(
             name="broker_health",
             action="broker_health",
@@ -541,8 +555,8 @@ def default_jobs() -> list[JobConfig]:
             trigger=IntervalTriggerConfig(every_minutes=5),
             catch_up="none",
         ),
-        # Live options (roadmap 17.8), both skip while [production.options]
-        # live = false: after the tick, expiry closes and rolls as held
+        # Live options (roadmap 17.8), both skip while no portfolio
+        # trades them: after the tick, expiry closes and rolls as held
         # tickets; on expiry days an hour before the close, an alert for a
         # short option still in the money. Never caught up late.
         JobConfig(
@@ -558,6 +572,16 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=-60),
             params={"phase": "watch"},
             catch_up="none",
+        ),
+        # REQ-LEAD-OPT-1: one day of every running options strategy, after
+        # the day's option chains are stored (options_chain_snapshot). A
+        # missed evening is caught up the same night, before the next open.
+        # Skips while no strategy runs.
+        JobConfig(
+            name="options_strategies",
+            action="options_strategies",
+            trigger=SessionTriggerConfig(offset_minutes=110),
+            catch_up="latest",
         ),
         # Chats past Recently deleted or past retention (agentic chat 6.10).
         JobConfig(

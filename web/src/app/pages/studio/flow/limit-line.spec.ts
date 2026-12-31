@@ -41,6 +41,15 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     expect(Number(side.getAttribute('height'))).toBeCloseTo(Number(rule.getAttribute('y1')));
   });
 
+  it('has one sentence for a screen reader, with the limit as it is moved (REQ-FLOW-A11Y-3)', () => {
+    const { fixture, el } = make();
+    const said = () => el.querySelector('figure > .visually-hidden')!.textContent;
+    expect(said()).toContain('RSI was between 20.00 and 50.00, now 45.00, under 30 on 4 days.');
+    fixture.componentRef.setInput('limit', 21);
+    fixture.detectChanges();
+    expect(said()).toContain('under 21 on 1 day.');
+  });
+
   it('has a scale, so the line says how far it can go', () => {
     const { fixture, el } = make();
     const scale = () => [...el.querySelectorAll('.scale span')].map((s) => s.textContent?.trim());

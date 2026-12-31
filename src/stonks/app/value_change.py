@@ -44,6 +44,7 @@ from stonks.insights.flows import flows_between, lake_fx_loader
 from stonks.insights.models import Period, PeriodPnl
 from stonks.insights.pnl import period_pnl
 from stonks.insights.series import SeriesKind
+from stonks.insights.unconfirmed import unconfirmed_inflows
 from stonks.insights.value_change import (
     CashMove,
     Line,
@@ -129,7 +130,13 @@ class ValueChangeView(BaseModel):
     change: float | None = Field(description="end_value less start_value: the sum of the parts.")
     gain: float | None = Field(
         description="The change with deposits and withdrawals taken out. Null when one of them "
-        "has no exchange rate, since the gain would then hold money that was moved."
+        "has no exchange rate or cash is not confirmed as a deposit, since the gain would "
+        "then hold money that was moved."
+    )
+    unconfirmed: float | None = Field(
+        default=None,
+        description="Cash that went up at the broker with no listed reason. It is in what is "
+        "left over. Null when there is none.",
     )
     parts: ValuePartsView | None
     costs: ValueCostsView | None
@@ -230,6 +237,14 @@ class ValueChangeService:
             flows, flow_missing = flows_between(
                 state, portfolio_id, start.day, end.day, fx_loader=lake_fx_loader(self._ctx.lake)
             )
+            # never called a deposit, and never profit either (REQ-LEAD-CASH-5)
+            unconfirmed = sum(
+                m.amount
+                for m in unconfirmed_inflows(
+                    state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
+                )
+                if start.day < m.day <= end.day
+            )
             between = _between(state, book, start, end)
             ledger = None if book.at_broker else _split_ledger(state, portfolio_id)
         between.moves += [_Move("deposit", f.day, f.amount, None, None) for f in flows]
@@ -245,7 +260,8 @@ class ValueChangeService:
             start_value=start.total,
             end_value=end.total,
             change=result.change,
-            gain=None if flow_missing else result.gain,
+            gain=None if flow_missing or unconfirmed else result.gain,
+            unconfirmed=round(unconfirmed, 2) or None,
             parts=_parts(result.parts, book.base),
             costs=ValueCostsView(**vars(result.costs), currency=book.base),
             unexplained=ValueUnexplainedView(**vars(result.unexplained), currency=book.base),
@@ -263,7 +279,7 @@ class ValueChangeService:
             unpriced=list(result.unpriced),
             fx_missing=missing,
             currency_not_counted=foreign,
-            notes=_notes(book, result, missing, flow_missing, foreign),
+            notes=_notes(book, result, missing, flow_missing, foreign, unconfirmed),
         )
 
     def _book(self, state: Any, portfolio_id: str) -> _Book:
@@ -662,6 +678,7 @@ def _notes(
     missing: Sequence[str],
     flow_missing: Sequence[str],
     foreign: bool,
+    unconfirmed: float = 0.0,
 ) -> list[str]:
     notes: list[str] = []
     if result.unpriced:
@@ -677,6 +694,11 @@ def _notes(
     if flow_missing:
         notes.append(
             f"A deposit or withdrawal in {', '.join(flow_missing)} could not be converted, so it "
+            "is in what is left over and there is no gain to quote."
+        )
+    if unconfirmed:
+        notes.append(
+            f"Cash went up by {unconfirmed:,.2f} {book.base}, not confirmed as a deposit, so it "
             "is in what is left over and there is no gain to quote."
         )
     if foreign:
