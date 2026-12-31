@@ -551,8 +551,9 @@ def _clock_bars_per_year(
 ) -> float:
     """Steps of the shared clock in a year: a mixed universe keeps the
     calendar of the names that rest."""
-    known = {cast(AssetClass, c) for c in classes.values() if c in get_args(AssetClass)}
-    names = known | {common} if forward.mixed else {common}
+    names: set[AssetClass] = {common}
+    if forward.mixed:
+        names |= {cast(AssetClass, c) for c in classes.values() if c in get_args(AssetClass)}
     return min(periods_per_year(c, request.interval) for c in names)
 
 
