@@ -207,18 +207,23 @@ class AccountErasure:
         ip: str | None = None,
         replay: bool = False,
         reason: str | None = None,
-    ) -> None:
+        still: Callable[[str], bool] | None = None,
+    ) -> bool:
         """Erase one account. ``replay``: the deletion already happened once
         and a restore brought the account back (REQ-QUAL-PRIV-4), so the
         last-admin and live-portfolio checks that guard a first deletion
         are skipped. ``reason``: why an admin deleted it (kept in the
         audit row, REQ-BOOKS-SEC-4). :class:`ErasureIncomplete` when a table
-        refused a write: nothing is erased and the account stays due."""
+        refused a write: nothing is erased and the account stays due.
+        ``still`` is asked inside the write lock, and False when it says no.
+        The person's files go after the commit, so an erasure that rolls
+        back has lost none."""
         try:
-            self._erase(user_id, actor=actor, by=by, ip=ip, replay=replay, reason=reason)
+            return self._erase(
+                user_id, actor=actor, by=by, ip=ip, replay=replay, reason=reason, still=still
+            )
         except ErasureIncomplete as exc:
-            # inside a caller's transaction, which still has to roll back,
-            # the caller does this (:meth:`erase_each`)
+            # a caller's transaction still has to roll back
             if not self._state.con.in_transaction:
                 self.keep_due(user_id, exc, actor=actor, ip=ip, close=replay)
             raise
@@ -233,14 +238,10 @@ class AccountErasure:
         counts = {"erased": 0, "blocked": 0, "failed": 0}
         for user_id in user_ids:
             try:
-                with self._state.transaction():
-                    if not still(user_id):
-                        continue
-                    self.erase(user_id, actor=actor, by=by)
-                counts["erased"] += 1
-            except ErasureIncomplete as exc:
+                if self.erase(user_id, actor=actor, by=by, still=still):
+                    counts["erased"] += 1
+            except ErasureIncomplete:  # noted by erase, which keeps it due
                 counts["blocked"] += 1
-                self.keep_due(user_id, exc, actor=actor)
             except ErasureRefused as exc:
                 counts["blocked"] += 1
                 _log.warning("account.deletion_blocked", user_id=user_id, code=exc.code)
@@ -295,8 +296,11 @@ class AccountErasure:
         ip: str | None,
         replay: bool,
         reason: str | None,
-    ) -> None:
+        still: Callable[[str], bool] | None,
+    ) -> bool:
         with self._state.transaction():
+            if still is not None and not still(user_id):
+                return False
             try:
                 user = UserRepository(self._state).get(user_id)
             except NotFound:
@@ -342,6 +346,7 @@ class AccountErasure:
                 shutil.rmtree(path, ignore_errors=True)
             else:
                 path.unlink(missing_ok=True)
+        return True
 
     # ---- helpers -------------------------------------------------------------------
 

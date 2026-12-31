@@ -528,6 +528,34 @@ def test_an_error_on_one_dormant_account_leaves_the_others_to_go(db, monkeypatch
     assert _user(db, second)["deleted_at"] is not None
 
 
+def test_the_persons_files_go_after_the_deletion_is_stored(db, tmp_path, monkeypatch):
+    """Inside the write lock a slow disk would hold every other writer, and
+    a deletion that rolled back would have lost the files."""
+    import shutil
+
+    from stonks.accounts.hooks import exports
+
+    uid = _sleeper(db)
+    _run(db)
+    folder = tmp_path / "files-of-one-person"
+    folder.mkdir()
+    erase = exports.ExportsHook.erase
+    monkeypatch.setattr(
+        exports.ExportsHook, "erase", lambda self, ctx: (erase(self, ctx), ctx.files.append(folder))
+    )
+    stored: list[bool] = []
+    remove = shutil.rmtree
+
+    def watched(path, **kw):
+        if Path(path) == folder:
+            stored.append(_user(db, uid)["deleted_at"] is not None)
+        remove(path, **kw)
+
+    monkeypatch.setattr(shutil, "rmtree", watched)
+    _run(db, now=NOW + timedelta(days=31))
+    assert stored == [True] and not folder.exists()
+
+
 def test_dry_run_neither_warns_nor_erases(db):
     uid = add_user(db, "sleepy@example.com", Role.TRADER)
     old = _iso(NOW - timedelta(days=800))

@@ -242,6 +242,7 @@ def test_a_calendar_day_opens_its_trades_and_a_review_saves(browse, stack, viewp
     v = browse(person)
     page = _open(v, "/journal?tab=calendar")
     days = page.locator("table.cal button.day-pick")
+    expect(days.first).to_be_visible()  # the days are read after the page
     sizes = [d.bounding_box() for d in days.all()]
     assert len(sizes) >= 28
     assert all(b and b["width"] >= 44 and b["height"] >= 44 for b in sizes), sizes
