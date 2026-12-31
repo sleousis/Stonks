@@ -246,6 +246,8 @@ A wrong or planted price makes a strategy buy or sell the wrong thing, or the wr
 | A live order far from the broker's price is dropped | order | `tests/unit/test_live_safeguards.py::test_a_gap_since_the_decision_drops_an_opening_order_only` |
 | Live caps bound every order and every day | order | `tests/unit/test_live_safeguards.py::test_per_order_and_per_day_caps_clip_opening_orders` |
 
+The European filings index (`stonks ingest europe`) is one more outside source of company figures. Its text is read as numbers only, a report it garbles is skipped (`tests/unit/test_european_filings.py::test_a_malformed_report_is_skipped_like_a_broken_one`), and no factor, screen or order uses the figures yet. A compared paid source adds only a record file, and none is in use.
+
 **Risk left:** The second price source is off until an admin turns it on (G7), and a small error that both sources share passes. Company figures and news have no second source, so a strategy built on them can be misled inside the caps.
 
 ### T12. Hostile text reaching the assistant

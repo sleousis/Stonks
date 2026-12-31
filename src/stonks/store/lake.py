@@ -3187,6 +3187,13 @@ class DuckDBLake:
         ).fetchdf()
         return _dates_to_python(df, ("period_start", "period_end", "filing_date"))
 
+    def get_european_facts(self, tickers: Sequence[str] | None = None) -> pd.DataFrame:
+        """Stored versions of EU and UK companies' yearly figures
+        (:mod:`stonks.store.european_facts`), oldest known first."""
+        from stonks.store.european_facts import read_european_facts
+
+        return read_european_facts(self, tickers)
+
     def tickers_by_cusip(self, cusips: Sequence[str]) -> dict[str, str]:
         """``cusip -> instrument id`` for the CUSIPs the lake knows. Where a
         CUSIP maps to several listings, the primary ticker wins, then the
