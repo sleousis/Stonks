@@ -147,6 +147,24 @@ describe('LabComparePage', () => {
     expect(note).toContain('has no test results or curve');
   });
 
+  it('names two runs of the same minute apart, everywhere (U-24)', async () => {
+    const one = detail('lab_1', { started_at: '2026-09-25T10:00:05Z' });
+    const two = detail('lab_2', {
+      started_at: '2026-09-25T10:00:40Z',
+      best_params: { lookback_days: 60 },
+    });
+    await open([two, one], 'lab_1');
+    (await nextRequest(http, '/api/lab/ledger/lab_1')).flush(one);
+    (await nextRequest(http, '/api/lab/ledger/lab_2')).flush(two);
+    await settle();
+    const options = [...el.querySelectorAll('#cmp-a option')].map((o) => o.textContent!.trim());
+    expect(options[0]).toMatch(/run 2 of 2$/);
+    expect(options[1]).toMatch(/run 1 of 2$/);
+    const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent!.trim());
+    expect(heads).toEqual([`A: ${options[1]}`, `B: ${options[0]}`]);
+    expect(el.querySelector('.differences')?.textContent).toBe('A and B differ in: Lookback days.');
+  });
+
   it('keeps a picked run in the address', async () => {
     const runs = [detail('lab_1'), detail('lab_2'), detail('lab_3')];
     await open(runs);

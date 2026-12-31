@@ -21,7 +21,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { LabNav } from './lab-nav';
 import { strategyTitle } from './lab-requests';
 import { className } from './ledger.page';
-import { type NamedRun, runGroups, runNote, runSide } from './run-compare';
+import { type NamedRun, runGroups, runNames, runNote, runSide } from './run-compare';
 
 /** How many recent runs the two lists offer. */
 const PAGE = 100;
@@ -208,7 +208,13 @@ export class LabComparePage {
     return this.options().some((r) => r.id === id);
   }
 
+  private readonly names = computed(() => runNames(this.options(), (r) => this.plainName(r)));
+
   protected nameOf(r: LedgerRunView): string {
+    return this.names().get(r.id) ?? this.plainName(r);
+  }
+
+  private plainName(r: LedgerRunView): string {
     return `${this.strategyName(r.strategy_class)}, ${formatDateTime(r.started_at)}`;
   }
 

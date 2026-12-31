@@ -138,7 +138,7 @@ describe('DraftCompare', () => {
     (await nextRequest(http, '/api/jobs/job_1')).flush(job(1, 25));
     http.match('/api/jobs/job_3').forEach((r) => r.flush(job(3, 25)));
     await settle();
-    expect(el.querySelector('thead th')!.textContent).toContain('Backtest 1');
+    expect(el.querySelector('thead th')!.textContent).toContain('A: Backtest 1');
     http.verify();
   });
 
