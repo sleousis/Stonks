@@ -47,6 +47,7 @@ _FORCE = typer.Option(
 
 
 def _settings(config: Path | None):
+    from stonks.cli_data_folder import say_data_folder
     from stonks.config import configured_secrets, load_settings
     from stonks.env_secrets import load_env
     from stonks.logging import configure_logging
@@ -54,6 +55,7 @@ def _settings(config: Path | None):
     load_env()
     settings = load_settings(config)
     configure_logging(level=settings.logging.level, secrets=configured_secrets(settings))
+    say_data_folder(settings)
     return settings
 
 

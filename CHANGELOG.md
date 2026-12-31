@@ -33,6 +33,11 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - state migration 169: how each investing plan acts is stored in a new form.
 - state migration 178: price alerts can be about earnings and ex-dividend dates. The version before cannot read such an alert, so delete those first if you go back without the backup.
 
+### Settings file
+
+- Upgrading: Stonks loads only the `.env` of its own checkout or install. A `.env` in a folder above it is no longer picked up: move it, or name it with `STONKS_ENV_FILE`. See [docs/container-env.md](docs/container-env.md#which-env-is-read).
+- A `stonks` command that changes data names its data folder on stderr.
+
 ### Shell commands
 
 - Upgrading: every refused command ends with exit code 2. A name that is not there, a change that conflicts, a refused promotion and a trading run that cannot start ended with 1 in some commands before. 1 now only means a failed check or failed work. `stonks options ingest` ends with 1 when every name failed.

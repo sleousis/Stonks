@@ -41,7 +41,7 @@ describe('compareSeries', () => {
   it('names both benchmarks when they differ', () => {
     const other = { ...B, benchmark: { name: 'QQQ', equity: line(300, 330) } };
     const labels = compareSeries(A, other).map((s) => s.label);
-    expect(labels).toEqual(['Backtest 1', 'Backtest 2', 'SPY (A)', 'QQQ (B)']);
+    expect(labels).toEqual(['A: Backtest 1', 'B: Backtest 2', 'SPY (A)', 'QQQ (B)']);
   });
 
   it('draws nothing for a side without a curve', () => {

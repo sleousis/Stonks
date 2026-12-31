@@ -18,16 +18,16 @@ import {
 
 /** What each lane is for, under its name (design section 15, "From scratch"). */
 export const LANE_HINTS: Record<Lane, string> = {
-  choose_from: msg('The names it may buy.'),
-  measure: msg('The numbers it works out for each name.'),
+  choose_from: msg('The stocks it may buy.'),
+  measure: msg('The numbers it works out for each stock.'),
   decide: msg('When it buys, when it sells and how many it holds.'),
-  how_much: msg('How much money goes into each name.'),
+  how_much: msg('How much money goes into each stock.'),
   holdings: msg('What it would hold in the end. Your portfolio’s limits still apply.'),
 };
 
 /** The words on each lane's Add button, before a choice is made. */
 export const ADD_WORDS: Record<Lane, string> = {
-  choose_from: msg('Add a list of names'),
+  choose_from: msg('Add a list of stocks'),
   measure: msg('Add a measure'),
   decide: msg('Add a rule'),
   how_much: msg('Add how much'),

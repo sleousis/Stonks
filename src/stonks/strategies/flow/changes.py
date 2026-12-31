@@ -37,7 +37,7 @@ _SETTING = Words("“{b}”: {s} went from {x} to {y}.", "«{b}»: {s} από {x
 _LIMIT = Words("“{b}”: a limit went from {x} to {y}.", "«{b}»: ένα όριο από {x} σε {y}.")
 _ROWS = Words("The conditions of “{b}” changed.", "Άλλαξαν οι συνθήκες στο «{b}».")
 _NAMES = Words(
-    "“{b}”: {x} names became {y}, {n} of them new.",
+    "“{b}”: {x} stocks became {y}, {n} of them new.",
     "«{b}»: από {x} τίτλους σε {y}, από τους οποίους {n} νέοι.",
 )
 _READS = Words("“{b}”: {i} now reads “{x}”.", "«{b}»: {i} διαβάζει πλέον «{x}».")

@@ -143,6 +143,26 @@ function figures(section: Element | null): Record<string, string> {
   );
 }
 
+describe('the days a backtest covers (U-17)', () => {
+  it('names the days it has prices for, not the days it asked for', async () => {
+    TestBed.configureTestingModule({ providers: [provideFakeChart(new FakeChartEngine())] });
+    const fixture = TestBed.createComponent(BacktestResultView);
+    fixture.componentRef.setInput('result', {
+      ...BACKTEST_RESULT,
+      start: '2021-12-31',
+      end: '2026-12-31',
+      equity: [
+        { timestamp: '2025-05-22T00:00:00', value: 100 },
+        { timestamp: '2026-12-30T00:00:00', value: 101 },
+      ],
+    });
+    await fixture.whenStable();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('2025-05-22 to 2026-12-30');
+    expect(text).not.toContain('2021-12-31');
+  });
+});
+
 describe('BacktestResultView with Phase 9 figures', () => {
   async function render() {
     const engine = new FakeChartEngine();

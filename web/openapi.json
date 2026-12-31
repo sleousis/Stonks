@@ -12601,6 +12601,7 @@
                 "type": "null"
               }
             ],
+            "description": "What the book made since previous_day, deposits and withdrawals taken out: new money is never a gain. Null also when one of them has no exchange rate.",
             "title": "Change"
           },
           "change_pct": {
@@ -12612,7 +12613,7 @@
                 "type": "null"
               }
             ],
-            "description": "change / the previous value (0.01 = +1%).",
+            "description": "The time-weighted return behind change (0.01 = +1%).",
             "title": "Change Pct"
           },
           "currency": {
@@ -12632,6 +12633,12 @@
             "format": "date",
             "title": "Day",
             "type": "string"
+          },
+          "net_flows": {
+            "default": 0.0,
+            "description": "Deposits less withdrawals since previous_day. In value, not in change.",
+            "title": "Net Flows",
+            "type": "number"
           },
           "previous_day": {
             "anyOf": [
@@ -21384,7 +21391,7 @@
           },
           "names_chosen": {
             "default": false,
-            "description": "Its names were chosen knowing what happened later.",
+            "description": "Its stocks were chosen knowing what happened later.",
             "title": "Names Chosen",
             "type": "boolean"
           },
@@ -29687,7 +29694,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why worst move, best move and exit efficiency are empty: no_bars (no daily bars), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25).",
+            "description": "Why worst move, best move and exit efficiency are empty: no_bars (no daily bar falls inside the trade, the ticker may have others), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25).",
             "title": "Excursions Missing"
           },
           "exit_at": {
@@ -46791,6 +46798,18 @@
             "description": "In the `history_currency` of the answer.",
             "title": "End Value",
             "type": "number"
+          },
+          "gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the portfolio made: change less net_flows and unconfirmed_flows, so a deposit is never a gain. The figure to show first. Null without a start value, or when a deposit or withdrawal has no exchange rate. In the `history_currency` of the answer.",
+            "title": "Gain"
           },
           "net_flows": {
             "default": 0.0,

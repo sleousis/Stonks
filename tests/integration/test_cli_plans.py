@@ -40,7 +40,7 @@ def cli(tmp_path, monkeypatch):
     def run(*args: str, ok: bool = True) -> str:
         out = runner.invoke(app, ["plans", *args, *WHO])
         assert (out.exit_code == 0) is ok, out.output
-        return out.output
+        return out.stdout if ok else out.output
 
     return run, pid
 

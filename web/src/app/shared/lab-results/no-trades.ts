@@ -27,7 +27,7 @@ export const NO_TRADE_TEXTS: Readonly<Record<NoTradesView['code'], string>> = {
     'The earnings calendar has {reports} reports of these companies between {start} and {end}, and {ranked} of them could be ranked. A report needs {prior} earlier reports of its company and {peers} peer reports in the {peer_days} days before it.',
   ),
   no_signals: msg(
-    '{strategy} gave no buy signal on any of the {days} days for the {names} names it was asked about.',
+    '{strategy} gave no buy signal on any of the {days} days for the {names} stocks it was asked about.',
   ),
   no_orders: msg('{strategy} gave signals on {signal_days} days, but its rules placed no order.'),
   no_fills: msg(
