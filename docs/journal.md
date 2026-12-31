@@ -71,7 +71,8 @@ With daily bars the entry day's whole range counts.
 Worst move, best move and exit efficiency need a daily bar on the entry
 day, on the exit day, and no gap longer than 5 days between (a long
 weekend). Otherwise they stay empty and `excursions_missing` says why:
-`no_bars`, `partial_bars`, or `other_currency` when an imported trade is
+`no_bars` when no daily bar falls inside the trade (the ticker may have
+bars on other days), `partial_bars`, or `other_currency` when an imported trade is
 priced in another currency than the bars. They are never worked out from
 part of the bars.
 

@@ -221,7 +221,7 @@ const STOP_SOURCES: Record<string, string> = {
                     }}
                   </p>
                 }
-                @if (noMoves(l.excursions_missing); as why) {
+                @if (noMoves(l.excursions_missing, l.is_open); as why) {
                   <p class="muted">{{ why }}</p>
                 }
                 @if (l.stop_price !== null && l.stop_price !== undefined) {
@@ -586,8 +586,8 @@ export class JournalTradePage {
     return sourceLabel(source);
   }
 
-  protected noMoves(reason: string | null | undefined): string | null {
-    return excursionsNote(reason);
+  protected noMoves(reason: string | null | undefined, isOpen: boolean): string | null {
+    return excursionsNote(reason, isOpen);
   }
 
   protected stopSource(source: string | null | undefined): string {

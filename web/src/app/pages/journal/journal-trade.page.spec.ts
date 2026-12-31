@@ -169,6 +169,18 @@ describe('JournalTradePage', () => {
     expect(text).toContain('Synced from your broker');
   });
 
+  it('never says a ticker has no prices when none fell inside the trade (U-16)', async () => {
+    create(true);
+    const none = { mae_pct: null, mfe_pct: null, exit_efficiency: null };
+    const day = leg({ ...none, excursions_missing: 'no_bars', is_open: false });
+    const open = leg({ ...none, excursions_missing: 'no_bars', is_open: true });
+    await load(detail({ legs: [day, open] }));
+    const text = el.textContent ?? '';
+    expect(text).toContain('No closing price fell inside this trade, so the moves are not shown.');
+    expect(text).toContain('No closing price has come in since this trade opened');
+    expect(text).not.toContain('No daily prices are stored');
+  });
+
   it('saves the review with parsed labels and the plan flag', async () => {
     create(true);
     await load();
