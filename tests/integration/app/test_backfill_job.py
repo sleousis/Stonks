@@ -474,6 +474,149 @@ def test_a_backfill_that_was_not_running_is_left_alone(paid):
         svc.shutdown()
 
 
+# ---- a run that ends by itself starts again --------------------------------------------
+
+
+class FlakyVendor(FakeVendor):
+    """Its first ``bad`` runs end with a database error."""
+
+    def __init__(self, bad: int = 1) -> None:
+        super().__init__()
+        self.bad = bad
+        self.runs = 0
+
+    def set_request_meter(self, meter) -> None:  # type: ignore[override]
+        if meter is not None:  # once per run, before anything is fetched
+            self.runs += 1
+            if self.runs <= self.bad:
+                raise RuntimeError("the database is locked")
+        super().set_request_meter(meter)
+
+
+def _short_pauses(monkeypatch, first: float = 0.05) -> None:
+    from stonks.app import backfill_job
+
+    monkeypatch.setattr(backfill_job, "RESTART_FIRST_SECONDS", first)
+
+
+def test_a_run_ended_by_an_error_starts_again_until_it_is_done(paid, monkeypatch):
+    _short_pauses(monkeypatch)
+    vendor = FlakyVendor(bad=3)
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert wait_until(lambda: svc.backfill.status().state == "finished", WAIT)
+        assert svc.backfill.failure() is None
+    finally:
+        svc.shutdown()
+    assert vendor.runs == 4
+    assert _summary(paid)["summary"]["daily"].remaining == 0
+
+
+def test_a_run_that_lost_the_lake_lane_starts_again(paid, monkeypatch):
+    from stonks.app import backfill_job
+
+    _short_pauses(monkeypatch)
+    monkeypatch.setattr(backfill_job, "_LANE_POLL_SECONDS", 0.02)
+    paid.ingest.backfill.lane_wait_minutes = 0.005  # 0.3 s
+    svc = _services(paid, FakeVendor())
+    holder, free = _hold_lane(svc)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert svc.backfill.wait(10.0)
+        free.set()
+        holder.join(WAIT)
+        assert wait_until(lambda: svc.backfill.status().state == "finished", WAIT)
+    finally:
+        free.set()
+        svc.shutdown()
+
+
+def test_a_unit_longer_than_the_stop_timeout_does_not_lose_the_restart(paid, monkeypatch):
+    from stonks.app import backfill_job
+
+    monkeypatch.setattr(backfill_job, "STOP_TIMEOUT_SECONDS", 0.05)
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        assert svc.backfill.drain_stop() is True
+        svc.backfill.drain_restart()
+        # the unit takes many times the timeout, and only then ends
+        assert not wait_until(lambda: not svc.backfill.running_thread(), 0.5)
+        vendor.release.set()
+        assert wait_until(lambda: svc.backfill.status().state == "finished", WAIT)
+    finally:
+        vendor.release.set()
+        svc.shutdown()
+
+
+def test_while_it_waits_to_start_again_it_says_so_and_can_be_paused(paid, monkeypatch):
+    _short_pauses(monkeypatch, first=WAIT * 10)
+    vendor = FlakyVendor()
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert svc.backfill.wait(WAIT)
+        assert "starts again by itself at" in (svc.backfill.status().detail or "")
+        assert "the database is locked" in (svc.backfill.failure() or "")
+        [block] = [b for b in svc.degraded.blocks() if b.block == "backfill"]
+        assert "starts again by itself at" in block.message
+
+        assert svc.backfill.pause().state == "paused"
+        assert svc.backfill.failure() is None
+        svc.backfill.resume()  # a person does not wait for the pause to end
+        assert wait_until(lambda: svc.backfill.status().state == "finished", WAIT)
+    finally:
+        svc.shutdown()
+
+
+def test_a_backup_during_the_pause_holds_the_restart_back(paid, monkeypatch):
+    _short_pauses(monkeypatch, first=0.3)
+    svc = _services(paid, FlakyVendor())
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert svc.backfill.wait(WAIT)
+        assert svc.backfill.hold("backup") is True
+        assert not wait_until(lambda: svc.backfill.running_thread(), 0.8)
+        svc.backfill.release("backup")
+        assert wait_until(lambda: svc.backfill.status().state == "finished", WAIT)
+    finally:
+        svc.shutdown()
+
+
+def test_nothing_starts_again_once_the_app_stops(paid, monkeypatch):
+    _short_pauses(monkeypatch, first=0.3)
+    vendor = FlakyVendor()
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert svc.backfill.wait(WAIT)
+        svc.backfill.stop_hosted()
+        assert not wait_until(lambda: svc.backfill.running_thread(), 0.8)
+    finally:
+        svc.shutdown()
+    assert vendor.runs == 1
+
+
+def test_a_setup_problem_waits_for_a_person(paid, monkeypatch):
+    _short_pauses(monkeypatch)
+    svc = _services(paid, FakeVendor())
+
+    def refuse() -> FakeVendor:
+        raise ConfigurationError("no key")
+
+    svc.backfill.use_source(refuse)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert svc.backfill.wait(WAIT)
+        assert not wait_until(lambda: svc.backfill.running_thread(), 0.5)
+        assert "by itself" not in (svc.backfill.failure() or "")
+    finally:
+        svc.shutdown()
+
+
 # ---- restarts --------------------------------------------------------------------------
 
 

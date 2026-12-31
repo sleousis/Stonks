@@ -52,6 +52,7 @@ from stonks.ingest.sources.eodhd import (
     _log_unknown_vendor_value,
     _parse_date,
 )
+from stonks.ingest.sources.paging import Page, read_pages
 
 __all__ = [
     "IndexChangeRow",
@@ -372,20 +373,20 @@ def fetch_treasury(get: Getter, curve: TreasuryCurve, year: int) -> list[Treasur
     path = TREASURY_PATHS.get(curve)
     if path is None:
         raise DataSourceError(f"no Treasury endpoint for curve {curve!r}")
-    out: list[TreasuryRateRow] = []
-    offset = 0
-    while True:
+
+    def page(offset: int) -> Page[TreasuryRateRow]:
         params = {"filter[year]": str(year), "fmt": "json"}
         if offset:
             params["page[offset]"] = str(offset)
         payload = get(path, params)
-        items = payload.get("data") if isinstance(payload, dict) else None
-        out.extend(parse_treasury(curve, payload))
-        links = payload.get("links") if isinstance(payload, dict) else None
-        has_next = isinstance(links, dict) and bool(links.get("next"))
-        if not has_next or not isinstance(items, list) or not items:
-            return out
-        offset += len(items)
+        body = _dict(payload)
+        return Page(
+            rows=parse_treasury(curve, payload),
+            items=_items(body.get("data")),
+            more=bool(_dict(body.get("links")).get("next")),
+        )
+
+    return list(read_pages(page, what=f"Treasury {curve} rates of {year}"))
 
 
 # ---- IPO and split calendars --------------------------------------------------------
@@ -503,5 +504,5 @@ def fetch_identifiers(
             rows.append(ids)
     total = _coerce_optional_float(meta.get("total"))
     return IdentifierPage(
-        rows=tuple(rows), size=len(items), total=int(total) if total is not None else 0
+        rows=tuple(rows), size=len(items), total=int(total) if total is not None else None
     )
