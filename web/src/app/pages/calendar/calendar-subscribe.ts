@@ -14,12 +14,13 @@ import { CalendarsService } from '../../api/calendars.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatAgo } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-subscribe-view';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { ErrorState } from '../../shared/ui/states';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { ErrorState } from '../../shared/ui/states';
 
 /**
  * Your calendar in another app (REQ-UNIV-CAL-17, -23, -24): a read-only
@@ -29,7 +30,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 @Component({
   selector: 'app-calendar-subscribe',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, PermissionNote, TranslatePipe, CopyButton],
+  imports: [BusyButton, ErrorState, PermissionNote, TranslatePipe, CopyButton],
   template: `
     <details class="subscribe" [open]="!!outcome() || !!created()">
       <summary>
@@ -72,23 +73,29 @@ import { PermissionNote } from '../../shared/ui/permission-note';
             }}
           </p>
         }
-        @if (canManage()) {
+        @if (feed.error(); as err) {
+          <app-error-state
+            [title]="'Could not load your feed URL' | t"
+            [error]="err"
+            (retry)="feed.reload()"
+          />
+        } @else if (canManage()) {
           <div class="actions">
-            <button type="button" class="btn" (click)="makeFeed()" [disabled]="busy()">
-              {{ shown()?.active ? ('Make a new URL' | t) : ('Make a feed URL' | t) }}
+            <button type="button" class="btn" (click)="makeFeed()" [appBusy]="busy()">
+              {{ feedNow()?.active ? ('Make a new URL' | t) : ('Make a feed URL' | t) }}
             </button>
-            @if (shown()?.active) {
+            @if (feedNow()?.active) {
               <button
                 type="button"
                 class="btn btn-tertiary"
                 (click)="stopFeed()"
-                [disabled]="busy()"
+                [appBusy]="busy()"
               >
                 {{ 'Stop the URL' | t }}
               </button>
             }
           </div>
-          @if (shown(); as f) {
+          @if (feedNow(); as f) {
             @if (f.active) {
               <p class="muted small">
                 {{
@@ -117,7 +124,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
             (retry)="push.reload()"
           />
         }
-        @for (p of push.hasValue() ? push.value() : []; track p.provider) {
+        @for (p of providers(); track p.provider) {
           @if (!p.available) {
             <p class="muted">{{ p.unavailable_reason }}</p>
           } @else if (!p.connected) {
@@ -128,7 +135,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
               }}
             </p>
             @if (canManage()) {
-              <button type="button" class="btn" (click)="connect(p.provider)" [disabled]="busy()">
+              <button type="button" class="btn" (click)="connect(p.provider)" [appBusy]="busy()">
                 {{ 'Connect {name}' | t: { name: p.label } }}
               </button>
             } @else {
@@ -175,7 +182,8 @@ import { PermissionNote } from '../../shared/ui/permission-note';
                 type="button"
                 class="btn"
                 (click)="pushNow()"
-                [disabled]="busy() || !p.calendar_id"
+                [disabled]="!p.calendar_id"
+                [appBusy]="busy()"
               >
                 {{ 'Push now' | t }}
               </button>
@@ -183,7 +191,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
                 type="button"
                 class="btn btn-tertiary"
                 (click)="disconnect()"
-                [disabled]="busy()"
+                [appBusy]="busy()"
               >
                 {{ 'Disconnect' | t }}
               </button>
@@ -270,8 +278,12 @@ export class CalendarSubscribe {
   protected readonly connectAction = msg('Connect a calendar');
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
   protected readonly feed = resource({ loader: () => this.api.feed() });
-  protected readonly shown = computed(() => (this.feed.hasValue() ? this.feed.value() : null));
   protected readonly push = resource({ loader: () => this.api.pushStatus() });
+  /** A failed read has no value to ask: asking for it would end the whole page. */
+  protected readonly feedNow = computed(() =>
+    this.feed.hasValue() ? this.feed.value() : undefined,
+  );
+  protected readonly providers = computed(() => (this.push.hasValue() ? this.push.value() : []));
   protected readonly created = signal<CalendarFeedCreated | null>(null);
   protected readonly calendars = signal<PushCalendarView[]>([]);
   protected readonly busy = signal(false);

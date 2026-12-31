@@ -56,7 +56,8 @@
                     <button
                       type="button"
                       class="btn btn-compact"
-                      [disabled]="busy() || !canManage()"
+                      [disabled]="!canManage()"
+                      [appBusy]="busy()"
                       (click)="startMark(d, line, 'done')"
                     >
                       {{ 'Done' | t }}
@@ -64,7 +65,8 @@
                     <button
                       type="button"
                       class="btn btn-compact"
-                      [disabled]="busy() || !canManage()"
+                      [disabled]="!canManage()"
+                      [appBusy]="busy()"
                       (click)="startMark(d, line, 'changed')"
                     >
                       {{ 'Changed' | t }}
@@ -72,7 +74,8 @@
                     <button
                       type="button"
                       class="btn btn-compact"
-                      [disabled]="busy() || !canManage()"
+                      [disabled]="!canManage()"
+                      [appBusy]="busy()"
                       (click)="skipLine(d, line)"
                     >
                       {{ 'Skipped' | t }}
@@ -149,7 +152,7 @@
                             <button
                               type="button"
                               class="btn"
-                              [disabled]="busy()"
+                              [appBusy]="busy()"
                               (click)="saveMark('old')"
                             >
                               {{ 'Yes, from before' | t }}
@@ -158,7 +161,7 @@
                             <button
                               type="button"
                               class="btn"
-                              [disabled]="busy()"
+                              [appBusy]="busy()"
                               (click)="saveMark('new')"
                             >
                               {{ 'No, after it' | t }}
@@ -168,7 +171,7 @@
                         </div>
                       } @else {
                         <div class="actions">
-                          <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                          <button type="submit" class="btn btn-primary" [appBusy]="busy()">
                             {{ 'Save' | t }}
                           </button>
                           <button type="button" class="btn" (click)="marking.set(null)">
@@ -188,7 +191,8 @@
             <button
               type="button"
               class="btn btn-primary"
-              [disabled]="busy() || !canManage()"
+              [disabled]="!canManage()"
+              [appBusy]="busy()"
               (click)="answer(d, true)"
             >
               {{ 'Yes, buy it' | t }}
@@ -196,7 +200,8 @@
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || !canManage()"
+              [disabled]="!canManage()"
+              [appBusy]="busy()"
               (click)="answer(d, false)"
             >
               {{ 'Not this time' | t }}
@@ -212,7 +217,8 @@
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || !canManage()"
+              [disabled]="!canManage()"
+              [appBusy]="busy()"
               (click)="chooseMoney(d, 'skip')"
             >
               {{ 'Skip it' | t }}
@@ -220,7 +226,8 @@
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || !canManage()"
+              [disabled]="!canManage()"
+              [appBusy]="busy()"
               (click)="chooseMoney(d, 'invest_what_arrived')"
             >
               {{ 'Invest what arrived' | t }}
@@ -228,7 +235,8 @@
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || !canManage()"
+              [disabled]="!canManage()"
+              [appBusy]="busy()"
               (click)="chooseMoney(d, 'wait')"
             >
               {{ 'Wait 5 more trading days' | t }}
@@ -240,7 +248,8 @@
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || !canManage()"
+              [disabled]="!canManage()"
+              [appBusy]="busy()"
               (click)="catchUp(d)"
             >
               {{ 'Buy this date after all' | t }}

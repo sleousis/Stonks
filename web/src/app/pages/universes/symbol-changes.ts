@@ -13,6 +13,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
 const TICKER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
@@ -26,7 +27,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 @Component({
   selector: 'app-symbol-changes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, LoadingState, EmptyState, ErrorState],
+  imports: [BusyButton, TranslatePipe, LoadingState, EmptyState, ErrorState],
   templateUrl: './symbol-changes.html',
   styleUrl: './symbol-changes.scss',
 })

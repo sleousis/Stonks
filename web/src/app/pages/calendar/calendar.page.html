@@ -1,444 +1,463 @@
-<app-page-header [title]="'Calendar' | t" [description]="standfirst()" />
+<app-page-header
+  [title]="'Calendar' | t"
+  [description]="
+    first.ready()
+      ? standfirst()
+      : ('Earnings, ex-dividend dates, economic releases and SEC filings for what you hold or watch.'
+        | t)
+  "
+/>
 
-<div class="layout">
-  <aside class="filters" aria-labelledby="cal-filter-title">
-    <!-- Below 1100px the filters fold behind one row that says what they are
+<app-first-view
+  #first
+  [label]="'Loading the calendar' | t"
+  [reads]="[calendar]"
+  [pending]="!coverage.settled()"
+>
+  <div class="layout">
+    <aside class="filters" aria-labelledby="cal-filter-title">
+      <!-- Below 1100px the filters fold behind one row that says what they are
          set to, so events come first on a phone (F78). -->
-    <button
-      type="button"
-      class="btn filters-toggle"
-      aria-controls="cal-filters"
-      [attr.aria-expanded]="filtersOpen()"
-      (click)="filtersOpen.set(!filtersOpen())"
-    >
-      <span class="filters-toggle-label">{{ 'Filters' | t }}</span>
-      <span class="filters-summary">{{ filterSummary() }}</span>
-      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" />
-      </svg>
-    </button>
-    <div id="cal-filters" class="filters-body" [class.open]="filtersOpen()">
-      <section *appSection class="page-section">
-        <header class="section-head">
-          <h2 id="cal-filter-title">{{ 'Whose events' | t }}</h2>
-        </header>
-        <form class="section-body form" novalidate (submit)="$event.preventDefault(); apply()">
-          <app-segmented
-            [label]="'Whose events' | t"
-            [options]="scopes"
-            [value]="scope()"
-            (valueChange)="scope.set($any($event))"
-          />
-
-          @if (scope() === 'watchlists') {
-            <div class="field">
-              <label for="cal-watchlist">{{ 'List' | t }}</label>
-              <select
-                id="cal-watchlist"
-                class="input"
-                (change)="watchlistId.set($any($event.target).value || null)"
-              >
-                <option value="" [selected]="!watchlistId()">{{ 'All your lists' | t }}</option>
-                @for (w of watchlists.lists(); track w.id) {
-                  <option [value]="w.id" [selected]="watchlistId() === w.id">{{ w.name }}</option>
-                }
-              </select>
-            </div>
-          } @else if (scope() === 'tickers') {
-            <app-ticker-input
-              [label]="'Tickers' | t"
-              idPrefix="cal-tickers"
-              [hint]="'Type to search, paste a list, or add one of your lists or an index.' | t"
-              [tickers]="tickerDraft()"
-              (tickersChange)="setTickers($event)"
-            />
-          } @else if (scope() === 'holdings') {
-            <p class="hint">{{ 'What your portfolios hold now.' | t }}</p>
-          } @else {
-            <p class="hint">
-              {{ 'Every event we have. Economic releases show for every choice.' | t }}
-            </p>
-          }
-
-          <div class="dates">
-            <div class="field">
-              <label for="cal-start">{{ 'From' | t }}</label>
-              <input
-                id="cal-start"
-                class="input num"
-                type="date"
-                [value]="start()"
-                [attr.aria-invalid]="rangeError() ? true : null"
-                [attr.aria-describedby]="rangeError() ? 'cal-range-error' : null"
-                (change)="setRange({ start: $any($event.target).value })"
-              />
-            </div>
-            <div class="field">
-              <label for="cal-end">{{ 'To' | t }}</label>
-              <input
-                id="cal-end"
-                class="input num"
-                type="date"
-                [value]="end()"
-                [attr.aria-invalid]="rangeError() ? true : null"
-                [attr.aria-describedby]="rangeError() ? 'cal-range-error' : null"
-                (change)="setRange({ end: $any($event.target).value })"
-              />
-            </div>
-          </div>
-          @if (rangeError(); as e) {
-            <p id="cal-range-error" class="form-error" role="alert">{{ e }}</p>
-          }
-          @if (scope() === 'tickers') {
-            <div class="actions">
-              <button type="submit" class="btn">{{ 'Show events' | t }}</button>
-            </div>
-          }
-        </form>
-      </section>
-
-      @if (tab() === 'economic' || tab() === 'all') {
-        <form class="countries" novalidate (submit)="$event.preventDefault(); applyCountries()">
-          <div class="field">
-            <label for="cal-countries">{{ 'Countries' | t }}</label>
-            <input
-              id="cal-countries"
-              class="input num"
-              autocapitalize="characters"
-              spellcheck="false"
-              placeholder="US, DE, EU"
-              aria-describedby="cal-countries-hint"
-              [value]="countriesText()"
-              (input)="countriesText.set($any($event.target).value)"
-              (change)="applyCountries()"
-            />
-            <span id="cal-countries-hint" class="hint">{{
-              'Two-letter codes for economic releases. Leave empty for every country.' | t
-            }}</span>
-          </div>
-        </form>
-      }
-    </div>
-  </aside>
-
-  <div class="main">
-    <div class="show">
-      <app-segmented
-        [label]="'Show' | t"
-        [options]="tabOptions()"
-        [value]="tab()"
-        (valueChange)="pickTab($any($event))"
-      />
-    </div>
-
-    @if (tab() === 'news') {
-      <app-news-panel [query]="newsQuery()" />
-    } @else {
-      <section
-        *appSection
-        class="page-section section-flush agenda"
-        aria-labelledby="cal-events-title"
+      <button
+        type="button"
+        class="btn filters-toggle"
+        aria-controls="cal-filters"
+        [attr.aria-expanded]="filtersOpen()"
+        (click)="filtersOpen.set(!filtersOpen())"
       >
-        <header class="section-head">
-          <h2 id="cal-events-title">
-            {{ tabTitle() }}
-            @if (shown().hasValue()) {
-              <span class="count num">{{ eventCount() }}</span>
-            }
-          </h2>
-          @if (tab() !== 'all') {
+        <span class="filters-toggle-label">{{ 'Filters' | t }}</span>
+        <span class="filters-summary">{{ filterSummary() }}</span>
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" />
+        </svg>
+      </button>
+      <div id="cal-filters" class="filters-body" [class.open]="filtersOpen()">
+        <section *appSection class="page-section">
+          <header class="section-head">
+            <h2 id="cal-filter-title">{{ 'Whose events' | t }}</h2>
+          </header>
+          <form class="section-body form" novalidate (submit)="$event.preventDefault(); apply()">
             <app-segmented
-              [label]="'View' | t"
-              [options]="views"
-              [value]="view()"
-              (valueChange)="pickView($any($event))"
+              [label]="'Whose events' | t"
+              [options]="scopes"
+              [value]="scope()"
+              (valueChange)="scope.set($any($event))"
             />
-          }
-        </header>
-        <div class="section-body">
-          @if (!query()) {
-            <app-empty-state
-              [title]="'Name some tickers' | t"
-              [message]="'Type the tickers whose events you want, then show them.' | t"
-            />
-          } @else if (shown().error(); as err) {
-            <app-error-state
-              [title]="'Could not load the calendar' | t"
-              [error]="err"
-              (retry)="shown().reload()"
-            />
-          } @else if (!shown().hasValue() || !coverage.settled()) {
-            <app-loading-state [label]="'Loading the calendar' | t" [rows]="6" />
-          } @else {
-            <!-- Stands where the events would be and arrives with them, so it
-                 pushes nothing down (REQ-UX-PAGE-8). -->
-            <app-data-plan-note kind="calendars" />
-            @if (shown().value()!.truncated) {
-              <p class="callout note" data-tone="warn" role="status">
-                {{
-                  'Only the first events show. Pick fewer days or fewer tickers to see them all.'
-                    | t
-                }}
+
+            @if (scope() === 'watchlists') {
+              <div class="field">
+                <label for="cal-watchlist">{{ 'List' | t }}</label>
+                <select
+                  id="cal-watchlist"
+                  class="input"
+                  (change)="watchlistId.set($any($event.target).value || null)"
+                >
+                  <option value="" [selected]="!watchlistId()">{{ 'All your lists' | t }}</option>
+                  @for (w of watchlists.lists(); track w.id) {
+                    <option [value]="w.id" [selected]="watchlistId() === w.id">{{ w.name }}</option>
+                  }
+                </select>
+              </div>
+            } @else if (scope() === 'tickers') {
+              <app-ticker-input
+                [label]="'Tickers' | t"
+                idPrefix="cal-tickers"
+                [hint]="'Type to search, paste a list, or add one of your lists or an index.' | t"
+                [tickers]="tickerDraft()"
+                (tickersChange)="setTickers($event)"
+              />
+            } @else if (scope() === 'holdings') {
+              <p class="hint">{{ 'What your portfolios hold now.' | t }}</p>
+            } @else {
+              <p class="hint">
+                {{ 'Every event we have. Economic releases show for every choice.' | t }}
               </p>
             }
-            @if (freshness(); as f) {
-              <!-- When the calendars last updated; orange once the morning
-                   update has missed its run (REQ-UNIV-CAL-21). -->
-              @if (f.tone === 'stale') {
-                <p class="callout note" data-tone="warn" role="status">{{ f.text }}</p>
-              } @else {
-                <p class="freshness">{{ f.text }}</p>
-              }
+
+            <div class="dates">
+              <div class="field">
+                <label for="cal-start">{{ 'From' | t }}</label>
+                <input
+                  id="cal-start"
+                  class="input num"
+                  type="date"
+                  [value]="start()"
+                  [attr.aria-invalid]="rangeError() ? true : null"
+                  [attr.aria-describedby]="rangeError() ? 'cal-range-error' : null"
+                  (change)="setRange({ start: $any($event.target).value })"
+                />
+              </div>
+              <div class="field">
+                <label for="cal-end">{{ 'To' | t }}</label>
+                <input
+                  id="cal-end"
+                  class="input num"
+                  type="date"
+                  [value]="end()"
+                  [attr.aria-invalid]="rangeError() ? true : null"
+                  [attr.aria-describedby]="rangeError() ? 'cal-range-error' : null"
+                  (change)="setRange({ end: $any($event.target).value })"
+                />
+              </div>
+            </div>
+            @if (rangeError(); as e) {
+              <p id="cal-range-error" class="form-error" role="alert">{{ e }}</p>
             }
-            @if (firstUse()) {
-              <!-- First use: nothing held yet, so say why and where to go (REQ-UNIV-CAL-20). -->
+            @if (scope() === 'tickers') {
+              <div class="actions">
+                <button type="submit" class="btn">{{ 'Show events' | t }}</button>
+              </div>
+            }
+          </form>
+        </section>
+
+        @if (tab() === 'economic' || tab() === 'all') {
+          <form class="countries" novalidate (submit)="$event.preventDefault(); applyCountries()">
+            <div class="field">
+              <label for="cal-countries">{{ 'Countries' | t }}</label>
+              <input
+                id="cal-countries"
+                class="input num"
+                autocapitalize="characters"
+                spellcheck="false"
+                placeholder="US, DE, EU"
+                aria-describedby="cal-countries-hint"
+                [value]="countriesText()"
+                (input)="countriesText.set($any($event.target).value)"
+                (change)="applyCountries()"
+              />
+              <span id="cal-countries-hint" class="hint">{{
+                'Two-letter codes for economic releases. Leave empty for every country.' | t
+              }}</span>
+            </div>
+          </form>
+        }
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="show">
+        <app-segmented
+          [label]="'Show' | t"
+          [options]="tabOptions()"
+          [value]="tab()"
+          (valueChange)="pickTab($any($event))"
+        />
+      </div>
+
+      @if (tab() === 'news') {
+        <app-news-panel [query]="newsQuery()" />
+      } @else {
+        <section
+          *appSection
+          class="page-section section-flush agenda"
+          aria-labelledby="cal-events-title"
+        >
+          <header class="section-head">
+            <h2 id="cal-events-title">
+              {{ tabTitle() }}
+              @if (shown().hasValue()) {
+                <span class="count num">{{ eventCount() }}</span>
+              }
+            </h2>
+            @if (tab() !== 'all') {
+              <app-segmented
+                [label]="'View' | t"
+                [options]="views"
+                [value]="view()"
+                (valueChange)="pickView($any($event))"
+              />
+            }
+          </header>
+          <div class="section-body">
+            @if (!query()) {
               <app-empty-state
-                [title]="'Your portfolios hold nothing yet' | t"
-                [message]="
-                  'This view follows what your portfolios hold, so it fills once they buy something. Until then, follow a watchlist or name some tickers.'
-                    | t
-                "
-              >
-                <div class="first-use-actions">
-                  <a class="btn" routerLink="/watchlists">{{ 'Add a watchlist' | t }}</a>
-                  <button type="button" class="btn" (click)="pickTickers()">
-                    {{ 'Pick tickers' | t }}
-                  </button>
-                </div>
-              </app-empty-state>
-            }
-            @if (eventCount() === 0 && firstUse()) {
-              <!-- The first-use note above says it all. -->
-            } @else if (eventCount() === 0) {
-              @switch (tab()) {
-                @case ('earnings') {
-                  <app-empty-state
-                    [title]="'No earnings in these days' | t"
-                    [message]="emptyMessage()"
-                  />
-                }
-                @case ('dividends') {
-                  <app-empty-state
-                    [title]="'No ex-dividend dates in these days' | t"
-                    [message]="emptyMessage()"
-                  />
-                }
-                @case ('economic') {
-                  <app-empty-state
-                    [title]="'No economic releases in these days' | t"
-                    [message]="
-                      'Releases arrive with the morning calendar update. Try more days or other countries.'
-                        | t
-                    "
-                  />
-                }
-                @case ('filings') {
-                  <app-empty-state
-                    [title]="'No filings in these days' | t"
-                    [message]="filingsEmptyMessage()"
-                  />
-                }
-                @default {
-                  <app-empty-state
-                    [title]="'Nothing coming up in these days' | t"
-                    [message]="emptyMessage()"
-                  />
-                }
-              }
-            } @else if (tableView()) {
-              @let v = shown().value()!;
-              @switch (tab()) {
-                @case ('earnings') {
-                  <app-data-table
-                    urlKey="earnings"
-                    [caption]="'Earnings reports' | t"
-                    [rows]="v.earnings"
-                    [columns]="earningsColumns"
-                    [rowKey]="earningsKey"
-                    [initialSort]="{ key: 'report_date', dir: 'asc' }"
-                    [pageSize]="50"
-                  >
-                    <ng-template appCell="ticker" [appCellOf]="v.earnings" let-e>
-                      <a class="ticker-link ticker" [routerLink]="['/charts', e.ticker]">{{
-                        e.ticker
-                      }}</a>
-                    </ng-template>
-                  </app-data-table>
-                }
-                @case ('dividends') {
-                  <app-data-table
-                    urlKey="dividends"
-                    [caption]="'Ex-dividend dates' | t"
-                    [rows]="v.dividends"
-                    [columns]="dividendColumns"
-                    [rowKey]="dividendKey"
-                    [initialSort]="{ key: 'ex_date', dir: 'asc' }"
-                    [pageSize]="50"
-                  >
-                    <ng-template appCell="ticker" [appCellOf]="v.dividends" let-d>
-                      <a class="ticker-link ticker" [routerLink]="['/charts', d.ticker]">{{
-                        d.ticker
-                      }}</a>
-                    </ng-template>
-                  </app-data-table>
-                }
-                @case ('economic') {
-                  <app-data-table
-                    urlKey="economic"
-                    [caption]="'Economic releases' | t"
-                    [rows]="v.economic"
-                    [columns]="economicColumns"
-                    [rowKey]="economicKey"
-                    [initialSort]="{ key: 'event_time', dir: 'asc' }"
-                    [pageSize]="50"
-                  />
-                }
-                @case ('filings') {
-                  @let filings = v.filings ?? [];
-                  <app-data-table
-                    urlKey="filings"
-                    [caption]="'SEC filings' | t"
-                    [rows]="filings"
-                    [columns]="filingColumns"
-                    [rowKey]="filingKey"
-                    [initialSort]="{ key: 'accepted_at', dir: 'desc' }"
-                    [pageSize]="50"
-                  >
-                    <ng-template appCell="ticker" [appCellOf]="filings" let-f>
-                      <a class="ticker-link ticker" [routerLink]="['/charts', f.ticker]">{{
-                        f.ticker
-                      }}</a>
-                    </ng-template>
-                    <ng-template appCell="form" [appCellOf]="filings" let-f>
-                      @if (safeUrl(f.url); as href) {
-                        <a
-                          class="filing-link text-link"
-                          [href]="href"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          >{{ f.form
-                          }}<span class="visually-hidden">
-                            {{
-                              'of {ticker} on SEC, opens in a new tab' | t: { ticker: f.ticker }
-                            }}</span
-                          ></a
-                        >
-                      } @else {
-                        {{ f.form }}
-                      }
-                    </ng-template>
-                  </app-data-table>
-                }
-              }
+                [title]="'Name some tickers' | t"
+                [message]="'Type the tickers whose events you want, then show them.' | t"
+              />
+            } @else if (shown().error(); as err) {
+              <app-error-state
+                [title]="'Could not load the calendar' | t"
+                [error]="err"
+                (retry)="shown().reload()"
+              />
+            } @else if (!shown().hasValue() || !coverage.settled()) {
+              <app-loading-state [label]="'Loading the calendar' | t" [rows]="6" />
             } @else {
-              @for (d of shownDays(); track d.day) {
-                <div class="day" role="group" [attr.aria-labelledby]="'day-' + d.day">
-                  <h3 class="day-row" [id]="'day-' + d.day">
-                    <span class="day-date num">{{ dayLabel(d.day) }}</span>
-                    @if (relative(d.day); as rel) {
-                      <span class="day-rel">{{ rel }}</span>
-                    }
-                    <span class="day-count num"
-                      >{{ d.items.length }}
-                      <span class="visually-hidden">{{ 'events' | t }}</span></span
+              <!-- Stands where the events would be and arrives with them, so it
+                 pushes nothing down (REQ-UX-PAGE-8). -->
+              <app-data-plan-note class="plan" kind="calendars" />
+              @if (shown().value()!.truncated) {
+                <p class="callout note" data-tone="warn" role="status">
+                  {{
+                    'Only the first events show. Pick fewer days or fewer tickers to see them all.'
+                      | t
+                  }}
+                </p>
+              }
+              @if (freshness(); as f) {
+                <!-- When the calendars last updated; orange once the morning
+                   update has missed its run (REQ-UNIV-CAL-21). -->
+                @if (f.tone === 'stale') {
+                  <p class="callout note" data-tone="warn" role="status">{{ f.text }}</p>
+                } @else {
+                  <p class="freshness">{{ f.text }}</p>
+                }
+              }
+              @if (firstUse()) {
+                <!-- First use: nothing held yet, so say why and where to go (REQ-UNIV-CAL-20). -->
+                <app-empty-state
+                  [title]="'Your portfolios hold nothing yet' | t"
+                  [message]="
+                    'This view follows what your portfolios hold, so it fills once they buy something. Until then, follow a watchlist or name some tickers.'
+                      | t
+                  "
+                >
+                  <div class="first-use-actions">
+                    <a class="btn" routerLink="/watchlists">{{ 'Add a watchlist' | t }}</a>
+                    <button type="button" class="btn" (click)="pickTickers()">
+                      {{ 'Pick tickers' | t }}
+                    </button>
+                  </div>
+                </app-empty-state>
+              }
+              @if (eventCount() === 0 && firstUse()) {
+                <!-- The first-use note above says it all. -->
+              } @else if (eventCount() === 0) {
+                @switch (tab()) {
+                  @case ('earnings') {
+                    <app-empty-state
+                      [title]="'No earnings in these days' | t"
+                      [message]="emptyMessage()"
+                    />
+                  }
+                  @case ('dividends') {
+                    <app-empty-state
+                      [title]="'No ex-dividend dates in these days' | t"
+                      [message]="emptyMessage()"
+                    />
+                  }
+                  @case ('economic') {
+                    <app-empty-state
+                      [title]="'No economic releases in these days' | t"
+                      [message]="
+                        'Releases arrive with the morning calendar update. Try more days or other countries.'
+                          | t
+                      "
+                    />
+                  }
+                  @case ('filings') {
+                    <app-empty-state
+                      [title]="'No filings in these days' | t"
+                      [message]="filingsEmptyMessage()"
+                    />
+                  }
+                  @default {
+                    <app-empty-state
+                      [title]="'Nothing coming up in these days' | t"
+                      [message]="emptyMessage()"
+                    />
+                  }
+                }
+              } @else if (tableView()) {
+                @let v = shown().value()!;
+                @switch (tab()) {
+                  @case ('earnings') {
+                    <app-data-table
+                      urlKey="earnings"
+                      [caption]="'Earnings reports' | t"
+                      [rows]="v.earnings"
+                      [columns]="earningsColumns"
+                      [rowKey]="earningsKey"
+                      [initialSort]="{ key: 'report_date', dir: 'asc' }"
+                      [pageSize]="50"
                     >
-                  </h3>
-                  <ul class="events">
-                    @for (e of d.items; track e.key) {
-                      <li class="event" [attr.data-kind]="e.kind">
-                        <span class="when num">{{ e.when }}</span>
-                        <span class="kind" [attr.data-kind]="e.kind">{{
-                          kindLabels[e.kind] | t
-                        }}</span>
-                        <div class="what">
-                          <p class="title">
-                            @if (e.ticker) {
-                              <a class="ticker-link ticker" [routerLink]="['/charts', e.ticker]">{{
-                                e.title
-                              }}</a>
-                              <app-ticker-name [ticker]="e.ticker" inline />
-                            } @else {
-                              <span>{{ e.title }}</span>
-                            }
-                            @if (e.form) {
-                              <span class="form-tag num">{{ e.form }}</span>
-                            }
-                            @if (e.estimated) {
-                              <span class="estimated">{{ 'Estimated' | t }}</span>
-                            }
-                            @if (e.importance) {
-                              <span class="importance" [attr.data-level]="e.importance"
-                                >{{ e.importance | t
-                                }}<span class="visually-hidden"> {{ 'importance' | t }}</span></span
-                              >
-                            }
-                          </p>
-                          @if (e.meta) {
-                            <p class="meta">{{ e.meta }}</p>
-                          }
-                          @if (e.holders?.length) {
-                            <p class="holders">
-                              <span class="visually-hidden">{{ 'Held in' | t }}</span>
-                              @for (h of e.holders; track h.portfolio_id) {
-                                <span class="holder"
-                                  >{{ h.name }}
-                                  <app-mode-stamp size="sm" [live]="h.trading === 'live'"
-                                /></span>
+                      <ng-template appCell="ticker" [appCellOf]="v.earnings" let-e>
+                        <a class="ticker-link ticker" [routerLink]="['/charts', e.ticker]">{{
+                          e.ticker
+                        }}</a>
+                      </ng-template>
+                    </app-data-table>
+                  }
+                  @case ('dividends') {
+                    <app-data-table
+                      urlKey="dividends"
+                      [caption]="'Ex-dividend dates' | t"
+                      [rows]="v.dividends"
+                      [columns]="dividendColumns"
+                      [rowKey]="dividendKey"
+                      [initialSort]="{ key: 'ex_date', dir: 'asc' }"
+                      [pageSize]="50"
+                    >
+                      <ng-template appCell="ticker" [appCellOf]="v.dividends" let-d>
+                        <a class="ticker-link ticker" [routerLink]="['/charts', d.ticker]">{{
+                          d.ticker
+                        }}</a>
+                      </ng-template>
+                    </app-data-table>
+                  }
+                  @case ('economic') {
+                    <app-data-table
+                      urlKey="economic"
+                      [caption]="'Economic releases' | t"
+                      [rows]="v.economic"
+                      [columns]="economicColumns"
+                      [rowKey]="economicKey"
+                      [initialSort]="{ key: 'event_time', dir: 'asc' }"
+                      [pageSize]="50"
+                    />
+                  }
+                  @case ('filings') {
+                    @let filings = v.filings ?? [];
+                    <app-data-table
+                      urlKey="filings"
+                      [caption]="'SEC filings' | t"
+                      [rows]="filings"
+                      [columns]="filingColumns"
+                      [rowKey]="filingKey"
+                      [initialSort]="{ key: 'accepted_at', dir: 'desc' }"
+                      [pageSize]="50"
+                    >
+                      <ng-template appCell="ticker" [appCellOf]="filings" let-f>
+                        <a class="ticker-link ticker" [routerLink]="['/charts', f.ticker]">{{
+                          f.ticker
+                        }}</a>
+                      </ng-template>
+                      <ng-template appCell="form" [appCellOf]="filings" let-f>
+                        @if (safeUrl(f.url); as href) {
+                          <a
+                            class="filing-link text-link"
+                            [href]="href"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >{{ f.form
+                            }}<span class="visually-hidden">
+                              {{
+                                'of {ticker} on SEC, opens in a new tab' | t: { ticker: f.ticker }
+                              }}</span
+                            ></a
+                          >
+                        } @else {
+                          {{ f.form }}
+                        }
+                      </ng-template>
+                    </app-data-table>
+                  }
+                }
+              } @else {
+                @for (d of shownDays(); track d.day) {
+                  <div class="day" role="group" [attr.aria-labelledby]="'day-' + d.day">
+                    <h3 class="day-row" [id]="'day-' + d.day">
+                      <span class="day-date num">{{ dayLabel(d.day) }}</span>
+                      @if (relative(d.day); as rel) {
+                        <span class="day-rel">{{ rel }}</span>
+                      }
+                      <span class="day-count num"
+                        >{{ d.items.length }}
+                        <span class="visually-hidden">{{ 'events' | t }}</span></span
+                      >
+                    </h3>
+                    <ul class="events">
+                      @for (e of d.items; track e.key) {
+                        <li class="event" [attr.data-kind]="e.kind">
+                          <span class="when num">{{ e.when }}</span>
+                          <span class="kind" [attr.data-kind]="e.kind">{{
+                            kindLabels[e.kind] | t
+                          }}</span>
+                          <div class="what">
+                            <p class="title">
+                              @if (e.ticker) {
+                                <a
+                                  class="ticker-link ticker"
+                                  [routerLink]="['/charts', e.ticker]"
+                                  >{{ e.title }}</a
+                                >
+                                <app-ticker-name [ticker]="e.ticker" inline />
+                              } @else {
+                                <span>{{ e.title }}</span>
+                              }
+                              @if (e.form) {
+                                <span class="form-tag num">{{ e.form }}</span>
+                              }
+                              @if (e.estimated) {
+                                <span class="estimated">{{ 'Estimated' | t }}</span>
+                              }
+                              @if (e.importance) {
+                                <span class="importance" [attr.data-level]="e.importance"
+                                  >{{ e.importance | t
+                                  }}<span class="visually-hidden">
+                                    {{ 'importance' | t }}</span
+                                  ></span
+                                >
                               }
                             </p>
-                          }
-                        </div>
-                        @if (e.figures.length) {
-                          <dl class="figures">
-                            @for (f of e.figures; track f.label) {
-                              <div>
-                                <dt>{{ f.label | t }}</dt>
-                                <dd class="num">{{ f.value }}</dd>
-                              </div>
+                            @if (e.meta) {
+                              <p class="meta">{{ e.meta }}</p>
                             }
-                          </dl>
-                        } @else if (e.kind === 'filing') {
-                          <div class="figures">
-                            @if (e.url; as href) {
-                              <a
-                                class="filing-link text-link"
-                                [href]="href"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                >{{ 'Open on SEC' | t
-                                }}<span class="visually-hidden">
-                                  :
-                                  {{
-                                    '{form} of {ticker}, opens in a new tab'
-                                      | t: { form: e.form ?? '', ticker: e.ticker ?? '' }
-                                  }}</span
-                                ></a
-                              >
-                            } @else {
-                              <span class="muted">{{ 'No link' | t }}</span>
+                            @if (e.holders?.length) {
+                              <p class="holders">
+                                <span class="visually-hidden">{{ 'Held in' | t }}</span>
+                                @for (h of e.holders; track h.portfolio_id) {
+                                  <span class="holder"
+                                    >{{ h.name }}
+                                    <app-mode-stamp size="sm" [live]="h.trading === 'live'"
+                                  /></span>
+                                }
+                              </p>
                             }
                           </div>
-                        }
-                      </li>
-                    }
-                  </ul>
-                </div>
-              }
-              @if (eventCount() > limit()) {
-                <div class="more">
-                  <button type="button" class="btn" (click)="showMore()">
-                    {{ 'Show more' | t }}
-                  </button>
-                  <span class="muted num-text">{{
-                    '{shown} of {total}' | t: { shown: limit(), total: eventCount() }
-                  }}</span>
-                </div>
+                          @if (e.figures.length) {
+                            <dl class="figures">
+                              @for (f of e.figures; track f.label) {
+                                <div>
+                                  <dt>{{ f.label | t }}</dt>
+                                  <dd class="num">{{ f.value }}</dd>
+                                </div>
+                              }
+                            </dl>
+                          } @else if (e.kind === 'filing') {
+                            <div class="figures">
+                              @if (e.url; as href) {
+                                <a
+                                  class="filing-link text-link"
+                                  [href]="href"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  >{{ 'Open on SEC' | t
+                                  }}<span class="visually-hidden">
+                                    :
+                                    {{
+                                      '{form} of {ticker}, opens in a new tab'
+                                        | t: { form: e.form ?? '', ticker: e.ticker ?? '' }
+                                    }}</span
+                                  ></a
+                                >
+                              } @else {
+                                <span class="muted">{{ 'No link' | t }}</span>
+                              }
+                            </div>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
+                @if (eventCount() > limit()) {
+                  <div class="more">
+                    <button type="button" class="btn" (click)="showMore()">
+                      {{ 'Show more' | t }}
+                    </button>
+                    <span class="muted num-text">{{
+                      '{shown} of {total}' | t: { shown: limit(), total: eventCount() }
+                    }}</span>
+                  </div>
+                }
               }
             }
-          }
-        </div>
-      </section>
-    }
-    <app-calendar-subscribe />
+          </div>
+        </section>
+      }
+      <app-calendar-subscribe />
+    </div>
   </div>
-</div>
+</app-first-view>

@@ -13,8 +13,10 @@ import { UniversesService } from '../../api/universes.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
-import { formatDateTime, formatNumber } from '../../core/format/format';
+import { formatDate, formatNumber, formatTime } from '../../core/format/format';
+import { FirstView } from '../../shared/first-view';
 import { DateTimePipe, NumPipe } from '../../shared/format.pipes';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -38,6 +40,8 @@ type KindFilter = 'all' | UniverseView['kind'];
   selector: 'app-universes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     GuardedSection,
     TranslatePipe,
     StatTile,
@@ -122,7 +126,14 @@ export class UniversesPage {
       .filter((d): d is string => !!d)
       .sort()
       .at(-1);
-    return { count: rows.length, members, behind, last: last ? formatDateTime(last) : t('Never') };
+    return {
+      count: rows.length,
+      members,
+      behind,
+      // The day is the figure, the time stands under it: together they are cut off on a phone.
+      last: last ? formatDate(last) : t('Never'),
+      lastTime: last ? formatTime(last) : null,
+    };
   });
 
   /** "5 universes with 1,240 members. 1 needs a refresh." */

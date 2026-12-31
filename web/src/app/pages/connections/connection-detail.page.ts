@@ -19,8 +19,10 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService, liveIn } from '../../core/portfolio/portfolio-context.service';
+import { FirstView } from '../../shared/first-view';
 import { brokerWords } from '../../shared/broker-words';
 import { AgoPipe, DateTimePipe } from '../../shared/format.pipes';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -49,6 +51,8 @@ const READS = msg(
   selector: 'app-connection-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     GuardedSection,
     PageHeader,
     PermissionNote,

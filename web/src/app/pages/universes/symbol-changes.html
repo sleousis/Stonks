@@ -15,11 +15,12 @@
         spellcheck="false"
         autocapitalize="off"
         [attr.aria-invalid]="submitted() && !!errors().old"
+        [attr.aria-describedby]="submitted() && !!errors().old ? 'sc-old-error' : null"
         [value]="oldSymbol()"
         (input)="oldSymbol.set($any($event.target).value)"
       />
       @if (submitted() && errors().old; as e) {
-        <p class="error">{{ e }}</p>
+        <p class="error" id="sc-old-error">{{ e }}</p>
       }
     </div>
     <div class="field">
@@ -30,11 +31,12 @@
         spellcheck="false"
         autocapitalize="off"
         [attr.aria-invalid]="submitted() && !!errors().new"
+        [attr.aria-describedby]="submitted() && !!errors().new ? 'sc-new-error' : null"
         [value]="newSymbol()"
         (input)="newSymbol.set($any($event.target).value)"
       />
       @if (submitted() && errors().new; as e) {
-        <p class="error">{{ e }}</p>
+        <p class="error" id="sc-new-error">{{ e }}</p>
       }
     </div>
     <div class="field">
@@ -44,11 +46,12 @@
         class="input"
         type="date"
         [attr.aria-invalid]="submitted() && !!errors().to"
+        [attr.aria-describedby]="submitted() && !!errors().to ? 'sc-to-error' : null"
         [value]="validTo()"
         (input)="validTo.set($any($event.target).value)"
       />
       @if (submitted() && errors().to; as e) {
-        <p class="error">{{ e }}</p>
+        <p class="error" id="sc-to-error">{{ e }}</p>
       }
     </div>
     <div class="field">
@@ -58,11 +61,12 @@
         class="input"
         type="date"
         [attr.aria-invalid]="submitted() && !!errors().from"
+        [attr.aria-describedby]="submitted() && !!errors().from ? 'sc-from-error' : null"
         [value]="validFrom()"
         (input)="validFrom.set($any($event.target).value)"
       />
       @if (submitted() && errors().from; as e) {
-        <p class="error">{{ e }}</p>
+        <p class="error" id="sc-from-error">{{ e }}</p>
       }
     </div>
     <div class="field span-all">
@@ -71,15 +75,16 @@
         id="sc-reason"
         class="input"
         [attr.aria-invalid]="submitted() && !!errors().reason"
+        [attr.aria-describedby]="submitted() && !!errors().reason ? 'sc-reason-error' : null"
         [value]="reason()"
         (input)="reason.set($any($event.target).value)"
       />
       @if (submitted() && errors().reason; as e) {
-        <p class="error">{{ e }}</p>
+        <p class="error" id="sc-reason-error">{{ e }}</p>
       }
     </div>
     <div class="form-actions span-all">
-      <button type="submit" class="btn" [disabled]="saving()" [attr.aria-busy]="saving()">
+      <button type="submit" class="btn" [appBusy]="saving()">
         {{ saving() ? ('Adding…' | t) : ('Add symbol change' | t) }}
       </button>
     </div>

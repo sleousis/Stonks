@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import { SessionService } from '../../core/auth/session.service';
 import { TraderAccessService } from '../../core/auth/trader-access.service';
 import { formatDate } from '../../core/format/format';
@@ -12,7 +13,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
  */
 @Component({
   selector: 'app-profile-access',
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:focus)': 'recheck()' },
   template: `
@@ -43,13 +44,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
         }}
       </p>
       @if (access.canAsk()) {
-        <button
-          type="button"
-          class="btn"
-          [disabled]="access.busy()"
-          [attr.aria-busy]="access.busy()"
-          (click)="access.ask()"
-        >
+        <button type="button" class="btn" [appBusy]="access.busy()" (click)="access.ask()">
           {{ 'Request trader access' | t }}
         </button>
       } @else if (request(); as r) {
@@ -67,7 +62,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
       min-width: 0;
     }
     p {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0;
       overflow-wrap: anywhere;
     }

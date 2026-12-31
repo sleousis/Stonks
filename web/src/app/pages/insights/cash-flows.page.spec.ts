@@ -45,10 +45,12 @@ describe('CashFlowsPage', () => {
   let el: HTMLElement;
   let confirm: ReturnType<typeof vi.fn>;
   let allowed: boolean;
+  let state: 'ready' | 'failed';
   const current = signal(book({ id: 'pf_1', name: 'Main', is_default: true }));
 
   beforeEach(() => {
     allowed = true;
+    state = 'ready';
     confirm = vi.fn().mockResolvedValue(true);
     current.set(book({ id: 'pf_1', name: 'Main', is_default: true }));
     TestBed.configureTestingModule({
@@ -62,7 +64,10 @@ describe('CashFlowsPage', () => {
             selectedId: () => 'pf_1',
             current,
             live: () => false,
-            state: () => 'ready',
+            state: () => state,
+            askedBefore: () => true,
+            error: () => new Error('down'),
+            load: () => Promise.resolve(),
             noBook: () => false,
             query: () => ({ portfolio_id: 'pf_1' }),
           },
@@ -298,5 +303,15 @@ describe('CashFlowsPage', () => {
     );
     expect(el.querySelector<HTMLInputElement>('#flow-amount')!.value).toBe('1500');
     expect(el.querySelector<HTMLInputElement>('#flow-note')!.value).toBe('bonus');
+  });
+
+  it('says the portfolios could not be read, with Try again, instead of loading for ever', async () => {
+    state = 'failed';
+    current.set(null as never);
+    await render();
+    const error = el.querySelector('app-error-state')!;
+    expect(error.textContent).toContain('Could not load your portfolios');
+    expect(error.querySelector('button')).not.toBeNull();
+    expect(el.querySelector('app-loading-state')).toBeNull();
   });
 });

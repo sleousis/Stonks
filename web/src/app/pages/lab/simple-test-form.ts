@@ -18,6 +18,7 @@ import type {
 import { SessionService } from '../../core/auth/session.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import {
   type LabRunForm,
@@ -112,6 +113,7 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
   selector: 'app-simple-test-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     StrategyPicker,
     WindowFields,
     PermissionNote,
@@ -218,12 +220,7 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
           }
         </div>
         @if (canRun()) {
-          <button
-            type="submit"
-            class="btn btn-primary"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
-          >
+          <button type="submit" class="btn btn-primary" [appBusy]="busy()">
             {{ busy() ? ('Starting…' | t) : ('Test it' | t) }}
           </button>
         } @else {

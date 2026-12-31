@@ -116,7 +116,7 @@ ul {
 
   p {
     font-size: var(--text-sm);
-    max-width: 68ch;
+    max-width: var(--measure);
   }
 }
 
@@ -138,7 +138,7 @@ ul {
 
 .turned-off {
   margin: var(--space-3) 0 0;
-  max-width: 68ch;
+  max-width: var(--measure);
   font-size: var(--text-sm);
 }
 

@@ -23,6 +23,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { Disclaimer } from '../../shared/ui/disclaimer';
 import { BrandLockup } from '../../shared/ui/brand-mark';
 import { LEGAL_LINKS } from '../legal/legal-links';
@@ -33,6 +34,7 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { type FlowLayout, type StillFrame, stillFrame } from './order-flow/layout';
 import { LandingMotion, type MotionView } from './order-flow/motion';
 import { T_NOW, buildReplay, clockLabel } from './order-flow/replay';
+import { flagCodec, readStored, writeStored } from '../../core/storage/stored';
 import { type MarketHours, marketRail, msToNextMinute, regularHours } from './market-clock';
 
 /** One line of the sample tape. Static, synthetic, never real results. */
@@ -145,6 +147,9 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
 
 const FORGOT = msg('Forgot your password? Use the link below to reset it.');
 
+const PAUSED_KEY = 'stonks.landing.paused';
+const PAUSED = flagCodec('1', '0');
+
 /** The sample day's replay, shared by the strip, the tape and the background. */
 const REPLAY = buildReplay(
   SAMPLE_TAPE.map((r) => r.time),
@@ -181,6 +186,7 @@ function canAnimate(): boolean {
   selector: 'app-landing-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     ReactiveFormsModule,
     RouterLink,
     BrandLockup,
@@ -237,10 +243,13 @@ export class LandingPage {
 
   // The replay, as the hero's line and the tape show it. Settled until the clock runs.
   private readonly reduced = prefersReducedMotion();
-  protected readonly printed = signal(this.reduced ? SAMPLE_TAPE.length - 1 : -1);
+  /** The picture is paused, on this device, until Play is pressed (WCAG 2.2.2). */
+  protected readonly paused = signal(readStored(PAUSED_KEY, PAUSED, false));
+  private readonly still0 = this.reduced || this.paused();
+  protected readonly printed = signal(this.still0 ? SAMPLE_TAPE.length - 1 : -1);
   /** The sample day's own time, beside the line: never next to the real clock. */
-  protected readonly sampleTime = signal(clockLabel(this.reduced ? T_NOW : 0));
-  protected readonly settled = signal(this.reduced);
+  protected readonly sampleTime = signal(clockLabel(this.still0 ? T_NOW : 0));
+  protected readonly settled = signal(this.still0);
   protected readonly canReplay = signal(!this.reduced);
   /** 'gl' once the canvas draws, 'still' for the SVG frame. */
   protected readonly flowMode = signal<'boot' | 'gl' | 'still'>('boot');
@@ -345,6 +354,8 @@ export class LandingPage {
         },
       },
       REPLAY,
+      window,
+      this.paused(),
     );
     // Capture and test hook: quality, mode and a contrast probe.
     Object.defineProperty(this.flowRef().nativeElement, 'orderFlow', {
@@ -397,7 +408,20 @@ export class LandingPage {
   protected replay(): void {
     this.hovered.set(-1);
     this.focused.set(-1);
+    // Replaying is a wish to see it move.
+    this.setPaused(false);
     this.motion?.replayDay();
+  }
+
+  /** "Pause" and "Play": the choice stays on this device. */
+  protected togglePause(): void {
+    this.setPaused(!this.paused());
+  }
+
+  private setPaused(paused: boolean): void {
+    this.paused.set(paused);
+    writeStored(PAUSED_KEY, paused, PAUSED);
+    this.motion?.setPaused(paused);
   }
 
   protected hoverRow(index: number): void {

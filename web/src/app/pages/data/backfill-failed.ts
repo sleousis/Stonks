@@ -17,6 +17,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { RefreshNote } from '../../shared/ui/refresh-note';
@@ -33,7 +34,7 @@ const PAGE_SIZE = 25;
 @Component({
   selector: 'app-backfill-failed',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DataTable, ErrorState, RefreshNote, LoadingState],
+  imports: [BusyButton, TranslatePipe, DataTable, ErrorState, RefreshNote, LoadingState],
   template: `
     <section class="page-section section-flush" aria-labelledby="failed-title">
       <div class="section-head">
@@ -62,8 +63,7 @@ const PAGE_SIZE = 25;
             <button
               type="button"
               class="btn btn-compact"
-              [disabled]="busy()"
-              [attr.aria-busy]="busy()"
+              [appBusy]="busy()"
               [attr.aria-label]="'Try {phase} again' | t: { phase: title(p) }"
               (click)="retry(p)"
             >
@@ -113,7 +113,7 @@ const PAGE_SIZE = 25;
       margin-top: var(--section-gap);
     }
     .lead {
-      max-width: 65ch;
+      max-width: var(--measure);
       margin: var(--space-3) 0 0;
       font-size: var(--text-sm);
     }

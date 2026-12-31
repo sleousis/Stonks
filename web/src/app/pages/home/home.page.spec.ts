@@ -2,6 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { showLatestPrices } from '../../../testing/live-prices';
 import type { PnlSeries, PortfolioView, TodayMarketsView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
@@ -71,6 +72,8 @@ describe('HomePage', () => {
     });
     controller = TestBed.inject(HttpTestingController);
     TestBed.inject(TradingDayService)['settledSignal'].set(true);
+    // The latest prices ask on a timer of their own: they have their own specs.
+    showLatestPrices();
   });
 
   afterEach(() => controller.verify());

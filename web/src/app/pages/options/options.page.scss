@@ -412,7 +412,7 @@
   }
 
   .hypothesis {
-    max-width: 68ch;
+    max-width: var(--measure);
     padding: 0 0 var(--space-4);
     color: var(--ink-2);
     font-size: var(--text-sm);
@@ -438,7 +438,7 @@ th.strike app-help-tip {
 .first-run {
   display: grid;
   gap: var(--space-3);
-  max-width: 65ch;
+  max-width: var(--measure);
   margin-top: var(--space-4);
   color: var(--ink-2);
   font-size: var(--text-sm);
@@ -470,7 +470,7 @@ th.strike app-help-tip {
 // One quiet line when the vols are priced at the flat fallback rate
 // (REQ-ADV-OPTPRICE-11): a fact about the figures, not a warning.
 .pricing-note {
-  max-width: 68ch;
+  max-width: var(--measure);
   color: var(--ink-2);
   font-size: var(--text-sm);
 }

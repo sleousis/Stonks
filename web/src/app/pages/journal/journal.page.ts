@@ -83,6 +83,12 @@ const STANDFIRST: Record<JournalView, string> = {
     TradeJournal,
   ],
   styles: `
+    /* A window tall from the start: a tab that fills in would push the footer
+       out of sight (REQ-UX-PAGE-8). */
+    :host {
+      display: block;
+      min-height: calc(100dvh - var(--chrome-h) - var(--rail-h) - 1px - 28px);
+    }
     .view {
       display: block;
       margin-top: var(--space-6);

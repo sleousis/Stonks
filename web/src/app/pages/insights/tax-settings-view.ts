@@ -63,7 +63,7 @@ const PLACES: Record<TaxSettingsView['jurisdiction'], string> = {
       text-align: right;
     }
     .hint {
-      max-width: 68ch;
+      max-width: var(--measure);
       color: var(--muted);
       font-size: var(--text-sm);
     }

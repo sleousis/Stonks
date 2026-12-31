@@ -323,7 +323,7 @@ interface MoveGroup {
       line-height: 1.45;
     }
     .facts li {
-      max-width: 76ch;
+      max-width: var(--measure);
       overflow-wrap: anywhere;
     }
     .facts a {

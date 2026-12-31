@@ -6,6 +6,7 @@ import { formatDate, formatMoney, formatPercent, isoDay } from '../../core/forma
 import { errorMessage } from '../../core/http/api-error';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 
 /**
@@ -16,7 +17,7 @@ import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 @Component({
   selector: 'app-plan-replay',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TickerInput, TranslatePipe],
+  imports: [BusyButton, TickerInput, TranslatePipe],
   template: `
     <form class="ask" novalidate (submit)="$event.preventDefault(); run()">
       <div class="field">
@@ -37,7 +38,7 @@ import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
         [tickers]="benchmark()"
         (tickersChange)="benchmark.set($event)"
       />
-      <button type="submit" class="btn" [disabled]="loading()">
+      <button type="submit" class="btn" [appBusy]="loading()">
         {{ loading() ? ('Replaying…' | t) : ('Replay the past' | t) }}
       </button>
     </form>
@@ -116,7 +117,7 @@ import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
     }
     .result p {
       margin: 0;
-      max-width: 70ch;
+      max-width: var(--measure);
     }
     .scroll {
       overflow-x: auto;

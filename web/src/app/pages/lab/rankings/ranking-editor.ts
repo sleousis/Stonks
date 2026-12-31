@@ -412,7 +412,7 @@ const STARTERS: readonly Starter[] = [
     .start {
       display: grid;
       gap: var(--space-3);
-      max-width: 70ch;
+      max-width: var(--measure);
       p {
         margin: 0;
       }

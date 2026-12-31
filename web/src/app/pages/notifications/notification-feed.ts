@@ -23,6 +23,7 @@ import { nextTradingRun } from '../../core/schedule/job-labels';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { NotificationFeedService, appLink } from '../../core/notify/notification-feed.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { levelPill } from '../../shared/ui/alerts-panel';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
@@ -92,6 +93,7 @@ export function categoryLabel(category: string | null): string {
   selector: 'app-notification-feed',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     RouterLink,
     Segmented,
     StatusPill,
@@ -139,13 +141,14 @@ export function categoryLabel(category: string | null): string {
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || unread() === 0 || !canMark()"
+              [disabled]="unread() === 0 || !canMark()"
+              [appBusy]="busy()"
               (click)="markAll()"
             >
               {{ 'Mark all read' | t }}
             </button>
             @if (items().length > 0) {
-              <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="clearAll()">
+              <button type="button" class="btn btn-ghost" [appBusy]="busy()" (click)="clearAll()">
                 {{ 'Clear feed' | t }}
               </button>
             }
@@ -232,7 +235,8 @@ export function categoryLabel(category: string | null): string {
                     <button
                       type="button"
                       class="btn btn-ghost btn-compact"
-                      [disabled]="busy() || !canMark()"
+                      [disabled]="!canMark()"
+                      [appBusy]="busy()"
                       (click)="markOne(n)"
                     >
                       {{ 'Mark read' | t
@@ -326,7 +330,7 @@ export function categoryLabel(category: string | null): string {
       background: currentColor;
     }
     .title {
-      max-width: 68ch;
+      max-width: var(--measure);
       font-size: var(--text-body);
       font-weight: var(--weight-semibold);
       overflow-wrap: anywhere;
@@ -336,7 +340,7 @@ export function categoryLabel(category: string | null): string {
       font-weight: var(--weight-medium);
     }
     .message {
-      max-width: 68ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-md);
       overflow-wrap: anywhere;

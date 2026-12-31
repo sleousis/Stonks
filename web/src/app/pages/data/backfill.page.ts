@@ -14,6 +14,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo, formatNumber } from '../../core/format/format';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -63,6 +64,7 @@ const LIVE_MS = 3_000;
   selector: 'app-backfill-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     TranslatePipe,
     PageHeader,
@@ -105,20 +107,14 @@ const LIVE_MS = 3_000;
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || v.state === 'pausing'"
-              [attr.aria-busy]="busy()"
+              [disabled]="v.state === 'pausing'"
+              [appBusy]="busy()"
               (click)="pause()"
             >
               {{ v.state === 'pausing' ? ('Pausing…' | t) : ('Pause' | t) }}
             </button>
           } @else if (resumable(v)) {
-            <button
-              type="button"
-              class="btn btn-primary"
-              [disabled]="busy()"
-              [attr.aria-busy]="busy()"
-              (click)="resume()"
-            >
+            <button type="button" class="btn btn-primary" [appBusy]="busy()" (click)="resume()">
               {{ 'Resume' | t }}
             </button>
           }
@@ -324,7 +320,7 @@ const LIVE_MS = 3_000;
       font-size: var(--text-xs);
     }
     .off p {
-      max-width: 65ch;
+      max-width: var(--measure);
       padding-top: var(--space-3);
     }
   `,

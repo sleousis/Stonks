@@ -14,6 +14,7 @@ import { formatDateTime, formatNumber } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 
 /** One change while Stonks was off, in a plain sentence. */
@@ -54,7 +55,7 @@ interface Waiting {
 @Component({
   selector: 'app-downtime-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, ModeStamp],
+  imports: [BusyButton, TranslatePipe, ModeStamp],
   template: `
     @if (waiting().length > 0) {
       <section class="page-section" aria-labelledby="downtime-title">
@@ -95,7 +96,7 @@ interface Waiting {
             <button
               type="button"
               class="btn btn-primary"
-              [disabled]="busy() === w.hold.id"
+              [appBusy]="busy() === w.hold.id"
               (click)="confirm(w)"
             >
               {{ busy() === w.hold.id ? ('Confirming' | t) : ('I have read it, buy again' | t) }}

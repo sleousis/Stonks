@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import { AuthService } from '../../api/auth.service';
 import { errorMessage } from '../../core/http/api-error';
 import { t } from '../../core/i18n/translate';
@@ -23,7 +24,7 @@ import { formatDateTime } from '../../core/format/format';
  */
 @Component({
   selector: 'app-profile-mfa-recovery',
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (dueAt(); as due) {
@@ -33,13 +34,7 @@ import { formatDateTime } from '../../core/format/format';
           {{ whenText(due) }}
         </p>
         <p>{{ 'Not you? Cancel it now and change your password.' | t }}</p>
-        <button
-          type="button"
-          class="btn"
-          [disabled]="busy()"
-          [attr.aria-busy]="busy()"
-          (click)="cancel()"
-        >
+        <button type="button" class="btn" [appBusy]="busy()" (click)="cancel()">
           {{ 'Cancel the reset' | t }}
         </button>
       </div>

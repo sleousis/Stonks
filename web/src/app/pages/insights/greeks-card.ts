@@ -12,6 +12,7 @@ import { RiskService } from '../../api/risk.service';
 import { formatDate, formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { LeftOutNote } from '../../shared/ui/figure-notes';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -145,6 +146,11 @@ export class GreeksCard {
     params: () => ({ portfolio: this.portfolio() }),
     loader: () => this.api.greeks(),
   });
+
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.greeks);
+  }
   protected readonly view = computed<PortfolioGreeksView | null>(() =>
     this.greeks.hasValue() ? this.greeks.value() : null,
   );

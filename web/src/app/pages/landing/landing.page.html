@@ -146,7 +146,7 @@
       @if (notReady(); as nr) {
         <app-account-not-ready [code]="nr.code" [email]="nr.email" />
       }
-      <button class="btn btn-primary submit" type="submit" [disabled]="busy()">
+      <button class="btn btn-primary submit" type="submit" [appBusy]="busy()">
         <span>{{ busy() ? ('Signing in' | t) : ('Sign in' | t) }}</span>
         <kbd class="num" aria-hidden="true">Enter</kbd>
       </button>
@@ -174,9 +174,21 @@
       <div class="cap-side">
         <p class="cap-date">{{ 'Tue 10 Nov, Europe/Berlin' | t }}</p>
         @if (canReplay()) {
-          <button class="btn btn-link replay" type="button" (click)="replay()">
-            {{ 'Replay the day' | t }}
-          </button>
+          <div class="motion">
+            <button
+              class="btn btn-link replay pause"
+              type="button"
+              [attr.aria-label]="
+                paused() ? ('Play the moving picture' | t) : ('Pause the moving picture' | t)
+              "
+              (click)="togglePause()"
+            >
+              {{ paused() ? ('Play' | t) : ('Pause' | t) }}
+            </button>
+            <button class="btn btn-link replay" type="button" (click)="replay()">
+              {{ 'Replay the day' | t }}
+            </button>
+          </div>
         }
       </div>
     </div>

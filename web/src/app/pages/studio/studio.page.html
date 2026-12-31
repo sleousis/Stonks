@@ -1,13 +1,6 @@
 <app-page-header [title]="'Strategy Studio' | t" [description]="standfirst()">
   @if (!creating() && canLab()) {
-    <button
-      actions
-      type="button"
-      class="btn"
-      [disabled]="importing()"
-      [attr.aria-busy]="importing()"
-      (click)="picker.click()"
-    >
+    <button actions type="button" class="btn" [appBusy]="importing()" (click)="picker.click()">
       {{ importing() ? ('Opening…' | t) : ('Open a file' | t) }}
     </button>
   }

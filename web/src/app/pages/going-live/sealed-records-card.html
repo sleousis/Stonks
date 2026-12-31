@@ -109,7 +109,8 @@
           class="switch-control"
           role="switch"
           [attr.aria-checked]="r.timestamps.on"
-          [disabled]="busy() === r.id || !session.can('portfolio.trade')"
+          [disabled]="!session.can('portfolio.trade')"
+          [appBusy]="busy() === r.id"
           (click)="toggleStamps(r)"
         >
           <span>{{ 'Let an outside service note the time' | t }}</span>
@@ -189,7 +190,12 @@
               <span class="error" role="alert">{{ e }}</span>
             }
           </div>
-          <button class="btn" type="submit" [disabled]="busy() === r.id || !labelOf(r).trim()">
+          <button
+            class="btn"
+            type="submit"
+            [disabled]="!labelOf(r).trim()"
+            [appBusy]="busy() === r.id"
+          >
             {{ 'See the public files' | t }}
           </button>
         </form>
@@ -274,7 +280,8 @@
               <button
                 type="button"
                 class="btn btn-primary"
-                [disabled]="!read() || busy() === r.id"
+                [disabled]="!read()"
+                [appBusy]="busy() === r.id"
                 (click)="publish(r, f)"
               >
                 {{ (r.publication?.public ? 'Publish the new files' : 'Publish these files') | t }}
@@ -285,7 +292,8 @@
             <button
               type="button"
               class="btn btn-danger"
-              [disabled]="busy() === r.id || !session.can('portfolio.trade')"
+              [disabled]="!session.can('portfolio.trade')"
+              [appBusy]="busy() === r.id"
               (click)="withdraw(r)"
             >
               {{ 'Withdraw it' | t }}

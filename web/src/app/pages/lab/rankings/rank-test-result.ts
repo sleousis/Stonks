@@ -157,7 +157,7 @@ const READING: Record<RankReading, string> = {
       font-weight: var(--weight-semibold);
     }
     .reading {
-      max-width: 60ch;
+      max-width: var(--measure);
       margin: 0;
       font-size: var(--text-lg);
       font-weight: var(--weight-medium);
@@ -174,7 +174,7 @@ const READING: Record<RankReading, string> = {
     .notes {
       display: grid;
       gap: var(--space-1);
-      max-width: 75ch;
+      max-width: var(--measure);
       margin: 0;
       padding-left: var(--space-5);
     }

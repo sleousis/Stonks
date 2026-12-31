@@ -155,7 +155,7 @@ import { PageHeader } from '../../shared/ui/page-header';
       font-weight: var(--weight-semibold);
     }
     .word dd {
-      max-width: 60ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-md);

@@ -13,6 +13,7 @@ import { errorMessage } from '../../../core/http/api-error';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ToastService } from '../../../core/notify/toast.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
@@ -102,6 +103,7 @@ export function evalPill(s: AssistantStatusView): { status: string; label: strin
   selector: 'app-assistant-metrics-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     PageHeader,
     GuardedSection,
@@ -341,7 +343,7 @@ export function evalPill(s: AssistantStatusView): { status: string; label: strin
                       <button
                         type="button"
                         class="btn"
-                        [disabled]="busy() === c.model"
+                        [appBusy]="busy() === c.model"
                         (click)="makeDefault(c)"
                       >
                         {{ 'Make default' | t }}
@@ -407,7 +409,7 @@ export function evalPill(s: AssistantStatusView): { status: string; label: strin
                   <button
                     type="button"
                     class="btn"
-                    [disabled]="busy() === c.id"
+                    [appBusy]="busy() === c.id"
                     (click)="promote(c)"
                   >
                     {{ 'Add to the checks' | t }}

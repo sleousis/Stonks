@@ -14,6 +14,7 @@ import { formatAgo, formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
 /** "Firefox on Windows, Tailscale". */
@@ -35,7 +36,7 @@ export function signedOutText(count: number): string {
 @Component({
   selector: 'app-profile-sessions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, ErrorState, LoadingState, TranslatePipe],
+  imports: [BusyButton, EmptyState, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './profile-sessions.html',
   styleUrl: './profile-sessions.scss',
 })

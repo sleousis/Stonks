@@ -16,6 +16,7 @@ import { JournalService } from '../../../api/journal.service';
 import { errorMessage } from '../../../core/http/api-error';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { WriteError } from '../../../shared/ui/figure-notes';
 import { ANNOUNCER } from '../contracts';
 
@@ -41,7 +42,7 @@ let nextUid = 0;
 @Component({
   selector: 'app-save-to-journal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TranslatePipe, WriteError],
+  imports: [BusyButton, RouterLink, TranslatePipe, WriteError],
   template: `
     @if (saved(); as s) {
       <p class="done" role="status">
@@ -120,7 +121,7 @@ let nextUid = 0;
         </fieldset>
         <app-write-error [message]="error()" />
         <div class="row">
-          <button type="submit" class="act strong" [disabled]="busy() || !ready()">
+          <button type="submit" class="act strong" [disabled]="!ready()" [appBusy]="busy()">
             {{ busy() ? ('Saving' | t) : ('Save' | t) }}
           </button>
           <button type="button" class="act" (click)="closed.emit()">{{ 'Cancel' | t }}</button>
@@ -223,7 +224,8 @@ let nextUid = 0;
       color: var(--accent);
       font-weight: var(--weight-semibold);
     }
-    .act:disabled {
+    .act:disabled,
+    .act[aria-disabled='true'] {
       cursor: default;
       opacity: 0.6;
     }

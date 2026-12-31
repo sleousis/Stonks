@@ -13,6 +13,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { FirstTrade } from '../../shared/ui/first-trade';
@@ -28,6 +29,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
   selector: 'app-journal-playbooks',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     PermissionNote,
     FirstTrade,
@@ -94,7 +96,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                     <button
                       type="button"
                       class="btn btn-compact"
-                      [disabled]="busy()"
+                      [appBusy]="busy()"
                       (click)="toggle(p)"
                       [attr.aria-label]="
                         (p.archived ? 'Restore {name}' : 'Archive {name}') | t: { name: p.name }
@@ -138,7 +140,12 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                 (input)="rules.set($any($event.target).value)"
               ></textarea>
             </div>
-            <button type="submit" class="btn btn-primary" [disabled]="busy() || !name().trim()">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="!name().trim()"
+              [appBusy]="busy()"
+            >
               {{ 'Add playbook' | t }}
             </button>
             <app-write-error [message]="addFailed()" />

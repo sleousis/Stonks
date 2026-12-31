@@ -133,7 +133,7 @@ class IncompleteReturn extends Error {
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2);
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0 0 var(--space-3);
     }
     .actions {

@@ -24,7 +24,9 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { FirstView } from '../../shared/first-view';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -93,6 +95,8 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
   selector: 'app-halts-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     DataHoldsPanel,
     HaltCancels,
     LinkedHalt,
@@ -247,15 +251,17 @@ export class HaltsPage {
   /** "You, 10 Oct 15:39": who started a halt and when, in words. */
   protected readonly started = (h: HaltView) => startedText(h, this.meId(), this.names());
 
+  /** The standfirst before the list is read. */
+  protected readonly waiting = computed(() =>
+    this.allScopes()
+      ? t('Every halt on the server, for every person and portfolio.')
+      : t(
+          'Halts stop new orders before they reach the broker. Stop trading is the one you turn on yourself.',
+        ),
+  );
   /** One sentence from the list: whether trading is stopped, and how much history there is. */
   protected readonly standfirst = computed(() => {
-    if (!this.halts.hasValue()) {
-      return this.allScopes()
-        ? t('Every halt on the server, for every person and portfolio.')
-        : t(
-            'Halts stop new orders before they reach the broker. Stop trading is the one you turn on yourself.',
-          );
-    }
+    if (!this.halts.hasValue()) return this.waiting();
     const n = this.active().length;
     const past = this.past().length;
     const history =

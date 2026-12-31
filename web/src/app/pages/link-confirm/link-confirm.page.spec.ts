@@ -71,4 +71,22 @@ describe('LinkConfirmPage (REQ-ACCT-REG-15, REQ-NOTIF-MAIL-8)', () => {
     const fixture = render('mfa-recovery', null);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Link expired');
   });
+
+  it('keeps the focus on the button while the link is checked (WCAG 2.4.3)', async () => {
+    const fixture = render('alert-email');
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    const button = el.querySelector<HTMLButtonElement>('.btn-primary')!;
+    button.focus();
+    button.click();
+    const req = await nextRequest(controller, '/api/auth/alert-email/confirm', 'POST');
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    req.flush(null, { status: 500, statusText: 'Server Error' });
+    await tick();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(button);
+    el.remove();
+  });
 });

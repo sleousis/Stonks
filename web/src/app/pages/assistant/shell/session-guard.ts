@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../../core/auth/session.service';
 import { errorMessage } from '../../../core/http/api-error';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { Sheet } from '../../../shared/ui/sheet';
 import type { SessionPort } from '../contracts';
 import { COPY } from './copy';
@@ -94,7 +95,7 @@ export class SessionGuard implements SessionPort {
 @Component({
   selector: 'app-session-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Sheet, FormsModule, RouterLink],
+  imports: [BusyButton, TranslatePipe, Sheet, FormsModule, RouterLink],
   template: `
     <app-sheet
       [open]="guard.open()"
@@ -138,12 +139,7 @@ export class SessionGuard implements SessionPort {
           <div class="sheet-actions">
             <a class="btn btn-ghost" routerLink="/login">{{ 'Use the sign-in page' | t }}</a>
             <button type="button" class="btn" (click)="guard.dismiss()">{{ 'Not now' | t }}</button>
-            <button
-              type="submit"
-              class="btn btn-primary"
-              [disabled]="guard.busy()"
-              [attr.aria-busy]="guard.busy()"
-            >
+            <button type="submit" class="btn btn-primary" [appBusy]="guard.busy()">
               {{ 'Continue' | t }}
             </button>
           </div>
@@ -171,12 +167,7 @@ export class SessionGuard implements SessionPort {
           }
           <div class="sheet-actions">
             <button type="button" class="btn" (click)="guard.dismiss()">{{ 'Not now' | t }}</button>
-            <button
-              type="submit"
-              class="btn btn-primary"
-              [disabled]="guard.busy()"
-              [attr.aria-busy]="guard.busy()"
-            >
+            <button type="submit" class="btn btn-primary" [appBusy]="guard.busy()">
               {{ 'Sign in' | t }}
             </button>
           </div>

@@ -22,7 +22,7 @@ describe('SaveUniverseSheet', () => {
     const cancel = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
       (b) => b.textContent?.trim() === 'Cancel',
     )!;
-    expect(cancel.disabled).toBe(true);
+    expect(cancel.getAttribute('aria-disabled')).toBe('true');
     (sheet as unknown as { close(r: null): void }).close(null);
     const saved = { universe_id: 'cheap-payers' };
     answer(saved);

@@ -25,6 +25,7 @@ import {
 import { PortfolioContextService, liveIn } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { EngineControlPanel } from './engine-control-panel';
+import { FirstView } from '../../shared/first-view';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { bookState } from '../../shared/ui/no-book';
@@ -62,6 +63,7 @@ export const LIVE_REFRESH_MS = 15_000;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AdminDetail,
+    FirstView,
     GuardedSection,
     TranslatePipe,
     RouterLink,

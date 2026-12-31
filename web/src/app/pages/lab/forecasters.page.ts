@@ -138,7 +138,7 @@ const COLUMNS: readonly TableColumn<ForecasterInfo>[] = [
     .note {
       margin: 0 0 var(--space-4);
       color: var(--muted);
-      max-width: 70ch;
+      max-width: var(--measure);
     }
   `,
 })

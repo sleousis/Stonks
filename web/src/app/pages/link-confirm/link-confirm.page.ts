@@ -10,6 +10,7 @@ import {
 import { Location } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import { AuthService } from '../../api/auth.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -55,7 +56,7 @@ const COPY_BY_KIND: Record<LinkKind, LinkCopy> = {
 @Component({
   selector: 'app-link-confirm-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, RouterLink, TranslatePipe],
+  imports: [BusyButton, PublicSheet, RouterLink, TranslatePipe],
   template: `
     <app-public-sheet [heading]="heading()" headingId="link-title">
       @if (problem(); as p) {
@@ -64,13 +65,7 @@ const COPY_BY_KIND: Record<LinkKind, LinkCopy> = {
       @switch (step()) {
         @case ('ready') {
           <p class="lead">{{ text().lead | t }}</p>
-          <button
-            type="button"
-            class="btn btn-primary wide"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
-            (click)="confirm()"
-          >
+          <button type="button" class="btn btn-primary wide" [appBusy]="busy()" (click)="confirm()">
             {{ busy() ? ('Checking…' | t) : (text().action | t) }}
           </button>
         }

@@ -254,11 +254,30 @@ describe('LandingPage', () => {
 
   it('offers to replay the day', () => {
     const el = render();
-    const replay = el.querySelector<HTMLButtonElement>('button.replay');
+    const replay = el.querySelector<HTMLButtonElement>('button.replay:not(.pause)');
     expect(replay?.textContent?.trim()).toBe('Replay the day');
     replay!.click();
     fixture.detectChanges();
     expect(el.querySelectorAll('.tape .row')).toHaveLength(SAMPLE_TAPE.length);
+  });
+
+  it('pauses the moving picture, and keeps the choice on this device (WCAG 2.2.2)', () => {
+    localStorage.removeItem('stonks.landing.paused');
+    let el = render();
+    const pause = () => el.querySelector<HTMLButtonElement>('button.pause')!;
+    expect(pause().textContent?.trim()).toBe('Pause');
+    pause().click();
+    fixture.detectChanges();
+    expect(pause().textContent?.trim()).toBe('Play');
+    fixture.destroy();
+    el = render();
+    expect(pause().textContent?.trim()).toBe('Play');
+    // The sample day is all there, not stopped before its first row.
+    expect(el.querySelectorAll('.tape .row.lit')).toHaveLength(SAMPLE_TAPE.length);
+    pause().click();
+    fixture.detectChanges();
+    expect(localStorage.getItem('stonks.landing.paused')).toBe('0');
+    localStorage.removeItem('stonks.landing.paused');
   });
 
   it('keeps the sample tape in time order', () => {

@@ -4,6 +4,7 @@ import type { ScreenSpec, ScreenUniverseView } from '../../api/models';
 import { ScreenerService } from '../../api/screener.service';
 import { isoDay } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { Sheet } from '../../shared/ui/sheet';
 import { addDays } from '../calendar/calendar-view';
@@ -49,7 +50,7 @@ interface Open {
 @Component({
   selector: 'app-save-universe-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Sheet, Segmented],
+  imports: [BusyButton, TranslatePipe, Sheet, Segmented],
   template: `
     <app-sheet
       [open]="!!current()"
@@ -148,10 +149,10 @@ interface Open {
             <p class="callout failure" data-tone="loss" role="alert">{{ f }}</p>
           }
           <div class="sheet-actions">
-            <button type="button" class="btn" [disabled]="busy()" (click)="close(null)">
+            <button type="button" class="btn" [appBusy]="busy()" (click)="close(null)">
               {{ 'Cancel' | t }}
             </button>
-            <button type="submit" class="btn btn-primary" [disabled]="busy()">
+            <button type="submit" class="btn btn-primary" [appBusy]="busy()">
               {{ 'Save universe' | t }}
             </button>
           </div>

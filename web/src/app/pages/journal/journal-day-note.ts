@@ -18,6 +18,8 @@ import { t } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -32,7 +34,7 @@ import { DayNoteDrafts, type DayNoteText } from './day-note-drafts';
 @Component({
   selector: 'app-journal-day-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, TranslatePipe, ErrorState, LoadingState, WriteError],
+  imports: [BusyButton, PermissionNote, TranslatePipe, ErrorState, LoadingState, WriteError],
   styleUrl: './journal.scss',
   template: `
     <form class="day-note" (submit)="$event.preventDefault(); save()" novalidate>
@@ -94,12 +96,7 @@ import { DayNoteDrafts, type DayNoteText } from './day-note-drafts';
           ></textarea>
         </div>
         <div class="actions">
-          <button
-            type="submit"
-            class="btn btn-primary"
-            [disabled]="!canWrite() || busy()"
-            [attr.aria-busy]="busy()"
-          >
+          <button type="submit" class="btn btn-primary" [disabled]="!canWrite()" [appBusy]="busy()">
             {{ 'Save note for {day}' | t: { day: dateText(day()) } }}
           </button>
           @if (draft()) {
@@ -170,6 +167,11 @@ export class JournalDayNote {
     params: () => ({ portfolio: this.ctx.selectedId(), day: this.day() }),
     loader: ({ params }) => this.journal.dayNotes(params.day, params.day),
   });
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.note);
+  }
+
   private readonly stored = computed<DayNoteText>(() => {
     const note = this.note.hasValue() ? this.note.value()[0] : undefined;
     return { plan: note?.plan ?? '', review: note?.review ?? '' };

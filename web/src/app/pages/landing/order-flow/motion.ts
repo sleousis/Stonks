@@ -95,6 +95,8 @@ export class LandingMotion {
     private readonly hooks: MotionHooks,
     private readonly replay: Replay,
     win: Window = window,
+    /** The person paused the picture before: it opens on the settled day. */
+    private paused = false,
   ) {
     this.win = win;
     this.doc = win.document;
@@ -144,7 +146,7 @@ export class LandingMotion {
     this.doc.fonts?.ready.then(() => this.queueMeasure()).catch(() => undefined);
 
     this.measure();
-    if (this.reduced) this.replayMs = Infinity;
+    if (this.reduced || this.paused) this.replayMs = Infinity;
     this.emit();
     this.wake();
   }
@@ -162,6 +164,17 @@ export class LandingMotion {
         idle(() => void this.loadScene(load).finally(resolve), { timeout: 300 }),
       );
     });
+  }
+
+  /** "Pause" and "Play" (WCAG 2.2.2): everything that moves by itself holds where it is. */
+  setPaused(paused: boolean): void {
+    if (this.disposed || paused === this.paused) return;
+    this.paused = paused;
+    if (paused) {
+      this.halt();
+      this.drawStill();
+    }
+    this.wake();
   }
 
   /** "Replay the day": the replay from the top, unless motion is reduced. */
@@ -184,7 +197,7 @@ export class LandingMotion {
     const to = index >= 0 ? this.replay.rowTimes[index] : T_NOW;
     const haltTo = index >= 0 && index === this.replay.haltIndex ? 1 : 0;
     // While the day replays the replay leads; the row shows once it ends.
-    if (this.reduced || !this.state().done) {
+    if (this.reduced || this.paused || !this.state().done) {
       this.shownDay = to;
       this.shownHalt = haltTo;
       this.tween = null;
@@ -429,7 +442,7 @@ export class LandingMotion {
 
   /** True while something still moves. */
   private moving(): boolean {
-    if (this.reduced || this.settled) return false;
+    if (this.reduced || this.settled || this.paused) return false;
     if (this.tween) return true;
     if (!this.state().done) return true;
     // The flow keeps cycling while the hero is visible; only the scene needs it.

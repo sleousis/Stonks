@@ -2,12 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  type ElementRef,
   computed,
   effect,
   inject,
   resource,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -39,7 +41,9 @@ import { autoRefresh } from '../../shared/auto-refresh';
 import { LiveRegion, newKeys } from '../../shared/live-region/live-region';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { RUN_WORDS } from '../../shared/status-words';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { countdown } from '../../shared/ui/session-strip';
+import { MoveFocus } from '../../shared/ui/move-focus';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -268,6 +272,7 @@ function weekdayOf(at: string | number, now: number): string | null {
   selector: 'app-signals-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TickerName,
     TranslatePipe,
     RouterLink,
@@ -280,13 +285,13 @@ function weekdayOf(at: string | number, now: number): string | null {
   template: `
     <section class="page-section" aria-labelledby="home-tape">
       <header class="section-head">
-        <h2 id="home-tape">{{ "Today's tape" | t }}</h2>
+        <h2 #title id="home-tape">{{ "Today's tape" | t }}</h2>
         <span class="head-links">
           @if (unread().length) {
             <button
               type="button"
               class="btn btn-ghost btn-compact"
-              [disabled]="marking()"
+              [appBusy]="marking()"
               (click)="markRead()"
             >
               {{ 'Mark all read' | t }}
@@ -821,12 +826,17 @@ export class SignalsCard {
     return rows;
   });
 
+  private readonly moveFocus = inject(MoveFocus);
+  private readonly title = viewChild<ElementRef<HTMLElement>>('title');
+
   protected async markRead(): Promise<void> {
     this.marking.set(true);
     try {
       // Through the feed service, so the bell's count follows (UX-32).
       await this.counter.markRead(this.unread().map((s) => s.id));
       this.feed.reload();
+      // The button goes with the last unread one: the list's title takes the focus.
+      this.moveFocus.to(() => this.title()?.nativeElement);
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

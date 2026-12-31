@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { BusyButton } from '../../../../shared/ui/busy-button';
 import type { Widget } from '../../../../api/assistant-events';
 import { JobsApiService } from '../../../../api/jobs-api.service';
 import { LabService } from '../../../../api/lab.service';
@@ -67,7 +68,7 @@ export function progressLine(
 @Component({
   selector: 'app-run-card-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink],
+  imports: [BusyButton, TranslatePipe, RouterLink],
   template: `
     @if (data(); as d) {
       <section class="run" [attr.aria-label]="'Lab run, {name}' | t: { name: d.strategy }">
@@ -94,7 +95,7 @@ export function progressLine(
             <p class="line num muted">{{ timing() }}</p>
           }
           @if (jobId()) {
-            <button type="button" class="ghost" [disabled]="cancelling()" (click)="cancel()">
+            <button type="button" class="ghost" [appBusy]="cancelling()" (click)="cancel()">
               {{ cancelling() ? ('Cancelling' | t) : ('Cancel' | t) }}
             </button>
           }

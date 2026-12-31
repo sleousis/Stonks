@@ -43,6 +43,8 @@ import { ToastService } from '../../core/notify/toast.service';
 import { TRADING_RUN_ACTION, jobLabel } from '../../core/schedule/job-labels';
 
 import { runWord } from '../../core/schedule/run-status';
+import { FirstView } from '../../shared/first-view';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { DeputyPracticeCard } from './deputy-practice-card';
 import { KeyLocationsCard } from './key-locations-card';
@@ -252,6 +254,8 @@ export function passedRun(jobs: readonly ScheduledJobView[], now: number): strin
   selector: 'app-schedule-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     GuardedSection,
     RouterLink,
     PageHeader,

@@ -258,7 +258,7 @@ button.chip {
 
 .chip-hint {
   margin: 0;
-  max-width: 70ch;
+  max-width: var(--measure);
 }
 
 .sub-title {

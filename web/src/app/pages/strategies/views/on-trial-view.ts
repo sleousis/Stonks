@@ -433,15 +433,6 @@ export class OnTrialView {
       },
     },
     { key: 'as_of', label: msg('As of'), format: 'date' },
-    {
-      key: 'tick_id',
-      label: msg('Run'),
-      value: () => null,
-      sortable: false,
-      mobile: 'hide',
-      align: 'end',
-      help: false,
-    },
   ];
   protected readonly decisionRowKey = (d: ShadowDecisionView) => String(d.id);
 

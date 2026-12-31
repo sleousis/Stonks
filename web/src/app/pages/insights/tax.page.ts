@@ -29,6 +29,7 @@ import {
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { saveFile } from '../../shared/ui/export-button';
 import { LeftOutNote, STALE_RATE, StaleNote, WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -120,6 +121,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
   selector: 'app-tax-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     BookStamp,
     TranslatePipe,
@@ -151,8 +153,9 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
     </app-page-header>
     <app-insights-nav />
 
-    @if (book() === 'none') {
+    @if (book() === 'none' || book() === 'failed') {
       <app-no-book
+        [state]="book()"
         importCsv
         [message]="'Tax settings and yearly files show here once you have a portfolio.' | t"
       />
@@ -334,8 +337,8 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
                   <button
                     type="submit"
                     class="btn btn-primary"
-                    [disabled]="!canManage() || busy() || !dirty()"
-                    [attr.aria-busy]="busy()"
+                    [disabled]="!canManage() || !dirty()"
+                    [appBusy]="busy()"
                   >
                     {{ 'Save settings' | t }}
                   </button>
@@ -377,8 +380,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
               <button
                 type="button"
                 class="btn"
-                [disabled]="downloading() !== null"
-                [attr.aria-busy]="downloading() === 'pack'"
+                [appBusy]="downloading() !== null"
                 (click)="downloadPack()"
               >
                 {{ downloading() === 'pack' ? ('Preparing file' | t) : ('Tax pack (ZIP)' | t) }}
@@ -386,8 +388,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
               <button
                 type="button"
                 class="btn"
-                [disabled]="downloading() !== null"
-                [attr.aria-busy]="downloading() === 'gains'"
+                [appBusy]="downloading() !== null"
                 (click)="download('gains')"
               >
                 {{
@@ -397,8 +398,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
               <button
                 type="button"
                 class="btn"
-                [disabled]="downloading() !== null"
-                [attr.aria-busy]="downloading() === 'dividends'"
+                [appBusy]="downloading() !== null"
                 (click)="download('dividends')"
               >
                 {{ downloading() === 'dividends' ? ('Preparing file' | t) : ('Dividends CSV' | t) }}
@@ -492,13 +492,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
                 }
                 @if (canManage()) {
                   <div class="downloads">
-                    <button
-                      type="button"
-                      class="btn"
-                      [disabled]="rebuilding()"
-                      [attr.aria-busy]="rebuilding()"
-                      (click)="rebuild()"
-                    >
+                    <button type="button" class="btn" [appBusy]="rebuilding()" (click)="rebuild()">
                       {{ 'Rebuild {year} with the newest data' | t: { year: d.year } }}
                     </button>
                   </div>
@@ -521,8 +515,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
                       <button
                         type="button"
                         class="btn"
-                        [disabled]="downloading() !== null"
-                        [attr.aria-busy]="downloading() === f.id"
+                        [appBusy]="downloading() !== null"
                         [attr.aria-label]="
                           'Download {name} made {when}' | t: { name: f.name, when: when(f.made_at) }
                         "
@@ -562,8 +555,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
               <button
                 type="button"
                 class="btn"
-                [disabled]="downloading() !== null"
-                [attr.aria-busy]="downloading() === 'lots'"
+                [appBusy]="downloading() !== null"
                 (click)="downloadLots()"
               >
                 {{ downloading() === 'lots' ? ('Preparing file' | t) : ('Open lots CSV' | t) }}
@@ -627,7 +619,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
       gap: var(--space-3);
     }
     .files .hint {
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--muted);
       font-size: var(--text-sm);
     }
@@ -703,7 +695,7 @@ export class TaxPage {
   private readonly confirm = inject(ConfirmService);
   private readonly doc = inject(DOCUMENT);
 
-  protected readonly book = computed(() => bookState(this.ctx));
+  protected readonly book = computed(() => bookState(this.ctx, { needsList: true }));
   protected readonly portfolioId = computed(() => this.ctx.selectedId());
   /** Simulated money (not Live, not a real account Stonks only reads). */
   protected readonly paper = computed(() => {

@@ -66,7 +66,7 @@ import { RUNBOOKS, itemLink } from './runbooks';
     }
     .already,
     ol {
-      max-width: 68ch;
+      max-width: var(--measure);
       color: var(--ink-2);
     }
     .actions {

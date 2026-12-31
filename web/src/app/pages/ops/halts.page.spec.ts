@@ -385,7 +385,7 @@ describe('HaltsPage', () => {
       submit.click();
       await settle();
       // The row's Resume stays off until the answer.
-      expect(button('Resume trading')!.disabled).toBe(true);
+      expect(button('Resume trading')!.getAttribute('aria-disabled')).toBe('true');
       const posts = http.match((r) => r.url === '/api/halts/1/resume');
       expect(posts.length).toBe(1);
       posts[0].flush({ ...KILL, active: false, cleared_by: 'usr_owner' });

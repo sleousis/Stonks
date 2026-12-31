@@ -19,6 +19,7 @@ import { ApiError, errorMessage } from '../../core/http/api-error';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -54,7 +55,15 @@ interface SplitQuestion {
 @Component({
   selector: 'app-plan-dates',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, LoadingState, ModeStamp, PermissionNote, RouterLink, TranslatePipe],
+  imports: [
+    BusyButton,
+    ErrorState,
+    LoadingState,
+    ModeStamp,
+    PermissionNote,
+    RouterLink,
+    TranslatePipe,
+  ],
   templateUrl: './plan-dates.html',
   styleUrl: './plan-dates.scss',
 })

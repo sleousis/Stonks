@@ -86,7 +86,7 @@ export function groupByBroker(presets: readonly StatementPresetView[]): BrokerEx
     .exports {
       display: grid;
       gap: var(--space-3);
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0;
       padding: 0;
       list-style: none;
@@ -228,7 +228,7 @@ export class ExportSteps {
     }
     .intro {
       margin: var(--space-4) 0 var(--space-2);
-      max-width: 68ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }

@@ -27,10 +27,14 @@ import http.client
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -582,6 +586,43 @@ def _start_server_once(stack: Stack, port: int, timeout: float) -> Stack:
             time.sleep(0.25)
     stop_server(stack)
     raise RuntimeError("server did not answer /api/health in time")
+
+
+#: How often :func:`scheduler_alive` checks in: well inside the time after
+#: which Stonks calls a scheduler stopped.
+HEARTBEAT_SECONDS = 10.0
+
+
+@contextmanager
+def scheduler_alive(stack: Stack) -> Iterator[None]:
+    """A scheduler that keeps checking in, as on a healthy server. The stack
+    runs none, so every page says that a part of Stonks is down. Only its row
+    in this throwaway state file is written: no job runs."""
+
+    def check_in() -> None:
+        now = datetime.now(UTC).isoformat()
+        with closing(sqlite3.connect(stack.data_dir / "state.sqlite", timeout=20)) as db, db:
+            db.execute(
+                "INSERT INTO scheduler_instances (id, host, pid, started_at, heartbeat_at)"
+                " VALUES ('e2e', 'e2e', 0, ?, ?)"
+                " ON CONFLICT (id) DO UPDATE SET heartbeat_at = excluded.heartbeat_at",
+                (now, now),
+            )
+
+    done = threading.Event()
+
+    def beat() -> None:
+        while not done.wait(HEARTBEAT_SECONDS):
+            check_in()
+
+    check_in()
+    thread = threading.Thread(target=beat, name="e2e-scheduler", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join(timeout=30)
 
 
 def stop_server(stack: Stack) -> None:

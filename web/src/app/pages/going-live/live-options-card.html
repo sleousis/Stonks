@@ -139,8 +139,8 @@
             <button
               type="submit"
               class="btn btn-primary"
-              [disabled]="!canManage() || saving() || !changed()"
-              [attr.aria-busy]="saving()"
+              [disabled]="!canManage() || !changed()"
+              [appBusy]="saving()"
             >
               {{ saving() ? ('Setting…' | t) : ('Set options level' | t) }}
             </button>

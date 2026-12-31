@@ -8,6 +8,7 @@ import { ApiError } from '../../core/http/api-error';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { draftBy, draftChanges, stampStage } from './plan-text';
 
@@ -20,7 +21,7 @@ import { draftBy, draftChanges, stampStage } from './plan-text';
 @Component({
   selector: 'app-plan-drafts',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, TranslatePipe],
+  imports: [BusyButton, ModeStamp, TranslatePipe],
   template: `
     @for (d of plan().drafts ?? []; track d.id) {
       <article class="draft" [attr.data-live]="plan().next_book === 'real'">
@@ -39,7 +40,8 @@ import { draftBy, draftChanges, stampStage } from './plan-text';
             type="button"
             class="btn"
             [class.btn-live]="plan().next_book === 'real'"
-            [disabled]="busy() || disabled()"
+            [disabled]="disabled()"
+            [appBusy]="busy()"
             (click)="apply(d)"
           >
             {{ 'Make this change' | t }}
@@ -47,7 +49,8 @@ import { draftBy, draftChanges, stampStage } from './plan-text';
           <button
             type="button"
             class="btn btn-ghost"
-            [disabled]="busy() || disabled()"
+            [disabled]="disabled()"
+            [appBusy]="busy()"
             (click)="discard(d)"
           >
             {{ 'Throw it away' | t }}

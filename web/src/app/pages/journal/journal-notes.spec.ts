@@ -116,11 +116,14 @@ describe('JournalNotes', () => {
     const fixture = setup();
     (await nextRequest(http, '/api/journal/notes')).flush([note()]);
     await settle(fixture);
+    button('Delete')!.focus();
     button('Delete')!.click();
-    fixture.detectChanges();
+    await settle(fixture);
+    expect(document.activeElement).toBe(button('Keep'));
     button('Keep')!.click();
-    fixture.detectChanges();
+    await settle(fixture);
     expect(button('Delete for good')).toBeUndefined();
+    expect(document.activeElement).toBe(button('Delete'));
     button('Delete')!.click();
     fixture.detectChanges();
     button('Delete for good')!.click();
@@ -130,6 +133,8 @@ describe('JournalNotes', () => {
     (await nextRequest(http, '/api/journal/notes')).flush([]);
     await settle(fixture);
     expect(el.textContent).toContain('No notes yet');
+    // The button that was pressed is gone: the list's title has the focus.
+    expect(document.activeElement?.tagName).toBe('H2');
   });
 
   it('a viewer reads notes without Delete', async () => {

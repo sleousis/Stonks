@@ -16,6 +16,7 @@ import { errorMessage } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { PlanActsPicker } from './plan-acts';
@@ -44,7 +45,15 @@ type Where = 'paper' | 'broker';
 @Component({
   selector: 'app-plan-change',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, PlanActsPicker, PlanPreview, PlanWeights, Segmented, TranslatePipe],
+  imports: [
+    BusyButton,
+    ModeStamp,
+    PlanActsPicker,
+    PlanPreview,
+    PlanWeights,
+    Segmented,
+    TranslatePipe,
+  ],
   template: `
     <form class="change" novalidate (submit)="$event.preventDefault(); save()">
       <div class="fields">
@@ -124,7 +133,7 @@ type Where = 'paper' | 'broker';
             type="submit"
             class="btn btn-primary"
             [class.btn-live]="where() === 'broker' && acts() !== 'remind' && live()"
-            [disabled]="busy()"
+            [appBusy]="busy()"
           >
             {{ 'Save the change' | t }}
           </button>

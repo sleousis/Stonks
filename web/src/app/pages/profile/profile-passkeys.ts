@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import { AuthService } from '../../api/auth.service';
 import type { PasskeyView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
@@ -26,7 +27,7 @@ import { formatDate } from '../../core/format/format';
  */
 @Component({
   selector: 'app-profile-passkeys',
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="setting-row" aria-labelledby="passkeys-title" role="group">
@@ -61,7 +62,7 @@ import { formatDate } from '../../core/format/format';
                     type="button"
                     class="btn btn-ghost"
                     [attr.aria-label]="'Remove passkey {name}' | t: { name: key.name }"
-                    [disabled]="busy()"
+                    [appBusy]="busy()"
                     (click)="remove(key)"
                   >
                     {{ 'Remove' | t }}
@@ -88,8 +89,8 @@ import { formatDate } from '../../core/format/format';
               type="submit"
               class="btn"
               data-testid="add-passkey"
-              [disabled]="busy() || !name().trim()"
-              [attr.aria-busy]="busy()"
+              [disabled]="!name().trim()"
+              [appBusy]="busy()"
             >
               {{ busy() ? ('Waiting for your device…' | t) : ('Add a passkey' | t) }}
             </button>

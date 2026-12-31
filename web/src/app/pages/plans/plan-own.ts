@@ -97,7 +97,7 @@ import { CADENCE_WORDS, type PlanActs } from './plan-text';
       gap: var(--space-2);
       grid-template-columns: minmax(0, 1fr);
       min-width: 0;
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }

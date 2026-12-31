@@ -32,6 +32,7 @@ import {
   trainWindow,
   versionLook,
 } from '../../shared/model-versions';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { Disclaimer } from '../../shared/ui/disclaimer';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -57,6 +58,7 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
   selector: 'app-model-versions-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     DataTable,
     TableCell,
@@ -254,8 +256,8 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="!canManage() || busy() !== null"
-                  [attr.aria-busy]="busy() === 'reject'"
+                  [disabled]="!canManage()"
+                  [appBusy]="busy() !== null"
                   (click)="reject(c)"
                 >
                   {{ busy() === 'reject' ? ('Working…' | t) : ('Reject' | t) }}
@@ -263,8 +265,8 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
                 <button
                   type="button"
                   class="btn btn-primary"
-                  [disabled]="!canManage() || busy() !== null"
-                  [attr.aria-busy]="busy() === 'swap'"
+                  [disabled]="!canManage()"
+                  [appBusy]="busy() !== null"
                   (click)="swap(c, r)"
                 >
                   {{
@@ -296,13 +298,7 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
                 }}
               </p>
             </div>
-            <button
-              type="button"
-              class="btn"
-              [disabled]="busy() !== null"
-              [attr.aria-busy]="busy() === 'rollback'"
-              (click)="rollback(back)"
-            >
+            <button type="button" class="btn" [appBusy]="busy() !== null" (click)="rollback(back)">
               {{ busy() === 'rollback' ? ('Working…' | t) : ('Roll back…' | t) }}
             </button>
           </div>
@@ -579,7 +575,7 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
     }
     .rollback p {
       margin: 0;
-      max-width: 65ch;
+      max-width: var(--measure);
     }
     .rollback .btn {
       @include bp.phone {

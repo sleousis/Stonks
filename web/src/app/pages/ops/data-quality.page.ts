@@ -17,6 +17,8 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { FirstView } from '../../shared/first-view';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -43,6 +45,8 @@ type SeverityFilter = '' | StatementFlagView['severity'];
   selector: 'app-data-quality-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FirstView,
+    BusyButton,
     PageHeader,
     DataTable,
     TableCell,
@@ -60,153 +64,157 @@ type SeverityFilter = '' | StatementFlagView['severity'];
     TranslatePipe,
   ],
   template: `
-    <app-page-header [title]="'Data quality' | t" [description]="standfirst()">
+    <app-page-header
+      [title]="'Data quality' | t"
+      [description]="first.ready() ? standfirst() : waiting()"
+    >
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
     <app-data-tabs />
-
-    <section class="page-section" aria-labelledby="flags-title">
-      <div class="section-head">
-        <h2 id="flags-title">
-          {{ 'Statement flags' | t }}
-          @if (shown(); as p) {
-            <span class="count num">{{ p.total }}</span>
-          }
-        </h2>
-      </div>
-      <!-- Filters only once there is something to filter; each applies at once (F89). -->
-      @if (filtered() || (shown()?.total ?? 0) > 0) {
-        <div class="filters" role="group" [attr.aria-label]="'Filter the flags' | t">
-          <app-ticker-input
-            [label]="'Ticker' | t"
-            idPrefix="flag-ticker"
-            [single]="true"
-            [allowSave]="false"
-            [tickers]="ticker() ? [ticker()] : []"
-            (tickersChange)="apply($event[0] ?? '')"
-          />
-          <div class="field">
-            <label for="flag-severity">{{ 'Severity' | t }}</label>
-            <select
-              id="flag-severity"
-              class="input"
-              [value]="severity()"
-              (change)="setSeverity($any($event.target).value)"
-            >
-              <option value="">{{ 'All' | t }}</option>
-              <option value="error">{{ 'Errors' | t }}</option>
-              <option value="warning">{{ 'Warnings' | t }}</option>
-            </select>
-          </div>
-          @if (filtered()) {
-            <div class="actions">
-              <button type="button" class="btn btn-ghost" (click)="reset()">
-                {{ 'Show all' | t }}
-              </button>
-            </div>
-          }
+    <app-first-view #first [label]="'Loading statement flags' | t" [reads]="[flags]">
+      <section class="page-section" aria-labelledby="flags-title">
+        <div class="section-head">
+          <h2 id="flags-title">
+            {{ 'Statement flags' | t }}
+            @if (shown(); as p) {
+              <span class="count num">{{ p.total }}</span>
+            }
+          </h2>
         </div>
-      }
-      @if ((shown()?.total ?? 0) > 0 || reviewed()) {
-        <label class="check">
-          <input
-            type="checkbox"
-            id="flag-reviewed"
-            [checked]="reviewed()"
-            (change)="showReviewed($any($event.target).checked)"
-          />
-          <span>{{ 'Also show reviewed flags' | t }}</span>
-        </label>
-      }
-
-      @let page = shown();
-      @if (page && flags.error()) {
-        <app-refresh-note [at]="readAt()" (retry)="flags.reload()" />
-      }
-      @if (page ? null : flags.error(); as err) {
-        <app-error-state
-          [title]="'Could not load flags' | t"
-          [error]="err"
-          (retry)="flags.reload()"
-        />
-      } @else if (!page) {
-        <app-loading-state [label]="'Loading statement flags' | t" [rows]="5" />
-      } @else if (page.items.length === 0) {
-        @if (filtered()) {
-          <app-empty-state
-            [title]="'No flags match' | t"
-            [message]="'Try another ticker or severity.' | t"
-          />
-        } @else {
-          <app-empty-state
-            tone="good"
-            [title]="'No statement flags' | t"
-            [message]="
-              'Company reports are checked each time their figures are updated. Periods whose figures do not add up show here. To check a ticker, update its company reports on the Data page. That needs a data plan with company reports.'
-                | t
-            "
-          >
-            <a class="btn" routerLink="/data">{{ 'Open data' | t }}</a>
-            @if (!reviewed()) {
-              <button type="button" class="btn btn-ghost" (click)="showReviewed(true)">
-                {{ 'Show reviewed flags' | t }}
-              </button>
-            }
-          </app-empty-state>
-        }
-      } @else {
-        <app-data-table
-          [caption]="'Flagged statement periods' | t"
-          [rows]="page.items"
-          [columns]="columns()"
-          [rowKey]="flagKey"
-          [total]="page.total"
-          [offset]="page.offset"
-          [busy]="flags.isLoading()"
-          [pageSize]="pageSize"
-          (pageChange)="offset.set($event.offset)"
-        >
-          <ng-template appCell="ticker" [appCellOf]="page.items" let-f>
-            <a
-              class="ticker cell-link"
-              routerLink="/data"
-              [queryParams]="{ instrument: f.ticker }"
-              >{{ f.ticker }}</a
-            >
-          </ng-template>
-          <ng-template appCell="severity" [appCellOf]="page.items" let-f>
-            <app-status-pill
-              [status]="f.severity"
-              [label]="f.severity === 'error' ? ('Error' | t) : ('Warning' | t)"
+        <!-- Filters only once there is something to filter; each applies at once (F89). -->
+        @if (filtered() || (shown()?.total ?? 0) > 0) {
+          <div class="filters" role="group" [attr.aria-label]="'Filter the flags' | t">
+            <app-ticker-input
+              [label]="'Ticker' | t"
+              idPrefix="flag-ticker"
+              [single]="true"
+              [allowSave]="false"
+              [tickers]="ticker() ? [ticker()] : []"
+              (tickersChange)="apply($event[0] ?? '')"
             />
-            @if (f.reviewed_at) {
-              <span class="seen">{{ 'Reviewed' | t }}</span>
+            <div class="field">
+              <label for="flag-severity">{{ 'Severity' | t }}</label>
+              <select
+                id="flag-severity"
+                class="input"
+                [value]="severity()"
+                (change)="setSeverity($any($event.target).value)"
+              >
+                <option value="">{{ 'All' | t }}</option>
+                <option value="error">{{ 'Errors' | t }}</option>
+                <option value="warning">{{ 'Warnings' | t }}</option>
+              </select>
+            </div>
+            @if (filtered()) {
+              <div class="actions">
+                <button type="button" class="btn btn-ghost" (click)="reset()">
+                  {{ 'Show all' | t }}
+                </button>
+              </div>
             }
-          </ng-template>
-          @if (session.isAdmin()) {
-            <ng-template appCell="actions" [appCellOf]="page.items" let-f>
-              @if (!f.reviewed_at) {
-                <button
-                  type="button"
-                  class="btn btn-compact"
-                  [disabled]="busy()"
-                  [attr.aria-label]="
-                    'Mark reviewed: {check} of {ticker}'
-                      | t: { check: checkName(f), ticker: f.ticker }
-                  "
-                  (click)="review(f)"
-                >
-                  {{ 'Mark reviewed' | t }}
+          </div>
+        }
+        @if ((shown()?.total ?? 0) > 0 || reviewed()) {
+          <label class="check">
+            <input
+              type="checkbox"
+              id="flag-reviewed"
+              [checked]="reviewed()"
+              (change)="showReviewed($any($event.target).checked)"
+            />
+            <span>{{ 'Also show reviewed flags' | t }}</span>
+          </label>
+        }
+
+        @let page = shown();
+        @if (page && flags.error()) {
+          <app-refresh-note [at]="readAt()" (retry)="flags.reload()" />
+        }
+        @if (page ? null : flags.error(); as err) {
+          <app-error-state
+            [title]="'Could not load flags' | t"
+            [error]="err"
+            (retry)="flags.reload()"
+          />
+        } @else if (!page) {
+          <app-loading-state [label]="'Loading statement flags' | t" [rows]="5" />
+        } @else if (page.items.length === 0) {
+          @if (filtered()) {
+            <app-empty-state
+              [title]="'No flags match' | t"
+              [message]="'Try another ticker or severity.' | t"
+            />
+          } @else {
+            <app-empty-state
+              tone="good"
+              [title]="'No statement flags' | t"
+              [message]="
+                'Company reports are checked each time their figures are updated. Periods whose figures do not add up show here. To check a ticker, update its company reports on the Data page. That needs a data plan with company reports.'
+                  | t
+              "
+            >
+              <a class="btn" routerLink="/data">{{ 'Open data' | t }}</a>
+              @if (!reviewed()) {
+                <button type="button" class="btn btn-ghost" (click)="showReviewed(true)">
+                  {{ 'Show reviewed flags' | t }}
                 </button>
               }
-            </ng-template>
+            </app-empty-state>
           }
-        </app-data-table>
-      }
-    </section>
+        } @else {
+          <app-data-table
+            [caption]="'Flagged statement periods' | t"
+            [rows]="page.items"
+            [columns]="columns()"
+            [rowKey]="flagKey"
+            [total]="page.total"
+            [offset]="page.offset"
+            [busy]="flags.isLoading()"
+            [pageSize]="pageSize"
+            (pageChange)="offset.set($event.offset)"
+          >
+            <ng-template appCell="ticker" [appCellOf]="page.items" let-f>
+              <a
+                class="ticker cell-link"
+                routerLink="/data"
+                [queryParams]="{ instrument: f.ticker }"
+                >{{ f.ticker }}</a
+              >
+            </ng-template>
+            <ng-template appCell="severity" [appCellOf]="page.items" let-f>
+              <app-status-pill
+                [status]="f.severity"
+                [label]="f.severity === 'error' ? ('Error' | t) : ('Warning' | t)"
+              />
+              @if (f.reviewed_at) {
+                <span class="seen">{{ 'Reviewed' | t }}</span>
+              }
+            </ng-template>
+            @if (session.isAdmin()) {
+              <ng-template appCell="actions" [appCellOf]="page.items" let-f>
+                @if (!f.reviewed_at) {
+                  <button
+                    type="button"
+                    class="btn btn-compact"
+                    [appBusy]="busy()"
+                    [attr.aria-label]="
+                      'Mark reviewed: {check} of {ticker}'
+                        | t: { check: checkName(f), ticker: f.ticker }
+                    "
+                    (click)="review(f)"
+                  >
+                    {{ 'Mark reviewed' | t }}
+                  </button>
+                }
+              </ng-template>
+            }
+          </app-data-table>
+        }
+      </section>
 
-    <app-quality-days-panel />
-    <app-set-aside-panel />
+      <app-quality-days-panel />
+      <app-set-aside-panel />
+    </app-first-view>
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -291,11 +299,16 @@ export class DataQualityPage {
   protected readonly readAt = loadedAt(this.flags);
   protected readonly auto = autoRefresh(() => [this.flags]);
 
+  /** The standfirst before the flags are read. */
+  protected readonly waiting = computed(
+    () =>
+      `${t('Company reports whose figures do not add up.')} ${t('Lab runs warn when their tickers have errors here.')}`,
+  );
   /** One sentence from the list: how many periods failed a check. */
   protected readonly standfirst = computed(() => {
     const page = this.shown();
     const words = t('Lab runs warn when their tickers have errors here.');
-    if (!page) return `${t('Company reports whose figures do not add up.')} ${words}`;
+    if (!page) return this.waiting();
     if (page.total === 0) {
       return this.filtered()
         ? t('No company report in this filter has figures that do not add up.')

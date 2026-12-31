@@ -13,7 +13,7 @@
 }
 
 p {
-  max-width: 70ch;
+  max-width: var(--measure);
   margin: 0;
 }
 

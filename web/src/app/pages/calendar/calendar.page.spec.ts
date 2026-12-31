@@ -522,4 +522,21 @@ describe('CalendarPage', () => {
     expect(warn?.textContent).toContain('last updated 1d ago');
     expect(warn?.getAttribute('role')).toBe('status');
   });
+
+  it('keeps the page when a read fails: the filings and the feed say so in place', async () => {
+    const fixture = await render();
+    const down = { status: 500, statusText: 'Server Error' };
+    (await nextRequest(http, '/api/calendars')).flush(view());
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    http.match('/api/calendars/feed').forEach((r) => r.flush(null, down));
+    http.match('/api/calendars/push').forEach((r) => r.flush(null, down));
+    radio(el, 'Filings').click();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/calendars')).flush(null, down);
+    await settle(fixture);
+    await settle(fixture);
+    expect(el.querySelector('h1')?.textContent).toContain('Calendar');
+    expect(el.querySelectorAll('app-error-state').length).toBeGreaterThan(0);
+  });
 });

@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { anyEmail } from '../../core/auth/email';
 
 import { AuthService } from '../../api/auth.service';
@@ -24,7 +25,7 @@ import { COPY, formMessage, problemCode } from '../signup/signup-copy';
 @Component({
   selector: 'app-forgot-password-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, ReactiveFormsModule, RouterLink, TranslatePipe],
+  imports: [BusyButton, PublicSheet, ReactiveFormsModule, RouterLink, TranslatePipe],
   template: `
     <app-public-sheet [heading]="'Reset your password' | t" headingId="forgot-title">
       @if (config.isLoading()) {
@@ -68,12 +69,7 @@ import { COPY, formMessage, problemCode } from '../signup/signup-copy';
               <span id="forgot-email-error" class="error">{{ copy.D5 | t }}</span>
             }
           </div>
-          <button
-            type="submit"
-            class="btn btn-primary wide"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
-          >
+          <button type="submit" class="btn btn-primary wide" [appBusy]="busy()">
             {{ busy() ? ('Sending link' | t) : ('Send link' | t) }}
           </button>
         </form>

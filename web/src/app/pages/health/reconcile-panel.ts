@@ -13,6 +13,7 @@ import {
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { FirstView } from '../../shared/first-view';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { ErrorState } from '../../shared/ui/states';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
@@ -334,6 +335,11 @@ export class ReconcilePanel {
   protected readonly portfolios = inject(PortfolioContextService);
 
   protected readonly reports = resource({ loader: () => this.live.reconcileReports() });
+
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.reports);
+  }
   private readonly auto = autoRefresh(() => [this.reports]);
 
   protected readonly driftCount = computed(() =>

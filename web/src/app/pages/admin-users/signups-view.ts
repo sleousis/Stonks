@@ -14,6 +14,7 @@ import { formatAgo, formatCountry, formatDateTime } from '../../core/format/form
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { PendingSignups } from '../../shell/pending-signups';
@@ -47,7 +48,7 @@ export function signupState(u: SignupUserView): {
 @Component({
   selector: 'app-signups-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, EmptyState, ErrorState, LoadingState, TranslatePipe],
+  imports: [BusyButton, StatusPill, EmptyState, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './signups-view.html',
   styleUrl: './signups-view.scss',
 })

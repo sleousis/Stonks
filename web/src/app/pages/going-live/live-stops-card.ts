@@ -18,6 +18,7 @@ import { formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -33,7 +34,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
 @Component({
   selector: 'app-live-stops-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, StatusPill, ErrorState, LoadingState, TranslatePipe],
+  imports: [BusyButton, PermissionNote, StatusPill, ErrorState, LoadingState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="stops-title">
       <div class="panel-head">
@@ -94,8 +95,8 @@ import { StatusPill } from '../../shared/ui/status-pill';
                 <button
                   type="button"
                   class="btn btn-primary"
-                  [disabled]="!canManage() || busy()"
-                  [attr.aria-busy]="busy()"
+                  [disabled]="!canManage()"
+                  [appBusy]="busy()"
                   (click)="turnOn()"
                 >
                   {{ 'Turn stops on' | t }}
@@ -105,7 +106,8 @@ import { StatusPill } from '../../shared/ui/status-pill';
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="!canManage() || busy()"
+                  [disabled]="!canManage()"
+                  [appBusy]="busy()"
                   (click)="accept()"
                 >
                   {{ 'Trade without stops' | t }}

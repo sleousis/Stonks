@@ -218,7 +218,7 @@ const FIRST_TRADES = 5;
       overflow-wrap: anywhere;
     }
     .verdict {
-      max-width: 60ch;
+      max-width: var(--measure);
       color: var(--ink);
       font-size: var(--text-lead);
       font-weight: var(--weight-bold);
@@ -286,7 +286,7 @@ const FIRST_TRADES = 5;
     .honest {
       display: grid;
       gap: var(--space-2);
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
     }
     @media (pointer: coarse), (max-width: 767.98px) {

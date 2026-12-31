@@ -50,20 +50,29 @@ app-public-sheet {
     box-shadow: var(--shadow-overlay);
 
     &.ps-wide {
-      max-width: 720px;
+      // A little wider than a line of text (--measure) with the sheet's padding.
+      max-width: 520px;
     }
   }
 
   .ps-head {
     display: flex;
+    // The stamp goes under a title it has no room beside (WCAG 1.4.10).
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
+    gap: var(--space-2) var(--space-4);
     padding: var(--space-4) 22px;
     border-bottom: 1px solid var(--rule);
+
+    > div {
+      flex: 1 1 12rem;
+      min-width: 0;
+    }
   }
 
   h1 {
+    overflow-wrap: anywhere;
     margin: 0;
     font-size: var(--text-stat);
     font-weight: var(--weight-title);
@@ -83,8 +92,16 @@ app-public-sheet {
     font-size: var(--text-xs);
   }
 
+  // While the content is on its way the sheet is as tall as the screen, so what
+  // stands under it never jumps (REQ-UX-PAGE-8).
+  .ps-hold {
+    display: block;
+    min-height: 100dvh;
+  }
+
   .door-stamp {
     flex: none;
+    max-width: 100%;
     padding: 2px var(--space-2);
     border: 1.5px dashed var(--muted);
     border-radius: var(--r-tag);
@@ -132,7 +149,7 @@ app-public-sheet {
   }
 
   .lead {
-    max-width: 68ch;
+    max-width: var(--measure);
     margin: 0;
     color: var(--ink-2);
   }

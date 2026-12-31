@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import type { PlanLineView, PlanRebalanceView, PlanView } from '../../api/models';
 import { PlansService } from '../../api/plans.service';
 import { formatMoney, formatPercent } from '../../core/format/format';
@@ -28,7 +29,7 @@ import { tradeText } from '../orders/rebalance.page';
 @Component({
   selector: 'app-plan-mix',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TranslatePipe],
+  imports: [BusyButton, RouterLink, TranslatePipe],
   template: `
     @if (plan().drift; as d) {
       <ul class="weights" [attr.aria-label]="'The mix now beside its target' | t">
@@ -56,7 +57,7 @@ import { tradeText } from '../orders/rebalance.page';
               )
             }}
           </p>
-          <button type="button" class="btn" [disabled]="loading()" (click)="work()">
+          <button type="button" class="btn" [appBusy]="loading()" (click)="work()">
             {{ loading() ? ('Working it out…' | t) : ('See the trades, cost and tax' | t) }}
           </button>
         </div>
@@ -228,7 +229,7 @@ import { tradeText } from '../orders/rebalance.page';
     }
     .hint {
       margin: 0;
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }

@@ -11,6 +11,7 @@ import { FactorsService } from '../../../api/factors.service';
 import type { FactorSourcesView, ValueSourceView } from '../../../api/models';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { DataTable, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { ErrorState } from '../../../shared/ui/states';
 
@@ -46,7 +47,7 @@ export function itemName(item: string): string {
 @Component({
   selector: 'app-factor-sources',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, ErrorState, TranslatePipe],
+  imports: [BusyButton, DataTable, ErrorState, TranslatePipe],
   template: `
     <details class="sources">
       <summary>{{ 'Where the figures come from' | t }}</summary>
@@ -71,7 +72,7 @@ export function itemName(item: string): string {
               }
             </select>
           </div>
-          <button class="btn" type="submit" [disabled]="loading() || !ticker()">
+          <button class="btn" type="submit" [disabled]="!ticker()" [appBusy]="loading()">
             {{ loading() ? ('Loading sources' | t) : ('Show sources' | t) }}
           </button>
         </form>
@@ -128,7 +129,7 @@ export function itemName(item: string): string {
     .small {
       margin: 0;
       font-size: var(--text-sm);
-      max-width: 70ch;
+      max-width: var(--measure);
     }
   `,
 })

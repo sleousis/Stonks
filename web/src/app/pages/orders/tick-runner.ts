@@ -23,6 +23,7 @@ import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { tradesRealMoney } from '../../shared/governance';
 import { strategyDisplayName } from '../../shared/strategy-names';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
@@ -53,6 +54,7 @@ import { tickStatusLabel } from './tick-summary';
   selector: 'app-tick-runner',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     RouterLink,
     StatusPill,
@@ -176,7 +178,7 @@ import { tickStatusLabel } from './tick-summary';
               jobActions
               type="button"
               class="btn btn-ghost"
-              [disabled]="cancelling()"
+              [appBusy]="cancelling()"
               (click)="cancel(h)"
             >
               {{ cancelling() ? ('Cancelling…' | t) : ('Cancel' | t) }}

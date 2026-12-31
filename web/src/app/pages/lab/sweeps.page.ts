@@ -19,7 +19,9 @@ import { JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 import { SweepResult } from '../../shared/lab-results/sweep-result';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { JobProgress } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -39,6 +41,8 @@ import { PermissionNote } from '../../shared/ui/permission-note';
   selector: 'app-sweeps-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     PermissionNote,
     GuardedSection,
     TranslatePipe,
@@ -60,82 +64,87 @@ import { PermissionNote } from '../../shared/ui/permission-note';
     />
     <app-lab-nav />
 
-    <div class="lab-layout">
-      <section *appSection class="panel" aria-labelledby="sweep-form-title">
-        <div class="panel-head">
-          <h2 id="sweep-form-title">{{ 'New sweep' | t }}</h2>
-        </div>
-        <div class="panel-body">
-          <p class="lead">
-            {{
-              'Tests many strategies on the same data with the robustness tests you pick, and ranks them. Nothing goes on trial, and every setting tried is counted.'
-                | t
-            }}
-          </p>
-          @if (classes.error(); as err) {
-            <app-error-state
-              [title]="'Could not load the strategies' | t"
-              [error]="err"
-              (retry)="classes.reload()"
-            />
-          } @else if (!classes.hasValue()) {
-            <app-loading-state [label]="'Loading strategies' | t" [rows]="4" />
-          } @else {
-            <app-sweep-form
-              [classes]="classes.value()"
-              [intervals]="intervalList()"
-              [universes]="universeList()"
-              [busy]="starting()"
-              (submitted)="start($event)"
-            />
-          }
-        </div>
-      </section>
-
-      <section *appSection class="panel result-panel" aria-labelledby="sweep-result-title">
-        <div class="panel-head">
-          <h2 id="sweep-result-title">{{ 'Result' | t }}</h2>
-        </div>
-        <div class="panel-body result-body">
-          @if (run.handle(); as h) {
-            @if (!h.done() || h.status() !== 'succeeded') {
-              <app-job-progress [label]="'Sweep' | t" [handle]="h" />
-            }
-            @if (!h.done() && canRun()) {
-              <button
-                type="button"
-                class="btn btn-danger"
-                [disabled]="cancelling()"
-                [attr.aria-busy]="cancelling()"
-                (click)="cancel()"
-              >
-                {{ cancelling() ? ('Cancelling…' | t) : ('Cancel sweep' | t) }}
-              </button>
-            }
-            <app-permission-note permission="lab.run" [action]="cancelAction" />
-            @if (run.error(); as err) {
-              <app-error-state
-                [title]="'Could not load the sweep result' | t"
-                [error]="err"
-                (retry)="run.retry()"
-              />
-            } @else if (run.loading()) {
-              <app-loading-state [label]="'Loading the sweep result' | t" [rows]="6" />
-            } @else if (run.result(); as r) {
-              <app-sweep-result [result]="r" [titles]="titles()" />
-            }
-          } @else {
-            <app-empty-state
-              [title]="'No sweep running' | t"
-              [message]="
-                'Start a sweep and its progress shows here. Finished sweeps can be opened from the list of recent jobs on the Test a strategy screen.'
+    <app-first-view
+      #first
+      [label]="'Loading strategies' | t"
+      [reads]="[classes, intervals, universes]"
+    >
+      <div class="lab-layout">
+        <section *appSection class="panel" aria-labelledby="sweep-form-title">
+          <div class="panel-head">
+            <h2 id="sweep-form-title">{{ 'New sweep' | t }}</h2>
+          </div>
+          <div class="panel-body">
+            <p class="lead">
+              {{
+                'Tests many strategies on the same data with the robustness tests you pick, and ranks them. Nothing goes on trial, and every setting tried is counted.'
                   | t
-              "
-            />
-          }
-        </div>
-      </section>
-    </div>
+              }}
+            </p>
+            @if (classes.error(); as err) {
+              <app-error-state
+                [title]="'Could not load the strategies' | t"
+                [error]="err"
+                (retry)="classes.reload()"
+              />
+            } @else if (!classes.hasValue()) {
+              <app-loading-state [label]="'Loading strategies' | t" [rows]="4" />
+            } @else {
+              <app-sweep-form
+                [classes]="classes.value()"
+                [intervals]="intervalList()"
+                [universes]="universeList()"
+                [busy]="starting()"
+                (submitted)="start($event)"
+              />
+            }
+          </div>
+        </section>
+
+        <section *appSection class="panel result-panel" aria-labelledby="sweep-result-title">
+          <div class="panel-head">
+            <h2 id="sweep-result-title">{{ 'Result' | t }}</h2>
+          </div>
+          <div class="panel-body result-body">
+            @if (run.handle(); as h) {
+              @if (!h.done() || h.status() !== 'succeeded') {
+                <app-job-progress [label]="'Sweep' | t" [handle]="h" />
+              }
+              @if (!h.done() && canRun()) {
+                <button
+                  type="button"
+                  class="btn btn-danger"
+                  [appBusy]="cancelling()"
+                  (click)="cancel()"
+                >
+                  {{ cancelling() ? ('Cancelling…' | t) : ('Cancel sweep' | t) }}
+                </button>
+              }
+              <app-permission-note permission="lab.run" [action]="cancelAction" />
+              @if (run.error(); as err) {
+                <app-error-state
+                  [title]="'Could not load the sweep result' | t"
+                  [error]="err"
+                  (retry)="run.retry()"
+                />
+              } @else if (run.loading()) {
+                <app-loading-state [label]="'Loading the sweep result' | t" [rows]="6" />
+              } @else if (run.result(); as r) {
+                <app-sweep-result [result]="r" [titles]="titles()" />
+              }
+            } @else {
+              <app-empty-state
+                [title]="'No sweep running' | t"
+                [message]="
+                  'Start a sweep and its progress shows here. Finished sweeps can be opened from the list of recent jobs on the Test a strategy screen.'
+                    | t
+                "
+              />
+            }
+          </div>
+        </section>
+      </div>
+    </app-first-view>
   `,
   styleUrls: ['./lab.page.scss'],
   styles: `
@@ -172,8 +181,8 @@ export class SweepsPage {
         ]),
       ),
   );
-  private readonly intervals = resource({ loader: () => this.system.intervals() });
-  private readonly universes = resource({ loader: () => this.universesApi.list() });
+  protected readonly intervals = resource({ loader: () => this.system.intervals() });
+  protected readonly universes = resource({ loader: () => this.universesApi.list() });
   protected readonly intervalList = computed(() =>
     this.intervals.hasValue() ? this.intervals.value() : [],
   );

@@ -75,7 +75,7 @@
 }
 
 .lead {
-  max-width: 60ch;
+  max-width: var(--measure);
   margin: var(--space-4) 0 0;
   color: var(--ink-2);
   font-size: var(--text-lead);
@@ -325,7 +325,13 @@
   font-size: var(--text-xs);
 }
 
+.motion {
+  display: flex;
+  gap: var(--space-3);
+}
+
 .replay {
+  min-width: var(--touch-min);
   min-height: var(--touch-min);
   font-size: var(--text-xs);
 }
@@ -429,7 +435,7 @@
 
 // What Stonks did then: the second line of an open row.
 .why {
-  max-width: 72ch;
+  max-width: var(--measure);
   margin: 0;
   padding: 0 var(--space-2) 10px;
   color: var(--ink-2);

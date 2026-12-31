@@ -11,6 +11,7 @@ import { formatDate, formatNumber } from '../../../core/format/format';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { strategyDisplayName } from '../../../shared/strategy-names';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { StatusPill } from '../../../shared/ui/status-pill';
 import { fromSpec, leafName, leaves } from './ranking-tree';
 
@@ -29,7 +30,7 @@ interface VersionRow {
 @Component({
   selector: 'app-ranking-versions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StatusPill, TranslatePipe],
+  imports: [BusyButton, RouterLink, StatusPill, TranslatePipe],
   template: `
     @if (behind(); as n) {
       <p class="callout note" data-tone="neutral">
@@ -69,7 +70,7 @@ interface VersionRow {
             <button
               type="button"
               class="btn btn-compact"
-              [disabled]="busy()"
+              [appBusy]="busy()"
               [attr.aria-label]="'Bring back version {n}' | t: { n: r.view.version }"
               (click)="restore.emit(r.view)"
             >
@@ -123,7 +124,7 @@ interface VersionRow {
       font-weight: var(--weight-regular);
     }
     .factors {
-      max-width: 75ch;
+      max-width: var(--measure);
       overflow-wrap: anywhere;
     }
     .tag {

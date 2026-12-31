@@ -33,7 +33,7 @@
   p {
     margin-top: var(--space-1);
     color: var(--ink-2);
-    max-width: 68ch;
+    max-width: var(--measure);
   }
 
   .overall-action,
@@ -169,7 +169,7 @@
   p {
     margin-top: var(--space-1);
     color: var(--ink-2);
-    max-width: 68ch;
+    max-width: var(--measure);
   }
 
   .glyph::after {
@@ -257,7 +257,7 @@
   padding: var(--space-4) 0 0;
   font-size: var(--text-xs);
   color: var(--muted);
-  max-width: 70ch;
+  max-width: var(--measure);
 }
 
 // A count's latest failures fold under its row (F82): the summary first,

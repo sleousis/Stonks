@@ -15,6 +15,7 @@ import { JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
@@ -38,6 +39,7 @@ import { FactorTearsheetResult } from './tearsheet-result';
   selector: 'app-factor-tearsheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     BasketPicker,
     FactorTearsheetResult,
@@ -70,10 +72,11 @@ import { FactorTearsheetResult } from './tearsheet-result';
             type="date"
             [value]="f.start"
             [attr.aria-invalid]="!!errors()['start']"
+            [attr.aria-describedby]="errors()['start'] ? 'ts-start-error' : null"
             (input)="patch({ start: $any($event.target).value })"
           />
           @if (errors()['start']; as e) {
-            <span class="error">{{ e }}</span>
+            <span class="error" id="ts-start-error">{{ e }}</span>
           }
         </div>
         <div class="field">
@@ -137,7 +140,7 @@ import { FactorTearsheetResult } from './tearsheet-result';
       </div>
       <div class="actions">
         @if (canRun()) {
-          <button class="btn" type="submit" [disabled]="starting() || !factor()">
+          <button class="btn" type="submit" [disabled]="!factor()" [appBusy]="starting()">
             {{ starting() ? ('Starting' | t) : ('Run tear sheet' | t) }}
           </button>
         } @else {

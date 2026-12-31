@@ -224,6 +224,9 @@ describe('StrategyStopsPanel', () => {
     await settle();
     expect(confirm).not.toHaveBeenCalled();
     expect(el.querySelector('#stop-reason')?.getAttribute('aria-invalid')).toBe('true');
+    const reason = el.querySelector<HTMLInputElement>('#stop-reason')!;
+    expect(reason.getAttribute('aria-describedby')).toBe('stop-reason-error');
+    expect(el.querySelector('#stop-reason-error')?.textContent).toContain('Write the reason');
   });
 
   it('resumes a real-money stop only after a fresh code', async () => {

@@ -11,6 +11,7 @@ import { toApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { OutagesService } from '../../core/status/outages.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { KILL_ANSWER_MS } from '../../shared/ui/kill-sheet';
 import { outageText } from '../../shell/shell-notices';
 import { PublicSheet } from '../signup/public-sheet';
@@ -28,7 +29,7 @@ export const DEPUTY_REASON = msg('Stopped by the deputy.');
 @Component({
   selector: 'app-deputy-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DeputyPractice, PublicSheet, TranslatePipe],
+  imports: [BusyButton, DeputyPractice, PublicSheet, TranslatePipe],
   template: `
     <app-public-sheet [heading]="heading" headingId="deputy-title" [stamp]="stamp">
       <p class="lead state" role="status" [attr.data-state]="state()">{{ stateText() | t }}</p>
@@ -74,13 +75,7 @@ export const DEPUTY_REASON = msg('Stopped by the deputy.');
         </div>
       }
 
-      <button
-        type="button"
-        class="btn btn-danger wide"
-        [disabled]="busy()"
-        [attr.aria-busy]="busy()"
-        (click)="stop()"
-      >
+      <button type="button" class="btn btn-danger wide" [appBusy]="busy()" (click)="stop()">
         {{
           busy()
             ? ('Stopping…' | t)

@@ -89,7 +89,7 @@ export function companyVia(c: CompanyRisk): string {
       margin: var(--space-3) 0 0;
     }
     .hint {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: var(--space-3) 0 0;
       color: var(--muted);
       font-size: var(--text-sm);

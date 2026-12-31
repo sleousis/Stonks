@@ -290,7 +290,7 @@ interface Row {
       margin-bottom: var(--space-5);
     }
     .reasons ul {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: var(--space-2) 0 0;
       padding-left: var(--space-5);
     }

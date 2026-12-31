@@ -41,7 +41,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
       display: grid;
       justify-items: start;
       gap: var(--space-3);
-      max-width: 68ch;
+      max-width: var(--measure);
       padding: var(--space-6) 0;
       border-top: 2px solid var(--rule-strong);
     }

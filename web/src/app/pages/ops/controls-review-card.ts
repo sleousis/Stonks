@@ -14,6 +14,7 @@ import { formatDate, formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -77,7 +78,15 @@ function kindWord(kind: string): string {
 @Component({
   selector: 'app-controls-review-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, LoadingState, ErrorState, PermissionNote, CopyButton, TranslatePipe],
+  imports: [
+    BusyButton,
+    StatusPill,
+    LoadingState,
+    ErrorState,
+    PermissionNote,
+    CopyButton,
+    TranslatePipe,
+  ],
   template: `
     <section class="page-section" aria-labelledby="review-title">
       <div class="section-head">
@@ -198,7 +207,8 @@ function kindWord(kind: string): string {
               <button
                 type="submit"
                 class="btn btn-primary"
-                [disabled]="busy() || !session.can('operations.run')"
+                [disabled]="!session.can('operations.run')"
+                [appBusy]="busy()"
               >
                 {{ 'Sign off the review' | t }}
               </button>
@@ -211,7 +221,7 @@ function kindWord(kind: string): string {
   `,
   styles: `
     .intro {
-      max-width: 68ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
@@ -282,6 +292,7 @@ export class ControlsReviewCard {
   private readonly toasts = inject(ToastService);
   protected readonly session = inject(SessionService);
 
+  /** The page never waits for it: it stands last, and a slow review must not hide a halt. */
   protected readonly review = resource({ loader: () => this.api.get() });
   protected readonly notes = signal('');
   protected readonly busy = signal(false);

@@ -16,6 +16,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -48,7 +49,7 @@ export async function toBase64(file: Blob): Promise<string> {
 @Component({
   selector: 'app-journal-screenshots',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, TranslatePipe, ErrorState, LoadingState, WriteError],
+  imports: [BusyButton, PermissionNote, TranslatePipe, ErrorState, LoadingState, WriteError],
   template: `
     <section class="panel" aria-labelledby="shots-title">
       <div class="panel-head">
@@ -73,7 +74,7 @@ export async function toBase64(file: Blob): Promise<string> {
                   <button
                     type="button"
                     class="btn btn-ghost"
-                    [disabled]="busy()"
+                    [appBusy]="busy()"
                     (click)="remove(s.id)"
                   >
                     {{ 'Remove' | t }}

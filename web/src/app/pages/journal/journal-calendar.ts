@@ -21,6 +21,7 @@ import {
   toneClass,
 } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { FirstView } from '../../shared/first-view';
 import { FirstTrade } from '../../shared/ui/first-trade';
 import { LeftOutNote, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -58,6 +59,7 @@ const WEEKDAYS = [
     EmptyState,
     ErrorState,
     LoadingState,
+    FirstView,
     FirstTrade,
     JournalDayNote,
     JournalDayNoteView,
@@ -109,167 +111,171 @@ const WEEKDAYS = [
       </header>
 
       <div class="section-body">
-        <app-journal-filters [state]="filters" />
-        @if (calendar.error(); as err) {
-          <app-error-state
-            [title]="'Could not load the calendar' | t"
-            [error]="err"
-            (retry)="calendar.reload()"
-          />
-        } @else if (!calendar.hasValue()) {
-          <app-loading-state [label]="'Loading the calendar' | t" [rows]="5" />
-        } @else if (calendar.value().trades === 0 && calendar.value().unconverted === 0) {
-          @if (filtered()) {
-            <app-empty-state
-              [title]="'No trades match these filters' | t"
-              [message]="'Change or clear the filters to see more trades.' | t"
+        <app-first-view [label]="'Loading the calendar' | t" [reads]="[calendar]" [rows]="5">
+          <app-journal-filters [state]="filters" />
+          @if (calendar.error(); as err) {
+            <app-error-state
+              [title]="'Could not load the calendar' | t"
+              [error]="err"
+              (retry)="calendar.reload()"
             />
+          } @else if (!calendar.hasValue()) {
+            <app-loading-state [label]="'Loading the calendar' | t" [rows]="5" />
+          } @else if (calendar.value().trades === 0 && calendar.value().unconverted === 0) {
+            @if (filtered()) {
+              <app-empty-state
+                [title]="'No trades match these filters' | t"
+                [message]="'Change or clear the filters to see more trades.' | t"
+              />
+            } @else {
+              <app-first-trade
+                [title]="'No closed trades yet' | t"
+                [message]="'Each day fills in when a trade closes.' | t"
+              />
+            }
           } @else {
-            <app-first-trade
-              [title]="'No closed trades yet' | t"
-              [message]="'Each day fills in when a trade closes.' | t"
-            />
-          }
-        } @else {
-          @let cal = calendar.value();
-          <div class="tiles summary-strip" [attr.aria-label]="'Calendar totals' | t">
-            <app-stat-tile
-              [label]="'Realised' | t"
-              [value]="money(cal.total)"
-              [detail]="closedText(cal.trades)"
-              [help]="false"
-            />
-            <app-stat-tile
-              [label]="'This month' | t"
-              [value]="money(monthTotal())"
-              [help]="false"
-            />
-            <app-stat-tile
-              [label]="'Best day this month' | t"
-              [value]="best() ? money(best()!.pnl) : missing"
-              [detail]="best() ? dayText(best()!.key) : null"
-              [help]="false"
-            />
-            <app-stat-tile
-              [label]="'Worst day this month' | t"
-              [value]="worst() ? money(worst()!.pnl) : missing"
-              [detail]="worst() ? dayText(worst()!.key) : null"
-              [help]="false"
-            />
-          </div>
-          @if (cal.unconverted > 0) {
-            <app-left-out-note [text]="leftOut(cal)" />
-          }
-          @if (cal.fx_stale_day; as old) {
-            <app-stale-note [day]="old" [text]="staleRate | t" />
-          }
-          @if (rates(cal.fx_first_day, cal.fx_last_day); as line) {
-            <p class="lead">{{ line }}</p>
-          }
-          <div class="cal-layout">
-            <table class="cal">
-              <caption class="visually-hidden">
-                {{
-                  'Realised P&L by day in {month}, with the total of each week'
-                    | t: { month: label(month()) }
-                }}
-              </caption>
-              <thead>
-                <tr>
-                  @for (d of weekdays; track d) {
-                    <th scope="col">{{ d | t }}</th>
-                  }
-                  <th scope="col" class="week-head">{{ 'Week' | t }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (w of weeks(); track $index) {
+            @let cal = calendar.value();
+            <div class="tiles summary-strip" [attr.aria-label]="'Calendar totals' | t">
+              <app-stat-tile
+                [label]="'Realised' | t"
+                [value]="money(cal.total)"
+                [detail]="closedText(cal.trades)"
+                [help]="false"
+              />
+              <app-stat-tile
+                [label]="'This month' | t"
+                [value]="money(monthTotal())"
+                [help]="false"
+              />
+              <app-stat-tile
+                [label]="'Best day this month' | t"
+                [value]="best() ? money(best()!.pnl) : missing"
+                [detail]="best() ? dayText(best()!.key) : null"
+                [help]="false"
+              />
+              <app-stat-tile
+                [label]="'Worst day this month' | t"
+                [value]="worst() ? money(worst()!.pnl) : missing"
+                [detail]="worst() ? dayText(worst()!.key) : null"
+                [help]="false"
+              />
+            </div>
+            @if (cal.unconverted > 0) {
+              <app-left-out-note [text]="leftOut(cal)" />
+            }
+            @if (cal.fx_stale_day; as old) {
+              <app-stale-note [day]="old" [text]="staleRate | t" />
+            }
+            @if (rates(cal.fx_first_day, cal.fx_last_day); as line) {
+              <p class="lead">{{ line }}</p>
+            }
+            <div class="cal-layout">
+              <table class="cal">
+                <caption class="visually-hidden">
+                  {{
+                    'Realised P&L by day in {month}, with the total of each week'
+                      | t: { month: label(month()) }
+                  }}
+                </caption>
+                <thead>
                   <tr>
-                    @for (c of w.cells; track $index) {
-                      <td
-                        [class.pad]="c.iso === null"
-                        [class.traded]="c.pnl !== null"
-                        [class.today]="c.iso === today"
-                        [class]="tone(c.pnl)"
-                      >
-                        @if (c.iso) {
-                          <button
-                            type="button"
-                            class="day num day-pick"
-                            [attr.aria-label]="
-                              c.day + ', ' + ('Trades of {day}' | t: { day: dayText(c.iso) })
-                            "
-                            (click)="openDay(c.iso)"
-                          >
-                            {{ c.day }}
-                          </button>
-                          @if (noted().has(c.iso)) {
-                            <span class="note-mark" [title]="'Has a day note' | t">
-                              <span class="visually-hidden">{{ 'Has a day note' | t }}</span>
-                            </span>
+                    @for (d of weekdays; track d) {
+                      <th scope="col">{{ d | t }}</th>
+                    }
+                    <th scope="col" class="week-head">{{ 'Week' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (w of weeks(); track $index) {
+                    <tr>
+                      @for (c of w.cells; track $index) {
+                        <td
+                          [class.pad]="c.iso === null"
+                          [class.traded]="c.pnl !== null"
+                          [class.today]="c.iso === today"
+                          [class]="tone(c.pnl)"
+                        >
+                          @if (c.iso) {
+                            <button
+                              type="button"
+                              class="day num day-pick"
+                              [attr.aria-label]="
+                                c.day + ', ' + ('Trades of {day}' | t: { day: dayText(c.iso) })
+                              "
+                              (click)="openDay(c.iso)"
+                            >
+                              {{ c.day }}
+                            </button>
+                            @if (noted().has(c.iso)) {
+                              <span class="note-mark" [title]="'Has a day note' | t">
+                                <span class="visually-hidden">{{ 'Has a day note' | t }}</span>
+                              </span>
+                            }
+                            @if (c.pnl !== null) {
+                              <span class="amt num">{{ money(c.pnl) }}</span>
+                              <span class="amt-short num" aria-hidden="true">{{
+                                short(c.pnl)
+                              }}</span>
+                              <span class="visually-hidden">{{ tradesText(c.trades) }}</span>
+                            }
                           }
-                          @if (c.pnl !== null) {
-                            <span class="amt num">{{ money(c.pnl) }}</span>
-                            <span class="amt-short num" aria-hidden="true">{{ short(c.pnl) }}</span>
-                            <span class="visually-hidden">{{ tradesText(c.trades) }}</span>
-                          }
+                        </td>
+                      }
+                      <td class="week num" [class]="tone(w.total)">
+                        @if (w.total !== null) {
+                          <span class="amt-full">{{ money(w.total) }}</span>
+                          <span class="amt-short" aria-hidden="true">{{ short(w.total) }}</span>
                         }
                       </td>
-                    }
-                    <td class="week num" [class]="tone(w.total)">
-                      @if (w.total !== null) {
-                        <span class="amt-full">{{ money(w.total) }}</span>
-                        <span class="amt-short" aria-hidden="true">{{ short(w.total) }}</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+                    </tr>
+                  }
+                </tbody>
+              </table>
 
-            @if (tradedWeeks().length > 0) {
-              <!-- Phones hide the week column, so a day keeps 44px (REQ-BOOKS-PERF-1). -->
-              <div class="by-week">
-                <h3 class="sub-title">{{ 'By week' | t }}</h3>
-                <ul class="row-list">
-                  @for (w of tradedWeeks(); track w.from) {
-                    <li>
-                      <span class="row-main"
-                        >{{ '{from} to {to}' | t: { from: dayText(w.from), to: dayText(w.to) } }}
-                      </span>
-                      <span class="row-figure num" [class]="tone(w.total)">{{
-                        money(w.total)
-                      }}</span>
-                    </li>
-                  }
-                </ul>
-              </div>
-            }
-            @if (cal.months.length > 0) {
-              <div class="by-month">
-                <h3 class="sub-title">{{ 'By month' | t }}</h3>
-                <ul class="row-list months">
-                  @for (m of cal.months; track m.key) {
-                    <li [class.current]="m.key === month()">
-                      <button type="button" class="month-pick" (click)="month.set(m.key)">
-                        <span class="row-main">{{ label(m.key) }}</span>
-                        <span class="row-meta">{{
-                          '{closed} closed, {won} won' | t: { closed: m.trades, won: m.wins }
+              @if (tradedWeeks().length > 0) {
+                <!-- Phones hide the week column, so a day keeps 44px (REQ-BOOKS-PERF-1). -->
+                <div class="by-week">
+                  <h3 class="sub-title">{{ 'By week' | t }}</h3>
+                  <ul class="row-list">
+                    @for (w of tradedWeeks(); track w.from) {
+                      <li>
+                        <span class="row-main"
+                          >{{ '{from} to {to}' | t: { from: dayText(w.from), to: dayText(w.to) } }}
+                        </span>
+                        <span class="row-figure num" [class]="tone(w.total)">{{
+                          money(w.total)
                         }}</span>
-                      </button>
-                      <span class="row-figure" [class]="tone(m.pnl)">{{ money(m.pnl) }}</span>
-                    </li>
-                  }
-                </ul>
-              </div>
-            }
-          </div>
-        }
-        @if (canWrite()) {
-          <app-journal-day-note #note [(picked)]="picked" (saved)="calendar.reload()" />
-        } @else {
-          <app-journal-day-note-view [picked]="picked()" />
-        }
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+              @if (cal.months.length > 0) {
+                <div class="by-month">
+                  <h3 class="sub-title">{{ 'By month' | t }}</h3>
+                  <ul class="row-list months">
+                    @for (m of cal.months; track m.key) {
+                      <li [class.current]="m.key === month()">
+                        <button type="button" class="month-pick" (click)="month.set(m.key)">
+                          <span class="row-main">{{ label(m.key) }}</span>
+                          <span class="row-meta">{{
+                            '{closed} closed, {won} won' | t: { closed: m.trades, won: m.wins }
+                          }}</span>
+                        </button>
+                        <span class="row-figure" [class]="tone(m.pnl)">{{ money(m.pnl) }}</span>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+            </div>
+          }
+          @if (canWrite()) {
+            <app-journal-day-note #note [(picked)]="picked" (saved)="calendar.reload()" />
+          } @else {
+            <app-journal-day-note-view [picked]="picked()" />
+          }
+        </app-first-view>
         <app-journal-day-sheet
           [day]="sheetDay()"
           [total]="sheetTotal()"

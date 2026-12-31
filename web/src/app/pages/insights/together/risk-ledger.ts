@@ -320,7 +320,7 @@ interface Line {
     .why {
       color: var(--ink-2);
       flex: 1 1 18rem;
-      max-width: 68ch;
+      max-width: var(--measure);
     }
     .share {
       color: var(--muted);

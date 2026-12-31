@@ -5,6 +5,7 @@ import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.servi
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { ASSET_CLASS_LABELS, assetClassLabel } from '../data/data-labels';
@@ -34,7 +35,7 @@ export function marketCodes(text: string): string[] {
 @Component({
   selector: 'app-trading-scope-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Sheet, ErrorState, LoadingState],
+  imports: [BusyButton, TranslatePipe, Sheet, ErrorState, LoadingState],
   template: `
     <app-sheet
       [open]="!!book()"
@@ -129,7 +130,7 @@ export function marketCodes(text: string): string[] {
           }
           <div class="sheet-actions">
             <button type="button" class="btn" (click)="close()">{{ 'Cancel' | t }}</button>
-            <button type="submit" class="btn btn-primary" [disabled]="!loaded() || busy()">
+            <button type="submit" class="btn btn-primary" [disabled]="!loaded()" [appBusy]="busy()">
               {{ 'Save' | t }}
             </button>
           </div>

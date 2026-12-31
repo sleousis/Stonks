@@ -28,6 +28,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -211,6 +212,7 @@ const MAX_FILE_BYTES = 5_000_000;
   selector: 'app-statement-import-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     ModeStamp,
     PageHeader,
@@ -526,7 +528,8 @@ const MAX_FILE_BYTES = 5_000_000;
             <button
               type="button"
               class="btn"
-              [disabled]="!mappingName().trim() || !canImport() || !!busy()"
+              [disabled]="!mappingName().trim() || !canImport()"
+              [appBusy]="!!busy()"
               (click)="saveMapping()"
             >
               {{ busy() === 'save' ? ('Saving…' | t) : ('Save mapping' | t) }}
@@ -543,7 +546,8 @@ const MAX_FILE_BYTES = 5_000_000;
         type="button"
         class="btn"
         [class.btn-primary]="!ready"
-        [disabled]="!canPreview() || busy()"
+        [disabled]="!canPreview()"
+        [appBusy]="busy()"
         [attr.aria-describedby]="previewWhy() ? 'imp-preview-why' : null"
         (click)="preview()"
       >
@@ -559,7 +563,8 @@ const MAX_FILE_BYTES = 5_000_000;
         <button
           type="button"
           class="btn btn-primary"
-          [disabled]="!!busy() || !canImport()"
+          [disabled]="!canImport()"
+          [appBusy]="!!busy()"
           (click)="commit()"
         >
           {{
@@ -661,7 +666,8 @@ const MAX_FILE_BYTES = 5_000_000;
                   type="button"
                   class="btn btn-ghost"
                   [attr.aria-label]="'Undo the import of {file}' | t: { file: i.filename || i.id }"
-                  [disabled]="!canImport() || !!busy()"
+                  [disabled]="!canImport()"
+                  [appBusy]="!!busy()"
                   (click)="undo(i)"
                 >
                   {{ 'Undo' | t }}
@@ -697,7 +703,8 @@ const MAX_FILE_BYTES = 5_000_000;
                 type="button"
                 class="btn btn-ghost"
                 [attr.aria-label]="'Delete {name}' | t: { name: m.name }"
-                [disabled]="!canImport() || !!busy()"
+                [disabled]="!canImport()"
+                [appBusy]="!!busy()"
                 (click)="deleteMapping(m)"
               >
                 {{ 'Delete' | t }}

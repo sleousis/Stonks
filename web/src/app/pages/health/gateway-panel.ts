@@ -6,6 +6,7 @@ import type { GatewayView, OrderEfficiencyView, PortfolioBrokerView } from '../.
 import { formatAgo, formatDateTime, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -373,6 +374,11 @@ export class GatewayPanel {
   private readonly live = inject(LiveService);
 
   protected readonly gateways = resource({ loader: () => this.live.gateways() });
+
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.gateways);
+  }
   /** The broker health check runs every few minutes: read along with it. */
   private readonly auto = autoRefresh(() => [this.gateways]);
 

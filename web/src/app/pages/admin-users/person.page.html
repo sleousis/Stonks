@@ -46,7 +46,7 @@
                   type="button"
                   class="btn"
                   [class.btn-primary]="$first"
-                  [disabled]="actions.busy() !== null"
+                  [appBusy]="actions.busy() !== null"
                   (click)="fix(action, p)"
                 >
                   {{ fixLabel[action] | t }}
@@ -146,7 +146,7 @@
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
-                  [disabled]="actions.busy() !== null"
+                  [appBusy]="actions.busy() !== null"
                   (click)="sendTest(p)"
                 >
                   {{ 'Send a test' | t }}

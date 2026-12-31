@@ -12,6 +12,7 @@ import { RouterLink } from '@angular/router';
 
 import type { IntervalInfo, StrategyClassInfo, SweepRequest, UniverseView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -38,7 +39,15 @@ import {
 @Component({
   selector: 'app-sweep-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip, PermissionNote, RouterLink, TickerInput, LockboxNote, TranslatePipe],
+  imports: [
+    BusyButton,
+    HelpTip,
+    PermissionNote,
+    RouterLink,
+    TickerInput,
+    LockboxNote,
+    TranslatePipe,
+  ],
   templateUrl: './sweep-form.html',
   styleUrls: ['./lab-form.scss', './research-form.scss'],
 })

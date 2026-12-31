@@ -14,6 +14,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 
 /**
@@ -25,7 +26,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 @Component({
   selector: 'app-own-gateway-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, TranslatePipe],
+  imports: [BusyButton, ModeStamp, TranslatePipe],
   template: `
     @if (shown()) {
       <div class="own">
@@ -42,7 +43,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
             <button
               type="button"
               class="btn btn-compact btn-ghost"
-              [disabled]="busy()"
+              [appBusy]="busy()"
               [attr.aria-label]="'Give up gateway {name}' | t: { name: g.name }"
               (click)="release(g)"
             >
@@ -103,7 +104,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
                 }}
               </p>
             </div>
-            <button type="submit" class="btn" [disabled]="busy()" [attr.aria-busy]="busy()">
+            <button type="submit" class="btn" [appBusy]="busy()">
               {{ 'Take this gateway' | t }}
             </button>
           </form>

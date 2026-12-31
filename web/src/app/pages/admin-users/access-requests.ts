@@ -8,6 +8,7 @@ import { formatAgo, formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ErrorState } from '../../shared/ui/states';
 import { PersonActions } from './person-actions';
 
@@ -20,7 +21,7 @@ import { PersonActions } from './person-actions';
 @Component({
   selector: 'app-access-requests',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ErrorState, TranslatePipe],
+  imports: [BusyButton, RouterLink, ErrorState, TranslatePipe],
   template: `
     @if (waiting.error(); as err) {
       <app-error-state
@@ -49,7 +50,7 @@ import { PersonActions } from './person-actions';
                 <button
                   type="button"
                   class="btn btn-primary"
-                  [disabled]="actions.busy() === r.user_id"
+                  [appBusy]="actions.busy() === r.user_id"
                   [attr.aria-label]="'Make trader: {name}' | t: { name: r.display_name }"
                   (click)="grant(r)"
                 >
@@ -58,7 +59,7 @@ import { PersonActions } from './person-actions';
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="actions.busy() === r.user_id"
+                  [appBusy]="actions.busy() === r.user_id"
                   [attr.aria-label]="'Decline {name}' | t: { name: r.display_name }"
                   (click)="decline(r)"
                 >

@@ -19,6 +19,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { brokerWords } from '../../shared/broker-words';
 import { DateTimePipe, MoneyPipe, QtyPipe } from '../../shared/format.pipes';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -57,6 +58,7 @@ interface CostLine {
   selector: 'app-trade-order-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TickerName,
     GuardedSection,
     PrivateTextPipe,

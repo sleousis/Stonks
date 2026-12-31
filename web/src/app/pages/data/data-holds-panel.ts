@@ -14,6 +14,7 @@ import type { DataHaltView, DataHoldsView, HeldOrderView } from '../../api/model
 import { formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { keepLoaded, loadedAt } from '../../shared/ui/data-table/keep-latest';
@@ -172,6 +173,8 @@ export class DataHoldsPanel {
   protected readonly when = formatDateTime;
 
   constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.holds);
     effect(() => {
       if (this.holds.hasValue()) this.loaded.emit(this.holds.value());
     });

@@ -130,7 +130,7 @@ export function monthName(month: string): string {
       font-size: var(--text-md);
     }
     p {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0;
     }
     .small {

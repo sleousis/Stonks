@@ -33,6 +33,7 @@ import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { brokerClause } from '../../shared/broker-words';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
@@ -198,6 +199,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
   selector: 'app-suggested-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TickerName,
     TranslatePipe,
     RouterLink,
@@ -289,7 +291,8 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() === d.id || !canReject()"
+                  [disabled]="!canReject()"
+                  [appBusy]="busy() === d.id"
                   (click)="reject(d)"
                 >
                   {{ 'Reject' | t
@@ -300,7 +303,8 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() === d.id || !canApprove() || !!d.held_by_halt"
+                  [disabled]="!canApprove() || !!d.held_by_halt"
+                  [appBusy]="busy() === d.id"
                   (click)="approve(d)"
                 >
                   {{ 'Approve' | t

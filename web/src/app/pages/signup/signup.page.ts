@@ -14,6 +14,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { anyEmail } from '../../core/auth/email';
 
 import type { LegalKind } from '../../api/account.service';
@@ -55,7 +56,15 @@ const FIELD_OF_SERVER: Readonly<Record<string, Field | 'captcha_token'>> = {
 @Component({
   selector: 'app-signup-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, PublicSheet, LegalSheet, CaptchaWidget, TranslatePipe],
+  imports: [
+    BusyButton,
+    ReactiveFormsModule,
+    RouterLink,
+    PublicSheet,
+    LegalSheet,
+    CaptchaWidget,
+    TranslatePipe,
+  ],
   templateUrl: './signup.page.html',
   styleUrl: './signup.page.scss',
 })

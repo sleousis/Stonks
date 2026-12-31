@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
+import { BusyButton } from '../../../../shared/ui/busy-button';
 import type { Interrupt, QuestionPayload } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
@@ -21,7 +22,7 @@ export type QuestionAnswer =
  * and Cancel. Never a secret field (CHAT-TOOL-8): such fields are not drawn.
  */
 @Component({
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   selector: 'app-question-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -83,13 +84,19 @@ export type QuestionAnswer =
         <p class="note">{{ waiting }}</p>
       }
       <div class="actions">
-        <button type="button" class="btn" [disabled]="!canAccept() || busy()" (click)="accept()">
+        <button
+          type="button"
+          class="btn"
+          [disabled]="!canAccept()"
+          [appBusy]="busy()"
+          (click)="accept()"
+        >
           {{ 'Accept' | t }}
         </button>
         <button
           type="button"
           class="btn"
-          [disabled]="busy()"
+          [appBusy]="busy()"
           (click)="answer.emit({ decision: 'decline' })"
         >
           {{ 'Decline' | t }}
@@ -97,7 +104,7 @@ export type QuestionAnswer =
         <button
           type="button"
           class="btn"
-          [disabled]="busy()"
+          [appBusy]="busy()"
           (click)="answer.emit({ decision: 'cancel' })"
         >
           {{ 'Cancel' | t }}

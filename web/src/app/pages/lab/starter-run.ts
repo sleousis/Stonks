@@ -13,6 +13,7 @@ import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { strategyTitle } from './lab-requests';
 import { windowFromMemory } from './lab-memory';
@@ -65,7 +66,7 @@ export function tickerWords(tickers: readonly string[], shown = 3): string {
 @Component({
   selector: 'app-starter-run',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PermissionNote],
+  imports: [BusyButton, TranslatePipe, PermissionNote],
   template: `
     @if (request(); as r) {
       <div class="starter">
@@ -73,8 +74,7 @@ export function tickerWords(tickers: readonly string[], shown = 3): string {
           type="button"
           class="btn btn-primary"
           aria-describedby="starter-run-what"
-          [disabled]="busy()"
-          [attr.aria-busy]="busy()"
+          [appBusy]="busy()"
           (click)="start.emit(r)"
         >
           {{ busy() ? ('Starting…' | t) : ('Run a first test' | t) }}
@@ -103,7 +103,7 @@ export function tickerWords(tickers: readonly string[], shown = 3): string {
       margin: 0;
       color: var(--muted);
       font-size: var(--text-sm);
-      max-width: 60ch;
+      max-width: var(--measure);
     }
   `,
 })

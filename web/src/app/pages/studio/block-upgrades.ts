@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import type { BlockUpgrade } from '../../api/models';
 import { StudioService } from '../../api/studio.service';
 import { t } from '../../core/i18n/translate';
@@ -18,7 +19,7 @@ const EXAMPLES = 6;
 @Component({
   selector: 'app-block-upgrades',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   template: `
     <section class="callout" aria-labelledby="upgrades-title">
       <h2 class="callout-title" id="upgrades-title">
@@ -57,7 +58,8 @@ const EXAMPLES = 6;
               <button
                 type="button"
                 class="btn btn-compact"
-                [disabled]="readonly() || busy()"
+                [disabled]="readonly()"
+                [appBusy]="busy()"
                 (click)="use(u)"
               >
                 {{ 'Use version {n}' | t: { n: u.newest } }}
@@ -66,13 +68,7 @@ const EXAMPLES = 6;
           }
         </ul>
       } @else {
-        <button
-          type="button"
-          class="btn btn-compact"
-          [disabled]="busy()"
-          [attr.aria-busy]="busy()"
-          (click)="look()"
-        >
+        <button type="button" class="btn btn-compact" [appBusy]="busy()" (click)="look()">
           {{ busy() ? ('Comparing…' | t) : ('See what would change' | t) }}
         </button>
       }

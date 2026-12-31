@@ -9,6 +9,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { DayPipe } from '../../shared/format.pipes';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { BLOCKER_WORDS } from './publish-words';
@@ -47,7 +48,7 @@ const CHECKS: readonly CheckCopy[] = [
 @Component({
   selector: 'app-publishing-gate-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState, LoadingState, TranslatePipe, DayPipe],
+  imports: [BusyButton, StatusPill, ErrorState, LoadingState, TranslatePipe, DayPipe],
   template: `
     <section class="page-section" aria-labelledby="publishing-title">
       <div class="section-head">
@@ -172,7 +173,7 @@ const CHECKS: readonly CheckCopy[] = [
                         {{ 'Give the date, the answer and a note.' | t }}
                       </p>
                     }
-                    <button class="btn" type="submit" [disabled]="busy()">
+                    <button class="btn" type="submit" [appBusy]="busy()">
                       {{ 'Save the answer' | t }}
                     </button>
                   </form>
@@ -210,7 +211,7 @@ const CHECKS: readonly CheckCopy[] = [
     }
     p,
     ul {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0;
     }
     ul {

@@ -436,7 +436,7 @@
                 <p class="hint">{{ sharesHint | t }}</p>
               }
               <div class="actions">
-                <button class="btn btn-primary" type="submit" [disabled]="drawing()">
+                <button class="btn btn-primary" type="submit" [appBusy]="drawing()">
                   {{ drawing() ? ('Drawing' | t) : ('Draw payoff' | t) }}
                 </button>
               </div>

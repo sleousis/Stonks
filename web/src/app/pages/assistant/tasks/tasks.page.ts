@@ -19,6 +19,7 @@ import { errorMessage } from '../../../core/http/api-error';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ToastService } from '../../../core/notify/toast.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { BriefingPrefs } from '../../../shared/ui/briefing-prefs';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { PageHeader } from '../../../shared/ui/page-header';
@@ -48,6 +49,7 @@ const WORK_DAYS = [0, 1, 2, 3, 4];
   selector: 'app-assistant-tasks-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     BriefingPrefs,
     EmptyState,
     ErrorState,

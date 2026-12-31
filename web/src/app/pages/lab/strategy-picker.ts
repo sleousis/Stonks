@@ -145,7 +145,7 @@ const FIRST_SHOWN = 3;
       font-weight: var(--weight-label);
     }
     .desc {
-      max-width: 70ch;
+      max-width: var(--measure);
     }
     /* The list sits in a field edge and grows with the form: a hairline
        between rows, the picked row accent soft inside a 1px accent ring. */

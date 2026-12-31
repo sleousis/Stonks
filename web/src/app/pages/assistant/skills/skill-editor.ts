@@ -16,6 +16,7 @@ import { AssistantService } from '../../../api/assistant.service';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { downloadText } from '../../../shared/ui/copy-button';
 import { COPY, copy } from '../shell/copy';
 import type { Skill, SkillDryRun, SkillToolOut, SkillWrite, ToolCatalog } from '../shell/models';
@@ -76,7 +77,7 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
 @Component({
   selector: 'app-skill-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PanelSheet],
+  imports: [BusyButton, TranslatePipe, PanelSheet],
   template: `
     <app-panel-sheet [open]="open()" [title]="heading()" (dismiss)="close()">
       @if (state() === 'loading') {
@@ -277,12 +278,7 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
                   />
                 </label>
               }
-              <button
-                type="submit"
-                class="btn btn-primary"
-                [disabled]="busy()"
-                [attr.aria-busy]="busy()"
-              >
+              <button type="submit" class="btn btn-primary" [appBusy]="busy()">
                 {{ 'Save' | t }}
               </button>
             </div>

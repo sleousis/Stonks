@@ -296,7 +296,7 @@
 
   > p {
     font-size: var(--text-sm);
-    max-width: 68ch;
+    max-width: var(--measure);
   }
 
   summary {

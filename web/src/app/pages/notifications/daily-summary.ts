@@ -14,6 +14,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ALERT_CATEGORIES } from '../../shared/ui/notification-prefs';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -27,7 +28,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 @Component({
   selector: 'app-daily-summary',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, LoadingState, ErrorState, TranslatePipe],
+  imports: [BusyButton, PermissionNote, LoadingState, ErrorState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="summary-title">
       <div class="panel-head">
@@ -85,7 +86,8 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || !canManage() || !sendAt() || sendAt() === view()?.send_time"
+              [disabled]="!canManage() || !sendAt() || sendAt() === view()?.send_time"
+              [appBusy]="busy()"
               (click)="saveTime()"
             >
               {{ 'Save time' | t }}
@@ -102,7 +104,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
       min-width: 0;
     }
     .lead {
-      max-width: 70ch;
+      max-width: var(--measure);
       padding: var(--space-4) 0 var(--space-1);
       color: var(--ink-2);
       font-size: var(--text-sm);

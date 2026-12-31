@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   inject,
   resource,
@@ -17,6 +18,8 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { MarkdownView } from '../../shared/markdown/markdown-view';
+import { BusyButton } from '../../shared/ui/busy-button';
+import { MoveFocus } from '../../shared/ui/move-focus';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -49,6 +52,7 @@ export function noteSubjects(notes: readonly SubjectNoteView[]): NoteSubject[] {
   selector: 'app-journal-notes',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     RouterLink,
     MarkdownView,
@@ -131,28 +135,25 @@ export function noteSubjects(notes: readonly SubjectNoteView[]): NoteSubject[] {
                         <button
                           type="button"
                           class="btn btn-compact"
-                          [disabled]="busy()"
+                          [appBusy]="busy()"
                           (click)="remove(n)"
                         >
                           {{ 'Delete for good' | t }}
                         </button>
-                        <button
-                          type="button"
-                          class="btn btn-compact"
-                          (click)="confirming.set(null)"
-                        >
+                        <button type="button" class="btn btn-compact jn-keep" (click)="keep(n)">
                           {{ 'Keep' | t }}
                         </button>
                       </span>
                     } @else {
                       <button
                         type="button"
-                        class="btn btn-compact"
-                        [disabled]="busy()"
+                        class="btn btn-compact jn-delete"
+                        [attr.data-note]="n.id"
+                        [appBusy]="busy()"
                         [attr.aria-label]="
                           'Delete the note on {name}' | t: { name: n.subject_name }
                         "
-                        (click)="confirming.set(n.id)"
+                        (click)="ask(n)"
                       >
                         {{ 'Delete' | t }}
                       </button>
@@ -196,6 +197,8 @@ export class JournalNotes {
   private readonly journal = inject(JournalService);
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
+  private readonly moveFocus = inject(MoveFocus);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly canWrite = computed(() => this.session.can('portfolio.manage'));
   protected readonly busy = signal(false);
@@ -220,6 +223,21 @@ export class JournalNotes {
     return formatDateTime(iso);
   }
 
+  // Each of these takes the pressed button away, so the focus gets a new place.
+  protected ask(n: SubjectNoteView): void {
+    this.confirming.set(n.id);
+    this.moveFocus.to(() => this.find('.jn-keep'));
+  }
+
+  protected keep(n: SubjectNoteView): void {
+    this.confirming.set(null);
+    this.moveFocus.to(() => this.find(`.jn-delete[data-note="${n.id}"]`));
+  }
+
+  private find(selector: string): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(selector);
+  }
+
   protected async remove(n: SubjectNoteView): Promise<void> {
     this.deleteFailed.set(null);
     this.busy.set(true);
@@ -228,7 +246,9 @@ export class JournalNotes {
       this.toasts.success(t('Deleted the note on {name}.', { name: n.subject_name }));
       this.confirming.set(null);
       if (this.shown().length === 1) this.subject.set('');
+      this.notes.update((all) => all?.filter((x) => x.id !== n.id));
       this.notes.reload();
+      this.moveFocus.to(() => this.find('h2'));
     } catch (err) {
       this.deleteFailed.set(errorMessage(err));
     } finally {

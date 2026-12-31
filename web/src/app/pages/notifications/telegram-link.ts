@@ -18,6 +18,7 @@ import { formatDate, formatTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -51,7 +52,15 @@ export function startLink(bot: string | null, code: string | null | undefined): 
 @Component({
   selector: 'app-telegram-link',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [OneTimeSecret, PermissionNote, StatusPill, LoadingState, ErrorState, TranslatePipe],
+  imports: [
+    BusyButton,
+    OneTimeSecret,
+    PermissionNote,
+    StatusPill,
+    LoadingState,
+    ErrorState,
+    TranslatePipe,
+  ],
   template: `
     <section class="panel" aria-labelledby="telegram-title">
       <div class="panel-head">
@@ -110,7 +119,8 @@ export function startLink(bot: string | null, code: string | null | undefined): 
                 <button
                   type="button"
                   class="btn btn-danger"
-                  [disabled]="busy() || !canManage()"
+                  [disabled]="!canManage()"
+                  [appBusy]="busy()"
                   (click)="unlink()"
                 >
                   {{ 'Unlink Telegram' | t }}
@@ -137,7 +147,8 @@ export function startLink(bot: string | null, code: string | null | undefined): 
               <button
                 type="button"
                 class="btn btn-danger"
-                [disabled]="busy() || !canManage()"
+                [disabled]="!canManage()"
+                [appBusy]="busy()"
                 (click)="unlink()"
               >
                 {{ 'Unlink Telegram' | t }}
@@ -191,7 +202,7 @@ export function startLink(bot: string | null, code: string | null | undefined): 
                 >
                   {{ 'Check the link' | t }}
                 </button>
-                <button type="button" class="btn" [disabled]="busy()" (click)="makeCode()">
+                <button type="button" class="btn" [appBusy]="busy()" (click)="makeCode()">
                   {{ 'New code' | t }}
                 </button>
               </div>
@@ -200,7 +211,8 @@ export function startLink(bot: string | null, code: string | null | undefined): 
                 <button
                   type="button"
                   class="btn btn-primary"
-                  [disabled]="busy() || !canManage()"
+                  [disabled]="!canManage()"
+                  [appBusy]="busy()"
                   (click)="makeCode()"
                 >
                   {{ 'Get a link code' | t }}
@@ -228,12 +240,12 @@ export function startLink(bot: string | null, code: string | null | undefined): 
       gap: var(--space-3);
     }
     .lead {
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       overflow-wrap: anywhere;
     }
     .hint {
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--muted);
       font-size: var(--text-sm);
     }

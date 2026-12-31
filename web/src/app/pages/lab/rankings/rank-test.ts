@@ -16,6 +16,7 @@ import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
@@ -33,6 +34,7 @@ import { RankTestResultView } from './rank-test-result';
   selector: 'app-rank-test',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     ErrorState,
     JobProgress,
     LoadingState,
@@ -106,7 +108,7 @@ import { RankTestResultView } from './rank-test-result';
       }
       <div class="actions">
         @if (canRun()) {
-          <button class="btn" type="submit" [disabled]="starting()">
+          <button class="btn" type="submit" [appBusy]="starting()">
             {{ starting() ? ('Starting' | t) : ('Test the ranking' | t) }}
           </button>
         } @else {

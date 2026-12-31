@@ -133,12 +133,7 @@
                 }}</span>
               }
             </div>
-            <button
-              type="submit"
-              class="btn btn-primary wide"
-              [disabled]="busy()"
-              [attr.aria-busy]="busy()"
-            >
+            <button type="submit" class="btn btn-primary wide" [appBusy]="busy()">
               {{ busy() ? ('Signing in…' | t) : ('Sign in' | t) }}
             </button>
             <a class="forgot text-link" routerLink="/password/forgot">{{ copy.L5 | t }}</a>
@@ -171,7 +166,7 @@
                     {{ 'For local work and scripts. Kept in this tab only.' | t }}
                   </span>
                 </div>
-                <button type="submit" class="btn wide" [disabled]="busy()">
+                <button type="submit" class="btn wide" [appBusy]="busy()">
                   {{ 'Use token' | t }}
                 </button>
               </form>
@@ -186,13 +181,12 @@
             <button
               type="button"
               class="btn btn-primary wide"
-              [disabled]="busy()"
-              [attr.aria-busy]="busy()"
+              [appBusy]="busy()"
               (click)="keepAccount()"
             >
               {{ copy.P5.keep | t }}
             </button>
-            <button type="button" class="btn wide" [disabled]="busy()" (click)="signOut()">
+            <button type="button" class="btn wide" [appBusy]="busy()" (click)="signOut()">
               {{ copy.P5.leave | t }}
             </button>
           </div>
@@ -272,12 +266,7 @@
                   }}</span>
                 }
               </div>
-              <button
-                type="submit"
-                class="btn btn-primary wide"
-                [disabled]="busy()"
-                [attr.aria-busy]="busy()"
-              >
+              <button type="submit" class="btn btn-primary wide" [appBusy]="busy()">
                 {{ busy() ? ('Checking…' | t) : ('Confirm' | t) }}
               </button>
             </form>
@@ -295,8 +284,7 @@
               type="button"
               class="btn btn-primary wide"
               data-testid="use-passkey"
-              [disabled]="busy()"
-              [attr.aria-busy]="busy()"
+              [appBusy]="busy()"
               (click)="usePasskey()"
             >
               {{ 'Use passkey or fingerprint' | t }}
@@ -361,12 +349,7 @@
                 </span>
               }
             </div>
-            <button
-              type="submit"
-              class="btn btn-primary wide"
-              [disabled]="busy()"
-              [attr.aria-busy]="busy()"
-            >
+            <button type="submit" class="btn btn-primary wide" [appBusy]="busy()">
               {{ busy() ? ('Checking…' | t) : ('Continue' | t) }}
             </button>
           </form>
@@ -391,7 +374,7 @@
                 type="button"
                 class="text-link"
                 data-testid="lost-both"
-                [disabled]="busy()"
+                [appBusy]="busy()"
                 (click)="requestRecovery()"
               >
                 {{ 'Lost the recovery codes too? Reset two-step sign-in by email' | t }}
@@ -427,8 +410,8 @@
           <button
             type="button"
             class="btn btn-primary wide"
-            [disabled]="!savedCodes() || busy()"
-            [attr.aria-busy]="busy()"
+            [disabled]="!savedCodes()"
+            [appBusy]="busy()"
             (click)="afterCodes()"
           >
             {{ 'Continue' | t }}
@@ -509,12 +492,7 @@
                 <span id="first-new-error" class="error">{{ e }}</span>
               }
             </div>
-            <button
-              type="submit"
-              class="btn btn-primary wide"
-              [disabled]="busy()"
-              [attr.aria-busy]="busy()"
-            >
+            <button type="submit" class="btn btn-primary wide" [appBusy]="busy()">
               {{ busy() ? ('Setting password' | t) : (copy.D18b.action | t) }}
             </button>
           </form>
@@ -555,8 +533,8 @@
             <button
               type="submit"
               class="btn btn-primary wide"
-              [disabled]="busy() || !allAccepted()"
-              [attr.aria-busy]="busy()"
+              [disabled]="!allAccepted()"
+              [appBusy]="busy()"
             >
               {{ copy.C1.action | t }}
             </button>
@@ -606,8 +584,7 @@
                 <button
                   type="button"
                   class="btn btn-primary wide"
-                  [disabled]="push.busy()"
-                  [attr.aria-busy]="push.busy()"
+                  [appBusy]="push.busy()"
                   (click)="enablePush()"
                 >
                   {{ push.busy() ? ('Asking…' | t) : ('Turn on alerts' | t) }}

@@ -23,7 +23,6 @@ from tests.e2e.test_accessibility import _settle
 from tests.e2e.test_journeys_account import fresh_person
 from tests.e2e.test_journeys_portfolio import _live_trader
 from tests.e2e.test_journeys_ux_shell import _portfolio, _tickets, _trader
-from tests.e2e.test_web_vitals import _nothing_down
 
 pytestmark = pytest.mark.e2e
 
@@ -53,6 +52,13 @@ def _scheduler(stack: Stack, running: bool) -> None:
                 " VALUES ('e2e', 'e2e', 0, ?, ?)",
                 [now, now],
             )
+
+
+def _nothing_down(v: Visit) -> None:
+    """The line that says a part of Stonks is down stays away: it would sit
+    above the rail, which these tests read with the scheduler stopped too."""
+    nothing = {"checked_at": "2026-01-01T00:00:00Z", "outages": []}
+    v.context.route("**/api/status/outages", lambda route: route.fulfill(json=nothing))
 
 
 def _speak(v: Visit, language: str) -> None:

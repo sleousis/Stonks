@@ -13,6 +13,7 @@ import {
 import { AssistantPrefsService } from '../../../api/assistant-prefs.service';
 import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { saveFile } from '../../../shared/ui/export-button';
 import type { Prefs } from './models';
 import { MemoryList } from './memory-list';
@@ -39,7 +40,7 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
 @Component({
   selector: 'app-settings-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PanelSheet, MemoryList],
+  imports: [BusyButton, TranslatePipe, PanelSheet, MemoryList],
   template: `
     <app-panel-sheet [open]="open()" [title]="'Assistant settings' | t" (dismiss)="dismiss.emit()">
       @if (prefs(); as p) {
@@ -66,7 +67,8 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
           <button
             type="submit"
             class="btn btn-primary"
-            [disabled]="busy() || draft() === p.customInstructions"
+            [disabled]="draft() === p.customInstructions"
+            [appBusy]="busy()"
           >
             {{ 'Save instructions' | t }}
           </button>

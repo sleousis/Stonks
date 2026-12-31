@@ -18,6 +18,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate, isoDay } from '../../core/format/format';
 import { enumCodec, readStored, writeStored } from '../../core/storage/stored';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
+import { FirstView } from '../../shared/first-view';
 import { DataCoverageService, DataPlanNote } from '../../shared/ui/data-plan-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -103,6 +104,9 @@ interface DayRange {
   end: string;
 }
 
+/** A day that never breaks over two lines at its hyphens. */
+const wholeDay = (day: string): string => formatDate(day).replaceAll('-', '\u2011');
+
 /**
  * Earnings, ex-dividend dates and economic releases for your holdings, a
  * watchlist, some tickers or the whole market, the SEC filings (8-K) of
@@ -115,6 +119,7 @@ interface DayRange {
   selector: 'app-calendar-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FirstView,
     TickerName,
     GuardedSection,
     TranslatePipe,
@@ -154,8 +159,8 @@ export class CalendarPage implements OnInit {
     const who = t(SCOPES.find((s) => s.value === this.scope())?.label ?? '');
     return t('{who}, {start} to {end}', {
       who,
-      start: formatDate(this.start()),
-      end: formatDate(this.end()),
+      start: wholeDay(this.start()),
+      end: wholeDay(this.end()),
     });
   });
   protected readonly watchlistId = signal<string | null>(null);
@@ -231,6 +236,11 @@ export class CalendarPage implements OnInit {
     return q && q.scope !== 'all' ? q : null;
   });
 
+  /** A failed read has no value to ask: asking for it would end the whole page. */
+  private readonly filingCount = computed(() =>
+    this.filingsCalendar.hasValue() ? this.filingsCalendar.value().filings?.length : undefined,
+  );
+
   protected readonly tabOptions = computed<SegmentOption<Tab>[]>(() => {
     const v = this.calendar.hasValue() ? this.calendar.value() : null;
     const count = (n: number | undefined) => (n === undefined ? '' : ` (${n})`);
@@ -244,7 +254,7 @@ export class CalendarPage implements OnInit {
       { value: 'economic', label: `${t('Economic')}${count(v?.economic.length)}` },
       {
         value: 'filings',
-        label: `${t('Filings')}${count(this.filingsCalendar.hasValue() ? this.filingsCalendar.value().filings?.length : undefined)}`,
+        label: `${t('Filings')}${count(this.filingCount())}`,
       },
       { value: 'news', label: t('News') },
     ];

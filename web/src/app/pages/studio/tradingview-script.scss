@@ -20,7 +20,7 @@ app-loading-state,
 }
 
 .lead {
-  max-width: 65ch;
+  max-width: var(--measure);
 }
 
 // The file as one line: its name as typed, then which rules it holds.
@@ -74,7 +74,7 @@ h3 {
 ul {
   margin: var(--space-2) 0 0;
   padding: 0;
-  max-width: 65ch;
+  max-width: var(--measure);
   list-style: none;
   color: var(--ink-2);
   font-size: var(--text-sm);
@@ -86,7 +86,7 @@ ul li {
 }
 
 .steps {
-  max-width: 65ch;
+  max-width: var(--measure);
 
   ol {
     display: grid;

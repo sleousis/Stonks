@@ -17,6 +17,8 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { FirstView } from '../../shared/first-view';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** "AAPL.US", "AAPL.US and MSFT.US", "AAPL.US, MSFT.US and 2 more". */
@@ -38,7 +40,7 @@ export function heldWords(tickers: readonly string[]): string {
 @Component({
   selector: 'app-retired-holdings-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, TranslatePipe],
+  imports: [BusyButton, PermissionNote, TranslatePipe],
   template: `
     @if (open().length) {
       <section class="retired band" aria-labelledby="home-retired">
@@ -58,7 +60,7 @@ export function heldWords(tickers: readonly string[]): string {
                   <button
                     type="button"
                     class="btn btn-primary"
-                    [disabled]="busy() === c.id"
+                    [appBusy]="busy() === c.id"
                     (click)="answer(c, 'exit')"
                   >
                     {{ 'Sell at the next run' | t
@@ -67,7 +69,7 @@ export function heldWords(tickers: readonly string[]): string {
                   <button
                     type="button"
                     class="btn"
-                    [disabled]="busy() === c.id"
+                    [appBusy]="busy() === c.id"
                     (click)="answer(c, 'keep')"
                   >
                     {{ 'Keep them' | t
@@ -136,6 +138,11 @@ export class RetiredHoldingsCard {
     params: () => (this.session.signedIn() ? true : undefined),
     loader: () => this.api.list(),
   });
+
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.choices);
+  }
   protected readonly busy = signal<string | null>(null);
 
   protected readonly open = computed<RetirementChoiceView[]>(() =>

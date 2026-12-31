@@ -68,11 +68,12 @@ app-data-plan-note {
 
 .filters-summary {
   min-width: 0;
-  overflow: hidden;
   color: var(--muted);
   font-weight: var(--weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  // All of it shows: on a narrow screen it takes a second line (WCAG 1.4.10).
+  text-align: start;
+  white-space: normal;
+  line-height: var(--leading-body);
 }
 
 .filters-body {
@@ -419,6 +420,10 @@ app-data-plan-note {
 }
 
 // Phones: the List or Table switch takes its own row under the title.
+.agenda .plan {
+  margin-top: var(--space-3);
+}
+
 .agenda .section-head app-segmented {
   @include bp.phone {
     flex: 1 1 100%;

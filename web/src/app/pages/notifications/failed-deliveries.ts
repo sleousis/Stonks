@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, resource, signal } from '@angular/core';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import type { FailedDeliveryView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { formatAgo } from '../../core/format/format';
@@ -27,7 +28,7 @@ const SHOWN = 5;
 @Component({
   selector: 'app-failed-deliveries',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PrivateTextPipe],
+  imports: [BusyButton, TranslatePipe, PrivateTextPipe],
   template: `
     @if (items().length > 0) {
       <section class="panel" aria-labelledby="failed-title">
@@ -50,7 +51,7 @@ const SHOWN = 5;
               <button
                 type="button"
                 class="btn btn-tertiary"
-                [disabled]="sending() !== null"
+                [appBusy]="sending() !== null"
                 (click)="resend(f)"
               >
                 {{ 'Send again' | t }}<span class="visually-hidden">: {{ f.title | t }}</span>
@@ -75,7 +76,7 @@ const SHOWN = 5;
       display: none;
     }
     .lead {
-      max-width: 70ch;
+      max-width: var(--measure);
       padding: var(--space-4) 0 var(--space-1);
       color: var(--ink-2);
       font-size: var(--text-sm);

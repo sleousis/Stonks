@@ -626,10 +626,11 @@
               [placeholder]="'Default' | t"
               [value]="form().wfSplits ?? ''"
               [attr.aria-invalid]="!!errors()['wfSplits']"
+              [attr.aria-describedby]="errors()['wfSplits'] ? 'lr-wf-splits-error' : null"
               (input)="setNumber('wfSplits', $any($event.target).value)"
             />
             @if (errors()['wfSplits']; as e) {
-              <span class="error">{{ e }}</span>
+              <span class="error" id="lr-wf-splits-error">{{ e }}</span>
             }
           </div>
           <div class="field">
@@ -644,10 +645,11 @@
               [placeholder]="'Even split' | t"
               [value]="form().wfTestDays ?? ''"
               [attr.aria-invalid]="!!errors()['wfTestDays']"
+              [attr.aria-describedby]="errors()['wfTestDays'] ? 'lr-wf-days-error' : null"
               (input)="setNumber('wfTestDays', $any($event.target).value)"
             />
             @if (errors()['wfTestDays']; as e) {
-              <span class="error">{{ e }}</span>
+              <span class="error" id="lr-wf-days-error">{{ e }}</span>
             }
           </div>
           <div class="field">
@@ -718,10 +720,11 @@
               [placeholder]="form().suite === 'promotion' ? '200' : ('Default' | t)"
               [value]="form().mcptPermutations ?? ''"
               [attr.aria-invalid]="!!errors()['mcptPermutations']"
+              [attr.aria-describedby]="errors()['mcptPermutations'] ? 'lr-mcpt-n-error' : null"
               (input)="setNumber('mcptPermutations', $any($event.target).value)"
             />
             @if (errors()['mcptPermutations']; as e) {
-              <span class="error">{{ e }}</span>
+              <span class="error" id="lr-mcpt-n-error">{{ e }}</span>
             }
           </div>
           <div class="field">
@@ -737,10 +740,11 @@
               placeholder="0.05"
               [value]="form().mcptMaxP ?? ''"
               [attr.aria-invalid]="!!errors()['mcptMaxP']"
+              [attr.aria-describedby]="errors()['mcptMaxP'] ? 'lr-mcpt-p-error' : null"
               (input)="setNumber('mcptMaxP', $any($event.target).value)"
             />
             @if (errors()['mcptMaxP']; as e) {
-              <span class="error">{{ e }}</span>
+              <span class="error" id="lr-mcpt-p-error">{{ e }}</span>
             }
           </div>
           <div class="field">
@@ -913,7 +917,7 @@
       </p>
     }
     @if (canRun()) {
-      <button type="submit" class="btn btn-primary" [disabled]="busy()" [attr.aria-busy]="busy()">
+      <button type="submit" class="btn btn-primary" [appBusy]="busy()">
         {{ busy() ? ('Starting…' | t) : ('Start lab run' | t) }}
       </button>
     } @else {

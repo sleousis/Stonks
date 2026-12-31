@@ -38,7 +38,7 @@ import { ResearchOnly } from '../../shared/ui/research-only';
         <label>
           <span>{{ 'Model' | t }}</span>
           <select [value]="model()" (change)="model.set($any($event.target).value)">
-            @for (m of models.hasValue() ? models.value() : []; track m.name) {
+            @for (m of known(); track m.name) {
               <option [value]="m.name">{{ m.name }}</option>
             } @empty {
               <option [value]="model()">{{ model() }}</option>
@@ -154,6 +154,8 @@ export class ForecastFan {
   protected readonly horizon = signal(20);
 
   protected readonly models = resource({ loader: () => this.api.forecastModels() });
+  /** A failed read has no value to ask: asking for it would end the whole page. */
+  protected readonly known = computed(() => (this.models.hasValue() ? this.models.value() : []));
   protected readonly fan = resource({
     params: () =>
       this.ticker() ? { t: this.ticker(), m: this.model(), h: this.horizon() } : undefined,

@@ -5,6 +5,7 @@ import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.servi
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 
@@ -17,7 +18,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 @Component({
   selector: 'app-share-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Sheet, ErrorState, LoadingState],
+  imports: [BusyButton, TranslatePipe, Sheet, ErrorState, LoadingState],
   template: `
     <app-sheet
       [open]="!!book()"
@@ -49,7 +50,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
                     <button
                       type="button"
                       class="btn btn-ghost btn-compact"
-                      [disabled]="busy()"
+                      [appBusy]="busy()"
                       [attr.aria-label]="'Stop sharing with {email}' | t: { email: s.email }"
                       (click)="remove(s)"
                     >
@@ -90,7 +91,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
           }
           <div class="sheet-actions">
             <button type="button" class="btn" (click)="close()">{{ 'Close' | t }}</button>
-            <button type="submit" class="btn btn-primary" [disabled]="!people() || busy()">
+            <button type="submit" class="btn btn-primary" [disabled]="!people()" [appBusy]="busy()">
               {{ 'Share' | t }}
             </button>
           </div>

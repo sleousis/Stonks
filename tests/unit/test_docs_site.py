@@ -69,6 +69,16 @@ def test_pages_hold_the_wcag_basics(page):
         assert '<nav class="top" aria-label="Docs">' in html
 
 
+def test_the_plain_reference_comes_before_the_viewers():
+    """The viewers made by others miss WCAG 2.2 AA, so nobody is led to them
+    first (REQ-API-DOCS-10)."""
+    html = (SITE / "index.html").read_text(encoding="utf-8")
+    links = html[html.index('<ul class="links">') : html.index("</ul>")]
+    assert re.findall(r'href="([^"]+)"', links)[0] == "reference.html"
+    assert "rest.html" not in links and "redoc.html" not in links
+    assert 'href="rest.html"' in html and 'href="redoc.html"' in html
+
+
 def test_every_page_link_exists():
     published = {p.name for p in SITE.iterdir()} | {"openapi.json", "mcp-tools.json", "./"}
     for page in PAGES:
