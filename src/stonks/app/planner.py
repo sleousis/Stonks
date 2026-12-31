@@ -614,6 +614,7 @@ class ExecutionService:
                         decision_context={
                             "trigger": PLANNER_TRIGGER,
                             "source": "plan",
+                            ASKED_KEY: {"order_type": "market", "limit_price": None},
                             "plan_id": plan_id,
                             "due_date": due.isoformat(),
                             "note": reason,
