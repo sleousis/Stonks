@@ -11,7 +11,7 @@ account values, what-if answers and ticker snapshots.
   live data where there is a subscription and delayed data otherwise, and
   says which (``IbSnapshot.market_data_type``).
 - The error event keeps the link state: 1100 marks the link lost until a
-  1101 or 1102, 10197 marks a competing session until the next connect.
+  1101 or 1102, 10197 marks a competing session until the server time is read.
   An order's own error (201, 110, 103, ...) is raised from ``place_order``.
 - ``place_order`` waits until IBKR acknowledges the order (a status past
   ``PendingSubmit``) or rejects it. No answer in time raises
