@@ -4,6 +4,7 @@ account reads (hermetic: a fake eToro)."""
 
 from __future__ import annotations
 
+import httpx2
 import pytest
 
 from stonks.core.types import Order
@@ -379,6 +380,55 @@ def test_a_lost_close_that_executed_is_booked_filled_from_the_account():
     # sent once only, and a repeat sends nothing
     b.place_order(sell(qty=4))
     assert fake.calls.count(("POST", f"{CLOSE_PATH}{pid}")) == 1
+
+
+def garbled(fake: FakeEtoro, method: str) -> None:
+    """eToro takes the next ``method`` order call, and the answer that comes
+    back says 200 with a page instead of JSON."""
+    handle, done = fake.handle, []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        response = handle(request)
+        order_call = "/trading/execution/" in request.url.path
+        if done or request.method != method or not order_call:
+            return response
+        done.append(True)
+        return httpx2.Response(200, text="<html>one moment</html>")
+
+    fake.handle = answer  # type: ignore[method-assign]
+
+
+def test_a_close_etoro_took_with_an_unreadable_answer_is_not_a_refusal():
+    fake = FakeEtoro()
+    pid = fake.add_position(1001, 4, 150.0)
+    garbled(fake, "POST")
+    b = broker(fake)
+    with pytest.raises(OrderOutcomeUnknownError):
+        b.place_order(sell(qty=4))
+    b.place_order(sell(qty=4))  # a repeat sends nothing
+    assert fake.calls.count(("POST", f"{CLOSE_PATH}{pid}")) == 1
+    state = b.get_order_state("c-sell")
+    assert state is not None and state.state != "rejected"
+
+
+def test_an_open_etoro_took_with_an_unreadable_answer_is_found_again():
+    fake = FakeEtoro()
+    garbled(fake, "POST")
+    # the eligibility read is a POST too, but no order call
+    b = broker(fake)
+    with pytest.raises(OrderOutcomeUnknownError):
+        b.place_order(buy())
+    state = b.get_order_state("c-buy")
+    assert state is not None and state.state == "filled"
+
+
+def test_a_cancel_with_an_unreadable_answer_is_no_success():
+    fake = FakeEtoro(fill_mode="wait")
+    b = broker(fake)
+    b.place_order(buy())
+    garbled(fake, "DELETE")
+    with pytest.raises(BrokerUnavailableError):
+        b.cancel_order("c-buy")
 
 
 def test_a_lost_close_that_waits_for_the_market_takes_its_order_id():
