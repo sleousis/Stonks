@@ -348,6 +348,34 @@ def test_a_promotion_replays_recent_sessions_first(app, client, settings, people
     assert refused.status_code == 409 and "recent_replay" in refused.json()["detail"]
 
 
+def test_the_cards_of_the_page_share_one_replay_and_a_promotion_runs_its_own(
+    app, client, settings, people, monkeypatch
+):
+    from stonks.app import replay as replay_module
+
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    _ready_for_broker_paper(settings, pid)
+    allow_step_up(app)
+    settings.production.universe = ["UP.US"]
+    runs = []
+    real = replay_module.replay_check
+    monkeypatch.setattr(
+        replay_module, "replay_check", lambda *a, **kw: runs.append(1) or real(*a, **kw)
+    )
+    live = f"/api/portfolios/{pid}/live"
+    for url in (f"{live}/gate-report", f"{live}/path", f"{live}/gate-report"):
+        assert client.get(url, headers=alice).status_code == 200
+    assert len(runs) == 1
+    with SqliteState(settings.state.path) as state:  # a retrained model is another strategy
+        state.execute("UPDATE strategies SET updated_at = 'later' WHERE id = 'bah_active'")
+    client.get(f"{live}/gate-report", headers=alice)
+    assert len(runs) == 2
+    body = {"to_stage": "gateway_readonly", "reason": "soak", "confirm": "gateway_readonly"}
+    client.post(f"{live}/stage/promote", json=body, headers=alice)
+    assert len(runs) == 3
+
+
 def test_demotion_needs_no_step_up_and_only_goes_down(client, settings, people):
     alice = people["alice"]["headers"]
     pid = _portfolio(settings, people["alice"], "Live")

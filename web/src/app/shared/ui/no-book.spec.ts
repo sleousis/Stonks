@@ -11,7 +11,7 @@ import { RiskPage } from '../../pages/insights/risk.page';
 import { OrdersPage } from '../../pages/orders/orders.page';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, page, tick } from '../../../testing/http';
-import { bookState } from './no-book';
+import { NoBook, bookState } from './no-book';
 
 describe('money pages with no portfolio (UX-13)', () => {
   let http: HttpTestingController;
@@ -81,5 +81,54 @@ describe('money pages with no portfolio (UX-13)', () => {
     expect(bookState({ state: () => 'ready', noBook: () => false } as never)).toBe('ready');
     expect(bookState({ state: () => 'idle', noBook: () => false } as never)).toBe('ready');
     expect(bookState({ state: () => 'ready', noBook: () => true } as never)).toBe('none');
+  });
+});
+
+describe('a page that needs the portfolio list (WCAG 4.1.3: never an endless wait)', () => {
+  const ctx = (state: string, askedBefore: boolean, noBook = false) =>
+    ({ state: () => state, askedBefore: () => askedBefore, noBook: () => noBook }) as never;
+
+  it('says failed when there is no list, also while it is asked again', () => {
+    const state = (c: never) => bookState(c, { needsList: true });
+    expect(state(ctx('loading', false))).toBe('pending');
+    expect(state(ctx('failed', true))).toBe('failed');
+    expect(state(ctx('loading', true))).toBe('failed');
+    expect(state(ctx('ready', true))).toBe('ready');
+    expect(state(ctx('ready', false, true))).toBe('none');
+    // An old server without the list, or a page test that asked for nothing.
+    expect(state(ctx('missing', true))).toBe('ready');
+    expect(state(ctx('idle', false))).toBe('ready');
+    // A page that reads the default portfolio goes on as before.
+    expect(bookState(ctx('failed', true))).toBe('ready');
+  });
+
+  it('shows the reason and reads the list again on Try again', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const service = TestBed.inject(PortfolioContextService);
+    const loading = service.load();
+    (await nextRequest(http, '/api/portfolios')).flush(
+      { title: 'Down', detail: 'The server is restarting.', status: 503 },
+      { status: 503, statusText: 'x' },
+    );
+    await loading;
+    expect(service.error()).toBeTruthy();
+
+    const fixture = TestBed.createComponent(NoBook);
+    fixture.componentRef.setInput('state', 'failed');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'Could not load your portfolios',
+    );
+    expect(el.textContent).not.toContain('No portfolio yet');
+
+    el.querySelector('button')!.click();
+    (await nextRequest(http, '/api/portfolios')).flush(page([]));
+    await tick(5);
+    expect(service.state()).toBe('ready');
+    expect(service.error()).toBeNull();
   });
 });

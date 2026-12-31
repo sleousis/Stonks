@@ -331,6 +331,7 @@ LIST_COLUMNS = (
     "error_detail",
     "progress_json",
     "progress_at",
+    "priority",
     "held_at",
     "parked_at",
     "interrupted_at",
@@ -389,16 +390,18 @@ class JobStore:
         owner_id: str | None = None,
         executor: str = "local",
         held: bool = False,
+        priority: int = PRIORITY_NORMAL,
     ) -> Job:
         """A new ``queued`` row. ``executor="worker"`` leaves it for a lab
         worker process (roadmap 14.9, ``stonks.lab.offload``). ``held``: asked
-        for while the app drains; it starts after the restart."""
+        for while the app drains; it starts after the restart. ``priority``:
+        its rank in its lane, kept for that start."""
         job_id = f"job_{uuid.uuid4().hex}"
         now = _now()
         with self._state() as s:
             s.execute(
                 "INSERT INTO jobs (id, kind, params_json, status, progress, created_at, owner_id,"
-                " executor, held_at) VALUES (?, ?, ?, 'queued', 0, ?, ?, ?, ?)",
+                " executor, held_at, priority) VALUES (?, ?, ?, 'queued', 0, ?, ?, ?, ?, ?)",
                 [
                     job_id,
                     kind,
@@ -407,6 +410,7 @@ class JobStore:
                     owner_id,
                     executor,
                     now if held else None,
+                    priority,
                 ],
             )
         return self.get(job_id)
@@ -424,15 +428,15 @@ class JobStore:
             return cur.rowcount == 1
 
     def hold_queued(self, job_ids: Iterable[str]) -> int:
-        """Mark queued jobs held (they never started before the restart)."""
+        """Mark queued jobs held now (they never started before the restart),
+        also one an earlier drain held: each drain lists what it holds."""
         ids = list(job_ids)
         if not ids:
             return 0
         marks = ", ".join("?" * len(ids))
         with self._state() as s:
             cur = s.execute(
-                f"UPDATE jobs SET held_at=COALESCE(held_at, ?) WHERE status='queued' "
-                f"AND id IN ({marks})",
+                f"UPDATE jobs SET held_at=? WHERE status='queued' AND id IN ({marks})",
                 [_now(), *ids],
             )
             return cur.rowcount
@@ -444,6 +448,12 @@ class JobStore:
         if not rows or rows[0]["resume_json"] is None:
             return None
         return json.loads(rows[0]["resume_json"])
+
+    def priority_of(self, job_id: str) -> int:
+        """The lane rank ``job_id`` was submitted with."""
+        with self._state() as s:
+            rows = s.sql("SELECT priority FROM jobs WHERE id=?", [job_id])
+        return int(rows[0]["priority"]) if rows else PRIORITY_NORMAL
 
     def queued_local(self) -> list[Job]:
         """Every ``queued`` job this process runs, oldest first: held and
@@ -681,7 +691,9 @@ class JobStore:
         )
         if job.status != "queued":
             return job
-        if job.held or job.parked:
+        # one a lifted drain gave back to its lane waits like any other
+        why = self.wait_reason if row["executor"] != WORKER_EXECUTOR else None
+        if (job.held or job.parked) and not (why is not None and why(job.id)):
             job.wait_reason = "restart"
         elif row["executor"] == WORKER_EXECUTOR:
             job.wait_reason = "lab_worker"
@@ -944,6 +956,12 @@ class JobContext:
     _parking: bool = field(default=False, repr=False)
     #: The row went back to ``queued`` with its cursor.
     parked: bool = False
+    #: Taken off its worker before it started, because the app drains.
+    held: bool = False
+    #: Starts while the app drains (the backup a deploy takes).
+    during_drain: bool = False
+    #: Its rank in its lane (:mod:`stonks.app.job_lanes`).
+    priority: int = PRIORITY_NORMAL
     #: Called by :meth:`request_cancel` (see :meth:`interrupting`).
     _interrupters: list[Callable[[], None]] = field(default_factory=list, repr=False)
     _interrupt_guard: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -1341,6 +1359,11 @@ class JobRunner:
         #: Refuses one more heavy job of a person (:meth:`set_submit_gate`).
         self._submit_gate: SubmitGate | None = None
         self._start_lock = threading.Lock()
+        #: One caller at a time starts what waits (a lifted drain and a job
+        #: that was just put back both do), so no job is started twice.
+        self._restart_lock = threading.RLock()
+        #: Set by a stop that keeps what waits for the next start.
+        self._keep_queued = False
         #: Jobs the start gate held back, waiting for their next try.
         self._deferred: dict[str, WaitReason] = {}
         self.gate_retry_seconds = 2.0
@@ -1494,8 +1517,12 @@ class JobRunner:
         return self._holding.is_set() or self._stopping.is_set()
 
     def hold(self) -> None:
-        """New jobs are stored ``held`` and not started (REQ-OPS-CD-43)."""
-        self._holding.set()
+        """New jobs are stored ``held`` and not started (REQ-OPS-CD-43), and
+        so are the ones that wait for a worker or for the start gate: each is
+        put back when its turn comes. On return no job is between the two:
+        it runs, or it waits for the restart."""
+        with self._start_lock:
+            self._holding.set()
 
     def running_local(self) -> list[tuple[Job, RestartPolicy | None, bool]]:
         """``(job, restart policy, cancellable)`` for every job this process
@@ -1555,12 +1582,16 @@ class JobRunner:
         return self._start_queued(paused_only=paused_only)
 
     def _start_queued(self, *, paused_only: bool) -> list[Job]:
+        with self._restart_lock:
+            return self._start_queued_locked(paused_only=paused_only)
+
+    def _start_queued_locked(self, *, paused_only: bool) -> list[Job]:
         started: list[Job] = []
         for job in self._store.queued_local():
             if paused_only and not (job.held or job.parked):
                 continue
             with self._guard:
-                if job.id in self._futures:
+                if job.id in self._futures or job.id in self._deferred:
                     continue
             reg = self._handlers.get(job.kind)
             if reg is None:
@@ -1574,9 +1605,15 @@ class JobRunner:
                 resume = self._store.resume_of(job.id)
             except Exception:
                 resume = None
-            ctx = JobContext(job_id=job.id, _store=self._store, resume=resume)
-            if self._dispatch(job, reg, ctx):
+            try:
+                priority = self._store.priority_of(job.id)
+            except Exception:
+                priority = PRIORITY_NORMAL
+            ctx = JobContext(job_id=job.id, _store=self._store, resume=resume, priority=priority)
+            if self._dispatch(job.id, job.kind, job.params, reg, ctx):
                 started.append(job)
+            else:
+                self._never_started(job.id)
         return started
 
     def submit(
@@ -1601,45 +1638,73 @@ class JobRunner:
         self.check_submit(kind, owner_id)
         if self._lab_executor.offloads(kind, params):
             return self._offload(kind, params, owner_id)
+        rank = PRIORITY_TRADING if priority else PRIORITY_NORMAL
         if self._holding.is_set() and not during_drain:
-            job = self._store.create(kind, params, owner_id=owner_id, held=True)
+            job = self._store.create(kind, params, owner_id=owner_id, held=True, priority=rank)
             _log.info("job.held", job_id=job.id, kind=kind)
             return job
-        job = self._store.create(kind, params, owner_id=owner_id)
-        ctx = JobContext(job_id=job.id, _store=self._store)
-        if not self._dispatch(job, reg, ctx, priority=priority):
+        job = self._store.create(kind, params, owner_id=owner_id, priority=rank)
+        ctx = JobContext(
+            job_id=job.id, _store=self._store, during_drain=during_drain, priority=rank
+        )
+        if not self._dispatch(job.id, kind, job.params, reg, ctx):
+            self._finish_safely(job.id, "cancelled", error="server shut down before start")
             raise ConflictError("job runner is shutting down")
         return job
 
     def _dispatch(
-        self, job: Job, reg: _Registration, ctx: JobContext, *, priority: bool = False
+        self,
+        job_id: str,
+        kind: str,
+        params: dict[str, Any],
+        reg: _Registration,
+        ctx: JobContext,
     ) -> bool:
-        kind = job.kind
-        rank = PRIORITY_TRADING if priority else PRIORITY_NORMAL
+        """Hand a queued job to its lane at the rank it was submitted with:
+        the one way to a worker, for a new job, one a restart held and one
+        the start gate put back. False when the runner is stopping; what
+        becomes of the row is the caller's choice."""
+        rank = ctx.priority
         try:
             with self._guard:
+                if self._stopping.is_set():
+                    raise RuntimeError("stopping")
                 self._queue_seq += 1
-                self._queued[job.id] = (reg.lock or "general", rank, self._queue_seq)
+                # one the gate put back keeps the place it showed
+                self._queued.setdefault(job_id, (reg.lock or "general", rank, self._queue_seq))
                 if reg.lock is None:
-                    future = self._executor.submit(self._run, job.id, kind, job.params, ctx)
+                    future = self._executor.submit(self._run, job_id, kind, params, ctx)
                 else:
                     future = self._lanes[reg.lock].submit_at(
-                        rank, self._run, job.id, kind, job.params, ctx
+                        rank, self._run, job_id, kind, params, ctx
                     )
-                self._futures[job.id] = future
-                self._contexts[job.id] = ctx
-        except RuntimeError:  # executor shut down between the check and here
+                self._deferred.pop(job_id, None)
+                self._futures[job_id] = future
+                self._contexts[job_id] = ctx
+        except RuntimeError:  # stopping, or an executor already shut down
             with self._guard:
-                self._queued.pop(job.id, None)
-            self._finish_safely(job.id, "cancelled", error="server shut down before start")
+                self._deferred.pop(job_id, None)
+                self._queued.pop(job_id, None)
+                self._contexts.pop(job_id, None)
             return False
         # Outside the guard: a future that already finished runs the
         # callback right here, and _forget takes the guard.
-        future.add_done_callback(lambda f, jid=job.id: self._forget(jid, f))
+        future.add_done_callback(lambda f, jid=job_id: self._forget(jid, f))
         if reg.lock is not None:
             self._track_lane(reg.lock, future)
-        _log.info("job.submitted", job_id=job.id, kind=kind, lane=reg.lock or "general")
+        _log.info("job.submitted", job_id=job_id, kind=kind, lane=reg.lock or "general")
         return True
+
+    def _never_started(self, job_id: str) -> None:
+        """A stop came before a waiting job started: it waits for the next
+        start, or ends cancelled when the stop keeps nothing."""
+        if not self._keep_queued:
+            self._finish_safely(job_id, "cancelled", error="server shut down before start")
+            return
+        try:
+            self._store.hold_queued([job_id])
+        except Exception as exc:  # it stays queued either way
+            _log.warning("job.hold_failed", error=str(exc))
 
     def _offload(self, kind: str, params: dict[str, Any], owner_id: str | None) -> Job:
         """Queue ``kind`` for the lab executor; this process never runs it."""
@@ -1965,6 +2030,7 @@ class JobRunner:
         cancellable or checkpoint jobs park instead of ending cancelled
         (docs/design/auto-deploy.md section 12).
         """
+        self._keep_queued = keep_queued
         self._stopping.set()
         if self._memory_guard is not None:
             self._memory_guard.stop()
@@ -2022,8 +2088,8 @@ class JobRunner:
             if job_id not in self._deferred:
                 self._contexts.pop(job_id, None)
                 self._queued.pop(job_id, None)
-        if ctx is not None and ctx.parked and not (self.holding or self._stopping.is_set()):
-            # It parked after the drain was lifted: go on now.
+        if ctx is not None and (ctx.parked or ctx.held) and not self.pausing:
+            # It parked or was put back after the drain was lifted: go on now.
             self._start_queued(paused_only=True)
 
     def _gate_holds(self, job_id: str, kind: str) -> WaitReason | None:
@@ -2059,6 +2125,20 @@ class JobRunner:
             _log.warning("job.memory_hold_failed", kind=kind, error=str(exc))
             return False
 
+    def _put_back(
+        self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext, log: Any
+    ) -> None:
+        """The turn of a job came while the app drains: it is held, as one
+        asked for now would be, and starts once the drain ends."""
+        try:
+            self._retrying("hold", job_id, lambda: self._store.hold_queued([job_id]))
+        except Exception as exc:  # not stored: look again soon, never lose it
+            log.warning("job.hold_failed", error=str(exc))
+            self._defer(job_id, kind, params, ctx, "restart")
+            return
+        ctx.held = True
+        log.info("job.held", reason="drain")
+
     def _defer(
         self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext, why: WaitReason
     ) -> None:
@@ -2069,21 +2149,8 @@ class JobRunner:
             self._contexts[job_id] = ctx
 
         def retry() -> None:
-            reg = self._handlers[kind]
-            executor = self._executor if reg.lock is None else self._lanes[reg.lock]
-            try:
-                with self._guard:
-                    self._deferred.pop(job_id, None)
-                    if self._stopping.is_set():
-                        raise RuntimeError("stopping")
-                    future = executor.submit(self._run, job_id, kind, params, ctx)
-                    self._futures[job_id] = future
-            except RuntimeError:  # shut down while it waited
-                with self._guard:
-                    self._contexts.pop(job_id, None)
-                self._finish_safely(job_id, "cancelled", error="server shut down before start")
-                return
-            future.add_done_callback(lambda f, jid=job_id: self._forget(jid, f))
+            if not self._dispatch(job_id, kind, params, self._handlers[kind], ctx):
+                self._never_started(job_id)
 
         timer = threading.Timer(self.gate_retry_seconds, retry)
         timer.daemon = True
@@ -2401,7 +2468,11 @@ class JobRunner:
             self._finish_safely(job_id, "cancelled", error="server shut down before start")
             return
         if not claimed:
-            with self._start_lock:  # the gate and the claim together: no race past the cap
+            # the drain, the gate and the claim together: no race past either
+            with self._start_lock:
+                if self._holding.is_set() and not ctx.during_drain:
+                    self._put_back(job_id, kind, params, ctx, log)
+                    return
                 if why := self._gate_holds(job_id, kind):
                     log.debug("job.held", reason=why)
                     self._defer(job_id, kind, params, ctx, why)

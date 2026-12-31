@@ -310,7 +310,7 @@ Offloaded lab jobs (`[lab.offload] executor = "worker"`) run in the separate wor
 
 | Status | Meaning | Set by | At next start |
 |---|---|---|---|
-| `held` | Asked for while draining; never started. Shows "Starts after the update". | `submit` while draining (CD-43) | Started in arrival order, one at a time per lane, after the app serves |
+| `held` | Asked for while draining, or waiting for a worker or for memory when the drain began and its turn came; never started. Shows "Starts after the update". | `submit` while draining (CD-43), and the runner when a waiting job's turn comes | Started in arrival order, one at a time per lane, after the app serves |
 | `parked` | Stopped at a safe point; `resume_json` holds the cursor (tickers left, trials done). Shows "Paused for the update, continues by itself". | the job at its checkpoint (CD-48, CD-49) | Resumed from the cursor |
 | `queued` | Unchanged | | Kept and started (no longer failed) |
 | `running` with no drain | A real crash | | Failed as interrupted, as today |
