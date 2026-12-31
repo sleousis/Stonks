@@ -11,6 +11,10 @@ import { BusyButton } from './busy-button';
         <span>Save</span>
       </button>
       <button id="send" [appBusy]="busy()">Send</button>
+      <label
+        ><input type="checkbox" id="mute" [appBusy]="busy()" (change)="changed = changed + 1" />
+        Mute</label
+      >
     </form>
   `,
 })
@@ -18,6 +22,7 @@ class Host {
   readonly busy = signal(false);
   saved = 0;
   sent = 0;
+  changed = 0;
 }
 
 describe('BusyButton', () => {
@@ -51,6 +56,19 @@ describe('BusyButton', () => {
     button('save').click();
     button('save').querySelector('span')!.click();
     expect(host.saved).toBe(0);
+  });
+
+  it('keeps a checkbox as it is while it saves, from the box and from its label', () => {
+    const { fixture, host } = render();
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#mute')!;
+    box.click();
+    expect([box.checked, host.changed]).toEqual([true, 1]);
+    host.busy.set(true);
+    fixture.detectChanges();
+    box.click();
+    box.closest('label')!.click();
+    expect([box.checked, host.changed]).toEqual([true, 1]);
+    expect(box.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('holds back the form of a submit button', () => {

@@ -17,6 +17,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
+import { BusyButton } from './busy-button';
 
 type Kind = 'pre_open' | 'post_close';
 
@@ -40,7 +41,7 @@ export const BRIEFING_KINDS: readonly { value: Kind; label: string; help: string
 @Component({
   selector: 'app-briefing-prefs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, LoadingState, PermissionNote, RouterLink, TranslatePipe],
+  imports: [BusyButton, ErrorState, LoadingState, PermissionNote, RouterLink, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="briefings-title">
       <div class="panel-head">
@@ -70,7 +71,8 @@ export const BRIEFING_KINDS: readonly { value: Kind; label: string; help: string
               <input
                 type="checkbox"
                 [checked]="on(prefs.value(), k.value)"
-                [disabled]="!canSave() || busy()"
+                [disabled]="!canSave()"
+                [appBusy]="busy()"
                 (change)="toggle(prefs.value(), k.value, $any($event.target).checked)"
               />
               <span>

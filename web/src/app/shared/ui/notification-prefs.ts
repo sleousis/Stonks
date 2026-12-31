@@ -23,6 +23,7 @@ import { ApiError } from '../../core/http/api-error';
 import { channelLabel } from '../channel-labels';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
+import { BusyButton } from './busy-button';
 
 type Category = PreferenceItem['category'];
 
@@ -93,7 +94,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
 @Component({
   selector: 'app-notification-prefs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LoadingState, ErrorState, PermissionNote, RouterLink, TranslatePipe],
+  imports: [BusyButton, LoadingState, ErrorState, PermissionNote, RouterLink, TranslatePipe],
   template: `
     @if (prefs.error(); as err) {
       <section class="panel" [attr.aria-label]="'Alert settings' | t">
@@ -206,13 +207,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
               </div>
             }
             <div class="test-row">
-              <button
-                type="button"
-                class="btn"
-                [disabled]="testing()"
-                [attr.aria-busy]="testing()"
-                (click)="sendTest()"
-              >
+              <button type="button" class="btn" [appBusy]="testing()" (click)="sendTest()">
                 {{ testing() ? ('Sending…' | t) : ('Send a test notification' | t) }}
               </button>
               <span class="hint">{{

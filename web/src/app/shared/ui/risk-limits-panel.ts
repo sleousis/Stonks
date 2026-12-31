@@ -19,6 +19,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
+import { BusyButton } from './busy-button';
 
 export type LimitKey =
   'max_open_positions' | 'max_weight_per_ticker' | 'cash_buffer_fraction' | 'min_order_notional';
@@ -131,7 +132,7 @@ export function shown(policy: RiskPolicy, f: LimitField, currency: string | null
 @Component({
   selector: 'app-risk-limits-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, LoadingState, ErrorState, TranslatePipe],
+  imports: [BusyButton, PermissionNote, LoadingState, ErrorState, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="limits-title">
       <div class="panel-head">
@@ -198,7 +199,12 @@ export function shown(policy: RiskPolicy, f: LimitField, currency: string | null
             <p class="error" role="alert">{{ e }}</p>
           }
           <div class="actions">
-            <button type="submit" class="btn btn-primary" [disabled]="saving() || !canEdit()">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="!canEdit()"
+              [appBusy]="saving()"
+            >
               {{ 'Save limits' | t }}
             </button>
             <app-permission-note permission="portfolio.manage" />
@@ -215,7 +221,7 @@ export function shown(policy: RiskPolicy, f: LimitField, currency: string | null
     }
     .lead {
       color: var(--ink-2);
-      max-width: 60ch;
+      max-width: var(--measure);
     }
     .fields {
       display: grid;
