@@ -223,9 +223,7 @@ describe('PortfoliosPanel', () => {
   });
 
   it('lets a viewer open and rename paper portfolios, never one at a broker (U-02)', async () => {
-    vi.spyOn(TestBed.inject(SessionService), 'can').mockImplementation(
-      (p) => p === 'paper.manage',
-    );
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockImplementation((p) => p === 'paper.manage');
     const el = await render();
     expect(button(el, 'Open portfolio').disabled).toBe(false);
     openDetail(el, 'Main');
