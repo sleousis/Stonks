@@ -19,7 +19,7 @@ flowchart LR
 3. **Target.** Features become per-date percentile ranks around zero, and the label becomes its per-date percentile rank. The model learns the order of the next period's returns, not their size.
 4. **Model.** Histogram gradient boosting from scikit-learn, behind the `Regressor` seam in `stonks.features.ml`. Early stopping is off, so no unpurged random split picks the model, and a seed makes the fit repeatable.
 5. **Scoring.** On the last session of each rebalance month the model scores the universe from the factor values known that day, through a point-in-time view. The best `top_pct` are held. Between month ends the answer stays the same.
-6. **Orders.** `decide` rebalances equal weight on month ends through the `equal_weight_top_n` constructor. When a backtest or the tick runs the construction pipeline, any constructor applies to the held slice.
+6. **Orders.** `decide` rebalances equal weight on month ends (or on the next day the book decides, when nothing ran on the month end) through the `equal_weight_top_n` constructor. When a backtest or the tick runs the construction pipeline, any constructor applies to the held slice.
 
 Unfitted, the strategy holds nothing. It trades daily bars only.
 
