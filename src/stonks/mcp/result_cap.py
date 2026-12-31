@@ -6,8 +6,9 @@ when it is a time series that ends with the newest row
 (:mod:`stonks.mcp.series_order`), and gains a ``truncated`` note: how many
 rows came back, how many there were, and the input that fetches the rest
 (``offset`` for a tool that pages, ``end`` for a series that takes one,
-otherwise "narrow the request"). A single value over 64 KB becomes a text
-preview.
+otherwise "narrow the request"). When the rows sit deeper, such as the
+trades inside a job's result, those lists are cut and every figure stays. A
+single value over 64 KB becomes a text preview.
 
 The cap wraps each registered tool's function, so it holds for every tool
 module, for ``stonks mcp``, the remote server and the in-app assistant
@@ -96,6 +97,55 @@ def _preview(value: Any) -> dict[str, Any]:
     }
 
 
+def _lists_inside(value: dict[str, Any], path: str = "") -> dict[str, tuple[dict[str, Any], str]]:
+    """Every list held by ``value`` or an object in it: its dotted path and
+    where it sits."""
+    out: dict[str, tuple[dict[str, Any], str]] = {}
+    for key, inner in value.items():
+        if isinstance(inner, list):
+            out[path + key] = (value, key)
+        elif isinstance(inner, dict):
+            out.update(_lists_inside(inner, f"{path}{key}."))
+    return out
+
+
+def _copy_objects(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _copy_objects(v) for k, v in value.items()}
+    return value
+
+
+def _cut_inside(value: dict[str, Any], newest: Collection[str]) -> dict[str, Any] | None:
+    """``value`` with the lists at any depth cut until it fits, or ``None``
+    when its size is not in its lists."""
+    out = _copy_objects(value)
+    places = _lists_inside(out)
+    rows = {path: len(at[key]) for path, (at, key) in places.items()}
+    while _size(out) > MAX_BYTES - _NOTE_ROOM:
+        open_lists = [path for path, (at, key) in places.items() if len(at[key]) > 1]
+        if not open_lists:
+            return None
+        widest = max(open_lists, key=lambda p: _size(places[p][0][places[p][1]]))
+        at, key = places[widest]
+        at[key] = keep_rows(at[key], len(at[key]) // 2, newest=widest in newest)
+    cut = [path for path, (at, key) in places.items() if len(at[key]) < rows[path]]
+    main = max(cut, key=lambda path: rows[path])
+    at, key = places[main]
+    which = "newest" if main in newest else "first"
+    out["truncated"] = {
+        "returned": len(at[key]),
+        "rows": rows[main],
+        "note": f"Showing the {which} {len(at[key])} of {rows[main]} rows of `{main}` "
+        f"(results are capped at {_CAP_TEXT}). Every other figure is whole.",
+    }
+    if len(cut) > 1:
+        out["truncated"]["note"] = out["truncated"]["note"].replace(
+            "Every other figure is whole.", "The lists in `fields` are cut too."
+        )
+        out["truncated"]["fields"] = cut
+    return out
+
+
 def cap_result(
     value: Any,
     *,
@@ -132,7 +182,9 @@ def cap_result(
     while _size(out) > MAX_BYTES:
         longest = max(keys, key=lambda k: len(out[k]), default=None)
         if longest is None or len(out[longest]) <= 1:
-            return _preview(value)
+            # a paged list's next offset must stay right, so only its rows are cut
+            inside = None if pages else _cut_inside(value, newest)
+            return inside if inside is not None else _preview(value)
         out[longest] = keep_rows(out[longest], len(out[longest]) // 2, newest=longest in newest)
     cut = [k for k in keys if len(out[k]) < rows[k]]
     if not cut:

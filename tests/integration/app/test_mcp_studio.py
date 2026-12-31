@@ -105,17 +105,17 @@ async def test_backtest_and_lab_run_a_draft(mcp):
     draft = await _draft(mcp)
     job = await call(mcp, "backtest_draft", {"draft_id": draft["id"], **WINDOW})
     done = await _wait(mcp, job)
-    assert "final_return" in done["result"] and done["result"]["equity"]
+    assert "final_return" in done["result"] and done["result"]["equity"]["count"]
     tried = await call(mcp, "list_draft_backtests", {"draft_id": draft["id"]})
     assert [r["job_id"] for r in tried["items"]] == [job["id"]]
     assert tried["n_tries"] == 1
     # the result carries its check, and the draft its count (REQ-FLOW-HONEST-14)
     assert done["result"]["checks"]["n_checks"] == 1
-    # and leads with its summary, without the curves nobody reads
+    # and leads with its summary, each curve told by its ends
     assert next(iter(done["result"])) == "summary"
     assert done["result"]["summary"]["verdict"]["message"]
-    assert "equity" not in done["result"]["summary"]
-    assert all("equity" not in c for c in done["result"]["summary"]["comparisons"])
+    assert done["result"]["summary"]["equity"]["count"]
+    assert all("last" in c["equity"] for c in done["result"]["summary"]["comparisons"])
     checks = await call(mcp, "get_draft_checks", {"draft_id": draft["id"]})
     assert (checks["n_checks"], checks["n_checks_person"]) == (1, 1)
 

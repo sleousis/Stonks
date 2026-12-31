@@ -605,9 +605,9 @@ async def test_backtest_job_and_wait(mcp):
     done = await call(mcp, "wait_for_job", {"job_id": job["id"], "poll_seconds": 0.05})
     assert done["timed_out"] is False
     assert done["job"]["status"] == "succeeded", done["job"]["error"]
-    assert done["job"]["result"]["final_return"] > 0.5
-    # the typed BacktestResult from /api/lab/backtests/{id}/result
-    assert done["result"]["final_return"] == done["job"]["result"]["final_return"]
+    # the typed BacktestResult from /api/lab/backtests/{id}/result, sent once
+    assert done["result"]["final_return"] > 0.5
+    assert "result" not in done["job"]
     assert done["result"]["equity"] and "profit_factor" in done["result"]
     assert (await call(mcp, "get_job", {"job_id": job["id"]}))["status"] == "succeeded"
     assert (await call(mcp, "list_jobs", {"kind": "backtest"}))["total"] == 1
@@ -647,8 +647,7 @@ async def test_lab_job(mcp):
     )
     done = await call(mcp, "wait_for_job", {"job_id": job["id"], "poll_seconds": 0.05})
     assert done["job"]["status"] == "succeeded", done["job"]["error"]
-    assert done["job"]["result"]["verdict"] in ("pass", "fail")
-    assert done["result"]["verdict"] == done["job"]["result"]["verdict"]
+    assert done["result"]["verdict"] in ("pass", "fail")
     assert done["result"]["class_path"].endswith(":Momentum")
 
 

@@ -246,6 +246,6 @@ async def test_the_trial_ledger_can_be_read_back(mcp):
     assert runs["items"][0]["hypothesis"] == "trend persists"
     detail = await call(mcp, "get_ledger_run", {"run_id": runs["items"][0]["id"]})
     assert len(detail["trials"]) == detail["n_trials"] == 2
-    # test results for a comparison, without the chart's hundreds of points
+    # test results for a comparison, the chart's hundreds of points told by their ends
     assert detail["outcome"]["survival_reports"]
-    assert "equity" not in detail["outcome"]
+    assert set(detail["outcome"]["equity"]) == {"first", "last", "count"}

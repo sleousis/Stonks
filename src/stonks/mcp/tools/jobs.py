@@ -12,6 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.mcp.curves import without_curves
 from stonks.mcp.guards import applied, ingest_cancel_preview
 from stonks.mcp.progress import JobProgress
 from stonks.mcp.tools.common import (
@@ -82,19 +83,12 @@ Metric = Literal["sharpe", "cagr", "final_return"]
 
 
 def lean_result(result: Any) -> Any:
-    """A result without the curves that are drawn, not read, and would push
-    the verdict over the result cap: the equal-weight universe's (its figures
-    stay), and a rule strategy's summary curves, with the summary first."""
-    if isinstance(result, dict):
-        result = {k: v for k, v in result.items() if k != "equal_weight_equity"}
-    summary = result.get("summary") if isinstance(result, dict) else None
-    if not isinstance(summary, dict):
-        return result
-    lean = {k: v for k, v in summary.items() if k != "equity"}
-    lean["comparisons"] = [
-        {k: v for k, v in c.items() if k != "equity"} for c in summary.get("comparisons") or []
-    ]
-    return {"summary": lean} | {k: v for k, v in result.items() if k != "summary"}
+    """A result with its curves told by their ends, so the verdict fits the
+    result cap, and a rule strategy's summary first."""
+    result = without_curves(result)
+    if isinstance(result, dict) and isinstance(result.get("summary"), dict):
+        return {"summary": result["summary"]} | result
+    return result
 
 
 OptionalTickers = Annotated[
@@ -671,7 +665,11 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     @returns(
         timed_out={"type": "boolean", "description": "true: the job still runs"},
-        job={"type": "object", "description": "the job as get_job shows it"},
+        job={
+            "type": "object",
+            "description": "the job as get_job shows it, without its own result once "
+            "`result` holds it",
+        },
         result={"description": "the finished job's typed result, else null"},
     )
     async def wait_for_job(
@@ -688,7 +686,8 @@ def register(t: ToolContext) -> None:
         {"timed_out": bool, "job": {...}, "result": {...} | null}: once the job
         succeeded, "result" is its typed result (BacktestResult, LabRunView,
         SignalICView, data update or trading run result); otherwise null and the
-        job carries its error. Sends progress while it waits when the client asks for it.
+        job carries its error. A curve in it is given as its first point, last
+        point and count. Sends progress while it waits when the client asks for it.
         Cancelling this call stops the wait, not the job (cancel_job does)."""
         jid = seg(job_id)
         progress = JobProgress(ctx)
@@ -697,7 +696,9 @@ def register(t: ToolContext) -> None:
             job = await t.get(f"/api/jobs/{jid}")
             if job.get("status") in TERMINAL_JOB_STATUSES:
                 result = lean_result(await typed_result(jid, job))
-                job = job | {"result": lean_result(job.get("result"))}
+                if result is not None:
+                    # once, as the typed result
+                    job = {k: v for k, v in job.items() if k != "result"}
                 return {"timed_out": False, "job": job, "result": result}
             await progress.update(job)
             remaining = deadline - time.monotonic()

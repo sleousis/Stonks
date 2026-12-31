@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from stonks.ingest.quality_config import QuarantineReason
+from stonks.mcp.curves import without_curves
 from stonks.mcp.tools.common import (
     READ,
     AssetClass,
@@ -539,8 +540,9 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_job(job_id: JobId) -> dict[str, Any]:
-        """One background job: status, progress, and its result once finished."""
-        return await t.get(f"/api/jobs/{seg(job_id)}")
+        """One background job: status, progress, and its result once finished.
+        A curve in the result is given as its first point, last point and count."""
+        return without_curves(await t.get(f"/api/jobs/{seg(job_id)}"))
 
     @server.tool(annotations=READ)
     async def get_pnl(since: Since = None, portfolio_id: PortfolioId = None) -> dict[str, Any]:
@@ -629,11 +631,7 @@ def register(t: ToolContext) -> None:
         and the trial count of its strategy class across all runs, plus the
         test results and benchmark figures of a finished run. Read two runs to
         compare them, and always give a Sharpe ratio with its trial count."""
-        run = await t.get(f"/api/lab/ledger/{seg(run_id)}")
-        # the two curves are for a chart: hundreds of points of no use here
-        for curve in ("equity", "benchmark_equity"):
-            (run.get("outcome") or {}).pop(curve, None)
-        return run
+        return without_curves(await t.get(f"/api/lab/ledger/{seg(run_id)}"))
 
     @server.tool(annotations=READ)
     async def get_schedule(
