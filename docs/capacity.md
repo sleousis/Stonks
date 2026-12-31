@@ -42,6 +42,7 @@ uv run python -m tools.benchmark actions              # kill switch, ticket appr
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 uv run python -m tools.release_bench --report release-bench.md   # the release benchmark on the home PC (warns only)
+uv run python -m tools.backup_load --url URL --token TOKEN   # a backup of the full lake, with the health and order pages read meanwhile
 uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
 uv run python -m tools.benchmark engine                 # every engine book's decision step per minute bar close, 500 tickers, against 5 s (warns only)
 ```
@@ -318,6 +319,18 @@ For each release the owner runs `uv run python -m tools.release_bench --report r
 - **Warns past 20 %.** A figure more than 1.2 times its baseline prints a warning. The command always exits 0, so it never blocks a release (owner decision QUAL11).
 - **Calibrated.** Times are divided by the same calibration run as the slowdown gate. Memory and bytes are compared as they are. Changes under 50 ms, 5 ms of latency or 15 MB are ignored.
 - **Baseline.** One entry per machine under `local-<system>`. With no entry the run passes with a notice. After a release that is meant to be slower, or on a new PC, run it with `--update` and commit the file. `--input FILE` judges a stored `tools.benchmark all` run instead of measuring again.
+
+## Full lake on the home PC
+
+Not measured yet (REQ-OPS-PERF-8, REQ-OPS-PERF-10). The owner runs these on the PC that holds the full lake, with the app running and an admin's API token:
+
+```bash
+uv run python -m tools.backup_load --url http://127.0.0.1:8001 --token $STONKS_API_TOKEN   # backup size and time, health and order pages during it
+uv run stonks backup offsite drill          # restore time from the bucket
+uv run python -m tools.release_bench --report release-bench.md
+```
+
+The first one starts a normal backup, reads `GET /api/health` and `GET /api/orders` until it ends and prints a table to paste here. It exits 1 when the backup takes over 1 hour, a page's p95 is over 500 ms or a read fails.
 
 ## Weekly speed check
 

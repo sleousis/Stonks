@@ -372,6 +372,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `access_rates` (Sign-ups and failed sign-ins) | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
 | `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
 | `deputy` (Someone else can stop trading) | A warning while a portfolio trades real money and no active deputy with a second factor is named, or none signed in for this many days (REQ-OPS-ABS-1). It never names the person. | `deputy_sign_in_days` (90) |
+| `deputy_practice` (Practice stop) | A warning while a portfolio trades real money and the deputy never practised a stop on a paper portfolio, or not for this many days (REQ-OPS-ABS-6). | `deputy_practice_days` (365) |
 | `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 | `mail_domain` (Mail address setup) | A warning: the domain of `STONKS_SMTP_FROM` has no SPF, DKIM or DMARC record in DNS (REQ-QUAL-OPEN-26). Read in the background every 6 hours. A DNS failure never warns. No check while email is not set up. | [signup.md](signup.md) |
 | `power` (Power) | A warning: the machine runs on its battery or UPS, or `expect_power_backup` is on and the system sees none (REQ-QUAL-PORT-7). Connect the UPS by USB so the system sees it. | `expect_power_backup` (false), `STONKS_EXPECT_POWER_BACKUP` |
@@ -1945,6 +1946,16 @@ A restore after a lost machine needs the backup keys (`STONKS_BACKUP_KEYS`), the
 - For something this install does not use, write "not used".
 - The `key_locations` check warns until all three are recorded, and asks for a new confirmation every 365 days (`[production.health] key_location_confirm_days`).
 - The record is in the app, so it is gone while the app is down. Keep a paper copy with the printed [owner-away page](runbooks/owner-away.md).
+
+### The deputy's practice
+
+Once a year the deputy stops one paper portfolio with the printed [owner-away page](runbooks/owner-away.md) alone (REQ-OPS-ABS-6).
+
+1. An admin picks one of their own paper portfolios under Practice stop on Schedule and backups. A portfolio that trades real money is refused.
+2. The deputy signs in and sees the practice under the real stop button. They start the clock, stop the paper portfolio and write what was unclear. They never see which portfolio it is.
+3. The admin reads the day, the time and the words on the same page, and resumes the portfolio on the Halts page. The deputy cannot.
+
+`GET /api/deputy-practice/history` holds every practice (state table `deputy_practices`). The `deputy_practice` health check warns while a portfolio trades real money and no practice was finished for 365 days.
 
 ### A trader away from real money
 

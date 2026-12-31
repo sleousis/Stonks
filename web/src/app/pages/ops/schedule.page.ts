@@ -44,6 +44,7 @@ import { TRADING_RUN_ACTION, jobLabel } from '../../core/schedule/job-labels';
 
 import { runWord } from '../../core/schedule/run-status';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { DeputyPracticeCard } from './deputy-practice-card';
 import { KeyLocationsCard } from './key-locations-card';
 import { shortWhen } from './schedule-when';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
@@ -259,6 +260,7 @@ export function passedRun(jobs: readonly ScheduledJobView[], now: number): strin
     UpdatedAgo,
     StatTile,
     CopyButton,
+    DeputyPracticeCard,
     KeyLocationsCard,
     ModeStamp,
     TranslatePipe,

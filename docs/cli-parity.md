@@ -23,6 +23,8 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks cash-flows reverse` | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` |
 | `stonks chat` | `POST /api/assistant/conversations`, `PATCH /api/assistant/conversations/{conversation_id}`, `DELETE /api/assistant/conversations/{conversation_id}`, `PUT /api/assistant/conversations/{conversation_id}/seen`, `POST /api/assistant/conversations/{conversation_id}/messages`, `POST /api/assistant/conversations/{conversation_id}/queue/return`, `POST /api/assistant/conversations/{conversation_id}/queue/release`, `POST /api/assistant/turns/{turn_id}/stop`, `POST /api/assistant/turns/{turn_id}/resume` |
 | `stonks data quarantine release` | `POST /api/data/quarantine/{bar_id}/release` |
+| `stonks data source decide` | `POST /api/source-moves/{move_id}/decide` |
+| `stonks data source move` | `POST /api/source-moves` |
 | `stonks factors ranking delete` | `DELETE /api/factors/rankings/{ranking_id}` |
 | `stonks factors ranking save` | `POST /api/factors/rankings` |
 | `stonks factors ranking-model delete` | `DELETE /api/factors/ranking-models/{model_id}` |
@@ -315,6 +317,11 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/deploy/notice` | - |
 | `POST /api/deploys/commands` | - |
 | `POST /api/deploys/rollback` | - |
+| `POST /api/deputy-practice/arrange` | - |
+| `POST /api/deputy-practice/call-off` | - |
+| `POST /api/deputy-practice/finish` | - |
+| `POST /api/deputy-practice/start` | - |
+| `POST /api/deputy-practice/stop` | - |
 | `POST /api/factors/check` | - |
 | `POST /api/factors/rank-tests` | `stonks factors ranktest` |
 | `POST /api/factors/ranking-models` | `stonks factors ranking-model save` |
@@ -488,6 +495,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/screener/universes` | `stonks screener universe` |
 | `PUT /api/settings/system/{key}` | `stonks settings set` |
 | `POST /api/settings/system/{key}/reset` | `stonks settings reset` |
+| `POST /api/source-moves` | `stonks data source move` |
+| `POST /api/source-moves/{move_id}/decide` | `stonks data source decide` |
 | `POST /api/starter/install` | `stonks starter install` |
 | `POST /api/statement-imports` | `stonks imports commit` |
 | `POST /api/statement-imports/mappings` | `stonks imports save-mapping` |

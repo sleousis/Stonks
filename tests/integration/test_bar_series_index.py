@@ -18,6 +18,7 @@ import pytest
 from stonks.app.errors import ValidationError
 from stonks.app.market import MarketDataService, _last_price_day
 from stonks.core.interval import Interval
+from stonks.ingest.quality import previous_closes
 from stonks.store import bar_series, bars_migrate
 from stonks.store.lake import DuckDBLake
 
@@ -434,3 +435,38 @@ def test_the_data_pages_first_reads_are_quick_on_a_full_size_index(tmp_path):
 def test_coverage_refuses_an_unknown_sort(parquet_lake):
     with pytest.raises(ValidationError):
         _market(parquet_lake).coverage(limit=5, offset=0, sort="rows; DROP TABLE bars")
+
+
+# ---- the close before a bulk day ---------------------------------------------
+
+
+def _year_file(lake: DuckDBLake, ticker: str, year: int):
+    [path] = [p for p in lake.bar_store.files(tickers=[ticker]) if f"year={year}" in str(p)]
+    return path
+
+
+def test_the_previous_closes_open_only_the_years_of_the_lookback(parquet_lake):
+    """The daily top-up asks for tens of thousands of tickers for one missed
+    day. Reading every year of each took hours on the full lake."""
+    days = _daily("A.US", date(2022, 12, 1), 500, seed=1)
+    parquet_lake.upsert_prices(days)
+    _year_file(parquet_lake, "A.US", 2022).write_bytes(b"not a parquet file")
+    got = previous_closes(parquet_lake, ["A.US", "NONE.US"], date(2024, 1, 3))
+    want = days.loc[days["date"] == date(2024, 1, 2), "close"].iloc[0]
+    assert got == {"A.US": pytest.approx(want)}
+
+
+def test_the_previous_close_is_found_across_the_new_year(parquet_lake):
+    days = _daily("A.US", date(2023, 12, 1), 31, seed=1)  # to 31 December
+    parquet_lake.upsert_prices(days)
+    got = previous_closes(parquet_lake, ["A.US"], date(2024, 1, 3))
+    assert got == {"A.US": pytest.approx(days["close"].iloc[-1])}
+
+
+def test_a_year_file_the_disk_lost_does_not_stop_the_previous_closes(parquet_lake):
+    days = _daily("A.US", date(2023, 12, 1), 31, seed=1)
+    parquet_lake.upsert_prices(days)
+    parquet_lake.upsert_prices(_daily("B.US", date(2023, 12, 1), 31, seed=2))
+    _year_file(parquet_lake, "B.US", 2023).unlink()
+    got = previous_closes(parquet_lake, ["A.US", "B.US"], date(2024, 1, 3))
+    assert got == {"A.US": pytest.approx(days["close"].iloc[-1])}

@@ -496,6 +496,13 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/deputy-practice` | Get Deputy Practice | `data.read` |  | [DeputyPracticeState](#deputypracticestate) |
+| POST | `/api/deputy-practice/arrange` | Arrange Deputy Practice | `operations.run` | [ArrangePracticeRequest](#arrangepracticerequest) | [DeputyPracticesView](#deputypracticesview) |
+| POST | `/api/deputy-practice/call-off` | Call Off Deputy Practice | `operations.run` |  | [DeputyPracticesView](#deputypracticesview) |
+| POST | `/api/deputy-practice/finish` | Finish Deputy Practice | `trading.stop` | [FinishPracticeRequest](#finishpracticerequest) | [DeputyPracticeState](#deputypracticestate) |
+| GET | `/api/deputy-practice/history` | List Deputy Practices | `operations.run` |  | [DeputyPracticesView](#deputypracticesview) |
+| POST | `/api/deputy-practice/start` | Start Deputy Practice | `trading.stop` |  | [DeputyPracticeState](#deputypracticestate) |
+| POST | `/api/deputy-practice/stop` | Stop Deputy Practice | `trading.stop` |  | [DeputyPracticeState](#deputypracticestate) |
 | GET | `/api/halts` | List Halts | sign-in |  | [Page_HaltView_](#page_haltview_) |
 | POST | `/api/halts/kill` | Engage Kill Switch | `trading.stop` | [KillSwitchRequest](#killswitchrequest) | [HaltView](#haltview) |
 | GET | `/api/halts/strategy-stops` | List Strategy Stops | sign-in |  | [Page_StrategyStopView_](#page_strategystopview_) |
@@ -546,6 +553,9 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/ingest/jobs/{job_id}/result` | Get Ingest Result | sign-in |  | [IngestResultView](#ingestresultview) |
 | GET | `/api/ingest/runs` | List Runs | sign-in |  | [Page_IngestRunView_](#page_ingestrunview_) |
 | POST | `/api/ingest/runs` | Start Ingest | `operations.run` | [IngestStart](#ingeststart) | [Job](#job) |
+| GET | `/api/source-moves` | List Source Moves | `operations.run` |  | [Page_SourceMoveView_](#page_sourcemoveview_) |
+| POST | `/api/source-moves` | Request Source Move | `operations.run` | [SourceMoveRequest](#sourcemoverequest) | [SourceMoveView](#sourcemoveview) |
+| POST | `/api/source-moves/{move_id}/decide` | Decide Source Move | `operations.run` | [SourceMoveDecision](#sourcemovedecision) | [SourceMoveView](#sourcemoveview) |
 
 ## insights endpoints
 
@@ -1809,6 +1819,12 @@ Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "status_probe" \|
 | `lines` | list[[AppLogLine](#applogline)] | yes |  |
 | `run_id` | string \| null | no |  |
 | `since` | date-time | yes |  |
+
+### ArrangePracticeRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `portfolio_id` | string | yes | Your paper portfolio. |
 
 ### ArtifactFile
 
@@ -4113,6 +4129,37 @@ The Deploys view for admins (REQ-OPS-CD-26). Every field is always present, so t
 | `running` | [ReleaseRef](#releaseref) \| null | yes |  |
 | `state` | [DeployState](#deploystate) \| null | yes |  |
 
+### DeputyPracticeState
+
+What the deputy sees: whether a practice waits and how far it is.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `seconds` | number \| null | no | From the start to the stop. |
+| `started_at` | string \| null | no |  |
+| `status` | "arranged" \| "started" \| "stopped" \| "done" \| "called_off" \| null | yes | Null while no practice waits. |
+
+### DeputyPracticeView
+
+One practice, for admins.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `arranged_at` | string | yes |  |
+| `finished_at` | string \| null | yes |  |
+| `id` | integer | yes |  |
+| `portfolio_name` | string | yes |  |
+| `seconds` | number \| null | yes | From the start to the stop. |
+| `status` | "arranged" \| "started" \| "stopped" \| "done" \| "called_off" | yes |  |
+| `stopped_at` | string \| null | yes |  |
+| `unclear` | string \| null | yes | What the deputy found unclear. Empty: nothing. |
+
+### DeputyPracticesView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[DeputyPracticeView](#deputypracticeview)] | yes |  |
+
 ### DigestCategoryItem
 
 | Field | Type | Required | Description |
@@ -5462,6 +5509,12 @@ How many candidates one metric filter removes on its own.
 | `metric` | string | yes |  |
 | `removed` | integer | yes |  |
 
+### FinishPracticeRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `unclear` | string | no | What was unclear. Empty: nothing was. |
+
 ### FirstVisit
 
 What the Studio opens: a template draft on the first visit, else nothing.
@@ -6104,6 +6157,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `clock_server` | string | no |  |
 | `delivery_stalled_minutes` | integer | no |  |
 | `delivery_waiting_minutes` | integer | no |  |
+| `deputy_practice_days` | integer | no |  |
 | `deputy_sign_in_days` | integer | no |  |
 | `expect_power_backup` | boolean | no |  |
 | `failed_signin_warn_per_day` | integer | no |  |
@@ -10009,6 +10063,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[SnapshotView](#snapshotview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_SourceMoveView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SourceMoveView](#sourcemoveview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -14635,6 +14698,45 @@ One real-money portfolio's soak summary over the quarter.
 | `portfolio_id` | string | yes |  |
 | `rejected` | integer | yes |  |
 | `unknown` | integer | yes |  |
+
+### SourceMoveDecision
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `decision` | "approve" \| "refuse" \| "end" | yes | approve or refuse a held move, or end an active one: the ticker then goes back to its old source. |
+| `reason` | string | yes |  |
+
+### SourceMoveRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `from_source` | string | no |  |
+| `reason` | string | yes |  |
+| `ticker` | string | yes |  |
+| `to_source` | string | yes |  |
+
+### SourceMoveView
+
+One move and what the comparison before it found.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `decide_reason` | string \| null | yes |  |
+| `decided_at` | string \| null | yes |  |
+| `decided_by` | string \| null | yes |  |
+| `detail` | string | yes |  |
+| `differing` | integer | yes | Sessions whose close differs by over 0.5 percent. |
+| `from_source` | string | yes |  |
+| `id` | integer | yes |  |
+| `reason` | string | yes |  |
+| `requested_at` | string | yes |  |
+| `requested_by` | string | yes |  |
+| `sessions` | integer | yes | Shared sessions compared. A move needs 60. |
+| `status` | "held" \| "active" \| "refused" \| "ended" | yes | held: waits for an admin. active: the new source serves the ticker. |
+| `ticker` | string | yes |  |
+| `to_source` | string | yes |  |
+| `worst_day` | date \| null | yes |  |
+| `worst_gap` | number \| null | yes | The largest difference, 0.01 is 1 percent. |
 
 ### SpecValidateRequest
 

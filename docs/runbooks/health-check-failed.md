@@ -22,6 +22,7 @@ Every health alert says three things: what broke, what Stonks already did, and t
 | `lab_queue` | Lab jobs wait with no worker. | Start a lab worker or cancel the waiting jobs on **Lab**. |
 | `var_violations` | The risk model misjudged losses more often than expected. | Review the portfolio's risk settings. Nothing was stopped. |
 | `key_locations` | Nobody confirmed where the keys are kept. | Record it from the backups section on **Schedule**. |
+| `deputy_practice` | The deputy never practised stopping a paper portfolio, or not in the last year. | Ask for a practice stop on **Schedule**. Nothing was stopped. |
 
 ## When it is fixed
 

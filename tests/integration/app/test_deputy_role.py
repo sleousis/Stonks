@@ -236,3 +236,82 @@ def test_a_token_from_before_reads_the_status_and_stops_nothing(app, settings, a
         assert c.get("/api/portfolios").status_code == 403
         body = {"scope": "global", "reason": "r"}
         assert c.post("/api/halts/kill", json=body).status_code == 403
+
+
+# ---- the yearly practice (REQ-OPS-ABS-6) --------------------------------------------------
+
+PRACTICE = "/api/deputy-practice"
+
+
+@pytest.fixture
+def admin(app, settings, auth):
+    """An admin's token and one paper portfolio of their own."""
+    from stonks.accounts import PortfolioRepository
+    from tests.integration.app.multiuser.conftest import accept_documents, bearer
+
+    uid = add_user(settings.state.path, "ada@example.com", role=Role.ADMIN)
+    accept_documents(settings, uid)
+    scope = Scope(user_id=uid, role=Role.ADMIN)
+    with SqliteState(settings.state.path) as state:
+        book = PortfolioRepository(state).create(scope, name="Practice book")
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        c.headers.update(bearer(auth, uid, Role.ADMIN, ["read", "trade", "lab", "admin"]))
+        c.book = book.id
+        yield c
+
+
+def test_the_deputy_practises_on_one_paper_portfolio(admin, deputy, settings):
+    assert deputy.get(PRACTICE).json()["status"] is None
+    assert deputy.post(f"{PRACTICE}/start").status_code == 409
+    made = admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": admin.book})
+    assert made.status_code == 201, made.text
+    assert admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": admin.book}).status_code == 409
+
+    # nothing stops before the deputy has started the clock
+    assert deputy.post(f"{PRACTICE}/stop").status_code == 409
+    begun = deputy.post(f"{PRACTICE}/start").json()
+    assert begun["status"] == "started" and "Practice book" not in str(begun)
+    stopped = deputy.post(f"{PRACTICE}/stop").json()
+    assert stopped["status"] == "stopped" and stopped["seconds"] >= 0
+    with SqliteState(settings.state.path) as state:
+        [halt] = state.sql("SELECT * FROM risk_halts WHERE kind = 'kill'")
+    assert (halt["scope"], halt["portfolio_id"], halt["halt"]) == ("portfolio", admin.book, "all")
+    assert halt["cleared_at"] is None  # its owner starts it again
+
+    done = deputy.post(f"{PRACTICE}/finish", json={"unclear": " Which button first? "})
+    assert done.json()["status"] == "done"
+    [row] = admin.get(f"{PRACTICE}/history").json()["items"]
+    assert row["portfolio_name"] == "Practice book" and row["unclear"] == "Which button first?"
+    assert row["seconds"] == stopped["seconds"] and row["finished_at"]
+    assert deputy.get(PRACTICE).json()["status"] is None
+
+
+def test_a_real_money_portfolio_is_never_practised_on(admin, deputy, settings, monkeypatch):
+    from stonks.app import deputy_practice, halts
+
+    live = lambda state, settings, portfolio_id: portfolio_id == admin.book  # noqa: E731
+    with monkeypatch.context() as m:
+        m.setattr(deputy_practice, "portfolio_trades_real_money", live)
+        refused = admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": admin.book})
+        assert refused.status_code == 422 and "real money" in refused.text
+    admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": admin.book})
+    deputy.post(f"{PRACTICE}/start")
+    # it went live after it was arranged: neither service stops it
+    for module in (deputy_practice, halts):
+        with monkeypatch.context() as m:
+            m.setattr(module, "portfolio_trades_real_money", live)
+            assert deputy.post(f"{PRACTICE}/stop").status_code == 422
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT 1 FROM risk_halts WHERE kind = 'kill'") == []
+
+
+def test_an_admin_calls_a_practice_off_and_nobody_else_takes_part(admin, deputy, settings):
+    admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": admin.book})
+    assert deputy.get(f"{PRACTICE}/history").status_code == 403
+    assert admin.post(f"{PRACTICE}/start").status_code == 409
+    assert admin.post(f"{PRACTICE}/call-off").json()["items"][0]["status"] == "called_off"
+    assert deputy.post(f"{PRACTICE}/start").status_code == 409
+    assert admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": "nope"}).status_code == 404
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET status = 'archived' WHERE id = ?", [admin.book])
+    assert admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": admin.book}).status_code == 409
