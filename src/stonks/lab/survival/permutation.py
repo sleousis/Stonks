@@ -41,6 +41,7 @@ from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.features.price_adjustment import SeriesAdjustment
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import data_tickers, scoring_window
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import PortableLake, PortableStrategy, run_tasks
 from stonks.lab.survival.base import TuningSetup
 from stonks.lab.tuning.base import tune_and_fit
@@ -433,7 +434,9 @@ class PermutationScorer:
             return None
         return cls(
             context=dataclasses.replace(context, lake=None),
-            source=PortableLake(context.lake, data_tickers(context)),
+            source=PortableLake(
+                context.lake, data_tickers(context), leave_out=unread_tables(strategy)
+            ),
             strategy=PortableStrategy(strategy),
             evaluate=evaluate,
             interval=interval,
@@ -504,13 +507,13 @@ def permutation_p_value(real: float, permuted: list[float], *, minimize: bool = 
 
 
 def _history_bars(
-    context: Any, interval: Interval, window: tuple[date, date]
+    context: Any, interval: Interval, window: tuple[date, date], *, adjusted: bool = True
 ) -> dict[str, tuple[pd.DataFrame, int]]:
     """Per ticker of ``data_tickers(context)`` (the universe plus the
     tickers the strategy reads, so references are permuted together with
     the universe, RS-01): every dataset-interval bar up to the window end
     (all earlier history included, for look-backs), back-adjusted as of
-    its last bar, and how many of them fall before the window start."""
+    its last bar unless ``adjusted`` is off, and how many of them fall before the window start."""
     start, end = window
     tickers = data_tickers(context)
     frame = context.lake.sql(
@@ -522,10 +525,12 @@ def _history_bars(
         """,
         [tickers, interval.code, end],
     )
-    actions = LakeCorporateActions(context.lake).load(tickers)
+    actions = LakeCorporateActions(context.lake).load(tickers) if adjusted else None
     out: dict[str, tuple[pd.DataFrame, int]] = {}
     for ticker, bars in frame.groupby("ticker", sort=False):
-        bars = _adjusted(bars.reset_index(drop=True), actions.for_ticker(str(ticker)))
+        bars = bars.reset_index(drop=True)
+        if actions is not None:
+            bars = _adjusted(bars, actions.for_ticker(str(ticker)))
         n_before = int((pd.to_datetime(bars["timestamp"]).dt.date < start).sum())
         out[str(ticker)] = (bars, n_before)
     return out

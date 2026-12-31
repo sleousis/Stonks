@@ -31,6 +31,12 @@ class LabWorkerApiError(Exception):
         super().__init__(message)
         self.status = status
 
+    @property
+    def may_pass(self) -> bool:
+        """Whether the same request can still succeed later: the API is
+        down, starting or busy, or the token has to be renewed."""
+        return self.status is None or self.status in (401, 403, 408, 425, 429) or self.status >= 500
+
 
 class LabWorkerApiUnavailable(LabWorkerApiError):
     """The API could not be reached at all."""

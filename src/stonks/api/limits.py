@@ -45,8 +45,9 @@ UPLOAD_PATHS = frozenset(
         "/api/universes/index-history",
     }
 )
-#: The same for routes with an id: a universe's new ticker list.
-UPLOAD_PATTERN = re.compile(r"/api/universes/[^/]+")
+#: The same for routes with an id: a universe's new ticker list, and what a
+#: remote lab worker hands in (the returns of every trial and fitted models).
+UPLOAD_PATTERN = re.compile(r"/api/(universes/[^/]+|lab/worker/jobs/[^/]+/complete)")
 
 
 @dataclass(frozen=True)

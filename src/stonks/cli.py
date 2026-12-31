@@ -2768,7 +2768,9 @@ _ACCOUNT_CURRENCY = typer.Option(
 
 def _passed_word(report: Any) -> str:
     """The "passed" cell of a survival report."""
-    return "not needed" if report.not_needed else "yes" if report.passed else "no"
+    if report.not_needed:
+        return "not needed"
+    return "yes" if report.passed else "not run" if report.not_run else "no"
 
 
 def _print_check(check: Any) -> None:

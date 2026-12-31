@@ -280,3 +280,30 @@ def test_a_strategy_class_is_checked_through_its_params(lake):
     assert "asset_class_not_applicable" not in _codes(
         run_preflight(ds, BuyAndHold, params=opted_in)
     )
+
+
+# ---- the short side of a strategy ------------------------------------------
+
+
+def test_a_short_strategy_in_a_long_only_test_warns(lake):
+    from stonks.backtest.shorting import ShortingSettings
+    from stonks.strategies.examples.tsmom import TimeSeriesMomentum
+    from stonks.strategies.trailing_stop import TrailingStopWrapper
+
+    _bars(lake, "A.US", "2022-06-01", 540)
+    short = {"short_mode": "short"}
+    by_class = run_preflight(_ds(lake), TimeSeriesMomentum, params=short)
+    (issue,) = [i for i in by_class.issues if i.code == "short_side_dropped"]
+    assert issue.severity == "warning"
+    assert "short" in issue.message and "long side" in issue.message
+    assert "short_side_dropped" in _codes(run_preflight(_ds(lake), TimeSeriesMomentum(dict(short))))
+    wrapped = {
+        "inner_class_path": f"{TimeSeriesMomentum.__module__}:{TimeSeriesMomentum.__name__}",
+        "inner_params": short,
+    }
+    inside = run_preflight(_ds(lake), TrailingStopWrapper, params=wrapped)
+    assert "short_side_dropped" in _codes(inside)
+
+    assert "short_side_dropped" not in _codes(run_preflight(_ds(lake), TimeSeriesMomentum))
+    book = _ds(lake, shorting=ShortingSettings())
+    assert "short_side_dropped" not in _codes(run_preflight(book, TimeSeriesMomentum, params=short))

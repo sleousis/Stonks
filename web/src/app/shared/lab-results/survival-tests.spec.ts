@@ -1,7 +1,8 @@
-import { testLabel, testReason } from './survival-tests';
+import { testLabel, testReason, testStatus } from './survival-tests';
 import { BACKTEST_RESULT_FULL } from '../../../testing/lab-fixtures';
-import { benchmarkHeadline } from './lab-run-result';
+import { benchmarkHeadline, verdictSentence } from './lab-run-result';
 import { signalIcEmptyText } from './signal-ic-result';
+import { PILL_WORDS } from '../ui/status-pill';
 
 describe('testReason', () => {
   const r = (test_id: string, passed: boolean, notes: string) => ({ test_id, passed, notes });
@@ -69,6 +70,40 @@ describe('testReason', () => {
         ),
       ),
     ).toBe('It needs at least 10 tickers, this run had 8.');
+  });
+});
+
+describe('a test that could not run', () => {
+  const report = {
+    test_id: 'walk_forward',
+    passed: false,
+    notes: 'not run: the computer ran short of memory, so there is no answer',
+  };
+
+  it('has no answer instead of a failure, and says why', () => {
+    expect(testStatus(report)).toBe('no_answer');
+    expect(testReason(report)).toContain('ran short of memory');
+    expect(PILL_WORDS['no_answer']).toBe('No answer');
+  });
+
+  it('is not counted as a failure in the sentence of the run', () => {
+    const say = (...reports: object[]) =>
+      verdictSentence({
+        verdict: 'fail',
+        robustness: 'did_not_survive',
+        survival_reports: reports,
+      } as unknown as Parameters<typeof verdictSentence>[0]);
+    const oos = { test_id: 'oos', passed: false, notes: 'sharpe 0.1 < 0.5' };
+    expect(say(report)).not.toContain('failed');
+    expect(say(report)).toContain('have no answer');
+    expect(say(report, oos)).toContain('It failed 1 of 2');
+  });
+
+  it('changes nothing for the other results', () => {
+    expect(testStatus({ passed: false, notes: 'error: the test did not finish' })).toBe('fail');
+    expect(testStatus({ passed: false, notes: 'insufficient trades: 5 < 20' })).toBe('fail');
+    expect(testStatus({ passed: true, notes: '' })).toBe('pass');
+    expect(testStatus({ passed: true, notes: '', not_needed: true })).toBe('not_needed');
   });
 });
 

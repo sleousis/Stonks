@@ -472,7 +472,9 @@ blockquote {
   align-items: center;
   gap: var(--space-3);
 
+  // a row without a glyph keeps its columns
   h3 {
+    grid-column: 2;
     font-size: var(--text-body);
     font-weight: var(--weight-semibold);
     letter-spacing: normal;

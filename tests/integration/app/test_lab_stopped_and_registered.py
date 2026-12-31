@@ -323,6 +323,39 @@ def test_the_weekly_verify_never_takes_the_writer_lane(services):
     assert runner._handlers["lab_ensure"].lock == "lake_write"
 
 
+def test_runs_that_wait_for_data_leave_the_workers_to_others(services, verdict):
+    """Two runs behind a long write are as many as there are workers."""
+    verdict(True)
+    assert services.context.settings.api.max_concurrent_jobs == 2
+    services.runner.register("short_work", lambda params, ctx: "done", cancellable=True)
+    holding, release = threading.Event(), threading.Event()
+
+    def batch() -> None:
+        holding.set()
+        release.wait(120)
+
+    writer = threading.Thread(target=lambda: services.runner.run_in_lane("lake_write", batch))
+    writer.start()
+    try:
+        assert holding.wait(30)
+        runs = [services.lab.submit_lab_run(_request(ensure_data=True)) for _ in range(2)]
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if all(services.jobs.get(r.id).status == "running" for r in runs):
+                break
+            time.sleep(0.05)
+        other = services.jobs.submit("short_work", {})
+        assert services.jobs.wait(other.id, timeout=20).status == "succeeded"
+        assert [services.jobs.get(r.id).status for r in runs] == ["running", "running"]
+        # a cancel still reaches a run that only waits
+        services.jobs.cancel(runs[1].id)
+        assert services.jobs.wait(runs[1].id, timeout=20).status == "cancelled"
+    finally:
+        release.set()
+        writer.join(60)
+    assert services.jobs.wait(runs[0].id, timeout=120).status == "succeeded"
+
+
 def test_the_lab_waits_for_the_backfills_write_batch_and_then_finishes(services, verdict):
     """The backfill holds the ``lake_write`` lane per batch (``run_in_lane``).
     A lab run that needs data waits behind it, then goes on."""

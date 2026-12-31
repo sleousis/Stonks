@@ -15,6 +15,7 @@ from stonks.strategies.examples.momentum import Momentum
 from tests.fixtures.pit import underlying
 
 FIRST_DAY = date(2025, 10, 1)
+WHOLE = (date(2020, 1, 1), date(2030, 1, 1))
 
 
 def _dataset(lake, universe=("UP.US",)):
@@ -181,3 +182,64 @@ def test_rs10_zero_noise_only_passes_with_perfect_correlation(lake_trending):
     assert report.passed
     assert report.metrics["correlation_min"] == 1.0
     assert report.metrics["levels_tested"] == 1.0
+
+
+def test_finer_and_other_names_bars_change_no_noise(lake_trending):
+    """Storing hourly bars, or testing one more name, moves no draw of a name
+    that was there before."""
+    seen: dict[str, dict[str, tuple[float, ...]]] = {}
+
+    class Reader(BaseStrategy):
+        id = "reader_fake"
+        label = ""
+
+        def estimate_return(self, ticker, as_of, lake):
+            under = underlying(lake)
+            if under is not lake_trending:
+                bars = under.get_bars(ticker, Interval.DAY_1, start=FIRST_DAY, end=as_of)
+                seen.setdefault(Reader.label, {})[ticker] = tuple(bars["close"].head(3))
+            return
+
+        def decide(self, my_picks, portfolio, prices, as_of):
+            return []
+
+    def run(label, universe):
+        Reader.label = label
+        test = PerturbationTest(noise_sigmas=[0.01], min_correlation=-1.0, seed=5)
+        test.run(Reader({}), _dataset(lake_trending, universe=universe))
+
+    run("daily", ("DOWN.US", "UP.US"))
+    run("one more", ("DOWN.US", "FLAT.US", "UP.US"))
+    daily = lake_trending.get_bars("DOWN.US", Interval.DAY_1, *WHOLE)
+    hourly = daily.assign(ticker="DOWN.US", timestamp=daily["timestamp"] + timedelta(hours=14))
+    lake_trending.upsert_bars(hourly, interval=Interval.HOUR_1)
+    run("with hours", ("DOWN.US", "UP.US"))
+    assert len(seen["daily"]["UP.US"]) == 3
+    for ticker in ("DOWN.US", "UP.US"):
+        assert seen["with hours"][ticker] == seen["daily"][ticker]
+        assert seen["one more"][ticker] == seen["daily"][ticker]
+
+
+def test_only_bars_of_the_run_and_coarser_reach_a_noise_level(lake_trending):
+    daily = lake_trending.get_bars("UP.US", Interval.DAY_1, *WHOLE)
+    for interval, shift in ((Interval.HOUR_1, timedelta(hours=14)), (Interval.WEEK_1, timedelta())):
+        frame = daily.assign(ticker="UP.US", timestamp=daily["timestamp"] + shift)
+        lake_trending.upsert_bars(frame, interval=interval)
+    found: set[str] = set()
+
+    class Reader(BaseStrategy):
+        id = "interval_reader_fake"
+
+        def estimate_return(self, ticker, as_of, lake):
+            under = underlying(lake)
+            if under is not lake_trending:
+                found.update(under.sql("SELECT DISTINCT interval FROM bars")["interval"])
+            return
+
+        def decide(self, my_picks, portfolio, prices, as_of):
+            return []
+
+    PerturbationTest(noise_sigmas=[0.01], min_correlation=-1.0).run(
+        Reader({}), _dataset(lake_trending)
+    )
+    assert found == {"1d", "1w"}

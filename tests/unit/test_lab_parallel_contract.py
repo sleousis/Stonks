@@ -192,6 +192,22 @@ def test_stale_snapshot_directories_are_swept_on_build(mem_lake, tmp_path, monke
     assert recent.exists() and unrelated.exists()
 
 
+def test_a_live_run_older_than_a_day_keeps_its_snapshot(mem_lake, tmp_path, monkeypatch):
+    # a sweep from the command line has no time limit, and a PC can sleep in one
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    with LakeSnapshot.build(mem_lake, ["A.US"]) as live:
+        old = time.time() - 25 * 3600
+        os.utime(live.path.parent, (old, old))
+        with LakeSnapshot.build(mem_lake, ["B.US"]):
+            pass
+        assert live.path.exists()
+        with live.open() as lake:
+            assert int(lake.sql("SELECT COUNT(*) AS n FROM bars")["n"].iloc[0]) == 40
+    assert not live.path.parent.exists()
+
+
 def test_serial_checkpoint_runs_before_every_task_and_can_stop_the_run():
     calls: list[int] = []
 

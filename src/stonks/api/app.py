@@ -136,6 +136,8 @@ def create_app(
         # Live prices when [streaming] enabled and run_in_app.
         if stream_host.SERVE_STREAM_ENABLED:
             svc.stream_host.start_hosted()
+        # Ends the jobs of lab workers that are gone.
+        svc.lab_workers.start_hosted()
         # Held, parked and queued jobs start after the app serves (CD-57).
         svc.drain.resume_after_start()
         access_watch.start()

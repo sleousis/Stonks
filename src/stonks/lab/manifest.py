@@ -50,7 +50,7 @@ import os
 import platform
 import re
 import subprocess
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from importlib import metadata
@@ -485,21 +485,33 @@ def strategy_data_tables(strategy: Any, params: Mapping[str, Any] | None = None)
     sorted. Wrappers need no change for this: the inner class is read from
     the params the wrapper is built with."""
     found: set[str] = set()
-    _collect_tables(strategy, dict(params or {}), found, depth=0)
+    for layer, given in strategy_layers(strategy, params):
+        found.update(str(t) for t in (getattr(layer, "data_tables", ()) or ()))
+        by_params = getattr(layer, "data_tables_for", None)
+        if callable(by_params):
+            with suppress(ValueError):  # params it refuses: its own tables count
+                tables: Any = by_params(given)
+                found.update(str(t) for t in tables)
     return tuple(sorted(found))
 
 
-def _collect_tables(strategy: Any, params: dict[str, Any], found: set[str], depth: int) -> None:
-    if strategy is None or depth > 8:
-        return
-    found.update(str(t) for t in (getattr(strategy, "data_tables", ()) or ()))
+def strategy_layers(
+    strategy: Any, params: Mapping[str, Any] | None = None
+) -> list[tuple[Any, dict[str, Any]]]:
+    """``strategy`` and the strategies it wraps, outermost first, each with
+    the params it is built with. One whose class cannot be found is
+    ``None``."""
+    return list(_layers(strategy, dict(params or {})))
+
+
+def _layers(
+    strategy: Any, params: dict[str, Any], depth: int = 0
+) -> Iterator[tuple[Any, dict[str, Any]]]:
     if hasattr(strategy, "params") and not isinstance(strategy, type):
         params = {**dict(getattr(strategy, "params", None) or {}), **params}
-    by_params = getattr(strategy, "data_tables_for", None)
-    if callable(by_params):
-        with suppress(ValueError):  # params it refuses: its own tables count
-            tables: Any = by_params(params)
-            found.update(str(t) for t in tables)
+    yield strategy, params
+    if strategy is None or depth > 8:
+        return
     defaults: dict[str, Any] = {}
     if callable(getattr(strategy, "parameter_spec", None)):
         try:
@@ -514,9 +526,9 @@ def _collect_tables(strategy: Any, params: dict[str, Any], found: set[str], dept
 
         inner = resolve_inner_strategy_class(inner_path)
     except ValueError:
-        return
+        inner = None
     inner_params = params.get("inner_params", defaults.get("inner_params")) or {}
-    _collect_tables(inner, dict(inner_params), found, depth + 1)
+    yield from _layers(inner, dict(inner_params), depth + 1)
 
 
 def data_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any]:

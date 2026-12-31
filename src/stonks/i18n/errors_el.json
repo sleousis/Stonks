@@ -511,6 +511,7 @@
   "the jurisdiction and base currency are locked while the portfolio trades real money ({0}): demote it to a lower stage to change them": "Η δικαιοδοσία και το βασικό νόμισμα είναι κλειδωμένα όσο το χαρτοφυλάκιο συναλλάσσεται με πραγματικά χρήματα ({0}): μεταφέρετέ το σε χαμηλότερο στάδιο για να τα αλλάξετε",
   "the jurisdiction and base currency are locked while the portfolio trades real money ({0}): demote it to broker_paper to change them": "Η δικαιοδοσία και το βασικό νόμισμα είναι κλειδωμένα όσο το χαρτοφυλάκιο συναλλάσσεται με πραγματικά χρήματα ({0}): επιστρέψτε το στο broker_paper για να τα αλλάξετε",
   "the key must be 1-{0} printable characters": "Το κλειδί πρέπει να έχει από 1 έως {0} εκτυπώσιμους χαρακτήρες",
+  "the lake has no priced {0} bars for these tickers between {1} and {2}: ingest prices for the window first": "Η βάση δεδομένων αγοράς δεν έχει ράβδους {0} με τιμές για αυτά τα σύμβολα από {1} έως {2}: φορτώστε πρώτα τιμές για το παράθυρο",
   "the lake has no priced {0} bars for these tickers between {1} and {2}: ingest prices for the window first, or turn on ensure_data to fetch them": "Η βάση δεδομένων αγοράς δεν έχει ράβδους {0} με τιμές για αυτά τα σύμβολα από {1} έως {2}: φορτώστε πρώτα τιμές για το παράθυρο ή ενεργοποιήστε το ensure_data για να ληφθούν",
   "the lake is not migrated: run `stonks db init`": "Η βάση δεδομένων αγοράς δεν είναι ενημερωμένη: εκτελέστε `stonks db init`",
   "the last active admin can't be demoted or disabled": "Ο τελευταίος ενεργός διαχειριστής δεν υποβιβάζεται ούτε απενεργοποιείται",

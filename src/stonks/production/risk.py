@@ -53,6 +53,7 @@ from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
 __all__ = [
+    "EntryDates",
     "RiskAdjustment",
     "RiskContext",
     "RiskPolicy",
@@ -436,18 +437,29 @@ def entry_dates_from_fills(
     """``(ticker, side, quantity, day)`` fills, oldest first -> the day each
     still-open position, long or short, was last opened from flat or
     flipped to the other side (BE-04). Flat drops the date."""
-    eps = 1e-12
-    net: dict[str, float] = {}
-    entry: dict[str, date] = {}
+    dates = EntryDates()
     for ticker, side, quantity, day in fills:
-        before = net.get(ticker, 0.0)
+        dates.add(ticker, side, quantity, day)
+    return dates.open
+
+
+class EntryDates:
+    """The entry dates of a book, kept up to date fill by fill."""
+
+    def __init__(self) -> None:
+        #: The day each open position was last opened.
+        self.open: dict[str, date] = {}
+        self._net: dict[str, float] = {}
+
+    def add(self, ticker: str, side: str, quantity: float, day: date) -> None:
+        eps = 1e-12
+        before = self._net.get(ticker, 0.0)
         after = before + (quantity if side == "buy" else -quantity)
-        net[ticker] = after
+        self._net[ticker] = after
         if abs(after) <= eps:
-            entry.pop(ticker, None)
+            self.open.pop(ticker, None)
         elif abs(before) <= eps or before * after < 0:
-            entry[ticker] = day
-    return entry
+            self.open[ticker] = day
 
 
 def model_book_risk_context(

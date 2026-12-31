@@ -8,8 +8,8 @@ and finishes it through the normal job store, so results land in the same
 ``result_json`` column the API reads for every job.
 
 A running worker job whose heartbeat is older than the lease is failed by
-:meth:`LabQueue.reap_stale` (the worker died or lost its disk), which also
-closes trial-ledger runs left without a verdict past the lease. Every
+:meth:`LabQueue.reap_stale` (the worker died or lost its disk): the app looks
+once per lease, and so does a worker that asks for work. It also closes trial-ledger runs left without a verdict past the lease. Every
 method opens a short-lived SQLite connection, like ``JobStore``.
 """
 
@@ -291,6 +291,25 @@ class LabQueue:
                 ],
             )
         return sorted(str(r["id"]) for r in rows)
+
+    def cancel_lost(self, job_id: str, lease_seconds: float) -> bool:
+        """End ``job_id`` ``cancelled`` when its worker is gone (no heartbeat
+        for ``lease_seconds``), so a cancel never waits for a worker that
+        will not read it. False when a worker still holds the job."""
+        now = self._clock()
+        with self._state() as s:
+            cur = s.execute(
+                "UPDATE jobs SET status='cancelled', finished_at=?, error=? "
+                "WHERE id=? AND executor=? AND status='running' AND heartbeat_at < ?",
+                [
+                    _iso(now),
+                    "cancelled after its lab worker was lost",
+                    job_id,
+                    WORKER_EXECUTOR,
+                    _iso(now - timedelta(seconds=lease_seconds)),
+                ],
+            )
+            return cur.rowcount == 1
 
     # ---- workers ---------------------------------------------------------------
 

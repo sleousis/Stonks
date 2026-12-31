@@ -710,6 +710,7 @@ class Services:
         self.stream_host.stop_hosted()
         self.live_prices.stop()
         self.backfill.stop_hosted()
+        self.lab_workers.stop_hosted()
         # Jobs that never started stay queued and start after the next
         # start; nothing is cancelled by a stop (section 12).
         self.runner.shutdown(wait=wait, keep_queued=True)

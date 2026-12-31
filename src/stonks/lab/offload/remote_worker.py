@@ -15,11 +15,15 @@ token from ``STONKS_LAB_WORKER_TOKEN``:
 4. heartbeat all along (progress in, cancel out); a stop (SIGTERM) hands
    the job back to the queue;
 5. upload the outcome with the ledger rows, trial matrices and registered
-   strategies the job wrote, then delete the scratch stores.
+   strategies the job wrote, then delete the scratch stores. The outcome is
+   on disk until the server took it: a server that is down, starting or busy
+   is asked again while the lease holds, and what a stopped worker could not
+   deliver goes out when it starts again.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
@@ -37,7 +41,6 @@ from stonks.config import Settings
 from stonks.lab.offload.api_client import (
     LabWorkerApiClient,
     LabWorkerApiError,
-    LabWorkerApiUnavailable,
 )
 from stonks.lab.offload.research_sync import ResearchRows, apply_rows, collect_delta
 from stonks.lab.offload.snapshot import LakeSnapshots, SnapshotInfo
@@ -48,8 +51,21 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.lab.offload.remote_worker")
 
-#: Tries (and the back-off between them) for the final upload of a job.
-_COMPLETE_DELAYS: tuple[float, ...] = (1.0, 5.0, 15.0)
+#: The waits between the tries to hand a finished job in. The last one repeats
+#: for as long as this worker holds the job.
+_COMPLETE_DELAYS: tuple[float, ...] = (1.0, 5.0, 15.0, 30.0)
+#: A finished job's outcome in its job folder, until the server has it.
+_OUTCOME_FILE = "outcome.json"
+
+#: What everyone reads when the server refused a finished job for good.
+UPLOAD_TOO_LARGE = (
+    "The run finished, but its result was too large to send back from the lab worker. "
+    "Try fewer settings or a shorter window, or ask an admin to raise the upload limit."
+)
+UPLOAD_NOT_TAKEN = (
+    "The run finished, but Stonks could not take its result from the lab worker. "
+    "Ask an admin to look at the details."
+)
 
 
 class _Stopped(Exception):
@@ -164,6 +180,7 @@ class RemoteLabWorker:
         self.config: dict[str, Any] | None = None
         self._current: JobContext | None = None
         self._stopping = False
+        self._wake = threading.Event()
 
     # ---- lifecycle ---------------------------------------------------------------
 
@@ -193,6 +210,7 @@ class RemoteLabWorker:
     def request_stop(self) -> None:
         """Stop the running job at its next checkpoint; it goes back to the queue."""
         self._stopping = True
+        self._wake.set()
         if self._current is not None:
             self._current.request_cancel()
 
@@ -206,6 +224,7 @@ class RemoteLabWorker:
     def run_once(self) -> str | None:
         """Claim and run one job; its id, or ``None`` when idle."""
         self.register()
+        self.send_leftovers()
         claim = self.client.claim(self.worker_id)
         if claim is None:
             return None
@@ -245,8 +264,8 @@ class RemoteLabWorker:
                 outcome = None
             except Exception as exc:  # the snapshot or the scratch stores failed
                 log.error("lab_worker.job_setup_failed", error=str(exc))
-                self._complete(job_id, {"status": "failed", "error": f"lab worker: {exc}"}, log)
-                shutil.rmtree(job_dir, ignore_errors=True)
+                failed = {"status": "failed", "error": f"lab worker: {exc}"}
+                self._complete(job_id, failed, log, beat)
                 return
             if beat.lost:
                 log.warning("lab_worker.job_lost", reason="the API no longer holds it for us")
@@ -255,7 +274,8 @@ class RemoteLabWorker:
             ):
                 self._release(job_id, log)
             else:
-                self._complete(job_id, outcome, log)
+                self._complete(job_id, outcome, log, beat)
+                return
         shutil.rmtree(job_dir, ignore_errors=True)
 
     def _ensure_snapshot(self, ref: dict[str, Any], beat: _RemoteHeartbeat) -> SnapshotInfo:
@@ -357,21 +377,84 @@ class RemoteLabWorker:
             "research": research.model_dump(mode="json"),
         }
 
-    def _complete(self, job_id: str, outcome: dict[str, Any], log: Any) -> None:
+    # ---- delivery ------------------------------------------------------------------
+
+    def _complete(
+        self, job_id: str, outcome: dict[str, Any], log: Any, beat: _RemoteHeartbeat
+    ) -> None:
+        """Hand the finished job in. It is on disk first, and goes away only
+        once the server took it or no longer wants it. A server that is down,
+        starting or busy is asked again while this worker holds the job."""
+        job_dir = self.work_dir / "jobs" / job_id
         body = {"worker_id": self.worker_id, **outcome}
-        for attempt, delay in enumerate((*_COMPLETE_DELAYS, None)):
+        try:
+            _write_outcome(job_dir, body)
+        except (OSError, TypeError, ValueError) as exc:  # a full disk: still hand it in
+            log.warning("lab_worker.outcome_not_kept", error=str(exc))
+        attempt = 0
+        while not self._deliver(job_id, job_dir, body, log):
+            if beat.lost:
+                log.warning("lab_worker.job_lost", reason="the API no longer holds it for us")
+                shutil.rmtree(job_dir, ignore_errors=True)
+                return
+            delay = _COMPLETE_DELAYS[min(attempt, len(_COMPLETE_DELAYS) - 1)]
+            attempt += 1
+            if self._wake.wait(delay) or self._stopping:
+                log.warning("lab_worker.outcome_kept", attempts=attempt, reason="worker stopping")
+                return
+
+    def _deliver(self, job_id: str, job_dir: Path, body: dict[str, Any], log: Any) -> bool:
+        """One try at handing ``body`` in. True when it is settled, and then
+        nothing is left on disk."""
+        try:
+            self.client.complete(job_id, body)
+            log.info("lab_worker.job_finished", outcome=body["status"])
+        except LabWorkerApiError as exc:
+            if exc.may_pass:
+                log.warning("lab_worker.complete_failed", error=str(exc), status=exc.status)
+                return False
+            log.error("lab_worker.complete_refused", error=str(exc), status=exc.status)
+            if exc.status != 409:  # 409: reaped, cancelled or taken already
+                return self._report_refusal(job_id, job_dir, body, exc, log)
+        except (TypeError, ValueError) as exc:  # it cannot be sent as JSON
+            log.error("lab_worker.outcome_unsendable", error=str(exc))
+            why = LabWorkerApiError(f"{type(exc).__name__}: {exc}")
+            return self._report_refusal(job_id, job_dir, body, why, log)
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return True
+
+    def _report_refusal(
+        self, job_id: str, job_dir: Path, body: dict[str, Any], why: LabWorkerApiError, log: Any
+    ) -> bool:
+        """The server will never take this result (it is too large): end the
+        job with that reason, so nobody waits for it."""
+        refused = {
+            "worker_id": body["worker_id"],
+            "status": "failed",
+            "error": UPLOAD_TOO_LARGE if why.status == 413 else UPLOAD_NOT_TAKEN,
+            "error_detail": str(why)[:2000],
+        }
+        try:
+            self.client.complete(job_id, refused)
+        except LabWorkerApiError as exc:
+            if exc.may_pass:
+                _write_outcome(job_dir, refused)
+                return False
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return True
+
+    def send_leftovers(self) -> None:
+        """Hand in what an earlier process finished and could not deliver."""
+        for path in sorted((self.work_dir / "jobs").glob(f"*/{_OUTCOME_FILE}")):
+            log = _log.bind(job_id=path.parent.name, worker_id=self.worker_id)
             try:
-                self.client.complete(job_id, body)
-                log.info("lab_worker.job_finished", outcome=outcome["status"])
-                return
-            except LabWorkerApiUnavailable as exc:
-                if delay is None:
-                    log.error("lab_worker.complete_failed", error=str(exc), attempts=attempt + 1)
-                    return
-                time.sleep(delay)
-            except LabWorkerApiError as exc:  # 409: reaped or cancelled meanwhile
-                log.error("lab_worker.complete_refused", error=str(exc), status=exc.status)
-                return
+                body = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                log.error("lab_worker.outcome_unreadable", error=str(exc))
+                path.rename(path.with_suffix(".unreadable"))
+                continue
+            log.info("lab_worker.leftover_found", outcome=body.get("status"))
+            self._deliver(path.parent.name, path.parent, body, log)
 
     def _release(self, job_id: str, log: Any) -> None:
         try:
@@ -379,6 +462,13 @@ class RemoteLabWorker:
             log.info("lab_worker.job_requeued", status=job.get("status"), reason="worker stopping")
         except LabWorkerApiError as exc:
             log.error("lab_worker.release_failed", error=str(exc))
+
+
+def _write_outcome(job_dir: Path, body: dict[str, Any]) -> None:
+    job_dir.mkdir(parents=True, exist_ok=True)
+    part = job_dir / f"{_OUTCOME_FILE}.part"
+    part.write_text(json.dumps(body), encoding="utf-8")
+    part.replace(job_dir / _OUTCOME_FILE)
 
 
 def default_work_dir(settings: Settings) -> Path:

@@ -134,6 +134,17 @@ def test_stale_running_jobs_are_reaped_after_the_lease(path, queue, clock):
     assert "worker lost" in (reaped.error or "")
 
 
+def test_a_cancel_ends_the_job_of_a_lost_worker_at_once(path, queue, clock):
+    store = JobStore(path)
+    job = store.create("lab_run", {}, executor="worker")
+    queue.claim_next("w1", ["lab_run"])
+    clock.advance(100)
+    assert queue.cancel_lost(job.id, 120) is False  # the worker may still read the flag
+    clock.advance(30)
+    assert queue.cancel_lost(job.id, 120) is True
+    assert store.get(job.id).status == "cancelled"
+
+
 def test_heartbeat_of_another_worker_does_not_extend_the_lease(path, queue, clock):
     store = JobStore(path)
     job = store.create("lab_run", {}, executor="worker")

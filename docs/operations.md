@@ -574,8 +574,9 @@ STONKS_LAB_WORKER_TOKEN=stk_... python -m stonks.lab.offload worker --api https:
 
 A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_workers_alive == 0`.
 
-- A worker writes a heartbeat every `heartbeat_seconds` (10). A running job with no heartbeat for `lease_seconds` (120) fails as `worker lost`. The next worker poll does that.
+- A worker writes a heartbeat every `heartbeat_seconds` (10). A running job with no heartbeat for `lease_seconds` (120) fails as `worker lost`. The app looks for one every `lease_seconds`, so it also ends the job of the only worker. It fails none in the first `lease_seconds` after it started itself. A cancel of a job whose worker is gone ends it at once.
 - Stopping the worker cancels its running job at the next checkpoint. Restarting the API leaves queued worker jobs alone.
+- A remote worker keeps a finished job on disk until the server took it. It tries again while the server is down, starting or busy, and what is left when it stops goes out when it starts again, if the job is still its own. A result over the upload limit (`[api] max_upload_bytes`) ends the job with that reason.
 - Snapshots live in `<lake dir>/lab_snapshots`. The newest two are kept, plus any a worker still reads.
 - A remote worker (`--api`) shows up in `status` and the metrics like a local one, with its host as `remote:<name>`. It keeps its own copy of the snapshot in `<data dir>/lab_worker` (`--work-dir`) and fetches a new one only when a claim names it.
 - A remote worker takes lab runs and sweeps. Studio lab runs and lab runs of a registered strategy wait for a worker on the server. If one waits too long, `python -m stonks.lab.offload status` shows it queued; start the `lab-worker` service or run the job with `STONKS_LAB_EXECUTOR=in_process`.
@@ -596,6 +597,8 @@ On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of 
 - **Each person has a cap on heavy jobs.** One person has at most 5 data fetches, universe refreshes, exports, factor tear sheets and signal checks waiting or running. One more is refused (429 `heavy_queue_full`). Admins are exempt. Lab jobs have their own cap.
 - **A job cut off by a server stop ends `interrupted`.** It did not fail by itself. Start it again.
 - **Lab pools share one cap.** Every lab pool in the app takes its worker processes from one budget, the `[lab.parallel] max_workers` cap. The budget is also no larger than what fits the memory guard's limit at `worker_memory_gb` each. Two lab jobs running side by side never start more processes than the cap. A pool that would get fewer than two runs in-process instead. The log line is `parallel.budget_limited`.
+- **A worker process that dies does not end the run.** When the system ends a lab worker process (mostly for memory), the tasks it had run once more on half the processes. If one dies again, a robustness test says "No answer" and never "Passed", and a run that was still tuning fails with a plain sentence.
+- **A run that waits gives its place away.** A lab run that waits for its data job lends its general worker to other jobs and takes one back when the data is there.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|

@@ -13,6 +13,7 @@ import pytest
 
 from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.core.interval import Interval
 from stonks.core.types import Portfolio
 from stonks.lab.dataset import LabDataset
 from stonks.lab.objectives import SharpeObjective
@@ -143,3 +144,41 @@ def test_parallel_tuning_is_bit_identical_on_both_bar_stores(tmp_path):
     assert a.trials == b.trials
     assert a.best_params == b.best_params and a.best_score == b.best_score
     assert all(t.n_bars > 0 for t in a.trials)
+
+
+def _lose_the_bars(dataset, ticker):
+    """The snapshot's files go away under a running worker."""
+    import shutil
+
+    shutil.rmtree(dataset.lake.path.parent / "bars", ignore_errors=True)
+    return len(dataset.lake.get_bars(ticker, Interval.DAY_1, dataset.start, dataset.end))
+
+
+def test_a_worker_whose_snapshot_is_gone_fails_instead_of_reading_nothing(parquet_lake):
+    end = lake_dates(parquet_lake)[-1]
+    dataset = LabDataset(
+        lake=parquet_lake, universe=UNIVERSE, start=lake_dates(parquet_lake)[0], end=end
+    )
+    with (
+        dataset_snapshot(dataset) as spec,
+        pytest.raises(RuntimeError, match="snapshot was deleted"),
+    ):
+        run_tasks(_lose_the_bars, ["A.US", "B.US"], setup=_open, payload=spec, max_workers=2)
+
+
+def _bars_read(lake, ticker):
+    return int(lake.sql("SELECT COUNT(*) AS n FROM bars WHERE ticker = ?", [ticker])["n"].iloc[0])
+
+
+def test_tickers_without_any_bar_read_as_empty_and_not_as_lost(parquet_lake):
+    from stonks.lab.parallel import open_snapshot
+
+    with LakeSnapshot.build(parquet_lake, ["NEW1.US", "NEW2.US"]) as snapshot:
+        out = run_tasks(
+            _bars_read,
+            ["NEW1.US", "NEW2.US"],
+            setup=open_snapshot,
+            payload=snapshot.path,
+            max_workers=2,
+        )
+    assert out == [0, 0]

@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 from stonks.core.params import ParameterSpec, Params, ParamSpace, tunable_only
 from stonks.core.progress import StepHandle, step
 from stonks.core.protocols import Objective, Strategy, TrialOutcome, TunerResult
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import (
     DatasetSpec,
     ParallelSettings,
@@ -454,7 +455,8 @@ def _evaluate(
         problem = _unpicklable(probe, tasks[0])
         if problem is None:
             extra = _candidate_data_tickers(strategy_cls, candidates)
-            with dataset_snapshot(dataset, extra) as shipped:
+            unread = frozenset.intersection(*(unread_tables(strategy_cls, c) for c in candidates))
+            with dataset_snapshot(dataset, extra, leave_out=unread) as shipped:
                 return run_tasks(
                     _run_trial,
                     tasks,

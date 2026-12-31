@@ -30,6 +30,8 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``unknown_universe`` (always an error): the named universe has no rows;
 * ``no_delisted``: a window of five years or more with no delisted name;
 * ``zero_costs``: the dataset charges no costs (BL-13);
+* ``short_side_dropped``: the strategy also sells short, and the run's book
+  does not (``LabDataset.shorting``), so only its long side is tested;
 * ``missing_benchmark``: the benchmark ticker has no bars in the window;
 * ``benchmark_no_fx_rates``: the benchmark trades in another currency than the
   book and no rate turns it into the book's;
@@ -86,7 +88,7 @@ from stonks.features.forecasters.registry import forecaster_classes
 from stonks.fx.account import gaps_message, load_account_money, rate_gaps
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.logging import get_logger
-from stonks.strategies.base import strategy_data_tickers
+from stonks.strategies.base import SHORT_MODE_PARAM, strategy_data_tickers
 
 Severity = Literal["error", "warning"]
 
@@ -211,6 +213,7 @@ def run_preflight(
     if universe_id is not None and universe_id in lake.universe_ids():
         _reused(dataset, lake, universe, start, end, universe_id, add)
     _costs_and_benchmark(lake, dataset, universe, add)
+    _short_side(dataset, strategy, params, add)
     _references(lake, dataset, strategy, universe, add)
     evidence = _evidence(lake, strategy, params, universe, start, end, add)
 
@@ -689,6 +692,23 @@ def _evidence(
     for code, message, details in issues_of(report):
         add(code, message, **details)
     return report.to_dict()
+
+
+def _short_side(dataset: Any, strategy: Any, params: Mapping[str, Any] | None, add: Any) -> None:
+    from stonks.lab.manifest import strategy_layers
+
+    if getattr(dataset, "shorting", None) is not None:
+        return
+    for layer, given in strategy_layers(strategy, params):
+        if getattr(layer, "supports_short", False) is True or (
+            getattr(layer, "short_capable", False) and given.get(SHORT_MODE_PARAM) == "short"
+        ):
+            add(
+                "short_side_dropped",
+                "this strategy also sells short, and the test cannot: its short trades are "
+                "left out, so the result is about its long side only",
+            )
+            return
 
 
 def _costs_and_benchmark(lake: Any, dataset: Any, universe: list[str], add: Any) -> None:

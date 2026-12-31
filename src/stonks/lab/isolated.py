@@ -119,7 +119,8 @@ def _start(
     blas_threads: int,
 ) -> _Running:
     here, there = ctx.Pipe(duplex=False)
-    # daemon: it dies with this process, never left behind by a stop
+    # daemon: it ends with this process at a clean exit, and the parent
+    # watch of ``mark_worker`` ends it when this process dies
     process = ctx.Process(target=_child, args=(there, task_fn, task, setup, payload), daemon=True)
     with pinned_thread_env(blas_threads):
         process.start()

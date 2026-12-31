@@ -1061,8 +1061,10 @@ class StudioService:
             return job
         request = _over_own_list(request, {})
         loaded = self._checked_code(draft)
-        self._lab.check_lab_quota(owner_id)
-        self._lab.check_request_limits(request, owner_id=owner_id)
+        limit = self._ctx.settings.sandbox.smoke_timeout_seconds
+        with plain_code_errors("starting the backtest"), run_deadline(limit):
+            strategy = loaded.cls(dict(draft.spec or {}))
+            self._lab.admit("code_backtest", request, owner_id=owner_id, strategy=strategy)
         job = self._runner.submit(
             STUDIO_BACKTEST_JOB,
             {
@@ -1327,20 +1329,19 @@ class StudioService:
         there when the draft has none), a code draft in its class. The trial
         ledger records it, and the registered strategy shows it on its card."""
         draft = self.get_draft(draft_id)
-        _parse_interval(request.interval)
-        self._lab.check_lab_quota(owner_id)
-        asked: dict[str, str] = {}
-        request = _over_own_list(request, self._rules(draft) if draft.kind == "rule" else {})
+        loaded: _LoadedCode | None = None
         if draft.kind == "rule":
-            request, asked = self._lab.cut_to_practice(
-                RuleStrategy,
-                {"spec": self._rules(draft)},
-                request,
-                owner_id=owner_id,
-                draft_id=draft.id,
-            )
-        self._lab.check_request_limits(request, owner_id=owner_id)
-        opening = self._lab.check_lockbox(request, owner_id=owner_id)
+            rules = self._rules(draft)
+            request = _over_own_list(request, rules)
+            tested: type = RuleStrategy.bind(rules)
+        else:
+            request = _over_own_list(request, {})
+            loaded = self._checked_code(draft)
+            tested = loaded.cls
+        admitted = self._lab.admit(
+            "studio_lab_run", request, owner_id=owner_id, strategy=tested, draft_id=draft.id
+        )
+        request, asked, opening = admitted.request, admitted.asked, admitted.opening
         if opening is not None and draft.kind == "rule":
             raise SaidError(
                 "The months kept back are opened by the final check of this strategy, once and "
@@ -1371,7 +1372,7 @@ class StudioService:
                 )
             params["spec"] = spec
         else:
-            loaded = self._checked_code(draft)
+            assert loaded is not None
             own = getattr(loaded.cls, "hypothesis", "")
             params |= {"module": loaded.module_name, "path": loaded.path.name}
         if says_too_little(own):

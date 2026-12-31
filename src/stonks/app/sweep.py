@@ -48,7 +48,13 @@ from stonks.lab.catalog import is_wrapper, load_strategy_class, resolve_strategy
 from stonks.lab.dataset import data_tickers
 from stonks.lab.governance import hypothesis_problem
 from stonks.lab.objectives import build_objective
-from stonks.lab.parallel import LakeSnapshot, ParallelSettings, planned_workers, run_tasks
+from stonks.lab.parallel import (
+    LakeSnapshot,
+    ParallelSettings,
+    open_snapshot,
+    planned_workers,
+    run_tasks,
+)
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.production.universe import window_tickers
@@ -148,7 +154,7 @@ def _open_worker(payload: _Payload) -> _WorkerState:
     """Once per worker: a read-only connection to the basket snapshot and
     a state-store connection for the trial ledger (kept for the worker's
     life)."""
-    lake = DuckDBLake(payload.snapshot_path, read_only=True)
+    lake = open_snapshot(payload.snapshot_path)
     lake.con.execute("SET threads = 1")
     return _WorkerState(payload, lake, SqliteState(payload.settings.state.path))
 

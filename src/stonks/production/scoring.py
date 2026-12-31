@@ -99,7 +99,9 @@ def score_in_workers(
 
 
 def _open_snapshot(path: str) -> DuckDBLake:
-    return DuckDBLake(path, read_only=True)
+    from stonks.lab.parallel import open_snapshot
+
+    return open_snapshot(path)
 
 
 def _score_chunk(

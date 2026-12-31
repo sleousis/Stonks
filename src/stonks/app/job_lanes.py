@@ -1,4 +1,6 @@
-"""A job lane that serves trading work first (REQ-OPS-SCHED-20).
+"""The executors of the job runner: a lane that serves trading work first
+(REQ-OPS-SCHED-20) and the general pool (:class:`GeneralPool`), whose worker
+can be lent out while its job only waits for another one.
 
 Each lock name of the :class:`~stonks.app.jobs.JobRunner` (``lake_write``,
 ``tick``) runs its work one item at a time on one worker thread. A plain
@@ -20,6 +22,7 @@ from __future__ import annotations
 import heapq
 import itertools
 import threading
+from collections import deque
 from collections.abc import Callable
 from concurrent.futures import Executor, Future, ThreadPoolExecutor
 from typing import Any
@@ -28,6 +31,109 @@ from typing import Any
 PRIORITY_TRADING = 0
 #: Everything else, in arrival order.
 PRIORITY_NORMAL = 1
+
+
+#: Threads the general pool may hold beside its workers, for jobs that lent
+#: their worker out and wait. They only sleep.
+_MOST_LENT = 256
+
+
+class GeneralPool(Executor):
+    """At most ``workers`` items at once, in arrival order.
+
+    A thread whose job only waits for another job calls :meth:`give_back`, so
+    the next item can start, and :meth:`take` before it goes on with real
+    work. A thread that comes back goes before items that have not started."""
+
+    def __init__(self, workers: int) -> None:
+        if workers < 1:
+            raise ValueError("workers must be >= 1")
+        self._workers = workers
+        self._busy = 0
+        self._returning = 0
+        self._waiting: deque[tuple[Future[Any], Callable[..., Any], tuple, dict]] = deque()
+        self._change = threading.Condition()
+        self._thread = threading.local()
+        self._closed = False
+        self._pool = ThreadPoolExecutor(
+            max_workers=workers + _MOST_LENT, thread_name_prefix="stonks-job"
+        )
+
+    def submit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Future[Any]:
+        future: Future[Any] = Future()
+        with self._change:
+            if self._closed:
+                raise RuntimeError("cannot schedule new futures after shutdown")
+            self._waiting.append((future, fn, args, kwargs))
+            self._start_next()
+        return future
+
+    def _start_next(self) -> None:
+        """Start what fits (called with ``_change`` held)."""
+        while self._waiting and self._busy + self._returning < self._workers:
+            self._busy += 1
+            self._pool.submit(self._run, *self._waiting.popleft())
+        self._change.notify_all()
+
+    def _run(self, future: Future[Any], fn: Callable[..., Any], args: tuple, kwargs: dict) -> None:
+        self._thread.holds = True
+        try:
+            if not future.set_running_or_notify_cancel():
+                return
+            try:
+                result = fn(*args, **kwargs)
+            except BaseException as exc:
+                future.set_exception(exc)
+            else:
+                future.set_result(result)
+        finally:
+            if self._thread.holds:
+                self._thread.holds = False
+                self._free()
+
+    def _free(self) -> None:
+        with self._change:
+            self._busy -= 1
+            self._start_next()
+
+    def give_back(self) -> bool:
+        """This thread's worker is free for other items. False (and nothing
+        changes) when the caller holds none of this pool."""
+        if not getattr(self._thread, "holds", False):
+            return False
+        self._thread.holds = False
+        self._free()
+        return True
+
+    def take(self, timeout: float) -> bool:
+        """A worker for this thread again, once one is free. False when none
+        was within ``timeout`` seconds."""
+        with self._change:
+            self._returning += 1
+            try:
+                if not self._change.wait_for(lambda: self._busy < self._workers, timeout):
+                    return False
+                self._busy += 1
+                self._thread.holds = True
+                return True
+            finally:
+                self._returning -= 1
+                self._start_next()
+
+    def shutdown(self, wait: bool = True, *, cancel_futures: bool = False) -> None:
+        """Take nothing new. Without ``cancel_futures`` this waits until the
+        waiting items have started."""
+        with self._change:
+            self._closed = True
+            dropped = [item[0] for item in self._waiting] if cancel_futures else []
+            if cancel_futures:
+                self._waiting.clear()
+            self._change.wait_for(lambda: not self._waiting)
+            self._pool.shutdown(wait=False)
+        for future in dropped:  # outside: a done callback may take other locks
+            future.cancel()
+        if wait:
+            self._pool.shutdown(wait=True)
 
 
 class PriorityLane(Executor):

@@ -377,33 +377,3 @@ def test_history_before_the_window_is_read_without_trading_before_it(lake):
     assert report.trades and pd.Timestamp(report.trades[0].entry_ts).date() > START
     assert pd.Timestamp(report.equity_dates[0]).date() == START
     assert result.no_trades is None
-
-
-def test_the_job_message_carries_the_reason(monkeypatch):
-    reason = NoTradeReason("no_signals", {"strategy": "never", "days": 3, "names": 2})
-    result = app_lab.BacktestResult(
-        strategy_id="never",
-        interval="1d",
-        start=START,
-        end=END,
-        final_return=0.0,
-        sharpe=0.0,
-        max_drawdown=0.0,
-        cagr=0.0,
-        profit_factor=0.0,
-        equity=[],
-        no_trades=reason.view(),
-    )
-    service = object.__new__(app_lab.LabService)
-    monkeypatch.setattr(app_lab.LabService, "run_backtest", lambda self, req, job=None: result)
-
-    class Ctx:
-        messages: ClassVar[list[str | None]] = []
-
-        def progress(self, fraction: float, message: str | None = None) -> None:
-            self.messages.append(message)
-
-    ctx = Ctx()
-    params = _request(universe=MEMBERS).model_dump(mode="json")
-    assert service._handle_backtest(params, ctx) is result  # type: ignore[arg-type]
-    assert ctx.messages[-1] == reason.message

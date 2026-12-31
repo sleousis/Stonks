@@ -10,7 +10,15 @@ from typing import Any
 
 from stonks.core.cancel import checkpoint
 from stonks.core.progress import step
-from stonks.core.protocols import Objective, Strategy, SurvivalReport, SurvivalTest, Tuner
+from stonks.core.protocols import (
+    NOT_RUN_NOTE,
+    Objective,
+    Strategy,
+    SurvivalReport,
+    SurvivalTest,
+    Tuner,
+)
+from stonks.core.resources import WorkersLost
 from stonks.lab.tuning.base import fixed_params_of
 from stonks.logging import get_logger
 
@@ -99,8 +107,9 @@ class SurvivalSuite:
 
     A test that raises becomes a failed report whose note starts with
     ``error:`` and the other tests still run (REQ-LAB-RUN-9): a crash never
-    passes, and it never loses the other reports. A cancel still stops the
-    suite."""
+    passes, and it never loses the other reports. A test whose worker
+    processes the system ended for memory did not run: its note says so, and
+    it does not pass either. A cancel still stops the suite."""
 
     def __init__(self, tests: Sequence[SurvivalTest]) -> None:
         self._tests = list(tests)
@@ -140,9 +149,13 @@ class SurvivalSuite:
 def crashed_report(test: Any, key: str, exc: Exception) -> SurvivalReport:
     """The failed report of a test that raised (REQ-LAB-RUN-9): no metrics,
     and a note that starts with ``error:`` and names the kind of error. The
-    message itself goes to the log only, like a crashed run's detail."""
+    message itself goes to the log only, like a crashed run's detail. A test
+    the machine had no memory for says that it did not run instead."""
     _log.warning("lab.survival.test_crashed", test=key, error=f"{type(exc).__name__}: {exc}")
-    note = f"error: the test crashed ({type(exc).__name__}), so it counts as failed"
+    if isinstance(exc, WorkersLost):
+        note = f"{NOT_RUN_NOTE} the computer ran short of memory, so there is no answer"
+    else:
+        note = f"error: the test crashed ({type(exc).__name__}), so it counts as failed"
     report = SurvivalReport(
         test_id=str(getattr(test, "id", "") or key), passed=False, metrics={}, notes=note
     )

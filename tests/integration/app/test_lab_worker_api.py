@@ -360,6 +360,94 @@ def test_a_lost_job_is_reported_to_the_worker_and_not_completed(api, http, worke
     assert api.jobs.get(job.id).status == "failed"
 
 
+# ---- a worker that never comes back --------------------------------------------------
+
+
+def _wait_for(done, seconds: float = 10.0) -> bool:
+    import time
+
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if done():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_the_app_ends_the_job_of_a_worker_that_is_gone(offload_settings, seeded, fake_source):
+    offload = offload_settings.lab.offload.model_copy(update={"lease_seconds": 0.3})
+    offload_settings.lab = offload_settings.lab.model_copy(update={"offload": offload})
+    svc = Services.create(AppContext(offload_settings, source_factory=lambda: fake_source))
+    svc.start()
+    try:
+        job = svc.lab.submit_lab_run(_request())
+        assert LabQueue(offload_settings.state.path).claim_next("w1", ["lab_run"]) == job.id
+        svc.lab_workers.start_hosted()
+        assert _wait_for(lambda: svc.jobs.get(job.id).status == "failed")
+        assert "worker lost" in (svc.jobs.get(job.id).error or "")
+    finally:
+        svc.shutdown()
+
+
+def test_a_pc_that_slept_does_not_end_the_jobs_that_slept_with_it(api, monkeypatch):
+    """Every heartbeat is old when the PC wakes up, also those of live jobs."""
+    from types import SimpleNamespace
+
+    from stonks.app import lab_workers
+
+    queue = LabQueue(api.context.settings.state.path)
+    job = api.lab.submit_lab_run(_request())
+    assert queue.claim_next("w1", ["lab_run"]) == job.id
+    with api.context.state() as state:
+        state.execute("UPDATE jobs SET heartbeat_at = '2020-01-01T00:00:00+00:00'")
+    lease = api.context.settings.lab.offload.lease_seconds
+    service = api.lab_workers
+    clock = SimpleNamespace(wall=1_000_000.0, up=lease * 10)
+    monkeypatch.setattr(
+        lab_workers, "time", SimpleNamespace(time=lambda: clock.wall, monotonic=lambda: clock.up)
+    )
+    service._up_since = 0.0
+    passed = iter([lease * 100, lease, None])  # the night, one more lease, the stop
+    status: list[str] = []
+
+    def wait(_seconds: float) -> bool:
+        status.append(api.jobs.get(job.id).status)
+        step = next(passed)
+        if step is None:
+            return True
+        clock.wall += step
+        clock.up += lease
+        return False
+
+    monkeypatch.setattr(service, "_stop", SimpleNamespace(wait=wait, set=lambda: None))
+    service._look()
+    # kept at the wake up, ended a lease later when still nobody beats
+    assert status == ["running", "running", "failed"]
+
+
+def test_a_claim_right_after_a_start_keeps_the_jobs_of_other_workers(api, http, worker_token):
+    """While the app was down nobody could beat, and the worker may hold a result."""
+    queue = LabQueue(api.context.settings.state.path)
+    job = api.lab.submit_lab_run(_request())
+    assert queue.claim_next("w1", ["lab_run"]) == job.id
+    with api.context.state() as state:
+        state.execute("UPDATE jobs SET heartbeat_at = '2020-01-01T00:00:00+00:00'")
+    claim = http.post(
+        "/api/lab/worker/claim", json={"worker_id": "w2"}, headers=_auth(worker_token)
+    )
+    assert claim.json() == {"job": None}
+    assert api.jobs.get(job.id).status == "running"
+
+
+def test_a_cancel_of_a_lost_workers_job_ends_it(api):
+    queue = LabQueue(api.context.settings.state.path)
+    job = api.lab.submit_lab_run(_request())
+    assert queue.claim_next("w1", ["lab_run"]) == job.id
+    with api.context.state() as state:
+        state.execute("UPDATE jobs SET heartbeat_at = '2020-01-01T00:00:00+00:00'")
+    assert api.jobs.cancel(job.id).status == "cancelled"
+
+
 def test_the_worker_config_names_only_the_kinds_a_remote_worker_takes(http, worker_token):
     cfg = http.post(
         "/api/lab/worker/register",
