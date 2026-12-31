@@ -60,6 +60,7 @@ from stonks.ingest.sources.base import (
     KeyRefusedError,
     SchemaDriftError,
     SourceUnavailableError,
+    UnsupportedCapabilityError,
     is_transient,
 )
 from stonks.ingest.spans import intraday_requests
@@ -784,6 +785,7 @@ class IngestPipeline:
         arrived is stored even when another part failed, and the ticker then
         counts as failed."""
         chosen = frozenset(parts)
+        unserved = self._unserved(chosen)
         brings_actions = not chosen or bool({"dividends", "splits"} & chosen)
         named = self._lake.named_instruments(tickers) if chosen else set()
         events_read: set[str] = set()
@@ -794,6 +796,7 @@ class IngestPipeline:
                     asked: set[CompanyPart] = {*chosen}
                     if ticker not in named:
                         asked.add("profile")
+                    self._refuse_unserved(ticker, chosen, unserved)
                     bundle = self._source.fetch_metadata_parts(ticker, asked)
                 else:
                     bundle = self._source.fetch_metadata(ticker)
@@ -807,6 +810,7 @@ class IngestPipeline:
             kind="metadata",
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
             on_not_tried=self._actions_not_tried if brings_actions else None,
+            warnings=self._unserved_warning(unserved),
         )
         if not brings_actions:
             return result
@@ -825,11 +829,13 @@ class IngestPipeline:
         When the source has every answer in hand, one transaction takes them
         all (:meth:`_store_together`)."""
         chosen = tuple(parts)
+        unserved = self._unserved(chosen)
         stored = self._store_together(tickers, chosen)
         brings_actions = bool({"dividends", "splits"} & set(chosen))
 
         def ingest(ticker: str) -> dict[str, Any]:
             with self._actions_fetch(ticker) if brings_actions else nullcontext():
+                self._refuse_unserved(ticker, chosen, unserved)
                 data = self._source.fetch_company_data(ticker, chosen)
                 if ticker not in stored:
                     with self._lake.transaction():
@@ -844,7 +850,28 @@ class IngestPipeline:
             kind="company:" + ",".join(sorted(chosen)),
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
             on_not_tried=self._actions_not_tried if brings_actions else None,
+            warnings=self._unserved_warning(unserved),
         )
+
+    def _unserved(self, asked: Collection[CompanyPart]) -> list[CompanyPart]:
+        """The parts of ``asked`` the source says it cannot give."""
+        served = self._source.serves_parts
+        return [] if served is None else sorted(set(asked) - served)
+
+    def _unserved_warning(self, unserved: Sequence[CompanyPart]) -> list[SeriesWarning]:
+        if not unserved:
+            return []
+        what = f"{self._source.source_id} does not serve {', '.join(unserved)}"
+        return [SeriesWarning("", "not_served", len(unserved), what)]
+
+    def _refuse_unserved(
+        self, ticker: str, asked: Collection[CompanyPart], unserved: Collection[CompanyPart]
+    ) -> None:
+        """Fail ``ticker`` when the source has none of what was asked for."""
+        if unserved and set(unserved) >= set(asked):
+            raise UnsupportedCapabilityError(
+                f"{self._source.source_id} does not serve {', '.join(unserved)} ({ticker})"
+            )
 
     def _store_together(
         self, tickers: Sequence[str], parts: tuple[CompanyPart, ...]
@@ -1413,6 +1440,7 @@ class IngestPipeline:
         on_open: Callable[[int], None] | None = None,
         quality: RunQuality | None = None,
         on_not_tried: Callable[[Sequence[str]], None] | None = None,
+        warnings: Sequence[SeriesWarning] = (),
     ) -> IngestRunResult:
         """Run each ``(log_context, work)`` unit under one ``ingest_runs`` row.
 
@@ -1438,10 +1466,11 @@ class IngestPipeline:
         ``cancelled``. A unit whose vendor answer lost an expected field
         records a ``schema_drift`` warning on ``quality`` (REQ-DATA-SRC-12).
         Bar runs pass their own ``quality``; for other runs the warnings
-        are stored and alerted here.
+        are stored and alerted here. ``warnings`` are known before it starts.
         """
         own_quality = quality is None
         run_quality_ = quality if quality is not None else RunQuality()
+        run_quality_.warnings.extend(warnings)
         units = list(units)
         waiting = deque(units)
         silent = 0
@@ -1707,8 +1736,10 @@ _UNIT_WORDS = {"macro": "indicator"}
 
 
 def _unit_name(context: dict[str, Any]) -> str:
-    """A unit's ticker, or its whole log context when it has none."""
-    return str(context.get("ticker", context))
+    """A unit's ticker. One without a ticker is named by what it is: a chain,
+    a currency pair, a macro series as ``USA:gdp_growth_annual``."""
+    ticker = context.get("ticker")
+    return str(ticker) if ticker is not None else ":".join(str(v) for v in context.values())
 
 
 def _unit_detail(context: dict[str, Any], failed: int) -> str | None:
