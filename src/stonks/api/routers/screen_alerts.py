@@ -61,7 +61,8 @@ def list_screen_alert_events(
     page: PageDep,
     screen_id: Annotated[str | None, Query(max_length=64)] = None,
 ) -> Page[ScreenAlertEventView]:
-    """When your screens found new names, newest first."""
+    """When your screens found new names, or names dropped out of one that
+    reports it, newest first."""
     return services.screen_alerts.events(
         principal, screen_id=screen_id, limit=page.limit, offset=page.offset
     )

@@ -50,7 +50,10 @@ STANDARD_NAMES: dict[tuple[str, str], str] = {
 
 #: Reads that take ``as_of`` and answer a file, not JSON: the file name
 #: carries the day.
-AS_OF_IN_FILE_NAME = {("get", "/api/tax/exports/lots")}
+AS_OF_IN_FILE_NAME = {
+    ("get", "/api/tax/exports/lots"),
+    ("get", "/api/exports/universe-members"),
+}
 
 #: Deletes that answer 200 with a body, and why. The list may only shrink.
 DELETES_WITH_A_BODY: dict[str, str] = {

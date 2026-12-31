@@ -977,12 +977,15 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 | `crosses_above` | The price moves up through `level` since the last check. |
 | `crosses_below` | The price moves down through `level`. |
 | `moves_pct` | The price moved at least `pct` percent, up or down, over the last `window_days` days. It fires when that becomes true, not every day it stays true. |
+| `earnings_within` | The company reports earnings within `days_ahead` days (1 to 30). |
+| `ex_dividend_within` | The ticker goes ex-dividend within `days_ahead` days (1 to 30). |
 
 - The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
 - Every alert reads the daily close. Each rule says when it is checked (40 minutes after the session close by default, from the job's own schedule), and a firing ends with "on the close of DATE". The alerts of the data key's holder are also checked on real-time prices every few seconds while the market is open (`price_alerts/live.py`), and such a firing names the time.
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
 - A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
+- An event rule (`earnings_within`, `ex_dividend_within`) reads the [calendars](calendars.md), not prices, and works for any ticker, held or not. It fires once per event, so `every` has no cooldown. When an earnings date it told you about moves, you get one update with the new date, also after a one-time rule turned itself off. A rule you switched off yourself stays quiet.
 - An alert on a ticker with no close in the last 7 days cannot fire. Its owner gets one notice a week that names those tickers.
 - Manage rules in the console, over MCP or the API (`/api/price-alerts`), or from the shell:
 
@@ -990,6 +993,7 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_above --level 250
 uv run stonks price-alerts create --user you@example.com --watchlist wl_... --condition moves_pct --pct 8 --window-days 5
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_below --level 180 --trigger every --cooldown-hours 48 --ends 2027-06-30
+uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition earnings_within --days-ahead 7 --trigger every
 uv run stonks price-alerts list|events --user you@example.com
 uv run stonks price-alerts run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```
@@ -1000,6 +1004,7 @@ A saved screen can alert its owner when names start to match it (roadmap 23.17).
 
 - The `screen_alerts` job runs after the price update. A `daily` alert runs on every run, a `weekly` one on its weekday. When that weekday is a market holiday on the job's calendar, the alert runs on the next trading day of the same week. Each alert runs at most once a day, so a rerun sends nothing twice.
 - The first run stores the matches and sends nothing. Later runs send the names that were not in the last run's matches. Names that stop matching drop out, so they alert again if they come back.
+- An alert can also tell its owner about the names that dropped out (`notify_dropped`, off until you turn it on per alert). New names and drop-outs of one run come in one message.
 - Alerts go to the owner through the notification router in the `screen_alert` category, with its own switch per channel in Settings.
 - A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run. The third failure in a row tells the owner once in the feed, with the error. The alert shows its last run time and last error.
 - Alerts of a disabled person, or of a person whose role can no longer manage alerts, stop and say so on the alert.
@@ -1009,7 +1014,7 @@ A saved screen can alert its owner when names start to match it (roadmap 23.17).
 - The message says it is a research match, not a signal to trade.
 
 ```bash
-uv run stonks screener alert SCREEN_ID [--weekly fri] [--off] [--user you@example.com]
+uv run stonks screener alert SCREEN_ID [--weekly fri] [--dropped] [--off] [--user you@example.com]
 uv run stonks screener alerts | alert-events | alert-delete SCREEN_ID
 uv run stonks screener alerts-run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```

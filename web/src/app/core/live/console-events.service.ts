@@ -5,6 +5,7 @@ import { FirstScreenService } from '../http/first-screen';
 import { SessionService } from '../auth/session.service';
 import type { FetchLike } from '../jobs/jobs.service';
 import { SseParser } from '../jobs/sse-parser';
+import type { LivePriceView } from '../../api/models';
 
 /** What an open console reads again when the server says it moved
  * (REQ-UX-SHELL-15, REQ-QUAL-LIFT-5), and the "Stonks is updating" banner
@@ -83,6 +84,8 @@ const MAX_RETRY_MS = 30_000;
 /** Messages between the tabs of one browser. */
 type TabMessage =
   | { type: 'change'; topic: ConsoleTopic }
+  // Whose prices they are: a tab signed in as someone else drops them.
+  | { type: 'prices'; user: string | null; prices: LivePriceView[] }
   | { type: 'state'; connected: boolean }
   | { type: 'hello' };
 
@@ -98,10 +101,11 @@ type TabMessage =
  * `BroadcastChannel`. When that tab closes its lock is released and the next
  * tab takes over. Without Web Locks every tab reads its own stream.
  *
- * An event names a topic only; listeners read it again through the normal
- * API. While no stream is connected (`connected()` false) listeners poll
- * on their own (halts every 8 s, the Approvals badge every 30 s). A page
- * uses `liveReads()`, which listens and polls every 20 s.
+ * A `prices` event carries the live prices that moved on this person's open
+ * pages (REQ-LEAD-LIVE-6). Any other event names a topic only; listeners read
+ * it again through the normal API. While no stream is connected (`connected()`
+ * false) listeners poll on their own (halts every 8 s, the Approvals badge
+ * every 30 s). A page uses `liveReads()`, which listens and polls every 20 s.
  */
 @Injectable({ providedIn: 'root' })
 export class ConsoleEventsService {
@@ -116,6 +120,7 @@ export class ConsoleEventsService {
 
   private readonly connectedSignal = signal(false);
   private readonly listeners = new Map<ConsoleTopic, Set<() => void>>();
+  private readonly priceListeners = new Set<(prices: readonly LivePriceView[]) => void>();
   private channel: ChannelLike | null = null;
   private abort: AbortController | null = null;
   private users = 0;
@@ -136,6 +141,12 @@ export class ConsoleEventsService {
     if (!set) this.listeners.set(topic, (set = new Set()));
     set.add(fn);
     return () => set.delete(fn);
+  }
+
+  /** Call `fn` with the live prices that moved. Returns the unsubscribe. */
+  onPrices(fn: (prices: readonly LivePriceView[]) => void): () => void {
+    this.priceListeners.add(fn);
+    return () => this.priceListeners.delete(fn);
   }
 
   /** Keep the shared stream until `destroyRef` goes. Several callers share one. */
@@ -252,6 +263,14 @@ export class ConsoleEventsService {
               this.versions[topic] = data['version'];
             }
             this.changed(topic);
+          } else if (msg.event === 'prices') {
+            const prices = (data['prices'] ?? []) as LivePriceView[];
+            this.channel?.postMessage({
+              type: 'prices',
+              user: this.userId(),
+              prices,
+            } satisfies TabMessage);
+            this.tellPrices(prices);
           } else if (msg.event === 'end') {
             return ready;
           }
@@ -268,6 +287,14 @@ export class ConsoleEventsService {
     this.dispatch(topic);
   }
 
+  private userId(): string | null {
+    return this.session.me?.()?.user_id ?? null;
+  }
+
+  private tellPrices(prices: readonly LivePriceView[]): void {
+    for (const fn of this.priceListeners) fn(prices);
+  }
+
   private setConnected(connected: boolean): void {
     if (this.connectedSignal() === connected) return;
     this.connectedSignal.set(connected);
@@ -278,7 +305,9 @@ export class ConsoleEventsService {
   private fromTab(msg: TabMessage | null): void {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'change') this.dispatch(msg.topic);
-    else if (msg.type === 'state') this.connectedSignal.set(!!msg.connected);
+    else if (msg.type === 'prices') {
+      if (msg.user === this.userId()) this.tellPrices(msg.prices);
+    } else if (msg.type === 'state') this.connectedSignal.set(!!msg.connected);
     else if (msg.type === 'hello' && this.leading && this.connectedSignal()) {
       // A new tab: tell it a stream is already up.
       this.channel?.postMessage({ type: 'state', connected: true } satisfies TabMessage);

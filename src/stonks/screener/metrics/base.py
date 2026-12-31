@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.screener.data import ScreenData
 
-MetricGroup = Literal["price", "fundamental"]
+MetricGroup = Literal["price", "fundamental", "calendar"]
 #: How a value reads: a plain ratio, a fraction shown as a percent, or a
-#: money amount in the instrument's currency.
-MetricUnit = Literal["ratio", "percent", "money"]
+#: money amount in the instrument's currency, or whole calendar days.
+MetricUnit = Literal["ratio", "percent", "money", "days"]
 
 
 class ScreenMetric(ABC):

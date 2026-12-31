@@ -77,7 +77,7 @@ def test_the_source_serves_stocks_and_not_currencies():
     assert not src.serves_recent("BTC-USD.CC") and not src.serves_recent("EURUSD.FOREX")
     assert not src.serves_recent("SAP.XETRA")
     src.recent_minutes("GSK.LSE")
-    assert calls[0][1]["market"] == "eu" and calls[0][1]["symbol"] == "GSK"
+    assert calls[0][1]["market"] == "eu" and calls[0][1]["symbol"] == "GSK.LSE"
     assert src.recent_minutes("BTC-USD.CC") == [] and len(calls) == 1
 
 

@@ -34,6 +34,9 @@ class FakeSource:
     def volume_coverage(self, ticker: str) -> str:
         return "venue"
 
+    def venue(self, ticker: str) -> str:
+        return "Cboe"
+
 
 class FakeRunner:
     def __init__(self) -> None:
