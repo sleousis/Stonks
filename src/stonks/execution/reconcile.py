@@ -813,7 +813,7 @@ def fill_live_values(fill: Fill, columns: frozenset[str]) -> dict[str, Any]:
         values["broker_exec_id"] = fill.broker_exec_id
     if fill.fee_currency is not None and "fee_currency" in columns:
         values["fee_currency"] = fill.fee_currency
-    if fill.fee_units and "fee_units" in columns:  # migration 177
+    if fill.fee_units and "fee_units" in columns:  # migration 183
         # a buy brings that much less than it filled, a sale takes that much more
         values["fee_units"] = fill.fee_units if fill.side == "buy" else -fill.fee_units
         values["fee_coin"] = fill.fee_coin
