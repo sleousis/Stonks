@@ -30,7 +30,7 @@ from stonks.core.interval import Interval
 from stonks.core.progress import step
 from stonks.ingest.adjustment import adj_ratio, adjustment_drift
 from stonks.ingest.key_refusals import forget_refusal, record_refusal
-from stonks.ingest.metadata_bundle import CompanyPart, MetadataBundle
+from stonks.ingest.metadata_bundle import CompanyData, CompanyPart, MetadataBundle
 from stonks.ingest.minimal_profile import minimal_profile
 from stonks.ingest.quality import (
     BarQualityChecker,
@@ -352,7 +352,7 @@ class IngestPipeline:
 
         def ingest(ticker: str) -> dict[str, Any]:
             bundle = self._source.fetch_fundamentals(ticker)
-            self._upsert_statements_bundle(bundle)
+            self._upsert_statements([bundle])
             return {
                 "income_rows": len(bundle.income),
                 "balance_rows": len(bundle.balance),
@@ -364,15 +364,16 @@ class IngestPipeline:
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
         )
 
-    def _upsert_statements_bundle(self, bundle: FinancialStatementsBundle) -> None:
-        # Atomic *per ticker* (not per run): a downstream NOT NULL
-        # violation on one of the three tables rolls back the other two
-        # so the ticker either has all three statements applied or
-        # none at all. Other tickers in the same run are unaffected.
+    def _upsert_statements(self, bundles: Sequence[FinancialStatementsBundle]) -> None:
+        # Atomic: a downstream NOT NULL violation on one of the three tables
+        # rolls back the other two, so a company either has all three
+        # statements applied or none at all.
         with self._lake.transaction():
-            self._lake.upsert_income_statement(_rows_to_df(bundle.income))
-            self._lake.upsert_balance_sheet(_rows_to_df(bundle.balance))
-            self._lake.upsert_cash_flow_statement(_rows_to_df(bundle.cashflow))
+            self._lake.upsert_income_statement(_rows_to_df([r for b in bundles for r in b.income]))
+            self._lake.upsert_balance_sheet(_rows_to_df([r for b in bundles for r in b.balance]))
+            self._lake.upsert_cash_flow_statement(
+                _rows_to_df([r for b in bundles for r in b.cashflow])
+            )
 
     def run_macro_indicators(
         self,
@@ -796,19 +797,22 @@ class IngestPipeline:
         """Pull only ``parts`` of each ticker's data (one
         :meth:`DataSource.fetch_company_data` call) and upsert them in one
         transaction per ticker: statements (with their versions), the
-        metadata tables and fund holdings. One ticker is one unit."""
+        metadata tables and fund holdings. One ticker is one unit.
+
+        When the source has every answer in hand, one transaction takes them
+        all (:meth:`_store_together`)."""
         chosen = tuple(parts)
+        stored = self._store_together(tickers, chosen)
         brings_actions = bool({"dividends", "splits"} & set(chosen))
 
         def ingest(ticker: str) -> dict[str, Any]:
             with self._actions_fetch(ticker) if brings_actions else nullcontext():
                 data = self._source.fetch_company_data(ticker, chosen)
-                with self._lake.transaction():
-                    if data.statements is not None:
-                        self._upsert_statements_bundle(data.statements)
-                    self._upsert_bundle(data.metadata)
-                    if data.fund_holdings:
-                        self._lake.upsert_fund_holdings(_rows_to_df(data.fund_holdings))
+                if ticker not in stored:
+                    with self._lake.transaction():
+                        if data.statements is not None:
+                            self._upsert_statements([data.statements])
+                        self._upsert_company(data)
                 _refuse_missing(ticker, data.metadata, "splits", "dividends")
             _refuse_missing(ticker, data.metadata)
             return {"kinds_found": _non_empty_parts(data.metadata)}
@@ -818,6 +822,44 @@ class IngestPipeline:
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
             on_not_tried=self._actions_not_tried if brings_actions else None,
         )
+
+    def _store_together(
+        self, tickers: Sequence[str], parts: tuple[CompanyPart, ...]
+    ) -> frozenset[str]:
+        """Store the companies' data in one transaction and return the tickers
+        it holds. A statement upsert costs the same for one company as for
+        many, so together they take a fraction of the time.
+
+        Nothing is stored when any part of it fails: the caller then writes
+        one company at a time, so a bad row costs only its own ticker."""
+        if not self._source.in_hand:
+            return frozenset()
+        found: dict[str, CompanyData] = {}
+        for ticker in tickers:
+            try:
+                found[ticker] = self._source.fetch_company_data(ticker, parts)
+            except Exception:  # the ticker's own turn reports it
+                continue
+        statements = [d.statements for d in found.values() if d.statements is not None]
+        if len(statements) < 2:
+            return frozenset()
+        try:
+            with self._lake.transaction():
+                self._upsert_statements(statements)
+                for data in found.values():
+                    self._upsert_company(data)
+        except Exception as exc:
+            self._log.warning(
+                "company.batch_failed", tickers=len(found), error=format_exception(exc)
+            )
+            return frozenset()
+        return frozenset(found)
+
+    def _upsert_company(self, data: CompanyData) -> None:
+        """Everything of ``data`` but the statements."""
+        self._upsert_bundle(data.metadata)
+        if data.fund_holdings:
+            self._lake.upsert_fund_holdings(_rows_to_df(data.fund_holdings))
 
     @contextmanager
     def _actions_fetch(self, ticker: str) -> Iterator[None]:

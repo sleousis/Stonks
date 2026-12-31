@@ -316,6 +316,9 @@ class DataSource(ABC):
     #: The source works its splits and dividends out of adjusted data, so
     #: they fill gaps and never replace an event already stored.
     events_fill_gaps_only: bool = False
+    #: Every answer is in memory already, so asking for all of them first
+    #: costs nothing and one write can take the whole run.
+    in_hand: bool = False
     #: On what terms this source gives company statements: it gives none, it
     #: is free, it is part of the owner's present plan, or it is a paid
     #: source of its own. A ``paid`` one works only with a written comparison
