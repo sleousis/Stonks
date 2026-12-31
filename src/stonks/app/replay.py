@@ -52,8 +52,7 @@ def run_replay(
 
 def replay_gate_check(report: ReplayReport) -> GateCheck:
     """The replay as a gate check (``None`` passed: shown, not blocking)."""
-    detail = report.detail if report.passed is not None else f"unavailable: {report.detail}"
-    return GateCheck("recent_replay", report.passed, detail, value=report.as_dict())
+    return GateCheck("recent_replay", report.passed, report.detail, value=report.as_dict())
 
 
 def book_strategies(state: SqliteState, portfolio_id: str) -> list[str]:

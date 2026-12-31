@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from stonks.core.clock import FixedClock
 from stonks.production.live.gates import GateCheck, GateFacts, gate_report
 from stonks.production.live.path import PATH_KEYS, real_money_path
+from stonks.production.live.replay import NO_PRICES, NO_STRATEGY
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import change_stage
 
@@ -108,6 +109,24 @@ def test_a_failed_replay_blocks_its_item(state):
     bad = GateCheck("recent_replay", False, "no decision in 5 sessions")
     item = _by_key(_path(state, GateFacts(extra_checks=(bad,))))["recent_replay"]
     assert item.state == "todo" and "no decision" in item.detail
+
+
+def test_nothing_to_replay_is_not_done(state):
+    """U-15: a replay of nothing read as Done next to "nothing to replay"."""
+    for detail, state_, place in (
+        (NO_STRATEGY, "todo", "strategies"),
+        (NO_PRICES, "waiting", "admin"),
+    ):
+        none = GateCheck("recent_replay", None, detail)
+        path = _path(state, GateFacts(extra_checks=(none,)))
+        item = _by_key(path)["recent_replay"]
+        assert (item.state, item.place) == (state_, place)
+        assert item.action and "unavailable" not in item.detail
+        assert not path.ready
+    # a replay that is switched off asks for nothing
+    off = GateCheck("recent_replay", None, "the replay is off")
+    item = _by_key(_path(state, GateFacts(extra_checks=(off,))))["recent_replay"]
+    assert item.state == "done"
 
 
 def test_broker_paper_shows_its_sessions_drill_and_allocation(state):

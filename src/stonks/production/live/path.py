@@ -41,6 +41,7 @@ from stonks.production.live.gates import (
 )
 from stonks.production.live.owner_steps import OwnerStep
 from stonks.production.live.path_dates import PathTimeline, path_dates
+from stonks.production.live.replay import NO_PRICES, NO_STRATEGY
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import STAGES, LiveStage, stage_index
 from stonks.store.state import SqliteState
@@ -217,6 +218,8 @@ def _paper_days(subs: Sequence[Any], need: int, passed: bool) -> PathItem:
 
 
 def _replay(report: GateReport) -> PathItem:
+    """The replay of recent sessions. One that had nothing to replay blocks
+    no promotion, but it is not done either (U-15)."""
     title = "Recent replay"
     check = _check(report, "recent_replay")
     if report.target is None:
@@ -239,7 +242,34 @@ def _replay(report: GateReport) -> PathItem:
             "Fix what the replay names, then check again.",
             "stage",
         )
-    return PathItem("recent_replay", title, "done", check.detail, None, None)
+    if check.passed is None and check.detail == NO_STRATEGY:
+        return PathItem(
+            "recent_replay",
+            title,
+            "todo",
+            "There is nothing to replay before a strategy trades here.",
+            "Follow an approved strategy here on Paper.",
+            "strategies",
+        )
+    if check.passed is None and check.detail == NO_PRICES:
+        return PathItem(
+            "recent_replay",
+            title,
+            "waiting",
+            "There are no prices to replay yet.",
+            "Your admin downloads the prices.",
+            "admin",
+        )
+    replayed = check.value.get("sessions") if isinstance(check.value, dict) else None
+    return PathItem(
+        "recent_replay",
+        title,
+        "done",
+        f"{check.detail[:1].upper()}{check.detail[1:]}.",
+        None,
+        None,
+        value=len(replayed) if replayed else None,
+    )
 
 
 def _go_live(subs: Sequence[Any], timeline: PathTimeline | None = None) -> PathItem:
@@ -250,7 +280,7 @@ def _go_live(subs: Sequence[Any], timeline: PathTimeline | None = None) -> PathI
             title,
             "todo",
             "No followed strategy to check yet.",
-            "Follow a strategy that passed its approval check.",
+            "Follow an approved strategy.",
             "strategies",
         )
     inactive = sorted(r["strategy_id"] for r in subs if r["status"] != "active")
@@ -273,9 +303,7 @@ def _go_live(subs: Sequence[Any], timeline: PathTimeline | None = None) -> PathI
             value=None if slowest is None else slowest.days,
             required=None if slowest is None else slowest.need,
         )
-    return PathItem(
-        "go_live", title, "done", "Every followed strategy passed its approval check.", None, None
-    )
+    return PathItem("go_live", title, "done", "Every followed strategy is approved.", None, None)
 
 
 def _broker(linked: bool) -> PathItem:
