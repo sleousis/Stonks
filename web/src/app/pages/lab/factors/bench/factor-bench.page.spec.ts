@@ -12,6 +12,7 @@ import { lockboxView } from '../../../../../testing/lab-fixtures';
 import type { FactorBenchView, Job } from '../../../../api/models';
 import { provideApi } from '../../../../api/provide-api';
 import { SessionService } from '../../../../core/auth/session.service';
+import { activeLanguage } from '../../../../core/i18n/language';
 import { JOB_FETCH, JOB_POLL_MS } from '../../../../core/jobs/jobs.service';
 import { BENCH, FACTOR_CATALOG } from '../factor-test-fixtures';
 import { FactorBenchPage } from './factor-bench.page';
@@ -68,6 +69,7 @@ describe('FactorBenchPage', () => {
   }
 
   afterEach(() => {
+    activeLanguage.set('en');
     el.remove();
     controller.verify();
   });
@@ -189,6 +191,19 @@ describe('FactorBenchPage', () => {
     await open('fb-1');
     expect(el.textContent).toContain('Not enough data to compare factors.');
     expect(el.querySelector('app-bench-result app-data-table')).toBeNull();
+  });
+
+  it('says in Greek why a factor has no score', async () => {
+    await open('fb-1');
+    activeLanguage.set('el');
+    fixture.detectChanges();
+    [...el.querySelectorAll<HTMLButtonElement>('app-bench-result button.row-toggle')]
+      .at(-1)!
+      .click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-bench-result tr.detail-row')!.textContent).toContain(
+      'Αυτός ο παράγοντας δεν μπόρεσε να υπολογιστεί',
+    );
   });
 
   it('opens an earlier comparison and leaves out the one on screen', async () => {

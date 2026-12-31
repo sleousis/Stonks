@@ -148,7 +148,9 @@ interface LabelPill {
           </ng-template>
           <ng-template appRowDetail [appRowDetailOf]="rows()" let-row>
             @if (row.note) {
-              <p class="small">{{ row.note }}</p>
+              <p class="small">
+                {{ 'This factor could not be computed on these names.' | t }}
+              </p>
             }
             <app-detail-groups [groups]="detail(row)" />
           </ng-template>
