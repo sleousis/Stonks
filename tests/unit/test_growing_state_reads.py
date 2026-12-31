@@ -187,7 +187,9 @@ AUDIT_READERS: dict[str, Callable[[SqliteState], Any]] = {
         s, {"id": "tok_1", "user_id": "u1", "name": "n", "expires_at": "2026-01-01"}
     ),
     "who ended a subscription": lambda s: _system_ended(s, "sub_1"),
-    "who set a halt": lambda s: _sources(s, SimpleNamespace(id=1)),  # type: ignore[arg-type]
+    "who set a halt": lambda s: _sources(
+        s, SimpleNamespace(id=1, tripped_by="u1", cleared_by=None)
+    ),  # type: ignore[arg-type]
     "the last failed backup": _last_failure,
 }
 
