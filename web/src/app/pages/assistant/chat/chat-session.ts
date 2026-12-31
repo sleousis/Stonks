@@ -1712,16 +1712,18 @@ export class ChatSession {
     }
   }
 
-  private async turnCall(call: () => Promise<unknown>): Promise<boolean> {
+  /** Asks the server about a turn. A failure is read out, or goes to `failed` instead. */
+  private async turnCall(
+    call: () => Promise<unknown>,
+    failed = (message: string): void => this.announcer.announce(message),
+  ): Promise<boolean> {
     try {
       await withTimeout(call());
       return true;
     } catch (e) {
       if (isUnauthorized(e) && (await this.sessionPort.reauthenticate()))
-        return this.turnCall(call);
-      this.announcer.announce(
-        e instanceof ApiError ? e.message : t('That did not work. Try again.'),
-      );
+        return this.turnCall(call, failed);
+      failed(e instanceof ApiError ? e.message : t('That did not work. Try again.'));
       return false;
     }
   }
@@ -1763,19 +1765,36 @@ export class ChatSession {
       : Promise.resolve(false);
   }
 
-  resume(
+  /**
+   * Answer the card a turn waits on. The card goes at once. When the answer
+   * could not be sent it comes back with the reason, unless the turn went on,
+   * and the stored chat then says whether the question is still open.
+   */
+  async resume(
     runId: string,
     interruptId: string,
     decision: 'confirm' | 'cancel' | 'accept' | 'decline',
     answer?: Record<string, unknown>,
   ): Promise<boolean> {
+    const chat = this.chat;
+    const { interrupts, watchedRunId } = this._state();
+    const card = interrupts.find((i) => i.id === interruptId);
     this._state.update((s) => ({
       ...s,
       interrupts: s.interrupts.filter((i) => i.id !== interruptId),
     }));
-    return this.turnCall(() =>
-      this.api.resume(runId, { interruptId, decision, answer: answer ?? null }),
+    const ok = await this.turnCall(
+      () => this.api.resume(runId, { interruptId, decision, answer: answer ?? null }),
+      (message) => this.toasts.error(message),
     );
+    if (ok || !card || this.chat !== chat) return ok;
+    this._state.update((s) =>
+      s.run || s.watchedRunId !== watchedRunId || s.interrupts.some((i) => i.id === interruptId)
+        ? s
+        : { ...s, interrupts: [...s.interrupts, card] },
+    );
+    void this.refetch();
+    return false;
   }
 
   /** Switch the shown version of a message (CHAT-QUEUE-6, CHAT-MSG-5). */
