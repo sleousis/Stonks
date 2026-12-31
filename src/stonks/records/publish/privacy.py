@@ -25,6 +25,7 @@ from typing import Any
 
 from stonks.production.live.stages import STAGES
 from stonks.records.publish.files import PublicFiles
+from stonks.records.publish.wording import promising_words
 from stonks.records.seal import Record, RecordError
 from stonks.store.state import SqliteState
 
@@ -71,6 +72,18 @@ def _date_or_none(v: Any) -> bool:
     return v is None or _text(_DATE)(v)
 
 
+def _dates(v: Any) -> bool:
+    return isinstance(v, list) and all(_text(_DATE)(d) for d in v)
+
+
+def _count_or_flag(v: Any) -> bool:
+    return isinstance(v, bool) or _count(v)
+
+
+def _count_or_list(v: Any) -> bool:
+    return isinstance(v, list) or _count(v)
+
+
 def _nested(v: Any) -> bool:
     return v is None or isinstance(v, dict | list)
 
@@ -83,6 +96,8 @@ KEYS: Mapping[str, Callable[[Any], bool]] = {
     "record": _text(_RECORD),
     "seq": _count,
     "kind": _one_of("declare", "session", "correction"),
+    "rebuilt_on": _text(_DATE),
+    "missing_before": _dates,
     "private_hash": _text(_HASH),
     "prev_hash": _text(_HASH),
     "public_hash": _text(_HASH),
@@ -102,9 +117,13 @@ KEYS: Mapping[str, Callable[[Any], bool]] = {
     "state": _one_of("published"),
     "money": _one_of("real_money", "paper"),
     "through": _date_or_none,
+    "updated_on": _text(_DATE),
     "sessions": _count,
     "paper_sessions_before": _count,
+    "missing_sessions": _dates,
+    "rebuilt_sessions": _count,
     "result_pct": _pct,
+    "yearly_pct": _pct,
     "worst_drop_pct": _pct,
     "pct": _pct,
     "proof": _nested,
@@ -115,6 +134,15 @@ KEYS: Mapping[str, Callable[[Any], bool]] = {
     "stamped_seq": _count,
     "growth_pct": _nested,
     "index": _nested,
+    # the count of the person's records
+    "counts": _nested,
+    "declared": _count,
+    "running": _count,
+    "stopped": _count_or_flag,
+    "losing": _count_or_flag,
+    "published": _count_or_list,
+    "not_published": _count,
+    "withdrawn": _count,
     # the outside timestamps
     "service": _text(_SERVICE),
     "receipt": _text(_RECEIPT),
@@ -147,6 +175,8 @@ def check_label(label: str) -> str:
         raise RecordError("the label holds an amount of money or a long number")
     if "://" in text or "www." in text.lower():
         raise RecordError("the label holds a web address")
+    if found := promising_words(text):
+        raise RecordError(f"the label promises or urges: {', '.join(found)}")
     return text
 
 

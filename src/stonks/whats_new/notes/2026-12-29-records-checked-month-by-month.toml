@@ -1,0 +1,10 @@
+kind = "better"
+link = "/going-live"
+
+[title]
+en = "Your sealed record, checked month by month"
+el = "Το σφραγισμένο ιστορικό σας, ελεγμένο μήνα με μήνα"
+
+[body]
+en = "Going live now shows whether each month of a sealed record matches your broker's statement, and what differs. If a deposit there is not from this portfolio, you can say so."
+el = "Το Προς πραγματικά χρήματα δείχνει πλέον αν κάθε μήνας ενός σφραγισμένου ιστορικού συμφωνεί με την κατάσταση του χρηματιστή σας, και τι διαφέρει. Αν μια κατάθεση εκεί δεν είναι από αυτό το χαρτοφυλάκιο, μπορείτε να το πείτε."

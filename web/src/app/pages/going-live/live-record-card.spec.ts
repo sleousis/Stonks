@@ -22,6 +22,7 @@ class StubChart {
 }
 
 const EMPTY: LiveRecordView = {
+  money: 'paper',
   portfolio_id: 'pf_b',
   first_day: null,
   sessions: 0,
@@ -37,6 +38,7 @@ const EMPTY: LiveRecordView = {
 
 const RECORD: LiveRecordView = {
   ...EMPTY,
+  money: 'real_money',
   first_day: '2026-12-14',
   sessions: 2,
   points: [
@@ -82,6 +84,12 @@ describe('record helpers', () => {
     // told apart by style and label too, never by colour alone
     expect(series.find((s) => s.id === 'replay')!.dashed).toBe(true);
     expect(new Set(series.map((s) => s.label)).size).toBe(series.length);
+  });
+
+  it('never draws a paper result in brass (REQ-LEAD-GAP-2)', () => {
+    const [own, replay] = recordSeries({ ...RECORD, money: 'paper' });
+    expect(own).toMatchObject({ id: 'live', label: 'Your paper result', color: 'primary' });
+    expect(own.dashed ?? false).not.toBe(replay.dashed);
   });
 
   it('marks each event on the chart, numbered as the list below it', () => {
@@ -156,6 +164,16 @@ describe('LiveRecordCard', () => {
     const el = await render(EMPTY);
     expect(el.querySelector('[data-testid="record-empty"]')).toBeTruthy();
     expect(el.querySelector('app-time-series-chart')).toBeNull();
+  });
+
+  it('shows a paper follower the same card, named paper (REQ-LEAD-GAP-2)', async () => {
+    const el = await render({ ...RECORD, money: 'paper' });
+    expect(el.querySelector('h2')!.textContent).toContain('Paper record');
+    expect(el.querySelector('[data-testid="record-paper"]')!.textContent).toContain(
+      'No real money moved',
+    );
+    expect(el.querySelector('.expected')!.textContent).not.toContain('Nobody can change it');
+    expect(el.textContent).not.toContain('Your real money');
   });
 
   it('shows the gap, the phrase, proof, the frozen expectation and the events', async () => {
@@ -255,7 +273,7 @@ describe('LiveRecordCard', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     const heading = el.querySelector('h2')!;
-    expect(heading.textContent).toContain('Real money record, Real');
+    expect(heading.textContent).toContain('Paper record, Real');
     expect(heading.id).toBe('record-title-pf_b');
     expect(el.querySelector('section')!.getAttribute('aria-labelledby')).toBe('record-title-pf_b');
   });

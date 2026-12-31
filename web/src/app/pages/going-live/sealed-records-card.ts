@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 
 import type {
+  BrokerItemView,
+  BrokerMonthView,
   PublicFileView,
   PublicFilesView,
   RecordReportView,
@@ -18,7 +20,7 @@ import type {
 import { RecordsService } from '../../api/records.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatNumber, formatPercent } from '../../core/format/format';
+import { formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -28,11 +30,12 @@ import { saveFile } from '../../shared/ui/export-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState } from '../../shared/ui/states';
 import { type PillTone, StatusPill } from '../../shared/ui/status-pill';
+import { monthName } from './gap-months';
 import { BLOCKER_WORDS } from './publish-words';
 
 type Decision = RecordReportView['decision'];
 /** Where on the card a refused call says why. */
-type Place = 'stamps' | 'label' | 'public';
+type Place = 'months' | 'stamps' | 'label' | 'public';
 
 /** What a report says by the rule written before the start (REQ-LEAD-PROOF-2). */
 export const DECISION_WORDS: Record<Decision, string> = {
@@ -45,6 +48,33 @@ const DECISION_TONES: Record<Decision, PillTone> = {
   watch: 'warn',
   stop: 'negative',
 };
+
+const ITEM_WORDS: Record<BrokerItemView['kind'], string> = {
+  fill: msg('Trade'),
+  fee: msg('Fee'),
+  dividend: msg('Dividend'),
+  cash_flow: msg('Deposit or withdrawal'),
+};
+
+/** A month against the broker's statement, in one line (REQ-LEAD-SEAL-7). */
+export function monthWords(m: BrokerMonthView): string {
+  if (m.status === 'checked') return t('Checked against the broker');
+  if (m.status === 'waiting') return t('Waiting for a later statement');
+  if (m.status === 'no_statement') return t('No statement from the broker');
+  return m.differences.length === 1
+    ? t('1 item differs from the broker')
+    : t('{n} items differ from the broker', { n: m.differences.length });
+}
+
+/** One item that differs: what it is and both sides of it. */
+export function itemWords(item: BrokerItemView): string {
+  const side = (v: number | null) => (v === null ? t('nothing') : formatNumber(v, { digits: 2 }));
+  return t('{what}: Stonks has {ours}, the broker has {broker}', {
+    what: t(ITEM_WORDS[item.kind]),
+    ours: side(item.ours),
+    broker: side(item.broker),
+  });
+}
 
 /** What a report compares, in console words. */
 export function reportWords(r: RecordReportView): string {
@@ -132,6 +162,44 @@ export class SealedRecordsCard {
   protected readonly blockerWords = BLOCKER_WORDS;
   protected readonly readable = readable;
   protected readonly min = Math.min;
+  protected readonly monthWords = monthWords;
+  protected readonly itemWords = itemWords;
+
+  /** `2027-01` as its first day, for the month's name. */
+  protected month(value: string): string {
+    return monthName(value);
+  }
+
+  protected days(values: readonly string[]): string {
+    return values.map((d) => formatDate(d)).join(', ');
+  }
+
+  protected rebuilt(r: RecordView): string {
+    return r.progress.rebuilt
+      .map((s) =>
+        t('{session}, rebuilt on {day}', {
+          session: formatDate(s.session),
+          day: formatDate(s.rebuilt_on),
+        }),
+      )
+      .join('. ');
+  }
+
+  protected async notMine(r: RecordView, m: BrokerMonthView, item: BrokerItemView): Promise<void> {
+    const go = await this.confirm.confirm({
+      title: msg('Is this money from outside this portfolio?'),
+      message: itemWords(item),
+      points: [
+        msg('Say this only for money that is yours outside this portfolio.'),
+        msg('Your answer is kept with the record and cannot be taken back.'),
+      ],
+      confirmLabel: msg('It is not from this portfolio'),
+    });
+    if (!go) return;
+    await this.run(r, 'months', async () =>
+      this.replace(await this.api.notMine(r.id, m.month, item.key)),
+    );
+  }
 
   protected share(r: RecordView): number {
     return Math.min(100, (r.progress.sessions / r.progress.sessions_needed) * 100);
@@ -202,7 +270,8 @@ export class SealedRecordsCard {
       message: t('Anyone on the internet can read it at {address}', { address: files.address }),
       points: [
         msg('Others can keep a copy for good, also after you withdraw it.'),
-        msg('Later sessions become public only when you publish again.'),
+        msg('It is updated by itself after each month ends, also when the result is bad.'),
+        msg('The page about you lists every record you declared, with stopped and lost ones.'),
         msg('You confirm with your second factor.'),
       ],
       confirmLabel: msg('Publish these files'),

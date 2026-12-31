@@ -14,6 +14,7 @@ from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.records import (
+    NotMineBody,
     PublicFilesView,
     PublishBody,
     PublishCheckBody,
@@ -104,6 +105,21 @@ def set_timestamps(
     """Turn outside timestamps of your record on or off. Only the hash of
     its newest public entry is ever sent."""
     return services.records.set_timestamps(principal, record_id, body.on)
+
+
+@router.post(
+    "/records/{record_id}/broker-months/not-mine",
+    response_model=RecordView,
+    operation_id="answerRecordFlow",
+    dependencies=needs(Permission.PORTFOLIO_TRADE),
+)
+def answer_flow(
+    record_id: RecordId, body: NotMineBody, services: ServicesDep, principal: PrincipalDep
+) -> RecordView:
+    """Say that a deposit or withdrawal on the broker's statement is not
+    this portfolio's money, so the month no longer counts it as different.
+    Kept for good. Refused (409) for any other item."""
+    return services.records.not_mine(principal, record_id, body)
 
 
 @router.get(

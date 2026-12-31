@@ -104,8 +104,8 @@ class JobConfig(BaseModel):
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
     #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
-    #: ``exchange_checks``, ``stream_final``, ``data_plan_reminders``, ``trial_reruns``,
-    #: ``plans``, ``futures_roll``).
+    #: ``record_updates``, ``exchange_checks``, ``stream_final``, ``data_plan_reminders``,
+    #: ``trial_reruns``, ``plans``, ``futures_roll``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -379,6 +379,15 @@ def default_jobs() -> list[JobConfig]:
             action="record_timestamps",
             trigger=IntervalTriggerConfig(every_minutes=60),
             catch_up="none",
+        ),
+        # REQ-LEAD-PUB-7: each public record is written again once after each
+        # month end, whatever its result. Daily, so a failed try or a day
+        # with the computer off is made good on the next one. Does nothing
+        # while no record is public.
+        JobConfig(
+            name="record_updates",
+            action="record_updates",
+            trigger=DailyTriggerConfig(at=time(6, 0)),
         ),
         # REQ-LEAD-COIN-7 and -9: four times a day, what each connected crypto
         # exchange key may do and whether the exchange is still in the EU

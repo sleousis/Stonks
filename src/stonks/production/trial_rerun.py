@@ -15,6 +15,10 @@ much late or revised data changes a result.
   value for good (``trial_rerun_moves``). After an update of Stonks or of
   the fitted model the version is another one, and nothing is compared.
 
+An approved strategy that somebody follows on paper is rerun too, from the
+day it last went on trial, so the follower sees their result next to it
+(REQ-LEAD-GAP-2).
+
 A strategy that cannot be rerun keeps its reason, and the others still run.
 """
 
@@ -97,6 +101,20 @@ def version_id(handle: StrategyHandle, model_version: int | None, code: str | No
     ).hexdigest()
 
 
+def reruns_due(state: SqliteState, registry: StrategyRegistry) -> list[StrategyHandle]:
+    """Every strategy on trial, then each approved one that a portfolio
+    follows on paper."""
+    followed = {
+        r["strategy_id"]
+        for r in state.sql(
+            "SELECT DISTINCT strategy_id FROM subscriptions WHERE enabled = 1 AND mode = 'paper'"
+            " AND portfolio_id IS NOT NULL AND weight > 0"
+        )
+    }
+    active = [h for h in registry.list_all(status="active") if h.id in followed]
+    return [*registry.list_all(status="shadow"), *active]
+
+
 def rerun_trials(
     state: SqliteState,
     registry: StrategyRegistry,
@@ -108,10 +126,10 @@ def rerun_trials(
     model_version: Callable[[str], int | None] = lambda _: None,
     clock: Clock = SYSTEM_CLOCK,
 ) -> RerunSummary:
-    """Rerun every strategy on trial through ``through`` and store the
+    """Rerun every strategy of :func:`reruns_due` through ``through`` and store the
     result. ``run`` is the lab's backtest with the costs of a test."""
     out = RerunSummary()
-    for handle in registry.list_all(status="shadow"):
+    for handle in reruns_due(state, registry):
         since = on_trial_since(state, handle.id)
         if through <= since:
             continue  # its first full session is still ahead

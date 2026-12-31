@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from stonks.execution.drift import BrokerStatement, StatementCash, StatementExecution
-from stonks.production.live.broker_month import month_label, month_marks
+from stonks.production.live.broker_month import answer_flow, month_label, month_marks
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
 from tests.fakes.ib_gateway import FakeIbGateway
 from tests.integration.test_live_checks import CID, PF, TUE, ib_broker
@@ -207,9 +207,36 @@ def test_the_cli_lists_the_marks(state, gw, monkeypatch):
     wide = {"COLUMNS": "200"}  # the table on one line per month
     out = CliRunner().invoke(cli_reconcile.app, ["months", "--portfolio", PF], env=wide)
     assert out.exit_code == 0, out.output
+    assert "1 item differs" in out.output and "not-mine" in out.output, out.output
+    [key] = [d.key for m in month_marks(state, PF) for d in m.differences]
+    answer = ["not-mine", "2026-09", key, "--portfolio", PF]
+    out = CliRunner().invoke(cli_reconcile.app, answer, env=wide)
+    assert out.exit_code == 0, out.output
+    out = CliRunner().invoke(cli_reconcile.app, ["months", "--portfolio", PF], env=wide)
     assert "2026-09" in out.output and "Checked against the broker" in out.output, out.output
     assert "1 deposit or withdrawal on the statement" in out.output, out.output
 
     out = CliRunner().invoke(cli_reconcile.app, ["months", "--portfolio", PF, "--json"])
     assert out.exit_code == 0, out.output
     assert '"status": "checked"' in out.output
+
+
+def test_the_owner_answers_for_a_deposit_that_is_not_the_portfolios(state, gw):
+    broker, exec_id = bought(state, gw)
+    own = StatementCash(kind="deposit", amount=250.0, date=date(2026, 9, 9), currency="USD")
+
+    def check(day):
+        eod(state, broker, day, settings=SETTINGS,
+            statements=lambda: [september(ours(exec_id), cash=[own])])  # fmt: skip
+        return next(m for m in month_marks(state, PF) if m.month == "2026-09")
+
+    [item] = check(OCT_EOD).differences
+    with pytest.raises(ValueError, match="no such deposit"):
+        answer_flow(state, PF, "2026-09", "statement:x", actor="user:a")
+    assert answer_flow(state, PF, "2026-09", item.key, actor="user:a").status == "checked"
+    assert month_marks(state, PF)[0].status == "checked"
+    # the next checks keep the answer, and it is never taken back
+    assert check(OCT_EOD + timedelta(days=1)).status == "checked"
+    for sql in ("UPDATE broker_flow_answers SET actor = 'x'", "DELETE FROM broker_flow_answers"):
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            state.execute(sql)

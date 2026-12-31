@@ -398,4 +398,99 @@ def test_the_view_splits_each_months_gap_by_cause_newest_first(state):
 def test_a_portfolio_that_never_traded_real_money_has_an_empty_record(state):
     view = build_record_view(state, PF)
     assert view.first_day is None and view.points == [] and view.events == []
-    assert view.gap_sentence == "No real-money session is recorded yet."
+    assert view.gap_sentence == "No real-money session is recorded yet." and view.money == "paper"
+
+
+# ---- REQ-LEAD-GAP-2: a person who follows on paper ----------------------------------------------
+
+
+def _follow(state, strategy_id="mom", mode="paper", weight=1.0, since=D1):
+    at = f"{since.isoformat()}T08:00:00+00:00"
+    state.execute(
+        "INSERT OR IGNORE INTO strategies (id, status, class_path, params_json, created_at,"
+        " updated_at) VALUES (?, 'active', 'x.Y', '{}', ?, ?)",
+        [strategy_id, at, at],
+    )
+    [owner] = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [PF])
+    state.execute(
+        "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
+        " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [f"sub_{strategy_id}", owner[0], strategy_id, PF, mode, weight, at, at],
+    )
+
+
+def _model(state, strategy_id, values):
+    state.execute(
+        "INSERT OR IGNORE INTO tick_runs (id, started_at, status) VALUES ('t', 'x', 'ok')"
+    )
+    for day, value in values.items():
+        state.execute(
+            "INSERT INTO shadow_portfolio_snapshots (tick_id, strategy_id, as_of, taken_at, cash,"
+            " positions_json, total_value) VALUES ('t', ?, ?, 'x', 0, '{}', ?)",
+            [strategy_id, day.isoformat(), value],
+        )
+
+
+def _rerun(state, strategy_id, points):
+    state.execute(
+        "INSERT INTO trial_reruns (strategy_id, version, on_trial_since, ran_at, through,"
+        " points_json) VALUES (?, 'v', '2026-12-01', 'x', ?, ?)",
+        [strategy_id, max(points).isoformat(),
+         json.dumps([[d.isoformat(), v] for d, v in sorted(points.items())])],
+    )  # fmt: skip
+
+
+def test_a_paper_follower_sees_the_same_lines_marked_paper(state):
+    _follow(state)
+    for day, value in ((D1, 9_000.0), (D2, 9_100.0), (D3, 9_200.0)):
+        _snapshot(state, day, value, {})  # its total is 1,000 more
+    _model(state, "mom", {D1: 100.0, D2: 102.0, D3: 102.0})
+    _rerun(state, "mom", {D1: 1.0, D2: 1.03})
+    state.execute(
+        "INSERT INTO survival_reports (strategy_id, test_id, passed, metrics_json, created_at)"
+        " VALUES ('mom', 'mc_trades', 1, ?, 'x')",
+        [json.dumps({"p05_return": -0.1, "p95_return": 0.3, "p95_max_dd": 0.2})],
+    )
+    view = build_record_view(state, PF)
+    assert (view.money, view.first_day, view.sessions) == ("paper", D1, 2)
+    first, second = view.points
+    assert (first.live, first.model, first.replay) == pytest.approx((1.01, 1.02, 1.03))
+    assert second.live == pytest.approx(1.02) and second.replay is None
+    assert "weekly replay" in (second.replay_missing or "")
+    assert first.test_low is not None and first.test_high is not None
+    assert view.gap_sentence.startswith("Over 1 session the portfolio returned +1.00%")
+    assert view.phrase == "too_early" and view.gap_months == []
+
+
+def test_a_deposit_is_no_paper_result_and_a_part_of_the_book_is_not_the_book(state):
+    _follow(state, "mom", weight=1.0)
+    _follow(state, "slow", "approve", weight=3.0)
+    _snapshot(state, D1, 9_000.0, {})
+    _snapshot(state, D2, 14_000.0, {})
+    state.execute(
+        "INSERT INTO portfolio_cash_flows (portfolio_id, flow_date, kind, amount, created_at,"
+        " created_by) VALUES (?, ?, 'deposit', 5000, 'x', 'x')",
+        [PF, D2.isoformat()],
+    )
+    _model(state, "mom", {D1: 100.0, D2: 104.0})
+    [point] = build_record_view(state, PF).points
+    assert point.live == pytest.approx(1.0) and point.model is None
+    _model(state, "slow", {D1: 100.0, D2: 100.0})
+    [point] = build_record_view(state, PF).points
+    assert point.model == pytest.approx(1.01)
+
+
+def test_real_money_is_never_joined_to_the_paper_days_before_it(state):
+    _follow(state)
+    _snapshot(state, D1, 9_000.0, {})
+    _snapshot(state, D2, 9_100.0, {})
+    assert build_record_view(state, PF).money == "paper"
+    _to_live(state, D3)
+    view = build_record_view(state, PF)
+    assert (view.money, view.first_day, view.points) == ("real_money", D3, [])
+
+
+def test_alerts_alone_make_no_record(state):
+    _follow(state, mode="notify")
+    _snapshot(state, D1, 9_000.0, {})
+    assert build_record_view(state, PF).first_day is None

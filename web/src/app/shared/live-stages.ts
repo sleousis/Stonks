@@ -156,6 +156,7 @@ const CHECK_LABELS: Record<string, string> = {
   uptime: msg('Broker link up in submit windows'),
   algos_in_paper: msg('Algos tried in paper'),
   preopen_quotes: msg('Pre-open prices from the broker'),
+  separate_account: msg('A broker account only Stonks uses'),
   intraday_sessions: msg('Practice days on real-time prices'),
   intraday_orders: msg('Practice orders filled'),
   intraday_no_drift: msg('Decides the same when replayed'),
@@ -170,7 +171,11 @@ export function checkLabel(name: string): string {
 export type CheckState = 'pass' | 'fail' | 'warn' | 'none';
 
 /** Checks with no verdict that say something to know before moving up. */
-const WARNING_CHECKS: ReadonlySet<string> = new Set(['algos_in_paper', 'preopen_quotes']);
+const WARNING_CHECKS: ReadonlySet<string> = new Set([
+  'algos_in_paper',
+  'preopen_quotes',
+  'separate_account',
+]);
 
 /** Passed, failed, a warning, or not enough data yet (neither of the last
  * two blocks): the vocabulary's check words. */

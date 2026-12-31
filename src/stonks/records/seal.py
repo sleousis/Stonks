@@ -13,6 +13,12 @@ day and on or after the start date, strictly after the last sealed session
 (REQ-LEAD-SEAL-1). A change in the ledger of a sealed session adds a
 correction entry with the old and the new facts and the reason
 (REQ-LEAD-SEAL-5). Nothing here ever updates or deletes a row.
+
+A session entry also names each session of the market since the one before
+it that has no entry (``missing_before``), so a gap is sealed too. A session
+that a restore from a backup lost can still be sealed, and only as an entry
+that carries the day it was rebuilt (``rebuilt_on``, REQ-LEAD-SEAL-6,
+:mod:`stonks.records.restores`).
 """
 
 from __future__ import annotations
@@ -23,19 +29,24 @@ import secrets
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.records.ledger import Facts, ledger_sessions, session_facts, session_return
 from stonks.store.state import SqliteState
 
+#: What a session entry says about itself, beside the facts of the ledger.
+ENTRY_NOTES = frozenset({"kind", "rebuilt_on", "missing_before"})
 #: The public hash before the first entry.
 GENESIS = "0" * 64
 #: The version of the public payload shape. Version 1 named the comparison
 #: index by its ticker in the declaration. Version 2 leaves it out, because
 #: a public record holds no ticker (REQ-LEAD-PUB-2).
 PUBLIC_VERSION = 2
+
+
+_DAY = timedelta(days=1)
 
 
 class RecordError(ValueError):
@@ -130,6 +141,9 @@ def public_payload(
             "fills": len(payload["fills"]),
             "cash_flows": len(payload["cash_flows"]),
         }
+        for note in ("rebuilt_on", "missing_before"):
+            if payload.get(note):
+                out[note] = payload[note]
     else:
         new = payload["new"]
         out |= {
@@ -228,14 +242,15 @@ def effective_facts(entries: Sequence[SealedEntry]) -> dict[str, Facts]:
     out: dict[str, Facts] = {}
     for e in entries:
         if e.kind == "session":
-            out[e.session] = _facts_of(e.private)
+            out[e.session] = facts_of(e.private)
         elif e.kind == "correction":
             out[e.session] = dict(e.private["new"])
     return out
 
 
-def _facts_of(payload: Mapping[str, Any]) -> Facts:
-    return {k: v for k, v in payload.items() if k != "kind"}
+def facts_of(payload: Mapping[str, Any]) -> Facts:
+    """The ledger's facts in a private session entry."""
+    return {k: v for k, v in payload.items() if k not in ENTRY_NOTES}
 
 
 # ---- writing --------------------------------------------------------------------------
@@ -376,14 +391,26 @@ def seal_session(
             f"{session} is before the record starts ({record.start_date}):"
             " a record holds no session from before its declaration"
         )
+    from stonks.records.restores import market_sessions, was_lost
+
     entries = list_entries(state, record_id)
-    last = _last_session(entries)
-    if last is not None and session.isoformat() <= last:
+    sealed = {e.session for e in entries if e.kind == "session"}
+    key, last = session.isoformat(), _last_session(entries)
+    rebuilt = key not in sealed and was_lost(state, record, session)
+    if last is not None and key <= last and not rebuilt:
         raise RecordError(f"{session} is not after the last sealed session {last}")
     facts = session_facts(state, record.portfolio_id, session, record.versions)
     if facts is None:
         raise RecordError(f"the portfolio has no value for {session} yet")
-    return _append(state, record_id, {"kind": "session", **facts}, session.isoformat(), clock)
+    payload: dict[str, Any] = {"kind": "session", **facts}
+    if rebuilt:
+        payload["rebuilt_on"] = iso_now(clock)[:10]
+    if last is None or key > last:
+        after = record.start_date if last is None else date.fromisoformat(last) + _DAY
+        missing = [d.isoformat() for d in market_sessions(record, after, session - _DAY)]
+        if missing := [d for d in missing if d not in sealed]:
+            payload["missing_before"] = missing
+    return _append(state, record_id, payload, key, clock)
 
 
 def _auto_reason(old: Facts, new: Facts) -> str:
@@ -448,7 +475,11 @@ def seal_due(
     """Bring the record up to date: correct each sealed session whose
     ledger facts changed, oldest first (a corrected day moves the base of
     the day after, which is corrected next), then seal every new session
-    up to ``through``. Run after each trading run."""
+    up to ``through``. A session that a restore lost and that the ledger
+    holds again is sealed too, marked rebuilt (REQ-LEAD-SEAL-6). Run after
+    each trading run."""
+    from stonks.records.restores import was_lost
+
     record = get_record(state, record_id)
     out: list[SealedEntry] = []
     entries = list_entries(state, record_id)
@@ -465,7 +496,9 @@ def seal_due(
     for day in ledger_sessions(state, record.portfolio_id):
         if day > through or day <= record.declared_on or day < record.start_date:
             continue
-        if last is not None and day.isoformat() <= last:
+        if day.isoformat() in originals:
+            continue
+        if last is not None and day.isoformat() <= last and not was_lost(state, record, day):
             continue
         out.append(seal_session(state, record_id, day, clock=clock))
     return out

@@ -12,6 +12,13 @@
   command and no admin.
 - **Withdrawing** (``portfolio.trade``): the owner, at any time, also while
   publishing is off.
+- **Updating** (``operations.run``, the daily ``record_updates`` job): each
+  public record is written again once after each month end, whatever its
+  result (REQ-LEAD-PUB-7). It makes no record public.
+- **Months against the broker** (``portfolio.trade`` to answer): each
+  ended month says whether it matches the broker's statement, and the owner
+  can say that a deposit there is not this portfolio's money
+  (REQ-LEAD-SEAL-7).
 - **The install's gate** (``settings.manage``): an admin records the legal
   check and the data vendor's agreement and turns the publish switch
   (REQ-LEAD-PUB-10). It publishes nothing by itself.
@@ -36,6 +43,12 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.insights.benchmark import Closes, benchmark_return
 from stonks.logging import get_logger
+from stonks.production.live.broker_month import (
+    MonthCheck,
+    answer_flow,
+    can_answer,
+    month_marks,
+)
 from stonks.records import Record, RecordError, get_record, list_entries, list_records
 from stonks.records.progress import RecordProgress, market_days, record_progress
 from stonks.records.publish import (
@@ -50,6 +63,7 @@ from stonks.records.publish import (
     set_publish_switch,
     switch_blockers,
     switch_on,
+    update_published,
     withdraw_record,
 )
 from stonks.records.publish.publishing import public_address
@@ -79,18 +93,67 @@ class RecordReportView(BaseModel):
     created_at: UtcText
 
 
+class RebuiltSessionView(BaseModel):
+    session: date
+    #: The day it was sealed again after a restore lost it.
+    rebuilt_on: date
+
+
 class RecordProgressView(BaseModel):
     """How far the record is from a full year (REQ-LEAD-PROOF-1)."""
 
     sessions: int
     sessions_needed: int
     gaps: list[str]
+    #: Sessions a restore from a backup lost and that were sealed again.
+    rebuilt: list[RebuiltSessionView]
     reconciled: int
     reconciled_pct: float | None
     reconciled_needed_pct: float
     months: int
     months_checked: int
     full: bool
+
+
+class BrokerItemView(BaseModel):
+    """One item of a month that does not match the broker's statement."""
+
+    kind: Literal["fill", "fee", "dividend", "cash_flow"]
+    key: str
+    ours: float | None
+    broker: float | None
+    detail: str
+    #: A deposit or withdrawal the owner may say is not this portfolio's.
+    can_answer: bool
+
+
+class BrokerMonthView(BaseModel):
+    """An ended month of a record against the broker's own statement."""
+
+    #: ``2027-03``.
+    month: str
+    status: Literal["checked", "differs", "waiting", "no_statement"]
+    differences: list[BrokerItemView]
+
+
+class NotMineBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    key: str = Field(min_length=1, max_length=120)
+
+
+class RecordUpdatesView(BaseModel):
+    """One run of the monthly update of public records."""
+
+    updated: int
+    failed: int
+    #: Records taken down because their owner is leaving Stonks.
+    taken_down: int
+    #: Public records already written this month.
+    waiting: int
+    #: Why nothing was updated, when publishing is off.
+    reason: str | None
 
 
 class RecordTimestampsView(BaseModel):
@@ -109,6 +172,8 @@ class PublicationView(BaseModel):
     address: str
     #: When it was last published or withdrawn.
     changed_at: UtcText
+    #: When its public files were last written.
+    updated_at: UtcText
 
 
 class RecordView(BaseModel):
@@ -124,6 +189,8 @@ class RecordView(BaseModel):
     #: The drop at which the trader said they would stop, fixed at the start.
     stop_at_drop: float | None
     progress: RecordProgressView
+    #: Each ended month against the broker's statement, newest first.
+    broker_months: list[BrokerMonthView]
     reports: list[RecordReportView]
     timestamps: RecordTimestampsView
     #: Null: never published.
@@ -289,6 +356,28 @@ class RecordService:
             self._audit(state, principal, "record.withdraw", record.id)
             return self._view(state, record)
 
+    def not_mine(self, principal: Principal, record_id: str, body: NotMineBody) -> RecordView:
+        """The owner says a deposit or withdrawal of the statement is not
+        this portfolio's money. Kept for good, and the month is marked
+        again."""
+        require(principal, Permission.PORTFOLIO_TRADE)
+        with self._ctx.state() as state:
+            record = self._owned(state, principal, record_id)
+            try:
+                answer_flow(state, record.portfolio_id, body.month, body.key, actor=principal.actor)
+            except ValueError as exc:
+                raise ConflictError(str(exc)) from exc
+            self._audit(
+                state, principal, "record.flow_not_mine", record.id, month=body.month, item=body.key
+            )
+            return self._view(state, record)
+
+    def update_published(self) -> RecordUpdatesView:
+        """The daily job: write each public record again after a month end."""
+        with self._ctx.state() as state:
+            run = update_published(state, self._settings.publish, index=self._index)
+        return RecordUpdatesView(**vars(run))
+
     # ---- the install's gate --------------------------------------------------------
 
     def publishing(self, principal: Principal) -> PublishingView:
@@ -391,6 +480,11 @@ class RecordService:
             progress=_progress_view(
                 record_progress(state, record, session_days=market_days(record.benchmark))
             ),
+            broker_months=[
+                _month_view(m)
+                for m in month_marks(state, record.portfolio_id)
+                if m.month >= f"{record.start_date:%Y-%m}"
+            ],
             reports=[RecordReportView(**vars(r)) for r in record_reports(state, record.id)],
             timestamps=RecordTimestampsView(
                 **{k: stamps[k] for k in RecordTimestampsView.model_fields}
@@ -401,6 +495,7 @@ class RecordService:
                 label=public.label,
                 address=public.address,
                 changed_at=public.created_at,
+                updated_at=public.updated_at,
             ),
         )
 
@@ -430,11 +525,25 @@ def index_returns(closes: Closes, days: Sequence[date]) -> dict[str, float]:
     return out
 
 
+def _month_view(m: MonthCheck) -> BrokerMonthView:
+    return BrokerMonthView(
+        month=m.month,
+        status=m.status,
+        differences=[
+            BrokerItemView(**d.to_dict(), can_answer=can_answer(d)) for d in m.differences
+        ],
+    )
+
+
 def _progress_view(p: RecordProgress) -> RecordProgressView:
     return RecordProgressView(
         sessions=p.sessions,
         sessions_needed=p.sessions_needed,
         gaps=list(p.gaps),
+        rebuilt=[
+            RebuiltSessionView(session=date.fromisoformat(s), rebuilt_on=date.fromisoformat(on))
+            for s, on in p.rebuilt
+        ],
         reconciled=p.reconciled,
         reconciled_pct=p.reconciled_pct,
         reconciled_needed_pct=p.reconciled_needed_pct,

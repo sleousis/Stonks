@@ -14,6 +14,10 @@ One view holds everything the record's chart and its words need:
 - the frozen expectation the result is shown next to (REQ-LEAD-GAP-5);
 - the events, each with its date and reason (REQ-LEAD-GAP-6).
 
+A portfolio that never traded real money but follows a strategy on paper
+gets the same view of its paper result (``money = "paper"``,
+:mod:`stonks.production.live.paper_record`). The two are never joined.
+
 A missing return leaves a gap in its line and keeps its reason. It is
 never drawn as zero.
 """
@@ -38,6 +42,7 @@ from stonks.insights.track import (
 )
 from stonks.production.live.expectation import Expectation, frozen_expectations
 from stonks.production.live.gap_sessions import gap_days
+from stonks.production.live.paper_record import paper_expectation, paper_series
 from stonks.production.live.record import RecordDay, first_live_day, record_series
 from stonks.production.live.record_events import EventKind, RecordEvent, record_events
 from stonks.store.state import SqliteState
@@ -70,10 +75,11 @@ class RecordEventView(BaseModel):
 
 
 class ExpectationView(BaseModel):
-    """What the tests expected at the move to real money, frozen then."""
+    """What the tests expected at the move to real money, frozen then. For
+    a paper record, what the newest tests expect, not frozen."""
 
     first_day: date
-    created_at: UtcText
+    created_at: UtcText | None
     strategies: list[dict[str, Any]]
     settings: dict[str, Any]
     yearly_return_low: float | None
@@ -122,7 +128,10 @@ class GapMonthView(BaseModel):
 
 class LiveRecordView(BaseModel):
     portfolio_id: str
-    #: Null: the portfolio never traded real money, so it has no record.
+    #: Whose result the first line is: real money, or paper while the
+    #: portfolio never traded real money.
+    money: Literal["real_money", "paper"] = "real_money"
+    #: Null: the portfolio trades nothing yet, so it has no record.
     first_day: date | None
     sessions: int
     points: list[RecordPointView]
@@ -143,9 +152,14 @@ def build_record_view(
     state: SqliteState, portfolio_id: str, *, min_sessions: int = DEFAULT_MIN_SESSIONS
 ) -> LiveRecordView:
     first = first_live_day(state, portfolio_id)
-    days = record_series(state, portfolio_id) if first is not None else []
-    expectations = frozen_expectations(state, portfolio_id)
-    expected = expectations[0] if expectations else None
+    real = first is not None
+    if real:
+        days = record_series(state, portfolio_id)
+        expectations = frozen_expectations(state, portfolio_id)
+        expected = expectations[0] if expectations else None
+    else:
+        first, days = paper_series(state, portfolio_id)
+        expected = paper_expectation(state, portfolio_id, first) if first else None
     points = _points(days, expected)
     live = [d.live_return for d in days if d.live_return is not None]
     total = _last(points, "live")
@@ -161,11 +175,12 @@ def build_record_view(
     found = proof(live)
     return LiveRecordView(
         portfolio_id=portfolio_id,
+        money="real_money" if real else "paper",
         first_day=first,
         sessions=len(days),
         points=points,
-        gap_sentence=_gap_sentence(points),
-        gap_months=_gap_months(state, portfolio_id),
+        gap_sentence=_gap_sentence(points, paper=not real and first is not None),
+        gap_months=_gap_months(state, portfolio_id) if real else [],
         phrase=verdict.phrase,
         phrase_words=PHRASE_WORDS[verdict.phrase],
         phrase_reason=verdict.reason,
@@ -272,9 +287,11 @@ def _worst_drop(values: Sequence[float | None]) -> float | None:
     return worst if seen else None
 
 
-def _gap_sentence(points: Sequence[RecordPointView]) -> str:
+def _gap_sentence(points: Sequence[RecordPointView], *, paper: bool = False) -> str:
     """The whole gap on the last session both lines have a value for, so
     the two figures always cover the same dates."""
+    if not points and paper:
+        return "No paper session is recorded yet."
     if not points:
         return "No real-money session is recorded yet."
     both = [
@@ -301,7 +318,7 @@ def _expectation_view(e: Expectation | None) -> ExpectationView | None:
     raw = e.as_dict()
     return ExpectationView(
         first_day=e.first_day,
-        created_at=e.created_at,
+        created_at=e.created_at or None,
         strategies=raw["strategies"],
         settings=dict(e.settings),
         yearly_return_low=e.yearly_return_low,

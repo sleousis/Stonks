@@ -352,6 +352,8 @@ describe('StrategyDetailPage', () => {
       .find((b) => b.textContent?.trim() === label)!
       .click();
     await settle();
+    // the Results tab asks which of your portfolios trade it
+    if (label === 'Results') await recordReads([], []);
   }
 
   it('shows a viewer everything but the link to test it again (REQ-STRAT-UI-8)', async () => {
@@ -758,7 +760,6 @@ describe('StrategyDetailPage', () => {
   it('stamps LIVE when a follower portfolio is at a real-money stage (STRAT-UI-4)', async () => {
     const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
     await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });
-    await recordReads([], []);
     const stamp = el.querySelector('app-page-header .title-meta app-mode-stamp .stamp')!;
     expect(stamp.getAttribute('data-mode')).toBe('live');
     expect(el.querySelector('app-page-header .title-meta')!.textContent).toContain(
@@ -777,9 +778,10 @@ describe('StrategyDetailPage', () => {
     expect(meta.textContent).not.toContain('Tested on its own paper book.');
   });
 
-  it('draws the record of each of your real-money portfolios that trade it (REQ-LEAD-GAP-2)', async () => {
-    const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 2 };
-    await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });
+  it('draws the record of each of your portfolios that trade it, on paper too (REQ-LEAD-GAP-2)', async () => {
+    await load({ ...DETAIL, status: 'active' });
+    button('Results', 'app-page-tabs')!.click();
+    await settle();
     await recordReads(
       [
         { strategy_id: DETAIL.id, portfolio_id: 'pf_real', mode: 'auto' },
@@ -790,12 +792,10 @@ describe('StrategyDetailPage', () => {
         { id: 'pf_paper', name: 'Main', trading: 'paper', live_stage: 'sim_paper' },
       ],
     );
-    await openTab('Results');
-    const cards = [...el.querySelectorAll('app-live-record-card')];
-    expect(cards.length).toBe(1);
+    expect(el.querySelectorAll('app-live-record-card').length).toBe(2);
   });
 
-  it('reads no record while no follower trades real money (REQ-LEAD-GAP-2)', async () => {
+  it('shows no record when none of your portfolios trades it (REQ-LEAD-GAP-2)', async () => {
     await load({ ...DETAIL, status: 'active' });
     await openTab('Results');
     expect(el.querySelector('app-live-record-card')).toBeNull();
@@ -804,7 +804,6 @@ describe('StrategyDetailPage', () => {
   it('never stamps LIVE on a strategy still on trial, whatever its followers (STRAT-UI-4)', async () => {
     const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
     await load({ ...DETAIL, status: 'shadow' }, HISTORY, { golive });
-    await recordReads([], []);
     const stamp = el.querySelector('app-page-header .title-meta app-mode-stamp .stamp')!;
     expect(stamp.getAttribute('data-mode')).toBe('paper');
   });

@@ -6,12 +6,17 @@ A person can show a [sealed record](operations.md#declared-and-sealed-records) o
 
 | File | What it holds |
 |---|---|
-| `index.html`, `index.el.html` | One page in English and one in Greek. No script, and it asks no other host for anything |
+| `index.html`, `index.el.html` | One page in English and one in Greek. It asks no other host for anything. Its one small script shows the out of date sentence |
 | `record.json` | The figures of the page |
 | `entries.jsonl` | Every public entry of the chain, one per line |
 | `timestamps.json` | The receipts of the outside timestamps |
+| `check_record.py` | A script with which a stranger checks the record |
+
+Beside the records, each person has one page of their own. It counts every record they declared in this install: running, stopped, below zero, never published and withdrawn. So nobody can show only the winner.
 
 They hold the label the owner chose, percentages, dates, stages, counts and proofs. They never hold a name, an email, an amount of money, an account number, a ticker, a holding, an order or a strategy. `records/publish/privacy.py` builds the check: a list of the only keys a file may have, and a search for everything private the install knows about the owner. A file that fails is never published, and the message says what kind of thing was found and never repeats it.
+
+No page shows a yearly rate before 12 months, and words that promise or urge are refused in both languages (`records/publish/wording.py`).
 
 Paper sessions and real-money sessions are never joined into one figure. A page with real money counts from the first real-money session and says how many paper sessions came before.
 
@@ -45,16 +50,28 @@ A later legal check that does not pass closes publishing at once. Pages that are
 
 On Going live, under the sealed record: type a label, look at the exact files, tick that you looked, and confirm with your second factor. The publish call carries the hash of the files you saw. When they changed since, it is refused and you look again. Nobody else can do it: not an admin, not an API token, not the assistant and not the shell. `stonks record preview ID --label "..." --out FOLDER` writes the files for a look and publishes nothing.
 
-Later sessions become public only when the owner publishes again.
+## Kept up to date
+
+The daily `record_updates` job writes each public record again once after each month end, whatever its result. It runs only while publishing is open, checks the files for anything private as the first time, and tries again the next day when the host fails. The page says when it was last updated. 35 days after that it says "Out of date since" by itself, also while Stonks is off.
+
+## Check a record (anyone)
+
+Download `check_record.py` from the public page and run it with the page's address. It needs Python 3.9 or newer and nothing else:
+
+```
+python check_record.py https://records.example.org/RECORD/
+```
+
+It says whether the chain is unbroken, whether every figure of the page follows from the sealed entries and whether the outside timestamps are real. For the timestamps it asks the timestamp service and a public block explorer, so those parts rely on them. `--offline` leaves them out. Exit code 0 means everything holds, 1 that something is wrong, 2 that something could not be checked. The money amounts, the fills and the returns worked out from them stay the owner's own word.
 
 ## Withdraw it
 
-The owner can withdraw at any time, also while the switch is off. The page then keeps the label, the dates and the word Withdrawn. Copies others saved stay with them.
+The owner can withdraw at any time, also while the switch is off. The page then keeps the label, the dates and the word Withdrawn. Copies others saved stay with them. When the owner's account is deleted, every public file of theirs goes too.
 
 ## Add a host
 
-`PublicHost` in `src/stonks/records/publish/hosts/` is the seam: `put(record_id, files)` replaces everything at the record's address. Register a new one with `register_host`. It never gets a record, only finished files.
+`PublicHost` in `src/stonks/records/publish/hosts/` is the seam: `put(folders)` replaces everything in the named folders, all of them or none. Register a new one with `register_host`. It never gets a record, only finished files.
 
 ## API
 
-`GET /api/portfolios/{id}/records`, `PUT /api/records/{id}/timestamps`, `GET /api/records/{id}/public-files`, `POST /api/records/{id}/publish`, `POST /api/records/{id}/withdraw`, `GET /api/records/publishing`, `POST /api/records/publishing/checks` and `PUT /api/records/publishing/switch`. Each asks for sign-in. Publishing adds no route that answers without it.
+`GET /api/portfolios/{id}/records`, `PUT /api/records/{id}/timestamps`, `GET /api/records/{id}/public-files`, `POST /api/records/{id}/publish`, `POST /api/records/{id}/withdraw`, `POST /api/records/{id}/broker-months/not-mine`, `POST /api/health/public-records/run`, `GET /api/records/publishing`, `POST /api/records/publishing/checks` and `PUT /api/records/publishing/switch`. Each asks for sign-in. Publishing adds no route that answers without it.

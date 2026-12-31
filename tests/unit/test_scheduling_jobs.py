@@ -67,6 +67,7 @@ def test_default_jobs_build():
         "live_submit_europe",
         "live_submit_europe_last_check",
         "record_timestamps",
+        "record_updates",
         "crypto_live_submit",
         "crypto_live_submit_recheck",
         "crypto_live_submit_last_check",
@@ -115,6 +116,8 @@ def test_default_jobs_build():
     assert by_name["exchange_checks"].trigger == IntervalTrigger(timedelta(hours=6))
     # REQ-LEAD-HIST-13: checked each Sunday, run when a month has passed
     assert by_name["sample_check"].trigger == DailyTrigger(time(7, 30), weekdays=frozenset({6}))
+    # REQ-LEAD-PUB-7: looked at each day, written once per month
+    assert by_name["record_updates"].trigger == DailyTrigger(time(6, 0))
     tick = by_name["tick"]
     # 21.2.5: the engine runs from before the open to after the close
     start, stop = by_name["engine_start"], by_name["engine_stop"]
