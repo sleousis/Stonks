@@ -20,6 +20,7 @@ from stonks.store.state import SqliteState
 from tests.e2e.conftest import open_fold
 from tests.e2e.stack import ACTIVE_IDS, Person, Stack
 from tests.e2e.test_journeys_account import answer_step_up_if_asked
+from tests.paper_seed import seed_paper_days
 
 pytestmark = pytest.mark.e2e
 
@@ -44,10 +45,11 @@ def _staged_trader(stack: Stack, viewport: str) -> tuple[Person, str]:
         pid = PortfolioRepository(state).create(Scope.for_user(user), name=name, kind="broker").id
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
-            " paper_days_completed, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, 'paper', 20, '2026-08-01', '2026-08-01')",
+            " created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, 'paper', '2026-08-01', '2026-08-01')",
             [f"sub_stage_{viewport}", person.user_id, strategy, pid],
         )
+        seed_paper_days(state, f"sub_stage_{viewport}", 20, pid)
     return person, pid
 
 

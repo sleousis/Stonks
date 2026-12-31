@@ -25,6 +25,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.plain_errors import ASK_ADMIN
+from stonks.app.ranking import RankingService
 from stonks.app.reasons import LongReason
 from stonks.app.serialize import FiniteFloat, UtcText, finite, to_jsonable
 from stonks.app.strategy_access import (
@@ -675,6 +676,16 @@ class StrategyService:
         # through the registry (like ``resolve``), not the catalog
         # allow-list, which only gates class paths sent by clients.
         return type(self._load_registered(ref.strategy_id or ""))
+
+    def pinned[R: BaseModel](self, request: R, owner_id: str | None) -> R:
+        """``request`` with every ranking system its strategy names written
+        out whole, so what is tested is what later trades
+        (REQ-LEAD-RANK-6). Another person's system is a 404."""
+        ref: StrategyRef = request.strategy  # type: ignore[attr-defined]
+        params = RankingService(self._ctx).pin_params(owner_id, ref.params)
+        if params == ref.params:
+            return request
+        return request.model_copy(update={"strategy": ref.model_copy(update={"params": params})})
 
     def resolve(self, ref: StrategyRef) -> Strategy:
         """Instantiate the strategy a ref points at. Registered ids load

@@ -103,7 +103,7 @@ class PeriodStats:
     #: Money traded one way per year, as a share of the mean equity.
     turnover: float
     #: Costs paid per year, as a share of the mean equity.
-    cost: float
+    costs: float
 
 
 @dataclass(frozen=True)
@@ -213,7 +213,7 @@ def _stats(
         excess_benchmark=yearly - bench,
         names=seg["names"],
         turnover=seg["turnover"],
-        cost=seg["cost"],
+        costs=seg["cost"],
     )
 
 
