@@ -166,8 +166,9 @@ def adopt_coin(
         )
         most = 0.0 if found is None else (found.adopted if release else found.outside)
         if found is None or not 0 < quantity <= most + _EPS:
-            what = "can take back" if release else "are from outside"
-            raise AccountsError(f"at most {most:.8g} {ticker} {what}")
+            if release:
+                raise AccountsError(f"at most {most:.8g} {ticker} can be taken back")
+            raise AccountsError(f"at most {most:.8g} {ticker} came from outside Stonks")
         change = min(quantity, most)
         _write(
             state, portfolio_id, ticker, -change if release else change,

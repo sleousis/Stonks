@@ -734,5 +734,11 @@
   "{0} sends real-money orders for {1}: type {2}": "Το {0} στέλνει εντολές με πραγματικά χρήματα για {1}: πληκτρολογήστε {2}",
   "{0} source unavailable: {1}": "Η πηγή {0} δεν είναι διαθέσιμη: {1}",
   "{0} trades on another market. Pick US tickers.": "Το {0} διαπραγματεύεται σε άλλη αγορά. Επιλέξτε σύμβολα των ΗΠΑ.",
-  "{0}. A plan with real money takes only what you may buy": "{0}. Ένα πλάνο με πραγματικά χρήματα δέχεται μόνο όσα μπορείτε να αγοράσετε"
+  "{0}. A plan with real money takes only what you may buy": "{0}. Ένα πλάνο με πραγματικά χρήματα δέχεται μόνο όσα μπορείτε να αγοράσετε",
+  "this portfolio trades in its exchange's currency and pays its fees": "αυτό το χαρτοφυλάκιο συναλλάσσεται στο νόμισμα του ανταλλακτηρίου του και πληρώνει τις χρεώσεις του",
+  "coins trade in one of {0}": "τα κρυπτονομίσματα συναλλάσσονται σε ένα από τα {0}",
+  "only a portfolio at a connected crypto exchange has outside coins": "μόνο ένα χαρτοφυλάκιο σε συνδεδεμένο ανταλλακτήριο έχει κρυπτονομίσματα που ήρθαν εκτός Stonks",
+  "practice trades no real coin, so there is nothing to hand over yet": "η εξάσκηση δεν αγοράζει πραγματικά κρυπτονομίσματα, οπότε δεν υπάρχει ακόμη κάτι να παραδώσετε",
+  "at most {0} can be taken back": "μπορείτε να πάρετε πίσω το πολύ {0}",
+  "at most {0} came from outside Stonks": "το πολύ {0} ήρθαν εκτός Stonks"
 }
