@@ -90,8 +90,11 @@ function pathAction(item: PathItemView): string {
   return t(item.action);
 }
 
-/** Where a gate stands and what clears it, in one or two sentences. */
-export function pathDetail(item: PathItemView): string {
+/**
+ * Where a gate stands and what clears it, in one or two sentences. A `locked`
+ * gate has no link yet, so it says only where it stands.
+ */
+export function pathDetail(item: PathItemView, locked = false): string {
   const count = { n: Number(item.value ?? 0), need: Number(item.required ?? 0) };
   const counted = item.required != null && item.value != null;
   let where = t(item.detail);
@@ -119,7 +122,7 @@ export function pathDetail(item: PathItemView): string {
   } else if (item.key.startsWith('stage_') && item.state === 'later') {
     where = t('Comes after the stage before it.');
   }
-  return [where, pathAction(item)].filter(Boolean).join(' ');
+  return [where, locked ? '' : pathAction(item)].filter(Boolean).join(' ');
 }
 
 /**

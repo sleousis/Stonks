@@ -40,6 +40,8 @@ describe('path words', () => {
       detail: 'Still needed: paper days, account profile set.',
     };
     expect(pathDetail(item)).toMatch(/^Still needed: Paper days done, Account profile saved\./);
+    // Locked until a broker is linked: no action to take, so none is named.
+    expect(pathDetail(item, true)).toBe('Still needed: Paper days done, Account profile saved.');
   });
 
   it('leads a fixed mix to its plans', () => {

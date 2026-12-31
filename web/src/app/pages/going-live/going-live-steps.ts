@@ -162,7 +162,7 @@ function gateStep(f: GoingLiveFacts, item: PathItemView, linked: boolean): Going
     key: item.key,
     title: pathTitle(item),
     state: locked ? 'locked' : state,
-    detail: (state === 'todo' ? stillNeeded(f, item) : null) ?? pathDetail(item),
+    detail: (state === 'todo' ? stillNeeded(f, item) : null) ?? pathDetail(item, locked),
     link: locked ? null : gateLink(f, item),
     due: item.due ?? null,
   };
