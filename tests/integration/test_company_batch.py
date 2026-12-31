@@ -24,7 +24,7 @@ NAMES = ["A.US", "B.US", "C.US"]
 
 
 def _company(ticker: str) -> CompanyData:
-    key = {"ticker": ticker, "period_end": date(2025, 12, 31), "frequency": "yearly"}
+    key = {"ticker": ticker, "period_end": date(2025, 12, 31), "frequency": "A"}
     return CompanyData(
         metadata=MetadataBundle(profile=TickerProfile(id=ticker, asset_class="equity")),
         statements=FinancialStatementsBundle(

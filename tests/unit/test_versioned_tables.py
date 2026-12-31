@@ -62,7 +62,7 @@ def _statement(method: str, first: str, second: str) -> Write:
         row = {
             "ticker": "A.US",
             "period_end": DAY,
-            "frequency": "quarterly",
+            "frequency": "Q",
             "filing_date": date(2024, 2, 1),
             first: a,
             second: b,
