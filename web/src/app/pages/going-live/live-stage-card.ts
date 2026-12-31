@@ -32,7 +32,6 @@ import {
   CHECK_STATE_PILL,
   CHECK_STATE_WORDS,
   type LiveStage,
-  STAGES,
   checkLabel,
   checkState,
   dirtyReasons,
@@ -103,8 +102,8 @@ export function keptPreviewText(kept: PromotionPreviewView): string {
 }
 
 /**
- * A live portfolio's stage (roadmap 19.9): the ladder from simulated paper
- * to real money, what moving up needs (the gate report, checked now), the
+ * A live portfolio's stage (roadmap 19.9; the ladder itself is at the top of
+ * Going live, U-15): what moving up needs (the gate report, checked now), the
  * last sessions' gate metrics, moving down, and the stage changes.
  *
  * Moving up needs every check met, a reason, the next stage's name typed
@@ -134,7 +133,6 @@ export class LiveStageCard {
   protected readonly canManage = computed(() => this.session.can('live.manage'));
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
   protected readonly reasonMax = REASON_MAX;
-  protected readonly stages = STAGES;
   protected readonly words = stageWords;
   protected readonly checkLabel = checkLabel;
   protected readonly checkState = checkState;
@@ -169,10 +167,6 @@ export class LiveStageCard {
   private readonly announce = effect(() => {
     const s = this.current();
     if (s) this.stageChange.emit(s);
-  });
-  protected readonly currentIndex = computed(() => {
-    const s = this.current();
-    return s ? STAGES.indexOf(s) : -1;
   });
   protected readonly figures = computed(() =>
     this.report.hasValue() ? gateFigures(this.report.value()) : [],

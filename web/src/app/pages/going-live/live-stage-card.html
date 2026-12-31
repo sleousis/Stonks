@@ -20,20 +20,6 @@
     } @else if (!stage.hasValue()) {
       <app-loading-state [label]="'Loading the stage' | t" [rows]="3" />
     } @else {
-      <ol class="ladder" [attr.aria-label]="'Stages on the way to real money' | t">
-        @for (s of stages; track s; let i = $index) {
-          <li
-            class="step"
-            [class.done]="i < currentIndex()"
-            [class.here]="i === currentIndex()"
-            [class.live]="words(s).live"
-            [attr.aria-current]="i === currentIndex() ? 'step' : null"
-          >
-            <span class="step-name">{{ words(s).label | t }}</span>
-            <span class="step-means">{{ words(s).means | t }}</span>
-          </li>
-        }
-      </ol>
       @for (w of stage.value().warnings ?? []; track w) {
         <p class="callout" data-tone="warn" role="note" data-testid="stage-warning">{{ w | t }}</p>
       }

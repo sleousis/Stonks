@@ -1,22 +1,30 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   resource,
+  untracked,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ConnectionsService } from '../../api/connections.service';
 import { LiveService } from '../../api/live.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';
+import { DayPipe } from '../../shared/format.pipes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -25,19 +33,27 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
 import { withTestLabels } from '../connections/connection-labels';
-import { STATE_WORDS, type StepState, atBroker, goingLiveSteps } from './going-live-steps';
-import { LivePathCard } from './live-path-card';
+import {
+  type GoingLiveStep,
+  STATE_WORDS,
+  type StepState,
+  atBroker,
+  goingLiveSteps,
+} from './going-live-steps';
+import { BrokerNotes } from './broker-notes';
 import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { lastPreview } from './preview-memory';
 
 /**
  * Going live: one page per portfolio for the whole road from paper to real
- * money (F52, F3). The stage ladder, the full checklist in order (every
- * step listed even before a broker is linked, F34), the real-money settings
- * of a portfolio at a broker (stage, allocation, account profile, buying
- * power, safeguards, options, preview: once `/profile/live/:id`), and the
- * person's own risk limits. Each step says whether it is done and who
+ * money (F52, F3). The stage ladder, one list of steps with one count and
+ * one next step (U-15: the server's gates and the console's own steps, all
+ * listed even before a broker is linked, F34; finished ones fold), then
+ * three folds: the real-money record, the real-money settings of a
+ * portfolio at a broker (stage, allocation, account profile, buying power,
+ * safeguards, options, preview: once `/profile/live/:id`), and the person's
+ * own risk limits. Each step says whether it is done and who
  * acts, and links to its section here or to the page where it is done
  * (the broker connection, Today). Brass and the LIVE stamp show only once
  * the portfolio is at a Real money stage.
@@ -49,6 +65,8 @@ import { lastPreview } from './preview-memory';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    NgTemplateOutlet,
+    DayPipe,
     RouterLink,
     PageHeader,
     ModeStamp,
@@ -57,7 +75,7 @@ import { lastPreview } from './preview-memory';
     EmptyState,
     ErrorState,
     LoadingState,
-    LivePathCard,
+    BrokerNotes,
     LiveRecordCard,
     LiveSettings,
     RiskLimitsPanel,
@@ -174,84 +192,186 @@ import { lastPreview } from './preview-memory';
             />
           }
 
-          <ol class="steps" [class.live]="realMoney()">
-            @for (s of steps(); track s.key; let i = $index) {
-              <li class="step" [attr.data-state]="s.state" [attr.data-step]="s.key">
-                <span class="mark" aria-hidden="true">
-                  @if (s.state === 'done') {
-                    <svg
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="m3.5 8.5 3 3 6-7" />
-                    </svg>
-                  } @else if (s.state === 'locked') {
-                    <svg
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.6"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-                      <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" />
-                    </svg>
-                  } @else {
-                    {{ i + 1 }}
-                  }
-                </span>
-                <div class="body">
-                  <h3 class="title">
-                    <span class="visually-hidden">{{ 'Step {n}:' | t: { n: i + 1 } }} </span>{{
-                      s.title
-                    }}
-                  </h3>
-                  <p class="detail">{{ s.detail }}</p>
-                </div>
-                <app-status-pill
-                  class="state"
-                  [attr.data-state]="s.state"
-                  [status]="pillKeys[s.state]"
-                  [label]="stateWords[s.state] | t"
-                />
-                @if (s.link; as l) {
-                  <a
-                    class="btn"
-                    [class.btn-primary]="s.state === 'todo' && firstTodo() === s.key"
-                    [routerLink]="l.path"
-                    [fragment]="l.fragment"
-                    [queryParams]="l.query ?? null"
-                    >{{ l.label
-                    }}<span class="visually-hidden">
-                      {{ 'for {step}' | t: { step: s.title } }}</span
-                    ></a
-                  >
+          @if (path.isLoading() && !path.hasValue()) {
+            <app-loading-state [label]="'Checking every step' | t" [rows]="4" />
+          }
+          @if (doneSteps().length) {
+            <details class="done-steps">
+              <summary>
+                <span class="disclosure-chev" aria-hidden="true"></span>
+                {{
+                  doneSteps().length === 1
+                    ? ('1 step done' | t)
+                    : ('{n} steps done' | t: { n: doneSteps().length })
+                }}
+              </summary>
+              <ol class="steps" [class.live]="realMoney()" [attr.aria-label]="'Steps done' | t">
+                @for (s of doneSteps(); track s.key) {
+                  <ng-container
+                    [ngTemplateOutlet]="row"
+                    [ngTemplateOutletContext]="{ $implicit: s }"
+                  />
                 }
-              </li>
-            }
-          </ol>
+              </ol>
+            </details>
+          }
+          @if (openSteps().length) {
+            <ol
+              class="steps open-steps"
+              [class.live]="realMoney()"
+              [attr.aria-label]="'Steps to go' | t"
+            >
+              @for (s of openSteps(); track s.key) {
+                <ng-container
+                  [ngTemplateOutlet]="row"
+                  [ngTemplateOutletContext]="{ $implicit: s }"
+                />
+              }
+            </ol>
+          }
+          @if (path.hasValue() && path.value().first_real_order; as day) {
+            <p class="first-order" data-testid="first-real-order">
+              {{ 'Earliest first real order' | t }}
+              <strong class="num">{{ day | day }}</strong>
+            </p>
+          }
+          @if (path.hasValue() && path.value().owner_steps?.length) {
+            <app-broker-notes
+              [portfolioId]="p.id"
+              [notes]="path.value().owner_steps!"
+              (saved)="path.set($event)"
+              (failed)="path.reload()"
+            />
+          }
         </section>
 
-        <!-- Every gate left, checked by the server (REQ-UX-MONEY-13). -->
-        <app-live-path-card id="gates" [portfolioId]="p.id" />
+        <ng-template #row let-step>
+          @let s = numberedStep(step);
+          <li
+            class="step"
+            [attr.data-state]="s.state"
+            [attr.data-step]="s.key"
+            [class.next]="next() === s.key"
+            [attr.aria-current]="next() === s.key ? 'step' : null"
+          >
+            <span class="mark" aria-hidden="true">
+              @if (s.state === 'done') {
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m3.5 8.5 3 3 6-7" />
+                </svg>
+              } @else if (s.state === 'locked') {
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+                  <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" />
+                </svg>
+              } @else {
+                {{ s.n }}
+              }
+            </span>
+            <div class="body">
+              <h3 class="title">
+                <span class="visually-hidden">{{ 'Step {n}:' | t: { n: s.n } }} </span>{{ s.title }}
+              </h3>
+              <p class="detail">{{ s.detail }}</p>
+              @if (s.due) {
+                <p class="detail">
+                  {{ 'Earliest' | t }} <span class="num">{{ s.due | day }}</span>
+                </p>
+              }
+            </div>
+            <app-status-pill
+              class="state"
+              [attr.data-state]="s.state"
+              [status]="pillKeys[s.state]"
+              [label]="(next() === s.key ? nextWord : stateWords[s.state]) | t"
+            />
+            @if (s.link; as l) {
+              <a
+                class="btn"
+                [class.btn-primary]="next() === s.key"
+                [routerLink]="l.path"
+                [fragment]="l.fragment"
+                [queryParams]="l.query ?? null"
+                (click)="l.fragment && reveal(l.fragment)"
+                >{{ l.label
+                }}<span class="visually-hidden"> {{ 'for {step}' | t: { step: s.title } }}</span></a
+              >
+            }
+          </li>
+        </ng-template>
 
         <!-- The real-money record next to its test (Gap 1, REQ-LEAD-GAP-2). -->
-        <app-live-record-card id="record" [portfolioId]="p.id" />
+        <details
+          class="fold"
+          id="record-fold"
+          [open]="recordOpen()"
+          (toggle)="recordOpen.set($any($event.target).open)"
+        >
+          <summary>
+            <span class="disclosure-chev" aria-hidden="true"></span>
+            <span>
+              <strong>{{ 'Real-money record' | t }}</strong>
+              <span class="hint">{{ 'Its real results next to its test.' | t }}</span>
+            </span>
+          </summary>
+          <app-live-record-card id="record" [portfolioId]="p.id" />
+        </details>
 
         <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
         @if (brokerId(); as id) {
-          <app-live-settings [id]="id" (changed)="onSettingsChange($event)" />
+          <details
+            class="fold"
+            id="settings-fold"
+            [open]="settingsOpen()"
+            (toggle)="settingsOpen.set($any($event.target).open)"
+          >
+            <summary>
+              <span class="disclosure-chev" aria-hidden="true"></span>
+              <span>
+                <strong>{{ 'Real-money settings' | t }}</strong>
+                <span class="hint">{{
+                  'Stage, allocation, account profile, stops, safeguards and preview.' | t
+                }}</span>
+              </span>
+            </summary>
+            <app-live-settings [id]="id" (changed)="onSettingsChange($event)" />
+          </details>
         }
 
         <!-- The person's own limits (was Settings, Risk limits). -->
-        <div id="limits" class="limits">
-          <app-risk-limits-panel />
-        </div>
+        <details
+          class="fold"
+          id="limits-fold"
+          [open]="limitsOpen()"
+          (toggle)="limitsOpen.set($any($event.target).open)"
+        >
+          <summary>
+            <span class="disclosure-chev" aria-hidden="true"></span>
+            <span>
+              <strong>{{ 'Your own limits' | t }}</strong>
+              <span class="hint">{{
+                'Stricter than the shared ones, for all your portfolios.' | t
+              }}</span>
+            </span>
+          </summary>
+          <div id="limits" class="limits">
+            <app-risk-limits-panel />
+          </div>
+        </details>
       </div>
     }
   `,
@@ -494,6 +614,50 @@ import { lastPreview } from './preview-memory';
       background: var(--brass-soft);
       color: var(--brass);
     }
+    /* The next step: a cobalt marker, one per list. */
+    .step.next .mark {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .done-steps > summary,
+    .fold > summary {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--touch-min);
+      padding-block: var(--space-2);
+      list-style: none;
+      cursor: pointer;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+    }
+    .done-steps {
+      border-bottom: 1px solid var(--rule);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .fold {
+      border-top: 1px solid var(--rule);
+
+      strong {
+        display: block;
+        font-size: var(--text-md);
+      }
+      .hint {
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      &[open] > summary {
+        margin-bottom: var(--space-3);
+      }
+    }
+    .first-order {
+      padding-block: var(--space-3);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
     .limits,
     app-live-settings {
       display: block;
@@ -563,13 +727,25 @@ export class GoingLivePage {
     params: () => (this.brokerId() ? { id: this.brokerId()! } : undefined),
     loader: ({ params }) => this.live.profile(params.id),
   });
+  /** Every gate between paper and real money, checked by the server now. */
+  protected readonly path = resource({
+    params: () => (this.picked() ? { id: this.picked()!.id } : undefined),
+    loader: ({ params }) => this.live.path(params.id),
+  });
   private readonly rules = resource({
     params: () => (this.brokerId() ? { id: this.brokerId()! } : undefined),
     loader: ({ params }) => this.live.rules(params.id),
   });
 
   /** The portfolio's own reads: a failed one would leave its step on Checking for good. */
-  private readonly bookReads = [this.stage, this.report, this.allocation, this.profile, this.rules];
+  private readonly bookReads = [
+    this.path,
+    this.stage,
+    this.report,
+    this.allocation,
+    this.profile,
+    this.rules,
+  ];
   protected readonly readError = computed(
     () => this.bookReads.map((r) => r.error()).find((e) => e != null) ?? null,
   );
@@ -585,11 +761,11 @@ export class GoingLivePage {
       r.hasValue() ? r.value() : undefined;
     return goingLiveSteps({
       portfolio: p,
+      path: value(this.path),
       isAdmin: this.session.me()?.role === 'admin',
       gateways: value(this.gateways) ?? (this.gateways.error() ? EMPTY_GATEWAYS : undefined),
       connections: value(this.connections) ?? (this.connections.error() ? [] : undefined),
       providers: value(this.providers) ?? (this.providers.error() ? [] : undefined),
-      stage: value(this.stage),
       report: value(this.report),
       allocation: value(this.allocation),
       profile: this.profile.hasValue() ? this.profile.value() : undefined,
@@ -602,10 +778,17 @@ export class GoingLivePage {
   protected readonly doneCount = computed(
     () => this.steps().filter((s) => s.state === 'done').length,
   );
-  /** The first step still yours: its link is the primary button. */
-  protected readonly firstTodo = computed(
-    () => this.steps().find((s) => (s.state as StepState) === 'todo')?.key ?? null,
+  /** The steps with their place in the whole list, so a fold never renumbers them. */
+  private readonly numbered = computed(() => this.steps().map((s, i) => ({ ...s, n: i + 1 })));
+  protected readonly doneSteps = computed(() => this.numbered().filter((s) => s.state === 'done'));
+  protected readonly openSteps = computed(() => this.numbered().filter((s) => s.state !== 'done'));
+  /** The one next step (U-15): the first that is yours to do. */
+  protected readonly next = computed(
+    () => this.steps().find((s) => s.state === 'todo')?.key ?? null,
   );
+  /** A template's context has no type of its own: this gives the row its one. */
+  protected readonly numberedStep = (s: GoingLiveStep & { n: number }) => s;
+  protected readonly nextWord = msg('Next step');
   protected readonly stageLoaded = computed(() => !!this.brokerId() && this.stage.hasValue());
   /** Real money moves at this portfolio's stage: only then brass and LIVE. */
   protected readonly realMoney = computed(
@@ -644,8 +827,43 @@ export class GoingLivePage {
     this.stageLoaded() ? t(stageWords(this.stage.value()?.stage ?? '').label) : null,
   );
 
+  /** Everything below the steps folds, and opens for a link that leads inside. */
+  private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
+  private readonly foldAsked = computed(() => foldOf(this.fragment()));
+  protected readonly settingsOpen = linkedSignal(
+    () => this.realMoney() || this.foldAsked() === 'settings',
+  );
+  protected readonly recordOpen = linkedSignal(() => this.foldAsked() === 'record');
+  protected readonly limitsOpen = linkedSignal(() => this.foldAsked() === 'limits');
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
   constructor() {
     void this.ctx.load();
+    // Arriving with a fragment: its section renders only after the reads.
+    effect(() => {
+      const id = this.fragment();
+      if (id && (foldOf(id) !== 'settings' || this.stageLoaded())) untracked(() => this.reveal(id));
+    });
+  }
+
+  /** Open the fold a section is in, then go to it. */
+  protected reveal(id: string): void {
+    const fold = foldOf(id);
+    if (fold === 'settings') this.settingsOpen.set(true);
+    if (fold === 'record') this.recordOpen.set(true);
+    if (fold === 'limits') this.limitsOpen.set(true);
+    afterNextRender(
+      () => {
+        const el = this.host.nativeElement.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+        if (!el) return;
+        el.scrollIntoView?.({ block: 'start' });
+        el.tabIndex = -1;
+        el.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
 
   protected pick(id: string): void {
@@ -659,15 +877,23 @@ export class GoingLivePage {
       // The stage card announces the stage on its first load too: only a move reads again.
       if (this.stage.hasValue() && this.stage.value().stage === change.stage) return;
       this.stage.reload();
+      this.path.reload();
       this.report.reload();
       this.rules.reload();
     } else {
       if (change.kind === 'allocation') this.allocation.reload();
       if (change.kind === 'profile') this.profile.reload();
+      this.path.reload();
       this.report.reload();
       this.rules.reload();
     }
   }
+}
+
+/** The fold a section of this page sits in. The steps are never folded away. */
+function foldOf(id: string | null): 'record' | 'limits' | 'settings' | null {
+  if (!id || id === 'steps-title') return null;
+  return id === 'record' || id === 'limits' ? id : 'settings';
 }
 
 const EMPTY_GATEWAYS = { configured: false, gateways: [], portfolios: [] };

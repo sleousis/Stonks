@@ -2,11 +2,11 @@ import type {
   ConnectionView,
   GatewayHealthView,
   PortfolioBrokerView,
-  LiveStageView,
   ProviderView,
   SubscriptionView,
 } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
+import { PATH_KEYS, pathView, walkedPath } from '../../../testing/path-fixtures';
 import { book } from '../../../testing/portfolio-fixtures';
 import { type GoingLiveFacts, atBroker, goingLiveSteps } from './going-live-steps';
 
@@ -71,15 +71,6 @@ function health(...portfolios: PortfolioBrokerView[]): GatewayHealthView {
   return { configured: true, gateways: [], portfolios };
 }
 
-const STAGE: LiveStageView = {
-  portfolio_id: 'pf_b',
-  stage: 'broker_paper',
-  next_stage: 'live_small',
-  real_money: false,
-  history: [],
-  days: [],
-};
-
 function follow(over: Partial<SubscriptionView> = {}): SubscriptionView {
   return {
     id: 'sub_1',
@@ -116,7 +107,7 @@ function facts(over: Partial<GoingLiveFacts> = {}): GoingLiveFacts {
     gateways: health(link()),
     connections: [conn()],
     providers: [IBKR, SNAP],
-    stage: STAGE,
+    path: pathView(),
     report: {
       portfolio_id: 'pf_b',
       from_stage: 'broker_paper',
@@ -157,27 +148,25 @@ function facts(over: Partial<GoingLiveFacts> = {}): GoingLiveFacts {
 const byKey = (f: GoingLiveFacts) => Object.fromEntries(goingLiveSteps(f).map((s) => [s.key, s]));
 
 describe('goingLiveSteps', () => {
-  it('walks the eight steps in order, broker first (PO-12)', () => {
-    expect(goingLiveSteps(facts()).map((s) => s.key)).toEqual([
-      'broker',
-      'gateway',
-      'stage',
-      'allocation',
-      'profile',
-      'safeguards',
-      'preview',
-      'mode',
-    ]);
+  const GATES = PATH_KEYS.slice(0, -1);
+  const ALL = [...GATES, 'profile', 'safeguards', 'preview', 'stage_live_small', 'mode'];
+
+  it('is one list: the server gates and the console steps, each once (U-15)', () => {
+    expect(goingLiveSteps(facts()).map((s) => s.key)).toEqual(ALL);
   });
 
   it('says what is done and what is not, with a link to each', () => {
     const s = byKey(facts());
-    expect(s['gateway'].state).toBe('done');
     expect(s['broker'].state).toBe('done');
     expect(s['broker'].detail).toContain('Interactive Brokers');
-    expect(s['stage'].state).toBe('todo');
-    expect(s['stage'].detail).toContain('At Broker paper. Next is Real money, small');
-    expect(s['stage'].detail).toContain('Still needed: Allocation set.');
+    expect(s['paper_days']).toMatchObject({ state: 'done', detail: '20 of 20 paper days.' });
+    expect(s['broker_paper_sessions']).toMatchObject({ state: 'todo' });
+    expect(s['broker_paper_sessions'].detail).toContain('3 of 20 sessions');
+    expect(s['stage_live_small']).toMatchObject({
+      state: 'todo',
+      detail: 'Still needed: Allocation set.',
+      link: { path: '/going-live', query: { portfolio: 'pf_b' }, fragment: 'stage' },
+    });
     expect(s['allocation']).toMatchObject({
       state: 'todo',
       // A section of this same page now (F3).
@@ -191,10 +180,17 @@ describe('goingLiveSteps', () => {
     expect(s['mode'].detail).toContain('Alerts only or Paper');
   });
 
+  it('leaves the admin their own commands: no shell words for a trader', () => {
+    const s = byKey(facts());
+    expect(s['kill_switch_drill']).toMatchObject({ state: 'admin', link: null });
+    expect(s['kill_switch_drill'].detail).not.toContain('stonks');
+    expect(s['rehearsals'].detail).not.toContain('stonks');
+  });
+
   it('marks everything done on a portfolio at a Real money stage', () => {
     const s = byKey(
       facts({
-        stage: { ...STAGE, stage: 'live_small', real_money: true },
+        path: walkedPath(),
         allocation: { ...facts().allocation!, amount: 2500, currency: 'USD' },
         profile: { portfolio_id: 'pf_b', jurisdiction: 'us' },
         rules: {
@@ -206,26 +202,24 @@ describe('goingLiveSteps', () => {
       }),
     );
     expect(Object.values(s).every((step) => step.state === 'done')).toBe(true);
-    expect(s['stage'].detail).toContain('At Real money, small');
     expect(s['allocation'].detail).toContain('$2,500');
     expect(s['mode'].detail).toContain('1 follow here uses Approve each trade or Automatic');
   });
 
-  it('names who acts on the server link to Interactive Brokers, without jargon', () => {
+  it('is not Broker connected: Done while the server link waits (U-15)', () => {
     const none = byKey(facts({ gateways: { configured: false, gateways: [] } }));
-    expect(none['gateway']).toMatchObject({ state: 'admin', link: null });
-    expect(none['gateway'].title).toBe('Server linked to Interactive Brokers');
-    expect(none['gateway'].detail).toBe('Your admin connects the server to Interactive Brokers.');
-    expect(none['gateway'].detail).not.toContain('IB Gateway');
+    expect(none['gateway']).toBeUndefined();
+    expect(none['broker']).toMatchObject({ state: 'admin', link: null, title: 'Broker connected' });
+    expect(none['broker'].detail).toBe('Your admin connects the server to Interactive Brokers.');
     const admin = byKey(facts({ isAdmin: true, gateways: { configured: false, gateways: [] } }));
-    expect(admin['gateway'].link).toMatchObject({ path: '/health' });
+    expect(admin['broker'].link).toMatchObject({ path: '/health' });
     const down = byKey(facts({ gateways: health(link({ status: 'unavailable' })) }));
-    expect(down['gateway'].detail).toContain('down right now');
+    expect(down['broker'].detail).toContain('down right now');
     const other = byKey(facts({ gateways: health() }));
-    expect(other['gateway'].detail).toContain('not for this portfolio');
+    expect(other['broker'].detail).toContain('not for this portfolio');
   });
 
-  it('shows no server step for eToro, which trades over its own API', () => {
+  it('asks nothing of the server for eToro, which trades over its own API', () => {
     const s = byKey(
       facts({
         gateways: { configured: false, gateways: [] },
@@ -233,7 +227,6 @@ describe('goingLiveSteps', () => {
         providers: [IBKR, SNAP, ETORO],
       }),
     );
-    expect(s['gateway']).toBeUndefined();
     expect(s['broker'].state).toBe('done');
     expect(s['broker'].detail).toContain('Linked to eToro');
   });
@@ -250,20 +243,28 @@ describe('goingLiveSteps', () => {
   });
 
   it('lists every step of a paper portfolio, the ones that need a broker locked (F34)', () => {
-    const steps = goingLiveSteps(facts({ portfolio: book({ id: 'pf_p', name: 'Paper' }) }));
-    expect(steps.map((s) => s.key)).toEqual([
-      'broker',
-      'stage',
-      'allocation',
-      'profile',
-      'safeguards',
-      'preview',
-      'mode',
-    ]);
+    const later = { state: 'later' as const, action: null, place: null };
+    const steps = goingLiveSteps(
+      facts({
+        portfolio: book({ id: 'pf_p', name: 'Paper' }),
+        report: undefined,
+        path: pathView(
+          { stage: 'sim_paper' },
+          {
+            broker: { state: 'todo', place: 'connections' },
+            stage_gateway_readonly: { state: 'todo', place: 'stage' },
+            stage_broker_paper: later,
+            broker_paper_sessions: later,
+            stage_live_small: later,
+          },
+        ),
+      }),
+    );
+    expect(steps.map((s) => s.key)).toEqual(ALL);
     const s = Object.fromEntries(steps.map((x) => [x.key, x]));
     expect(s['broker'].state).toBe('todo');
     expect(s['broker'].link).toMatchObject({ path: '/connections' });
-    for (const key of ['stage', 'allocation', 'profile', 'safeguards', 'preview']) {
+    for (const key of ALL.slice(ALL.indexOf('stage_gateway_readonly'), -1)) {
       expect(s[key].state).toBe('locked');
       expect(s[key].link).toBeNull();
       expect(s[key].detail.length).toBeGreaterThan(10);
@@ -278,8 +279,8 @@ describe('goingLiveSteps', () => {
   });
 
   it('checks while the facts load', () => {
-    const s = byKey(facts({ stage: undefined, allocation: undefined, follows: undefined }));
-    expect(s['stage'].state).toBe('checking');
+    expect(goingLiveSteps(facts({ path: undefined }))).toEqual([]);
+    const s = byKey(facts({ allocation: undefined, follows: undefined }));
     expect(s['allocation'].state).toBe('checking');
     expect(s['mode'].state).toBe('checking');
   });

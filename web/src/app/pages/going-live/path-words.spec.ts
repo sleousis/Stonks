@@ -1,0 +1,41 @@
+import { PATH_ITEMS } from '../../../testing/path-fixtures';
+import { pathDetail, pathLink, pathTitle } from './path-words';
+
+describe('path words', () => {
+  const gate = (key: string) => PATH_ITEMS.find((i) => i.key === key)!;
+
+  it('maps each place to a console route, and an admin step to none', () => {
+    expect(pathLink('follows', 'pf_b')).toEqual({ label: 'Open Today', path: '/' });
+    expect(pathLink('stage', 'pf_b')).toEqual({
+      label: 'Open the stage',
+      path: '/going-live',
+      fragment: 'stage',
+      query: { portfolio: 'pf_b' },
+    });
+    expect(pathLink('admin', 'pf_b')).toBeNull();
+    expect(pathLink(null, 'pf_b')).toBeNull();
+  });
+
+  it('names a gate in console words, and an unknown one by the server title', () => {
+    expect(pathTitle({ key: 'kill_switch_drill', title: 'Stop trading drill' })).toBe(
+      'Stop trading tested',
+    );
+    expect(pathTitle({ key: 'new_gate', title: 'A new gate' })).toBe('A new gate');
+  });
+
+  it('says where a gate stands, then what clears it', () => {
+    expect(pathDetail(gate('paper_days'))).toBe('20 of 20 paper days.');
+    expect(pathDetail(gate('recent_replay'))).toBe('The last 5 sessions replay without a problem.');
+    expect(pathDetail(gate('broker_paper_sessions'))).toBe(
+      "3 of 20 sessions at the broker's paper account. Let the book trade at the broker's paper account each session.",
+    );
+    expect(pathDetail(gate('kill_switch_drill'))).toBe(
+      'No passing Stop trading drill yet. Your admin runs this test.',
+    );
+  });
+
+  it('never claims a replay that did not run', () => {
+    const off = { ...gate('recent_replay'), value: null, detail: 'The replay is switched off.' };
+    expect(pathDetail(off)).toBe('The replay is switched off.');
+  });
+});

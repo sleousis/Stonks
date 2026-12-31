@@ -7,10 +7,10 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { PATH_KEYS, pathView, walkedPath } from '../../../testing/path-fixtures';
 import { book } from '../../../testing/portfolio-fixtures';
 import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
 import { GoingLivePage } from './going-live.page';
-import { LivePathCard } from './live-path-card';
 import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { rememberPreview } from './preview-memory';
@@ -20,12 +20,6 @@ import { rememberPreview } from './preview-memory';
 class StubSettings {
   readonly id = input.required<string>();
   readonly changed = output<SettingsChange>();
-}
-
-/** Every gate to real money, stubbed: the live-path-card spec covers it. */
-@Component({ selector: 'app-live-path-card', template: 'gates of {{ portfolioId() }}' })
-class StubPath {
-  readonly portfolioId = input.required<string>();
 }
 
 /** The real-money record, stubbed: the live-record-card spec covers it. */
@@ -56,8 +50,8 @@ describe('GoingLivePage', () => {
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
     TestBed.overrideComponent(GoingLivePage, {
-      remove: { imports: [LiveSettings, RiskLimitsPanel, LivePathCard, LiveRecordCard] },
-      add: { imports: [StubSettings, StubLimits, StubPath, StubRecord] },
+      remove: { imports: [LiveSettings, RiskLimitsPanel, LiveRecordCard] },
+      add: { imports: [StubSettings, StubLimits, StubRecord] },
     });
     http = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
@@ -91,7 +85,13 @@ describe('GoingLivePage', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  async function answerPath(id: string, view = pathView()) {
+    (await nextRequest(http, `/api/portfolios/${id}/live/path`)).flush(view);
+    await settle();
+  }
+
   async function answerBroker(realMoney = false) {
+    await answerPath('pf_b', realMoney ? walkedPath() : pathView());
     (await nextRequest(http, '/api/portfolios/pf_b/live/stage')).flush({
       portfolio_id: 'pf_b',
       stage: realMoney ? 'live_small' : 'broker_paper',
@@ -133,6 +133,7 @@ describe('GoingLivePage', () => {
 
   it('says so when a step cannot be checked, and checks again on Try again', async () => {
     const el = await render();
+    await answerPath('pf_b');
     (await nextRequest(http, '/api/portfolios/pf_b/live/stage')).flush(
       { title: 'Server error', status: 500, detail: 'state is busy' },
       { status: 500, statusText: 'Server Error' },
@@ -175,49 +176,75 @@ describe('GoingLivePage', () => {
     await nextRequest(http, '/api/portfolios/pf_b/live/stage');
   });
 
-  it('lists the eight steps in order with done or not and a link here', async () => {
+  const keys = (el: HTMLElement, list: string) =>
+    [...el.querySelectorAll(`${list} li.step`)].map((s) => s.getAttribute('data-step'));
+
+  it('shows one list with one count and one next step, the done ones folded (U-15)', async () => {
     rememberPreview('pf_b', '2026-09-27T10:00:00Z');
     const el = await render();
     await answerBroker();
     expect(el.querySelector('app-error-state')).toBeNull();
-    const steps = [...el.querySelectorAll('li.step')];
-    expect(steps.map((s) => s.getAttribute('data-step'))).toEqual([
-      'broker',
-      'gateway',
-      'stage',
+    expect(keys(el, '.done-steps')).toEqual([
+      'paper_days',
+      'recent_replay',
+      'go_live',
+      'account_checks',
+      'stage_gateway_readonly',
+      'stage_broker_paper',
       'allocation',
+      'preview',
+    ]);
+    expect(el.querySelector<HTMLDetailsElement>('.done-steps')!.open).toBe(false);
+    expect(el.querySelector('.done-steps summary')!.textContent).toContain('8 steps done');
+    expect(keys(el, '.open-steps')).toEqual([
+      'broker',
+      'broker_paper_sessions',
+      'kill_switch_drill',
+      'rehearsals',
       'profile',
       'safeguards',
-      'preview',
+      'stage_live_small',
       'mode',
     ]);
     const state = (key: string) =>
       el.querySelector(`li[data-step="${key}"] .state`)!.textContent!.trim();
-    expect(state('gateway')).toBe('Waiting for your admin');
+    expect(state('broker')).toBe('Waiting for your admin');
     expect(state('allocation')).toBe('Done');
     expect(state('profile')).toBe('Not yet');
-    expect(state('preview')).toBe('Done');
-    expect(el.querySelector('.progress')!.textContent).toContain('of 8');
-    expect(el.querySelector('app-page-header')!.textContent).toContain(
-      'Sam at IBKR is at Broker paper.',
-    );
-    // The steps done bar is back (old going-live.page.ts:105).
+    // One count, in the head, the bar and the standfirst.
+    expect(el.querySelector('.progress')!.textContent).toContain('8 of 16');
     const bar = el.querySelector('[role="progressbar"][aria-label="Steps done"]')!;
-    expect(bar.getAttribute('aria-valuemax')).toBe('8');
-    expect(bar.getAttribute('aria-valuenow')).not.toBeNull();
+    expect(bar.getAttribute('aria-valuemax')).toBe('16');
+    expect(bar.getAttribute('aria-valuenow')).toBe('8');
+    expect(el.querySelector('app-page-header')!.textContent).toContain(
+      'Sam at IBKR is at Broker paper. 8 of 16 steps done.',
+    );
+    // One next step: the first that is yours, with the one primary button.
+    const next = [...el.querySelectorAll('li[aria-current="step"].step')];
+    expect(next.map((li) => li.getAttribute('data-step'))).toEqual(['broker_paper_sessions']);
+    expect(state('broker_paper_sessions')).toBe('Next step');
+    expect(el.querySelectorAll('.steps .btn-primary')).toHaveLength(1);
+    // A step keeps its place in the whole list.
+    expect(next[0].textContent).toContain('Step 8:');
     const profileLink = el.querySelector<HTMLAnchorElement>('li[data-step="profile"] a')!;
     // The settings are sections of this page now (F3).
     expect(profileLink.getAttribute('href')).toBe('/going-live?portfolio=pf_b#account-profile');
     expect(el.querySelector('app-live-settings')!.textContent).toContain('settings of pf_b');
     expect(el.querySelector('#limits app-risk-limits-panel')).not.toBeNull();
-    // Every gate left, from the server, for paper and broker portfolios alike.
-    expect(el.querySelector('#gates')!.textContent).toContain('gates of pf_b');
-    // The first step still yours is the primary action.
-    expect(el.querySelector('li[data-step="stage"] a')!.classList).toContain('btn-primary');
-    expect(el.querySelector('li[data-step="profile"] a')!.classList).not.toContain('btn-primary');
     // No real money yet: a PAPER stamp and no brass.
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('PAPER');
-    expect(el.querySelector('ol.steps')!.classList).not.toContain('live');
+    expect(el.querySelector('ol.open-steps')!.classList).not.toContain('live');
+  });
+
+  it('opens the fold a step leads into', async () => {
+    const el = await render();
+    await answerBroker();
+    const fold = el.querySelector<HTMLDetailsElement>('#settings-fold')!;
+    expect(fold.open).toBe(false);
+    el.querySelector<HTMLAnchorElement>('li[data-step="profile"] a')!.click();
+    await settle();
+    expect(fold.open).toBe(true);
+    expect(el.querySelector<HTMLDetailsElement>('#limits-fold')!.open).toBe(false);
   });
 
   it('wears the LIVE stamp only at a Real money stage', async () => {
@@ -225,30 +252,27 @@ describe('GoingLivePage', () => {
     await answerBroker(true);
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('LIVE');
     expect(el.querySelector('ol.steps')!.classList).toContain('live');
+    // Its settings are what you come for now: open.
+    expect(el.querySelector<HTMLDetailsElement>('#settings-fold')!.open).toBe(true);
   });
 
   it('lists every step before a broker is linked, the later ones locked (F34)', async () => {
     const el = await render({ portfolio: 'pf_p' });
-    const steps = [...el.querySelectorAll('ol.steps > li')].map((li) =>
-      li.getAttribute('data-step'),
+    await answerPath(
+      'pf_p',
+      pathView(
+        { portfolio_id: 'pf_p', stage: 'sim_paper' },
+        { broker: { state: 'todo', place: 'connections' } },
+      ),
     );
-    expect(steps).toEqual([
-      'broker',
-      'stage',
-      'allocation',
-      'profile',
-      'safeguards',
-      'preview',
-      'mode',
-    ]);
-    expect(el.querySelector('li[data-step="broker"] .state')!.textContent).toContain('Not yet');
+    expect(el.querySelectorAll('li.step')).toHaveLength(PATH_KEYS.length + 4);
+    expect(el.querySelector('li[data-step="broker"] .state')!.textContent).toContain('Next step');
     const allocation = el.querySelector('li[data-step="allocation"]')!;
     expect(allocation.querySelector('.state')!.textContent).toContain('Needs a broker');
-    expect(allocation.textContent).toContain('Set the most Stonks may hold');
     expect(allocation.querySelector('a')).toBeNull();
     expect(el.textContent).not.toContain('gateway');
-    expect(el.querySelector('li[data-step="mode"] .mark')!.textContent?.trim()).toBe('7');
-    expect(el.querySelector('.progress')!.textContent).toContain('of 7');
+    expect(el.querySelector('li[data-step="mode"] .mark')!.textContent?.trim()).toBe('16');
+    expect(el.querySelector('.progress')!.textContent).toContain('of 16');
     expect(el.querySelector('app-page-header app-mode-stamp')).toBeNull();
     // No real-money settings for a paper portfolio, but your own limits.
     expect(el.querySelector('app-live-settings')).toBeNull();
@@ -267,7 +291,7 @@ describe('GoingLivePage', () => {
     http.expectNone('/api/portfolios/pf_b/live/stage');
     settings.changed.emit({ kind: 'allocation' });
     const fail = { status: 503, statusText: 'Unavailable' };
-    for (const path of ['allocation', 'gate-report', 'rules']) {
+    for (const path of ['allocation', 'path', 'gate-report', 'rules']) {
       (await nextRequest(http, `/api/portfolios/pf_b/live/${path}`)).flush({}, fail);
     }
     await settle();
