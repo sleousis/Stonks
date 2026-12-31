@@ -76,7 +76,8 @@ if TYPE_CHECKING:
 Origin = Literal["strategy", "manual"]
 #: Where a fill came from: Stonks' own order, a broker sync or a CSV import.
 Source = Literal["stonks", "broker", "import"]
-#: Why a leg has no excursions: no daily bars at all, or a hole in them.
+#: Why a leg has no excursions: no daily bar from its entry day to its exit day
+#: (the ticker may have others), or a hole in them.
 ExcursionsMissing = Literal["no_bars", "partial_bars", "other_currency"]
 #: The longest stretch without a daily bar that is still a market break: a
 #: weekend with a holiday on each side (Thursday to Tuesday at Easter).

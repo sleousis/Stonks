@@ -61,7 +61,7 @@ def test_a_range_for_the_lab_and_a_list_chosen_late(browse, stack, viewport):
     hindsight = "Chosen knowing what happened later. List made on"
     expect(page.locator("app-flow-steps .step-note")).to_contain_text(hindsight)
 
-    step(page, "How hard it fell or rose").click()
+    step(page, "RSI (0 to 100)").click()
     ranges = page.locator("app-try-range")
     with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
         ranges.get_by_role("button", name=re.compile("^Try a range")).click()
@@ -70,7 +70,7 @@ def test_a_range_for_the_lab_and_a_list_chosen_late(browse, stack, viewport):
     v.check_page("studio-try-range")
     if v.phone:
         page.locator("app-block-form").get_by_role("button", name="Close").click()
-    expect(step(page, "How hard it fell or rose")).to_contain_text("The lab tries 2 to 3 days")
+    expect(step(page, "RSI (0 to 100)")).to_contain_text("The lab tries 2 to 3 days")
     show(page, "In words")
     words = page.locator("app-flow-words")
     expect(words).to_contain_text("The lab tries 2 to 3 days")
@@ -100,5 +100,5 @@ def test_a_registered_strategy_shows_its_rules_to_read(browse, stack, viewport):
         v.check_page(f"strategy-rules-{view.lower().replace(' ', '-')}")
     show(page, "Map")
     step(page, "Buy when").click()
-    expect(rules.locator("div.block")).to_contain_text("“How hard it fell or rose” is under 10")
+    expect(rules.locator("div.block")).to_contain_text("“RSI (0 to 100)” is under 10")
     v.guard.assert_clean()

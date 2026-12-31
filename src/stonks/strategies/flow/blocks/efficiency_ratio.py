@@ -19,8 +19,8 @@ class EfficiencyRatio(Measure):
     question = MOVES
     place = 20
     name = Words(
-        "How straight it moves",
-        "Πόσο ευθεία κινείται",
+        "Straightness of the move",
+        "Ευθύτητα της κίνησης",
     )
     trade_name = Words(
         "Efficiency ratio",

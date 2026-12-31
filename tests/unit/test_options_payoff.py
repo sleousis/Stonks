@@ -100,6 +100,42 @@ def test_structures_list_skips_exits_and_names_their_parameters():
     assert not listed["iron_condor"].holds_shares
 
 
+def test_a_new_structure_brings_its_own_payoff_facts(chain_snapshot, monkeypatch):
+    """One new module is enough: a collar says itself that it stands on
+    shares and which settings it takes, and its payoff is capped both ways."""
+    from stonks.options import structures as registry
+    from stonks.options.orders import ComboLeg
+    from stonks.options.structures._common import combo, pick
+
+    registry.structures()
+    for table in ("_STRUCTURES", "_BUILDERS"):
+        monkeypatch.setattr(registry, table, dict(getattr(registry, table)))
+
+    @registry.register_structure(
+        "test_collar", params=("dte", "put_delta", "call_delta"), holds_shares=True
+    )
+    def collar(req):
+        low = pick(req, "put", 0.25, 45)
+        high = pick(req, "call", 0.25, 45)
+        assert low is not None and high is not None
+        return combo(req, [ComboLeg("buy", 1, low.contract), ComboLeg("sell", 1, high.contract)], 1)
+
+    listed = {s.name: s for s in payoff_structures()}
+    assert listed["test_collar"].params == ("dte", "put_delta", "call_delta")
+    assert listed["test_collar"].holds_shares
+    built = structure_payoff("test_collar", chain_snapshot, {"dte": 45})
+    assert built is not None
+    assert (built.legs[0].shares, built.legs[0].quantity) == ("X.US", 100.0)
+    assert built.payoff.max_loss is not None and built.payoff.max_gain is not None
+
+
+def test_a_structure_says_what_it_takes_and_whether_it_holds_shares():
+    from stonks.options.structures import register_structure
+
+    with pytest.raises(TypeError):
+        register_structure("test_silent")  # type: ignore[call-arg]
+
+
 def test_structure_payoff_builds_legs_from_the_chain(chain_snapshot):
     built = structure_payoff("bull_call_spread", chain_snapshot, {"dte": 45})
     assert built is not None

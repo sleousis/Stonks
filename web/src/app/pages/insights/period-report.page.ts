@@ -10,6 +10,7 @@ import {
 
 import { InsightsService } from '../../api/insights.service';
 import type { PeriodReportView } from '../../api/models';
+import { PortfolioService } from '../../api/portfolio.service';
 import { MISSING, formatDate, formatMoney, formatPercent, isoDay } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -58,6 +59,35 @@ export function periodKeys(kind: Kind, now = new Date()): string[] {
     const m = latest - i;
     return `${Math.floor(m / 12)}-${pad((m % 12) + 1)}`;
   });
+}
+
+/** The period of one kind that holds `day` (YYYY-MM-DD). */
+export function periodOf(kind: Kind, day: string): string {
+  const [year, month] = day.split('-');
+  if (kind === 'year') return year;
+  return kind === 'month' ? `${year}-${month}` : `${year}-Q${Math.ceil(Number(month) / 3)}`;
+}
+
+/**
+ * The periods a portfolio can report on: from its first saved value on, and
+ * always the running one. Keys of one kind sort as text.
+ */
+export function heldPeriods(kind: Kind, keys: readonly string[], firstDay: string | null) {
+  const from = firstDay ? periodOf(kind, firstDay) : null;
+  return keys.filter((key, i) => i === 0 || (from !== null && key >= from));
+}
+
+/**
+ * The period the page opens on: the last finished one, which a report is
+ * usually for, unless the portfolio had no two days in it. Then the running
+ * one, so the page never opens on an empty report (U-27).
+ */
+export function openingPeriod(kind: Kind, keys: readonly string[], firstDay: string | null) {
+  if (!firstDay) return keys[0];
+  const second = new Date(`${firstDay}T00:00:00Z`);
+  second.setUTCDate(second.getUTCDate() + 1);
+  const from = periodOf(kind, second.toISOString().slice(0, 10));
+  return keys.length > 1 && from <= keys[1] ? keys[1] : keys[0];
 }
 
 /** "March 2026", "Q1 2026" or "2026". */
@@ -344,19 +374,33 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
 })
 export class PeriodReportPage {
   private readonly api = inject(InsightsService);
+  private readonly books = inject(PortfolioService);
   private readonly ctx = inject(PortfolioContextService);
   private readonly printer = inject(PrintService);
 
   protected readonly book = computed(() => bookState(this.ctx));
   protected readonly kinds = KINDS;
   protected readonly kind = signal<Kind>('month');
-  protected readonly keys = computed(() => periodKeys(this.kind()));
-  /** The last finished period first: the one a report is usually for. */
-  protected readonly period = linkedSignal(() => this.keys()[1]);
+  /** The day of the portfolio's first saved value; null before it has one. */
+  private readonly history = resource({
+    params: () => (this.book() === 'ready' ? { portfolio: this.ctx.selectedId() } : undefined),
+    loader: async () => (await this.books.pnl({ view: 'overview' })).first_day ?? null,
+  });
+  /** Known, or not to be had: then every period is offered, as before. */
+  private readonly settled = computed(() => this.history.hasValue() || !!this.history.error());
+  protected readonly keys = computed(() => {
+    const all = periodKeys(this.kind());
+    return this.history.hasValue() ? heldPeriods(this.kind(), all, this.history.value()) : all;
+  });
+  protected readonly period = linkedSignal(() =>
+    this.history.hasValue()
+      ? openingPeriod(this.kind(), this.keys(), this.history.value())
+      : this.keys()[1],
+  );
 
   protected readonly report = resource({
     params: () =>
-      this.book() === 'ready'
+      this.book() === 'ready' && this.settled()
         ? { portfolio: this.ctx.selectedId(), period: this.period() }
         : undefined,
     loader: ({ params }) => this.api.periodReport(params.period),

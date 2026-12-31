@@ -86,7 +86,8 @@
   }
 
   dd {
-    margin: 0;
+    // On a line of its own it still ends at the right edge.
+    margin: 0 0 0 auto;
     text-align: right;
   }
 }

@@ -120,7 +120,7 @@ The generic property test still applies: rules never increase max loss or gross 
 
 Option strategies usually reuse an equity view, then choose a structure. So the contract splits in two:
 1. The strategy returns **intents**: `OptionIntent(underlying, structure, params)`, e.g. `("AAPL.US", "covered_call", {"delta": 0.30, "dte": 35})`.
-2. A **structure registry** (`options/structures/*.py`, `@register_structure`) turns an intent into legs with a `LegSelector` over the chain snapshot (nearest delta, nearest DTE, liquidity filters).
+2. A **structure registry** (`options/structures/*.py`, `@register_structure`, which also takes the settings a structure reads and whether it stands on shares held) turns an intent into legs with a `LegSelector` over the chain snapshot (nearest delta, nearest DTE, liquidity filters).
 
 This keeps selection logic in one place and lets any equity strategy drive an options overlay.
 

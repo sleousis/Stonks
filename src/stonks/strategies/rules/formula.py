@@ -39,7 +39,7 @@ __all__ = ["CROSS_MESSAGE", "bars_needed", "fields_of", "formula_node", "formula
 MAX_LOOKBACK = 1000
 
 CROSS_MESSAGE = (
-    "a formula in a strategy works on one name at a time; to compare names with each other, "
+    "a formula in a strategy works on one stock at a time; to compare stocks with each other, "
     "connect it to a Score"
 )
 
