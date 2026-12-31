@@ -322,7 +322,7 @@ def not_mine_cmd(
     try:
         done = answer_flow(state, portfolio, month, key, actor=cli_common.shell_actor_name())
     except ValueError as exc:
-        console.print(str(exc), markup=False)
+        err_console.print(str(exc), markup=False)
         raise typer.Exit(1) from exc
     finally:
         state.close()

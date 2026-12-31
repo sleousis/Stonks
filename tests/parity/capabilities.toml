@@ -4482,3 +4482,32 @@ routes = ["GET /api/retirement-choices", "POST /api/retirement-choices/{choice_i
 console = ["listRetirementChoices", "answerRetirementChoice"]
 cli = { limited = "the owner answers on the console Today card, reminded after 3 days" }
 mcp = { limited = "a choice about real positions stays with the owner in the console" }
+
+# ---- paper futures ---------------------------------------------------------------
+
+[[capability]]
+id = "futures.contracts"
+domain = "data"
+title = "The stored futures contracts, and store their terms and daily prices from a file (REQ-LEAD-FUT-4)"
+routes = ["GET /api/futures/contracts", "POST /api/futures/contracts", "POST /api/futures/prices"]
+console = { limited = "an operator stores this from a file of their own, in the CLI or the API" }
+cli = ["stonks futures contracts", "stonks futures import-contracts", "stonks futures import-prices"]
+mcp = { limited = "an operator stores this from a file of their own, in the CLI or the API" }
+
+[[capability]]
+id = "futures.book"
+domain = "portfolio"
+title = "A paper futures book on a simulated portfolio: open it, hold a contract and see its rolls (REQ-LEAD-FUT-4)"
+routes = ["GET /api/futures/books/{portfolio_id}", "POST /api/futures/books/{portfolio_id}", "PUT /api/futures/books/{portfolio_id}/position"]
+console = { limited = "not in the console yet: research on paper from the API and the CLI" }
+cli = ["stonks futures open", "stonks futures hold", "stonks futures show"]
+mcp = { limited = "paper futures stay with the person in the API and the CLI, no assistant tool opens a position" }
+
+[[capability]]
+id = "futures.run"
+domain = "ops"
+title = "Mark every paper futures book on the day's prices and roll what is due (REQ-LEAD-FUT-4)"
+routes = ["POST /api/futures/run"]
+console = { limited = "run by the scheduler after each session" }
+cli = "stonks futures run"
+mcp = { limited = "run by the scheduler after each session" }
