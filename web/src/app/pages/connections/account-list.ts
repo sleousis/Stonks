@@ -4,7 +4,7 @@ import type { ConnectedAccountView } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { portfolioModeNote } from '../../shared/live-stages';
+import { portfolioModeNote } from '../../shared/mode-words';
 import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 

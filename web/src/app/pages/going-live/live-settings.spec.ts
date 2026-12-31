@@ -251,8 +251,7 @@ describe('LiveSettings', () => {
         updated_by: null,
       });
       const prof = await nextRequest(http, '/api/portfolios/pf_live/live/account-profile');
-      if (profile) prof.flush(profile);
-      else prof.flush({ detail: 'none' }, { status: 404, statusText: 'Not Found' });
+      prof.flush(profile ?? null);
       (await nextRequest(http, '/api/portfolios/pf_live/live/rules')).flush(RULES);
       (await nextRequest(http, '/api/portfolios/pf_live/live/stage')).flush(stage);
       (await nextRequest(http, '/api/portfolios/pf_live/live/gate-report')).flush(REPORT);

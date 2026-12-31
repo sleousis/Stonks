@@ -14,7 +14,7 @@ import {
   resetUserMfa,
   resetUserPassword,
   updateUser,
-} from './generated/sdk.gen';
+} from './generated/sdk/auth.gen';
 import type { InviteRequest, UserCreateRequest, UserUpdateRequest, UserView } from './models';
 
 /** A person as the New sign-ups view reads them (open sign-up, section 3). */

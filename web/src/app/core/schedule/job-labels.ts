@@ -1,5 +1,5 @@
 import type { ScheduledJobView } from '../../api/models';
-import { humanize } from '../../shared/ui/param-form/param-spec';
+import { humanize } from '../../shared/humanize';
 import { msg, t } from '../i18n/translate';
 
 /**

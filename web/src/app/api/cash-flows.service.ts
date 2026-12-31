@@ -8,7 +8,7 @@ import {
   listCashFlows,
   recordCashFlow,
   reverseCashFlow,
-} from './generated/sdk.gen';
+} from './generated/sdk/portfolio.gen';
 import type { CashFlowCreate } from './generated/types.gen';
 
 /**

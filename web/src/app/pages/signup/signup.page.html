@@ -11,7 +11,13 @@
       <p class="callout" data-tone="error" role="alert">{{ message }}</p>
     }
 
-    <form class="ps-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <form
+      class="ps-form"
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+      (mousedown)="holdStill($event)"
+      novalidate
+    >
       <div class="field">
         <label [for]="ids.email">{{ copy.F3.label | t }}</label>
         <input

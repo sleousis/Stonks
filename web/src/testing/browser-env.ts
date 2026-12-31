@@ -19,4 +19,10 @@ for (const win of windows) {
   win['cancelAnimationFrame'] = (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle);
 }
 
+// The browser of someone who signed in: the console asks who they are only
+// when it holds this cookie (SessionService). A spec about a visitor drops it.
+beforeEach(() => {
+  document.cookie = 'stonks_csrf=test; path=/';
+});
+
 export {};

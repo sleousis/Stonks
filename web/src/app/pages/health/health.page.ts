@@ -77,7 +77,7 @@ import {
 import { PriceCheckPanel } from './price-check-panel';
 import { ReconcilePanel } from './reconcile-panel';
 import { DeploysService } from '../../api/deploys.service';
-import { versionText } from '../ops/deploy-labels';
+import { versionText } from '../../shared/version-text';
 
 const RECENT_FAILURES = 10;
 

@@ -25,7 +25,7 @@ import {
   reviewJournalTrade,
   saveJournalDayNote,
   updatePlaybook,
-} from './generated/sdk.gen';
+} from './generated/sdk/journal.gen';
 import type {
   AnnotationRequest,
   DayNoteRequest,
