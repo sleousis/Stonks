@@ -16,8 +16,7 @@ import {
 } from '../../shared/ui/risk-limits-panel';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
-
-const MIN_REASON = 3;
+import { reasonLongEnough } from '../../core/confirm/reason';
 
 /**
  * One portfolio's own risk limits (REQ-ACCT-PF-6): the same four limits as
@@ -158,7 +157,7 @@ export class PortfolioLimitsSheet {
   protected readonly tried = signal(false);
   protected readonly busy = signal(false);
 
-  protected readonly noReason = computed(() => this.reason().trim().length < MIN_REASON);
+  protected readonly noReason = computed(() => !reasonLongEnough(this.reason()));
   /** The first field to fix, once Save was tried. */
   protected readonly wrong = computed(() => {
     const parsed = this.tried() ? limitsOf(this.draft()) : null;

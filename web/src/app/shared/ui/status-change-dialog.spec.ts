@@ -78,6 +78,15 @@ describe('StatusChangeDialog', () => {
     await expect(second).resolves.toBeNull();
   });
 
+  it('takes the length its route needs, without words about an override', async () => {
+    await open({ minReason: 3, maxReason: 500, reasonHint: 'Kept with the order.' });
+    expect(form().querySelector('textarea')!.maxLength).toBe(500);
+    expect(hint()).toBe('Kept with the order.');
+    expect(fillDialog(fixture, { reason: 'ok' }).disabled).toBe(true);
+    expect(fillDialog(fixture, { reason: 'too big' }).disabled).toBe(false);
+    expect(hint()).toBe('Kept with the order.');
+  });
+
   it('counts down the characters an override reason needs', async () => {
     await open({ override: true, minReason: OVERRIDE_MIN_REASON, typedConfirmation: 'override' });
     expect(form().textContent).toContain('Why override the gate?');

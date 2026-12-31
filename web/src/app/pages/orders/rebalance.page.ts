@@ -35,6 +35,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { REASON_MAX, reasonLongEnough } from '../../core/confirm/reason';
 
 type Source = 'targets' | 'strategy';
 type AlgoChoice = 'plain' | 'adaptive' | 'twap' | 'vwap';
@@ -361,12 +362,13 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
             aria-required="true"
             [placeholder]="'Why you rebalance (needed)' | t"
             name="reason"
+            [attr.maxlength]="reasonMax"
             [(ngModel)]="reason"
           />
           <button
             type="button"
             class="btn btn-primary"
-            [disabled]="busy() || trades().length === 0 || !canTrade() || reason.trim().length < 3"
+            [disabled]="busy() || trades().length === 0 || !canTrade() || !reasonOk(reason)"
             (click)="write()"
           >
             {{
@@ -668,6 +670,8 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
   `,
 })
 export class RebalancePage {
+  protected readonly reasonMax = REASON_MAX;
+  protected readonly reasonOk = reasonLongEnough;
   private readonly api = inject(ExecutionService);
   private readonly portfolioApi = inject(PortfolioService);
   private readonly ctx = inject(PortfolioContextService);

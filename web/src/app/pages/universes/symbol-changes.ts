@@ -14,6 +14,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { reasonLongEnough } from '../../core/confirm/reason';
 
 const TICKER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -64,7 +65,7 @@ export class SymbolChanges {
     if (from && !DAY.test(from)) out.from = t('Pick a day or leave it empty.');
     else if (from && DAY.test(this.validTo()) && from > this.validTo())
       out.from = t('The first day must be on or before the change.');
-    if (this.reason().trim().length < 3) out.reason = t('Say why in a few words.');
+    if (!reasonLongEnough(this.reason())) out.reason = t('Say why in a few words.');
     return out;
   });
 

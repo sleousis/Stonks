@@ -35,13 +35,13 @@ import {
   withLiveImpact,
 } from './deploy-labels';
 import { RestartCard } from './restart-card';
+import { reasonLongEnough } from '../../core/confirm/reason';
 
 /** The docs section on automatic deploys (docs/deploy.md). */
 export const DEPLOY_DOCS =
   'https://github.com/sleousis/Stonks/blob/main/docs/deploy.md#automatic-deploys-on-the-home-pc';
 /** The Deploys view refreshes this often: a deploy moves in minutes. */
 export const DEPLOYS_REFRESH_MS = 15_000;
-const MIN_REASON = 3;
 
 /**
  * Operations > Deploys (REQ-OPS-CD-26): automatic updates of the app on the
@@ -386,9 +386,7 @@ export class DeploysPage {
   protected readonly auto = autoRefresh(() => [this.view], { everyMs: DEPLOYS_REFRESH_MS });
   protected readonly reason = signal('');
   protected readonly sending = signal(false);
-  protected readonly canSend = computed(
-    () => !this.sending() && this.reason().trim().length >= MIN_REASON,
-  );
+  protected readonly canSend = computed(() => !this.sending() && reasonLongEnough(this.reason()));
 
   protected readonly standfirst = computed(() => {
     if (!this.view.hasValue()) return t('Automatic updates of Stonks on the home PC.');

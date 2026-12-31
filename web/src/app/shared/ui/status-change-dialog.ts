@@ -9,6 +9,7 @@ import { ModeStamp } from './mode-stamp';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { HoldButton } from './sheet-hold-button';
 import { StatusPill } from './status-pill';
+import { REASON_MIN } from '../../core/confirm/reason';
 
 /** A promotion override needs a reason of at least this many characters (API rule). */
 export const OVERRIDE_MIN_REASON = 20;
@@ -52,6 +53,8 @@ export interface StatusChangeOptions {
   tone?: 'default' | 'danger';
   /** Characters the reason needs (1 = required, 20 for an override). */
   minReason: number;
+  /** The longest reason its route takes, 1000 characters by default. */
+  maxReason?: number;
   reasonHint?: string;
   /** The trader must type this exact text to enable the confirm button. */
   typedConfirmation?: string;
@@ -203,7 +206,7 @@ let nextId = 0;
             <textarea
               class="input reason"
               rows="3"
-              maxlength="1000"
+              [attr.maxlength]="req.maxReason ?? 1000"
               [id]="id + '-reason'"
               [attr.aria-describedby]="id + '-reason-hint'"
               [attr.aria-invalid]="showReasonError()"
@@ -367,7 +370,7 @@ export class StatusChangeDialog {
     const req = this.current();
     if (!req) return '';
     const min = req.minReason;
-    if (min > 1) {
+    if (min > REASON_MIN) {
       const left = Math.max(0, min - this.reasonLength());
       return left
         ? t('At least {min} characters, {left} more to go. It is kept in the audit history.', {
@@ -376,7 +379,11 @@ export class StatusChangeDialog {
           })
         : t('Kept in the audit history with your override.');
     }
-    if (this.showReasonError()) return t('Enter a reason to continue.');
+    if (this.showReasonError()) {
+      return min > 1
+        ? t('Say why in a few words (at least {min} characters).', { min })
+        : t('Enter a reason to continue.');
+    }
     return req.reasonHint
       ? t(req.reasonHint)
       : t('Kept in the status history so others can see why.');

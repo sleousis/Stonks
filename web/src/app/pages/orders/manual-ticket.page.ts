@@ -61,6 +61,7 @@ import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
 import { costsLine } from '../../shared/ui/order-costs';
 import { bookLines, brokerCostLines, brokerQuoteLine } from './broker-preview';
+import { reasonLongEnough } from '../../core/confirm/reason';
 import { type HasUnsavedChanges, warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 type Side = 'buy' | 'sell';
@@ -1189,7 +1190,7 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     if (isStop(this.orderType()) && !(Number(this.trigger()) > 0)) {
       out.trigger = t('Enter a trigger price above zero.');
     }
-    if (this.reason().trim().length < 3) {
+    if (!reasonLongEnough(this.reason())) {
       out.reason = t('Say why in a few words (3 letters or more).');
     }
     this.planErrors(out);

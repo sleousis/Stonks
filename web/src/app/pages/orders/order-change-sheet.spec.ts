@@ -60,6 +60,20 @@ describe('OrderChangeSheet', () => {
     expect(await result).toBeNull();
   });
 
+  it('takes no shorter reason than the server does', async () => {
+    void fixture.componentInstance.open(ORDER, false);
+    fixture.detectChanges();
+    const reason = form().querySelector<HTMLTextAreaElement>('#co-reason')!;
+    reason.value = 'ok';
+    reason.dispatchEvent(new Event('input'));
+    form().querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    fixture.detectChanges();
+    expect(form().querySelector('#co-reason-hint')?.textContent).toContain('3 letters or more');
+    expect(reason.getAttribute('aria-invalid')).toBe('true');
+    await tick(5);
+    expect(http.match(() => true)).toHaveLength(0);
+  });
+
   it('cannot be closed while the change is on its way, and resolves with the new order', async () => {
     const result = fixture.componentInstance.open(ORDER, false);
     fixture.detectChanges();

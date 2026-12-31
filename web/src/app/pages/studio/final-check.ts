@@ -25,12 +25,11 @@ import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { JobProgress } from '../../shared/ui/job-progress';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { say } from './flow/flow-model';
+import { reasonLongEnough } from '../../core/confirm/reason';
 
 /** What it can wait for that the page itself can bring a person to. */
 export type FinalCheckStep = 'unfinished' | 'hypothesis' | 'lab_run';
 const STEPS: readonly string[] = ['unfinished', 'hypothesis', 'lab_run'];
-/** The shortest reason the server takes. */
-const MIN_REASON = 3;
 
 /**
  * The final check (REQ-FLOW-HONEST-8, -9): the strategy's history as one
@@ -90,7 +89,7 @@ export class FinalCheck {
     const done = this.view()?.waits_for.find((w) => w.code === 'done');
     return done && !this.result() ? done.text : null;
   });
-  protected readonly shortReason = computed(() => this.reason().trim().length < MIN_REASON);
+  protected readonly shortReason = computed(() => !reasonLongEnough(this.reason()));
   /** Versions saved after the one that was checked. */
   protected readonly newer = computed(() => {
     const v = this.view();

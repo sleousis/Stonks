@@ -8,10 +8,10 @@ import { ToastService } from '../../core/notify/toast.service';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { ASSET_CLASS_LABELS, assetClassLabel } from '../data/data-labels';
+import { reasonLongEnough } from '../../core/confirm/reason';
 
 type AssetClass = NonNullable<TradingScopeView['asset_classes']>[number];
 const CLASSES = Object.keys(ASSET_CLASS_LABELS) as AssetClass[];
-const MIN_REASON = 3;
 
 /** "us, lse US" as the market codes ["US", "LSE"]. */
 export function marketCodes(text: string): string[] {
@@ -170,7 +170,7 @@ export class TradingScopeSheet {
   protected readonly badMarket = computed(
     () => marketCodes(this.markets()).find((m) => !/^[A-Z0-9]{1,16}$/.test(m)) ?? null,
   );
-  protected readonly noReason = computed(() => this.reason().trim().length < MIN_REASON);
+  protected readonly noReason = computed(() => !reasonLongEnough(this.reason()));
 
   async open(p: PortfolioRef): Promise<void> {
     this.loaded.set(false);

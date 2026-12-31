@@ -15,9 +15,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState } from '../../shared/ui/states';
 import { TickerName } from '../../shared/ticker/ticker-name';
-
-const REASON_MIN = 3;
-const REASON_MAX = 500;
+import { REASON_MAX, reasonLongEnough } from '../../core/confirm/reason';
 
 type LoadState = 'loading' | 'ready' | 'failed';
 
@@ -281,9 +279,7 @@ export class EngineBooksPanel {
   protected readonly stopping = signal<EngineBookView | null>(null);
   protected readonly reason = signal('');
   protected readonly busy = signal(false);
-  protected readonly canSubmit = computed(
-    () => !this.busy() && this.reason().trim().length >= REASON_MIN,
-  );
+  protected readonly canSubmit = computed(() => !this.busy() && reasonLongEnough(this.reason()));
 
   constructor() {
     void this.load();

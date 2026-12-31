@@ -195,6 +195,47 @@ describe('ConfirmDialog', () => {
     await expect(answer).resolves.toBe('Checked the fills');
   });
 
+  it('waits for a reason the server takes, and says how long it must be', async () => {
+    const { fixture, confirm, el, button } = await setup();
+    const answer = confirm.confirmWithReason({
+      title: 'Decline?',
+      message: 'm',
+      confirmLabel: 'Decline',
+      reason: { hint: 'They read it.' },
+    });
+    await fixture.whenStable();
+    const box = el.querySelector<HTMLTextAreaElement>('#confirm-reason')!;
+    const hint = () => el.querySelector('#confirm-reason-hint')!.textContent!.trim();
+    expect(hint()).toBe('They read it.');
+    expect(box.maxLength).toBe(500);
+    box.value = 'ok';
+    box.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(button('Decline').disabled).toBe(true);
+    expect(hint()).toBe('Say why in a few words (at least 3 characters).');
+    box.value = 'too new';
+    box.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(button('Decline').disabled).toBe(false);
+    expect(hint()).toBe('They read it.');
+    button('Decline').click();
+    await expect(answer).resolves.toBe('too new');
+  });
+
+  it('stops typing where a route with a shorter limit does', async () => {
+    const { fixture, confirm, el, button } = await setup();
+    const answer = confirm.confirmWithReason({
+      title: 't',
+      message: 'm',
+      confirmLabel: 'Go',
+      reason: { max: 300 },
+    });
+    await fixture.whenStable();
+    expect(el.querySelector<HTMLTextAreaElement>('#confirm-reason')!.maxLength).toBe(300);
+    button('Cancel').click();
+    await answer;
+  });
+
   it('gives null back when a reason ticket is cancelled', async () => {
     const { fixture, confirm, button } = await setup();
     const answer = confirm.confirmWithReason({ title: 't', message: 'm', confirmLabel: 'Go' });

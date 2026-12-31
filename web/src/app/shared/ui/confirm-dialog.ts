@@ -5,6 +5,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ModeStamp } from './mode-stamp';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { SideTag } from './side-tag';
+import { REASON_MAX, REASON_MIN, reasonLongEnough } from '../../core/confirm/reason';
 
 /**
  * Renders ConfirmService requests in a modal sheet. Mounted once, in the
@@ -79,13 +80,19 @@ import { SideTag } from './side-tag';
                 id="confirm-reason"
                 class="input"
                 rows="2"
-                maxlength="500"
+                [attr.maxlength]="r.max ?? reasonMax"
                 aria-describedby="confirm-reason-hint"
                 [value]="reason()"
                 (input)="reason.set($any($event.target).value)"
               ></textarea>
               <p id="confirm-reason-hint" class="hint">
-                {{ r.hint ?? 'Kept in the audit log.' | t }}
+                @if (shortReason()) {
+                  {{
+                    'Say why in a few words (at least {min} characters).' | t: { min: reasonMin }
+                  }}
+                } @else {
+                  {{ r.hint ?? 'Kept in the audit log.' | t }}
+                }
               </p>
             </div>
           }
@@ -122,12 +129,18 @@ export class ConfirmDialog {
   protected readonly request = this.confirm.request;
   protected readonly typed = linkedSignal({ source: this.request, computation: () => '' });
   protected readonly reason = linkedSignal({ source: this.request, computation: () => '' });
+  protected readonly reasonMin = REASON_MIN;
+  protected readonly reasonMax = REASON_MAX;
+  /** Started, but shorter than the server takes: the hint says how much it needs. */
+  protected readonly shortReason = computed(
+    () => !!this.reason().trim() && !reasonLongEnough(this.reason()),
+  );
   protected readonly canConfirm = computed(() => {
     const req = this.request();
     return (
       !!req &&
       typedMatches(req.typedConfirmation, this.typed()) &&
-      (!req.reason || this.reason().trim().length > 0)
+      (!req.reason || reasonLongEnough(this.reason()))
     );
   });
 

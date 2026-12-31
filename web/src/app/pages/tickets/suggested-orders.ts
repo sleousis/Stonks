@@ -41,6 +41,7 @@ import { costsLine } from '../../shared/ui/order-costs';
 import { refusalOf } from '../orders/order-refusal';
 import { TaxPreviewPanel, type TaxQuestion } from '../orders/tax-preview';
 import { plainValue } from '../../core/http/open-enum';
+import { REASON_MAX } from '../../core/confirm/reason';
 
 type DraftStatus = OrderDraftView['status'];
 
@@ -574,6 +575,7 @@ export class SuggestedOrders {
       confirmLabel: t('Reject'),
       tone: d.live ? 'danger' : 'default',
       minReason: 0,
+      maxReason: REASON_MAX,
       reasonHint: t('Optional. Kept with the suggested order.'),
     });
     if (!body) return;

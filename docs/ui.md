@@ -230,6 +230,13 @@ this, Studio drafts save first and ask only when that fails, and System
 settings asks before dropping edits. When the session ends instead,
 `FormKeeperService` keeps the typed text for after sign-in.
 
+#### How long a reason is
+
+`core/confirm/reason.ts` holds the one rule: 3 to 500 characters, as the API
+asks. `confirmWithReason()` applies it by itself, and a form with its own
+reason field uses `reasonLongEnough()` and `REASON_MAX`. An override asks for
+20 characters.
+
 #### Status changes need a reason (governance)
 
 Promote, move to shadow, retire (Strategies) and enable, disable (Studio)
