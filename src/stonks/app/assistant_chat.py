@@ -1777,6 +1777,9 @@ class AssistantChatService(
         try:
             yield
         except BaseException:
+            for conversation_id, (asked, _model) in list(self._turn_models.items()):
+                if asked == turn_id:
+                    del self._turn_models[conversation_id]
             try:
                 self.store.undo_start(turn_id, leaf_id)
             except Exception as exc:
