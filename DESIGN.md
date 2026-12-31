@@ -310,7 +310,7 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 - **Display** (Expanded 800, fluid 36 to 64px, 0.98): the signed-out landing thesis only, with its second line in muted ink.
 - **Headline** (Expanded 800, 34px, 26px on phones): the single H1 on each page.
 - **Title** (650, 17px): section titles on the ink rule, with a muted count beside them: mono when it is a bare number, Archivo with tabular figures when it has words ("1 snapshot", "0 of 20").
-- **Lead** (400, 15px, 17px on phones, 1.47): the one standfirst sentence under a page title, built from data.
+- **Lead** (400, 15px, 16px on phones, 1.47): the one standfirst sentence under a page title, built from data.
 - **Body** (400, 14px, 16px on phones, 1.5): running text. Notes and helpers are 12.5px, 14px on phones.
 - **Cell** (13.5px, `--text-cell`): table cells, on every screen, so a table stays dense on a phone too. **Control** (13.5px, 15px on phones, `--text-control`): buttons and text actions. Text in a field is 16px on phones and on every touch screen, so iOS does not zoom.
 - **Label** (550, 12px): field labels, table headers, meta, chips. Sentence case.
@@ -384,7 +384,7 @@ Quiet and certain: secondary by default, one cobalt primary per view.
 ### Cards / Containers
 There are no cards. The only boxes are:
 - **Sheet** (raised, 10px, hairline, 20px padding): dialogs, menus, forms edited in place.
-- **Callout** (sunk, 10px, 16px padding, text at `--measure`): a plain explanation. With a warn or loss tone it tints and gains a 45% hairline in that tone all the way round.
+- **Callout** (sunk, 10px, 16px padding, text at `--measure`; 12px padding and 14px text on phones): a plain explanation. With a warn or loss tone it tints and gains a 45% hairline in that tone all the way round.
 - **Band** (cobalt soft, cobalt line, 10px): a one-time prompt or setup step.
 
 ### Inputs / Fields

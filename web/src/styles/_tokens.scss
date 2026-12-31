@@ -52,7 +52,7 @@
   --text-compact: 0.8125rem; // 13px: group labels and compact buttons
   --text-cell: 0.84375rem; // 13.5px: table cells, on every screen
   --text-control: 0.84375rem; // 13.5px: buttons and text actions, 15px on phones
-  --text-md: 0.84375rem; // 13.5px: callouts and dense text, 16px on phones
+  --text-md: 0.84375rem; // 13.5px: callouts and dense text, 15px on phones
   --text-body: 0.875rem; // 14px: body
   --text-lead: 0.9375rem; // 15px: the standfirst under a title
   --text-section: 1.0625rem; // 17px: section titles
@@ -313,13 +313,15 @@
     --control-h-compact: var(--touch-min);
     --input-h: var(--touch-min);
 
-    // Text to read is 16px and notes are 14px. Tables keep --text-cell.
+    // Text to read is 16px, notes and callouts are 14px. Tables keep
+    // --text-cell. The rail and other dense text stop at 15px: at 16px the
+    // halt line wraps and pushes the first waiting order off the screen.
     --text-sm: 0.875rem;
     --text-compact: 0.875rem;
     --text-control: 0.9375rem;
-    --text-md: 1rem;
+    --text-md: 0.9375rem;
     --text-body: 1rem;
-    --text-lead: 1.0625rem;
+    --text-lead: 1rem;
     --text-section: 1.125rem;
   }
 }

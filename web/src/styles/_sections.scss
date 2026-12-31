@@ -229,10 +229,20 @@
     margin-top: var(--space-1);
   }
 
+  // A note beside the content: on a phone it takes the note size.
+  @include bp.phone {
+    padding: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
   .callout-title {
     color: var(--ink);
     font-size: var(--text-md);
     font-weight: var(--weight-semibold);
+
+    @include bp.phone {
+      font-size: var(--text-sm);
+    }
   }
 
   &[data-tone='warn'] {

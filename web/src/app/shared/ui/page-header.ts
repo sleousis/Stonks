@@ -130,7 +130,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     @include bp.phone {
       .page-header {
         gap: var(--space-4);
-        margin-bottom: var(--space-6);
+        margin-bottom: var(--space-4);
       }
       .back {
         min-height: var(--touch-min);

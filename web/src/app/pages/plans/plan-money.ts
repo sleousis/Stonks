@@ -164,8 +164,10 @@ const RECENT = 6;
       color: var(--muted);
       font-size: var(--text-sm);
     }
+    /* Column names wrap, so a long one never pushes the page sideways. */
     thead .num {
       font-family: var(--font-sans);
+      white-space: normal;
     }
     td.num,
     thead .num {
