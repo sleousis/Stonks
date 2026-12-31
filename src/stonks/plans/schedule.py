@@ -47,7 +47,7 @@ def _months(cadence: str) -> int:
         return 1
     if cadence == "quarterly":
         return 3
-    raise ValueError(f"unknown cadence {cadence!r}; use one of {', '.join(CADENCES)}")
+    raise ValueError(f"unknown cadence {cadence!r}, use one of {', '.join(CADENCES)}")
 
 
 def due_date(first: date, cadence: Cadence, step: int) -> date:
@@ -66,7 +66,7 @@ def due_date(first: date, cadence: Cadence, step: int) -> date:
 def due_dates(first: date, cadence: Cadence, start: date, end: date) -> list[date]:
     """Every due date with ``start <= day <= end``, in order."""
     if cadence not in CADENCES:
-        raise ValueError(f"unknown cadence {cadence!r}; use one of {', '.join(CADENCES)}")
+        raise ValueError(f"unknown cadence {cadence!r}, use one of {', '.join(CADENCES)}")
     out: list[date] = []
     for step in range(_MAX_STEPS):
         day = due_date(first, cadence, step)
@@ -80,7 +80,7 @@ def due_dates(first: date, cadence: Cadence, start: date, end: date) -> list[dat
 def next_due(first: date, cadence: Cadence, on_or_after: date) -> date:
     """The first due date on or after ``on_or_after``."""
     if cadence not in CADENCES:
-        raise ValueError(f"unknown cadence {cadence!r}; use one of {', '.join(CADENCES)}")
+        raise ValueError(f"unknown cadence {cadence!r}, use one of {', '.join(CADENCES)}")
     for step in range(_MAX_STEPS):
         day = due_date(first, cadence, step)
         if day >= on_or_after:

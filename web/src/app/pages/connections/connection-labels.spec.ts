@@ -41,6 +41,14 @@ describe('connection labels', () => {
   it('says whether a broker only reads or also trades when allowed (F53)', () => {
     expect(providerReach(ALPACA)).toBe('Reads, and places orders when you allow it.');
     expect(providerReach(SNAPTRADE)).toBe('Reads only. It never places an order there.');
+    // REQ-LEAD-BRK-5: a broker that could trade but has not passed the checks says why
+    expect(
+      providerReach({
+        ...ALPACA,
+        can_trade: false,
+        read_only_reason: 'Stonks has no broker checks for this route yet, so it only reads.',
+      }),
+    ).toBe('Reads only for now. Stonks has no broker checks for this route yet, so it only reads.');
   });
 
   it('offers a paper switch only for key brokers that can trade', () => {

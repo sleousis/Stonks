@@ -77,6 +77,7 @@ from stonks.execution.order_state import (
     can_transition,
     current_state,
     mark_unknown,
+    unknown_tickers,
     write_state,
 )
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order
@@ -110,6 +111,8 @@ CANCEL_WORDS: Mapping[str, str] = {
     "duplicate": "another stop already protects the position",
 }
 
+#: Why a position has no stop while an order for its share is ``unknown``.
+NO_ANSWER_YET = "another order for it has no answer from the broker yet"
 #: Why a position gets no stop while the splits cannot be read.
 SPLITS_UNREAD = "a split may have changed it and the data was not readable"
 
@@ -692,17 +695,30 @@ def send_stop_plan(
     Every order goes through the state machine and is synced by client id
     right after. A failure leaves the row for reconciliation and never
     raises. A broker that cannot hold a stop gets no new one, so the ledger
-    keeps no order it was always going to refuse."""
+    keeps no order it was always going to refuse.
+
+    No new stop goes out for a share that has an order with no answer yet
+    (REQ-LEAD-BRK-4): that order may have sold the shares already. A stop
+    that was to be replaced then keeps working. The next sync, after
+    reconciliation, does the rest."""
     cancelled: list[str] = []
     placed: list[str] = []
     failed: list[str] = []
+    unprotected = list(plan.unprotected)
+    kept = len(plan.keep)
+    waiting = unknown_tickers(state, portfolio_id)
+    #: held shares whose old stop still works, or may
+    stopped: set[str] = set()
     for c in plan.cancel:
-        if _cancel_at_broker(state, broker, c, clock):
+        if c.reason == "resized" and c.stop.ticker in waiting and c.stop.state != "unknown":
+            kept += 1
+            stopped.add(c.stop.ticker)
+        elif _cancel_at_broker(state, broker, c, clock):
             cancelled.append(c.stop.client_id)
         else:
             failed.append(c.stop.client_id)
+            stopped.add(c.stop.ticker)
     refused = refuses_stops(broker)
-    unprotected = list(plan.unprotected)
     if refused is not None:
         unprotected += [(o.ticker, str(refused.sentence)) for o in plan.place]
     to_place = plan.place if refused is None else ()
@@ -716,6 +732,11 @@ def send_stop_plan(
             existing = current_state(state, cid)
             if existing is not None and existing not in ("rejected", "cancelled"):
                 continue  # sent before (a crash after the send)
+            if order.ticker in unknown_tickers(state, portfolio_id):
+                _log.warning("stops.held_by_unknown", client_id=cid)
+                if order.ticker not in stopped:
+                    unprotected.append((order.ticker, NO_ANSWER_YET))
+                continue
             result = send_one(
                 state,
                 cast("Broker", broker),
@@ -733,7 +754,7 @@ def send_stop_plan(
     sync = StopSync(
         placed=tuple(placed),
         cancelled=tuple(cancelled),
-        kept=len(plan.keep),
+        kept=kept,
         failed=tuple(failed),
         unprotected=tuple(unprotected),
     )

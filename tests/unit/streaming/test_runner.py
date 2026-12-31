@@ -272,7 +272,6 @@ def test_startup_inside_the_session_backfills_from_the_open(lake):
     r, _, _ = runner(
         [[trade(905), trade(1000)]],
         lake=lake,
-        finite=True,
         clock=clock,
         hours=FakeHours(),
         backfiller=backfill,
@@ -286,9 +285,7 @@ def test_startup_inside_the_session_backfills_from_the_open(lake):
 def test_no_startup_backfill_before_the_open(lake):
     backfill = FakeBackfiller()
     clock = FakeClock(at(-600))
-    r, _, _ = runner(
-        [[trade(1)]], lake=lake, finite=True, clock=clock, hours=FakeHours(), backfiller=backfill
-    )
+    r, _, _ = runner([[trade(1)]], lake=lake, clock=clock, hours=FakeHours(), backfiller=backfill)
     r.run()
     assert backfill.calls == []
 

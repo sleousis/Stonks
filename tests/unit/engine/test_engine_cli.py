@@ -26,6 +26,7 @@ def settings(tmp_path) -> Settings:
         state.migrate()
     s.engine = EngineSettings.model_validate(
         {
+            "run_in_app": False,
             "universe": list(TICKERS),
             "books": [{"id": "mm", "portfolio_id": "pf_default", "strategies": ["mm"]}],
         }
@@ -152,8 +153,15 @@ def test_a_replay_runs_beside_the_live_engine(settings, tmp_path, capsys) -> Non
 
 
 def test_run_is_refused_while_the_engine_is_off(settings, capsys) -> None:
+    settings.engine.enabled = False
     assert cli.main(["run"], settings=settings) == 2
     assert "off" in capsys.readouterr().err
+
+
+def test_run_is_refused_while_live_prices_are_off(settings, capsys) -> None:
+    settings.streaming.enabled = False
+    assert cli.main(["run"], settings=settings) == 2
+    assert "real-time prices are off" in capsys.readouterr().err
 
 
 def test_a_second_engine_is_refused(settings, tmp_path, capsys) -> None:

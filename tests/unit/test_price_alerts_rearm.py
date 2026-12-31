@@ -21,6 +21,7 @@ from stonks.price_alerts.evaluate import (
     run_price_alerts_from,
 )
 from stonks.store.lake import DuckDBLake
+from stonks.streaming.access import key_holder
 from tests.unit.test_price_alerts import _add_rule, _bars, _user
 
 NOW = datetime(2026, 4, 2, 22, 0, tzinfo=UTC)
@@ -180,8 +181,32 @@ def _minute_bars(lake, ticker: str, bars: list[tuple[str, float]]) -> None:
     )
 
 
+def _holder(state) -> str:
+    """The person whose data key the stream uses (LEAD7)."""
+    uid = key_holder(state)
+    assert uid is not None
+    return uid
+
+
+def test_an_intraday_run_checks_only_the_holder_of_the_data_key(state, lake):
+    """The vendor's prices during the day are for that person only
+    (LEAD7). The daily close is for everyone."""
+    bob = _user(state, "bob")
+    _bars(lake, "UP.US", [("2026-04-01", 99.0)])
+    _add_rule(state, "pal_b", bob, "crosses_above", ticker="UP.US", level=100.0)
+    _minute_bars(lake, "UP.US", [("2026-04-02 14:31", 100.4)])
+    now = datetime(2026, 4, 2, 14, 32, tzinfo=UTC)
+    sent: list = []
+    out = run_price_alerts(
+        state, lake, as_of=date(2026, 4, 2), publish=sent.append, now=now, intraday=True
+    )
+    assert (out.rules, out.fired, sent) == (0, 0, [])
+    _bars(lake, "UP.US", [("2026-04-02", 101.0)])
+    assert _run(state, lake, "2026-04-02", sent).fired == 1
+
+
 def test_an_intraday_run_checks_the_latest_minute_bar(state, lake):
-    alice = _user(state, "alice")
+    alice = _holder(state)
     _bars(lake, "UP.US", [("2026-03-31", 98.0), ("2026-04-01", 99.0)])
     _add_rule(
         state, "pal_a", alice, "crosses_above", ticker="UP.US", level=100.0, trigger_mode="every"
@@ -193,7 +218,7 @@ def test_an_intraday_run_checks_the_latest_minute_bar(state, lake):
         state, lake, as_of=date(2026, 4, 2), publish=sent.append, now=now, intraday=True
     )
     assert out.fired == 1
-    assert sent[0].body.endswith("at 2026-04-02T14:31:00Z")
+    assert sent[0].body.endswith("at 14:31 UTC on 2026-04-02")
     assert sent[0].dedupe_key == "price:pal_a:UP.US:2026-04-02T14:31:00Z"
     # The same minute again: nothing new.
     again = run_price_alerts(
@@ -209,7 +234,7 @@ def test_an_intraday_run_checks_the_latest_minute_bar(state, lake):
 def test_a_move_is_told_once_a_day_on_minute_bars(state, lake):
     """A rule from before the trigger modes fires every time and has no
     cooldown, so a move that stays true must not tell every new minute."""
-    alice = _user(state, "alice")
+    alice = _holder(state)
     _bars(lake, "UP.US", [("2026-03-26", 100.0), ("2026-04-01", 100.5)])
     _add_rule(
         state,
@@ -245,7 +270,7 @@ def test_a_move_is_told_once_a_day_on_minute_bars(state, lake):
 
 
 def test_an_intraday_run_skips_tickers_without_minute_bars(state, lake):
-    alice = _user(state, "alice")
+    alice = _holder(state)
     _bars(lake, "UP.US", [("2026-03-31", 98.0), ("2026-04-01", 101.0)])
     _add_rule(state, "pal_a", alice, "crosses_above", ticker="UP.US", level=100.0)
     out = run_price_alerts(
@@ -257,7 +282,7 @@ def test_an_intraday_run_skips_tickers_without_minute_bars(state, lake):
 
 
 def test_a_minute_bar_after_now_is_not_read(state, lake):
-    alice = _user(state, "alice")
+    alice = _holder(state)
     _bars(lake, "UP.US", [("2026-04-01", 99.0)])
     _add_rule(state, "pal_a", alice, "crosses_above", ticker="UP.US", level=100.0)
     _minute_bars(lake, "UP.US", [("2026-04-02 15:00", 101.0)])

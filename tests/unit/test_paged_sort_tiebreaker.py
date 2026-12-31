@@ -127,6 +127,7 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     ),
     "services.ranking_models.models": ("app/ranking_models.py", "ORDER BY created_at, id"),
     "services.notifications.deliveries": ("notify/history.py", "ORDER BY d.id DESC"),
+    "services.records.of_portfolio": ("records/seal.py", "ORDER BY declared_at, id"),
     "services.backups.list": ("ops/backup.py", "key=lambda r: (r.created_at, r.id)"),
     "_service(services).list@cash_flows": ("insights/flows.py", "ORDER BY c.flow_date, c.id"),
     "services.connections.list": ("connections/service.py", "ORDER BY c.created_at, c.id"),
