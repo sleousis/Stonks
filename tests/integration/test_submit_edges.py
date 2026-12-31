@@ -284,7 +284,7 @@ def test_a_second_pass_for_the_same_portfolio_sends_nothing(world):
 
 def test_only_one_claim_wins_and_a_never_arrived_row_may_be_claimed_again(world):
     from stonks.execution.reconcile import NOT_FOUND_REASON
-    from stonks.production.submit import claim_orders
+    from stonks.execution.send import claim_orders
 
     order = ticket(world).order
     assert claim_orders(world.state, [order], world.live)

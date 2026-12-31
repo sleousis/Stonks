@@ -62,6 +62,7 @@ from stonks.ingest.sources.base import (
     SourceUnavailableError,
     is_transient,
 )
+from stonks.ingest.spans import intraday_requests
 from stonks.ingest.volume_repair import Correction, correct_volume
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
@@ -264,7 +265,7 @@ class IngestPipeline:
             kind="prices",
             tickers=tickers,
             interval=Interval.DAY_1,
-            fetch=lambda src, t: fetch(src, t, starts.get(t, since), until),
+            fetches=[lambda src, t: fetch(src, t, starts.get(t, since), until)],
             fallback_fetch=_ranged(
                 fetch, ranges or {t: [(s, until)] for t, s in starts.items()}, since, until
             ),
@@ -298,15 +299,29 @@ class IngestPipeline:
         *,
         ranges: DateRanges | None = None,
     ) -> IngestRunResult:
-        def fetch(src: DataSource, t: str, s: date | None, u: date | None) -> Iterable[Any]:
-            return src.fetch_intraday_bars(t, interval, s, u)
+        """Intraday bars of ``tickers`` over ``[since, until]``. A range
+        longer than one request of the source may span is fetched and stored
+        one request at a time, oldest first. A request that fails ends its
+        ticker: it counts as failed, and what came before stays stored.
 
+        ``ranges`` come from a caller that cut its gaps itself: they narrow
+        what a fallback source is asked for and are left alone."""
+        today = self._clock().astimezone(UTC).date()
+
+        def fetch(src: DataSource, t: str, s: date | None, u: date | None) -> Iterable[Any]:
+            # a fallback may span fewer days than the source it stands in for
+            for start, end in intraday_requests(src, interval, s, u, today):
+                yield from src.fetch_intraday_bars(t, interval, start, end)
+
+        asks: Sequence[tuple[date | None, date | None]] = [(since, until)]
+        if not ranges:
+            asks = intraday_requests(self._source, interval, since, until, today)
         return self._run_bars(
             kind=f"intraday:{interval.code}",
             tickers=tickers,
             interval=interval,
-            fetch=lambda src, t: fetch(src, t, since, until),
-            fallback_fetch=_ranged(fetch, ranges, since, until),
+            fetches=[lambda src, t, s=s, u=u: fetch(src, t, s, u) for s, u in asks],
+            fallback_fetch=_ranged(fetch, ranges, since, until) if ranges else None,
             to_df=_intraday_to_df,
             upsert=lambda df: self._lake.upsert_bars(
                 df, interval=interval, volume_basis="as_traded"
@@ -903,28 +918,28 @@ class IngestPipeline:
         kind: str,
         tickers: Sequence[str],
         interval: Interval,
-        fetch: Callable[[DataSource, str], Iterable[Any]],
+        fetches: Sequence[Callable[[DataSource, str], Iterable[Any]]],
         to_df: Callable[[Iterable[Any]], pd.DataFrame],
         upsert: Callable[[pd.DataFrame], Any],
         as_of: date | None,
         fallback_fetch: Callable[[DataSource, str], Iterable[Any]] | None = None,
     ) -> IngestRunResult:
         """Bar flavour of :meth:`_run_units`: fetch (with fallback) →
-        DataFrame → validate → upsert the clean rows, quarantine the rest."""
+        DataFrame → validate → upsert the clean rows, quarantine the rest.
+        A ticker's ``fetches`` run in order, each stored before the next."""
         quality = RunQuality()
         self._main = _MainSource()
         run: dict[str, int] = {}
         stored: set[str] = set()
         stale_ref = as_of or datetime.now(UTC).date()
 
-        def ingest(ticker: str) -> dict[str, Any]:
+        def store(
+            ticker: str, fetch: Callable[[DataSource, str], Iterable[Any]]
+        ) -> tuple[int, int]:
+            """Fetch and store one part; its rows and the ones set aside."""
             rows, supplier = self._fetch_with_fallback(fetch, ticker, fallback_fetch)
             if supplier != self._source.source_id:
                 quality.supplied_by[ticker] = supplier
-            if not rows:
-                quality.warnings.append(
-                    SeriesWarning(ticker, "no_data", 0, "the source returned no bars")
-                )
             frame = to_df(rows)
             if not frame.empty:
                 # a source may answer with its own symbol; the series is the
@@ -946,7 +961,20 @@ class IngestPipeline:
                 # a price-only ticker still needs an asset class to trade
                 profile = minimal_profile(ticker, source_id=supplier)
                 self._lake.insert_missing_instruments(_rows_to_df([profile]))
-            return {"rows": len(rows), "quarantined": quarantined, "supplied_by": supplier}
+            return len(rows), quarantined
+
+        def ingest(ticker: str) -> dict[str, Any]:
+            rows = quarantined = 0
+            for fetch in fetches:
+                got, bad = store(ticker, fetch)
+                rows += got
+                quarantined += bad
+            if not rows:
+                quality.warnings.append(
+                    SeriesWarning(ticker, "no_data", 0, "the source returned no bars")
+                )
+            supplier = quality.supplied_by.get(ticker, self._source.source_id)
+            return {"rows": rows, "quarantined": quarantined, "supplied_by": supplier}
 
         try:
             result = self._run_units(

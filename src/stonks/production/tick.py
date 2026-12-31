@@ -97,16 +97,16 @@ from stonks.execution.brokers.base import (
 )
 from stonks.execution.brokers.simulated import SimulatedCosts
 from stonks.execution.fee_fx import lake_rates, stamp_fee_rates
-from stonks.execution.order_state import mark_unknown, write_state
+from stonks.execution.order_state import write_state
 from stonks.execution.orders import SideToken, make_client_id
 from stonks.execution.reconcile import (
     NON_TERMINAL_STATUSES,
     fill_live_values,
     order_live_values,
-    reconcile_order,
     startup_reconcile,
     utc_iso,
 )
+from stonks.execution.send import send_one
 from stonks.factors.style import safe_style_exposures, uses_style_model
 from stonks.fx import FxRates, load_fx_rates
 from stonks.fx.units import price_scales
@@ -2167,42 +2167,46 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     live_quotes = live.quotes if live is not None else {}
 
     def place_external(order: Order) -> None:
-        """The order row is committed as 'pending' *before* the broker sees
-        the order, so no crash can leave a submitted order unrecorded: the
-        next tick's ``reconcile_orders`` looks every pending row up by
-        client id and books it, or rejects it when the broker never received
-        it. Right after a submit the row is synced (broker id, status, fill)
-        through the same ``reconcile_order``; fills are only ever booked from
-        the broker's cumulative state, so never twice."""
+        """Through :func:`~stonks.execution.send.send_one`: the row is
+        committed as 'pending' *before* the broker sees the order, so no
+        crash can leave a submitted order unrecorded. The next run's
+        ``reconcile_orders`` looks every pending row up by client id and
+        books it, or rejects it when the broker never received it. Fills
+        are only ever booked from the broker's cumulative state, so never
+        twice."""
         nonlocal placed, fills_count, any_failure
-        with state.transaction():
-            _record_order(state, order, status="pending", portfolio_id=scope)
-            record_arrival_quote(state, order.client_id, live_quotes.get(order.ticker))
-        try:
-            sender.place_order(order)
-        except OrderRejectedError as exc:
-            log.warning("tick.order.rejected", ticker=order.ticker, error=str(exc))
-            _record_order(state, order, status="rejected", reason=str(exc), portfolio_id=scope)
+        result = send_one(
+            state,
+            sender,
+            order,
+            portfolio_id=portfolio_id,
+            resend="ended",
+            halts_on=as_of,
+            on_claim=lambda: record_arrival_quote(
+                state, order.client_id, live_quotes.get(order.ticker)
+            ),
+        )
+        if result.outcome == "sent":
+            placed += 1
+            outcomes.append((order, "pending", None))
+            fills_count += int(result.fill_inserted)
+        elif result.outcome == "rejected":
+            log.warning("tick.order.rejected", ticker=order.ticker, error=result.reason)
             outcomes.append((order, "rejected", None))
-            return
-        except Exception as exc:
-            # It may or may not have reached the broker: the row turns
-            # ``unknown`` and nothing is sent for it again until the next
-            # reconciliation settles it by client id (19.8).
+        elif result.outcome == "known":
+            log.info("tick.order.skipped_already_submitted", client_id=order.client_id)
+        else:
+            # ``unknown``: it may have reached the broker, and nothing is
+            # sent for it again until reconciliation settles it by client id
+            # (19.8). ``busy`` or ``halted``: nothing was sent and the next
+            # run decides afresh. Either way the run is not a clean one.
             any_failure = True
-            log.warning("tick.order.failed", ticker=order.ticker, error=str(exc))
-            mark_unknown(state, order.client_id, f"submit outcome unknown: {exc}"[:500])
-            return
-        placed += 1
-        outcomes.append((order, "pending", None))
-        write_state(state, order.client_id, "submitted")
-        try:
-            assert isinstance(broker, OrderStateSource)  # checked when the broker opened
-            synced = reconcile_order(broker, state, order.client_id, reject_unknown=False)
-        except Exception as exc:
-            log.warning("tick.order.sync_failed", client_id=order.client_id, error=str(exc))
-            return
-        fills_count += int(synced.fill_inserted)
+            log.warning(
+                "tick.order.failed",
+                ticker=order.ticker,
+                outcome=result.outcome,
+                error=result.reason,
+            )
 
     def place(batch: list[Order]) -> None:
         nonlocal placed, fills_count, any_failure

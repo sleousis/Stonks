@@ -458,8 +458,9 @@ STATE_ONLY_GROUPS = {
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.
 APPS_OWN = {"db init", "tca refresh"}
-#: Talk to the running app by their own client (:mod:`stonks.cli_ops`).
-ASK_THE_APP = {"ops restart", "ops drain", "ops cancel", "ops status"}
+#: Talk to the running app by their own client (:mod:`stonks.cli_ops`,
+#: :mod:`stonks.cli_chat`).
+ASK_THE_APP = {"ops restart", "ops drain", "ops cancel", "ops status", "chat", "ask"}
 SERVERS = {"serve", "mcp"}
 
 
