@@ -56,10 +56,6 @@ class BrokerError(RuntimeError):
     """A broker call failed after retries (or failed non-retryably)."""
 
 
-class UnsupportedTickerError(ValueError):
-    """The ticker cannot be traded through this broker (e.g. non-US listing)."""
-
-
 class LiveTradingRefusedError(RuntimeError):
     """A live (real-money) endpoint was requested without ``allow_live=True``."""
 
@@ -67,6 +63,11 @@ class LiveTradingRefusedError(RuntimeError):
 class OrderRejectedError(BrokerError):
     """A pre-trade check refused the order before it was sent (blocked
     account, untradable asset, quantity below the broker minimum, ...)."""
+
+
+class UnsupportedTickerError(OrderRejectedError, ValueError):
+    """The ticker cannot be traded through this broker (e.g. non-US listing).
+    For an order that is a refusal like any other: nothing was sent."""
 
 
 class StageRefusedError(OrderRejectedError, LiveTradingRefusedError):

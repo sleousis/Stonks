@@ -352,12 +352,12 @@ class AlpacaBroker:
         """Checks that need no API call; returns the Alpaca symbol."""
         symbol = to_alpaca_symbol(order.ticker)
         if len(order.client_id) > MAX_CLIENT_ORDER_ID_LEN:
-            raise BrokerError(
+            raise OrderRejectedError(
                 f"client_id longer than {MAX_CLIENT_ORDER_ID_LEN} chars is not accepted "
                 f"by Alpaca: {order.client_id!r}"
             )
         if order.order_type not in ("market", "limit"):
-            raise BrokerError(
+            raise OrderRejectedError(
                 f"order_type {order.order_type!r} is not supported by the Alpaca broker "
                 "(market and limit only; stop orders need a stop price)"
             )
@@ -436,7 +436,7 @@ class AlpacaBroker:
         return BrokerOrderState(
             client_id=raw["client_order_id"],
             broker_order_id=str(raw["id"]),
-            ticker=from_alpaca_symbol(raw["symbol"], asset_class=raw.get("asset_class")),
+            ticker=_ticker_of(raw),
             side="buy" if str(raw["side"]).lower() == "buy" else "sell",
             status=map_status(str(raw["status"]), filled_qty),
             quantity=float(raw.get("qty") or 0.0),
@@ -501,6 +501,16 @@ def map_status(alpaca_status: str, filled_quantity: float) -> OrderStatus:
 
 def fill_time(raw: dict[str, Any]) -> datetime:
     return _parse_ts(raw.get("filled_at")) or _parse_ts(raw.get("updated_at")) or datetime.now(UTC)
+
+
+def _ticker_of(raw: dict[str, Any]) -> str:
+    """The order's ticker, or Alpaca's own symbol when it is not one of ours
+    (an option, say). The order is there either way, so reading it must never
+    look like a refusal."""
+    try:
+        return from_alpaca_symbol(raw["symbol"], asset_class=raw.get("asset_class"))
+    except UnsupportedTickerError:
+        return str(raw["symbol"])
 
 
 def _is_short_sale(order: Order) -> bool:
