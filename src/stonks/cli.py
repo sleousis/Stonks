@@ -2866,6 +2866,84 @@ def _record_cli_lockbox(
     )
 
 
+def _lab_default(field: str) -> str:
+    """The end of a help text: what the lab takes when the option is left
+    out. The API's request model owns the value, so a run started here and
+    the same run started in the app try the same settings."""
+    return f"; default {_LAB_DEFAULTS[field]}"
+
+
+#: For ``--help`` only: reading the model would load the lab for every
+#: command. A unit test holds these to ``LabRunOptions``.
+_LAB_DEFAULTS: dict[str, Any] = {
+    "train_ratio": 0.7,
+    "tuner": "random",
+    "budget": 20,
+    "seed": 0,
+    "objective": "sharpe",
+}
+
+_TRAIN_RATIO = typer.Option(
+    None,
+    "--train-ratio",
+    min=0.05,
+    max=0.95,
+    help="share of the window the search tunes on" + _lab_default("train_ratio"),
+)
+_TUNER = typer.Option(
+    None,
+    "--tuner",
+    callback=_tuner_choice,
+    help="grid|random|optuna|prescreen or a plugin (stonks lab tuners)" + _lab_default("tuner"),
+)
+_BUDGET = typer.Option(
+    None, "--budget", min=1, help="tuning trials per strategy" + _lab_default("budget")
+)
+_SEED = typer.Option(None, "--seed", help="tuner seed" + _lab_default("seed"))
+_OBJECTIVE = typer.Option(
+    None,
+    "--objective",
+    callback=_objective_choice,
+    help="sharpe|cagr|final_return|sortino|calmar|sharpe_dd|multi, or cv_ plus "
+    "sharpe, cagr or final_return to score on purged folds (stonks lab objectives)"
+    + _lab_default("objective"),
+)
+
+
+def _typed(**options: Any) -> dict[str, Any]:
+    """The options that were given, so the request model owns the rest."""
+    return {name: value for name, value in options.items() if value is not None}
+
+
+def _tuner_for(tuner: str | None, grid_size: int | None) -> str | None:
+    """``--grid-size`` alone asks for the grid. Without this the lab's
+    default tuner would ignore it."""
+    return tuner or ("grid" if grid_size is not None else None)
+
+
+def _refuse_lab_run(
+    settings: Any, state: Any, lake: Any, cls: type, pinned: dict[str, Any], request: Any
+) -> None:
+    """What the app refuses before it queues a run, on the window the run
+    will read: a rule strategy's stops at its practice end."""
+    from contextlib import nullcontext
+
+    from stonks.app.fair_tests import FairTests, Sender
+    from stonks.app.lab_checks import refuse_run
+    from stonks.app.lab_lockbox import LabLockbox
+    from stonks.lab.governance import ranks_universe
+
+    fair, sender = FairTests(settings, state), Sender()
+    request, _ = fair.cut(fair.flow(cls, pinned, sender=sender), request, sender)
+    refuse_run(
+        settings,
+        request,
+        lambda: nullcontext(lake),
+        ranking=ranks_universe(cls),
+        today=LabLockbox(_CliLockboxContext(settings)).today(),
+    )
+
+
 @lab_app.command("run")
 def lab_run(
     strategy: str = typer.Argument(
@@ -2899,19 +2977,17 @@ def lab_run(
     start: str = typer.Option(..., "--start", callback=_validate_iso_date, help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", callback=_validate_iso_date, help="YYYY-MM-DD"),
     interval: str = typer.Option("1d", "--interval", help="bar interval (1d, 1h, 5m, ...)"),
-    train_ratio: float = typer.Option(0.7, "--train-ratio", min=0.05, max=0.95),
-    tuner: str = typer.Option(
-        "grid",
-        "--tuner",
-        callback=_tuner_choice,
-        help="grid|random|optuna|prescreen or a plugin (stonks lab tuners)",
-    ),
+    train_ratio: float | None = _TRAIN_RATIO,
+    tuner: str | None = _TUNER,
     tuner_options: str | None = _TUNER_OPTIONS,
     grid_size: int | None = typer.Option(
-        None, "--grid-size", min=1, help="points per numeric axis (grid, prescreen)"
+        None,
+        "--grid-size",
+        min=1,
+        help="points per numeric axis (grid, prescreen); alone it picks grid",
     ),
-    budget: int = typer.Option(20, "--budget", min=1, help="tuning trials"),
-    seed: int = typer.Option(0, "--seed", help="tuner seed"),
+    budget: int | None = _BUDGET,
+    seed: int | None = _SEED,
     sampler: str | None = typer.Option(
         None,
         "--sampler",
@@ -2929,13 +3005,7 @@ def lab_run(
     heatmap_full: bool = typer.Option(
         False, "--heatmap-full", help="score heatmap cells with full backtests, not the fast path"
     ),
-    objective: str = typer.Option(
-        "sharpe",
-        "--objective",
-        callback=_objective_choice,
-        help="sharpe|cagr|final_return|sortino|calmar|sharpe_dd|multi, or cv_ plus "
-        "sharpe, cagr or final_return to score on purged folds (stonks lab objectives)",
-    ),
+    objective: str | None = _OBJECTIVE,
     tests: str | None = typer.Option(
         None,
         "--tests",
@@ -3116,16 +3186,18 @@ def lab_run(
             start=start_d,
             end=end_d,
             interval=bar_interval.code,
-            train_ratio=train_ratio,
-            tuner=tuner,
             tuner_options=_tuner_options(tuner_options),
             grid_size=grid_size,
-            budget=budget,
-            seed=seed,
             sampler=sampler,
             prune=prune,
             heatmap=_heatmap_option(heatmap, heatmap_grid, heatmap_full),
-            objective=objective,
+            **_typed(
+                train_ratio=train_ratio,
+                tuner=_tuner_for(tuner, grid_size),
+                budget=budget,
+                seed=seed,
+                objective=objective,
+            ),
             survival_tests=suite,
             walk_forward=(
                 settings.lab.walk_forward.model_copy(update=wf_overrides)
@@ -3173,7 +3245,6 @@ def lab_run(
             body["strategy"]["params"] = pinned
             running.job("/api/lab/runs", body, what="lab run")
         return
-    _record_cli_lockbox(settings, opening, [class_path], start_d, end_d)
     state = SqliteState(settings.state.path)
     try:
         state.migrate()
@@ -3183,6 +3254,8 @@ def lab_run(
                 f"(stonks universe refresh {universe_id})",
                 param_hint="--universe-id",
             )
+        _refuse_lab_run(settings, state, lake, strategy_cls, pinned, request)
+        _record_cli_lockbox(settings, opening, [class_path], start_d, end_d)
         execution = execute_lab_run(
             settings,
             strategy_cls,
@@ -3224,7 +3297,7 @@ def lab_run(
     if result.timing is not None:
         console.print(f"time: {result.timing.sentence()}", markup=False, highlight=False)
     console.print(
-        f"best {objective} (train): {result.best_score:.4g}  "
+        f"best {request.objective} (train): {result.best_score:.4g}  "
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
     )
     console.print(table)
@@ -3299,26 +3372,18 @@ def lab_sweep(
     ),
     exclude: str | None = typer.Option(None, "--exclude", help="comma-separated ids to skip"),
     interval: str = typer.Option("1d", "--interval", help="bar interval (1d, 1h, 5m, ...)"),
-    train_ratio: float = typer.Option(0.7, "--train-ratio", min=0.05, max=0.95),
-    tuner: str = typer.Option(
-        "random",
-        "--tuner",
-        callback=_tuner_choice,
-        help="grid|random|optuna|prescreen or a plugin (stonks lab tuners)",
-    ),
+    train_ratio: float | None = _TRAIN_RATIO,
+    tuner: str | None = _TUNER,
     tuner_options: str | None = _TUNER_OPTIONS,
     grid_size: int | None = typer.Option(
-        None, "--grid-size", min=1, help="points per numeric axis (grid, prescreen)"
+        None,
+        "--grid-size",
+        min=1,
+        help="points per numeric axis (grid, prescreen); alone it picks grid",
     ),
-    budget: int = typer.Option(10, "--budget", min=1, help="tuning trials per run"),
-    seed: int = typer.Option(0, "--seed", help="tuner seed"),
-    objective: str = typer.Option(
-        "sharpe",
-        "--objective",
-        callback=_objective_choice,
-        help="sharpe|cagr|final_return, or cv_ plus one of them to score on purged folds "
-        "(stonks lab objectives)",
-    ),
+    budget: int | None = _BUDGET,
+    seed: int | None = _SEED,
+    objective: str | None = _OBJECTIVE,
     tests: str | None = typer.Option(
         None, "--tests", help="comma-separated survival test ids; default: --preset"
     ),
@@ -3363,22 +3428,28 @@ def lab_sweep(
     ones one run over the basket. Every run is recorded in the trial
     ledger; nothing is registered.
     """
-    from stonks.app.lab import LabRunRequest
-    from stonks.app.strategies import StrategyRef
+    from contextlib import nullcontext
+
+    from stonks.app.errors import ValidationError as AppValidationError
+    from stonks.app.lab_checks import refuse_big_sweep, refuse_over_limits
     from stonks.app.sweep import (
+        SweepRequest,
         class_trial_counts,
         objective_direction,
         plan_sweep,
         rank_rows,
+        run_request,
         run_sweep,
         with_class_counts,
         write_csv,
         write_json,
     )
     from stonks.core.interval import Interval
-    from stonks.lab.governance import check_sweep_limits, hypothesis_problem
+    from stonks.lab.governance import hypothesis_problem
     from stonks.lab.trials import starter
+    from stonks.production.universe import EmptyUniverseError, window_tickers
 
+    # -- validate everything before touching the lake ------------------------
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
         raise typer.BadParameter("--start must be before --end")
@@ -3389,45 +3460,37 @@ def lab_sweep(
     suite = _lab_suite(tests, preset, mcpt=False, walk_forward=False)
 
     settings = _settings()
-    basket = _parse_tickers(tickers)
-    if not basket:
-        from stonks.production.universe import EmptyUniverseError, window_tickers
-
-        with _open_lake(settings.lake.path) as lake:
-            try:
-                basket = window_tickers(lake, settings.production.universe, start_d, end_d)
-            except EmptyUniverseError as exc:
-                raise typer.BadParameter(str(exc), param_hint="--tickers") from None
+    typed = _parse_tickers(tickers)
+    configured = settings.production.universe
+    universe_id = configured if not typed and isinstance(configured, str) else None
+    if not typed and not configured:
+        raise typer.BadParameter(
+            "pass --tickers or set [production].universe", param_hint="--tickers"
+        )
+    chosen, skipped = _parse_tickers(strategies), _parse_tickers(exclude)
     try:
-        tasks = plan_sweep(basket, _parse_tickers(strategies), _parse_tickers(exclude))
+        planned = plan_sweep(["X"], chosen, skipped)
     except ValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="--strategies") from None
-    if not tasks:
+    if not planned:
         raise typer.BadParameter("no strategies left to sweep", param_hint="--strategies")
-    classes = sorted({t.class_path for t in tasks})
     problem = hypothesis_problem(hypothesis, premortem)
     if problem:
         raise typer.BadParameter(problem, param_hint="--hypothesis")
     try:
-        check_sweep_limits(settings.lab.limits, n_strategies=len(classes), n_tickers=len(basket))
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    opening = _cli_lockbox(settings, end_d, open_lockbox)
-    try:
-        request = LabRunRequest(
-            strategy=StrategyRef(class_path=tasks[0].class_path),
-            universe=basket,
+        request = SweepRequest(
+            universe=[] if universe_id else typed or list(configured),
+            universe_id=universe_id,
+            strategies=chosen or None,
+            exclude=skipped,
             start=start_d,
             end=end_d,
             interval=bar_interval.code,
-            train_ratio=train_ratio,
-            tuner=tuner,
             tuner_options=_tuner_options(tuner_options),
             grid_size=grid_size,
-            budget=budget,
-            seed=seed,
-            objective=objective,
             survival_tests=suite,
+            # the preset's test options apply unless --tests replaced its suite
+            preset=None if tests else preset or "quick",
             walk_forward=settings.lab.walk_forward if "walk_forward" in suite else None,
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
             test_options=_parse_test_options(test_option),
@@ -3435,11 +3498,18 @@ def lab_sweep(
             account_currency=currency,
             hypothesis=hypothesis,
             premortem=premortem,
+            open_lockbox_reason=open_lockbox or None,
+            **_typed(
+                train_ratio=train_ratio,
+                tuner=_tuner_for(tuner, grid_size),
+                budget=budget,
+                seed=seed,
+                objective=objective,
+            ),
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
-    if open_lockbox is not None:
-        request = request.model_copy(update={"open_lockbox_reason": open_lockbox})
+    opening = _cli_lockbox(settings, end_d, open_lockbox)
     parallel = _parallel_settings(settings, workers)
     try:
         lake = _open_lake(settings.lake.path)
@@ -3450,18 +3520,32 @@ def lab_sweep(
                 running.refuse(
                     "its sweep jobs take no --workers, --csv-out or --json-out: leave them out"
                 )
-            body = request.model_dump(mode="json", exclude_none=True, exclude={"strategy"})
-            body["strategies"] = sorted({t.strategy_id for t in tasks})
+            body = request.model_dump(mode="json", exclude_none=True)
             running.job("/api/lab/sweeps", body, what="lab sweep")
         return
-    err_console.print(
-        f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
-        f"{len(basket)} tickers) on {counted(parallel.resolved_workers(), 'worker')}"
-    )
-    _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     try:
+        try:
+            basket = typed or window_tickers(lake, configured, start_d, end_d)
+        except EmptyUniverseError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--tickers") from None
+        try:
+            refuse_over_limits(settings, request, lambda: nullcontext(lake))
+            classes = refuse_big_sweep(settings, request, lambda: nullcontext(lake))
+        except AppValidationError as exc:
+            raise typer.BadParameter(str(exc)) from None
+        tasks = plan_sweep(basket, chosen, skipped)
+        err_console.print(
+            f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
+            f"{len(basket)} tickers) on {counted(parallel.resolved_workers(), 'worker')}"
+        )
+        _record_cli_lockbox(settings, opening, classes, start_d, end_d)
         rows = run_sweep(
-            settings, tasks, request, lake=lake, parallel=parallel, started_by=starter("cli")
+            settings,
+            tasks,
+            run_request(request, basket, tasks),
+            lake=lake,
+            parallel=parallel,
+            started_by=starter("cli"),
         )
         rows = with_class_counts(rows, class_trial_counts(settings, tasks))
         rows = rank_rows(rows, objective_direction(request.objective))

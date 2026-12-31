@@ -423,6 +423,29 @@ def test_a_backfill_preview_asks_the_app_that_holds_the_lake(app):
     assert "1,500 stored rows of 2 tickers" in result.output
 
 
+@pytest.mark.parametrize("universe", ["sp500", ["AAPL.US", "MSFT.US"]])
+def test_a_sweep_of_the_configured_universe_goes_to_the_app(app, monkeypatch, universe):
+    settings = cli._settings()
+    monkeypatch.setattr(settings.production, "universe", universe)
+    line = "lab sweep --start 2023-01-01 --end 2024-01-01 --strategies momentum --exclude rsi2_reversion"
+    result = CliRunner().invoke(
+        cli.app, [*line.split(), "--hypothesis", _WHY, "--premortem", "it stops"]
+    )
+    assert result.exit_code == 0, result.output
+    ((method, path, body),) = app.calls
+    assert (method, path) == ("POST", "/api/lab/sweeps")
+    assert body.get("universe_id") == ("sp500" if universe == "sp500" else None)
+    assert body["universe"] == ([] if universe == "sp500" else universe)
+    assert (body["strategies"], body["tuner"], body["budget"]) == (["momentum"], "random", 20)
+
+
+def test_a_grid_size_alone_asks_for_the_grid(app):
+    line = "lab run momentum --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US --grid-size 3"
+    assert CliRunner().invoke(cli.app, line.split()).exit_code == 0
+    ((_, _, body),) = app.calls
+    assert (body["tuner"], body["grid_size"]) == ("grid", 3)
+
+
 def test_pinned_lab_params_go_along(app):
     args = [
         "lab",

@@ -46,6 +46,8 @@ from stonks.app.flow_result import (
 )
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
+from stonks.app.lab_checks import parse_interval as _parse_interval
+from stonks.app.lab_checks import refuse_big_sweep, refuse_empty_window, refuse_over_limits
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_jobs import JobFinishNotices
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
@@ -104,12 +106,7 @@ from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, listed_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.evidence import strategy_evidence
-from stonks.lab.governance import (
-    check_request_limits,
-    check_sweep_limits,
-    hypothesis_problem,
-    ranks_universe,
-)
+from stonks.lab.governance import hypothesis_problem, ranks_universe
 from stonks.lab.heatmap import HeatmapOptions
 from stonks.lab.lockbox_answers import keep_answer, rules_key
 from stonks.lab.manifest import backtest_fingerprint
@@ -2163,8 +2160,6 @@ class LabService:
         tickers (owner LEAD8).
         A stored universe counts its members over the window, and must be one
         ``owner_id`` may read (REQ-UNIV-SET-23)."""
-        interval = _parse_interval(request.interval)
-        n = len(getattr(request, "universe", None) or [])
         self._universe_access.check_strategy(
             owner_id,
             getattr(request, "strategy", None),
@@ -2173,47 +2168,11 @@ class LabService:
         universe_id = getattr(request, "universe_id", None)
         if universe_id is not None:
             self._universe_access.check_usable(owner_id, universe_id)
-            with self._ctx.lake() as lake:
-                n = max(n, len(lake.members_between(universe_id, request.start, request.end)))
-        try:
-            check_request_limits(
-                self._ctx.settings.lab.limits,
-                intraday=interval.is_intraday,
-                start=request.start,
-                end=request.end,
-                n_tickers=n,
-                ranking=ranking,
-            )
-        except ValueError as exc:
-            raise ValidationError(str(exc)) from None
+        refuse_over_limits(self._ctx.settings, request, self._ctx.lake, ranking=ranking)
 
     def check_window(self, request: Any) -> None:
-        """REQ-LAB-RUN-14: refuse, in words and before any job starts, a
-        window that ends in the future, or one the lake holds no priced bar
-        of for the run's tickers. A run that fetches missing data first
-        (``ensure_data``) skips the lake check."""
-        today = self.lockbox.today()
-        if request.end > today:
-            raise ValidationError(
-                f"the window ends on {request.end}, which is in the future (today is "
-                f"{today}): pick an end on or before today"
-            )
-        if getattr(request, "ensure_data", False):
-            return
-        interval = _parse_interval(request.interval)
-        tickers = list(getattr(request, "universe", None) or [])
-        with self._ctx.lake() as lake:
-            universe_id = getattr(request, "universe_id", None)
-            if universe_id is not None:
-                tickers += lake.members_between(universe_id, request.start, request.end)
-            coverage = lake.bar_coverage(sorted(set(tickers)), interval, request.start, request.end)
-        priced = 0 if coverage.empty else int(coverage["n_window"].to_numpy().sum())
-        if priced == 0:
-            raise ValidationError(
-                f"the lake has no priced {interval} bars for these tickers between "
-                f"{request.start} and {request.end}: ingest prices for the window first, "
-                "or turn on ensure_data to fetch them"
-            )
+        """REQ-LAB-RUN-14: :func:`~stonks.app.lab_checks.refuse_empty_window`."""
+        refuse_empty_window(request, self._ctx.lake, today=self.lockbox.today())
 
     def check_lockbox(self, request: Any, *, owner_id: str | None) -> LockboxOpening | None:
         """REQ-LAB-DATA-12: a window into the lockbox needs an admin's reason."""
@@ -2607,24 +2566,10 @@ class LabService:
     def submit_sweep(self, request: Any, *, owner_id: str | None = None) -> Job:
         """Queue a sweep (``app.sweep.SweepRequest``); the typed result is
         ``SweepResultView``."""
-        from stonks.app.sweep import plan_sweep
-
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         self.check_request_limits(request, owner_id=owner_id)
-        tickers = list(request.universe)
-        if request.universe_id is not None:
-            with self._ctx.lake() as lake:
-                tickers = lake.members_between(request.universe_id, request.start, request.end)
-        classes = sorted(
-            {t.class_path for t in plan_sweep(["X"], request.strategies, request.exclude)}
-        )
-        try:
-            check_sweep_limits(
-                self._ctx.settings.lab.limits, n_strategies=len(classes), n_tickers=len(tickers)
-            )
-        except ValueError as exc:
-            raise ValidationError(str(exc)) from None
+        classes = refuse_big_sweep(self._ctx.settings, request, self._ctx.lake)
         opening = self.check_lockbox(request, owner_id=owner_id)
         job = self._runner.submit(LAB_SWEEP_JOB, request.model_dump(mode="json"), owner_id=owner_id)
         if opening is not None:
@@ -2779,13 +2724,6 @@ def _cost_settings(option: CostModelName | CostModelSettings) -> CostModelSettin
     if isinstance(option, CostModelSettings):
         return option
     return _COST_MODELS[option][1]()
-
-
-def _parse_interval(code: str) -> Interval:
-    try:
-        return Interval.parse(code)
-    except (ValueError, TypeError) as exc:
-        raise ValidationError(f"invalid interval {code!r}: {exc}") from None
 
 
 def _as_datetime(value: date | datetime) -> datetime:

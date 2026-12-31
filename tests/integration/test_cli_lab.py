@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from typer.testing import CliRunner
@@ -495,3 +496,64 @@ def test_no_preflight_skips_it(runner, lab_env):
     )  # fmt: skip
     assert r.exit_code == 0, r.output
     assert _result(out)["preflight"] is None
+
+
+# ---- the same limits, window checks and defaults as the app ---------------------
+
+
+def _refused(runner, *args) -> str:
+    r = runner.invoke(app, ["lab", *args], env={"COLUMNS": "300"})
+    assert r.exit_code == 2, r.output
+    return r.output
+
+
+def _limits(env, text: str) -> None:
+    config = env / "config" / "default.toml"
+    config.write_text(config.read_text() + f"\n[lab.limits]\n{text}\n")
+
+
+SWEEP = ("--hypothesis", "Winners keep winning for months", "--premortem", "Chop")
+
+
+def test_the_lab_limits_hold_in_the_shell(runner, lab_env):
+    _limits(lab_env, "max_tickers = 2\nmax_window_years_daily = 0.4")
+    out = _refused(runner, "run", "buy_and_hold", *UNIVERSE, *WINDOW, *FAST)
+    assert "3 tickers is more than the 2" in out
+    two = ["--tickers", "UP.US,DOWN.US"]
+    assert "longer than the" in _refused(runner, "run", "buy_and_hold", *two, *WINDOW, *FAST)
+    sweep = ["sweep", "--strategies", "momentum", *WINDOW, *SWEEP]
+    assert "3 tickers is more than the 2" in _refused(runner, *sweep, *UNIVERSE)
+    assert "longer than the" in _refused(runner, *sweep, *two)
+    # refused before anything was recorded
+    with SqliteState(lab_env / "data" / "state.sqlite") as state:
+        state.migrate()
+        assert state.sql("SELECT COUNT(*) FROM lab_runs")[0][0] == 0
+
+
+def test_a_window_in_the_future_or_without_bars_is_refused_like_in_the_app(runner, lab_env):
+    # inside the longest window a run may ask for, which is checked first
+    next_month = (datetime.now(UTC).date() + timedelta(days=30)).isoformat()
+    late = ["--start", "2025-10-01", "--end", next_month]
+    args = ["run", "momentum", *UNIVERSE, *FAST, "--no-preflight"]
+    assert "which is in the future" in _refused(runner, *args, *late)
+    early = ["--start", "2001-01-01", "--end", "2002-01-01"]
+    assert "no priced 1d bars" in _refused(runner, *args, *early)
+
+
+def test_the_shell_leaves_the_defaults_to_the_lab_request():
+    from stonks import cli
+    from stonks.app.lab import LabRunOptions
+
+    fields = LabRunOptions.model_fields
+    assert {k: fields[k].default for k in cli._LAB_DEFAULTS} == cli._LAB_DEFAULTS
+
+
+def test_a_run_with_no_tuner_named_tries_what_the_app_tries(runner, lab_env):
+    out = lab_env / "result.json"
+    args = ["momentum", *UNIVERSE, *WINDOW, "--budget", "3", "--tests", "oos"]
+    left_out, named = [], []
+    for extra, best in (([], left_out), (["--tuner", "random", "--seed", "0"], named)):
+        r = _run(runner, *args, *extra, "--json-out", str(out))
+        assert r.exit_code == 0, r.output
+        best.append(_result(out)["best_params"])
+    assert left_out == named
