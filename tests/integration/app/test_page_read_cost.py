@@ -9,9 +9,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 
-from stonks.accounts import DEFAULT_PORTFOLIO_ID
+from stonks.accounts import DEFAULT_PORTFOLIO_ID, Mode, Scope, SubscriptionRepository
 from stonks.app.golive import GoLiveService
 from stonks.app.leaderboard import LeaderboardService
+from stonks.app.subscriptions import SubscriptionService
+from stonks.auth.principal import Principal
 from stonks.core.protocols import SurvivalReport
 from stonks.production.golive import evaluate_golive, gate_passes, load_paper_period
 from stonks.registry.store import StrategyRegistry
@@ -126,3 +128,68 @@ def test_one_unreadable_strategy_leaves_the_other_verdicts(services, settings, s
     assert after.pop("many_01") is None
     before.pop("many_01")
     assert after == before
+
+
+# ---- the follows list --------------------------------------------------------------
+
+
+def _owner(settings) -> Principal:
+    with SqliteState(settings.state.path) as state:
+        owner = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [PF])[0]["owner_id"]
+    return Principal.create(
+        user_id=owner,
+        kind="human",
+        role="admin",
+        scopes=["read", "paper", "trade"],
+        mfa_fresh=True,
+        via="session",
+    )
+
+
+def _follow(settings, owner: Principal, first: int, last: int) -> None:
+    with SqliteState(settings.state.path) as state:
+        repo = SubscriptionRepository(state)
+        for i in range(first, last):
+            mode = Mode.PAPER if i % 3 else Mode.NOTIFY
+            repo.subscribe(
+                owner.scope,
+                strategy_id=f"many_{i:02d}",
+                mode=mode,
+                portfolio_id=PF if mode is Mode.PAPER else None,
+            )
+
+
+def test_the_follows_list_does_not_check_each_follow_alone(services, settings, seeded, monkeypatch):
+    owner = _owner(settings)
+    follows = SubscriptionService(services.context)
+    _add_strategies(settings, 0, 10)
+
+    def cost() -> int:
+        with _counted(monkeypatch, SqliteState, "sql", "execute") as queries:
+            follows.list(owner)
+        return len(queries)
+
+    _follow(settings, owner, 0, 2)
+    few = cost()
+    _follow(settings, owner, 2, 10)
+    assert (cost() - few) / 8 <= 2
+    listed = follows.list(owner)
+    assert len(listed) >= 10
+    with SqliteState(settings.state.path) as state:
+        repo = SubscriptionRepository(state)
+        for view in listed:
+            assert view.auto_blockers == repo.auto_blockers(owner.scope, view.id)
+            assert view.paper_days_completed == repo.get(owner.scope, view.id).paper_days_completed
+
+
+def test_a_check_before_a_switch_reads_the_strategy_again(settings, seeded):
+    """Only a list shares what it read: the checklist of one follow sees a
+    strategy that stopped a moment ago."""
+    with SqliteState(settings.state.path) as state:
+        repo = SubscriptionRepository(state)
+        sub = state.sql("SELECT id FROM subscriptions WHERE strategy_id = 'bah_active'")[0]["id"]
+        scope = Scope.service("cli")
+        before = repo.auto_blockers(scope, sub)
+        registry = StrategyRegistry(state, settings.registry.artifacts_dir)
+        registry.set_status("bah_active", "retired", actor="t", reason="stopped for this test")
+        assert len(repo.auto_blockers(scope, sub)) == len(before) + 1
