@@ -1326,6 +1326,7 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 
 - Off by default twice: `[assistant.briefings] enabled` for the install,
   and each person's switches in **Settings, Briefings**.
+- The switch **Pause all** on Assistant, Tasks holds briefings too.
 - Research only: the briefing runs as you with the `read` scope only, no
   write tool is offered, and its conversation is research only.
 - The scheduler jobs `briefing_pre_open` (open minus 45 minutes) and
@@ -1351,6 +1352,21 @@ it reaches the feed, push, email and Telegram as your alert settings say.
   model's training cutoff. Briefing and research calls never start a switch
   while a person waits, and a switch they start shows in chats as "Loading
   Gemma 4 12B for a scheduled task".
+
+### Repeated tasks
+
+People save their own questions on **Assistant, Tasks** ([docs/assistant.md](assistant.md#tasks-of-your-own)).
+The server runs them itself, with no scheduler job. Settings are under
+`[assistant.tasks]`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `enabled` | true | Tasks run on this install. |
+| `max_per_person` | 10 | Tasks one person can have. |
+| `late_minutes` | 60 | A run that could not start this long after its time is missed. |
+| `run_minutes` | 10 | The longest one run may take, its wait for the model included. |
+| `keep_runs` | 30 | Runs kept in a task's history. |
+| `use_loaded_model` | true | Answer with the loaded model, as for briefings. |
 
 ### Why did or didn't we trade
 

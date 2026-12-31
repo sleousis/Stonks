@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Let the assistant ask for you every day"
+el = "Ο βοηθός ρωτά για εσάς κάθε μέρα"
+
+[body]
+en = "Save a question and when to ask it, for example half an hour after New York closes. You get a notice when something changed or when it could not finish. Find it under Tasks in the assistant, which only reads and never places an order."
+el = "Αποθηκεύστε μια ερώτηση και το πότε θα γίνεται, για παράδειγμα μισή ώρα αφού κλείσει η Νέα Υόρκη. Ειδοποιείστε όταν αλλάξει κάτι ή όταν δεν ολοκληρωθεί. Θα το βρείτε στον βοηθό, στις Προγραμματισμένες ερωτήσεις, που μόνο διαβάζουν και δεν στέλνουν ποτέ εντολή."

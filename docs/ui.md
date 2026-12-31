@@ -1540,6 +1540,7 @@ drive paper portfolios too).
 | Page | Route | What it does |
 |---|---|---|
 | Assistant | `/assistant`, `/assistant/<id>`, `/assistant/<id>?m=<message>` | Chat with the AI assistant: your chats with search, the chat, header chips for what it can do, skills, attachments and settings |
+| Assistant tasks | `/assistant/tasks` | Questions the assistant asks for you on a schedule: when each runs next, how the last run ended, its history, one switch that pauses all, and your briefings |
 | Assistant quality | `/assistant/admin` | Admins only: speed and use by model and prompt version, next to the thumbs-down rate and the unverified share |
 | Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, a form to record one, and "Correct" on an entry recorded by mistake: a linked entry of today takes it back and the first one stays |
 | Period report | `/insights/report` | One month, quarter or year: TWR and MWR beside the benchmark, net deposits, realised and unrealised P&L, fees, dividends and the largest drawdown, each with the days it covers, as CSV or a page to print |

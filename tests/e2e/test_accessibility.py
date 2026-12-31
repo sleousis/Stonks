@@ -66,6 +66,7 @@ ADMIN_PAGES = (
     f"/strategies/{ACTIVE_IDS['AAA.US']}/tearsheet",
     # Phase 19 and 20, and 22.6
     "/assistant",
+    "/assistant/tasks",
     "/insights/cash-flows",
     "/insights/report",
     "/insights/history",
@@ -177,12 +178,14 @@ def _expect_live_settings_refusals(visit) -> None:
 
 
 # Pages that hold an event stream open (the assistant follows the model slot's
-# events, CHAT-MODEL-2), so they never go network idle.
-LIVE_PATHS = ("/assistant",)
+# events, CHAT-MODEL-2), so they never go network idle. The tasks page under it
+# is a plain page with no composer.
+def is_live(path: str) -> bool:
+    return path.startswith("/assistant") and path != "/assistant/tasks"
 
 
 def _settle(page, path: str) -> None:
-    page.wait_for_load_state("load" if path.startswith(LIVE_PATHS) else "networkidle")
+    page.wait_for_load_state("load" if is_live(path) else "networkidle")
 
 
 #: What each viewport stands for when a page is zoomed. A 1280 x 800 window at

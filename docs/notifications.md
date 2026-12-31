@@ -99,6 +99,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `accounts/retirement.py` | a retired strategy needs your choice | order | warning | default | users | `retirement_choice:{id}:{ask or reminder}` |
 | `app/access_requests.py` | someone asks for trader access, or the answer is no | system | info | default | admins, users | `access_request:{id}:{sent at}`, `access_request:{id}:declined` |
 | `app/assistant.py` | the assistant's model is down | system | warning | default | admins | `assistant-model:{key}:{day}` |
+| `app/assistant_tasks.py` | a task you set up has an answer, could not finish or did not run | briefing | info | default | users | `assistant-task:{run}` or `assistant-task-missed:{day}` |
 | `app/briefings.py` | the morning briefing, or that it could not be written | briefing | info | default, low | users | `briefing:{kind}:{day}`, `briefing_failed:{kind}:{day}` |
 | `app/briefings.py` | the briefing model is down | system | warning | default | admins | `briefing_model_down:{day}` |
 | `app/deploys.py` | automatic updates of the app | deploy | info, warning, error | default, high | admins | `deploy:{deploy id}:{kind}` |

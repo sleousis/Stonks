@@ -245,8 +245,8 @@ const NAMES = new Set(
     'Automatic ' +
     // Products and tests named after a paper.
     'Authenticator Microsoft KeePassXC Ente Auth Reality Check Chrome Edge Firefox Safari Tue Nov ' +
-    // Cities with an exchange.
-    'Hong Kong Mexico City Tel Aviv ' +
+    // Cities with an exchange, and days.
+    'New York Mexico City Tel Aviv Hong Kong Monday Friday ' +
     // A field of the form the text is about.
     'Description'
   ).split(' '),
