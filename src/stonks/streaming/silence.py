@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta
 from typing import Protocol
 
 from stonks.scheduling.calendar import (
+    NO_OPENING,
     CalendarRangeError,
     UnknownCalendarError,
     calendar_for_ticker,
@@ -60,6 +61,19 @@ def ticker_hours(default: MarketHours) -> Callable[[str], MarketHours]:
             return calendar_for_ticker(ticker)
         except UnknownCalendarError:
             return default
+
+    return of
+
+
+def session_hours(default: MarketHours) -> Callable[[str], MarketHours]:
+    """The calendar a ticker's gap is measured in: its own exchange, but
+    ``default`` for a market that never closes, which has no open to measure
+    a gap from."""
+    own = ticker_hours(default)
+
+    def of(ticker: str) -> MarketHours:
+        hours = own(ticker)
+        return default if getattr(hours, "name", None) in NO_OPENING else hours
 
     return of
 

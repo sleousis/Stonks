@@ -1,7 +1,8 @@
 """PriceAlertService: your own price alert rules (roadmap 20.2).
 
 A rule watches one ticker, or every ticker of one of your watchlists, for a
-crossing of a level or a move by a percent over a window. The
+crossing of a level, a move by a percent over a window, or a coming event:
+earnings or an ex-dividend date within some days (REQ-NOTIF-EVENT-3). The
 ``price_alerts`` scheduler job checks every rule after the prices are
 ingested (:mod:`stonks.price_alerts`) and sends the firings through the
 notification router: your feed, push, email, Telegram and your webhook,
@@ -47,6 +48,7 @@ from stonks.logging import get_logger
 from stonks.notify.events import Event
 from stonks.price_alerts import RunSummary, run_price_alerts_from
 from stonks.price_alerts.evaluate import DEFAULT_REARM_PCT, NO_PRICE_FLAG_RUNS
+from stonks.price_alerts.model import EVENT_KINDS, MAX_DAYS_AHEAD, Condition, TriggerMode
 from stonks.store.state import SqliteState
 from stonks.store.undo import delete_for_undo
 
@@ -63,8 +65,6 @@ _LAKE_WRITE_LANE = "lake_write"
 
 _TICKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-_^=]{0,39}$")
 
-Condition = Literal["crosses_above", "crosses_below", "moves_pct"]
-TriggerMode = Literal["once", "every"]
 #: What creating a rule does when its ticker has no daily closes yet.
 NoPrices = Literal["refuse", "fetch", "save"]
 #: The cooldown of an ``every`` rule when none is given: one firing a day.
@@ -84,6 +84,8 @@ class PriceAlertView(BaseModel):
     currency: str | None = None
     pct: float | None
     window_days: int | None
+    #: Event conditions: how many calendar days ahead the alert looks.
+    days_ahead: int | None = None
     enabled: bool
     #: ``once`` turns the alert off after it fires; ``every`` fires again
     #: after ``cooldown_hours``.
@@ -127,6 +129,13 @@ class _RuleFields(BaseModel):
     )
     window_days: int | None = Field(
         default=None, ge=1, le=365, description="Calendar days the move is measured over."
+    )
+    days_ahead: int | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_DAYS_AHEAD,
+        description="Calendar days before the event the alert may fire (earnings_within,"
+        " ex_dividend_within).",
     )
     cooldown_hours: int | None = Field(
         default=None,
@@ -180,7 +189,7 @@ class PriceAlertCreate(_RuleFields):
     def _shape(self) -> PriceAlertCreate:
         if (self.ticker is None) == (self.watchlist_id is None):
             raise ValueError("give a ticker or a watchlist_id, not both")
-        _check_condition(self.condition, self.level, self.pct, self.window_days)
+        _check_condition(self.condition, self.level, self.pct, self.window_days, self.days_ahead)
         return self
 
 
@@ -199,7 +208,10 @@ class PriceAlertEventView(BaseModel):
     rule_id: str
     ticker: str
     observed_at: UtcText
-    price: float
+    #: Null for an event alert, which has no price.
+    price: float | None
+    #: The day an event alert named.
+    event_date: date | None = None
     #: The currency of ``price``, as the lake quotes the instrument.
     currency: str | None = None
     detail: str
@@ -239,19 +251,27 @@ class PriceAlertQuote(BaseModel):
     known: bool = True
 
 
-def _cooldown(trigger: str, hours: int | None) -> int | None:
-    """``every`` keeps its cooldown (a day when none is given); ``once`` has none."""
-    if trigger != "every":
+def _cooldown(condition: str, trigger: str, hours: int | None) -> int | None:
+    """``every`` keeps its cooldown (a day when none is given); ``once`` has
+    none, and neither has an event, which does not repeat."""
+    if trigger != "every" or condition in EVENT_KINDS:
         return None
     return DEFAULT_COOLDOWN_HOURS if hours is None else hours
 
 
 def _check_condition(
-    condition: str, level: float | None, pct: float | None, window_days: int | None
+    condition: str,
+    level: float | None,
+    pct: float | None,
+    window_days: int | None,
+    days_ahead: int | None,
 ) -> None:
     if condition in ("crosses_above", "crosses_below"):
         if level is None:
             raise ValueError(f"{condition} needs a level")
+    elif condition in EVENT_KINDS:
+        if days_ahead is None:
+            raise ValueError(f"{condition} needs days_ahead")
     elif pct is None or window_days is None:
         raise ValueError("moves_pct needs pct and window_days")
 
@@ -280,6 +300,7 @@ def _view(
         level=r["level"],
         pct=r["pct"],
         window_days=r["window_days"],
+        days_ahead=r["days_ahead"],
         enabled=bool(r["enabled"]),
         trigger_mode=r["trigger_mode"],
         cooldown_hours=r["cooldown_hours"],
@@ -338,7 +359,7 @@ def _finish(
         from stonks.streaming.access import may_use_live
 
         with context.state() as state:
-            during_day = may_use_live(state, user_id)
+            during_day = may_use_live(state, user_id, context.settings.streaming.source)
         for view in views:
             view.checked_during_day = during_day
     units = quoted_currencies(context, [v.ticker for v in views if v.ticker])
@@ -413,7 +434,12 @@ class PriceAlertService:
 
         quotas_for(self._ctx).check(principal.user_id, "price_alerts_active")
         self._check_end(body.expires_on)
-        fetch = body.ticker is not None and self._needs_prices(body.ticker, body.if_no_prices)
+        # An event rule reads the calendars, so it needs no price.
+        fetch = (
+            body.ticker is not None
+            and body.condition not in EVENT_KINDS
+            and self._needs_prices(body.ticker, body.if_no_prices)
+        )
         if fetch:
             self._check_fetch(principal)
         now = iso_now()
@@ -431,8 +457,8 @@ class PriceAlertService:
             state.execute(
                 "INSERT INTO price_alert_rules (id, owner_id, name, target_kind, ticker,"
                 " watchlist_id, condition, level, pct, window_days, enabled, created_at,"
-                " updated_at, trigger_mode, cooldown_hours, expires_on, rearm_pct)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " updated_at, trigger_mode, cooldown_hours, expires_on, days_ahead, rearm_pct)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     rid,
                     principal.user_id,
@@ -448,8 +474,9 @@ class PriceAlertService:
                     now,
                     now,
                     body.trigger_mode,
-                    _cooldown(body.trigger_mode, body.cooldown_hours),
+                    _cooldown(body.condition, body.trigger_mode, body.cooldown_hours),
                     body.expires_on.isoformat() if body.expires_on else None,
+                    body.days_ahead,
                     body.rearm_pct,
                 ],
             )
@@ -467,8 +494,9 @@ class PriceAlertService:
             level = body.level if "level" in fields else row["level"]
             pct = body.pct if "pct" in fields else row["pct"]
             window = body.window_days if "window_days" in fields else row["window_days"]
+            ahead = body.days_ahead if "days_ahead" in fields else row["days_ahead"]
             try:
-                _check_condition(row["condition"], level, pct, window)
+                _check_condition(row["condition"], level, pct, window, ahead)
             except ValueError as exc:
                 raise ValidationError(str(exc)) from None
             name = ((body.name or "").strip() or None) if "name" in fields else row["name"]
@@ -484,7 +512,7 @@ class PriceAlertService:
             state.execute(
                 "UPDATE price_alert_rules SET name = ?, level = ?, pct = ?, window_days = ?,"
                 " enabled = ?, trigger_mode = ?, cooldown_hours = ?, expires_on = ?,"
-                " rearm_pct = ?, updated_at = ? WHERE id = ?",
+                " days_ahead = ?, rearm_pct = ?, updated_at = ? WHERE id = ?",
                 [
                     name,
                     level,
@@ -492,8 +520,9 @@ class PriceAlertService:
                     window,
                     enabled,
                     trigger,
-                    _cooldown(trigger, hours),
+                    _cooldown(row["condition"], trigger, hours),
                     ends,
+                    ahead,
                     band,
                     iso_now(),
                     alert_id,
@@ -555,7 +584,8 @@ class PriceAlertService:
                 rule_id=r["rule_id"],
                 ticker=r["ticker"],
                 observed_at=r["observed_at"],
-                price=float(r["price"]),
+                price=float(r["price"]) if r["price"] is not None else None,
+                event_date=date.fromisoformat(r["event_date"]) if r["event_date"] else None,
                 detail=r["detail"],
                 created_at=datetime.fromisoformat(r["created_at"]),
             )
@@ -591,6 +621,7 @@ class PriceAlertService:
                 publish=self._publish(state),
                 now=now,
                 intraday=intraday,
+                live_source=self._ctx.settings.streaming.source,
             )
 
     def evaluate_view(

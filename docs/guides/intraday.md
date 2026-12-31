@@ -56,14 +56,25 @@ trading stops it at once.
 
 You need real-time prices for this. The prices of the install's data key are for
 the holder of that key only, until the vendor agrees to more in writing. The
-holder is the first admin of the install.
+holder is the first admin of the install. An admin records the vendor's answer
+in Settings, System, under Who sees real-time prices.
 
 ## Real-time prices
 
 `stonks serve` streams real-time prices by itself when the data key includes them.
 It picks up to 50 symbols: open orders, holdings and intraday portfolios
-first, then price alerts, then watchlists. A change is followed within a
-minute. A price alert of the key's holder can then fire during the day. With
+first, then price alerts, then watchlists, then what you have open. US and
+European stocks, currencies and crypto are covered. A change is followed
+within a minute.
+
+Holdings, watchlists, charts and the order ticket show the latest price with
+its age and where it comes from, such as "Real time, Cboe only, 3 s ago". After a
+minute without an update it shows its time instead, and after the close the
+day's closing price. Your figures and strategies keep using closing prices.
+
+With your own Interactive Brokers login you see your broker's prices, and only
+you see them.
+ A price alert of the key's holder can then fire during the day. With
 a key that has no real-time prices everything runs on end-of-day prices, and the
 key's holder is told once.
 

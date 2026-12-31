@@ -90,6 +90,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks price-alerts create` | `POST /api/price-alerts` |
 | `stonks price-alerts delete` | `DELETE /api/price-alerts/{alert_id}` |
 | `stonks price-alerts run` | `POST /api/price-alerts/evaluate` |
+| `stonks raw-trades fetch` | `POST /api/raw-trades/fetch` |
 | `stonks reconcile run` | `POST /api/schedule/{job}/run-now` |
 | `stonks record publishing data-agreement` | `POST /api/records/publishing/checks` |
 | `stonks record publishing legal-check` | `POST /api/records/publishing/checks` |
@@ -380,6 +381,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/lab/worker/jobs/{job_id}/release` | - |
 | `POST /api/lab/worker/register` | - |
 | `POST /api/lab/worker/stop` | - |
+| `POST /api/live-prices/access` | - |
 | `POST /api/market/indices/{index_id}/fetch` | - |
 | `POST /api/model-versions/retrain` | `stonks registry retrain` |
 | `DELETE /api/notifications/alert-email` | - |
@@ -477,6 +479,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/push/subscriptions/status` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
 | `POST /api/push/subscriptions/{device_id}/restore` | - |
+| `POST /api/raw-trades/fetch` | `stonks raw-trades fetch` |
+| `POST /api/raw-trades/plan` | - |
 | `POST /api/records/publishing/checks` | `stonks record publishing legal-check`, `stonks record publishing data-agreement` |
 | `PUT /api/records/publishing/switch` | `stonks record publishing switch` |
 | `POST /api/records/{record_id}/publish` | - |
@@ -487,6 +491,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/schedule/{job}/run-now` | `stonks schedule`, `stonks backup offsite push`, `stonks backup offsite drill`, `stonks reconcile run` |
 | `POST /api/screener/alerts/evaluate` | `stonks screener alerts-run` |
 | `POST /api/screener/jobs` | - |
+| `POST /api/screener/ranges` | - |
 | `POST /api/screener/run` | - |
 | `POST /api/screener/screens` | `stonks screener save` |
 | `DELETE /api/screener/screens/{screen_id}` | `stonks screener delete` |

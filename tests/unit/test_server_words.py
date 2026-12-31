@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -193,3 +194,15 @@ def test_a_hole_takes_the_least_it_can_and_a_repeated_one_must_agree():
     assert words.text("tea is like tea") == "S tea"
     assert words.text("tea is like milk") is None
     assert words.text("from  to b") is None
+
+
+def test_a_screen_alert_about_names_that_left_is_all_greek():
+    from stonks.screener.alerts import finding_text, finding_title
+
+    for new, dropped in ((["A.US"], ["B.US"]), ([], ["B.US"]), ([], ["B.US", "C.US"])):
+        for text in (
+            finding_title("Φθηνές", len(new), len(dropped)),
+            finding_text(new, dropped, 7),
+        ):
+            greek = translated("notifications", text, "el")
+            assert not re.search(r"\b(name|names|left|match|matches|longer)\b", greek), greek

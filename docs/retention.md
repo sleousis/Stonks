@@ -44,8 +44,11 @@ flowchart LR
 | `undo_deletes` | `undo_deletes` (state): a copy of a watchlist, price alert, saved screen or screen alert a person just deleted | yes | 15 minutes after the delete, so Undo can put the item back | the next delete, else the retention job. A copy past its time can never be put back, and an account's erasure takes the copies with it. |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
-Three rules live elsewhere:
+Four rules live elsewhere:
 
+- Raw trades and quotes (`data/raw_trades`) keep at most `[raw_trades]
+  max_days` (90) and `max_gb` (50). The store drops its oldest days itself
+  ([raw-trades.md](raw-trades.md)).
 - Spent and expired email links (`account_tokens`) are deleted after 30
   days by the `account_cleanup` job.
 - Accounts never confirmed are deleted after 7 days by the `account_cleanup`

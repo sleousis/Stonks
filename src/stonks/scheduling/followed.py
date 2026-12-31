@@ -21,7 +21,7 @@ from pathlib import Path
 from stonks.calendars.tracking import held_by_portfolio, held_tickers
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.logging import get_logger
-from stonks.price_alerts.evaluate import load_rules
+from stonks.price_alerts.evaluate import load_rules, price_rules
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.scheduling.followed")
@@ -113,7 +113,7 @@ def watched(state: SqliteState, as_of: date) -> list[str]:
     """Tickers with a price alert, then tickers on a watchlist, of people
     with an active account. Short lists come first, so one whole index never
     pushes out the few names somebody else follows."""
-    alerts = sorted(load_rules(state, as_of), key=lambda r: len(r.tickers))
+    alerts = sorted(price_rules(load_rules(state, as_of)), key=lambda r: len(r.tickers))
     lists = state.sql(
         "SELECT w.tickers_json FROM watchlists w JOIN users u ON u.id = w.owner_id"
         " WHERE u.status = 'active'"

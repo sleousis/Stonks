@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [records](#records-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [live-prices](#live-prices-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [raw trades](#raw-trades-endpoints) · [reconcile](#reconcile-endpoints) · [records](#records-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## Conventions
 
@@ -448,6 +448,8 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/exports/positions` | Positions as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/round-trips` | Journal round trips as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/snapshots` | Portfolio snapshots as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/universe-history` | A universe's membership spans as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/universe-members` | A universe's members on a date as CSV | sign-in |  | `text/csv` |
 
 ## factors endpoints
 
@@ -703,6 +705,16 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/portfolios/{portfolio_id}/live/stage/promote` | Promote Live Stage | `live.manage` | [StagePromoteBody](#stagepromotebody) | [LiveStageView](#livestageview) |
 | GET | `/api/portfolios/{portfolio_id}/live/stops` | Get Live Stops | `data.read` |  | [LiveStopsView](#livestopsview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/stops` | Choose Live Stops | `live.manage` | [StopChoiceBody](#stopchoicebody) | [LiveStopsView](#livestopsview) |
+
+## live-prices endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#live-prices)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/live-prices` | Get Latest Prices | `data.read` |  | [LatestPricesView](#latestpricesview) |
+| GET | `/api/live-prices/access` | Get Live Price Access | `settings.read` |  | [LivePriceAccessView](#livepriceaccessview) |
+| POST | `/api/live-prices/access` | Record Live Price Answer | `settings.manage` | [LivePriceAnswerRequest](#livepriceanswerrequest) | [LivePriceAccessView](#livepriceaccessview) |
 
 ## market endpoints
 
@@ -969,6 +981,18 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/push/subscriptions/{device_id}/restore` | Restore Push Device | `notifications.self` |  | [PushDeviceView](#pushdeviceview) |
 | GET | `/api/push/vapid-key` | Vapid Key | sign-in |  | [VapidKeyView](#vapidkeyview) |
 
+## raw trades endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#raw-trades)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/raw-trades` | Get Raw Trades | `operations.run` |  | [RawTradesView](#rawtradesview) |
+| POST | `/api/raw-trades/fetch` | Start Fetch | `operations.run` | [RawTradesRange](#rawtradesrange) | [Job](#job) |
+| GET | `/api/raw-trades/jobs/{job_id}/result` | Get Result | `operations.run` |  | [RawTradesResult](#rawtradesresult) |
+| POST | `/api/raw-trades/plan` | Plan Raw Trades | `operations.run` | [RawTradesRange](#rawtradesrange) | [RawTradesPlanView](#rawtradesplanview) |
+| GET | `/api/raw-trades/{ticker}/bars` | Get Second Bars | `data.read` |  | [SecondBarsView](#secondbarsview) |
+
 ## reconcile endpoints
 
 [Example with curl](https://sleousis.github.io/Stonks/examples.html#reconcile)
@@ -1049,6 +1073,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/screener/jobs/{job_id}/result` | Get Screen Job Result | `data.read` |  | [ScreenResult](#screenresult) |
 | GET | `/api/screener/metrics` | List Metrics | sign-in |  | list[[MetricView](#metricview)] |
 | GET | `/api/screener/presets` | List Presets | sign-in |  | list[[ScreenPresetView](#screenpresetview)] |
+| POST | `/api/screener/ranges` | Screen Metric Ranges | `data.read` | [MetricRangesRequest](#metricrangesrequest) | [MetricRanges](#metricranges) |
 | POST | `/api/screener/run` | Run Screen | `data.read` | [ScreenRunRequest](#screenrunrequest) | [ScreenResult](#screenresult) |
 | GET | `/api/screener/screens` | List Screens | sign-in |  | [Page_SavedScreenView_](#page_savedscreenview_) |
 | POST | `/api/screener/screens` | Create Screen | `portfolio.manage` | [SavedScreenCreate](#savedscreencreate) | [SavedScreenView](#savedscreenview) |
@@ -1656,8 +1681,9 @@ What triggered one alert, for the ticker page and the order ticket.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| null | no |  |
+| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| "earnings_within" \| "ex_dividend_within" \| null | no |  |
 | `currency` | string \| null | no | The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown. |
+| `days_ahead` | integer \| null | no |  |
 | `detail` | string | yes | The alert's text, as it was sent to you. |
 | `fired_at` | date-time | yes |  |
 | `kind` | "price" \| "screen" \| "signal" | yes |  |
@@ -1674,7 +1700,7 @@ What triggered one alert, for the ticker page and the order ticket.
 | `screen_id` | string \| null | no |  |
 | `strategy_id` | string \| null | no |  |
 | `ticker` | string | yes |  |
-| `tickers` | list[string] | no | Every name a screen alert found, this one included. |
+| `tickers` | list[string] | no | Every name a screen alert found or lost, this one included. |
 | `title` | string | yes | The alert's title, as it was sent to you. |
 | `window_days` | integer \| null | no |  |
 
@@ -2167,6 +2193,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
 | `end` | date | yes |  |
 | `fee_per_trade` | number | no | Per order, in the currency the tickers are priced in. |
+| `fill_from` | "bars" \| "trades" | no |  |
 | `initial_cash` | number | no | In the currency the tickers are priced in. |
 | `interval` | string | no |  |
 | `rebalance_every_bars` | integer | no |  |
@@ -2197,6 +2224,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
 | `es_95` | number \| null | no |  |
 | `evidence` | [EvidenceView](#evidenceview) \| null | no |  |
+| `fill_sources` | [FillSourcesView](#fillsourcesview) \| null | no |  |
 | `final_return` | number \| null | yes |  |
 | `fitness` | number \| null | no |  |
 | `interval` | string | yes |  |
@@ -2212,6 +2240,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `start` | date | yes |  |
 | `strategy_id` | string | yes |  |
 | `summary` | [FlowResultView](#flowresultview) \| null | no |  |
+| `timing` | [TimingView](#timingview) \| null | no |  |
 | `trade_count` | integer | no |  |
 | `trade_stats` | [TradeStatsView](#tradestatsview) \| null | no |  |
 | `trades` | list[[TradeView](#tradeview)] | no |  |
@@ -2260,6 +2289,18 @@ A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The co
 | `since` | date-time | yes |  |
 | `text` | string | yes |  |
 | `until` | date-time | yes |  |
+
+### BarOnlyView
+
+The same test with every fill taken from the bars.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `costs_paid` | number \| null | yes |  |
+| `final_return` | number \| null | yes |  |
+| `max_drawdown` | number \| null | yes |  |
+| `sharpe` | number \| null | yes |  |
+| `trade_count` | integer | yes |  |
 
 ### BarSeries
 
@@ -2658,6 +2699,7 @@ What the broker says about the order. Nothing was sent.
 |-------|------|----------|-------------|
 | `commission` | number \| null | no | The broker's own estimate. |
 | `commission_currency` | string \| null | no |  |
+| `depth` | [DepthView](#depthview) \| null | no | Filling the order through the order book. null: the login has no market depth, or no book of the last 5 seconds. |
 | `margin` | [MarginUseView](#marginuseview) \| null | no |  |
 | `note` | string \| null | no | Why the cost or margin is missing. |
 | `quote` | [BrokerQuoteView](#brokerquoteview) \| null | no | null: the broker gave no quote. |
@@ -4138,6 +4180,26 @@ The Deploys view for admins (REQ-OPS-CD-26). Every field is always present, so t
 | `running` | [ReleaseRef](#releaseref) \| null | yes |  |
 | `state` | [DeployState](#deploystate) \| null | yes |  |
 
+### DepthView
+
+The order against the broker's order book at the time shown. Prices are in the instrument's own currency.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date-time | yes |  |
+| `ask` | number | yes |  |
+| `average_price` | number | yes |  |
+| `beyond` | number | yes | What is left of the order after them. |
+| `bid` | number | yes |  |
+| `cost` | number | yes | Paid over the middle of the spread, for the filled part. |
+| `cost_bps` | number | yes |  |
+| `currency` | string \| null | no |  |
+| `levels` | integer | yes | Price levels the order takes, at most 10. |
+| `quantity` | number | yes | What those levels fill of the order. |
+| `spread` | number | yes |  |
+| `spread_bps` | number | yes |  |
+| `worst_price` | number | yes |  |
+
 ### DeputyPracticeState
 
 What the deputy sees: whether a practice waits and how far it is.
@@ -4354,6 +4416,7 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
 | `end` | date | yes |  |
 | `fee_per_trade` | number | no | Per order, in the currency the tickers are priced in. |
+| `fill_from` | "bars" \| "trades" | no |  |
 | `initial_cash` | number | no | In the currency the tickers are priced in. |
 | `interval` | string | no |  |
 | `rebalance_every_bars` | integer | no |  |
@@ -5490,6 +5553,20 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `sections` | list[[FilingSection](#filingsection)] | no |  |
 | `ticker` | string | yes |  |
 | `total` | integer | no |  |
+
+### FillSourcesView
+
+Which fills came from stored trades, stored quotes and bars, beside the same test on bars alone (REQ-LEAD-TICK-4).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bar_only` | [BarOnlyView](#baronlyview) | yes |  |
+| `bars` | integer | yes |  |
+| `bars_share` | number \| null | yes |  |
+| `quotes` | integer | yes |  |
+| `quotes_share` | number \| null | yes |  |
+| `trades` | integer | yes |  |
+| `trades_share` | number \| null | yes |  |
 
 ### FillView
 
@@ -7336,6 +7413,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `start` | date \| null | no |  |
 | `summary` | [FlowResultView](#flowresultview) \| null | no |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
+| `timing` | [TimingView](#timingview) \| null | no |  |
 | `validation_end` | date \| null | no |  |
 | `validation_sharpe` | number \| null | no |  |
 | `validation_start` | date \| null | no |  |
@@ -7423,6 +7501,26 @@ The closes of the stock shown after the day, up to the practice end.
 | `days` | list[date] | yes |  |
 | `prices` | list[number \| null] | yes |  |
 
+### LatestPriceView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `close` | number \| null | no |  |
+| `close_on` | date \| null | no |  |
+| `currency` | string \| null | no |  |
+| `live` | [LivePriceView](#livepriceview) \| null | no |  |
+| `market_open` | boolean | no |  |
+| `ticker` | string | yes |  |
+
+### LatestPricesView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `live_seconds` | integer | yes |  |
+| `prices` | list[[LatestPriceView](#latestpriceview)] | yes |  |
+| `server_time` | date-time | yes |  |
+
 ### LeaderboardRow
 
 | Field | Type | Required | Description |
@@ -7488,6 +7586,7 @@ The closes of the stock shown after the day, up to the practice end.
 | `started_by_name` | string \| null | no | The name and email of the person who started the run, for admins only: null for everyone else and when no person started it. |
 | `strategy_class` | string | yes |  |
 | `tickers` | integer | no | Tickers in the dataset. |
+| `timing` | [TimingView](#timingview) \| null | no | Seconds the run spent reading, scoring, building orders, filling and reporting, over all its workers, with the slowest part named. Null for a run from before this was measured, and while it runs. |
 | `trials` | list[[LedgerTrialView](#ledgertrialview)] | yes |  |
 | `trials_errored` | integer | yes | Trials that ended with no score (same as n_failed). |
 | `trials_ran` | integer | yes | Trials that ran to a score. |
@@ -7752,6 +7851,46 @@ One page of the instruments listed on ``as_of``.
 | `status` | string | yes |  |
 | `transmitted` | boolean | yes |  |
 | `what_if_available` | boolean | yes |  |
+
+### LivePriceAccessView
+
+Who sees the install's live prices (REQ-LEAD-LIVE-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answer` | [LivePriceAnswerView](#livepriceanswerview) \| null | yes |  |
+| `can_be_shared` | boolean | yes |  |
+| `everyone` | boolean | yes |  |
+| `key_holder` | string \| null | yes |  |
+| `source` | string | yes |  |
+
+### LivePriceAnswerRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answer` | "agreed" \| "refused" | yes |  |
+| `answered_on` | date | yes | the date on the vendor's written answer |
+| `note` | string | yes | where the written answer is kept |
+
+### LivePriceAnswerView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answer` | "agreed" \| "refused" | yes |  |
+| `answered_on` | date | yes |  |
+| `note` | string | yes |  |
+| `recorded_at` | date-time | yes |  |
+| `recorded_by` | string \| null | no |  |
+
+### LivePriceView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time | yes |  |
+| `origin` | "stream" \| "broker" | yes |  |
+| `price` | number | yes |  |
+| `ticker` | string | yes |  |
+| `venue` | string \| null | no |  |
 
 ### LiveRecordView
 
@@ -8500,15 +8639,45 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 | `metric` | string | yes |  |
 | `min` | number \| null | no |  |
 
+### MetricRange
+
+The lowest and highest value of one metric among the candidates, before any metric filter (REQ-UNIV-SCR-20).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `count` | integer | yes |  |
+| `max` | number \| null | no |  |
+| `metric` | string | yes |  |
+| `min` | number \| null | no |  |
+
+### MetricRanges
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `base_currency` | string \| null | no |  |
+| `candidates` | integer | yes |  |
+| `ranges` | list[[MetricRange](#metricrange)] | yes |  |
+
+### MetricRangesRequest
+
+Which metrics to measure over the candidates of ``spec``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+| `metrics` | list[string] | yes |  |
+| `spec` | [ScreenSpec](#screenspec) | no |  |
+
 ### MetricView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `description` | string | yes |  |
-| `group` | "price" \| "fundamental" | yes |  |
+| `group` | "price" \| "fundamental" \| "calendar" | yes |  |
 | `id` | string | yes |  |
 | `label` | string | yes |  |
-| `unit` | "ratio" \| "percent" \| "money" | yes |  |
+| `unit` | "ratio" \| "percent" \| "money" \| "days" | yes |  |
 
 ### MetricsRowView
 
@@ -11843,8 +12012,9 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
+| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| "earnings_within" \| "ex_dividend_within" | yes |  |
 | `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
+| `days_ahead` | integer \| null | no | Calendar days before the event the alert may fire (earnings_within, ex_dividend_within). |
 | `enabled` | boolean | no |  |
 | `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
 | `if_no_prices` | "refuse" \| "fetch" \| "save" | no | When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway. |
@@ -11864,9 +12034,10 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `created_at` | date-time | yes |  |
 | `currency` | string \| null | no |  |
 | `detail` | string | yes |  |
+| `event_date` | date \| null | no |  |
 | `id` | integer | yes |  |
 | `observed_at` | string | yes |  |
-| `price` | number | yes |  |
+| `price` | number \| null | yes |  |
 | `rule_id` | string | yes |  |
 | `ticker` | string | yes |  |
 
@@ -11914,6 +12085,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
+| `days_ahead` | integer \| null | no | Calendar days before the event the alert may fire (earnings_within, ex_dividend_within). |
 | `enabled` | boolean \| null | no |  |
 | `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
 | `level` | number \| null | no | The price to watch (crossings). |
@@ -11929,10 +12101,11 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 |-------|------|----------|-------------|
 | `check_minutes_after_close` | integer \| null | no |  |
 | `checked_during_day` | boolean | no |  |
-| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
+| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| "earnings_within" \| "ex_dividend_within" | yes |  |
 | `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |
 | `currency` | string \| null | no |  |
+| `days_ahead` | integer \| null | no |  |
 | `enabled` | boolean | yes |  |
 | `expires_on` | date \| null | no |  |
 | `fetch_job_id` | string \| null | no |  |
@@ -12814,6 +12987,72 @@ A strategy that holds one version of a ranking system.
 | `factor_count` | integer | yes |  |
 | `spec` | [RankingSpec-Output](#rankingspec-output) | yes |  |
 | `version` | integer | yes |  |
+
+### RawTradesPlanView
+
+What fetching a range takes. Trades, size and time are estimates from the stored daily volume.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bytes` | integer | yes |  |
+| `calls` | integer | yes | Calls of the data plan this uses. |
+| `days` | integer | yes |  |
+| `days_without_volume` | integer | yes | Days with no stored volume. Their size is only a rough guess. |
+| `end` | date | yes |  |
+| `free_bytes` | integer | yes |  |
+| `free_days` | integer | yes |  |
+| `held` | integer | yes | Trading days of the range that are fetched already. |
+| `refused` | string \| null | no | Why this range cannot be fetched, in plain words. |
+| `refused_by` | "days" \| "size" \| null | no | Which limit of the store refuses it. |
+| `seconds` | number | yes |  |
+| `start` | date | yes |  |
+| `ticker` | string | yes |  |
+| `trades` | integer | yes |  |
+
+### RawTradesRange
+
+Which past trades to fetch.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end` | date | yes |  |
+| `start` | date | yes |  |
+| `ticker` | string | yes |  |
+
+### RawTradesResult
+
+What a finished fetch stored.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `days` | integer | yes |  |
+| `empty` | list[date] | yes |  |
+| `failed` | list[date] | yes |  |
+| `seconds` | number | yes |  |
+| `stopped` | string \| null | no | Why it ended early, in plain words. The days it has are kept. |
+| `ticker` | string | yes |  |
+| `trades` | integer | yes |  |
+
+### RawTradesView
+
+What the store holds, and whether the price stream feeds it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bytes` | integer | yes |  |
+| `contents` | list[[StoredDayView](#storeddayview)] | yes | Tickers of the newest 30 days, newest day first. |
+| `days` | integer | yes |  |
+| `keep` | boolean | yes |  |
+| `max_days` | integer | yes |  |
+| `max_gb` | number | yes |  |
+| `max_tickers` | integer | no |  |
+| `newest` | date \| null | yes |  |
+| `not_streamed` | list[string] | no | Chosen tickers the price stream does not follow, so nothing is kept for them. |
+| `oldest` | date \| null | yes |  |
+| `state` | "off" \| "waiting" \| "keeping" \| "size_limit" \| "disk" | yes | off: switched off. waiting: on, and the price stream has not sent anything yet. keeping: on. size_limit and disk: stopped for today. |
+| `state_at` | date-time \| null | no |  |
+| `stream_on` | boolean | yes |  |
+| `tickers` | list[string] | yes |  |
 
 ### Readiness
 
@@ -13963,6 +14202,7 @@ Rename, replace the spec, or both. Unset fields stay.
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
 | `created_at` | date-time | yes |  |
+| `dropped` | list[string] | no |  |
 | `id` | integer | yes |  |
 | `matched` | integer | yes |  |
 | `screen_id` | string | yes |  |
@@ -13995,6 +14235,7 @@ Turn an alert on for one of your saved screens, or change it.
 |-------|------|----------|-------------|
 | `cadence` | "daily" \| "weekly" | no |  |
 | `enabled` | boolean | no |  |
+| `notify_dropped` | boolean \| null | no | Also tell you about names that drop out of the screen. Left out: a new alert starts with it off, an existing one keeps its setting. |
 | `weekday` | integer \| null | no | Weekly: the day it runs, 0 = Monday. |
 
 ### ScreenAlertView
@@ -14009,6 +14250,7 @@ Turn an alert on for one of your saved screens, or change it.
 | `last_error` | string \| null | yes |  |
 | `last_run_at` | date-time \| null | no |  |
 | `matched` | integer | yes |  |
+| `notify_dropped` | boolean | no |  |
 | `paused` | string \| null | no |  |
 | `screen_id` | string | yes |  |
 | `screen_name` | string | yes |  |
@@ -14049,6 +14291,7 @@ A named starting screen (REQ-UNIV-SCR-21): open it, change it, save it.
 | `last_session` | date \| null | no |  |
 | `last_statement_date` | date \| null | no |  |
 | `matched` | integer | yes |  |
+| `metric_ranges` | list[[MetricRange](#metricrange)] | no |  |
 | `metrics` | list[string] | yes |  |
 | `rows` | list[[ScreenRow](#screenrow)] | yes |  |
 | `stale` | list["bars" \| "statements"] | no |  |
@@ -14160,6 +14403,27 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 |-------|------|----------|-------------|
 | `items` | list[[SearchHitView](#searchhitview)] | yes |  |
 | `nextCursor` | string \| null | no |  |
+
+### SecondBar
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `close` | number | yes |  |
+| `high` | number | yes |  |
+| `low` | number | yes |  |
+| `open` | number | yes |  |
+| `timestamp` | date-time | yes |  |
+| `trades` | integer | yes |  |
+| `volume` | number | yes |  |
+
+### SecondBarsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bars` | list[[SecondBar](#secondbar)] | yes |  |
+| `seconds` | integer | yes |  |
+| `ticker` | string | yes |  |
+| `truncated` | boolean | yes | True when more bars follow the last one shown. |
 
 ### SectorCapSettings
 
@@ -15135,6 +15399,16 @@ Over the days shown, the block that said yes for none of the names.
 |-------|------|----------|-------------|
 | `id` | string | yes |  |
 | `text` | [Text](#text) | yes |  |
+
+### StoredDayView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `fetched` | boolean | yes | True when the whole day came from the data vendor. |
+| `quotes` | integer | yes |  |
+| `ticker` | string | yes |  |
+| `trades` | integer | yes |  |
 
 ### StrategyClassInfo
 
@@ -16467,6 +16741,21 @@ One order ticket: the order a live book decided, why, and what became of it.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `timezone` | string | yes |  |
+
+### TimingView
+
+Seconds of work per part. A run on several worker processes adds their seconds up, so the total can be longer than the run took.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `filling` | number | yes | Seconds filling orders. |
+| `orders` | number | yes | Seconds turning scores into orders, risk rules included. |
+| `other` | number | yes | Seconds in no part above, such as fitting a model. |
+| `reading` | number | yes | Seconds reading prices and other data. |
+| `reporting` | number | yes | Seconds computing the figures of the result. |
+| `scoring` | number | yes | Seconds the strategy took to score its names. |
+| `slowest` | "reading" \| "scoring" \| "orders" \| "filling" \| "reporting" \| "other" \| null | no | The part that took longest, null when nothing was timed. |
+| `total` | number | yes |  |
 
 ### TodayMarketsView
 

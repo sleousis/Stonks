@@ -1,5 +1,13 @@
 @use 'breakpoints' as bp;
 
+// The latest price over its age, in one column.
+.last-price {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
 .main,
 .side {
   display: grid;

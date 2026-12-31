@@ -17,11 +17,13 @@ watches a small *version* per topic and sends an event when one moves:
 - ``update``: the "Stonks is updating" banner was shown or went
   (REQ-OPS-CD-30). It lives in the app's memory, not the state database.
 
-An event names the topic only, never a row: each console then reads the
-topic again through its own permissions, so the stream reveals nothing a
-person could not read. The versions come from the state database, so a
-change made by another process (the CLI, the scheduler, Telegram) shows as
-well as one made through this API.
+The same stream carries ``prices`` events: the live prices that moved on
+this person's open pages (:mod:`stonks.app.live_prices`, REQ-LEAD-LIVE-6),
+picked for them alone. Any other event names the topic only, never a row:
+each console then reads the topic again through its own permissions, so the
+stream reveals nothing a person could not read. The versions come from the
+state database, so a change made by another process (the CLI, the scheduler,
+Telegram) shows as well as one made through this API.
 
 The versions are cheap aggregates read on a short poll off the event loop.
 Stored times have whole seconds, so no topic trusts the newest time alone:
@@ -33,12 +35,15 @@ and none of them shows a count, a name or a time.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable, Sequence
+import threading
+import time
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
 from typing import Literal, get_args
 
 from pydantic import BaseModel, Field
 
+from stonks.app.live_prices import LivePriceView
 from stonks.store.state import SqliteState
 
 ConsoleTopic = Literal["halts", "tickets", "drafts", "follows", "update"]
@@ -91,6 +96,8 @@ class ConsoleEvent(BaseModel):
     #: Every topic's version (``ready`` only), so a console that reconnects
     #: can tell what moved while it was away.
     versions: dict[str, str] | None = None
+    #: The live prices that moved on your open pages (``prices`` only).
+    prices: list[LivePriceView] | None = None
     #: The server's clock when the event was sent.
     server_time: datetime
     #: Set on ``end``: ``timeout`` (``api.console_stream_seconds`` elapsed).
@@ -111,16 +118,42 @@ def read_versions(
         topic: _digest(state.sql(sql) if table in tables else () for table, sql in queries)
         for topic, queries in _TOPIC_QUERIES.items()
     }
-    mine = state.sql(_FOLLOWS, [user_id]) if user_id and "subscriptions" in tables else ()
-    out["follows"] = _digest([mine])
+    out["follows"] = follows_version(state, user_id if "subscriptions" in tables else None)
     out["update"] = update
     return out
+
+
+def follows_version(state: SqliteState, user_id: str | None) -> str:
+    """The version of one person's follows. Without a person it never moves."""
+    return _digest([state.sql(_FOLLOWS, [user_id]) if user_id else ()])
 
 
 def _digest(results: Iterable[Sequence[Sequence[object]]]) -> str:
     """One short value for the rows of a topic's queries."""
     rows = [[tuple(row) for row in result] for result in results]
     return hashlib.sha256(repr(rows).encode()).hexdigest()[:16]
+
+
+class SharedVersions:
+    """One read of the shared topics for every open console, so twenty open
+    consoles cost what one does. ``follows`` is each person's own and never
+    comes from here: a stream lays :func:`follows_version` over it."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._at = 0.0
+        self._versions: dict[ConsoleTopic, str] | None = None
+
+    def get(
+        self, read: Callable[[], dict[ConsoleTopic, str]], *, max_age: float
+    ) -> dict[ConsoleTopic, str]:
+        """The versions at most ``max_age`` seconds old, from ``read`` when
+        the kept ones are older."""
+        with self._lock:
+            if self._versions is None or time.monotonic() - self._at >= max_age:
+                self._versions = read()
+                self._at = time.monotonic()
+            return self._versions
 
 
 def changed_topics(

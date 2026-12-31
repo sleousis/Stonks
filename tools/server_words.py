@@ -151,7 +151,7 @@ class _Reader:
         if isinstance(called, ast.Attribute):
             if called.attr == "format":
                 said = self.texts(called.value, scope, depth)
-                return [re.sub(r"\{\w*\}", "\0", t) for t in said] if said else None
+                return [re.sub(r"\{\w*(?::[^{}]*)?\}", "\0", t) for t in said] if said else None
             if called.attr in ("strip", "rstrip", "lstrip"):
                 return self.texts(called.value, scope, depth)
             return None

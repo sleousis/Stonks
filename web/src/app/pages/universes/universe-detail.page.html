@@ -258,6 +258,9 @@
                 ? ('1 span' | t)
                 : ('{n} spans' | t: { n: (history.value().total | num: { digits: 0 }) })
             }}</span>
+            @if (history.value().total > 0) {
+              <app-export-button kind="universe-history" [universeId]="id()" [ghost]="true" />
+            }
           }
         </div>
         <div class="section-body date-row">
@@ -343,6 +346,14 @@
             <h2 id="members-title">{{ 'Members on a date' | t }}</h2>
             @if (members.hasValue()) {
               <span class="muted num-text">{{ membersLine() }}</span>
+              @if (members.value().tickers.length > 0) {
+                <app-export-button
+                  kind="universe-members"
+                  [universeId]="id()"
+                  [asOf]="asOf()"
+                  [ghost]="true"
+                />
+              }
             }
           </div>
           <div class="section-body date-row">

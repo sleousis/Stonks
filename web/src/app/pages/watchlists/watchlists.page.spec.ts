@@ -9,6 +9,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { TRADER } from '../../../testing/auth-fixtures';
+import { latest, showLatestPrices } from '../../../testing/live-prices';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers, setUnresolved, tickerChips } from '../../../testing/ticker-field';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
@@ -169,6 +170,22 @@ describe('WatchlistsPage', () => {
     const day = [...el.querySelectorAll('thead th')].find((th) => th.textContent?.includes('Day'))!;
     expect(day.querySelector('button.sort')).not.toBeNull();
     expect(auditTable(el)).toEqual([]);
+  });
+
+  it('leads with a price newer than the last close (REQ-LEAD-LIVE-5)', async () => {
+    showLatestPrices(latest());
+    const fixture = await render([TECH]);
+    const el: HTMLElement = fixture.nativeElement;
+    await tick(5);
+    flushBars();
+    await tick(5);
+    fixture.detectChanges();
+    const [apple, microsoft] = [...el.querySelectorAll('tbody tr')].map((r) => r.textContent);
+    expect(apple).toContain('$105.00');
+    expect(apple).toContain('+5.00%');
+    expect(apple).toContain('Real time, Cboe only, 3 s ago');
+    expect(microsoft).toContain('$102.00');
+    expect(microsoft).toContain('+2.00%');
   });
 
   it('reads a quote from daily bars', () => {

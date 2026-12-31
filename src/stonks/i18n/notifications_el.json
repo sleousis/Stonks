@@ -216,6 +216,9 @@
   "Push notifications stopped on a device": "Οι ειδοποιήσεις push σταμάτησαν σε μια συσκευή",
   "Quit rule: {0} is past its drawdown limit": "Κανόνας εξόδου: η {0} ξεπέρασε το όριο πτώσης της",
   "Ranks out of {0}.": "Κατάταξη από σύνολο {0}.",
+  "Raw trades and quotes are no longer kept": "Οι μεμονωμένες συναλλαγές και τιμές δεν αποθηκεύονται πια",
+  "Raw trades and quotes could not be written, so Stonks stopped keeping them for today. The price stream and everything else go on. Free some disk space.": "Οι μεμονωμένες συναλλαγές και τιμές δεν μπόρεσαν να γραφτούν, οπότε το Stonks σταμάτησε να τις αποθηκεύει για σήμερα. Η ροή τιμών και όλα τα άλλα συνεχίζουν. Ελευθερώστε χώρο στον δίσκο.",
+  "Raw trades and quotes reached their limit of {0} GB with today's data alone, so Stonks stopped keeping them for today. The price stream and everything else go on. Choose fewer tickers or raise the limit in System, Settings, Intraday.": "Οι μεμονωμένες συναλλαγές και τιμές έφτασαν το όριο των {0} GB μόνο με τα σημερινά δεδομένα, οπότε το Stonks σταμάτησε να τις αποθηκεύει για σήμερα. Η ροή τιμών και όλα τα άλλα συνεχίζουν. Διαλέξτε λιγότερα σύμβολα ή αυξήστε το όριο στο Σύστημα, Ρυθμίσεις, Ενδοημερήσια.",
   "Real result differs from its test": "Το πραγματικό αποτέλεσμα διαφέρει από τη δοκιμή του",
   "Real-money week not clean": "Η εβδομάδα με πραγματικά χρήματα είχε προβλήματα",
   "Realised P&L does not agree": "Το πραγματοποιημένο κέρδος ή ζημία δεν συμφωνεί",
@@ -535,9 +538,13 @@
   "{0} moved down {1}% in {2} days": "Το {0} έπεσε {1}% σε {2} ημέρες",
   "{0} moved from {1} to {2}.": "Το {0} πήγε από: {1}, σε: {2}.",
   "{0} moved up {1}% in {2} days": "Το {0} ανέβηκε {1}% σε {2} ημέρες",
+  "{0} name left {1}": "{0} όνομα βγήκε από το {1}",
+  "{0} names left {1}": "{0} ονόματα βγήκαν από το {1}",
   "{0} new match in {1}": "{0} νέο όνομα στο {1}",
   "{0} new matches in {1}": "{0} νέα ονόματα στο {1}",
   "{0} new {1} in {2}": "{0} νέα ονόματα στο {2}",
+  "{0} no longer match.": "Δεν ταιριάζουν πια: {0}.",
+  "{0} no longer matches.": "Δεν ταιριάζει πια: {0}.",
   "{0} notifications while you were away": "{0} ειδοποιήσεις όσο λείπατε",
   "{0} now match.": "Ταιριάζουν τώρα: {0}.",
   "{0} of the last {1} sessions in {2} were not clean": "{0} από τις τελευταίες {1} συνεδριάσεις στο {2} είχαν προβλήματα",
@@ -599,5 +606,6 @@
   "{0}: the replay of {1} decided something else": "{0}: η αναπαραγωγή της {1} αποφάσισε κάτι άλλο",
   "{0}: was {1}, then {2}, at {3}": "{0}: ήταν {1}, μετά {2}, στις {3}",
   "{0}: was {1}, then {2}, on the close of {3}": "{0}: ήταν {1}, μετά {2}, στο κλείσιμο της {3}",
-  "{0}: your briefing": "{0}: η ενημέρωσή σας"
+  "{0}: your briefing": "{0}: η ενημέρωσή σας",
+  "{0}: {1} new {2}, {3} left": "{0}: νέα ονόματα {1}, βγήκαν {3}"
 }

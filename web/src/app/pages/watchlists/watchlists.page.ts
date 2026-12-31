@@ -34,6 +34,9 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { ValueText } from '../../shared/ui/value-text';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { settleTickerFields } from '../ticker-settle';
+import { formatPrice } from '../../core/format/format';
+import { LivePricesService } from '../../core/live/live-prices.service';
+import { LivePrice } from '../../shared/ui/live-price';
 import { Sparkline } from '../../shared/chart/sparkline';
 
 /** A ticker's last close, its day change and the last 60 closes. */
@@ -108,6 +111,7 @@ export const LIST_MAX = 5000;
     LoadingState,
     EmptyState,
     ErrorState,
+    LivePrice,
     Sparkline,
     TickerInput,
     DataTable,
@@ -124,6 +128,7 @@ export class WatchlistsPage {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly formFocus = inject(FormFocusService);
+  private readonly live = inject(LivePricesService);
   protected readonly session = inject(SessionService);
 
   protected readonly lists = resource({ loader: () => this.api.list() });
@@ -181,9 +186,15 @@ export class WatchlistsPage {
 
   /** One row per ticker of the list, quoted or not yet. */
   protected readonly quoteRows = computed<TickerQuote[]>(() =>
-    (this.selected()?.tickers ?? []).map(
-      (t) => this.quote(t) ?? { ticker: t, last: null, change: null, closes: [], currency: null },
-    ),
+    (this.selected()?.tickers ?? []).map((ticker) => {
+      const row = this.quote(ticker);
+      if (!row) return { ticker, last: null, change: null, closes: [], currency: null };
+      const now = this.live.price(ticker);
+      // A price newer than the last close leads, with its change since then.
+      return now && now.state !== 'close' && now.change !== null
+        ? { ...row, last: now.price, change: now.change, since: null }
+        : row;
+    }),
   );
   /** "since Mon 22:00": the exchange is still open, so the day is not over (REQ-UX-DATA-4). */
   protected sinceOf(q: TickerQuote): string {
@@ -192,6 +203,7 @@ export class WatchlistsPage {
       : '';
   }
   protected readonly dayText = (q: TickerQuote) => formatPercent(q.change, { signed: true });
+  protected readonly price = formatPrice;
   protected readonly quoteKey = (q: TickerQuote) => q.ticker;
   protected readonly quoteColumns: TableColumn<TickerQuote>[] = [
     { key: 'ticker', label: msg('Ticker'), format: 'ticker', mobile: 'title', help: false },

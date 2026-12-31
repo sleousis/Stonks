@@ -677,4 +677,36 @@ describe('ScreenerPage', () => {
       `before the last closed session on ${formatDate('2026-09-25')}`,
     );
   });
+
+  it('reads the range of a picked metric once the form rests (REQ-UNIV-SCR-20)', async () => {
+    const fixture = await render();
+    const root = el(fixture);
+    button(root, 'Add a filter').click();
+    fixture.detectChanges();
+    type(root, 'select[id^="sc-f-metric-"]', 'dividend_yield', 'change');
+    fixture.detectChanges();
+    type(root, 'input[id^="sc-f-min-"]', '3');
+    fixture.detectChanges();
+    await new Promise((done) => setTimeout(done, 700));
+    fixture.detectChanges();
+    const req = await nextRequest(http, '/api/screener/ranges', 'POST');
+    // Where to look only: a bound typed here never narrows the range.
+    expect(req.request.body).toEqual({ spec: {}, as_of: null, metrics: ['dividend_yield'] });
+    req.flush({
+      as_of: '2026-09-25',
+      candidates: 120,
+      base_currency: 'USD',
+      ranges: [{ metric: 'dividend_yield', min: 0, max: 0.124, count: 118 }],
+    });
+    await settle(fixture);
+    expect(root.querySelector('.range')?.textContent).toBe(
+      'Lowest 0.0%, highest 12.4%, across 118 names.',
+    );
+    // Another bound asks for nothing new.
+    type(root, 'input[id^="sc-f-min-"]', '4');
+    fixture.detectChanges();
+    await new Promise((done) => setTimeout(done, 700));
+    fixture.detectChanges();
+    http.expectNone((r) => r.url.includes('/api/screener/ranges'));
+  });
 });

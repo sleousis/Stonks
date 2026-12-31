@@ -68,6 +68,7 @@ from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
 from stonks.production.sample_check_settings import SampleCheckSettings
 from stonks.quotas.settings import QuotaSettings
+from stonks.raw_trades.settings import RawTradeSettings
 from stonks.records.settings import RecordsSettings
 from stonks.retention.settings import RetentionSettings
 from stonks.sandbox.settings import SandboxSettings
@@ -1149,6 +1150,9 @@ class Settings(BaseSettings):
     forecast: ForecastRuntimeSettings = Field(default_factory=ForecastRuntimeSettings)
     # ``[streaming]``: live price streams (roadmap 21.1). Off by default.
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
+    # ``[raw_trades]``: raw trades and quotes of a few chosen tickers
+    # (REQ-LEAD-TICK-1). Off by default.
+    raw_trades: RawTradeSettings = Field(default_factory=RawTradeSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
     # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4)
@@ -1407,6 +1411,14 @@ def _overlay_env(data: dict) -> None:
         data.setdefault("lake", {})["path"] = str(base / "lake.duckdb")
         data.setdefault("state", {})["path"] = str(base / "state.sqlite")
         data.setdefault("registry", {})["artifacts_dir"] = str(base / "artifacts")
+        # raw ticks may need a larger drive, so a folder of your own stays
+        raw = data.setdefault("raw_trades", {})
+        if raw.get("dir", _SHIPPED_RAW_TRADES_DIR) == _SHIPPED_RAW_TRADES_DIR:
+            raw["dir"] = str(base / "raw_trades")
+
+
+#: ``[raw_trades] dir`` as shipped: ``STONKS_DATA_DIR`` moves it, a changed one stays.
+_SHIPPED_RAW_TRADES_DIR = "data/raw_trades"
 
 
 #: ``[assistant]`` keys an env var sets (docs/assistant.md), so the owner
