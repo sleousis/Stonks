@@ -30,6 +30,24 @@ cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamen
 mcp = "run_ingest"
 
 [[capability]]
+id = "raw_trades.store"
+domain = "data"
+title = "How full the store of raw trades is, what fetching past trades takes, and the fetch itself"
+routes = ["GET /api/raw-trades", "POST /api/raw-trades/plan", "POST /api/raw-trades/fetch", "GET /api/raw-trades/jobs/{job_id}/result"]
+console = ["getRawTrades", "planRawTrades", "startRawTradesFetch", "getRawTradesResult"]
+cli = ["stonks raw-trades status", "stonks raw-trades plan", "stonks raw-trades fetch"]
+mcp = { limited = "an admin's storage: a fetch spends the data plan's calls and disk, so it stays on the Data page" }
+
+[[capability]]
+id = "raw_trades.bars"
+domain = "data"
+title = "Bars of 1, 5, 15 or 30 seconds of a stored day, for a chart"
+routes = ["GET /api/raw-trades/{ticker}/bars"]
+console = "getSecondBars"
+cli = { limited = "a chart to look at: no strategy decides on bars this short" }
+mcp = { limited = "a chart to look at: no strategy decides on bars this short" }
+
+[[capability]]
 id = "ingest.cancel"
 domain = "data"
 title = "Cancel an ingest: a queued one never runs, a running one stops after the ticker in flight"
@@ -3208,6 +3226,24 @@ cli = { limited = "the shell fetches bars with stonks universe ensure and ingest
 mcp = { limited = "agents fetch data through a lab run with ensure_data" }
 
 [[capability]]
+id = "live_prices.latest"
+domain = "data"
+title = "The latest price of the names on screen, with its age and venue (REQ-LEAD-LIVE-5)"
+routes = ["GET /api/live-prices"]
+console = "getLatestPrices"
+cli = { limited = "a price for the eye while a page is open, not a figure to work with" }
+mcp = { limited = "a price for the eye while a page is open, and the vendor's terms keep it to its reader" }
+
+[[capability]]
+id = "live_prices.access"
+domain = "ops"
+title = "Who sees the install's live prices, and the vendor's written answer (REQ-LEAD-LIVE-9)"
+routes = ["GET /api/live-prices/access", "POST /api/live-prices/access"]
+console = ["getLivePriceAccess", "recordLivePriceAnswer"]
+cli = { limited = "needs a fresh second factor, so an admin records it in System, Settings" }
+mcp = { limited = "needs a fresh second factor, so an admin records it in System, Settings" }
+
+[[capability]]
 id = "charts.compare"
 domain = "data"
 title = "Compare tickers on one scale, with drawdown and rolling Sharpe"
@@ -3273,7 +3309,7 @@ mcp = { limited = "risk limits stay with a person" }
 [[capability]]
 id = "exports.csv"
 domain = "portfolio"
-title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows and lab trials"
+title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows, lab trials, and a universe's members and spans"
 routes = [
   "GET /api/exports/orders",
   "GET /api/exports/fills",
@@ -3285,8 +3321,10 @@ routes = [
   "GET /api/exports/positions",
   "GET /api/exports/cash-flows",
   "GET /api/exports/lab-trials",
+  "GET /api/exports/universe-members",
+  "GET /api/exports/universe-history",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials", "exportUniverseMembers", "exportUniverseHistory"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -4245,6 +4283,15 @@ routes = ["POST /api/screener/run"]
 console = "runScreen"
 cli = "stonks screener run"
 mcp = "run_screen"
+
+[[capability]]
+id = "screener.ranges"
+domain = "universes"
+title = "The lowest and highest value of a metric among a screen's candidates, as a filter hint"
+routes = ["POST /api/screener/ranges"]
+console = "getScreenMetricRanges"
+cli = { limited = "screener run --json gives the ranges of the metrics it filters on" }
+mcp = { limited = "run_screen gives the ranges of the metrics it filters on" }
 
 [[capability]]
 id = "screener.jobs"

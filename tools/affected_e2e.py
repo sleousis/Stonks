@@ -445,7 +445,7 @@ AREAS: tuple[Area, ...] = (
         ),
         pages=("insights", "journal", "charts", "options"),
         services=("insights", "journal", "charts", "options", "tax", "exports"),
-        routers=("insights", "journal", "charts", "options", "tax", "exports"),
+        routers=("insights", "journal", "charts", "options", "tax", "exports", "live_prices"),
         packages=("insights", "journal", "options", "tax", "reporting", "fx"),
     ),
     Area(

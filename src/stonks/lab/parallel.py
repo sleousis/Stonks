@@ -114,6 +114,7 @@ from stonks import memory
 from stonks.core.cancel import checkpoint as job_checkpoint
 from stonks.core.progress import WorkerMessage, WorkerReporter, current, step, tracking
 from stonks.core.protocols import Strategy
+from stonks.core.timing import TimeSplit, measure, merge, waiting
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.lab.parallel_settings import MAX_AUTO_WORKERS as MAX_AUTO_WORKERS
 from stonks.lab.parallel_settings import ParallelSettings as ParallelSettings
@@ -431,6 +432,7 @@ def _run_planned[T, R](
     bridge = _Bridge.open(counter) if counter is not None else None
     try:
         with (
+            waiting(),  # the workers time their own tasks (REQ-LEAD-SPEED-6)
             pinned_thread_env(blas),
             ProcessPoolExecutor(
                 max_workers=workers,
@@ -439,7 +441,7 @@ def _run_planned[T, R](
                 initargs=(setup, payload, bridge.queue if bridge is not None else None),
             ) as pool,
         ):
-            futures: dict[int, Future[R]] = {}
+            futures: dict[int, Future[_Timed[R]]] = {}
             for i, (task, seed) in enumerate(zip(tasks, seeds, strict=True)):
                 if i in known:
                     continue
@@ -453,7 +455,7 @@ def _run_planned[T, R](
             try:
                 out = dict(known)
                 for i, future in futures.items():
-                    out[i] = future.result()
+                    out[i] = _take(future)
                     reported = i
                     if on_result is not None:
                         on_result(i, out[i])
@@ -471,8 +473,23 @@ def _run_planned[T, R](
             bridge.close()
 
 
+@dataclasses.dataclass(frozen=True)
+class _Timed[R]:
+    """A task's result and the seconds its worker spent on it, by part."""
+
+    result: R
+    timing: TimeSplit
+
+
+def _take[R](future: Future[_Timed[R]]) -> R:
+    """The task's result, its seconds added to the running measurement."""
+    done = future.result()
+    merge(done.timing)
+    return done.result
+
+
 def _report_finished[R](
-    futures: Mapping[int, Future[R]], reported: int, on_result: Callable[[int, R], None]
+    futures: Mapping[int, Future[_Timed[R]]], reported: int, on_result: Callable[[int, R], None]
 ) -> None:
     """Hand ``on_result`` the tasks after ``reported`` that still finished:
     the workers complete what they hold before the pool closes, so that work
@@ -481,7 +498,7 @@ def _report_finished[R](
         if i <= reported or future.cancelled():
             continue
         try:
-            on_result(i, future.result())
+            on_result(i, _take(future))
         except BaseException as exc:  # the first error is the one to raise
             _log.debug("parallel.late_result_lost", task=i, error=str(exc))
 
@@ -538,6 +555,14 @@ def _call(
     seed: int | None,
     index: int = 0,
     name: str | None = None,
+) -> _Timed[Any]:
+    with measure() as clock:
+        result = _call_reporting(task_fn, task, seed, index, name)
+    return _Timed(result, clock.split())
+
+
+def _call_reporting(
+    task_fn: Callable[[Any, Any], Any], task: Any, seed: int | None, index: int, name: str | None
 ) -> Any:
     reporter = _WORKER_REPORTER
     if reporter is None or name is None:
@@ -827,6 +852,14 @@ class PortableStrategy:
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         self._portable = state["portable"]
+
+
+def fresh_copy(strategy: Strategy) -> Strategy:
+    """A copy of ``strategy`` from its saved state: no memo and nothing it
+    remembered from an earlier run."""
+    clone = PortableStrategy.__new__(PortableStrategy)
+    clone.__setstate__(PortableStrategy(strategy).__getstate__())
+    return clone.strategy
 
 
 class PortableLake:

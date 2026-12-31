@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "A market holiday no longer makes prices look old"
+el = "Μια αργία της αγοράς δεν κάνει πια τις τιμές να φαίνονται παλιές"
+
+[body]
+en = "After a day when your market was closed, your portfolio could say its prices were old although they were the newest ones. It now looks at the days the markets of your holdings were really open. The date beside a price is also always the day of that price."
+el = "Μετά από μια ημέρα που η αγορά σας ήταν κλειστή, το χαρτοφυλάκιό σας μπορούσε να γράφει ότι οι τιμές ήταν παλιές, ενώ ήταν οι πιο πρόσφατες. Τώρα κοιτάζει ποιες ημέρες ήταν πραγματικά ανοιχτές οι αγορές των μετοχών σας. Η ημερομηνία δίπλα σε μια τιμή είναι επίσης πάντα η ημέρα αυτής της τιμής."

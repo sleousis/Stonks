@@ -23,10 +23,12 @@ from stonks.app.lab_outcome import LabRunOutcome, load_outcome
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.serialize import UtcDatetime, UtcText
+from stonks.app.timing_view import TimingView
 from stonks.app.trial_settings import TrialsSummary, trials_summary
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.timing import TimeSplit
 from stonks.lab.trials import LAB_RUN_STOPPED_MESSAGE, TrialLedger
 from stonks.lab.verify_checks import VerifyCheck, VerifyCheckStore
 
@@ -146,6 +148,12 @@ class LedgerRunDetail(LedgerRunView, TrialsSummary):
         default=None,
         description="What the run found: test results, figures and curves over the validation "
         "window. Null when the run did not finish or predates stored results.",
+    )
+    timing: TimingView | None = Field(
+        default=None,
+        description="Seconds the run spent reading, scoring, building orders, filling and "
+        "reporting, over all its workers, with the slowest part named. Null for a run from "
+        "before this was measured, and while it runs.",
     )
 
 
@@ -274,6 +282,9 @@ class TrialLedgerService:
             ],
             best_params=json.loads(rows[0]["best_params_json"] or "null"),
             outcome=outcome,
+            timing=TimingView.of(
+                TimeSplit.from_dict(json.loads(rows[0]["manifest_json"] or "{}").get("timing"))
+            ),
         )
 
 

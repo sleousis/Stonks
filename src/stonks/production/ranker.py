@@ -473,12 +473,14 @@ class StrategyPool:
         if instance is None:
             instance = bind_costs(self._registry.load(strategy_id), self._costs)
             self._instances[strategy_id] = instance
-        uses = self._uses[strategy_id]
-        self._uses[strategy_id] += 1
-        if uses == 0:
+        if self._uses[strategy_id] == 0:
+            # counted after the copy: when that fails it fails for every
+            # book, and none decides with an instance that forgot the scoring
             if self._expected[strategy_id] > 1:
                 self._pristine[strategy_id] = self._fork(strategy_id, instance)
+            self._uses[strategy_id] += 1
             return instance
+        self._uses[strategy_id] += 1
         base = self._pristine.get(strategy_id)
         if base is None:
             # More consumers than declared: the scoring instance may already

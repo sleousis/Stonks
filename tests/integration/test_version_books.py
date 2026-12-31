@@ -75,6 +75,19 @@ def test_candidate_and_live_run_as_model_books(env):
     ]
 
 
+def test_a_version_book_buys_only_what_the_real_book_may(env):
+    lake, state, registry, _ = env
+    _retrain(env)
+    state.execute(
+        "INSERT INTO price_checks (as_of, checked_at, source, status, held_json)"
+        " VALUES (?, ?, 'yahoo', 'gaps', '[\"UP.US\"]')",
+        [DAYS[0].isoformat(), f"{DAYS[0]}T20:40:00+00:00"],
+    )
+    run_tick(state, lake, registry, SETTINGS, as_of=DAYS[0])
+    assert state.count_rows("model_version_snapshots") == 2
+    assert state.sql("SELECT * FROM model_version_decisions") == []
+
+
 def test_swap_check_gates_the_swap(env):
     lake, state, registry, sid = env
     _retrain(env)

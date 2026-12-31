@@ -30,6 +30,19 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 BarMode = Literal["auto", "trades", "quotes"]
 
+#: The exchanges the vendor names on its one European feed. A listing can
+#: still be missing there: the feed carries a part of each exchange.
+EODHD_EUROPE: tuple[str, ...] = (
+    "LSE", "XETRA", "AS", "PA", "BR", "LS", "MI", "MC", "ST", "CO", "HE", "OL", "VI", "WAR",
+)  # fmt: skip
+#: Ticker suffix to EODHD feed.
+EODHD_FEEDS: dict[str, str] = {
+    "US": "us",
+    **dict.fromkeys(EODHD_EUROPE, "eu"),
+    "CC": "crypto",
+    "FOREX": "forex",
+}
+
 _SECRET_KEYS = ("api_key", "api_token", "token", "password")
 
 
@@ -72,10 +85,10 @@ class EodhdStreamSettings(BaseModel):
 
     url: str = "wss://ws.eodhistoricaldata.com/ws"
     #: Ticker suffix (``AAPL.US`` has ``US``) to EODHD feed name.
-    feeds: dict[str, str] = Field(
-        default_factory=lambda: {"US": "us", "CC": "crypto", "FOREX": "forex"}
-    )
-    #: Also subscribe US tickers to the ``us-quote`` feed (bid and ask).
+    feeds: dict[str, str] = Field(default_factory=lambda: dict(EODHD_FEEDS))
+    #: Also subscribe US and European stocks to the ``us-quote`` and
+    #: ``eu-quote`` feeds (bid and ask). The vendor counts a ticker on both
+    #: feeds twice, so half as many tickers fit in the plan.
     quotes: bool = False
     open_timeout_seconds: float = Field(default=10.0, gt=0)
     #: The address beside the stream that serves a symbol's newest closed
@@ -153,8 +166,9 @@ class StreamingSettings(BaseModel):
     #: intraday portfolios, price alerts, watchlists).
     tickers: list[str] = Field(default_factory=list)
     #: The most symbols one stream subscribes (vendor connection limits: an
-    #: EODHD websocket takes 50 by default). Extra tickers are refused with
-    #: a logged reason and shown in the stream status.
+    #: EODHD websocket takes 50 by default). It counts subscriptions as the
+    #: vendor does: a ticker with trades and quotes takes two. Extra tickers
+    #: are refused with a logged reason and shown in the stream status.
     max_symbols: int = Field(default=50, ge=1)
     #: Run the ingest quality checks (``[ingest.quality]``) on streamed bars.
     #: Rejected bars go to ``quarantined_bars``, never to the bars.
