@@ -36,6 +36,7 @@ from stonks.connections.sync_state import SyncState, sync_freshness
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
+from stonks.fx.units import instrument_currencies, latest_marks
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_label
 from stonks.insights.returns import twr
@@ -51,7 +52,6 @@ from stonks.production.live.stages import (
 from stonks.production.live.stamp import BookStamps
 from stonks.production.live.stop_support import stop_note
 from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
-from stonks.store.bars import prices_relation
 from stonks.store.fills import AS_TRADED
 
 #: Reporting currency when the held instruments don't agree on one (or the
@@ -1074,20 +1074,10 @@ class PortfolioService:
     def ticker_currencies(self, tickers: list[str]) -> dict[str, str]:
         """Each ticker's currency in its major unit (``GBP`` for a London
         stock the lake quotes in pence), as :meth:`latest_closes` prices it."""
-        from stonks.fx import normalize_currency
-
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
-            df = lake.sql(
-                "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [tickers],
-            )
-        return {
-            str(r["id"]): normalize_currency(str(r["currency"]))[0]
-            for r in df.to_dict("records")
-            if r["currency"]
-        }
+            return instrument_currencies(lake, tickers)
 
     def _option_marks(
         self, contract_ids: list[str]
@@ -1115,27 +1105,10 @@ class PortfolioService:
         """The latest close per ticker in the major currency unit: the
         ledger's average cost is in pounds, so a pence close would be 100
         times too high."""
-        from stonks.fx.units import price_scales
-
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
-            scales = price_scales(lake, tickers)
-            df = lake.sql(
-                f"""
-                SELECT ticker, max(date) AS date, arg_max(close, date) AS close
-                  FROM {prices_relation(lake, tickers)}
-                 WHERE ticker = ANY(?)
-                 GROUP BY ticker
-                """,
-                [tickers],
-            )
-        out: dict[str, tuple[float, date]] = {}
-        for r in df.to_dict("records"):
-            ticker, day = str(r["ticker"]), r["date"]
-            day = day.date() if isinstance(day, datetime) else day
-            out[ticker] = (float(r["close"]) * scales.get(ticker, 1.0), day)
-        return out
+            return {t: (m.price, m.day) for t, m in latest_marks(lake, tickers).items()}
 
 
 def _position(

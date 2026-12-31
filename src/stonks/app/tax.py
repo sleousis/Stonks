@@ -17,7 +17,6 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
-import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from stonks.accounts import Role, Scope
@@ -53,10 +52,9 @@ from stonks.core.clock import SYSTEM_CLOCK, iso_now
 from stonks.core.countries import isin_country, payer_country
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
-from stonks.fx.units import money_units
+from stonks.fx.units import latest_marks, money_units
 from stonks.insights.realised import Realised, tax_realised
 from stonks.options.live.events import settled_fills
-from stonks.store.bars import prices_relation
 from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 from stonks.tax import (
@@ -1412,20 +1410,7 @@ class TaxService:
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
-            df = lake.sql(
-                "SELECT ticker, max(date) AS day, arg_max(close, date) AS close"
-                f" FROM {prices_relation(lake, tickers)}"
-                " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
-                [tickers, day],
-            )
-            units = money_units(lake, tickers)
-        return {
-            str(r["ticker"]): (
-                pd.to_datetime(str(r["day"])).date(),
-                units.price(str(r["ticker"]), float(r["close"])),
-            )
-            for r in df.to_dict("records")
-        }
+            return {t: (m.day, m.price) for t, m in latest_marks(lake, tickers, day).items()}
 
     def _fx(self, currencies: set[str], base: str, known_at: datetime) -> FxRates:
         if not currencies - {base}:

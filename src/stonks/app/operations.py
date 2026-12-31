@@ -528,6 +528,7 @@ class OperationsService:
         """The daily P&L in ``base`` (see :mod:`stonks.fx.valuation`), the
         currencies with no rate, and the oldest rate day behind the last value."""
         from stonks.fx import FxRates, load_fx_rates
+        from stonks.fx.units import quote_units
         from stonks.fx.valuation import CloseSeries, values_in_base
         from stonks.production.pnl import daily_pnl
 
@@ -537,14 +538,7 @@ class OperationsService:
         fx = FxRates([])
         if tickers:
             with self._ctx.lake() as lake:
-                cur = lake.sql(
-                    "SELECT id, currency FROM instruments WHERE id = ANY(?)"
-                    " AND currency IS NOT NULL",
-                    [tickers],
-                )
-                currencies = {
-                    str(i): str(c) for i, c in zip(cur["id"], cur["currency"], strict=True)
-                }
+                currencies = quote_units(lake, tickers)
                 if any(c != base for c in currencies.values()):
                     df = lake.sql(
                         "SELECT ticker, date, close"
