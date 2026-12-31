@@ -3888,6 +3888,12 @@ from stonks.cli_assistant import app as assistant_app  # noqa: E402
 
 app.add_typer(assistant_app, name="assistant")
 
+# ---- talk to the assistant in the terminal (REQ-API-CLI-19) -------------------
+
+from stonks.cli_chat import register as _register_chat  # noqa: E402
+
+_register_chat(app)
+
 # ---- system settings the console edits (complexity audit F61) ---------------
 
 from stonks.cli_settings import app as settings_app  # noqa: E402

@@ -153,6 +153,26 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "record publishing legal-check": ("POST /api/records/publishing/checks",),
     "record publishing data-agreement": ("POST /api/records/publishing/checks",),
     "record publishing switch": ("PUT /api/records/publishing/switch",),
+    "ask": (
+        "POST /api/assistant/conversations",
+        "PATCH /api/assistant/conversations/{conversation_id}",
+        "DELETE /api/assistant/conversations/{conversation_id}",
+        "PUT /api/assistant/conversations/{conversation_id}/seen",
+        "POST /api/assistant/conversations/{conversation_id}/messages",
+        "DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}",
+        "POST /api/assistant/turns/{turn_id}/stop",
+    ),
+    "chat": (
+        "POST /api/assistant/conversations",
+        "PATCH /api/assistant/conversations/{conversation_id}",
+        "DELETE /api/assistant/conversations/{conversation_id}",
+        "PUT /api/assistant/conversations/{conversation_id}/seen",
+        "POST /api/assistant/conversations/{conversation_id}/messages",
+        "POST /api/assistant/conversations/{conversation_id}/queue/return",
+        "POST /api/assistant/conversations/{conversation_id}/queue/release",
+        "POST /api/assistant/turns/{turn_id}/stop",
+        "POST /api/assistant/turns/{turn_id}/resume",
+    ),
 }
 
 #: Commands that change something and have no route on purpose.
