@@ -472,3 +472,85 @@ def test_a_failed_rule_fails_the_job():
         {"rules": [{"rule": "logs", "status": "failed"}, {"rule": "x", "status": "done"}]}
     )
     assert out.status == "failed" and out.detail["failed"] == ["logs"]
+
+
+# ---- rows the state file gains every day -------------------------------------------
+
+
+def test_old_use_counters_and_deadline_notes_are_pruned(db):
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    for days in (0, 89, 91):
+        _insert(db, "usage_counters", user_id=uid, kind="chat", day=_ago(days)[:10], used=1)
+    for days in (119, 121):
+        _insert(
+            db,
+            "scheduler_deadline_alerts",
+            job_name="tick",
+            run_key=str(days),
+            alerted_at=_ago(days),
+        )
+    assert _counts(_run(db, dry_run=True), "usage_counters") == {"pruned": 1}
+    report = _run(db)
+    assert _counts(report, "usage_counters") == {"pruned": 1}
+    assert _counts(report, "deadline_alerts") == {"pruned": 1}
+    assert _ids(db, "usage_counters", "day") == {_ago(0)[:10], _ago(89)[:10]}
+    assert _ids(db, "scheduler_deadline_alerts", "run_key") == {"119"}
+
+
+def test_scores_of_names_not_picked_go_only_when_asked_and_nothing_else_does(db):
+    old, new = _ago(400)[:10], _ago(5)[:10]
+    for sid, day, ticker, weight in (
+        ("live", old, "NOT_PICKED", 0.0),
+        ("live", old, "NO_BOOK", None),
+        ("live", old, "HELD", 0.1),
+        ("live", old, "SOLD", 0.0),
+        ("live", new, "RECENT", 0.0),
+        ("retired", old, "LAST_VIEW", 0.0),
+    ):
+        _insert(
+            db,
+            "signals",
+            as_of=day,
+            strategy_id=sid,
+            ticker=ticker,
+            tick_id="t",
+            score=1.0,
+            model_weight=weight,
+        )
+    _insert(
+        db,
+        "signal_events",
+        as_of=old,
+        strategy_id="live",
+        ticker="SOLD",
+        kind="exit",
+        tick_id="t",
+        created_at=_ago(400),
+    )
+    assert _counts(_run(db), "unpicked_signals") == {"pruned": 0}
+    assert _counts(_run(db, signal_days=365), "unpicked_signals") == {"pruned": 2}
+    assert _ids(db, "signals", "ticker") == {"HELD", "SOLD", "RECENT", "LAST_VIEW"}
+
+
+def test_every_table_that_grows_each_day_is_pruned_or_kept_on_purpose():
+    """A new one needs a rule or a line under "What is never pruned"."""
+    text = DOCS.read_text(encoding="utf-8")
+    ruled = {t for rule in retention_rules() for t in rule.tables}
+    for table in (
+        "tick_runs",
+        "portfolio_runs",
+        "risk_snapshots",
+        "position_attribution",
+        "signals",
+        "signal_events",
+        "shadow_decisions",
+        "shadow_portfolio_snapshots",
+        "reconcile_reports",
+        "price_alert_events",
+        "screen_alert_events",
+        "usage_counters",
+        "scheduler_deadline_alerts",
+        "scheduled_runs",
+        "alerts",
+    ):
+        assert table in ruled or f"`{table}`" in text, table

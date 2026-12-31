@@ -26,6 +26,9 @@ interpretation in :func:`tick_job_outcome` and :func:`health_view_outcome`.
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -33,11 +36,16 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from stonks.logging import get_logger
-from stonks.scheduling.api_client import SchedulerApiClient, SchedulerApiError
+from stonks.scheduling.api_client import (
+    SchedulerApiClient,
+    SchedulerApiError,
+    SchedulerApiUnavailableError,
+)
 from stonks.scheduling.jobs import (
     OUTAGE_DETAIL,
     ActionRegistry,
     JobExecutor,
+    JobLeftRunning,
     JobOutcome,
     MembersResolver,
     RunContext,
@@ -74,6 +82,14 @@ API_ACTIONS = ActionRegistry("api")
 _log = get_logger("stonks.scheduling.api_backend")
 
 TERMINAL_JOB_STATUSES = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
+
+#: How long the API may give no answer about a job before the run gives up.
+#: A restart of the app takes a few minutes, and its jobs go on after it.
+API_SILENCE_SECONDS = 10 * 60.0
+
+#: Answers of an API that is starting, stopping or busy. They say nothing
+#: about the job.
+_NO_ANSWER = frozenset({502, 503, 504})
 
 #: Error codes of a request whose work goes on in the server.
 _STILL_RUNNING = frozenset({"timeout", "idempotency_key_in_flight"})
@@ -199,6 +215,7 @@ class ApiExecutor(JobExecutor):
         *,
         poll_seconds: float = 2.0,
         timeout_seconds: float = 3 * 3600,
+        silence_seconds: float = API_SILENCE_SECONDS,
         sleep: Callable[[float], object] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
         stop: threading.Event | None = None,
@@ -206,21 +223,85 @@ class ApiExecutor(JobExecutor):
         self.client = client
         self._poll = poll_seconds
         self._timeout = timeout_seconds
+        self._silence = silence_seconds
         self._sleep = sleep
         self._monotonic = monotonic
         self._stop = stop
+        #: What the last try of the run on this thread left at work.
+        self._run = threading.local()
 
     def actions(self) -> set[str]:
         return set(API_ACTIONS.names())
 
     def execute(self, ctx: RunContext) -> JobOutcome:
+        self._run.keep = ctx.keep
+        self._run.left = self._still_there(ctx.resume)
         return API_ACTIONS.get(ctx.spec.action)(ctx)
+
+    def _still_there(self, left: Mapping[str, Any]) -> dict[str, Any]:
+        """The job the last try left, once the app answers for it: nothing
+        when the app lost it, or when it ended without its work done."""
+        if "job_id" not in left:
+            return {}
+        try:
+            job = self.ask_about(left["job_id"], f"/api/jobs/{left['job_id']}")
+        except JobLeftRunning as exc:
+            exc.resume = dict(left)
+            raise
+        except SchedulerApiError as exc:
+            if exc.status != 404:
+                raise
+            return {}
+        ended_badly = job["status"] in TERMINAL_JOB_STATUSES and job["status"] != "succeeded"
+        return {} if ended_badly else dict(left)
 
     def close(self) -> None:
         self.client.close()
 
     def bind_stop(self, stop: threading.Event) -> None:
         self._stop = stop
+
+    def start_job(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Start a job, or find the one the last try left at work when it
+        asked for the same. Returns what finds it again: its ``job_id`` and
+        a hash of the request, which can name what somebody holds."""
+        asked = hashlib.sha256(f"{path} {json.dumps(body, sort_keys=True)}".encode()).hexdigest()
+        left = getattr(self._run, "left", None) or {}
+        if left.get("asked") == asked:
+            self._run.left = {}
+            _log.info("scheduler.job_found_again", job_id=left["job_id"])
+            return left
+        started = {"job_id": str(self.client.post(path, body)["id"]), "asked": asked}
+        with contextlib.suppress(sqlite3.Error):  # the job runs either way
+            getattr(self._run, "keep", lambda resume: None)(started)
+        return started
+
+    def ask_about(self, job_id: str, path: str) -> Any:
+        """``GET`` something about a job. An API that does not answer is asked
+        again for ``silence_seconds``: it may be restarting, and the job goes
+        on, or waits for the restart and then goes on."""
+        since: float | None = None
+        while True:
+            try:
+                return self.client.get(path)
+            except SchedulerApiError as exc:
+                away = isinstance(exc, SchedulerApiUnavailableError) or exc.status in _NO_ANSWER
+                if not away:
+                    raise
+                now = self._monotonic()
+                since = now if since is None else since
+                if now - since >= self._silence:
+                    raise JobLeftRunning(
+                        f"The app gave no answer for {self._silence / 60:g} minutes, so what"
+                        f" became of job {job_id} is not known. It may still be running.",
+                        job_id,
+                    ) from exc
+            self._raise_if_stopping(job_id)
+            self._sleep(self._poll)
+
+    def _raise_if_stopping(self, job_id: str) -> None:
+        if self._stop is not None and self._stop.is_set():
+            raise JobWaitTimeoutError(f"scheduler stopping; job {job_id} keeps running in the API")
 
     def post_and_wait(self, path: str, body: dict[str, Any], *, key: str) -> Any:
         """``POST`` to a route that does its work before it answers, such as
@@ -248,13 +329,10 @@ class ApiExecutor(JobExecutor):
         limit = self._timeout if cancel_after is None else min(cancel_after, self._timeout)
         deadline = self._monotonic() + limit
         while True:
-            job = self.client.get(f"/api/jobs/{job_id}")
+            job = self.ask_about(job_id, f"/api/jobs/{job_id}")
             if job["status"] in TERMINAL_JOB_STATUSES:
                 return job
-            if self._stop is not None and self._stop.is_set():
-                raise JobWaitTimeoutError(
-                    f"scheduler stopping; job {job_id} keeps running in the API"
-                )
+            self._raise_if_stopping(job_id)
             if self._monotonic() >= deadline:
                 if cancel_after is not None:
                     _log.warning("scheduler.job_cancelled_late", job_id=job_id)
@@ -296,13 +374,17 @@ def _run_job(
     *,
     cancel_after: float | None = None,
 ) -> tuple[str, str, str | None, dict[str, Any] | None]:
-    job = ex.client.post(start_path, body)
-    job_id = job["id"]
-    final = ex.wait_for_job(job_id, cancel_after=cancel_after)
+    started = ex.start_job(start_path, body)
+    job_id = started["job_id"]
     result = None
-    if final["status"] == "succeeded":
-        result = ex.client.get(result_path.format(job_id=job_id))
-    elif final["status"] == "failed" and final.get("result"):
+    try:
+        final = ex.wait_for_job(job_id, cancel_after=cancel_after)
+        if final["status"] == "succeeded":
+            result = ex.ask_about(job_id, result_path.format(job_id=job_id))
+    except JobLeftRunning as exc:
+        exc.resume = started
+        raise
+    if final["status"] == "failed" and final.get("result"):
         # nothing crashed: the work ended with nothing done and says so
         return job_id, "failed", final.get("error"), final["result"]
     # the scheduler is an admin caller: a crash's raw error classifies it

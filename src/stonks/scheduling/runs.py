@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -29,6 +29,11 @@ DONE_STATUSES: frozenset[str] = frozenset({"succeeded", "skipped"})
 #: it (REQ-OPS-CD-68), and the same as an SQL condition.
 RERUN_KEY = "rerun"
 _RERUN_SQL = f"status = 'skipped' AND instr(detail_json, '\"{RERUN_KEY}\": true') > 0"
+
+#: ``error`` of a run that ended with the process it ran in.
+INTERRUPTED_ERROR = "interrupted: scheduler stopped mid-run"
+#: ``detail`` key of such a run: how often it was cut off so far.
+INTERRUPTIONS_KEY = "interruptions"
 
 #: Run keys of runs started by hand (``run-now``) rather than by a trigger.
 MANUAL_PREFIX = "manual:"
@@ -199,30 +204,65 @@ class RunStore:
             )
         return [_record(r) for r in rows]
 
+    def interrupted_runs(self, *, since: datetime) -> list[RunRecord]:
+        """The runs due after ``since`` that ended with their process and
+        have not started again, oldest fire first."""
+        with self._state() as s:
+            rows = s.sql(
+                "SELECT * FROM scheduled_runs WHERE scheduled_for >= ? AND status = 'failed'"
+                " AND error = ? ORDER BY scheduled_for, started_at",
+                [_iso(since), INTERRUPTED_ERROR],
+            )
+        return [_record(r) for r in rows]
+
     def reopen(self, run_id: str, *, instance_id: str, now: datetime) -> bool:
-        """Start a paused run again under its own row. True for the one
-        caller that got it, so it never runs twice."""
+        """Start a paused or cut off run again under its own row. True for
+        the one caller that got it, so it never runs twice. A run that was cut
+        off keeps the count of it."""
         with self._state() as s:
             cur = s.execute(
                 "UPDATE scheduled_runs SET status = 'running', instance_id = ?, started_at = ?,"
-                f" finished_at = NULL, detail_json = NULL WHERE id = ? AND {_RERUN_SQL}",
-                [instance_id, _iso(now), run_id],
+                " finished_at = NULL, error = NULL,"
+                " detail_json = CASE status WHEN 'failed' THEN detail_json END"
+                f" WHERE id = ? AND (({_RERUN_SQL}) OR (status = 'failed' AND error = ?))",
+                [instance_id, _iso(now), run_id, INTERRUPTED_ERROR],
             )
             return cur.rowcount == 1
 
-    def recover_interrupted(self, *, now: datetime) -> int:
-        """Mark ``running`` rows ``failed``. Only safe while holding the
-        single-instance lock: then no other scheduler is running. Manual
-        runs belong to the CLI process that started them (which may still
-        be running), so they are only recovered once a day old."""
+    def keep(self, run_id: str, resume: Mapping[str, Any]) -> None:
+        """Store what a run at work needs to go on from here, in case its
+        process ends (:attr:`~stonks.scheduling.jobs.RunContext.resume`)."""
         with self._state() as s:
-            cur = s.execute(
-                "UPDATE scheduled_runs SET status = 'failed', finished_at = ?, "
-                "error = 'interrupted: scheduler stopped mid-run' WHERE status = 'running' "
-                f"AND (run_key NOT LIKE '{MANUAL_PREFIX}%' OR started_at < ?)",
-                [_iso(now), _iso(now - MANUAL_RUN_STALE_AFTER)],
+            s.execute(
+                "UPDATE scheduled_runs SET detail_json ="
+                " json_set(COALESCE(detail_json, '{}'), '$.resume', json(?))"
+                " WHERE id = ? AND status = 'running'",
+                [json.dumps(dict(resume), default=str, sort_keys=True), run_id],
             )
-            return cur.rowcount
+
+    def recover_interrupted(self, *, now: datetime) -> list[RunRecord]:
+        """Mark ``running`` rows ``failed`` and return them. Only safe while
+        holding the single-instance lock: then no other scheduler is running.
+        Manual runs belong to the CLI process that started them (which may
+        still be running), so they are only recovered once a day old."""
+        with self._state() as s, s.transaction():
+            rows = s.sql(
+                "SELECT id, detail_json FROM scheduled_runs WHERE status = 'running' "
+                f"AND (run_key NOT LIKE '{MANUAL_PREFIX}%' OR started_at < ?)"
+                " ORDER BY scheduled_for, started_at",
+                [_iso(now - MANUAL_RUN_STALE_AFTER)],
+            )
+            out = []
+            for row in rows:
+                detail = json.loads(row["detail_json"] or "{}")
+                detail[INTERRUPTIONS_KEY] = int(detail.get(INTERRUPTIONS_KEY) or 0) + 1
+                s.execute(
+                    "UPDATE scheduled_runs SET status = 'failed', finished_at = ?, error = ?,"
+                    " detail_json = ? WHERE id = ?",
+                    [_iso(now), INTERRUPTED_ERROR, json.dumps(detail, sort_keys=True), row["id"]],
+                )
+                out += s.sql("SELECT * FROM scheduled_runs WHERE id = ?", [row["id"]])
+        return [_record(r) for r in out]
 
     def running(self, job_name: str, *, now: datetime) -> RunRecord | None:
         """The oldest ``running`` row of ``job_name`` started within the last
