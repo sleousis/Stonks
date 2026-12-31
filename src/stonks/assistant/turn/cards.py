@@ -12,7 +12,7 @@ from stonks.assistant.turn.branch import Branch
 from stonks.assistant.turn.context import TurnContext, log
 from stonks.assistant.turn.results import Results
 from stonks.assistant.turn.types import ConfirmDetails
-from stonks.assistant.turn.words import WHICH_PORTFOLIO
+from stonks.assistant.turn.words import NAME_EACH_PORTFOLIO, NOBODY_ANSWERS, WHICH_PORTFOLIO
 
 #: The argument a read names its portfolio by, and the question asked when
 #: it names none and the person has several (CHAT-TOOL-7).
@@ -84,6 +84,9 @@ class Cards:
         if problem is not None:
             self._results.refuse(call, problem)
             return False
+        if self.ctx.input.unattended:
+            self._results.refuse(call, NOBODY_ANSWERS)
+            return False
         return self._ask(call, catalog.question_payload(arguments), badge="reads")
 
     def _ask(self, call: ToolCall, payload: dict[str, Any], *, badge: str) -> bool:
@@ -125,6 +128,10 @@ class Cards:
     def ask_portfolio(self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any]) -> bool:
         """Ask which portfolio with chips instead of guessing (CHAT-TOOL-7).
         The answer runs this same call with the chosen portfolio."""
+        if self.ctx.input.unattended:
+            choices = ", ".join(f"{pid} ({name})" for pid, name in self.ctx.input.portfolio_choices)
+            self._results.refuse(call, NAME_EACH_PORTFOLIO.format(choices=choices))
+            return False
         payload: dict[str, Any] = {
             "prompt": WHICH_PORTFOLIO,
             "kind": "choices",
@@ -141,8 +148,9 @@ class Cards:
     def listing_question(self, call: ToolCall, arguments: dict[str, Any], *, badge: str) -> bool:
         """Ask which listing when the call names one of a company's several
         listings the person has not chosen between: never pick by vendor
-        order (CHAT-TOOL-21). True when the call now waits."""
-        if not listings.named(arguments):
+        order (CHAT-TOOL-21). True when the call now waits. With nobody
+        there the listing the model named is read."""
+        if self.ctx.input.unattended or not listings.named(arguments):
             return False
         shown, chosen = self._branch.listings()
         found = listings.ambiguous(arguments, shown, chosen)

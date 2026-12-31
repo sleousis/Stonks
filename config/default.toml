@@ -880,7 +880,8 @@ default_requests_per_second = 5.0
 bulk = false                       # one bulk call per exchange and day (paid plans)
 bulk_max_days = 5
 bulk_min_tickers = 20
-prefetch_window = 64               # fetches kept ahead of the writer
+prefetch_window = 64               # tickers fetched ahead of the writer
+prefetch_bars = 500000             # bars fetched ahead of the writer (bounds memory)
 settle_days = 14                   # empty recent answers are asked again
 overlap_bars = 5                   # stored bars re-read to notice new splits and dividends
 adjustment_tolerance = 0.0005      # adj_close/close drift that triggers a full re-fetch
@@ -1504,6 +1505,21 @@ enabled = false
 person_seconds = 120.0
 # Write with the model that is loaded when it is one of the assistant's
 # models, so a briefing starts no model switch (CHAT-MODEL-28).
+use_loaded_model = true
+
+[assistant.tasks]
+# Questions people save and repeat on a schedule (docs/assistant.md, "Tasks").
+# Each runs as a read-only chat turn of its own, one at a time.
+enabled = true
+max_per_person = 10
+# A run that could not start this long after its time is missed. The person
+# hears it once a day, and it is not caught up later.
+late_minutes = 60.0
+# The longest one run may take, its wait for the model included.
+run_minutes = 10.0
+# Runs kept per task for its history.
+keep_runs = 30
+# Answer with the loaded model, as for briefings (CHAT-MODEL-28).
 use_loaded_model = true
 
 [platform]

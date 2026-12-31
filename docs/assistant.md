@@ -60,6 +60,28 @@ flowchart LR
   open for editing waits until you save or cancel, or for 5 minutes at most.
 - One person runs one turn at a time across all chats.
 
+## Tasks of your own
+
+A task is a question the assistant asks itself for you on a schedule. Open **Assistant, Tasks**.
+
+```mermaid
+flowchart LR
+  A[Its time comes] --> B[A read-only chat turn]
+  B --> C{Did it end well?}
+  C -- no --> F[You hear that it failed]
+  C -- yes --> D{Condition met and new data?}
+  D -- no --> S[Silent, chat archived]
+  D -- yes --> N[You get a notice, the answer is in the chat]
+```
+
+- **When:** at a time of your day, or some minutes before or after an exchange opens or closes. Exchange times follow holidays and early closes.
+- **Tell me only when:** optional, in your own words. The model checks it. When it does not say, you are told.
+- **Nothing new:** Stonks compares the data the tools returned with the last time you were told. The same data means no notice. The words of the answer do not count.
+- **Missed:** when Stonks was off, the model did not respond or it waited for more than 60 minutes, the run is missed. You hear it once a day, and it is not caught up.
+- **Limits:** ten tasks each, one at a time, at most once a day per task. **Pause all** holds your tasks and briefings.
+- **Safety:** a task only reads. It cannot draft, place or approve an order, or change a setting. It never waits for an answer from you.
+- **Notices** come through your alert channels as one fixed sentence, with no names or figures.
+
 ## In the terminal
 
 The same chats work from a terminal, next to the console. Both commands talk to the running app with your personal API token, so set `STONKS_CLI_TOKEN` first (make one on your Profile page).
