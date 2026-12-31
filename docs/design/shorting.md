@@ -28,10 +28,11 @@ Otherwise every negative signal is clipped to 0 and every opening short order is
 ```python
 PositionEffect = Literal["open", "close"]
 
+
 @dataclass(frozen=True)
 class Order:
     ...
-    position_effect: PositionEffect | None = None   # None = infer, legacy
+    position_effect: PositionEffect | None = None  # None = infer, legacy
 ```
 
 - `sell` + `open` is a short sale; `buy` + `close` is a cover.
@@ -204,4 +205,4 @@ The registry-wide property test changes from "buy notional never increases, sell
 - Notify subscribers do not see short signals labelled "short (info only)" yet.
 - The "hard to borrow" cost scenario and the check that both legs earn their keep are not built.
 - `benchmark_relative` still compares a market-neutral book with the dataset's benchmark.
-- The CLI, API and console cannot set `LabDataset.shorting` yet, so short lab runs are set up in code.
+- The CLI, API and console cannot set `LabDataset.shorting` yet, so short lab runs are set up in code. A lab run of a strategy in `short_mode = "short"` without it warns (`short_side_dropped`) that only the long side is tested.
