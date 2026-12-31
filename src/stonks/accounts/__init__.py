@@ -8,7 +8,7 @@ which answers "not found" for rows the principal doesn't own. See
 """
 
 from stonks.accounts.audit import AuditLog
-from stonks.accounts.book import BookSpec, merge_construction, tighter_of
+from stonks.accounts.book import BookSpec, effective_risk, merge_construction, tighter_of
 from stonks.accounts.models import (
     DEFAULT_OWNER_ID,
     DEFAULT_PORTFOLIO_ID,
@@ -52,6 +52,7 @@ __all__ = [
     "SubscriptionRepository",
     "User",
     "UserRepository",
+    "effective_risk",
     "merge_construction",
     "owned_portfolio",
     "sign_in_gate",
