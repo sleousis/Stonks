@@ -336,6 +336,9 @@ export class WatchlistsPage {
     this.editError.set(null);
     this.editUnknown.set([]);
     this.editing.set({ id: w.id, name: w.name, tickers: [...w.tickers] });
+    this.moveFocus.to(() =>
+      this.host.nativeElement.querySelector<HTMLElement>(`#wl-edit-name-${CSS.escape(w.id)}`),
+    );
   }
 
   /** Back to the list: the focus goes to its Edit button, where the form was opened. */

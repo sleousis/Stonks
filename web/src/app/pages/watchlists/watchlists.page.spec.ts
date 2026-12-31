@@ -271,8 +271,12 @@ describe('WatchlistsPage', () => {
     const name = el.querySelector<HTMLInputElement>('#wl-name')!;
     expect(name.getAttribute('aria-describedby')).toBe('wl-new-error');
     expect(el.querySelector('#wl-new-error')?.textContent).toContain('Give the list a name.');
+    button(el, 'Edit').focus();
     button(el, 'Edit').click();
+    await tick(3);
     fixture.detectChanges();
+    // The Edit button makes way for the form: its first field takes the focus.
+    expect(document.activeElement?.id).toBe(`wl-edit-name-${TECH.id}`);
     // The ticker field's own sheet has a Cancel too.
     const cancel = el.querySelector<HTMLButtonElement>('.edit > .actions .btn-ghost')!;
     cancel.focus();

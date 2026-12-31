@@ -1137,11 +1137,18 @@ describe('ManualTicketPage', () => {
     fill(el);
     const failed = () => el.querySelector('app-no-book [role="alert"]');
     expect(failed()?.textContent).toContain('Could not load your portfolios');
+    // Nobody knows yet whether this book is real money: never stamp it PAPER.
+    const stamp = el.querySelector<HTMLElement>('#ticket-mode')!;
+    const ticket = el.querySelector('.ticket-sheet')!;
+    expect(stamp.style.visibility).toBe('hidden');
+    expect(ticket.getAttribute('aria-labelledby')).toBe('ticket-form-title');
     button(el, 'Try again').click();
     expect(load).toHaveBeenCalledWith(true);
     state.set('ready');
     await settle();
     expect(failed()).toBeNull();
+    expect(stamp.style.visibility).toBe('');
+    expect(ticket.getAttribute('aria-labelledby')).toBe('ticket-mode ticket-form-title');
     expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('10');
   });
 

@@ -392,7 +392,7 @@ type Group = TicketRun;
                     | t
                 }}
               </p>
-              <app-suggested-orders [drafts]="pendingDrafts()" (changed)="drafts.reload()" />
+              <app-suggested-orders [drafts]="pendingDrafts()" (changed)="draftDecided()" />
             </section>
           }
           <app-permission-note permission="orders.approve" />
@@ -1063,9 +1063,32 @@ export class TicketsPage {
     // The decided orders leave the list with their buttons. The focus goes to
     // the list's title, never to the next order's buttons: a second Enter
     // must not decide that one (WCAG 2.4.3).
-    this.moveFocus.to(() =>
-      this.host.nativeElement.querySelector<HTMLElement>('.view h2, .view .title'),
+    this.focusTitle('.view h2, .view .title');
+  }
+
+  /** A suggested order was decided: it leaves once the list is read again. */
+  protected draftDecided(): void {
+    this.drafts.reload();
+    const read = effect(
+      () => {
+        if (this.drafts.isLoading()) return;
+        read.destroy();
+        this.focusTitle('#suggested', '.view h2, .view .title');
+      },
+      { injector: this.injector },
     );
+  }
+
+  /** The first of these that is on the page takes the focus, if it was lost. */
+  private focusTitle(...selectors: string[]): void {
+    const host = this.host.nativeElement;
+    this.moveFocus.to(() => {
+      for (const selector of selectors) {
+        const title = host.querySelector<HTMLElement>(selector);
+        if (title) return title;
+      }
+      return null;
+    });
   }
 
   private mark(ids: readonly string[], on: boolean): void {

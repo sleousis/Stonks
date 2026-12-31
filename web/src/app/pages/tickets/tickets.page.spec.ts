@@ -1,5 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 
@@ -20,6 +21,7 @@ import { book } from '../../../testing/portfolio-fixtures';
 import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { APPROVED_AS_SUGGESTED } from './ticket-actions';
+import { SuggestedOrders } from './suggested-orders';
 import { TicketsPage } from './tickets.page';
 
 function ticket(over: Partial<TicketView> = {}): TicketView {
@@ -322,6 +324,30 @@ describe('TicketsPage', () => {
     await fixture.whenStable();
     // Never on the next order's buttons: a second Enter must not decide it.
     expect(document.activeElement).toBe(el.querySelector('.view h2'));
+    el.remove();
+  });
+
+  it('goes to the list title once a decided suggested order has left (WCAG 2.4.3)', async () => {
+    const el = await render([ticket()], [draft(), draft({ id: 'od_2' })]);
+    document.body.append(el);
+    const reload = async (drafts: OrderDraftView[]) => {
+      const orders = fixture.debugElement.query(By.directive(SuggestedOrders));
+      orders.triggerEventHandler('changed');
+      // The pressed button is off or gone while the list is read again.
+      (document.activeElement as HTMLElement | null)?.blur();
+      const read = await nextRequest(controller, '/api/orders/drafts');
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(document.body);
+      read.flush(page(drafts));
+      await tick();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await reload([draft()]);
+    expect(document.activeElement?.id).toBe('suggested');
+    // The last one leaves its section too.
+    await reload([]);
+    expect(document.activeElement?.id).toBe('from-strategies');
     el.remove();
   });
 

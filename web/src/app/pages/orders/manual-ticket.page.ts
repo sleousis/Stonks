@@ -322,11 +322,16 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
         class="ticket-sheet"
         [class.live]="live()"
         [attr.data-side]="sideField()"
-        aria-labelledby="ticket-mode ticket-form-title"
+        [attr.aria-labelledby]="modeKnown() ? 'ticket-mode ticket-form-title' : 'ticket-form-title'"
       >
         <header class="sheet-head">
           <!-- The region's name starts with the mode in words: "LIVE, real money Order ticket" (EXEC-MAN-18). -->
-          <app-mode-stamp id="ticket-mode" [live]="live()" />
+          <!-- Out of sight, in its own room, until it is known: never PAPER on a real-money book. -->
+          <app-mode-stamp
+            id="ticket-mode"
+            [live]="live()"
+            [style.visibility]="modeKnown() ? null : 'hidden'"
+          />
           <h2 id="ticket-form-title">{{ 'Order ticket' | t }}</h2>
           <span class="book">{{ portfolioName() }}</span>
         </header>
@@ -1132,6 +1137,8 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
 
   /** Real money: the list says so, or the server's check of this order did. */
   protected readonly live = computed(() => this.ctx.live() || !!this.preview()?.live);
+  /** Paper or real money is known: the portfolio list is read, or the check said real money. */
+  protected readonly modeKnown = computed(() => this.live() || this.book() === 'ready');
   protected readonly portfolioName = computed(
     () => this.ctx.current()?.name ?? t('your portfolio'),
   );
