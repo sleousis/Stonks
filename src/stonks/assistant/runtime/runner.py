@@ -36,7 +36,7 @@ from stonks.assistant.chat_loop import (
     TurnDeadline,
     TurnState,
 )
-from stonks.assistant.chat_store import ChatStore, now_iso
+from stonks.assistant.chat_store import ChatStore, TurnRow, now_iso
 from stonks.assistant.errors import Failure, classify, detail, detail_with_fix
 from stonks.assistant.errors import failure as failure_of
 from stonks.assistant.events import ChatEvent
@@ -154,6 +154,11 @@ class AssistantRuntime:
         self._pause_at: float | None = None
         self._tg: TaskGroup | None = None
         self._running: dict[str, _Running] = {}
+        #: Set by the service: a running row that something else works on (the
+        #: deprecated message route), so the sweep leaves it alone.
+        self.runs_elsewhere: Callable[[TurnRow], bool] = lambda _turn: False
+        #: Running rows with no task here that the last sweep saw.
+        self._strays: set[str] = set()
         #: What finished turns add to ``GET /metrics`` (CHAT-OBS-4).
         self.metrics = TurnMetrics()
 
@@ -187,11 +192,48 @@ class AssistantRuntime:
                 self.events.flush_due()
                 if time.monotonic() - last_sweep >= SWEEP_SECONDS:
                     last_sweep = time.monotonic()
-                    self.events.sweep()
-                    if self.on_sweep is not None:
-                        self.on_sweep()
+                    self.sweep()
             except Exception as exc:  # never let housekeeping kill the runtime
                 _log.warning("assistant.housekeeping_failed", error=type(exc).__name__)
+
+    def sweep(self) -> None:
+        """The housekeeping of every 30 s. One part that fails never keeps
+        the others from running."""
+        for part in (self._close_strays, self.events.sweep, self.on_sweep):
+            if part is None:
+                continue
+            try:
+                part()
+            except Exception as exc:
+                _log.warning("assistant.housekeeping_failed", error=type(exc).__name__)
+
+    def _close_strays(self) -> None:
+        """End every turn row that says running while no task works on it (its
+        start or its end failed on a busy state file). One person has one
+        running turn, so such a row would hold all their chats for ever. It
+        is closed when a second sweep still sees it."""
+        from stonks.assistant.runtime.recovery import close_turn
+
+        seen = [
+            t
+            for t in self.store.running_turns()
+            if t.id not in self._running and not self.runs_elsewhere(t)
+        ]
+        due = [t for t in seen if t.id in self._strays]
+        self._strays = {t.id for t in seen}
+        for turn in due:
+            _log.error("assistant.turn_without_task", turn_id=turn.id)
+            close_turn(self.store, self.events, turn, ending="interrupted")
+            self._idle(turn.owner_id)
+
+    def _idle(self, owner_id: str) -> None:
+        """The person has no running turn: their next message may start."""
+        if self.on_idle is None:
+            return
+        try:
+            self.on_idle(owner_id)
+        except Exception as exc:
+            _log.warning("assistant.dispatch_failed", error=type(exc).__name__)
 
     # ---- turns -------------------------------------------------------------------
 
@@ -478,11 +520,7 @@ class AssistantRuntime:
                             _log.warning("assistant.cleanup_failed", error=type(exc).__name__)
                 self._running.pop(plan.turn_id, None)
                 running.done.set()
-                if self.on_idle is not None:
-                    try:
-                        self.on_idle(plan.owner_id)
-                    except Exception as exc:
-                        _log.warning("assistant.dispatch_failed", error=type(exc).__name__)
+                self._idle(plan.owner_id)
 
     async def _finish(
         self,

@@ -629,6 +629,7 @@ class Services:
         services.schedule.bind(services)
         services.plans.bind(services)
         services.assistant_chat.followers.append(services.assistant_tasks.follow)
+        services.assistant.on_turn_end = services.assistant_chat.person_is_free
         services.assistant_chat.app_getter = lambda: services.asgi_app
         services.order_drafts.on_change = services.assistant_chat.draft_changed
         services.order_drafts.on_recheck = services.assistant_chat.draft_rechecked

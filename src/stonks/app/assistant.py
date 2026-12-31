@@ -572,6 +572,15 @@ class AssistantService:
         self.slot: ModelSlot | None = slot
         #: "Answer now" flags of running turns, by conversation (CHAT-THINK-5).
         self._answer_now: dict[str, threading.Event] = {}
+        #: Chats with a turn of the deprecated message route running now. Such
+        #: a turn takes the person's one place, as a chat turn does.
+        self._open_turns: set[str] = set()
+        #: Set by ``Services.create``: that place is free again, so the
+        #: person's next queued chat message may start.
+        self.on_turn_end: Callable[[str], None] | None = None
+
+    def has_open_turn(self, conversation_id: str) -> bool:
+        return conversation_id in self._open_turns
 
     def start(self) -> None:
         """Start the model slot (in the background; it never blocks startup)."""
@@ -877,6 +886,7 @@ class AssistantService:
             write_check = guard.write_limiter(principal.user_id, envelope, clock=self._clock)
             if conversation_id is not None:
                 self._answer_now[conversation_id] = stop
+                self._open_turns.add(conversation_id)
             model = self.model_factory(cfg)
             bridge = self.bridge_factory(app, principal)
             loop = AgentLoop(
@@ -905,8 +915,12 @@ class AssistantService:
         finally:
             if conversation_id is not None and self._answer_now.get(conversation_id) is stop:
                 self._answer_now.pop(conversation_id, None)
+            if conversation_id is not None:
+                self._open_turns.discard(conversation_id)
             if ticket is not None:
                 ticket.release()
+            if self.on_turn_end is not None:
+                self.on_turn_end(principal.user_id)
             if bridge is not None:
                 await bridge.aclose()
             _log.info("assistant.turn_end", user_id=principal.user_id)

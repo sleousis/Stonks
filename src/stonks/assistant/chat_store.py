@@ -738,6 +738,32 @@ class ChatStore:
             raise TurnBusy(owner_id) from exc
         return tid
 
+    def undo_start(self, turn_id: str, leaf_id: int | None) -> None:
+        """A turn that could not start: its messages go, the chat is back on
+        ``leaf_id`` and the row is closed. The message can be sent again
+        under the same client id."""
+        with self._open() as state, state.transaction():
+            state.execute(
+                "UPDATE assistant_conversations SET active_leaf_id = ? WHERE id ="
+                " (SELECT conversation_id FROM assistant_turns WHERE id = ?)"
+                " AND active_leaf_id IN (SELECT id FROM assistant_messages WHERE turn_id = ?)",
+                [leaf_id, turn_id, turn_id],
+            )
+            state.execute("DELETE FROM assistant_messages WHERE turn_id = ?", [turn_id])
+            state.execute(
+                "UPDATE assistant_turns SET status = 'failed', outcome = 'refused',"
+                " error_code = 'internal', user_message_id = NULL, finished_at = ?"
+                " WHERE id = ? AND status = 'running'",
+                [now_iso(), turn_id],
+            )
+
+    def link_user_message(self, turn_id: str, message_id: int) -> None:
+        with self._open() as state:
+            state.execute(
+                "UPDATE assistant_turns SET user_message_id = ? WHERE id = ?",
+                [message_id, turn_id],
+            )
+
     def attachment_hashes(self, attachment_ids: Sequence[str]) -> list[str]:
         """The SHA-256 of each attachment, in order (gone ones left out)."""
         ids = [str(i) for i in attachment_ids]
@@ -977,6 +1003,16 @@ class ChatStore:
                 [conversation_id],
             )
         return [_queue(r) for r in rows]
+
+    def waiting_owners(self) -> list[str]:
+        """The people with a queued message and no running turn."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT DISTINCT q.owner_id FROM assistant_queue q WHERE q.state = 'queued'"
+                " AND NOT EXISTS (SELECT 1 FROM assistant_turns t WHERE t.owner_id = q.owner_id"
+                " AND t.status = 'running') ORDER BY q.owner_id"
+            )
+        return [str(r["owner_id"]) for r in rows]
 
     def next_queued_for(self, owner_id: str) -> QueueRow | None:
         """The person's oldest queued message in a chat whose queue is not held."""
