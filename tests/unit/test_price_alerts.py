@@ -263,6 +263,100 @@ def test_a_split_between_two_closes_fires_nothing(state, lake):
     assert out.fired == 0 and sent == []
 
 
+# ---- closes that came while the app was off ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("condition", "closes"),
+    [("crosses_below", (105.0, 97.0, 102.0)), ("crosses_above", (95.0, 103.0, 98.0))],
+)
+def test_a_level_passed_and_passed_back_while_the_app_was_off_fires(state, lake, condition, closes):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-30", closes[0])])
+    _add_rule(state, "pal_a", alice, condition, ticker="UP.US", level=100.0)
+    sent = []
+    run_price_alerts(state, lake, as_of=date(2026, 3, 30), publish=sent.append, now=NOW)
+    _bars(lake, "UP.US", [("2026-03-31", closes[1]), ("2026-04-01", closes[2])])
+    out = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=sent.append, now=NOW)
+    assert out.fired == 1 and out.firings[0].observed_at == "2026-03-31"
+    assert "on the close of 2026-03-31" in sent[0].body and len(sent) == 1
+    assert not _enabled(state, "pal_a")
+
+
+def test_a_move_that_came_and_went_while_the_app_was_off_fires(state, lake):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-27", 100.0), ("2026-03-30", 100.0)])
+    _add_rule(state, "pal_m", alice, "moves_pct", ticker="UP.US", pct=10.0, window_days=1)
+    sent = []
+    run_price_alerts(state, lake, as_of=date(2026, 3, 30), publish=sent.append, now=NOW)
+    _bars(lake, "UP.US", [("2026-03-31", 115.0), ("2026-04-01", 114.0)])
+    out = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=sent.append, now=NOW)
+    assert [f.observed_at for f in out.firings] == ["2026-03-31"]
+
+
+def test_an_every_rule_tells_each_crossing_it_missed(state, lake):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-27", 95.0)])
+    _add_rule(
+        state, "pal_e", alice, "crosses_above", ticker="UP.US", level=100.0, trigger_mode="every"
+    )
+    sent = []
+    run_price_alerts(state, lake, as_of=date(2026, 3, 27), publish=sent.append, now=NOW)
+    _bars(
+        lake,
+        "UP.US",
+        [("2026-03-30", 101.0), ("2026-03-31", 99.8), ("2026-04-01", 101.0)]
+        + [("2026-04-02", 90.0), ("2026-04-06", 104.0)],
+    )
+    out = run_price_alerts(state, lake, as_of=date(2026, 4, 6), publish=sent.append, now=NOW)
+    # 99.8 is inside the band around the level, so the next day is no new crossing
+    assert [f.observed_at for f in out.firings] == ["2026-03-30", "2026-04-06"]
+
+
+def test_a_split_while_the_app_was_off_fires_nothing(state, lake):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-30", 400.0)])
+    _add_rule(state, "pal_down", alice, "crosses_below", ticker="UP.US", level=90.0)
+    run_price_alerts(state, lake, as_of=date(2026, 3, 30), publish=[].append, now=NOW)
+    lake.upsert_stock_splits(
+        pd.DataFrame([{"ticker": "UP.US", "date": date(2026, 4, 1), "ratio": 4.0}])
+    )
+    _bars(lake, "UP.US", [("2026-03-31", 404.0), ("2026-04-01", 101.0), ("2026-04-02", 102.0)])
+    out = run_price_alerts(state, lake, as_of=date(2026, 4, 2), publish=[].append, now=NOW)
+    assert out.checked == 1 and out.fired == 0
+
+
+def test_a_new_rule_does_not_look_back(state, lake):
+    alice = _user(state, "alice")
+    closes = [("2026-03-30", 105.0), ("2026-03-31", 97.0), ("2026-04-01", 102.0)]
+    _bars(lake, "UP.US", closes)
+    _add_rule(state, "pal_n", alice, "crosses_below", ticker="UP.US", level=100.0)
+    out = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=[].append, now=NOW)
+    assert out.checked == 1 and out.fired == 0
+
+
+def test_a_ticker_back_on_a_watchlist_starts_from_the_next_close(state, lake):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-30", 105.0)])
+
+    def watch(*tickers):
+        state.execute("UPDATE watchlists SET tickers_json = ?", [json.dumps(tickers)])
+
+    state.execute(
+        "INSERT INTO watchlists (id, owner_id, name, tickers_json, created_at, updated_at)"
+        " VALUES ('wl_a', ?, 'mine', '[\"UP.US\"]', 'x', 'x')",
+        [alice],
+    )
+    _add_rule(state, "pal_w", alice, "crosses_below", watchlist="wl_a", level=100.0)
+    run_price_alerts(state, lake, as_of=date(2026, 3, 30), publish=[].append, now=NOW)
+    watch()
+    _bars(lake, "UP.US", [("2026-03-31", 97.0), ("2026-04-01", 102.0)])
+    run_price_alerts(state, lake, as_of=date(2026, 3, 31), publish=[].append, now=NOW)
+    watch("UP.US")
+    out = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=[].append, now=NOW)
+    assert out.checked == 1 and out.fired == 0
+
+
 # ---- trigger mode, cooldown and end date (REQ-NOTIF-PRICE-8) ------------------------
 
 

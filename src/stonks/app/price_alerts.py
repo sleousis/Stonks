@@ -504,8 +504,10 @@ class PriceAlertService:
                     alert_id,
                 ],
             )
-            if any(f in fields for f in ("level", "pct", "window_days")):
-                # New thresholds start from the next price, not an old one.
+            back_on = bool(enabled) and not row["enabled"]
+            if back_on or any(f in fields for f in ("level", "pct", "window_days")):
+                # New thresholds start from the next price, not an old one, and
+                # so does a rule that was off: nobody asked about that time.
                 state.execute("DELETE FROM price_alert_state WHERE rule_id = ?", [alert_id])
             seen = self._seen(state, [alert_id]).get(alert_id, {})
             fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
