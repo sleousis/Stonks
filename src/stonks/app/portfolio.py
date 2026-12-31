@@ -9,7 +9,7 @@ portfolio that isn't yours, admins included). Admins get
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
@@ -37,6 +37,7 @@ from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
 from stonks.execution.drift import fractions_below_one
+from stonks.fx.units import MoneyUnits, instrument_currencies, latest_marks, money_units
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_label
 from stonks.insights.returns import Flow, twr, unconfirmed
@@ -59,8 +60,8 @@ from stonks.production.not_trading import (
     find_not_trading,
 )
 from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
-from stonks.store.bars import prices_relation
 from stonks.store.fills import AS_TRADED
+from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.app.portfolio")
 
@@ -227,11 +228,14 @@ class DayChangeView(BaseModel):
         rows: Sequence[Any],
         flows: Sequence[Flow] | None,
         *,
+        tickers: Iterable[str],
         today: date | None = None,
         old_prices: date | None = None,
     ) -> DayChangeView | None:
         """From ``load_pnl`` rows (``None`` without rows) and the book's
-        deposits and withdrawals (``None`` when one has no exchange rate). ``today``: the
+        deposits and withdrawals (``None`` when one has no exchange rate).
+        ``tickers``: what the book holds, whose exchanges say which days
+        traded. ``today``: the
         day staleness is judged on (default: today in UTC). ``old_prices``:
         :func:`stonks.production.pnl.old_price_day` of the book."""
         found = day_change(rows, flows)
@@ -245,7 +249,7 @@ class DayChangeView(BaseModel):
             change_pct=finite(found.change_pct),
             net_flows=found.net_flows,
             stale=old_prices is not None
-            or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date()),
+            or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date(), tickers),
             prices_from=min(found.day, old_prices) if old_prices else found.day,
         )
 
@@ -530,6 +534,18 @@ class ConstructionView(BaseModel):
     method_changed: bool = False
 
 
+@dataclass(frozen=True)
+class HeldMarks:
+    """What values a set of holdings, by ticker."""
+
+    #: The latest price in the major currency unit and its day.
+    closes: dict[str, tuple[float, date]]
+    #: The ISO code of that price.
+    currencies: dict[str, str]
+    #: Units per contract, options only.
+    multipliers: dict[str, float]
+
+
 class PortfolioService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
@@ -640,6 +656,7 @@ class PortfolioService:
         headline = DayChangeView.of(
             daily,
             None if missing else flows or [],
+            tickers=[t for t, q in held.items() if q],
             old_prices=old_price_day(state, portfolio_id, SYSTEM_CLOCK.now()),
         )
         points = [(r.day, r.total_value) for r in daily]
@@ -931,17 +948,14 @@ class PortfolioService:
             return self._with_base(empty, portfolio_id)
         row = rows[0]
         holdings: dict[str, float] = json.loads(row["positions_json"])
-        options = [t for t in holdings if is_option_id(t)]
-        stocks = [t for t in holdings if t not in set(options)]
-        latest = self.latest_closes(stocks)
-        currencies = self.ticker_currencies(stocks)
-        multipliers: dict[str, float] = {}
-        if options:
-            marks, multipliers, option_ccy = self._option_marks(options)
-            latest.update(marks)
-            currencies.update(option_ccy)
+        marks = HeldMarks({}, {}, {})
+        if holdings:
+            with self._ctx.lake() as lake:
+                marks = self.held_marks(lake, list(holdings))
+        latest, currencies, multipliers = marks.closes, marks.currencies, marks.multipliers
         costs = self._average_costs(portfolio_id)
-        gone = self._not_trading({t: day for t, (_, day) in latest.items() if t in set(stocks)})
+        stocks = [t for t in holdings if not is_option_id(t)]
+        gone = self._not_trading({t: latest[t][1] for t in stocks if t in latest})
         cash = float(row["cash"])
 
         positions: list[PositionView] = []
@@ -1118,23 +1132,33 @@ class PortfolioService:
     def ticker_currencies(self, tickers: list[str]) -> dict[str, str]:
         """Each ticker's currency in its major unit (``GBP`` for a London
         stock the lake quotes in pence), as :meth:`latest_closes` prices it."""
-        from stonks.fx import normalize_currency
-
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
-            df = lake.sql(
-                "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [tickers],
-            )
-        return {
-            str(r["id"]): normalize_currency(str(r["currency"]))[0]
-            for r in df.to_dict("records")
-            if r["currency"]
-        }
+            return instrument_currencies(lake, tickers)
+
+    def held_marks(self, lake: DuckDBLake, tickers: Sequence[str]) -> HeldMarks:
+        """What values ``tickers``, stocks and options alike, from one open
+        lake: one book's holdings, or those of many books together."""
+        options = [t for t in tickers if is_option_id(t)]
+        stocks = [t for t in tickers if not is_option_id(t)]
+        units = money_units(lake, stocks) if stocks else MoneyUnits()
+        found = HeldMarks(
+            closes={
+                t: (m.price, m.day) for t, m in latest_marks(lake, stocks, units=units).items()
+            },
+            currencies=dict(units.currencies),
+            multipliers={},
+        )
+        if options:
+            marks, multipliers, currencies = self._option_marks(lake, options)
+            found.closes.update(marks)
+            found.currencies.update(currencies)
+            found.multipliers.update(multipliers)
+        return found
 
     def _option_marks(
-        self, contract_ids: list[str]
+        self, lake: DuckDBLake, contract_ids: list[str]
     ) -> tuple[dict[str, tuple[float, date]], dict[str, float], dict[str, str]]:
         """Each held option's latest quote mark (the mid, else the last trade)
         per share with its day, its multiplier and its currency. The
@@ -1142,13 +1166,12 @@ class PortfolioService:
         contract, else from the id; an unquoted contract stays unpriced."""
         multipliers = {cid: InstrumentBook().multiplier(cid) for cid in contract_ids}
         currencies: dict[str, str] = {}
-        with self._ctx.lake() as lake:
-            contracts = lake.sql(
-                "SELECT contract_id, multiplier, currency FROM option_contracts"
-                " WHERE contract_id = ANY(?)",
-                [contract_ids],
-            )
-            marks = option_marks(lake, contract_ids)
+        contracts = lake.sql(
+            "SELECT contract_id, multiplier, currency FROM option_contracts"
+            " WHERE contract_id = ANY(?)",
+            [contract_ids],
+        )
+        marks = option_marks(lake, contract_ids)
         for r in contracts.to_dict("records"):
             multipliers[str(r["contract_id"])] = float(r["multiplier"])
             if r["currency"]:
@@ -1176,27 +1199,10 @@ class PortfolioService:
         """The latest close per ticker in the major currency unit: the
         ledger's average cost is in pounds, so a pence close would be 100
         times too high."""
-        from stonks.fx.units import price_scales
-
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
-            scales = price_scales(lake, tickers)
-            df = lake.sql(
-                f"""
-                SELECT ticker, max(date) AS date, arg_max(close, date) AS close
-                  FROM {prices_relation(lake, tickers)}
-                 WHERE ticker = ANY(?)
-                 GROUP BY ticker
-                """,
-                [tickers],
-            )
-        out: dict[str, tuple[float, date]] = {}
-        for r in df.to_dict("records"):
-            ticker, day = str(r["ticker"]), r["date"]
-            day = day.date() if isinstance(day, datetime) else day
-            out[ticker] = (float(r["close"]) * scales.get(ticker, 1.0), day)
-        return out
+            return {t: (m.price, m.day) for t, m in latest_marks(lake, tickers).items()}
 
 
 def _position(

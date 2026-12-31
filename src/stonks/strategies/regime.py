@@ -149,18 +149,22 @@ class RegimeFilter(InnerStrategyWrapper):
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
-        specs = self.params["conditions"]
-        if not isinstance(specs, list | tuple) or not specs:
-            raise ValueError("conditions must be a list of at least one condition")
-        self.params["conditions"] = copy.deepcopy(list(specs))
-        self.conditions: list[RegimeCondition] = [
-            build_condition(spec, self.params) for spec in self.params["conditions"]
-        ]
+        self.params["conditions"] = copy.deepcopy(list(self.params["conditions"]))
+        self.conditions: list[RegimeCondition] = self._build_conditions()
         # RS-29: k is tunable up to 10 whatever the conditions, so clamp it
         # rather than fail the trial (k = n means "all conditions agree").
         self.params["k"] = min(int(self.params["k"]), len(self.conditions))
         self._bar_caches = LakeBarCaches()
         self._lakes: weakref.WeakKeyDictionary[Any, _LakeState] = weakref.WeakKeyDictionary()
+
+    def _build_conditions(self) -> list[RegimeCondition]:
+        specs = self.params["conditions"]
+        if not isinstance(specs, list | tuple) or not specs:
+            raise ValueError("conditions must be a list of at least one condition")
+        return [build_condition(spec, self.params) for spec in specs]
+
+    def own_history_bars(self) -> int:
+        return max(cond.history_bars() for cond in self._build_conditions())
 
     def data_tickers(self) -> tuple[str, ...]:
         """The inner strategy's data tickers plus every ticker a condition

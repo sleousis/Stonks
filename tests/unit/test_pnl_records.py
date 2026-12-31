@@ -32,6 +32,22 @@ def test_stale_after_more_than_one_trading_day(day, today, stale):
     assert stale_as_of(day, today) is stale
 
 
+@pytest.mark.parametrize(
+    ("tickers", "stale"),
+    [
+        ([], False),  # judged on the daily run's market
+        (["AAPL.US"], False),
+        (["SAP.XETRA"], True),  # Frankfurt traded on that Monday
+        (["AAPL.US", "SAP.XETRA"], True),
+        (["BTC-USD.CC"], True),
+    ],
+)
+def test_an_exchange_holiday_is_no_missed_trading_day(tickers, stale):
+    # Friday's price read on the Tuesday after Labor Day
+    assert stale_as_of(date(2026, 9, 4), date(2026, 9, 8), tickers) is stale
+    assert stale_as_of(date(2026, 9, 4), date(2026, 9, 9), tickers) is True
+
+
 # ---- REQ-PORT-PNL-19: corrections ---------------------------------------------------
 
 
