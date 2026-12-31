@@ -80,7 +80,7 @@ def test_a_name_without_bars_is_listed_and_nothing_is_fetched(alice, settings):
         lake.close()
 
 
-def test_fetched_prices_show_at_the_next_ask(alice, settings):
+def test_fetched_prices_show_at_the_next_ask(alice, client, settings):
     """The console asks again when Fetch data is done: the same question must
     not get the answer from before the prices came (REQ-FLOW-LIVE-8)."""
     draft_id = alice.draft()
@@ -88,8 +88,10 @@ def test_fetched_prices_show_at_the_next_ask(alice, settings):
     before = _values(alice, draft_id, **ask)
     assert before["missing"] == ["NEW.US"]
     fetch = {"tickers": ["NEW.US"], "day": "2026-03-31"}
-    alice.send("POST", f"{DRAFTS}/{draft_id}/flow/values/fetch", 202, **fetch)
+    job = alice.send("POST", f"{DRAFTS}/{draft_id}/flow/values/fetch", 202, **fetch)
     assert _values(alice, draft_id, **ask)["missing"] == ["NEW.US"], "asked while it runs"
+    # the fetch writes the same rows, and two writers at once clash
+    client.app.state.services.runner.wait(job["id"], timeout=30)
     lake = DuckDBLake(settings.lake.path)
     try:
         bars = lake.get_bars("UP.US", DAY, start=datetime(1900, 1, 1), end=datetime(2200, 1, 1))

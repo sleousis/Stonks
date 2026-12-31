@@ -1,10 +1,11 @@
 """BriefingService: research-only briefings before the open and after the
 close (roadmap 23.8). The rules live in :mod:`stonks.assistant.briefings`.
 
-A briefing is one assistant turn per person, in a research-only
-conversation of its own, as that person with the ``read`` scope only. The
-answer (grounding-checked like any reply) stays in that conversation, and
-the notification router sends a one-line teaser that opens it: the feed,
+A briefing is one normal chat turn per person with nobody there
+(:mod:`stonks.app.assistant_chat_unattended`, the path a person's own tasks
+take too), in a research-only conversation of its own, as that person with
+the ``read`` scope only. The answer stays in that conversation, and the
+notification router sends a one-line teaser that opens it: the feed,
 Web Push, email and Telegram never carry an amount (REQ-NOTIF-BRIEF-5).
 
 When the model server does not answer, nobody gets a briefing and the
@@ -14,7 +15,8 @@ A person whose markets are all closed that day gets none (REQ-NOTIF-BRIEF-6):
 their markets are the exchanges of what they hold or watch, or the US market
 when they follow nothing. Each briefing has ``person_seconds`` (120 s by
 default). One that runs out of time or fails leaves that person one feed note
-instead of nothing (REQ-NOTIF-BRIEF-8)."""
+instead of nothing (REQ-NOTIF-BRIEF-8). The person's "pause all" switch of
+their tasks holds their briefings too (CHAT-TASK-6)."""
 
 from __future__ import annotations
 
@@ -29,14 +31,12 @@ from pydantic import BaseModel
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.app.assistant import AssistantService
+from stonks.app.assistant_chat import AssistantChatService
 from stonks.app.context import AppContext
-from stonks.assistant import briefings
+from stonks.assistant import briefings, tasks
 from stonks.assistant.briefings import BriefingBook, BriefingKind, BriefingPrefs
-from stonks.assistant.chat_store import ChatStore
-from stonks.assistant.guard import Gate
-from stonks.assistant.loop import AgentLoop
-from stonks.assistant.store import ConversationStore
-from stonks.auth import ApiScope, Permission, Principal, require
+from stonks.assistant.task_store import is_paused
+from stonks.auth import Permission, Principal, require
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.production.live.stamp import BookStamps
@@ -86,11 +86,13 @@ class BriefingService:
         self,
         context: AppContext,
         assistant: AssistantService,
+        chat: AssistantChatService,
         *,
         publish: Publish | None = None,
     ) -> None:
         self._ctx = context
         self._assistant = assistant
+        self._chat = chat
         self._publish = publish
 
     @property
@@ -118,7 +120,7 @@ class BriefingService:
 
     # ---- the run ------------------------------------------------------------------
 
-    async def run(self, app: Any, kind: BriefingKind, as_of: date | None = None) -> BriefingRunView:
+    async def run(self, kind: BriefingKind, as_of: date | None = None) -> BriefingRunView:
         """Every person who turned ``kind`` on gets one briefing."""
         day = as_of or datetime.now(UTC).date()
         view = BriefingRunView(kind=kind, as_of=day)
@@ -127,7 +129,7 @@ class BriefingService:
         if not self._ctx.settings.assistant.enabled:
             return view.model_copy(update={"skipped": "no assistant endpoint"})
         with self._ctx.state() as state:
-            wanted = briefings.subscribers(state, kind)
+            wanted = [u for u in briefings.subscribers(state, kind) if not is_paused(state, u)]
             people = [uid for uid in wanted if markets_open(state, uid, day)]
             users = {uid: UserRepository(state).get(uid) for uid in people}
         closed = len(wanted) - len(people)
@@ -140,7 +142,7 @@ class BriefingService:
         for uid, user in users.items():
             try:
                 with anyio.fail_after(seconds):
-                    conversation_id = await self._brief(app, user, kind, day)
+                    conversation_id = await self._brief(user, kind, day)
                 if conversation_id:
                     self._deliver(uid, kind, day, conversation_id)
                     sent += 1
@@ -212,48 +214,25 @@ class BriefingService:
                 if p.status != "archived"
             ]
 
-    async def _brief(self, app: Any, user: Any, kind: BriefingKind, day: date) -> str | None:
+    async def _brief(self, user: Any, kind: BriefingKind, day: date) -> str | None:
         """Write the briefing. The id of its conversation, or ``None`` when
         the model gave no answer."""
-        # the loaded model when the settings allow it: no switch (CHAT-MODEL-28)
-        base = self._assistant.config
-        cfg = self._assistant.scheduled_config(base, use_loaded=base.briefings.use_loaded_model)
-        # read scope only and a research-only gate: no write can happen
-        principal = Principal.create(
-            user_id=user.id,
-            kind=user.kind,
-            role=user.role,
-            scopes=[ApiScope.READ],
-            mfa_fresh=False,
-            via="assistant",
-        )
         books = self._books(user)
-        store = ConversationStore(self._ctx.state)
-        title = f"{briefings.TITLES[kind]} {day.isoformat()}"
-        conv = store.create(user.id, title, research_only=True)
-        bridge = self._assistant.bridge_factory(app, principal)
-        loop = AgentLoop(
-            self._assistant.scheduled_model_factory(cfg),
-            bridge,
-            store,
-            cfg,
-            gate=Gate(research_only=True, order_tools=False, reason="briefing"),
-            owner_id=user.id,
+        end = await self._chat.ask_unattended(
+            user,
+            f"{briefings.TITLES[kind]} {day.isoformat()}",
+            briefings.prompt_for(kind, books),
+            notes=tasks.notes(None),
+            # the loaded model when the settings allow it: no switch (CHAT-MODEL-28)
+            use_loaded=self._assistant.config.briefings.use_loaded_model,
         )
-        answered = True
-        try:
-            async for event in loop.send(conv.id, briefings.prompt_for(kind, books)):
-                if event.kind == "error":  # out of time, out of steps, the model failed
-                    answered = False
-        finally:
-            await bridge.aclose()
-        answers = [m for m in store.messages(conv.id) if m.role == "assistant" and m.content]
-        if not answered or not answers or not answers[-1].content.strip():
+        # out of time, out of steps or a failed model: no briefing
+        if end.ending != "answered" or end.message is None:
             return None
-        text = briefings.with_stamps(answers[-1].content, books)
-        if text != answers[-1].content:
-            ChatStore(self._ctx.state).update_message(answers[-1].id, content=text)
-        return conv.id
+        text = briefings.with_stamps(end.message.content, books)
+        if text != end.message.content:
+            self._chat.store.update_message(end.message.id, content=text)
+        return end.conversation_id
 
     def _deliver(self, user_id: str, kind: BriefingKind, day: date, conversation_id: str) -> None:
         """A teaser only: the briefing names holdings and amounts, so its text

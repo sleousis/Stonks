@@ -16,6 +16,7 @@ from stonks.app.assistant import AssistantService
 from stonks.app.assistant_chat import AssistantChatService
 from stonks.app.assistant_models import ModelSlotService
 from stonks.app.assistant_research import ResearchService
+from stonks.app.assistant_tasks import AssistantTaskService
 from stonks.app.backfill_job import BackfillJobService
 from stonks.app.backfill_topup import BackfillTopupService
 from stonks.app.backups import BackupService
@@ -355,6 +356,7 @@ class Services:
     ledger: TrialLedgerService
     assistant: AssistantService
     assistant_chat: AssistantChatService
+    assistant_tasks: AssistantTaskService
     assistant_models: ModelSlotService
     research: ResearchService
     telegram: TelegramService
@@ -496,6 +498,7 @@ class Services:
         lab = LabService(context, strategies, runner)
         portfolio = PortfolioService(context)
         assistant = AssistantService(context)
+        assistant_chat = AssistantChatService(context, assistant)
         universes = UniverseService(context, runner)
         auth = _auth_service(context)
         quotas = QuotaService(context.state, lambda: context.settings.accounts.quotas)
@@ -567,7 +570,8 @@ class Services:
             together=TogetherService(context, portfolio, insights),
             ledger=TrialLedgerService(context),
             assistant=assistant,
-            assistant_chat=AssistantChatService(context, assistant),
+            assistant_chat=assistant_chat,
+            assistant_tasks=AssistantTaskService(context, assistant, assistant_chat),
             assistant_models=ModelSlotService(context, assistant),
             # Roadmap 22.9: the research loop runs as a job, so it is wired
             # here with the other job kinds. It uses the assistant's model.
@@ -580,7 +584,7 @@ class Services:
                 model_factory=lambda: assistant.scheduled_model_factory,
             ),
             telegram=TelegramService(context),
-            briefings=BriefingService(context, assistant),
+            briefings=BriefingService(context, assistant, assistant_chat),
             factors=FactorService(context, runner),
             ranking=RankingService(context, runner),
             ranking_models=RankingModelService(context, runner),
@@ -603,6 +607,7 @@ class Services:
         )
         services.schedule.bind(services)
         services.plans.bind(services)
+        services.assistant_chat.followers.append(services.assistant_tasks.follow)
         services.assistant_chat.app_getter = lambda: services.asgi_app
         services.order_drafts.on_change = services.assistant_chat.draft_changed
         services.order_drafts.on_recheck = services.assistant_chat.draft_rechecked
