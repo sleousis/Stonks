@@ -35,7 +35,10 @@ Parquet layout and write protocol:
   never interleave on a partition. Readers take no lock.
 - On Windows ``os.replace`` fails while a reader has the target open; the
   writer retries until ``lock_timeout``. Readers never wait.
-- A multi-year upsert is atomic per partition, not across partitions.
+- A multi-year upsert is atomic per partition, not across partitions. One
+  that fails half way has replaced some years: each year is reported to the
+  listener, the revision log and the write log as soon as it is replaced, so
+  what is on record follows the files.
 - Timestamps are stored as naive UTC ``TIMESTAMP``, like the table: the
   connection runs with ``TimeZone = 'UTC'`` and tz-aware input is
   converted to UTC before the time zone is dropped.
@@ -137,6 +140,9 @@ _CHECKSUM_SQL = (
 PART_FILE = "part-0.parquet"
 _SENTINEL = ("_", "_", 0)
 _LOCK_DIR = "_locks"
+
+#: ``(interval, ticker, year)`` of one partition.
+type _Partition = tuple[str, str, int]
 
 
 class BarPartitionUnreadable(Exception):
@@ -294,13 +300,16 @@ class DuckDBTableBarStore(BarStore):
         self._lake = lake
 
     def upsert(self, frame: pd.DataFrame) -> int:
-        if self.revision_sink is not None and not frame.empty:
-            self._revisions(frame, self.revision_sink)
+        sink = self.revision_sink
+        changed = self._changed(frame) if sink is not None and not frame.empty else None
         count = self._lake._upsert(frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY)
+        if sink is not None and changed is not None and not changed.empty:
+            sink(changed)
         self._written(frame)
         return count
 
-    def _revisions(self, frame: pd.DataFrame, sink: RevisionSink) -> None:
+    def _changed(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """The stored bars ``frame`` changes (see ``store/bar_revisions.py``)."""
         batch = frame[list(BAR_COLUMNS)].reset_index(drop=True).copy(deep=True)
         batch["_ord"] = np.arange(len(batch), dtype=np.int64)
         view = f"_bars_rev_{uuid.uuid4().hex}"
@@ -311,9 +320,7 @@ class DuckDBTableBarStore(BarStore):
         )
         con = self._lake.con
         with registered(con, view, batch):
-            changed = con.execute(changed_rows_sql("bars", new, keys=BAR_KEY)).fetchdf()
-        if not changed.empty:
-            sink(changed)
+            return con.execute(changed_rows_sql("bars", new, keys=BAR_KEY)).fetchdf()
 
     def get(self, ticker: str, interval: Interval, start: Any, end: Any) -> pd.DataFrame:
         return self._lake.con.execute(
@@ -667,11 +674,17 @@ class ParquetBarStore(BarStore):
                 "_ord",
             ]
         )
-        with (
-            registered(self._con, view, staged),
-            self._stage(f"SELECT {typed} FROM {view}") as stage,
-        ):
-            self._write_stage(stage)
+        landed: list[_Partition] = []
+        try:
+            with (
+                registered(self._con, view, staged),
+                self._stage(f"SELECT {typed} FROM {view}") as stage,
+            ):
+                self._write_stage(stage, landed)
+        except BaseException:
+            if landed:  # the writer of the years already replaced
+                self._written(_rows_in(frame, landed))
+            raise
         self._written(frame)
         return len(frame)
 
@@ -684,7 +697,6 @@ class ParquetBarStore(BarStore):
         by_year: dict[int, list[datetime]] = {}
         for ts in stamps:
             by_year.setdefault(ts.year, []).append(ts)
-        touched: list[int] = []
         with self._series_lock(interval.code, ticker, required=True), self._notify_done():
             for year, wanted in sorted(by_year.items()):
                 part = self.partition_dir(interval.code, ticker, year)
@@ -705,9 +717,7 @@ class ParquetBarStore(BarStore):
                     if path.name != PART_FILE:
                         self._retry_io(path.unlink)
                 removed += n
-                touched.append(year)
-            if touched:
-                self._partitions_written(interval.code, ticker, touched)
+                self._partition_written(interval.code, ticker, year)
         return removed
 
     def aggregate(self, ticker: str, source: Interval, target: Interval) -> int:
@@ -728,7 +738,7 @@ class ParquetBarStore(BarStore):
             f"{_TYPED_FILE_COLS}, 0 AS _ord FROM ({sql})"
         )
         with self._stage(typed) as stage:
-            self._write_stage(stage)
+            self._write_stage(stage, [])
 
     def export_partitions(
         self,
@@ -822,9 +832,11 @@ class ParquetBarStore(BarStore):
 
     # ---- internals ---------------------------------------------------------------
 
-    def _partitions_written(self, interval: str, ticker: str, years: list[int]) -> None:
+    def _partition_written(self, interval: str, ticker: str, year: int) -> None:
+        """Tell the listener right after the file is replaced: a later year
+        of the same write may fail, and this one stays replaced."""
         if self.listener is not None:
-            self.listener.partitions_written(interval, ticker, years)
+            self.listener.partitions_written(interval, ticker, [year])
 
     @contextmanager
     def _notify_done(self) -> Iterator[None]:
@@ -861,7 +873,9 @@ class ParquetBarStore(BarStore):
         finally:
             self._con.execute(f"DROP TABLE IF EXISTS {name}")
 
-    def _write_stage(self, stage: str) -> None:
+    def _write_stage(self, stage: str, landed: list[_Partition]) -> None:
+        """Rewrite every partition ``stage`` has rows for, adding each to
+        ``landed`` once its file is replaced."""
         groups = self._con.execute(
             f"SELECT DISTINCT interval, ticker, year(timestamp) FROM {stage} ORDER BY ALL"
         ).fetchall()
@@ -875,7 +889,8 @@ class ParquetBarStore(BarStore):
                 with self._series_lock(interval, ticker, required=True):
                     for year in years:
                         self._rewrite_partition(stage, interval, ticker, year)
-                    self._partitions_written(interval, ticker, years)
+                        landed.append((interval, ticker, year))
+                        self._partition_written(interval, ticker, year)
 
     def _rewrite_partition(self, stage: str, interval: str, ticker: str, year: int) -> None:
         part = self.partition_dir(interval, ticker, year)
@@ -889,8 +904,6 @@ class ParquetBarStore(BarStore):
             f"AND year(timestamp) = {int(year)}"
         )
         source = new_rows
-        if existing and self.revision_sink is not None:
-            self._revisions(existing, new_rows, interval, ticker, self.revision_sink)
         if existing:
             old_rows = (
                 f"SELECT {_TYPED_FILE_COLS}, 0 AS _src, 0 AS _ord "
@@ -903,29 +916,36 @@ class ParquetBarStore(BarStore):
             "ORDER BY timestamp"
         )
         target = part / PART_FILE
+        sink = self.revision_sink
+        changed: pd.DataFrame | None = None
         if existing:
+            if sink is not None:
+                changed = self._read_or_refuse(
+                    ticker, existing, lambda: self._changed(existing, new_rows, interval, ticker)
+                )
             self._read_or_refuse(ticker, existing, lambda: self._write_file(merged, target))
         else:
             self._write_file(merged, target)
+        if sink is not None and changed is not None and not changed.empty:
+            sink(changed)  # only once the new values are stored
         for path in existing:
             if path.name != PART_FILE:
                 self._retry_io(path.unlink)
 
-    def _revisions(
-        self, existing: list[Path], new_rows: str, interval: str, ticker: str, sink: RevisionSink
-    ) -> None:
+    def _changed(
+        self, existing: list[Path], new_rows: str, interval: str, ticker: str
+    ) -> pd.DataFrame:
         """Stored bars of one partition the batch changes (see
-        ``store/bar_revisions.py``), read while the partition is rewritten."""
+        ``store/bar_revisions.py``), read before the partition is rewritten."""
         old = f"(SELECT {_TYPED_FILE_COLS} FROM read_parquet({_list(existing)}, union_by_name = true))"
         new = (
             f"(SELECT * FROM ({new_rows}) QUALIFY row_number() OVER "
             "(PARTITION BY timestamp ORDER BY _ord DESC) = 1)"
         )
         changed = self._con.execute(changed_rows_sql(old, new, keys=("timestamp",))).fetchdf()
-        if not changed.empty:
-            changed.insert(0, "ticker", ticker)
-            changed.insert(2, "interval", interval)
-            sink(changed)
+        changed.insert(0, "ticker", ticker)
+        changed.insert(2, "interval", interval)
+        return changed
 
     def _write_file(self, query: str, target: Path) -> None:
         """Write ``query`` to a temp file beside ``target``, then atomically
@@ -1045,6 +1065,15 @@ def _unique(tickers: Iterable[str]) -> list[str]:
 
 def _code(interval: str | Interval) -> str:
     return interval.code if isinstance(interval, Interval) else str(interval)
+
+
+def _rows_in(frame: pd.DataFrame, partitions: Iterable[_Partition]) -> pd.DataFrame:
+    """The rows of ``frame`` (columns :data:`BAR_COLUMNS`) that belong to
+    ``partitions``. A partition's year is the UTC year of its bars."""
+    years = pd.to_datetime(frame["timestamp"], utc=True).dt.year
+    keys = zip(frame["interval"].astype(str), frame["ticker"].astype(str), years, strict=True)
+    wanted = set(partitions)
+    return frame[[key in wanted for key in keys]]
 
 
 def _has_files(series: Path) -> bool:

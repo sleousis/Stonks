@@ -1208,8 +1208,8 @@ class DuckDBLake:
                 count = store.upsert(columns(frame, _BAR_COLS))
         finally:
             store.revision_sink = None
-        if revised:
-            self._append_bar_revisions(pd.concat(revised, ignore_index=True), run_id, source)
+            if revised:  # also after a failure: the years before it are replaced
+                self._append_bar_revisions(pd.concat(revised, ignore_index=True), run_id, source)
         return count
 
     @contextmanager
