@@ -339,6 +339,7 @@ never orders):
 | `run_sweep` (a lab run of every strategy, or the ones named, ranked, and never registers) | `POST /api/lab/sweeps` |
 | `run_signal_ic` (IC, ICIR, decay, quantile spread, turnover of `estimate_return`; 10+ tickers) | `POST /api/lab/signal-ic` |
 | `run_factor_tearsheet` (IC by horizon, sector, asset class and size, quantile returns, alpha and beta, monthly IC; 10+ tickers) | `POST /api/factors/tearsheets` |
+| `run_factor_bench` (many factors on the same names: score by horizon and year, return after costs, which factors make the same bet, and which are dead; stops at the lockbox, each factor counts as a trial) | `POST /api/factors/bench` |
 | `run_rank_test` (buckets by score of a factor, a formula, a saved ranking system or a recipe, up to 5,000 names on daily bars, each run counts as a trial) | `POST /api/factors/rank-tests` |
 | `create_ranking_model`, `train_ranking_model` (a trained score used as one factor, with one dated version per cutoff) | `POST /api/factors/ranking-models`, `POST /api/factors/ranking-models/{id}/train` |
 | `run_ingest` (also `openWorld`: calls market-data vendors, and kind `europe` reads European yearly reports) | `POST /api/ingest/runs` |

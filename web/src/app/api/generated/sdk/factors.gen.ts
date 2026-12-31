@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { CheckFactorExpressionData, CheckFactorExpressionErrors, CheckFactorExpressionResponses, CreateRankingModelData, CreateRankingModelErrors, CreateRankingModelResponses, CreateRankingSystemData, CreateRankingSystemErrors, CreateRankingSystemResponses, DeleteRankingModelData, DeleteRankingModelErrors, DeleteRankingModelResponses, DeleteRankingSystemData, DeleteRankingSystemErrors, DeleteRankingSystemResponses, ExplainRankingScoreData, ExplainRankingScoreErrors, ExplainRankingScoreResponses, GetFactorData, GetFactorErrors, GetFactorResponses, GetFactorTearsheetResultData, GetFactorTearsheetResultErrors, GetFactorTearsheetResultResponses, GetFactorValuesData, GetFactorValuesErrors, GetFactorValueSourcesData, GetFactorValueSourcesErrors, GetFactorValueSourcesResponses, GetFactorValuesResponses, GetFactorValuesResultData, GetFactorValuesResultErrors, GetFactorValuesResultResponses, GetRankingModelData, GetRankingModelErrors, GetRankingModelResponses, GetRankingScoresData, GetRankingScoresErrors, GetRankingScoresResponses, GetRankingScoresResultData, GetRankingScoresResultErrors, GetRankingScoresResultResponses, GetRankingSystemData, GetRankingSystemErrors, GetRankingSystemResponses, GetRankingVersionsData, GetRankingVersionsErrors, GetRankingVersionsResponses, GetRankTestResultData, GetRankTestResultErrors, GetRankTestResultResponses, ListFactorsData, ListFactorsErrors, ListFactorsResponses, ListRankingModelsData, ListRankingModelsErrors, ListRankingModelsResponses, ListRankingSystemsData, ListRankingSystemsErrors, ListRankingSystemsResponses, StartFactorTearsheetData, StartFactorTearsheetErrors, StartFactorTearsheetResponses, StartFactorValuesData, StartFactorValuesErrors, StartFactorValuesResponses, StartRankingScoresData, StartRankingScoresErrors, StartRankingScoresResponses, StartRankTestData, StartRankTestErrors, StartRankTestResponses, TrainRankingModelData, TrainRankingModelErrors, TrainRankingModelResponses, UpdateRankingSystemData, UpdateRankingSystemErrors, UpdateRankingSystemResponses } from '../types.gen';
+import type { CheckFactorExpressionData, CheckFactorExpressionErrors, CheckFactorExpressionResponses, CreateRankingModelData, CreateRankingModelErrors, CreateRankingModelResponses, CreateRankingSystemData, CreateRankingSystemErrors, CreateRankingSystemResponses, DeleteRankingModelData, DeleteRankingModelErrors, DeleteRankingModelResponses, DeleteRankingSystemData, DeleteRankingSystemErrors, DeleteRankingSystemResponses, ExplainRankingScoreData, ExplainRankingScoreErrors, ExplainRankingScoreResponses, GetFactorBenchResultData, GetFactorBenchResultErrors, GetFactorBenchResultResponses, GetFactorData, GetFactorErrors, GetFactorResponses, GetFactorTearsheetResultData, GetFactorTearsheetResultErrors, GetFactorTearsheetResultResponses, GetFactorValuesData, GetFactorValuesErrors, GetFactorValueSourcesData, GetFactorValueSourcesErrors, GetFactorValueSourcesResponses, GetFactorValuesResponses, GetFactorValuesResultData, GetFactorValuesResultErrors, GetFactorValuesResultResponses, GetRankingExplainResultData, GetRankingExplainResultErrors, GetRankingExplainResultResponses, GetRankingModelData, GetRankingModelErrors, GetRankingModelResponses, GetRankingScoresData, GetRankingScoresErrors, GetRankingScoresResponses, GetRankingScoresResultData, GetRankingScoresResultErrors, GetRankingScoresResultResponses, GetRankingSystemData, GetRankingSystemErrors, GetRankingSystemResponses, GetRankingVersionsData, GetRankingVersionsErrors, GetRankingVersionsResponses, GetRankTestResultData, GetRankTestResultErrors, GetRankTestResultResponses, ListFactorsData, ListFactorsErrors, ListFactorsResponses, ListRankingModelsData, ListRankingModelsErrors, ListRankingModelsResponses, ListRankingSystemsData, ListRankingSystemsErrors, ListRankingSystemsResponses, StartFactorBenchData, StartFactorBenchErrors, StartFactorBenchResponses, StartFactorTearsheetData, StartFactorTearsheetErrors, StartFactorTearsheetResponses, StartFactorValuesData, StartFactorValuesErrors, StartFactorValuesResponses, StartRankingExplainData, StartRankingExplainErrors, StartRankingExplainResponses, StartRankingScoresData, StartRankingScoresErrors, StartRankingScoresResponses, StartRankTestData, StartRankTestErrors, StartRankTestResponses, TrainRankingModelData, TrainRankingModelErrors, TrainRankingModelResponses, UpdateRankingSystemData, UpdateRankingSystemErrors, UpdateRankingSystemResponses } from '../types.gen';
 
 /**
  * List Factors
@@ -14,6 +14,37 @@ import type { CheckFactorExpressionData, CheckFactorExpressionErrors, CheckFacto
 export const listFactors = <ThrowOnError extends boolean = false>(options?: Options<ListFactorsData, ThrowOnError>): RequestResult<ListFactorsResponses, ListFactorsErrors, ThrowOnError> => (options?.client ?? client).get<ListFactorsResponses, ListFactorsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/factors',
+    ...options
+});
+
+/**
+ * Start Factor Bench
+ *
+ * Queue a factor bench: every named factor scored on one universe. Up
+ * to 5,000 names on daily bars, 1,000 on any other interval, and 400
+ * factors. It waits while the PC is short of memory. The window ends the
+ * day before the lab's lockbox, and every factor counts as a trial.
+ */
+export const startFactorBench = <ThrowOnError extends boolean = false>(options: Options<StartFactorBenchData, ThrowOnError>): RequestResult<StartFactorBenchResponses, StartFactorBenchErrors, ThrowOnError> => (options.client ?? client).post<StartFactorBenchResponses, StartFactorBenchErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/factors/bench',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Factor Bench Result
+ *
+ * Each factor's label, its score by horizon and by year, its yearly
+ * return before and after costs, the factors most like it, and the groups
+ * that make the same bet.
+ */
+export const getFactorBenchResult = <ThrowOnError extends boolean = false>(options: Options<GetFactorBenchResultData, ThrowOnError>): RequestResult<GetFactorBenchResultResponses, GetFactorBenchResultErrors, ThrowOnError> => (options.client ?? client).get<GetFactorBenchResultResponses, GetFactorBenchResultErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/factors/bench/{job_id}/result',
     ...options
 });
 
@@ -196,7 +227,8 @@ export const updateRankingSystem = <ThrowOnError extends boolean = false>(option
  *
  * Why one name has its score: each factor's value, rank, weight,
  * evidence grade and filing date, and the part of the score it adds. The
- * parts add up to the score.
+ * parts add up to the score. Once it takes longer than a request may, a 409
+ * ``needs_job``.
  */
 export const explainRankingScore = <ThrowOnError extends boolean = false>(options: Options<ExplainRankingScoreData, ThrowOnError>): RequestResult<ExplainRankingScoreResponses, ExplainRankingScoreErrors, ThrowOnError> => (options.client ?? client).post<ExplainRankingScoreResponses, ExplainRankingScoreErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -206,6 +238,33 @@ export const explainRankingScore = <ThrowOnError extends boolean = false>(option
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Start Ranking Explain
+ *
+ * The same parts as a background job you can follow and cancel, for a
+ * big universe or slow factors (at most 5,000 names).
+ */
+export const startRankingExplain = <ThrowOnError extends boolean = false>(options: Options<StartRankingExplainData, ThrowOnError>): RequestResult<StartRankingExplainResponses, StartRankingExplainErrors, ThrowOnError> => (options.client ?? client).post<StartRankingExplainResponses, StartRankingExplainErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/factors/rankings/{ranking_id}/explain/jobs',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Ranking Explain Result
+ *
+ * The parts from a succeeded job (409 until it has succeeded).
+ */
+export const getRankingExplainResult = <ThrowOnError extends boolean = false>(options: Options<GetRankingExplainResultData, ThrowOnError>): RequestResult<GetRankingExplainResultResponses, GetRankingExplainResultErrors, ThrowOnError> => (options.client ?? client).get<GetRankingExplainResultResponses, GetRankingExplainResultErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/factors/rankings/{ranking_id}/explain/jobs/{job_id}/result',
+    ...options
 });
 
 /**

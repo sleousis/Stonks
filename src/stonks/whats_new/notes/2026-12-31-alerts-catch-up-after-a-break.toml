@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/notifications"
+
+[title]
+en = "Price alerts catch up after a break"
+el = "Οι ειδοποιήσεις τιμής καλύπτουν και τα κενά"
+
+[body]
+en = "A price could pass your level and come back while Stonks was off, and you never heard of it. Stonks now checks every closing price it missed, up to a month back, and tells you the day it happened."
+el = "Μια τιμή μπορούσε να περάσει το όριό σας και να γυρίσει πίσω όσο το Stonks ήταν κλειστό, χωρίς να το μάθετε. Τώρα το Stonks ελέγχει κάθε τιμή κλεισίματος που έχασε, έως έναν μήνα πίσω, και σας λέει ποια ημέρα συνέβη."

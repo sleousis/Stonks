@@ -566,6 +566,7 @@ def _finite(x: float | None) -> float | None:
 
 
 @app.command("bench")
+@through_app(app_writes.factor_bench)
 def bench(
     factors: str = typer.Argument(
         "classic,fundamentals,published,setups",
@@ -578,6 +579,9 @@ def bench(
     user: str | None = _USER,
     interval: str = typer.Option("1d", "--interval"),
     horizon: int = typer.Option(21, "--horizon", min=1, help="forward-return horizon in bars"),
+    horizons: str = typer.Option(
+        "1,5,21,63", "--horizons", help="more horizons to show beside it, never tested"
+    ),
     every_bars: int = typer.Option(5, "--every-bars", min=1, help="sample every N bars"),
     q: float = typer.Option(0.1, "--q", min=0.001, max=0.5, help="false discovery rate"),
     no_record: bool = typer.Option(
@@ -586,7 +590,10 @@ def bench(
     json_path: str | None = typer.Option(None, "--json", help="write the result as JSON"),
 ) -> None:
     """Score every factor on a universe, label each alive, reversed or dead
-    with Benjamini-Hochberg, and count each one in the trial ledger."""
+    with Benjamini-Hochberg, and count each one in the trial ledger. Shows
+    the yearly return before and after costs, and which factors make the same
+    bet. Windows stop the day before the lab's lockbox. A big bench waits for
+    free memory first."""
     from stonks.app.factors import FactorBenchRequest
 
     def run() -> Any:
@@ -596,12 +603,15 @@ def bench(
             end=require_day(end, "--end"),
             interval=interval,
             horizon=horizon,
+            horizons=_ints(horizons, "--horizons"),
             every_bars=every_bars,
             q=q,
             record=not no_record,
             **_universe(tickers, universe_id),
         )
-        return _service().bench(request)
+        service = _service()
+        cli_common.wait_for_memory(service.bench_size(request))
+        return service.bench(request)
 
     result = call(run)
     if json_path is not None:
@@ -619,6 +629,8 @@ def bench(
         "t (HAC)",
         "p",
         "label",
+        "a year",
+        "after costs",
         "after pub.",
     ):
         table.add_column(col)
@@ -633,11 +645,20 @@ def bench(
             _fmt(r.t_stat_hac, "{:+.2f}"),
             _fmt(r.p_value, "{:.3f}"),
             r.label,
+            _fmt(_finite(r.costs.gross_annual) if r.costs else None, "{:+.1%}"),
+            _fmt(_finite(r.costs.net_annual) if r.costs else None, "{:+.1%}"),
             _fmt(r.post_publication_ic),
         )
     console.print(table)
     counts = result.counts()
     console.print(", ".join(f"{k} {v}" for k, v in counts.items()))
+    if result.lockbox_start:
+        console.print(f"stopped on {result.window[1]}, before the lockbox ({result.lockbox_start})")
+    for group in result.groups:
+        alike = ", ".join(f"{m.factor_id} {m.likeness:.2f}" for m in group.members)
+        console.print(f"same bet as {group.lead}: {alike}")
+    for r in (r for r in result.rows if r.note):
+        console.print(f"{r.factor_id}: {r.note}")
     _print_evidence(result.evidence, [])
     short = [r for r in result.rows if r.delisted_gap_years]
     for r in short:
@@ -647,6 +668,8 @@ def bench(
         console.print(
             f"trial ledger: run {result.run_id}, {result.n_trials_family} factors benched so far"
         )
+    elif not no_record:
+        console.print("these tries could not be counted in the trial ledger")
 
 
 @app.command("dataset")

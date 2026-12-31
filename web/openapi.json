@@ -4514,6 +4514,350 @@
         "title": "BehaviourView",
         "type": "object"
       },
+      "BenchCostsView": {
+        "description": "The best less the worst fifth of the names, as yearly returns.",
+        "properties": {
+          "costs_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costs Annual"
+          },
+          "gross_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Annual"
+          },
+          "net_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Annual"
+          },
+          "net_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net T"
+          },
+          "one_way_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Way Bps"
+          }
+        },
+        "title": "BenchCostsView",
+        "type": "object"
+      },
+      "BenchCountsView": {
+        "properties": {
+          "alive": {
+            "default": 0,
+            "title": "Alive",
+            "type": "integer"
+          },
+          "dead": {
+            "default": 0,
+            "title": "Dead",
+            "type": "integer"
+          },
+          "no_score": {
+            "default": 0,
+            "title": "No Score",
+            "type": "integer"
+          },
+          "reversed": {
+            "default": 0,
+            "title": "Reversed",
+            "type": "integer"
+          }
+        },
+        "title": "BenchCountsView",
+        "type": "object"
+      },
+      "BenchGroupView": {
+        "description": "Factors that make the same bet, under the best of them.",
+        "properties": {
+          "lead": {
+            "title": "Lead",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/BenchNearView"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lead",
+          "members"
+        ],
+        "title": "BenchGroupView",
+        "type": "object"
+      },
+      "BenchHorizonView": {
+        "properties": {
+          "horizon": {
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "n_dates": {
+            "title": "N Dates",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "t_stat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T Stat"
+          }
+        },
+        "required": [
+          "horizon",
+          "n_dates"
+        ],
+        "title": "BenchHorizonView",
+        "type": "object"
+      },
+      "BenchNearView": {
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "likeness": {
+            "title": "Likeness",
+            "type": "number"
+          }
+        },
+        "required": [
+          "factor_id",
+          "likeness"
+        ],
+        "title": "BenchNearView",
+        "type": "object"
+      },
+      "BenchRowView": {
+        "properties": {
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchCostsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delisted_gap_years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Delisted Gap Years",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "integer"
+          },
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "horizons": {
+            "items": {
+              "$ref": "#/components/schemas/BenchHorizonView"
+            },
+            "title": "Horizons",
+            "type": "array"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "enum": [
+              "alive",
+              "reversed",
+              "dead",
+              "n/a"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "mean_ic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Ic"
+          },
+          "n_dates": {
+            "title": "N Dates",
+            "type": "integer"
+          },
+          "nearest": {
+            "items": {
+              "$ref": "#/components/schemas/BenchNearView"
+            },
+            "title": "Nearest",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value"
+          },
+          "post_publication_ic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Publication Ic"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "t_stat_hac": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T Stat Hac"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/BenchYearView"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "factor_id",
+          "family",
+          "direction",
+          "label",
+          "n_dates"
+        ],
+        "title": "BenchRowView",
+        "type": "object"
+      },
+      "BenchYearView": {
+        "properties": {
+          "n_dates": {
+            "title": "N Dates",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "n_dates"
+        ],
+        "title": "BenchYearView",
+        "type": "object"
+      },
       "BenchmarkStatsView": {
         "description": "A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``).\nRatios are ``None`` when not finite.",
         "properties": {
@@ -18932,6 +19276,249 @@
           "orders"
         ],
         "title": "ExternalView",
+        "type": "object"
+      },
+      "FactorBenchRequest": {
+        "description": "Score many factors at once (roadmap 23.13). ``factors`` takes set\nnames, ids and formulas, or ``all`` for the whole library.",
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "every_bars": {
+            "default": 5,
+            "maximum": 504.0,
+            "minimum": 1.0,
+            "title": "Every Bars",
+            "type": "integer"
+          },
+          "factors": {
+            "default": "classic,fundamentals,published,setups",
+            "maxLength": 520000,
+            "minLength": 1,
+            "title": "Factors",
+            "type": "string"
+          },
+          "horizon": {
+            "default": 21,
+            "maximum": 504.0,
+            "minimum": 1.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "horizons": {
+            "default": [
+              1,
+              5,
+              21,
+              63
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Horizons",
+            "type": "array"
+          },
+          "interval": {
+            "default": "1d",
+            "title": "Interval",
+            "type": "string"
+          },
+          "min_names": {
+            "default": 5,
+            "maximum": 1000.0,
+            "minimum": 2.0,
+            "title": "Min Names",
+            "type": "integer"
+          },
+          "q": {
+            "default": 0.1,
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Q",
+            "type": "number"
+          },
+          "record": {
+            "default": true,
+            "title": "Record",
+            "type": "boolean"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "FactorBenchRequest",
+        "type": "object"
+      },
+      "FactorBenchView": {
+        "description": ":class:`stonks.factors.bench.BenchResult`; NaN is null.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/BenchCountsView"
+          },
+          "every_bars": {
+            "title": "Every Bars",
+            "type": "integer"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceView"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/BenchGroupView"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "horizon": {
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "horizons": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Horizons",
+            "type": "array"
+          },
+          "interval": {
+            "title": "Interval",
+            "type": "string"
+          },
+          "likeness_dates": {
+            "default": 0,
+            "title": "Likeness Dates",
+            "type": "integer"
+          },
+          "lockbox_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lockbox Start"
+          },
+          "n_tickers": {
+            "title": "N Tickers",
+            "type": "integer"
+          },
+          "n_trials_family": {
+            "default": 0,
+            "title": "N Trials Family",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "q": {
+            "title": "Q",
+            "type": "number"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BenchRowView"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "n/a"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
+          },
+          "window": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Window",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "window",
+          "interval",
+          "n_tickers",
+          "horizon",
+          "every_bars",
+          "q",
+          "counts"
+        ],
+        "title": "FactorBenchView",
         "type": "object"
       },
       "FactorCatalogView": {
@@ -111651,6 +112238,182 @@
         ]
       }
     },
+    "/api/factors/bench": {
+      "post": {
+        "description": "Queue a factor bench: every named factor scored on one universe. Up\nto 5,000 names on daily bars, 1,000 on any other interval, and 400\nfactors. It waits while the PC is short of memory. The window ends the\nday before the lab's lockbox, and every factor counts as a trial.",
+        "operationId": "startFactorBench",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorBenchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Factor Bench",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/factors/bench/{job_id}/result": {
+      "get": {
+        "description": "Each factor's label, its score by horizon and by year, its yearly\nreturn before and after costs, the factors most like it, and the groups\nthat make the same bet.",
+        "operationId": "getFactorBenchResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorBenchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Factor Bench Result",
+        "tags": [
+          "factors"
+        ]
+      }
+    },
     "/api/factors/check": {
       "post": {
         "description": "Whether a formula parses and is point in time, its canonical form and\nits warm-up in bars. A bad formula is ``ok: false`` with the reason.",
@@ -112842,7 +113605,7 @@
     },
     "/api/factors/rankings/{ranking_id}/explain": {
       "post": {
-        "description": "Why one name has its score: each factor's value, rank, weight,\nevidence grade and filing date, and the part of the score it adds. The\nparts add up to the score.",
+        "description": "Why one name has its score: each factor's value, rank, weight,\nevidence grade and filing date, and the part of the score it adds. The\nparts add up to the score. Once it takes longer than a request may, a 409\n``needs_job``.",
         "operationId": "explainRankingScore",
         "parameters": [
           {
@@ -112934,6 +113697,205 @@
           }
         ],
         "summary": "Explain Ranking Score",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/factors/rankings/{ranking_id}/explain/jobs": {
+      "post": {
+        "description": "The same parts as a background job you can follow and cancel, for a\nbig universe or slow factors (at most 5,000 names).",
+        "operationId": "startRankingExplain",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankingExplainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Ranking Explain",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/factors/rankings/{ranking_id}/explain/jobs/{job_id}/result": {
+      "get": {
+        "description": "The parts from a succeeded job (409 until it has succeeded).",
+        "operationId": "getRankingExplainResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingExplainView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Ranking Explain Result",
         "tags": [
           "factors"
         ],

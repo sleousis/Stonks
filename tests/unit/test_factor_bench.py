@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 
+from stonks.core.cancel import Cancelled, cancellation
 from stonks.factors.base import ExpressionFactor, Provenance
 from stonks.factors.bench import (
     BENCH_FAMILY,
@@ -16,6 +18,8 @@ from stonks.factors.bench import (
     record_bench,
     two_sided_p,
 )
+from stonks.factors.likeness import likeness_matrix
+from stonks.factors.tearsheet import TearSheetOptions, factor_tearsheet
 from stonks.lab.trials import TrialLedger
 from stonks.store.state import SqliteState
 from tests.unit.test_factor_tearsheet import TICKERS, Oracle, _request
@@ -99,3 +103,110 @@ def test_every_benched_factor_is_a_trial(lake, tmp_path):
         trials = ledger.trials(first.run_id)
         assert [t.params["factor"] for t in trials] == ["oracle5", "noise"]
         assert ledger.run(first.run_id)["verdict"] == "pass"
+
+
+def _oracle(name: str, horizon: int = 5, sign: int = 1, direction: int = 1) -> Oracle:
+    factor = Oracle(horizon, sign=sign)
+    factor.id, factor.direction = name, direction
+    return factor
+
+
+def test_each_factor_has_its_score_by_horizon_and_by_year(lake):
+    """The scores are turned by the factor's direction, so above 0 always
+    means it worked as it claims."""
+    low = _oracle("low", sign=-1, direction=-1)
+    result = factor_bench([low], lake, _request(), horizon=5, horizons=(1, 21))
+    assert result.horizons == [1, 5, 21]
+    row = result.rows[0]
+    assert row.mean_ic == pytest.approx(-1.0) and row.score == pytest.approx(1.0)
+    assert [h.horizon for h in row.horizons] == [1, 5, 21]
+    main = row.horizons[1]
+    assert main.score == pytest.approx(1.0) and main.n_dates == row.n_dates
+    assert 0 < row.horizons[2].score < 1 and row.horizons[2].t_stat > 0
+    assert [(y.year, y.n_dates) for y in row.years] == [(2024, row.n_dates)]
+    assert row.years[0].score == pytest.approx(1.0)
+
+
+def test_the_cost_stands_beside_the_score(lake):
+    from tests.unit.test_factor_tearsheet import _costs
+
+    result = factor_bench([Oracle(5)], lake, _request(), horizon=5, costs=_costs(8.0, 2.0))
+    costs = result.rows[0].costs
+    assert costs is not None and costs.one_way_bps == pytest.approx(10.0)
+    assert costs.costs_annual > 0
+    assert costs.net_annual == pytest.approx(costs.gross_annual - costs.costs_annual)
+    # the same figure as the factor's own tear sheet
+    sheet = factor_tearsheet(
+        Oracle(5), lake, _request(), TearSheetOptions(horizons=(5,)), costs=_costs(8.0, 2.0)
+    )
+    assert sheet.spread_after_costs is not None
+    assert costs.net_annual == pytest.approx(sheet.spread_after_costs.net_annual)
+    assert factor_bench([Oracle(5)], lake, _request(), horizon=5).rows[0].costs is None
+
+
+def test_factors_that_say_the_same_thing_are_named(lake):
+    """A copy, also one stored the other way round, is the same bet."""
+    twin = _oracle("twin", sign=-1, direction=-1)
+    against = _oracle("against", sign=-1)
+    # the market's volumes never change, so _noise() gives every name the same value
+    past = ExpressionFactor("past", "$close/Ref($close, 3)", family="test")
+    flat = _noise()
+    result = factor_bench([Oracle(5), twin, against, past, flat], lake, _request(), horizon=5)
+    by = {r.factor_id: r for r in result.rows}
+    near = {n.factor_id: n.likeness for n in by["oracle5"].nearest}
+    assert near["twin"] == pytest.approx(1.0)
+    assert near["against"] == pytest.approx(-1.0)
+    assert abs(near["past"]) < 0.5
+    assert by["noise"].nearest == []
+    assert [(g.lead, [m.factor_id for m in g.members]) for g in result.groups] == [
+        ("oracle5", ["twin"])
+    ]
+    assert result.likeness_dates > 0
+
+
+def test_likeness_skips_names_that_only_one_factor_knows():
+    a = np.array([[1.0, 2.0, 3.0, 4.0, 5.0, np.nan]])
+    b = np.array([[1.0, 2.0, 3.0, 4.0, 5.0, 0.0]])
+    empty = np.full((1, 6), np.nan)
+    found = likeness_matrix([a, b, empty], min_names=5)
+    assert found[0, 1] == pytest.approx(1.0) and found[1, 0] == found[0, 1]
+    assert np.isnan(found[0, 2])
+    assert np.isnan(likeness_matrix([a, b], min_names=6)[0, 1])
+
+
+def test_one_broken_factor_does_not_stop_the_bench(lake, tmp_path):
+    class Broken(Oracle):
+        def panel(self, lake, request, dates=None):
+            raise RuntimeError("no such table")
+
+    broken = Broken(5)
+    broken.id = "broken"
+    result = factor_bench([broken, Oracle(5)], lake, _request(), horizon=5)
+    by = {r.factor_id: r for r in result.rows}
+    assert by["broken"].label == "n/a" and "could not be computed" in by["broken"].note
+    assert "no such table" not in by["broken"].note  # the raw error is in the log
+    assert by["oracle5"].label == "alive" and by["oracle5"].note == ""
+    with SqliteState(tmp_path / "state.sqlite") as state:
+        state.migrate()
+        ledger = TrialLedger(state, tmp_path / "artifacts")
+        assert record_bench(ledger, result, job_id="job_1").n_trials_family == 2
+
+
+def test_a_cancel_stops_between_two_factors(lake):
+    class Stop(Cancelled):
+        pass
+
+    seen: list[str] = []
+
+    class Seen(Oracle):
+        def panel(self, lake, request, dates=None):
+            seen.append(self.id)
+            return super().panel(lake, request, dates)
+
+    def check() -> None:
+        if seen:
+            raise Stop
+
+    with cancellation(check), pytest.raises(Stop):
+        factor_bench([Seen(5), Seen(1)], lake, _request(), horizon=5)
+    assert seen == ["oracle5"]

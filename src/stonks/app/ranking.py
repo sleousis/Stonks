@@ -56,6 +56,7 @@ from stonks.store.state import SqliteState
 
 __all__ = [
     "MAX_RANKING_SYSTEMS",
+    "RANKING_EXPLAIN_JOB",
     "RANKING_PREFIX",
     "RANKING_SCORES_JOB",
     "RankPartView",
@@ -76,6 +77,8 @@ __all__ = [
 
 #: The background job that scores a big universe.
 RANKING_SCORES_JOB = "ranking_scores"
+#: The same for the parts of one name's score.
+RANKING_EXPLAIN_JOB = "ranking_explain"
 #: The strategy parameters that name one factor and several.
 _ONE_FACTOR, _MANY_FACTORS = "factor", "factors"
 
@@ -371,6 +374,13 @@ class RankingService:
                 operation=False,
                 restart="rerun",
             )
+            runner.register(
+                RANKING_EXPLAIN_JOB,
+                self._handle_explain,
+                cancellable=True,
+                operation=False,
+                restart="rerun",
+            )
 
     # ---- saved systems -------------------------------------------------------------
 
@@ -597,6 +607,17 @@ class RankingService:
     ) -> Job:
         """Queue :meth:`scores` for a big universe. The job scores the tree
         as it is now, whatever is edited while it waits."""
+        return self._submit(RANKING_SCORES_JOB, principal, ranking_id, request)
+
+    def submit_explain(
+        self, principal: Principal, ranking_id: str, request: RankingExplainRequest
+    ) -> Job:
+        """Queue :meth:`explain` for a big universe."""
+        return self._submit(RANKING_EXPLAIN_JOB, principal, ranking_id, request)
+
+    def _submit(
+        self, kind: str, principal: Principal, ranking_id: str, request: RankingScoresRequest
+    ) -> Job:
         require(principal, Permission.READ)
         if self._runner is None:
             raise ConflictError("background scores need the job runner")
@@ -604,16 +625,27 @@ class RankingService:
         if request.universe_id is not None:
             UniverseAccess(self._ctx).check_usable(principal.user_id, request.universe_id)
         params = request.model_dump(mode="json") | {"factor": text}
-        return self._runner.submit(RANKING_SCORES_JOB, params, owner_id=principal.user_id)
+        return self._runner.submit(kind, params, owner_id=principal.user_id)
+
+    def _queued_factor(self, params: dict[str, Any]) -> tuple[RankingFactor, int]:
+        """The system a queued job names, with its version. The person was
+        checked when the job was queued."""
+        frozen = _read_frozen(params["factor"])
+        assert frozen is not None  # _submit wrote it
+        factor = build_factor(self._ctx, None, frozen.spec, id=frozen.id, name=frozen.name)
+        return factor, frozen.version
 
     def _handle_scores(self, params: dict[str, Any], job: JobContext) -> RankingScoresView:
-        frozen = _read_frozen(params["factor"])
-        assert frozen is not None  # submit_scores wrote it
-        # the person was checked when the job was queued
-        factor = build_factor(self._ctx, None, frozen.spec, id=frozen.id, name=frozen.name)
+        factor, version = self._queued_factor(params)
         with step("scores", "Scoring the names"):
             request = RankingScoresRequest.model_validate(params)
-            return self._scores(None, factor, frozen.version, request, job=job)
+            return self._scores(None, factor, version, request, job=job)
+
+    def _handle_explain(self, params: dict[str, Any], job: JobContext) -> RankingExplainView:
+        factor, _ = self._queued_factor(params)
+        with step("scores", "Scoring the names"):
+            request = RankingExplainRequest.model_validate(params)
+            return self._explain(None, factor, request, job=job)
 
     def _scores(
         self,
@@ -646,12 +678,23 @@ class RankingService:
     ) -> RankingExplainView:
         """The parts of one name's score at the close of ``as_of``: each
         factor's value, rank, weight, evidence grade and filing date. The
-        parts add up to the score (:mod:`stonks.factors.ranking_parts`)."""
+        parts add up to the score (:mod:`stonks.factors.ranking_parts`).
+        Takes longer than a request may: a 409 ``needs_job``."""
         require(principal, Permission.READ)
         saved = self._frozen(principal.user_id, ranking_id)
         factor = build_factor(
             self._ctx, principal.user_id, saved.spec, id=saved.id, name=saved.name
         )
+        return self._explain(principal.user_id, factor, request)
+
+    def _explain(
+        self,
+        owner_id: str | None,
+        factor: RankingFactor,
+        request: RankingExplainRequest,
+        *,
+        job: JobContext | None = None,
+    ) -> RankingExplainView:
         ticker = request.ticker.strip()
 
         def open_name(lake: Any, tickers: Sequence[str]) -> Any:
@@ -659,9 +702,9 @@ class RankingService:
                 raise NotFoundError(f"{ticker} is not in this universe on {request.as_of}")
             return explain_name(factor, lake, tickers, ticker, request.as_of)
 
-        _, found = self._within_limits(principal.user_id, request, open_name)
+        _, found = self._within_limits(owner_id, request, open_name, job=job)
         return RankingExplainView.model_validate(
-            asdict(found) | {"ranking_id": saved.id, "as_of": request.as_of.isoformat()}
+            asdict(found) | {"ranking_id": factor.id, "as_of": request.as_of.isoformat()}
         )
 
     # ---- internals -----------------------------------------------------------------

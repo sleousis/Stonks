@@ -29,6 +29,7 @@ export const SERIES_WARNING: Readonly<Record<string, string>> = {
   stale_bulk_day: msg('The source sent an old day'),
   schema_drift: msg('The source changed its format'),
   volume_drop: msg('Far fewer tickers than usual'),
+  not_served: msg('The source does not have this data'),
 };
 
 /** "The high is below the low 2, A price is missing 1": most frequent first. */

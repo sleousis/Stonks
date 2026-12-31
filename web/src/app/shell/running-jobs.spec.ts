@@ -31,12 +31,16 @@ class FakeRunning {
 }
 
 describe('jobLink', () => {
-  it('opens lab jobs on the lab page and everything else on the Jobs page', () => {
+  it('opens a job on the page that shows it and everything else on the Jobs page', () => {
     expect(jobLink(job({ id: 'j1', kind: 'lab_run' }))).toEqual({
       path: '/lab',
       query: { job: 'j1' },
     });
     expect(jobLink(job({ id: 'j2', kind: 'backtest' })).path).toBe('/lab');
+    expect(jobLink(job({ id: 'j4', kind: 'factor_bench' }))).toEqual({
+      path: '/lab/factors/bench',
+      query: { job: 'j4' },
+    });
     expect(jobLink(job({ id: 'j3', kind: 'ingest' }))).toEqual({
       path: '/ops/jobs',
       query: { job: 'j3' },

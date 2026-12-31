@@ -24,20 +24,26 @@ import {
 import { t } from '../core/i18n/translate';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 
-/** Job kinds the lab page follows and shows the result of. */
-const LAB_KINDS = new Set(['lab_run', 'backtest', 'lab_sweep', 'signal_ic']);
+/** Job kinds with a page that follows them and shows the result. */
+const OWN_PAGES: Readonly<Record<string, string>> = {
+  lab_run: '/lab',
+  backtest: '/lab',
+  lab_sweep: '/lab',
+  signal_ic: '/lab',
+  factor_bench: '/lab/factors/bench',
+};
 /** Rows the list shows; the Jobs page has the rest. */
 const SHOWN = 5;
 /** Hover intent: a pointer passing over does not open the list. */
 const HOVER_OPEN_MS = 120;
 const HOVER_CLOSE_MS = 260;
 
-/** Where a job opens: the lab page for lab jobs, the Jobs page for the rest. */
+/** Where a job opens: its own page when it has one, else the Jobs page. */
 export function jobLink(job: Pick<Job, 'id' | 'kind'>): {
   path: string;
   query: { job: string };
 } {
-  return { path: LAB_KINDS.has(job.kind) ? '/lab' : '/ops/jobs', query: { job: job.id } };
+  return { path: OWN_PAGES[job.kind] ?? '/ops/jobs', query: { job: job.id } };
 }
 
 /** One row of the list: what runs, what it does now, how far and how long. */
