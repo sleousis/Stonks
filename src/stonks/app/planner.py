@@ -502,11 +502,12 @@ class ExecutionService:
             for t, shares in buys.items()
         ]
         with self._ctx.state() as state:
-            holdings = self._holdings(state, account, book)
+            holdings, outside = self._holdings(state, account, book)
             holdings = replace(holdings, cash=holdings.cash + money)
-            marks = prices | self._market(sorted(set(holdings.positions) - set(prices)), as_of)[0]
+            unplanned = sorted({*holdings.positions, *outside} - set(prices))
+            marks = prices | self._market(unplanned, as_of)[0]
             with self._ctx.lake() as lake:
-                risk = self._risk(state, lake, orders, book, holdings, marks, as_of)
+                risk = self._risk(state, lake, orders, book, holdings, outside, marks, as_of)
         return [a for a in risk.adjustments if a.cuts]
 
     def rebalance_for_plan(
@@ -527,7 +528,7 @@ class ExecutionService:
         with closing_broker(book.broker):
             today = self._clock().astimezone(UTC).date()
             with self._ctx.state() as state:
-                holdings = self._holdings(state, account, book)
+                holdings, _ = self._holdings(state, account, book)
             prices, _ = self._market(sorted(set(wanted) | set(holdings.positions)), today)
             fx = self._book_fx(account, book, prices, today)
             if fx is not None:
@@ -573,11 +574,12 @@ class ExecutionService:
         with closing_broker(book.broker):
             now = self._clock()
             with self._ctx.state() as state:
-                holdings = self._holdings(state, account, book)
-            prices, classes = self._market(sorted(set(todo) | set(holdings.positions)), as_of)
-            fx = self._book_fx(account, book, prices, as_of)
-            if fx is not None:
-                prices = fx.convert_prices(prices)
+                holdings, outside = self._holdings(state, account, book)
+            # every price in the instrument's currency: the rules convert it
+            # once, as they do for a manual order (REQ-PORT-CON-19)
+            prices, classes = self._market(sorted({*todo, *holdings.positions, *outside}), as_of)
+            planned = {t: p for t, p in prices.items() if t in todo or t in holdings.positions}
+            self._book_fx(account, book, planned, as_of)  # refuses when a rate is missing
             costs = taxed_costs(
                 self._ctx, self._ctx.settings.backtest.costs, sorted(todo), as_of
             ).build()
@@ -621,9 +623,9 @@ class ExecutionService:
             if not orders:
                 return out
             with self._ctx.state() as state, self._ctx.lake() as lake:
-                risk = self._risk(state, lake, orders, book, holdings, prices, as_of, fx)
+                risk = self._risk(state, lake, orders, book, holdings, outside, prices, as_of)
         adjustments = [a.as_dict() for a in risk.adjustments]
-        allowed = [_native(o, fx) for o in risk.orders]
+        allowed = risk.orders
         with self._ctx.state() as state:
             write_tickets(
                 state,
