@@ -249,6 +249,11 @@
   }
 }
 
+// A callout that is one paragraph: the text keeps the measure inside its box.
+p.callout {
+  max-width: calc(var(--measure) + 2 * var(--space-4));
+}
+
 // Band: a one-time prompt or the setup band. Accent soft with an accent line.
 .band {
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
