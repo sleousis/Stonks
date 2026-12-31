@@ -285,11 +285,7 @@ class OptionsBacktester:
             if found is None or found[0] < since:
                 continue
             last, spot = found
-            if last < day:
-                for event in self._data.actions.for_ticker(u):
-                    if isinstance(event, Split) and last < event.ex_date <= day:
-                        spot /= event.ratio
-            out[u] = spot
+            out[u] = spot / self._data.actions.split_factor(u, after=last, through=day)
         return out
 
     def _next_dividends(self, day: date) -> dict[str, tuple[date, float]]:
