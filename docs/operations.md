@@ -415,8 +415,8 @@ Each check waits at most 2 s and then serves its last result. `GET /api/health` 
 
 A power cut or a failing disk can leave one Parquet bar file that nobody can read. It costs one ticker, not the whole update:
 
-- The other tickers keep their prices and trade. A book that holds the ticker fails its run, because it cannot be valued without a price.
-- `freshness:<ticker>` fails and says that a bar file is damaged. Like a ticker with no bars, it opens the operational halt, which clears by itself once the file is back.
+- The other tickers keep their prices, and the daily run goes on for them. A book that holds the ticker fails its run, because it cannot be valued without a price. A strategy that reads the bars of all its tickers in one query has no new signals until the file is back.
+- `freshness:<ticker>` fails and says that a bar file is damaged. Like a ticker with no bars, it opens the operational halt, which stops new buys in every book and clears by itself once the file is back.
 - The next daily price update fetches the whole series of that ticker again and writes the file anew. The damaged file moves to `<lake dir>/bars/_damaged/`, so nothing is lost. You can delete it once the ticker is healthy.
 - When the source no longer has the whole year, the file stays where it is and the ticker keeps failing. Restore that one file from a backup (`lake/bars/interval=1d/ticker=<ticker>/year=<year>/`) while the app is stopped.
 - Intraday updates fetch only the last days, so they do not repair a file by themselves. Run a backfill or a lab run with `--ensure-data` over the whole year, or restore the file from a backup.
