@@ -6,7 +6,8 @@ import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { type ConsoleTopic, ConsoleEventsService } from '../live/console-events.service';
 import { ToastService } from '../notify/toast.service';
-import { TICKET_POLL_MS, TicketCountService } from './ticket-count.service';
+import { LiveRegion } from '../../shared/live-region/live-region';
+import { TICKET_NEWS_GAP_MS, TICKET_POLL_MS, TicketCountService } from './ticket-count.service';
 
 const SUMMARY = '/api/tickets/summary';
 const DRAFTS = '/api/orders/drafts';
@@ -228,5 +229,78 @@ describe('TicketCountService', () => {
     pending.flush(drafts(2));
     await tick();
     expect(count.waiting()).toBe(0);
+  });
+
+  describe('says when more orders wait (REQ-UX-A11Y-15)', () => {
+    let said: string[];
+
+    /** The clock too: the 30 s gap is measured on it. */
+    async function watching(first: number) {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: 1_000_000 });
+      setup(0);
+      said = [];
+      vi.spyOn(TestBed.inject(LiveRegion), 'say').mockImplementation((text, how = 'polite') => {
+        said.push(`${how}: ${text}`);
+      });
+      const { ref, destroy } = fakeDestroyRef();
+      count.watch(ref);
+      await answer(first);
+      return destroy;
+    }
+
+    async function moved(tickets: number, suggested = 0) {
+      events.emit('tickets');
+      await answer(tickets, suggested);
+    }
+
+    it('stays quiet on the first load, then says a new one once and politely', async () => {
+      const destroy = await watching(2);
+      expect(said).toEqual([]);
+      await moved(3);
+      await moved(3);
+      expect(said).toEqual(['polite: 3 orders wait for you.']);
+      destroy();
+    });
+
+    it('says a first order in the singular, and nothing when one is decided', async () => {
+      const destroy = await watching(0);
+      await moved(1);
+      expect(said).toEqual(['polite: 1 order waits for you.']);
+      await moved(0);
+      expect(said).toHaveLength(1);
+      destroy();
+    });
+
+    it('waits 30 s before the next message, then says the count of that moment', async () => {
+      const destroy = await watching(0);
+      await moved(1);
+      vi.useFakeTimers({
+        toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'],
+        now: 1_000_000 + 5_000,
+      });
+      const again = count['news'].bind(count);
+      again(100, 2);
+      again(101, 4);
+      expect(said).toHaveLength(1);
+      vi.advanceTimersByTime(TICKET_NEWS_GAP_MS - 5_001);
+      expect(said).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(said).toEqual(['polite: 1 order waits for you.', 'polite: 4 orders wait for you.']);
+      again(102, 5);
+      again(103, 3);
+      vi.advanceTimersByTime(TICKET_NEWS_GAP_MS);
+      expect(said).toHaveLength(2);
+      destroy();
+    });
+
+    it('takes no news from the approvals page, which fills its lists one at a time', async () => {
+      const destroy = await watching(3);
+      count.set(1, 0);
+      count.set(1, 2);
+      expect(said).toEqual([]);
+      await moved(1, 2);
+      expect(said).toEqual([]);
+      destroy();
+    });
   });
 });

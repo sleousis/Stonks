@@ -20,6 +20,8 @@ from stonks.options.orders import ComboLeg, ComboOrder
 from stonks.options.structures import BuildRequest, register_structure
 from stonks.options.structures._common import chain_of, combo, param, pick
 
+_PARAMS = ("dte", "long_delta", "short_delta")
+
 
 def _vertical(
     req: BuildRequest, right: str, buy_delta: float, sell_delta: float
@@ -43,21 +45,21 @@ def _vertical(
     )
 
 
-@register_structure("bull_call_spread")
+@register_structure("bull_call_spread", params=_PARAMS, holds_shares=False)
 def bull_call_spread(req: BuildRequest) -> ComboOrder | None:
     return _vertical(req, "call", param(req, "long_delta", 0.50), param(req, "short_delta", 0.25))
 
 
-@register_structure("bear_put_spread")
+@register_structure("bear_put_spread", params=_PARAMS, holds_shares=False)
 def bear_put_spread(req: BuildRequest) -> ComboOrder | None:
     return _vertical(req, "put", param(req, "long_delta", 0.50), param(req, "short_delta", 0.25))
 
 
-@register_structure("bull_put_spread")
+@register_structure("bull_put_spread", params=_PARAMS, holds_shares=False)
 def bull_put_spread(req: BuildRequest) -> ComboOrder | None:
     return _vertical(req, "put", param(req, "long_delta", 0.15), param(req, "short_delta", 0.30))
 
 
-@register_structure("bear_call_spread")
+@register_structure("bear_call_spread", params=_PARAMS, holds_shares=False)
 def bear_call_spread(req: BuildRequest) -> ComboOrder | None:
     return _vertical(req, "call", param(req, "long_delta", 0.15), param(req, "short_delta", 0.30))

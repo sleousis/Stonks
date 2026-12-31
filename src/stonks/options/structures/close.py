@@ -13,7 +13,7 @@ from stonks.options.orders import ComboLeg, ComboOrder
 from stonks.options.structures import BuildRequest, register_structure
 
 
-@register_structure("close_group")
+@register_structure("close_group", params=(), holds_shares=False, exits=True)
 def close_group(req: BuildRequest) -> ComboOrder | None:
     ledger = req.ctx.ledger
     group = ledger.groups.get(req.intent.group_id or "")
