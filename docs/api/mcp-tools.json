@@ -7424,7 +7424,7 @@
               }
             ],
             "default": null,
-            "description": "only trades entered on paper, or live"
+            "description": "only trades entered on paper, or once the portfolio traded real money"
           },
           "side": {
             "anyOf": [
@@ -10267,7 +10267,7 @@
               }
             ],
             "default": null,
-            "description": "only trades entered on paper, or live"
+            "description": "only trades entered on paper, or once the portfolio traded real money"
           },
           "side": {
             "anyOf": [
@@ -17928,7 +17928,7 @@
               }
             ],
             "default": null,
-            "description": "only trades entered on paper, or live"
+            "description": "only trades entered on paper, or once the portfolio traded real money"
           },
           "side": {
             "anyOf": [

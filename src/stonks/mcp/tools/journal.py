@@ -47,7 +47,8 @@ Plan = Annotated[
     Field(description="whether the plan was followed"),
 ]
 Series = Annotated[
-    Literal["paper", "live"] | None, Field(description="only trades entered on paper, or live")
+    Literal["paper", "live"] | None,
+    Field(description="only trades entered on paper, or once the portfolio traded real money"),
 ]
 Side = Annotated[Literal["long", "short"] | None, Field(description="only long or short trades")]
 Outcome = Annotated[

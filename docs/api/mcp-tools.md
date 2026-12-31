@@ -1003,7 +1003,7 @@ Adds: `preview`, `book`, `outside_text`, `truncated`.
 | `mistake` | string \| null | no | `null` | only trades you tagged with this mistake |
 | `playbook_id` | string \| null | no | `null` | only trades of this playbook (list_playbooks) |
 | `plan` | "followed" \| "broke" \| "not_said" \| null | no | `null` | whether the plan was followed |
-| `series` | "paper" \| "live" \| null | no | `null` | only trades entered on paper, or live |
+| `series` | "paper" \| "live" \| null | no | `null` | only trades entered on paper, or once the portfolio traded real money |
 | `side` | "long" \| "short" \| null | no | `null` | only long or short trades |
 | `outcome` | "win" \| "loss" \| null | no | `null` | only closed trades that won, or lost |
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
@@ -1519,7 +1519,7 @@ Adds: `preview`, `book`, `outside_text`, `truncated`.
 | `mistake` | string \| null | no | `null` | only trades you tagged with this mistake |
 | `playbook_id` | string \| null | no | `null` | only trades of this playbook (list_playbooks) |
 | `plan` | "followed" \| "broke" \| "not_said" \| null | no | `null` | whether the plan was followed |
-| `series` | "paper" \| "live" \| null | no | `null` | only trades entered on paper, or live |
+| `series` | "paper" \| "live" \| null | no | `null` | only trades entered on paper, or once the portfolio traded real money |
 | `side` | "long" \| "short" \| null | no | `null` | only long or short trades |
 | `outcome` | "win" \| "loss" \| null | no | `null` | only closed trades that won, or lost |
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
@@ -2761,7 +2761,7 @@ Adds: `items`, `preview`, `book`, `outside_text`, `truncated`.
 | `mistake` | string \| null | no | `null` | only trades you tagged with this mistake |
 | `playbook_id` | string \| null | no | `null` | only trades of this playbook (list_playbooks) |
 | `plan` | "followed" \| "broke" \| "not_said" \| null | no | `null` | whether the plan was followed |
-| `series` | "paper" \| "live" \| null | no | `null` | only trades entered on paper, or live |
+| `series` | "paper" \| "live" \| null | no | `null` | only trades entered on paper, or once the portfolio traded real money |
 | `side` | "long" \| "short" \| null | no | `null` | only long or short trades |
 | `outcome` | "win" \| "loss" \| null | no | `null` | only closed trades that won, or lost |
 | `sort` | "pnl" \| "held" \| "entered" \| "r" \| null | no | `null` | sort by P&L, holding time, entry day or R; default open first, then newest exit |
