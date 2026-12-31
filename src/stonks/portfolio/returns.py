@@ -114,16 +114,22 @@ def adjusted_closes(lake: Any, tickers: Iterable[str], start: date, end: date) -
     one column per ticker with a price, one row per day any of them has one.
     Adjusted for splits and dividends (raw where a row has no adjusted
     close), in the unit the lake quotes."""
-    from stonks.store.bars import prices_relation
+    from stonks.store.newest_bars import read_between
 
     names = sorted(set(tickers))
     if not names:
         return pd.DataFrame()
-    df = lake.sql(
-        "SELECT ticker, date, COALESCE(adj_close, close) AS px"
-        f" FROM {prices_relation(lake, names)}"
-        " WHERE ticker = ANY(?) AND date >= ? AND date <= ? ORDER BY date",
-        [names, start, end],
+    df = read_between(
+        lake,
+        names,
+        start,
+        end,
+        lambda relation, some: lake.sql(
+            "SELECT ticker, date, COALESCE(adj_close, close) AS px"
+            f" FROM {relation}"
+            " WHERE ticker = ANY(?) AND date >= ? AND date <= ? ORDER BY date",
+            [some, start, end],
+        ),
     )
     if df.empty:
         return pd.DataFrame()

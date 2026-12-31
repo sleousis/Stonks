@@ -42,13 +42,12 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.backtest.fills import MarketStats, lagged_market_stats, market_stats_from_row
 from stonks.core.corporate_actions import CorporateActions
-from stonks.core.timeutil import day_start
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.production.prices import held_tickers, load_prices
 from stonks.production.share_basis import order_in_new_shares
-from stonks.store.bars import bars_relation
+from stonks.store.newest_bars import read_newest
 
 if TYPE_CHECKING:
     from stonks.backtest.simulated_broker import SimulatedBroker
@@ -291,16 +290,23 @@ def load_open_bars(
 
     if not tickers or through <= after:
         return {}
-    span = (through - after).days + 1
-    frame = lake.sql(
-        f"""
-        SELECT ticker, timestamp, open, high, low, close, adj_close, volume
-          FROM {bars_relation(lake, tickers, "1d")}
-         WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?
-        QUALIFY ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY timestamp DESC) <= ?
-         ORDER BY timestamp, ticker
-        """,
-        [sorted(set(tickers)), day_start(through + timedelta(days=1)), span + lookback_bars],
+    newest = (through - after).days + 1 + lookback_bars
+    frame = read_newest(
+        lake,
+        tickers,
+        through,
+        lambda relation, names: lake.sql(
+            f"""
+            SELECT ticker, CAST(date AS TIMESTAMP) AS timestamp,
+                   open, high, low, close, adj_close, volume
+              FROM {relation}
+             WHERE ticker = ANY(?) AND date <= ?
+            QUALIFY ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY date DESC) <= ?
+             ORDER BY date, ticker
+            """,
+            [names, through, newest],
+        ),
+        bars=newest,
     )
     if frame.empty:
         return {}

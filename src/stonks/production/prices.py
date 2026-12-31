@@ -20,7 +20,6 @@ from typing import cast
 
 import pandas as pd
 
-from stonks.core.timeutil import day_start
 from stonks.core.types import Order
 from stonks.features.price_adjustment import volume_against_price
 from stonks.frames import columns
@@ -28,11 +27,10 @@ from stonks.fx.units import price_scales, quote_scale
 from stonks.logging import get_logger
 from stonks.store.bars import (
     BarPartitionUnreadable,
-    bars_relation,
-    prices_relation,
     read_without_damaged,
 )
 from stonks.store.lake import DuckDBLake
+from stonks.store.newest_bars import read_newest
 
 _log = get_logger("stonks.production.prices")
 
@@ -62,8 +60,8 @@ def load_prices(
     *,
     max_staleness_days: int,
 ) -> PriceBook:
-    """Latest closes of ``universe`` and ``held``. A ticker whose bar file is
-    damaged has no price, so nothing opens it, and the others keep theirs. A
+    """Latest closes of ``universe`` and ``held``. A ticker whose newest bar
+    file is damaged has no price, so nothing opens it, and the others keep theirs. A
     *held* one raises :class:`BarPartitionUnreadable`: a book valued without
     its holding would be sized, and its loss limits judged, on a wrong total."""
     held_set = set(held)
@@ -76,15 +74,21 @@ def load_prices(
         lake,
         tickers,
         "1d",
-        lambda names: lake.sql(
-            f"""
-            SELECT ticker, arg_max(close, date) AS close, arg_max(volume, date) AS volume,
-                   max(date) AS date
-              FROM {prices_relation(lake, names)}
-             WHERE ticker = ANY(?) AND date <= ?
-             GROUP BY ticker
-            """,
-            [names, as_of],
+        lambda names: read_newest(
+            lake,
+            names,
+            as_of,
+            lambda relation, some: lake.sql(
+                f"""
+                SELECT ticker, arg_max(close, date) AS close, arg_max(volume, date) AS volume,
+                       max(date) AS date
+                  FROM {relation}
+                 WHERE ticker = ANY(?) AND date <= ?
+                 GROUP BY ticker
+                """,
+                [some, as_of],
+            ),
+            needs=("close", "volume"),
         ),
     )
     lost = [t for t in damaged if t in held_set]
@@ -144,20 +148,26 @@ def load_history(
         lake,
         sorted(set(tickers)),
         "1d",
-        lambda names: lake.sql(
-            f"""
-            SELECT b.ticker, CAST(b.timestamp AS DATE) AS date,
-                   b.open, b.high, b.low, b.close, b.adj_close, b.volume, i.currency
-              FROM (
-                SELECT *, row_number() OVER (PARTITION BY ticker ORDER BY timestamp DESC) AS rn
-                  FROM {bars_relation(lake, names, "1d")}
-                 WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?
-              ) b
-              LEFT JOIN instruments i ON i.id = b.ticker
-             WHERE b.rn <= ?
-             ORDER BY b.ticker, b.timestamp
-            """,
-            [names, day_start(as_of + timedelta(days=1)), bars],
+        lambda names: read_newest(
+            lake,
+            names,
+            as_of,
+            lambda relation, some: lake.sql(
+                f"""
+                SELECT b.ticker, b.date,
+                       b.open, b.high, b.low, b.close, b.adj_close, b.volume, i.currency
+                  FROM (
+                    SELECT *, row_number() OVER (PARTITION BY ticker ORDER BY date DESC) AS rn
+                      FROM {relation}
+                     WHERE ticker = ANY(?) AND date <= ?
+                  ) b
+                  LEFT JOIN instruments i ON i.id = b.ticker
+                 WHERE b.rn <= ?
+                 ORDER BY b.ticker, b.date
+                """,
+                [some, as_of, bars],
+            ),
+            bars=bars,
         ),
     )
     if df.empty:

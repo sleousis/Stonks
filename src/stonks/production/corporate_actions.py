@@ -76,12 +76,12 @@ from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.logging import get_logger
 from stonks.production.asked_price import ASKED_KEY
 from stonks.production.ledger import ledger_columns, ledger_filter
-from stonks.store.bars import prices_relation
 from stonks.store.corporate_actions import (
     LakeCorporateActions,
     dividends_in_major,
     new_events,
 )
+from stonks.store.newest_bars import read_newest
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.corporate_actions")
@@ -741,10 +741,15 @@ def _last_bar_dates(lake: Any, tickers: Sequence[str], as_of: date) -> dict[str,
     """Each ticker's latest daily bar date on or before ``as_of``."""
     if not tickers or not hasattr(lake, "sql"):
         return {}
-    df = lake.sql(
-        f"SELECT ticker, MAX(date) AS latest FROM {prices_relation(lake, tickers)}"
-        " WHERE ticker = ANY(?) AND date <= ? GROUP BY ticker",
-        [list(tickers), as_of],
+    df = read_newest(
+        lake,
+        tickers,
+        as_of,
+        lambda relation, names: lake.sql(
+            f"SELECT ticker, MAX(date) AS latest FROM {relation}"
+            " WHERE ticker = ANY(?) AND date <= ? GROUP BY ticker",
+            [names, as_of],
+        ),
     )
     out: dict[str, date] = {}
     for row in df.itertuples(index=False):
