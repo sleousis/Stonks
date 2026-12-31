@@ -1284,7 +1284,8 @@ def live_stops_action(ctx: RunContext) -> JobOutcome:
         if not stops_recorded(state):
             return JobOutcome("skipped", {"reason": "no_live_stops"})
         tick_settings = build_tick_settings(ctx.settings, [])
-        plan = load_tick_plan(state, tick_settings, traders=connection_traders(state), dry_run=True)
+        traders = connection_traders(state, ctx.settings.lake.path)
+        plan = load_tick_plan(state, tick_settings, traders=traders, dry_run=True)
         books = live_books_of(plan, tick_settings)
         working = state.sql(
             "SELECT COUNT(*) AS n FROM orders WHERE protective = 1"

@@ -298,7 +298,7 @@ The client runs `ib_async` on its own event loop in one thread per gateway (`ses
 | 1100 | gateway lost its link to IBKR | same, and stop sending until 1101 or 1102 |
 | 1101, 1102 | link restored (1101 means market data lost) | resume, re-subscribe snapshots |
 | 2104, 2106, 2158 | data farm OK | info only, never an error |
-| 10197 | competing session (someone logged in with the same user) | `BrokerUnavailable` plus a high-urgency alert that names the cause |
+| 10197 | competing session (someone logged in with the same user) | a fault of quotes only: reads and cancels go on, a new order waits until IBKR answers a server time read (else `BrokerUnavailable`), and the login check raises a high-urgency alert that names the cause |
 | 201 | order rejected | `OrderRejectedError`, stored as one plain sentence with the reason ([operations](../operations.md#when-a-broker-refuses)) |
 | 110 | price does not fit the minimum tick | bug in our rounding: reject and alert the admin |
 | 354 | no market data subscription | quote marked missing, band falls back |
