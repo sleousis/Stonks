@@ -65,7 +65,7 @@ interface Open {
               (input)="quantity.set($any($event.target).value); refusal.set(null)"
             />
           </div>
-          @if (c.order.order_type === 'limit') {
+          @if (c.order.asked_order_type === 'limit') {
             <div class="field">
               <label for="co-limit">{{ 'New limit price' | t }}</label>
               <input
@@ -83,9 +83,12 @@ interface Open {
             </div>
           }
           <div class="field">
-            <label for="co-reason">{{ 'Why change it' | t }}</label>
+            <label for="co-reason"
+              >{{ 'Why change it' | t }} <span class="muted">{{ '(needed)' | t }}</span></label
+            >
             <textarea
               id="co-reason"
+              aria-required="true"
               class="input"
               rows="2"
               maxlength="500"
@@ -151,7 +154,7 @@ export class OrderChangeSheet {
   protected readonly problem = computed(() => {
     const c = this.current();
     if (!(Number(this.quantity()) > 0)) return msg('Enter a quantity above zero.');
-    if (c?.order.order_type === 'limit' && !(Number(this.limit()) > 0)) {
+    if (c?.order.asked_order_type === 'limit' && !(Number(this.limit()) > 0)) {
       return msg('Enter a limit price above zero.');
     }
     if (!this.reason().trim()) return msg('Say why, in a few words.');
@@ -163,7 +166,7 @@ export class OrderChangeSheet {
   open(order: OrderView, live: boolean): Promise<ManualOrderResult | null> {
     this.current()?.resolve(null);
     this.quantity.set(String(order.quantity));
-    this.limit.set(order.limit_price === null ? '' : String(order.limit_price));
+    this.limit.set(order.asked_limit_price == null ? '' : String(order.asked_limit_price));
     this.reason.set('');
     this.allowReduce.set(false);
     this.refusal.set(null);
@@ -190,7 +193,7 @@ export class OrderChangeSheet {
     try {
       const body = {
         quantity: Number(this.quantity()),
-        limit_price: c.order.order_type === 'limit' ? Number(this.limit()) : null,
+        limit_price: c.order.asked_order_type === 'limit' ? Number(this.limit()) : null,
         reason: this.reason().trim(),
         allow_reduce: this.allowReduce(),
       };

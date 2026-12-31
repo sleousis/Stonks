@@ -130,7 +130,7 @@ uv run stonks mcp                # MCP server over the running API
 
 # Operations
 uv run stonks schedule run|next|runs|run-now JOB|check|metrics
-uv run stonks backup backup|verify|restore|list|prune
+uv run stonks backup backup|verify|restore|undo-restore|list|prune   # undo-restore: put the data back after a restore that was cut off
 uv run stonks settings list|set KEY VALUE|reset KEY --reason "..."   # console-editable system settings (overrides on TOML)
 uv run stonks ops restart|drain --reason "..." [--deadline MIN --checkpoint-jobs] | status | cancel   # restart the running app, nothing killed (docs/deploy.md)
 uv run stonks starter install|list   # three simple strategies On trial and a small universe

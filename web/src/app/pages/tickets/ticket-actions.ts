@@ -8,6 +8,7 @@ import { formatMoneyApart, marketDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { costsLine, totalCosts, totalTaxes } from '../../shared/ui/order-costs';
 import { ToastService } from '../../core/notify/toast.service';
+import { destinationWords } from './ticket-words';
 
 /** The tickets of one portfolio and one trading run, approved together. */
 export interface TicketRun {
@@ -84,6 +85,31 @@ function runCosts(run: Pick<TicketRun, 'tickets'>): TicketLine {
  */
 export const APPROVED_AS_SUGGESTED = 'Approved in the console as the strategy suggested it.';
 
+/** What approving a run does with its orders: every ticket of a run goes the same way. */
+function runMessage(first: TicketView): string {
+  if (first.sends_to === 'none') return destinationWords(first);
+  return first.sends_to === 'broker_paper'
+    ? t(
+        "Each order goes to your broker's paper account in the window before the next open. No real money moves.",
+      )
+    : t(
+        'Each order goes to your broker in the window before the next open. You can still stop trading from any page until then.',
+      );
+}
+
+/** The toast after an approval: what was approved, and where it goes. */
+function approvedText(tickets: readonly TicketView[], what: string): string {
+  if (tickets.length === 1) {
+    return `${t('{what} is approved.', { what })} ${destinationWords(tickets[0])}`;
+  }
+  const lead = t('{what} are approved.', { what });
+  const to = tickets[0].sends_to;
+  if (to === 'none') return `${lead} ${destinationWords(tickets[0])}`;
+  return to === 'broker_paper'
+    ? `${lead} ${t("They go to your broker's paper account before the open.")}`
+    : `${lead} ${t('They go to your broker before the open.')}`;
+}
+
 /** "Buy AAPL.US", or "3 orders in Main" for a whole run. */
 export function ticketsWhat(tickets: readonly TicketView[], portfolioName: string): string {
   if (tickets.length === 1) {
@@ -122,9 +148,7 @@ export class TicketActions {
         n === 1
           ? t('Approve 1 order in {portfolio}?', { portfolio: run.portfolioName })
           : t('Approve {n} orders in {portfolio}?', { n, portfolio: run.portfolioName }),
-      message: t(
-        'Each order goes to your broker in the window before the next open. You can still stop trading from any page until then.',
-      ),
+      message: runMessage(run.tickets[0]),
       confirmLabel: t('Approve {n}', { n }),
       cancelLabel: t('Not now'),
       ticket: {
@@ -158,11 +182,7 @@ export class TicketActions {
         tickets.map((ticket) => ticket.id),
         APPROVED_AS_SUGGESTED,
       );
-      this.toasts.success(
-        tickets.length === 1
-          ? t('{what} is approved. It goes to your broker before the open.', { what })
-          : t('{what} are approved. They go to your broker before the open.', { what }),
-      );
+      this.toasts.success(approvedText(tickets, what));
       return done.items;
     } catch {
       // The error interceptor showed the API's message (expired, decided).
@@ -174,7 +194,7 @@ export class TicketActions {
     const what = ticketsWhat([ticket], '');
     try {
       const done = await this.api.reject(ticket.id, reason);
-      this.toasts.success(t('{what} is rejected. Nothing goes to your broker for it.', { what }));
+      this.toasts.success(t('{what} is rejected. Nothing is sent for it.', { what }));
       return done;
     } catch {
       return null;
