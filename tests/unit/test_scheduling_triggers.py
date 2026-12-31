@@ -237,3 +237,44 @@ def test_last_fire_at_or_before():
         2026, 9, 25, 8
     )
     assert interval.last_fire_at_or_before(_utc(2026, 9, 25, 9), timedelta(minutes=30)) is None
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    [
+        IntervalTrigger(timedelta(minutes=1)),
+        IntervalTrigger(timedelta(minutes=7)),
+        IntervalTrigger(timedelta(days=45)),
+        IntervalTrigger(timedelta(days=400)),
+        DailyTrigger(time(3, 30), tz="Europe/Berlin", weekdays=frozenset({5})),
+        DailyTrigger(time(18), tz="America/New_York", calendar="XNYS"),
+        SessionTrigger("XNYS", "close", timedelta(minutes=30)),
+    ],
+    ids=lambda t: t.describe(),
+)
+@pytest.mark.parametrize(
+    "after",
+    [
+        datetime(2025, 7, 3, 20, 0, tzinfo=UTC),  # into a long weekend
+        datetime(2025, 3, 8, 23, 59, 30, tzinfo=UTC),  # the US clock change
+        datetime(2025, 5, 1, 0, 0, tzinfo=UTC),  # exactly on the grid
+    ],
+)
+def test_next_fire_is_the_first_of_the_next_sixty_days(trigger, after) -> None:
+    fires = trigger.fires_between(after, after + timedelta(days=60))
+    assert trigger.next_fire(after) == (fires[0] if fires else None)
+
+
+def test_next_fire_does_not_list_sixty_days_of_a_minute_job(monkeypatch) -> None:
+    """Today's first screen reads the schedule. A one-minute job listed 86,400
+    fires for one answer, and a busy server then skipped the read."""
+    asked: list[timedelta] = []
+    real = IntervalTrigger.fires_between
+
+    def spy(self, start, end):
+        asked.append(end - start)
+        return real(self, start, end)
+
+    monkeypatch.setattr(IntervalTrigger, "fires_between", spy)
+    assert IntervalTrigger(timedelta(minutes=1)).next_fire(datetime(2025, 5, 1, tzinfo=UTC))
+    assert all(window <= timedelta(days=7) for window in asked)

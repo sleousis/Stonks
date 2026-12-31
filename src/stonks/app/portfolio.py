@@ -40,6 +40,7 @@ from stonks.fx.units import MoneyUnits, instrument_currencies, latest_marks, mon
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_label
 from stonks.insights.returns import twr
+from stonks.logging import get_logger
 from stonks.options.live.events import settled_fills
 from stonks.production.ledger import ledger_filter
 from stonks.production.live.stages import (
@@ -51,9 +52,16 @@ from stonks.production.live.stages import (
 )
 from stonks.production.live.stamp import BookStamps
 from stonks.production.live.stop_support import stop_note
+from stonks.production.not_trading import (
+    NotTradingReason,
+    fetched_every_evening,
+    find_not_trading,
+)
 from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
 from stonks.store.fills import AS_TRADED
 from stonks.store.lake import DuckDBLake
+
+_log = get_logger("stonks.app.portfolio")
 
 #: Reporting currency when the held instruments don't agree on one (or the
 #: book is empty, or the lake has no currency for them).
@@ -96,6 +104,11 @@ class PositionView(BaseModel):
         default=None,
         description="market_value in the portfolio's base currency, at the FX rate of the "
         "price date; null when unpriced or no FX rate is stored.",
+    )
+    not_trading: NotTradingReason | None = Field(
+        default=None,
+        description="Set when the name no longer trades (delisted, taken over or suspended): "
+        "it is valued at its last price, from price_date.",
     )
 
 
@@ -913,6 +926,7 @@ class PortfolioService:
                 marks = self.held_marks(lake, list(holdings))
         latest, currencies, multipliers = marks.closes, marks.currencies, marks.multipliers
         costs = self._average_costs(portfolio_id)
+        gone = self._not_trading({t: day for t, (_, day) in latest.items() if t in set(stocks)})
         cash = float(row["cash"])
 
         positions: list[PositionView] = []
@@ -928,6 +942,7 @@ class PortfolioService:
                     costs.get(ticker),
                     currencies.get(ticker),
                     multipliers.get(ticker, 1.0),
+                    gone.get(ticker),
                 )
             )
         positions_value = sum(p.market_value or 0.0 for p in positions)
@@ -1129,6 +1144,23 @@ class PortfolioService:
                 currencies[str(r["contract_id"])] = str(r["currency"]).upper()
         return marks, multipliers, currencies
 
+    def _not_trading(self, last_dates: dict[str, date]) -> dict[str, NotTradingReason]:
+        """The holdings that no longer trade (REQ-LEAD-BRK-14). A read that
+        fails leaves the label out, never the portfolio."""
+        if not last_dates:
+            return {}
+        today = SYSTEM_CLOCK.now().date()
+        try:
+            with self._ctx.lake() as lake:
+                daily = fetched_every_evening(lake, self._ctx.settings.production.universe, today)
+                found = find_not_trading(
+                    lake, last_dates, today, daily=daily, last_dates=last_dates
+                )
+        except Exception as exc:
+            _log.warning("portfolio.not_trading_unreadable", error=str(exc))
+            return {}
+        return {t: n.reason for t, n in found.items()}
+
     def latest_closes(self, tickers: list[str]) -> dict[str, tuple[float, date]]:
         """The latest close per ticker in the major currency unit: the
         ledger's average cost is in pounds, so a pence close would be 100
@@ -1147,6 +1179,7 @@ def _position(
     avg_cost: float | None,
     currency: str | None,
     multiplier: float = 1.0,
+    not_trading: NotTradingReason | None = None,
 ) -> PositionView:
     units = qty * multiplier
     cost_basis = None if avg_cost is None else avg_cost * units
@@ -1167,6 +1200,7 @@ def _position(
         cost_basis=cost_basis,
         unrealized_pnl=pnl,
         unrealized_pnl_pct=pnl_pct,
+        not_trading=not_trading,
     )
 
 

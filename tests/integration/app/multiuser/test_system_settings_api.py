@@ -175,7 +175,7 @@ def test_the_engine_stays_off_for_a_day_trading_margin_book(app, client, setting
         "initial_cash": 10_000,
         "tickers": ["AAPL.US"],
     }
-    settings.engine = EngineSettings.model_validate({"books": [book]})
+    settings.engine = EngineSettings.model_validate({"enabled": False, "books": [book]})
     with SqliteState(settings.state.path) as state:
         set_profile(state, AccountProfile("pf_default", "us", "margin"), actor="u")
     url, body = f"{URL}/engine.enabled", {"value": True, "reason": "try intraday"}

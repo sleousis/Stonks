@@ -55,6 +55,7 @@ from stonks.connections.models import (
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
 from stonks.connections.sync_state import SyncFreshness, SyncState
+from stonks.connections.words import connection_words
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 
@@ -131,6 +132,9 @@ class ProviderView(BaseModel):
     #: For a gateway provider, the gateways you may use: the ones an admin
     #: set up for everyone and your own (``GET /api/connections/gateways``).
     gateways: list[str] = Field(default_factory=list)
+    #: Why a provider that could trade only reads in this version: its
+    #: adapter has not passed the broker checks (REQ-LEAD-BRK-5).
+    read_only_reason: str | None = None
 
 
 def visible_providers(
@@ -291,7 +295,9 @@ def _config_from(context: AppContext) -> ConnectionsConfig:
 @contextmanager
 def translate_errors() -> Iterator[None]:
     """Domain errors -> app errors. Messages from the connections layer are
-    already credential-free (see ``connections.service``)."""
+    already credential-free (see ``connections.service``). A provider's
+    answer becomes one plain sentence (``connections.words``), and its own
+    text goes to the log."""
     try:
         yield
     except NotFound as exc:
@@ -299,9 +305,11 @@ def translate_errors() -> Iterator[None]:
     except ProviderNotConfigured as exc:
         raise ConfigurationError(str(exc)) from None
     except ProviderAuthError as exc:
-        raise ValidationError(str(exc)) from None
+        _log.warning("connections.login_refused", error=str(exc))
+        raise ValidationError(connection_words(exc)) from None
     except ProviderError as exc:
-        raise ProviderUnavailableError(str(exc)) from None
+        _log.warning("connections.provider_error", error=str(exc))
+        raise ProviderUnavailableError(connection_words(exc)) from None
     except ConnectionInUse as exc:
         raise ConflictError(str(exc)) from None
     except (ConnectionsError, AccountsError) as exc:
@@ -362,6 +370,7 @@ class ConnectionsAppService:
                     enabled=p.enabled,
                     has_paper=p.has_paper,
                     needs_gateway=p.needs_gateway,
+                    read_only_reason=p.read_only_reason,
                 )
                 for p in svc.providers(scope)
             ]

@@ -168,3 +168,25 @@ def test_the_intraday_backtest_follows_a_split_overnight() -> None:
     assert not [
         f for f in fills if f[2] == "sell" and pd.Timestamp(f[0]).tz_localize(None) >= first
     ]
+
+
+def test_the_replay_after_the_close_stops_out_from_the_same_price(
+    lake, state, recording, tmp_path
+) -> None:
+    """The log keeps what each position cost, so the replay sells on the
+    stop the engine sold on (REQ-LEAD-INTRA-5)."""
+    from stonks.engine.parity import replay_run
+    from stonks.engine.session_log import SessionLog, read_log
+
+    _holds(state, PF, 130.0)
+    spec = _spec({"stop_loss_pct": 0.1}, buys=False)
+    process = replay_process(
+        lake, state, recording, [book(PF)], strategy=RuleStrategy({"spec": spec})
+    )
+    SessionLog(tmp_path / "day.jsonl").attach(process)
+    process.run()
+    [run] = read_log(tmp_path / "day.jsonl")
+    [sold] = [d for d in run.decisions if d.orders]
+    assert sold.portfolio.entries is not None
+    assert sold.portfolio.entries["AAA.US"].price == 130.0
+    assert replay_run(run, lake, {"0": RuleStrategy({"spec": spec})}, DAY) == []

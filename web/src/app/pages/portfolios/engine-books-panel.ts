@@ -56,7 +56,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
         @if (!engineEnabled()) {
           <p class="muted note">
             {{
-              'The intraday engine is turned off, so these books trade nothing today. An admin turns it on in System settings.'
+              'Intraday trading is turned off, so these books trade nothing today. An admin turns it on in System settings.'
                 | t
             }}
           </p>

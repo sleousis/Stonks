@@ -16,12 +16,12 @@ operator talk to it the same way:
   reads and removes it when it starts, for the engine history.
 - ``engine.log``: the output of a process the scheduler started.
 
-:class:`EngineLauncher` is the seam that starts a process.
-:class:`SubprocessLauncher` runs ``python -m stonks.engine run`` detached
-from the scheduler, so a scheduler restart does not stop the engine.
-With ``[engine] run_in_app`` the app registers its own launcher while it
+:class:`EngineLauncher` is the seam that starts an engine. With ``[engine]
+run_in_app`` (the default) the app registers its own launcher while it
 serves (:func:`set_hosted_launcher`, ``app.engine_host``): the engine then
-runs on a thread of ``stonks serve`` and holds the same lock there.
+runs on a thread of ``stonks serve`` and holds the same lock there. Without
+it :class:`SubprocessLauncher` runs ``python -m stonks.engine run`` detached
+from the scheduler, so a scheduler restart does not stop the engine.
 Tests pass a fake launcher.
 """
 

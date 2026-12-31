@@ -20,14 +20,18 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { BuyCheck } from '../../shared/buy-check/buy-check';
 import { FollowControl } from '../../shared/follow/follow-control';
+import { liveReads } from '../../shared/live-reads';
 import { MODES, type ModeOption, modeLabel } from '../../shared/governance-labels';
 import { offText } from '../../shared/off-steps';
 import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
 import { strategyDisplayName } from '../../shared/strategy-names';
+import { keepLoaded } from '../../shared/ui/data-table/keep-latest';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StrategyMute } from '../../shared/ui/strategy-mutes';
 
@@ -52,6 +56,7 @@ export const FOLLOW_MODES = MODES.filter(
   imports: [
     TranslatePipe,
     RouterLink,
+    BuyCheck,
     FollowControl,
     HelpTip,
     ModeStamp,
@@ -59,19 +64,23 @@ export const FOLLOW_MODES = MODES.filter(
     ErrorState,
     LoadingState,
     StrategyMute,
+    RefreshNote,
   ],
   template: `
     <section class="panel" aria-labelledby="follow-title">
       <div class="panel-head">
         <h2 id="follow-title">{{ 'Follow' | t }}</h2>
       </div>
-      @if (subs.error(); as err) {
+      @if (shown() && subs.error()) {
+        <app-refresh-note (retry)="subs.reload()" />
+      }
+      @if (loadError(); as err) {
         <app-error-state
           [title]="'Could not load what you follow' | t"
           [error]="err"
           (retry)="subs.reload()"
         />
-      } @else if (!subs.hasValue()) {
+      } @else if (!shown()) {
         <app-loading-state [label]="'Loading what you follow' | t" [rows]="2" />
       } @else if (mine().length) {
         <div class="panel-body following">
@@ -87,6 +96,10 @@ export const FOLLOW_MODES = MODES.filter(
           }
           <!-- REQ-NOTIF-PREF-2: mute this strategy's alerts outside the Inbox. -->
           <app-strategy-mute [strategyId]="strategyId()" [strategyName]="name()" />
+          <app-buy-check
+            [strategyId]="strategyId()"
+            [portfolioId]="mine()[0]?.portfolio_id ?? null"
+          />
           <h3 class="change-title">{{ 'Change mode' | t }}</h3>
           <ul class="follows" [attr.aria-label]="'Change mode' | t">
             @for (s of mine(); track s.id) {
@@ -200,6 +213,11 @@ export const FOLLOW_MODES = MODES.filter(
               }
             }
           }
+          <!-- May you buy what it can pick? Said before the follow (REQ-LEAD-COST-5). -->
+          <app-buy-check
+            [strategyId]="strategyId()"
+            [portfolioId]="mode() === 'paper' ? portfolioId() || null : null"
+          />
           <div class="actions">
             <button
               type="submit"
@@ -370,8 +388,12 @@ export class FollowPanel {
 
   protected readonly modes = FOLLOW_MODES;
   protected readonly subs = resource({ loader: () => this.api.list() });
+  /** What loaded last: a refresh that fails never takes it away (REQ-STRAT-STATE-6). */
+  protected readonly shown = keepLoaded(this.subs);
+  /** Nothing loaded yet, and it failed. */
+  protected readonly loadError = computed(() => (this.shown() ? null : this.subs.error()));
   /** The list as shown, updated in place by the follow control's answers. */
-  private readonly items = linkedSignal(() => (this.subs.hasValue() ? this.subs.value() : []));
+  private readonly items = linkedSignal(() => this.shown() ?? []);
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
   protected readonly name = computed(
     () => this.strategyName()?.trim() || strategyDisplayName(this.strategyId()),
@@ -443,6 +465,9 @@ export class FollowPanel {
 
   constructor() {
     void this.ctx.load();
+    // Someone or something else can change a follow: another device, a broker
+    // fault, a strategy that is retired (REQ-QUAL-LIFT-5).
+    liveReads('follows', () => [this.subs]);
     // Approval makes Default follow it on paper: read the follows again when
     // the strategy's status changes, so Follow never offers a follow that exists.
     let seen: StrategyStatus | null | undefined;
@@ -493,7 +518,7 @@ export class FollowPanel {
    * in the form.
    */
   private confirmFirst(paper: boolean): Promise<boolean> {
-    if (!this.subs.hasValue() || this.items().length) return Promise.resolve(true);
+    if (!this.shown() || this.items().length) return Promise.resolve(true);
     return this.confirm.confirm({
       title: t('Follow {name}?', { name: this.name() }),
       message: paper

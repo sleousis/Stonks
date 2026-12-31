@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import type { OrderView } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { brokerWords } from '../../shared/broker-words';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
 
 export interface OrderStatusView {
@@ -103,7 +104,7 @@ export function orderStatusView(
   const key = (state || status || '').toLowerCase();
   const known = ORDER_STATES[key];
   const label = known ? t(known.label) : key ? key.replace(/_/g, ' ') : t('No status');
-  const text = reason?.trim() || null;
+  const text = brokerWords(reason);
   return {
     status: key || 'none',
     label,

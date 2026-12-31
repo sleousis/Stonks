@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "Strategies on trial are checked again every week"
+el = "Οι στρατηγικές σε δοκιμή ελέγχονται ξανά κάθε εβδομάδα"
+
+[body]
+en = "Old prices are sometimes corrected later. Every week Stonks now runs each strategy on trial again with the newest prices, draws it next to the first result, and names each day that changed."
+el = "Οι παλιές τιμές διορθώνονται καμιά φορά αργότερα. Κάθε εβδομάδα το Stonks τρέχει πλέον ξανά κάθε στρατηγική σε δοκιμή με τις νεότερες τιμές, δείχνει το αποτέλεσμα δίπλα στο πρώτο και αναφέρει κάθε ημέρα που άλλαξε."

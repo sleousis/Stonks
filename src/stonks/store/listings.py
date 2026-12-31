@@ -23,6 +23,7 @@ full store takes minutes, and such names count as undated.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -46,6 +47,40 @@ def _spans_sql(lake: DuckDBLake) -> str:
     if lake.bar_series_ready():
         return _INDEX_SPANS
     return _TABLE_SPANS if lake.bar_backend == "duckdb" else _NO_SPANS
+
+
+def traded_since(
+    lake: DuckDBLake, market: str, days: Sequence[date], daily: Collection[str]
+) -> list[tuple[int, int]]:
+    """How many names of ``market`` (the code at the end of a ticker) have a
+    daily bar on or after each of ``days``: those in ``daily`` and the rest.
+    All zero on a Parquet lake with no ready index, where the bars are not
+    read (module doc)."""
+    if not days:
+        return []
+    params: list[Any] = [sorted(set(daily))]
+    spans = _INDEX_SPANS
+    if not lake.bar_series_ready():
+        if lake.bar_backend != "duckdb":
+            return [(0, 0) for _ in days]
+        spans = (
+            "SELECT ticker, MAX(timestamp) AS last_bar FROM bars"
+            " WHERE interval = '1d' AND timestamp >= ? GROUP BY ticker"
+        )
+        params.append(min(days))
+    counts = ", ".join(
+        f"COUNT(*) FILTER (daily AND last_bar >= ?) AS d{i},"
+        f" COUNT(*) FILTER (NOT daily AND last_bar >= ?) AS o{i}"
+        for i in range(len(days))
+    )
+    frame = lake.sql(
+        f"SELECT {counts} FROM (SELECT ticker, ticker = ANY(?) AS daily, last_bar FROM ({spans}))"
+        " WHERE upper(CASE WHEN contains(ticker, '.') THEN string_split(ticker, '.')[-1]"
+        " ELSE 'US' END) = ?",
+        [*(d for day in days for d in (day, day)), *params, market.upper()],
+    )
+    row = frame.iloc[0]
+    return [(int(row[f"d{i}"]), int(row[f"o{i}"])) for i in range(len(days))]
 
 
 def _listed_sql(lake: DuckDBLake, exchange: str | None) -> tuple[str, list[Any]]:
