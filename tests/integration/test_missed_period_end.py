@@ -24,7 +24,10 @@ from tests.fixtures.governance import seed_status
 DAYS = pd.bdate_range("2023-10-02", "2025-01-31")
 #: The German exchange has no session on the last days of the year.
 GERMAN = DAYS.difference(
-    pd.to_datetime(["2023-12-25", "2023-12-26", "2024-12-24", "2024-12-25", "2024-12-31"])
+    pd.to_datetime(
+        ["2023-12-25", "2023-12-26", "2024-01-01", "2024-12-24", "2024-12-25", "2024-12-26"]
+        + ["2024-12-31", "2025-01-01"]
+    )
 )
 PARAMS = {
     "formation_bars": 126,
