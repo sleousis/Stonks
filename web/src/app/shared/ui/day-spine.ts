@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, booleanAttribute, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterRenderEffect,
+  booleanAttribute,
+  inject,
+  input,
+  signal,
+  viewChildren,
+} from '@angular/core';
 
 import type { MarketSessionsView } from '../../api/models';
 import { exchangeTime, formatTime } from '../../core/format/format';
@@ -8,8 +19,12 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 const DAY_MS = 86_400_000;
 /** After-hours trading runs four hours past the close. */
 const POST_MS = 4 * 3_600_000;
-/** Labels closer than this (a share of the day) would overlap: the lesser one goes. */
-const LABEL_GAP = 0.09;
+/** The least air between two labels, in px. */
+const LABEL_GAP_PX = 8;
+/** How far a label may reach past the ends of the line, in px (inside the spine's margin). */
+const LABEL_REACH_PX = 12;
+/** Which label stays when two do not fit: the run, then the open, then the close. */
+const LABEL_ORDER: readonly SpineMark['kind'][] = ['run', 'open', 'close'];
 
 export interface SpineSegment {
   kind: 'pre' | 'regular' | 'post';
@@ -24,8 +39,6 @@ export interface SpineMark {
   label: string;
   /** The same moment in the exchange's zone, for the tooltip (REQ-UX-DS-7). */
   title: string | null;
-  /** False when a more important label sits too close. */
-  labelled: boolean;
 }
 
 export interface Spine {
@@ -77,14 +90,12 @@ export function daySpine(
       at: dayFraction(day.open),
       label: t('Open {time}', { time: formatTime(day.open) }),
       title: exchangeTime(day.open, market.time_zone),
-      labelled: true,
     },
     {
       kind: 'close',
       at: dayFraction(day.close),
       label: t('Close {time}', { time: formatTime(day.close) }),
       title: exchangeTime(day.close, market.time_zone),
-      labelled: true,
     },
   ];
   const run = runAt ? Date.parse(runAt) : NaN;
@@ -94,19 +105,42 @@ export function daySpine(
       at: dayFraction(runAt!),
       label: t('Run {time}', { time: formatTime(runAt) }),
       title: exchangeTime(runAt, market.time_zone),
-      labelled: true,
     });
   }
-  // Keep labels apart: the run first, then the open, then the close.
-  const order: SpineMark['kind'][] = ['run', 'open', 'close'];
-  const kept: number[] = [];
-  for (const kind of order) {
-    const mark = marks.find((m) => m.kind === kind);
-    if (!mark) continue;
-    mark.labelled = kept.every((at) => Math.abs(at - mark.at) >= LABEL_GAP);
-    if (mark.labelled) kept.push(mark.at);
-  }
   return { segments, marks, now: dayFraction(new Date(now).toISOString()) };
+}
+
+/**
+ * Where the labels stand: the middle of each one that fits, in px from the
+ * left end. Every label is as wide as its words, so what fits depends on the
+ * language, the clock and the window, never on the hours alone. A label near
+ * an end moves inward; one that would touch a more important one is left out.
+ */
+export function placeLabels(
+  marks: readonly SpineMark[],
+  widths: Readonly<Partial<Record<SpineMark['kind'], number>>>,
+  spineWidth: number,
+): Partial<Record<SpineMark['kind'], number>> {
+  const placed: Partial<Record<SpineMark['kind'], number>> = {};
+  if (spineWidth <= 0) return placed;
+  const taken: { left: number; right: number }[] = [];
+  for (const kind of LABEL_ORDER) {
+    const mark = marks.find((m) => m.kind === kind);
+    const width = widths[kind] ?? 0;
+    if (!mark || width <= 0) continue;
+    const half = width / 2;
+    const least = half - LABEL_REACH_PX;
+    const most = spineWidth + LABEL_REACH_PX - half;
+    if (least > most) continue;
+    const middle = Math.min(most, Math.max(least, mark.at * spineWidth));
+    const box = { left: middle - half - LABEL_GAP_PX, right: middle + half + LABEL_GAP_PX };
+    if (taken.some((t) => box.left < t.right - LABEL_GAP_PX && t.left + LABEL_GAP_PX < box.right)) {
+      continue;
+    }
+    placed[kind] = middle;
+    taken.push(box);
+  }
+  return placed;
 }
 
 /**
@@ -136,15 +170,16 @@ export function daySpine(
       @if (m.kind === 'run') {
         <span class="diamond" [style.left.%]="m.at * 100"></span>
       }
-      @if (m.labelled) {
-        <span
-          class="label num"
-          [attr.data-kind]="m.kind"
-          [attr.title]="m.title"
-          [style.left.%]="m.at * 100"
-          >{{ m.label }}</span
-        >
-      }
+      <!-- Drawn and measured first; only the labels that fit are shown. -->
+      <span
+        #label
+        class="label num"
+        [class.shown]="places()[m.kind] !== undefined"
+        [attr.data-kind]="m.kind"
+        [attr.title]="m.title"
+        [style.left.px]="places()[m.kind] ?? 0"
+        >{{ m.label }}</span
+      >
     }
     <span class="now" [style.left.%]="s.now * 100"
       ><span class="now-label num">{{ 'Now' | t }}</span></span
@@ -221,6 +256,11 @@ export function daySpine(
       color: var(--chrome-muted);
       font-size: var(--text-2xs);
       line-height: 1.2;
+      white-space: nowrap;
+      visibility: hidden;
+    }
+    .label.shown {
+      visibility: visible;
     }
     .label[data-kind='run'] {
       color: var(--chrome-accent);
@@ -234,4 +274,36 @@ export function daySpine(
 export class DaySpine {
   readonly spine = input.required<Spine>();
   readonly halted = input(false, { transform: booleanAttribute });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly labels = viewChildren<ElementRef<HTMLElement>>('label');
+  /** The middle of each label that fits, in px. */
+  protected readonly places = signal<Partial<Record<SpineMark['kind'], number>>>({});
+
+  constructor() {
+    // The labels too: their width changes with the language and when the web font arrives.
+    const resize =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.place());
+    inject(DestroyRef).onDestroy(() => resize?.disconnect());
+    let watched: readonly HTMLElement[] = [];
+    afterRenderEffect(() => {
+      this.spine();
+      const now = [this.host.nativeElement, ...this.labels().map((l) => l.nativeElement)];
+      if (now.length !== watched.length || now.some((el, i) => el !== watched[i])) {
+        resize?.disconnect();
+        now.forEach((el) => resize?.observe(el));
+        watched = now;
+      }
+      this.place();
+    });
+  }
+
+  private place(): void {
+    const widths: Partial<Record<SpineMark['kind'], number>> = {};
+    for (const { nativeElement: el } of this.labels()) {
+      widths[el.dataset['kind'] as SpineMark['kind']] = el.offsetWidth;
+    }
+    const next = placeLabels(this.spine().marks, widths, this.host.nativeElement.clientWidth);
+    const now = this.places();
+    if (LABEL_ORDER.some((kind) => next[kind] !== now[kind])) this.places.set(next);
+  }
 }
