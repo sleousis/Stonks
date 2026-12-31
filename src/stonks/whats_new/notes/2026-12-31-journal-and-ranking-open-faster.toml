@@ -1,0 +1,10 @@
+kind = "better"
+link = "/journal"
+
+[title]
+en = "The journal and the ranking open faster"
+el = "Το ημερολόγιο και η κατάταξη ανοίγουν πιο γρήγορα"
+
+[body]
+en = "Your journal and the ranking of strategies now show up several times faster when you have many trades or many strategies. The Going live page also no longer runs the same check several times when you open it. All the numbers stay the same."
+el = "Το ημερολόγιό σας και η κατάταξη των στρατηγικών εμφανίζονται τώρα αρκετές φορές πιο γρήγορα όταν έχετε πολλές συναλλαγές ή πολλές στρατηγικές. Και η σελίδα «Προς πραγματικά χρήματα» δεν κάνει πια τον ίδιο έλεγχο πολλές φορές όταν την ανοίγετε. Όλοι οι αριθμοί μένουν ίδιοι."
