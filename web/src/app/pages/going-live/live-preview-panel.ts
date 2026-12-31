@@ -96,7 +96,7 @@ export class LivePreviewPanel {
     { key: 'quantity', label: msg('Quantity'), format: 'quantity' },
     {
       key: 'limit_price',
-      label: msg('Limit'),
+      label: msg('Price limit'),
       format: 'money',
       help: false,
       currency: () => this.result()?.account?.currency ?? null,

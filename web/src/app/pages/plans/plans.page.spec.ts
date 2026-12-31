@@ -77,12 +77,16 @@ describe('PlansPage', () => {
 
   afterEach(() => http.verify());
 
-  async function render() {
+  async function render(
+    portfolios: object[] = [PORTFOLIO],
+    follows: object[] = [],
+    plans: object[] = [],
+  ) {
     fixture = TestBed.createComponent(PlansPage);
     fixture.detectChanges();
-    (await nextRequest(http, '/api/plans')).flush(page([]));
-    (await nextRequest(http, '/api/portfolios')).flush(page([PORTFOLIO]));
-    (await nextRequest(http, '/api/subscriptions')).flush(page([]));
+    (await nextRequest(http, '/api/plans')).flush(page(plans));
+    (await nextRequest(http, '/api/portfolios')).flush(page(portfolios));
+    (await nextRequest(http, '/api/subscriptions')).flush(page(follows));
     await tick();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
@@ -94,12 +98,43 @@ describe('PlansPage', () => {
     input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'));
   }
 
-  it('shows the empty state and asks for a portfolio before saving', async () => {
-    const el = await render();
-    expect(el.textContent).toContain('No plans yet');
+  function submit(el: HTMLElement) {
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
+  }
+
+  it('picks your only portfolio, with its currency', async () => {
+    const el = await render([{ ...PORTFOLIO, base_currency: 'usd' }]);
+    expect(el.querySelector<HTMLSelectElement>('#plan-portfolio')!.value).toBe('pf_1');
+    expect(el.querySelector<HTMLInputElement>('#plan-currency')!.value).toBe('USD');
+  });
+
+  it('says what the portfolio cannot do together with the rest, before asking the server', async () => {
+    const el = await render(
+      [PORTFOLIO],
+      [{ id: 's1', portfolio_id: 'pf_1', strategy_id: 'm', mode: 'paper', enabled: true }],
+    );
+    submit(el);
+    expect(el.querySelector('#plan-portfolio-error')!.textContent).toContain(
+      'follows a strategy that trades',
+    );
+    expect(el.querySelector('#plan-mix-error')!.textContent).toContain('Pick a ticker');
+    http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('shows the empty state and asks for a portfolio before saving', async () => {
+    const el = await render([PORTFOLIO, { ...PORTFOLIO, id: 'pf_2', name: 'Other' }]);
+    expect(el.textContent).toContain('No plans yet');
+    type(el, '#plan-amount', '0');
+    type(el, '#plan-first', '');
+    submit(el);
+    // Every problem at once, each next to its field.
     expect(el.textContent).toContain('Pick the portfolio the money goes into.');
+    expect(el.textContent).toContain('Type an amount above zero.');
+    expect(el.textContent).toContain('Pick the first date.');
+    expect(el.querySelector('#plan-mix-error')!.textContent).toBe(
+      'Pick a ticker in each row, like VWCE.XETRA.',
+    );
     http.expectNone((r) => r.method === 'POST');
   });
 
@@ -169,7 +204,6 @@ describe('PlansPage', () => {
 
   it('sends a mix plan that reminds by default, in the portfolio currency', async () => {
     const el = await render();
-    type(el, '#plan-portfolio', 'pf_1');
     setTickers(fixture, 'plan-ticker-0', ['VWCE.XETRA']);
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     const req = await nextRequest(http, '/api/plans', 'POST');

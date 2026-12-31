@@ -47,6 +47,7 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
     rules: [{ rule: 'max_weight_per_ticker', reason: 'cut to 10% of the book' }],
     hold: 'approve_mode',
     status: 'awaiting_approval',
+    sends_to: 'broker',
     submit_after: '2026-03-18T13:10:00Z',
     expires_at: '2026-03-18T13:28:00Z',
     decided_by: null,
@@ -149,7 +150,7 @@ describe('TicketsPage', () => {
     expect(cards[0].querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
     expect(button(el, 'Approve all 2')).toBeTruthy();
     expect(el.querySelector('.head-note')!.textContent).toContain(
-      'Each ticket goes to your broker in the window before the next open.',
+      'What you approve is sent shortly before the next open.',
     );
   });
 
@@ -301,7 +302,7 @@ describe('TicketsPage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelectorAll('article.ticket').length).toBe(1);
-    expect(success).toHaveBeenCalledWith(expect.stringContaining('before the open'));
+    expect(success).toHaveBeenCalledWith(expect.stringContaining('It goes to your broker'));
   });
 
   it('shows the most an options strategy can lose, and which strategy asked', async () => {

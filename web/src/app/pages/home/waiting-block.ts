@@ -92,9 +92,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
           </h2>
           <a class="text-link" routerLink="/orders/approvals">{{ 'Open Approvals' | t }}</a>
         </header>
-        <p class="line">
-          {{ line() }} {{ 'Nothing goes to your broker until you approve it.' | t }}
-        </p>
+        <p class="line">{{ line() }} {{ 'Nothing is sent until you approve it.' | t }}</p>
         @for (r of runs(); track r.run.key) {
           <div class="run" [class.live]="r.run.live">
             <div class="run-head">
