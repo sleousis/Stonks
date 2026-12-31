@@ -141,6 +141,39 @@ describe('OrdersListPage', () => {
     expect(el.textContent).toContain('Working');
   });
 
+  it('lists approved orders that are not sent yet, and says where they go (REQ-EXEC-TKT-20)', async () => {
+    const { fixture, el } = await render([order(0)]);
+    const req = await nextRequest(controller, '/api/tickets');
+    expect(req.request.params.get('status')).toBe('approved');
+    req.flush({
+      items: [
+        {
+          id: 'tk1',
+          portfolio_id: 'pf_1',
+          ticker: 'AAA.US',
+          side: 'buy',
+          quantity: 5,
+          notional: 100,
+          currency: 'USD',
+          status: 'approved',
+          sends_to: 'none',
+          submit_after: '2026-12-07T13:40:00Z',
+          expires_at: '2026-12-07T14:00:00Z',
+          decided_by: 'user:usr_1',
+        },
+      ],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    });
+    await tick();
+    fixture.detectChanges();
+    const block = el.querySelector('app-approved-orders')!;
+    expect(block.textContent).toContain('Approved, not sent yet');
+    expect(block.textContent).toContain('AAA.US');
+    expect(block.textContent).toContain('no broker connected, so nothing is sent');
+  });
+
   async function withSync(sync: Partial<OrderSyncView>) {
     const { fixture, el } = await render([order(0)]);
     (await nextRequest(controller, '/api/orders/broker-sync')).flush({

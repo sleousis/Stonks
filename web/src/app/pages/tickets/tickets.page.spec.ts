@@ -46,6 +46,7 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
     rules: [{ rule: 'max_weight_per_ticker', reason: 'cut to 10% of the book' }],
     hold: 'approve_mode',
     status: 'awaiting_approval',
+    sends_to: 'broker',
     submit_after: '2026-03-18T13:10:00Z',
     expires_at: '2026-03-18T13:28:00Z',
     decided_by: null,
@@ -148,7 +149,7 @@ describe('TicketsPage', () => {
     expect(cards[0].querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
     expect(button(el, 'Approve all 2')).toBeTruthy();
     expect(el.querySelector('.head-note')!.textContent).toContain(
-      'Each ticket goes to your broker in the window before the next open.',
+      'What you approve is sent shortly before the next open.',
     );
   });
 

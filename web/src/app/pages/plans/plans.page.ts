@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -133,8 +135,13 @@ interface MixRow {
                   maxlength="3"
                   autocapitalize="characters"
                   [value]="currency()"
+                  [attr.aria-invalid]="!!errors()['currency']"
+                  [attr.aria-describedby]="errors()['currency'] ? 'plan-currency-error' : null"
                   (input)="currency.set($any($event.target).value.toUpperCase())"
                 />
+                @if (errors()['currency']; as e) {
+                  <span id="plan-currency-error" class="hint error">{{ e }}</span>
+                }
               </div>
             </div>
           </fieldset>
@@ -150,8 +157,13 @@ interface MixRow {
                 type="date"
                 [min]="today"
                 [value]="first()"
+                [attr.aria-invalid]="!!errors()['first']"
+                [attr.aria-describedby]="errors()['first'] ? 'plan-first-error' : null"
                 (input)="first.set($any($event.target).value)"
               />
+              @if (errors()['first']; as e) {
+                <span id="plan-first-error" class="hint error">{{ e }}</span>
+              }
               <span class="hint">{{
                 'Later dates keep its day. A month without that day uses its last day, and a closed market moves it to the next open day.'
                   | t
@@ -167,6 +179,7 @@ interface MixRow {
                 id="plan-portfolio"
                 class="input"
                 [attr.aria-invalid]="!!errors()['portfolio']"
+                [attr.aria-describedby]="errors()['portfolio'] ? 'plan-portfolio-error' : null"
                 (change)="pickPortfolio($any($event.target).value)"
               >
                 <option value="" [selected]="!portfolio()">{{ 'Pick a portfolio' | t }}</option>
@@ -175,7 +188,7 @@ interface MixRow {
                 }
               </select>
               @if (errors()['portfolio']; as e) {
-                <span class="hint error">{{ e }}</span>
+                <span id="plan-portfolio-error" class="hint error">{{ e }}</span>
               }
             </div>
             <app-segmented [label]="'Buy' | t" [options]="targets" [(value)]="targetKind" />
@@ -185,6 +198,8 @@ interface MixRow {
                   <div class="mix-row">
                     <input
                       class="input"
+                      [attr.aria-invalid]="!!errors()['mix'] && !row.ticker.trim() ? true : null"
+                      [attr.aria-describedby]="errors()['mix'] ? 'plan-mix-error' : null"
                       [attr.aria-label]="t('Ticker {n}', { n: i + 1 })"
                       placeholder="VWCE.XETRA"
                       autocapitalize="characters"
@@ -193,6 +208,8 @@ interface MixRow {
                     />
                     <input
                       class="input num pct"
+                      [attr.aria-invalid]="!!errors()['mix'] && !(+row.percent > 0) ? true : null"
+                      [attr.aria-describedby]="errors()['mix'] ? 'plan-mix-error' : null"
                       type="number"
                       inputmode="decimal"
                       min="0"
@@ -224,7 +241,7 @@ interface MixRow {
                   >
                 </div>
                 @if (errors()['mix']; as e) {
-                  <span class="hint error">{{ e }}</span>
+                  <span id="plan-mix-error" class="hint error">{{ e }}</span>
                 }
               </div>
             } @else {
@@ -233,6 +250,8 @@ interface MixRow {
                 <select
                   id="plan-strategy"
                   class="input"
+                  [attr.aria-invalid]="!!errors()['strategy']"
+                  [attr.aria-describedby]="errors()['strategy'] ? 'plan-strategy-error' : null"
                   (change)="strategy.set($any($event.target).value)"
                 >
                   <option value="" [selected]="!strategy()">{{ 'Pick a strategy' | t }}</option>
@@ -246,7 +265,7 @@ interface MixRow {
                   'The plan only adds money. The strategy decides what to buy.' | t
                 }}</span>
                 @if (errors()['strategy']; as e) {
-                  <span class="hint error">{{ e }}</span>
+                  <span id="plan-strategy-error" class="hint error">{{ e }}</span>
                 }
               </div>
             }
@@ -448,7 +467,7 @@ export class PlansPage {
   );
   /** The strategies the chosen portfolio follows. */
   readonly follows = computed(() =>
-    (this.subscriptions.value() ?? []).filter(
+    (this.subscriptions.hasValue() ? this.subscriptions.value() : []).filter(
       (s) => s.enabled && s.portfolio_id === this.portfolio(),
     ),
   );
@@ -457,6 +476,14 @@ export class PlansPage {
   amount = (p: PlanView) => amountLine(p.terms);
   target = (p: PlanView) => targetLine(p.terms);
   next = (p: PlanView) => nextLine(p);
+
+  constructor() {
+    // With one portfolio there is nothing to pick.
+    effect(() => {
+      const all = this.portfolios.hasValue() ? this.portfolios.value() : [];
+      if (all.length === 1) untracked(() => !this.portfolio() && this.pickPortfolio(all[0].id));
+    });
+  }
 
   pickPortfolio(id: string): void {
     this.portfolio.set(id);
@@ -481,23 +508,35 @@ export class PlansPage {
     const errors: Record<string, string> = {};
     const amount = Number(this.amount_());
     if (!(amount > 0)) errors['amount'] = t('Type an amount above zero.');
+    if (!/^[A-Z]{3}$/.test(this.currency().trim().toUpperCase())) {
+      errors['currency'] = t('Type a currency code, like EUR.');
+    }
+    if (!this.first()) errors['first'] = t('Pick the first date.');
     if (!this.portfolio()) errors['portfolio'] = t('Pick the portfolio the money goes into.');
+    else this.portfolioErrors(errors);
     let target: PlanCreate['target'];
     if (this.targetKind() === 'mix') {
       const weights: Record<string, number> = {};
+      const problems = new Set<string>();
       for (const row of this.rows()) {
         const ticker = row.ticker.trim().toUpperCase();
         const percent = Number(row.percent);
-        if (!ticker || !(percent > 0)) {
-          errors['mix'] = t('Give each ticker a share above 0%.');
-          continue;
-        }
+        if (!ticker) problems.add(t('Type a ticker in each row, like VWCE.XETRA.'));
+        else if (ticker in weights) problems.add(t('{ticker} is there twice.', { ticker }));
+        if (!(percent > 0)) problems.add(t('Give each ticker a share above 0%.'));
         weights[ticker] = percent / 100;
       }
-      if (this.totalPercent() !== 100) errors['mix'] = t('The shares must add up to 100%.');
+      if (this.totalPercent() !== 100) problems.add(t('The shares must add up to 100%.'));
+      if (problems.size) errors['mix'] = [...problems].join(' ');
       target = { kind: 'mix', weights };
     } else {
-      if (!this.strategy()) errors['strategy'] = t('Pick a strategy this portfolio follows.');
+      const follow = this.follows().find((s) => s.strategy_id === this.strategy());
+      if (!follow) errors['strategy'] = t('Pick a strategy this portfolio follows.');
+      else if (this.runsAs() === 'simulated' && follow.mode === 'notify') {
+        errors['strategy'] = t(
+          'You follow this strategy for alerts only, so it buys nothing here. Pick Send me a list below, or let it trade on paper first.',
+        );
+      }
       target = { kind: 'strategy', strategy_id: this.strategy() };
     }
     this.errors.set(errors);
@@ -512,6 +551,42 @@ export class PlansPage {
       runs_as: this.runsAs(),
       portfolio_id: this.portfolio(),
     };
+  }
+
+  /**
+   * What the picked portfolio cannot do, with the server's own rules
+   * (`app/plans.py`), so every problem shows at once and not one per try.
+   */
+  private portfolioErrors(errors: Record<string, string>): void {
+    const id = this.portfolio();
+    const book = this.portfolios.hasValue()
+      ? this.portfolios.value().find((p) => p.id === id)
+      : undefined;
+    if (book && this.runsAs() === 'simulated') {
+      if (book.kind === 'broker') {
+        errors['portfolio'] = t(
+          'This portfolio trades at a broker, so a plan here can only send you a list. Pick Send me a list below.',
+        );
+      }
+      const base = book.base_currency.toUpperCase();
+      if (!errors['currency'] && this.currency().trim().toUpperCase() !== base) {
+        errors['currency'] = t('A plan on this portfolio runs in {currency}.', { currency: base });
+      }
+    }
+    if (this.targetKind() !== 'mix' || errors['portfolio']) return;
+    if (this.follows().some((s) => s.mode !== 'notify')) {
+      errors['portfolio'] = t(
+        'This portfolio follows a strategy that trades, so a fixed mix cannot run it too. Pick another portfolio, or buy the strategy you follow.',
+      );
+    } else if (
+      (this.plans.hasValue() ? this.plans.value() : []).some(
+        (p) => p.portfolio_id === id && p.status !== 'ended' && p.terms.target.kind === 'mix',
+      )
+    ) {
+      errors['portfolio'] = t(
+        'Another fixed mix plan already runs this portfolio. Change that plan, or pick another portfolio.',
+      );
+    }
   }
 
   async save(): Promise<void> {

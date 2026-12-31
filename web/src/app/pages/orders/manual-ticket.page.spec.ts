@@ -343,6 +343,37 @@ describe('ManualTicketPage', () => {
     expect(http.match(() => true)).toHaveLength(0);
   });
 
+  it('warns that a paper limit would not fill, and places nothing (REQ-EXEC-MAN-21)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    pick(el, 'Order type', 'Limit');
+    type(el, '#mo-limit', '24.5');
+    button(el, 'Review order').click();
+    const req = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    req.flush(result({ order_type: 'limit', limit_price: 24.5, fills_now: false }));
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(el.querySelector('#mo-limit-error')?.textContent).toContain(
+      'Your limit is below the last close, $25.00',
+    );
+    expect(el.textContent).toContain('Nothing was placed.');
+    // Another price clears the warning.
+    type(el, '#mo-limit', '25');
+    fixture.detectChanges();
+    expect(el.querySelector('#mo-limit-error')).toBeNull();
+    expect(el.textContent).not.toContain('Nothing was placed.');
+    expect(http.match((r) => r.url === '/api/orders/manual')).toHaveLength(0);
+  });
+
+  it('marks the reason as needed, with its rule, before anything is typed', async () => {
+    setup();
+    const el = await render();
+    expect(el.querySelector('label[for="mo-reason"]')?.textContent).toContain('(needed)');
+    expect(el.querySelector('#mo-reason')?.getAttribute('aria-required')).toBe('true');
+    expect(el.querySelector('#mo-reason-hint')?.textContent).toContain('3 letters or more');
+  });
+
   it('asks for a reason of 3 letters or more before anything is sent (PO-03)', async () => {
     setup();
     const el = await render();
