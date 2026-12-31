@@ -125,6 +125,11 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
           <span data-failed-check>{{ c.reason || c.name }}</span>
         </p>
       }
+      @if (o.risk.largeOrder && actionable()) {
+        <p class="note" data-large-order>
+          {{ 'This is a large order. You type its amount when you approve it.' | t }}
+        </p>
+      }
       @if (o.sources.length) {
         <p class="note sources">
           {{ 'From' | t }}

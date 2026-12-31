@@ -56,7 +56,7 @@ import math
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Protocol, cast, runtime_checkable
 
 import numpy as np
@@ -407,12 +407,15 @@ def market_panel(
     """The :class:`MarketPanel` of ``tickers`` with bars in ``[start, end]``
     (split and dividend adjusted the factor engine's way). When
     ``cost_model`` reads lagged statistics they are computed from earlier
-    bars only, with the engine's warm-up before ``start``. Every ticker of
+    bars only, with the engine's warm-up before ``start``. Prices are in the
+    major unit of each ticker's own currency: nothing is converted, so a
+    basket in several currencies is ranked on local returns. Every ticker of
     ``tickers`` is a column, also one without bars. Membership gates the
     decisions (the scores), never the marks, so every bar is loaded."""
     from stonks.backtest.fills import lagged_market_stats
     from stonks.core.timeutil import day_start
     from stonks.factors.engine import prepare_bars, read_bars
+    from stonks.fx.units import price_scales
     from stonks.store.corporate_actions import LakeCorporateActions
 
     names = list(dict.fromkeys(tickers))
@@ -427,6 +430,8 @@ def market_panel(
     raw = pd.DataFrame(raw.loc[np.isfinite(close) & (close > 0)]).reset_index(drop=True)
     actions = LakeCorporateActions(lake).load(names)
     prepared = prepare_bars(raw, actions)
+    # pounds, not pence: the least fee and the cash are in the major unit
+    scale = price_scales(lake, names)
 
     def wide(frame: pd.DataFrame, column: str) -> pd.DataFrame:
         long = frame.drop_duplicates(["timestamp", "ticker"], keep="last")
@@ -443,7 +448,8 @@ def market_panel(
         lagged["ticker"] = np.asarray(raw["ticker"])
         lagged["timestamp"] = np.asarray(pd.to_datetime(raw["timestamp"]))
         stats = {name: wide(lagged, name) for name in _STATS}
-    opens, closes = wide(prepared, "open"), wide(prepared, "close")
+    unit = np.array([scale.get(t, 1.0) for t in names])
+    opens, closes = wide(prepared, "open") * unit, wide(prepared, "close") * unit
     volumes = wide(prepared.assign(volume=prepared["volume"] / prepared["vf"]), "volume")
     factor = wide(prepared, "pf")
     index = pd.DatetimeIndex(opens.index)
@@ -496,11 +502,13 @@ def price_trades(
     asset_classes: Sequence[AssetClass] | None = None,
     stats: Mapping[str, np.ndarray] | None = None,
     periods_per_year: Sequence[float | None] | None = None,
+    day: date | None = None,
     exact: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """``(fill prices, fees)`` of one side's trades, in raw units, from
     ``cost_model``. The default :class:`AssetClassCostModel` settings
-    (square root impact, class spreads, no commission schedule) are priced
+    (square root impact, class spreads, no commission schedule and no market
+    tax on a known ticker) are priced
     as arrays. Anything else, or ``exact=True``, calls
     ``cost_model.cost`` trade by trade, the broker's own path."""
     if side not in ("buy", "sell"):
@@ -535,6 +543,7 @@ def price_trades(
                 sigma_daily=stat("sigma_daily"),
                 half_spread_bps=stat("half_spread_bps"),
                 periods_per_year=None if periods_per_year is None else periods_per_year[k],
+                day=day,
             )
         )
         fills[k], fees[k] = cost.fill_price, cost.fee
@@ -579,6 +588,8 @@ def _array_rates(model: CostModel, classes: Sequence[AssetClass]) -> _Rates | No
     s = model.settings
     per_class = [s.for_asset_class(c) for c in classes]
     charged = s.commissions.commission_multiplier != 0
+    if charged and s.market_taxes.charges:
+        return None
     if charged and any(c.commission != "none" or c.us_sell_fees for c in per_class):
         return None
     algo = model.algo
@@ -764,6 +775,7 @@ class _Book:
             asset_classes=[self.classes[c] for c in cols],
             stats={k: v[i, cols] for k, v in self.stats.items()} if self.stats else None,
             periods_per_year=[self.periods[c] for c in cols],
+            day=cast(pd.Timestamp, self.panel.opens.index[i]).date(),
         )
         notional = raw_qty * fills
         adverse = raw_qty * np.abs(fills - raw_open)

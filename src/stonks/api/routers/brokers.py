@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded, person
 from stonks.app.broker_gateways import GatewayHealthService, GatewayHealthView
@@ -56,3 +57,7 @@ def get_broker_gateways(
         key=person(principal),
         what="the broker connection",
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

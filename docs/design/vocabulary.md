@@ -98,6 +98,7 @@ A strategy drawn in Build a strategy is made of blocks. The words of each block,
 | Off, Not used, Needs setup, Failed, Check this, Updating, Ready | Κλειστό, Δεν χρησιμοποιείται, Χρειάζεται ρύθμιση, Απέτυχε, Ελέγξτε το, Ενημερώνεται, Έτοιμο | What a block says about itself. The first that applies is shown. |
 | Chosen knowing what happened later | Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα | Names typed by hand. Shown with the block and beside every result. |
 | Map | Χάρτης | The blocks left to right through the five columns, from 1100 px wide. Never "graph", "canvas" or "flow". |
+| Place | Θέση | One spot on a block that can take the connection being made. Never port, socket or target. |
 | Steps | Βήματα | The step list: the blocks top to bottom in the order the strategy works. Never "graph" or "flow". |
 | In words | Με λόγια | The strategy read as sentences. For reading: a tap on a sentence opens its block. |
 | Edit in steps | Αλλαγές στα βήματα | On a phone the map is for reading, and changes are made in Steps. |
@@ -347,6 +348,14 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |
 | Auto-demote | Passing the stop point moves the strategy back to On trial by itself. |
 | A strategy you follow stopped | The question a retired strategy leaves its followers. The answers are "Sell at the next run" and "Keep them". Nothing is sold before an answer. |
+| What moves together | The Insights page on which holdings rise and fall alike. Never "correlation matrix". |
+| Share of the risk | A holding's part of the portfolio's ups and downs, always beside its Share of the money. Never "risk contribution". |
+| Independent bets | How many equal, unrelated holdings would spread risk as well. |
+| Very alike, Alike, Somewhat alike, Hardly alike, Opposite ways | How two names move, from 0.8, 0.6, 0.3 and -0.2 up, and below that. The figure always stands beside the word. |
+| Act like one | Names that are 0.6 alike or more on average. |
+| Swing in a year | How far the value moves up or down in a usual year (volatility). |
+| No figure for these | Names left out for lack of history, each with its reason. Never a zero. |
+| Try a basket | Compare the portfolio with and without a purchase. It never orders. |
 
 ## Assistant words
 
@@ -483,6 +492,9 @@ The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). T
 | Ticker | Σύμβολο |
 | Option (the contract) | Δικαίωμα |
 | Lot, Cost basis | Παρτίδα, Κόστος κτήσης |
+| What moves together, Alike | Τι κινείται μαζί, Μοιάζουν |
+| Share of the risk, Share of the money | Μερίδιο του κινδύνου, Μερίδιο των χρημάτων |
+| Independent bets | Ανεξάρτητα στοιχήματα |
 | Rebalance | Αναπροσαρμογή |
 | Slippage, Margin, Short sale | Ολίσθηση, Περιθώριο, Ανοιχτή πώληση |
 | Playbook | Σενάριο |

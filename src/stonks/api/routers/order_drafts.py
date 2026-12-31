@@ -11,9 +11,11 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.order_drafts import (
     OrderDraftApproval,
+    OrderDraftApprove,
     OrderDraftCreate,
     OrderDraftDecision,
     OrderDraftView,
@@ -67,11 +69,16 @@ def create_order_draft(
     dependencies=needs(Permission.ORDER_APPROVE),
 )
 def approve_order_draft(
-    draft_id: DraftId, services: ServicesDep, principal: PrincipalDep
+    draft_id: DraftId,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: OrderDraftApprove | None = None,
 ) -> OrderDraftApproval:
     """Place a pending draft as a manual order, through the kill switch,
-    every halt and every risk rule. Needs a fresh second factor."""
-    return services.order_drafts.approve(principal, draft_id)
+    every halt and every risk rule. Needs a fresh second factor. A large
+    order answers 409 `large_order_unconfirmed` with the amount to type and
+    keeps waiting: approve it again with confirm_amount."""
+    return services.order_drafts.approve(principal, draft_id, body)
 
 
 @router.post(
@@ -104,3 +111,7 @@ def recheck_order_draft(
     and needs its own review; the old one can never be approved. Asking
     twice returns the same new draft."""
     return services.order_drafts.recheck(principal, draft_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

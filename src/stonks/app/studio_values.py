@@ -34,13 +34,15 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.fair_tests import FairTests
-from stonks.app.serialize import UtcInput
-from stonks.app.studio_flow import StudioFlow, Text, roles_of
+from stonks.app.serialize import UtcDatetime, UtcInput
+from stonks.app.studio_flow import StudioFlow, Text, roles_of, stored_list
+from stonks.app.universe_access import UniverseAccess
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
 from stonks.strategies.flow.blocks.decide_hold import DecideHold
+from stonks.strategies.flow.blocks.decide_market import DecideMarket
 from stonks.strategies.flow.checking import check
 from stonks.strategies.flow.document import FlowDocument
 from stonks.strategies.flow.rules_v1 import open_rules
@@ -80,6 +82,10 @@ PAUSE_WORDS: dict[str, Words] = {
         "Ο διακομιστής έχει λίγη μνήμη, και οι τιμές περιμένουν να ελευθερωθεί.",
     ),
 }
+CORRECTIONS = Words(
+    "Figures may include later corrections.",
+    "Τα στοιχεία ίσως περιέχουν μεταγενέστερες διορθώσεις.",
+)
 YOU_CHOSE = Words("You chose these", "Τις επιλέξατε εσείς")
 TEST_CHANGED = Words(
     "The rules changed since this test, so these are the values of the rules as they are now.",
@@ -237,6 +243,17 @@ class BlockValue(BaseModel):
     count: ValueCount | None = None
     rows: list[LimitRow] | None = None
     not_used: bool = False
+    known_at: UtcDatetime | None = Field(
+        default=None,
+        description="When this value became known, never earlier than what it reads.",
+    )
+    published: date | None = Field(
+        default=None, description="A company figure: the day its newest report came out."
+    )
+    corrections: Text | None = Field(
+        default=None,
+        description="Said when Stonks first loaded the reports behind this value after the day.",
+    )
     scope: Text | None = Field(
         default=None, description="Said with a value that compares the names shown."
     )
@@ -414,6 +431,12 @@ class StudioValues:
         latest = min(end, today) if end is not None else today
         day = min(request.day, latest) if request.day is not None else latest
         document = flow.as_json()
+        named = stored_list(flow)
+        if named is not None:
+            # its owner may have stopped sharing it since it was saved
+            UniverseAccess(self._ctx).check_user(
+                None if principal is None else principal.user_id, named
+            )
         interval = Interval.parse(flow.decides.interval)
         tested = self._test(draft_id, request, principal)
         whole = tested is not None and len(tested.names) <= settings.trace_names
@@ -643,6 +666,10 @@ class StudioValues:
                 self._reports.popitem(last=False)
         return reports
 
+    def bars_until(self, lake: Any, ticker: str, interval: Interval, day: date) -> NameBars | None:
+        """``ticker``'s bars up to ``day``, as the block values read them."""
+        return self._name_bars(lambda: lake, ticker, interval, day)
+
     def _name_bars(
         self, lake: Callable[[], Any], ticker: str, interval: Interval, day: date
     ) -> NameBars | None:
@@ -705,6 +732,8 @@ class ChoosableNames:
             self._typed = []
         elif choose["kind"] == "names.typed":
             self._typed = [str(t) for t in settings.get("tickers") or []]
+        elif choose["kind"] == "names.stored":
+            production = str(settings.get("universe") or "")
         self._classes = sorted(settings.get("asset_classes") or ["equity"])
         self._interval = str((document.get("decides") or {}).get("interval") or "1d")
         self._stored = production if isinstance(production, str) else tuple(production)
@@ -791,12 +820,11 @@ def _decided(bars: NameBars | None, filled: datetime) -> datetime | None:
 
 
 def _gate_of(document: Mapping[str, Any]) -> RegimeGate | None:
-    """The market filter of the flow's rules, or ``None``. Only a flow whose
-    Hold block sets one is compiled."""
-    held = [
-        b.get("set") or {} for b in document.get("blocks", []) if b.get("kind") == DecideHold.kind
-    ]
-    if not any(
+    """The market filter of the flow's rules, or ``None``. Only a flow with a
+    market block, or whose Hold block sets one, is compiled."""
+    blocks = [b for b in document.get("blocks", []) if not b.get("off")]
+    held = [b.get("set") or {} for b in blocks if b.get("kind") == DecideHold.kind]
+    if not any(b.get("kind") == DecideMarket.kind for b in blocks) and not any(
         s.get("market_above_average") or s.get("calm_vix_at_most") is not None for s in held
     ):
         return None
@@ -879,7 +907,8 @@ def _ready(base: FlowValues, result: dict[str, Any]) -> FlowValues:
         scope = raw.get("scope")
         blocks.append(
             BlockValue(
-                **{k: v for k, v in raw.items() if k not in ("scope", "value")},
+                **{k: v for k, v in raw.items() if k not in ("scope", "value", "corrections")},
+                corrections=Text.of(CORRECTIONS) if raw.get("corrections") else None,
                 current=raw.get("value"),
                 reason_text=Text.of(words) if words is not None else None,
                 scope=Text.of(Words(scope["en"], scope["el"])) if scope else None,

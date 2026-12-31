@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from stonks.telegram.api import Button, TelegramApi, TelegramApiError, TelegramUpdate
+from stonks.telegram.api import Button, TelegramApi, TelegramApiError, TelegramUpdate, UpdateBatch
 
 
 @dataclass
@@ -53,13 +53,14 @@ class FakeTelegramApi(TelegramApi):
         self.pending.append(update)
         return update
 
-    def get_updates(self, offset: int | None, timeout: int) -> list[TelegramUpdate]:
+    def get_updates(self, offset: int | None, timeout: int) -> UpdateBatch:
         self.offsets.append(offset)
         if self.poll_error is not None:
             raise self.poll_error
         if offset is not None:
             self.pending = [u for u in self.pending if u.update_id >= offset]
-        return list(self.pending)
+        last = max((u.update_id for u in self.pending), default=None)
+        return UpdateBatch(tuple(self.pending), last)
 
     def send_message(self, chat_id: str, text: str, buttons: Sequence[Button] = ()) -> None:
         if self.send_error is not None:

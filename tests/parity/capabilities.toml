@@ -75,6 +75,15 @@ cli = ["stonks ingest backfill failed", "stonks ingest backfill retry"]
 mcp = { limited = "operator job for admins; backfill_status shows how many units failed" }
 
 [[capability]]
+id = "ingest.backfill_preview"
+domain = "data"
+title = "Say what a backfill phase that runs only on request would read again, and how long it takes"
+routes = ["GET /api/ingest/backfill/preview"]
+console = { limited = "operator job for admins, looked at and started from the CLI" }
+cli = "stonks ingest backfill preview"
+mcp = { limited = "operator job for admins, looked at and started from the CLI" }
+
+[[capability]]
 id = "data.jobs"
 domain = "data"
 title = "See how long ago each scheduled data job last succeeded"
@@ -187,6 +196,15 @@ cli = { limited = "research reads live in the console and MCP" }
 mcp = "get_bars"
 
 [[capability]]
+id = "market.filed_accounts"
+domain = "data"
+title = "Read a company's quarters, last twelve months and ratios from its SEC filings (REQ-LEAD-HIST-12)"
+routes = ["GET /api/market/instruments/{ticker}/filed-accounts"]
+console = { limited = "read through the assistant, no page shows it yet" }
+cli = { limited = "research reads live in the console and MCP" }
+mcp = "get_filed_accounts"
+
+[[capability]]
 id = "market.coverage"
 domain = "data"
 title = "Data coverage"
@@ -212,6 +230,15 @@ routes = ["GET /api/market/breadth"]
 console = "getMarketBreadth"
 cli = { limited = "a display card read live in the console and MCP" }
 mcp = "get_market_breadth"
+
+[[capability]]
+id = "today.markets"
+domain = "data"
+title = "Today: what moved in what you hold and watch, exchange hours, index charts, headlines (REQ-UX-TODAY-12)"
+routes = ["GET /api/today/markets"]
+console = "getTodayMarkets"
+cli = { limited = "calendars show, calendars news and schedule next answer these in the shell" }
+mcp = { limited = "get_calendar, get_news and get_chart already give an agent these facts" }
 
 [[capability]]
 id = "market.data_coverage"
@@ -1008,6 +1035,15 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["get_flow_schema", "check_flow", "get_strategy_flow"]
 
 [[capability]]
+id = "studio.tradingview"
+domain = "studio"
+title = "A strategy as a TradingView script, with what the script leaves out"
+routes = ["GET /api/studio/drafts/{draft_id}/tradingview", "GET /api/studio/strategies/{strategy_id}/tradingview"]
+console = ["getDraftTradingView", "getStrategyTradingView"]
+cli = "stonks studio tradingview"
+mcp = { limited = "a person takes the file to TradingView themselves" }
+
+[[capability]]
 id = "studio.versions"
 domain = "studio"
 title = "A draft's versions, going back to one, and copies"
@@ -1015,6 +1051,33 @@ routes = ["GET /api/studio/drafts/{draft_id}/revisions", "POST /api/studio/draft
 console = ["listDraftRevisions", "restoreDraftRevision", "duplicateDraft", "createDraftFromStrategy"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = { limited = "a person goes back or copies in the Studio, and create_draft copies rules" }
+
+[[capability]]
+id = "studio.compare_versions"
+domain = "studio"
+title = "Two versions of a draft side by side, and newer versions of its blocks"
+routes = ["GET /api/studio/drafts/{draft_id}/compare", "GET /api/studio/drafts/{draft_id}/upgrades"]
+console = ["compareDraftVersions", "listDraftUpgrades"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["compare_draft_versions", "get_draft_upgrades"]
+
+[[capability]]
+id = "studio.final_check"
+domain = "studio"
+title = "The one final check of a strategy on the months kept back"
+routes = ["GET /api/studio/drafts/{draft_id}/lockbox", "POST /api/studio/drafts/{draft_id}/lockbox"]
+console = ["getDraftLockbox", "openDraftLockbox"]
+cli = { limited = "it happens once per strategy, so only its maker does it, in a signed-in browser" }
+mcp = { limited = "it happens once and can't be undone, so the assistant never does it" }
+
+[[capability]]
+id = "studio.files"
+domain = "studio"
+title = "A strategy as a file: look at what goes along, export and import"
+routes = ["GET /api/studio/drafts/{draft_id}/export", "POST /api/studio/drafts/{draft_id}/export", "POST /api/studio/imports"]
+console = ["previewDraftExport", "exportDraft", "importDraft"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "a person looks at what leaves with a file first, and create_draft takes a flow" }
 
 [[capability]]
 id = "studio.first_visit"
@@ -1237,6 +1300,15 @@ cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person opens a book, an assistant should not" }
 
 [[capability]]
+id = "portfolios.close"
+domain = "portfolio"
+title = "Close a portfolio: archived, history kept"
+routes = ["DELETE /api/portfolios/{portfolio_id}"]
+console = { limited = "API only for now: the console's pause, resume and archive actions are REQ-ACCT-PF-5" }
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person closes a book, an assistant should not" }
+
+[[capability]]
 id = "portfolios.trading_scope"
 domain = "portfolio"
 title = "Choose the asset classes and markets a portfolio may open"
@@ -1302,6 +1374,15 @@ cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
 
 [[capability]]
+id = "insights.together"
+domain = "insights"
+title = "What moves together, who carries the risk, and what a basket would change"
+routes = ["POST /api/insights/together"]
+console = "getTogether"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_moves_together"
+
+[[capability]]
 id = "records.seal"
 domain = "insights"
 title = "Declare a portfolio's record before it starts, seal each session, correct and verify it"
@@ -1327,6 +1408,15 @@ routes = ["GET /api/insights/strategy-returns"]
 console = { limited = "read through the API and MCP until the record page shows it (REQ-LEAD-GAP-7)" }
 cli = { limited = "a trader reads it through the API and MCP" }
 mcp = "get_strategy_returns"
+
+[[capability]]
+id = "insights.value_change"
+domain = "insights"
+title = "Why a portfolio's value changed over a period, by cause and by holding"
+routes = ["GET /api/insights/value-change"]
+console = "getValueChange"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_value_change"
 
 [[capability]]
 id = "insights.period_report"
@@ -1539,7 +1629,7 @@ mcp = { limited = "get_journal_breakdown by mistake returns the same figures" }
 id = "journal.playbooks"
 domain = "journal"
 title = "Playbooks"
-routes = ["GET /api/journal/playbooks", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
+routes = ["GET /api/journal/playbooks", "GET /api/journal/playbooks/{playbook_id}", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
 console = ["listPlaybooks", "createPlaybook", "updatePlaybook"]
 cli = ["stonks journal playbooks", "stonks journal playbook-add", "stonks journal playbook-edit"]
 mcp = "list_playbooks"
@@ -2188,6 +2278,15 @@ cli = "python -m stonks.connections sync"
 mcp = "sync_connection"
 
 [[capability]]
+id = "connections.sync_all"
+domain = "connections"
+title = "Sync every connection at once: what worked and what failed, each with a reason"
+routes = ["POST /api/connections/sync"]
+console = { limited = "the Connections page syncs each connection from its own row; one call for all of them serves scripts and MCP clients" }
+cli = "python -m stonks.connections sync"
+mcp = "sync_all_connections"
+
+[[capability]]
 id = "connections.disconnect"
 domain = "connections"
 title = "Disconnect"
@@ -2232,6 +2331,15 @@ title = "Keep your console language (English or Greek) on your account"
 routes = ["PUT /api/auth/me/language"]
 console = "setMyLanguage"
 cli = { limited = "a console preference; the shell has no language" }
+mcp = { limited = "a console preference, set from a browser session" }
+
+[[capability]]
+id = "auth.number_format"
+domain = "accounts"
+title = "Keep your region format for figures and dates on your account"
+routes = ["PUT /api/auth/me/format"]
+console = "setMyFormat"
+cli = { limited = "a console preference; the shell prints machine formats" }
 mcp = { limited = "a console preference, set from a browser session" }
 
 [[capability]]
@@ -2376,7 +2484,7 @@ domain = "assistant"
 title = "Find things to name with @ in a chat message"
 routes = ["GET /api/assistant/mentions"]
 console = { limited = "the composer's @ picker calls it (CHAT-CONV-11)" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat has no @ picker, name the thing in words" }
 mcp = { limited = "the MCP tools search each kind themselves" }
 
 [[capability]]
@@ -2845,6 +2953,15 @@ cli = { limited = "a fan is visual; the lab runs forecasters on the shell" }
 mcp = { limited = "research only and drawn for people; agents use the lab" }
 
 [[capability]]
+id = "charts.fetch"
+domain = "data"
+title = "Fetch a ticker's missing daily bars from its chart (REQ-UNIV-MKT-10)"
+routes = ["POST /api/charts/{ticker}/fetch"]
+console = "fetchChartData"
+cli = { limited = "the shell fetches bars with stonks universe ensure and ingest prices" }
+mcp = { limited = "agents fetch data through a lab run with ensure_data" }
+
+[[capability]]
 id = "charts.compare"
 domain = "data"
 title = "Compare tickers on one scale, with drawdown and rolling Sharpe"
@@ -3195,7 +3312,7 @@ console = [
   "saveAssistantAnswerToJournal",
   "setAssistantPresence",
 ]
-cli = { limited = "the assistant is an in-app chat, the CLI is already a direct tool" }
+cli = ["stonks chat", "stonks ask"]
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
 
 [[capability]]
@@ -3223,7 +3340,7 @@ domain = "assistant"
 title = "The chat event stream (AG-UI over SSE)"
 routes = ["GET /api/assistant/conversations/{conversation_id}/events"]
 console = { limited = "the console opens it with EventSource-style fetch, not the generated client" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = ["stonks chat", "stonks ask"]
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3232,7 +3349,7 @@ domain = "assistant"
 title = "Read a chat's queue"
 routes = ["GET /api/assistant/conversations/{conversation_id}/queue"]
 console = { limited = "the console reads the queue from the conversation and the stream" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "stonks chat reads the queue from the chat and the stream" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3259,7 +3376,7 @@ domain = "assistant"
 title = "Earlier versions of a skill"
 routes = ["GET /api/assistant/skills/{skill_id}/versions"]
 console = { limited = "read when a skill edit conflicts" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "skills are edited in the console" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3278,7 +3395,7 @@ console = [
   "updateAssistantMemory",
   "deleteAssistantMemory",
 ]
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "notes are kept in the console's assistant settings" }
 mcp = { limited = "an MCP client keeps its own memory" }
 
 [[capability]]
@@ -3287,7 +3404,7 @@ domain = "assistant"
 title = "An attachment's bytes or thumbnail"
 routes = ["GET /api/assistant/attachments/{attachment_id}/content"]
 console = { limited = "the console loads it as an image URL, not through the client" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat takes no files" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3296,7 +3413,7 @@ domain = "assistant"
 title = "Delete an uploaded attachment"
 routes = ["DELETE /api/assistant/attachments/{attachment_id}"]
 console = { limited = "removing a chip before send" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat takes no files" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3305,7 +3422,7 @@ domain = "assistant"
 title = "Shared bad answers for the eval set (admin)"
 routes = ["GET /api/assistant/admin/cases"]
 console = { limited = "admin review of shared cases" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "an admin decides it in the console" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3314,7 +3431,7 @@ domain = "assistant"
 title = "Read one shared case and the eval candidates waiting for review (admin)"
 routes = ["GET /api/assistant/admin/cases/{case_id}", "GET /api/assistant/admin/eval-candidates"]
 console = ["getAssistantCase", "listAssistantEvalCandidates"]
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "an admin decides it in the console" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3323,7 +3440,7 @@ domain = "assistant"
 title = "Promote a shared case into the eval set (admin)"
 routes = ["POST /api/assistant/admin/cases/{case_id}/promote"]
 console = { limited = "admin review of shared cases" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "an admin decides it in the console" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3332,7 +3449,7 @@ domain = "assistant"
 title = "Set the default model (admin)"
 routes = ["POST /api/assistant/admin/default-model"]
 console = { limited = "admin setting" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "an admin decides it in the console" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3341,7 +3458,7 @@ domain = "assistant"
 title = "The deprecated one-request chat stream"
 routes = ["POST /api/assistant/conversations/{conversation_id}/legacy-messages"]
 console = { limited = "kept one release for scripts; the console uses the agentic chat" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat uses the routes that replace it" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
@@ -3350,7 +3467,7 @@ domain = "assistant"
 title = "Approve or reject a legacy chat action (deprecated)"
 routes = ["POST /api/assistant/conversations/{conversation_id}/actions/{action_id}"]
 console = { limited = "kept one release for the legacy stream" }
-cli = { limited = "the assistant is an in-app chat" }
+cli = { limited = "the terminal chat uses the routes that replace it" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]

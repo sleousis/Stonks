@@ -4,9 +4,8 @@ Some markets quote in a minor unit. EODHD sends London prices in pence,
 and the lake keeps them as sent, marked by the instrument's currency
 (``GBX``). Brokers and cash work in the major unit (pounds). Production
 reads prices through :func:`price_scales` so every order's decision price,
-limit, stop and sizing is in the major unit. Research keeps the lake's
-units: a backtest prices, fills and values in one unit, so returns are the
-same.
+limit, stop and sizing is in the major unit. A backtest does the same, and
+converts other currencies into its own (:mod:`stonks.fx.account`).
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ from typing import Any
 import pandas as pd
 
 from stonks.core.options import is_option_id, parse_contract_id
-from stonks.fx.rates import normalize_currency
+from stonks.fx.rates import normalize_currency, quote_code
 
 #: The bar columns that hold a price (the rest, such as volume, never scale).
 PRICE_COLUMNS = ("open", "high", "low", "close", "adj_close", "vwap")
@@ -68,7 +67,7 @@ def quote_units(lake: Any, tickers: Iterable[str]) -> dict[str, str]:
     keeps its own code (``GBX`` for pence, also when a vendor writes
     ``GBp``). Tickers with no stored currency are left out."""
     codes = _stored_codes(lake, tickers)
-    return {t: "GBX" if c == "GBp" else c.upper() for t, c in codes.items()}
+    return {t: code for t, c in codes.items() if (code := quote_code(c)) is not None}
 
 
 def instrument_currencies(lake: Any, tickers: Iterable[str]) -> dict[str, str]:

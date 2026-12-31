@@ -348,3 +348,86 @@ def test_a_draft_backtest_stands_next_to_a_ticker_and_the_equal_weight_universe(
     ew_only = svc.jobs.wait(studio.submit_backtest(draft.id, _bt(benchmark="EW")).id, timeout=120)
     assert ew_only.result["benchmark"]["name"] == "EW"
     assert ew_only.result["equal_weight"] is None
+
+
+# ---- versions in words (REQ-FLOW-VER-1, -3) ----------------------------------
+
+
+def _later(clock, **by) -> None:
+    clock.at += timedelta(**by)
+
+
+def test_each_version_says_what_it_changed(studio, clock):
+    draft = studio.create_draft(DraftCreate(name="Trend", spec=TREND))
+    _later(clock, minutes=11)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 7}})
+    _later(clock, minutes=11)
+    studio.update_draft(draft.id, DraftUpdate(name="Slow trend"))
+    page = studio.revisions(draft.id, limit=2, offset=0)
+    assert [[t.en for t in r.changes] for r in page.items] == [
+        ["Renamed to “Slow trend”."],
+        ["“Average price (7)”: “Length” went from 5 to 7."],
+    ]
+    first = studio.revisions(draft.id, limit=2, offset=2).items[0]
+    assert (first.number, first.changes, first.tested) == (1, [], False)
+
+
+def test_a_tested_version_is_never_changed_or_thinned_out(studio, svc, clock):
+    draft = studio.create_draft(DraftCreate(name="Trend", spec=TREND))
+    job = studio.submit_backtest(draft.id, _backtest())
+    # a minute later: it would join the version, but that one has a result
+    _later(clock, minutes=1)
+    for period in range(6, 16):
+        _edit_blocks(
+            studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": period}}
+        )
+        _later(clock, minutes=1)
+    items = studio.revisions(draft.id, limit=50, offset=0).items
+    assert [(r.number, r.tested) for r in items] == [(2, False), (1, True)]
+    with svc.context.state() as state:
+        assert state.sql("SELECT revision FROM draft_runs WHERE job_id = ?", [job.id])[0][0] == 1
+
+    for period in (20, 21, 22):  # three versions in one week, long ago
+        _later(clock, minutes=20)
+        _edit_blocks(
+            studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": period}}
+        )
+    _later(clock, days=100)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 30}})
+    kept = studio.revisions(draft.id, limit=50, offset=0).items
+    assert [r.number for r in kept] == [6, 5, 1]  # the newest, the week's last, the tested one
+
+
+def _backtest():
+    from stonks.app.studio import DraftBacktestRequest
+
+    return DraftBacktestRequest(
+        universe=["UP.US", "DOWN.US"], start=date(2025, 11, 1), end=date(2026, 4, 1)
+    )
+
+
+def test_two_versions_side_by_side(studio, svc, clock):
+    draft = studio.create_draft(DraftCreate(name="Trend", spec=TREND))
+    alone = studio.submit_backtest(draft.id, _backtest())
+    assert svc.jobs.wait(alone.id, timeout=120).status == "succeeded"
+    _later(clock, minutes=11)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 7}})
+    half = studio.versions.compare(draft.id, 2, 1)
+    assert (half.before.number, half.after.number) == (1, 2)
+    assert half.before.result is not None and half.after.result is None
+    assert half.caveat is not None and half.caveat.en.startswith("Test both versions")
+
+    second = studio.submit_backtest(draft.id, _backtest())
+    assert svc.jobs.wait(second.id, timeout=120).status == "succeeded"
+    both = studio.versions.compare(draft.id, 1, 2)
+    assert both.caveat is None
+    assert [c.kind for c in both.changes] == ["changed"]
+    assert both.before.result.job_id == alone.id and both.after.result.job_id == second.id
+    assert (both.before.result.n_checks, both.after.result.n_checks) == (1, 2)
+    # few trades: no Sharpe to compare
+    assert both.after.result.sharpe is None
+
+    with pytest.raises(NotFoundError):
+        studio.versions.compare(draft.id, 1, 9)
+    with pytest.raises(ValidationError):
+        studio.versions.compare(draft.id, 1, 1)

@@ -6,11 +6,11 @@ that user (REQ-API-MCP-3 holds remotely too)."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
 import httpx2
 
-from stonks.mcp.client import ApiClient, ApiError, ApiUnavailableError, _code, _is_loopback
+from stonks.api_http import redact, token_may_go_to
+from stonks.mcp.client import ApiClient, ApiError
 
 
 class RemoteApiClient(ApiClient):
@@ -29,9 +29,7 @@ class RemoteApiClient(ApiClient):
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         super().__init__(base_url, token=None, timeout=timeout, transport=transport)
-        if not self.base_url.startswith("https://") and not _is_loopback(
-            httpx2.URL(self.base_url).host
-        ):
+        if not token_may_go_to(self.base_url):
             raise ValueError(
                 f"refusing to send user tokens over plain http to {self.base_url!r}; "
                 "use https or a loopback api_url"
@@ -46,22 +44,13 @@ class RemoteApiClient(ApiClient):
         return self._token_for_request() is not None
 
     def redact(self, text: str) -> str:
-        token = self._token_for_request()
-        return text.replace(token, "***") if token else text
+        return redact(text, self._token_for_request())
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+    def _request_headers(self) -> dict[str, str]:
         token = self._token_for_request()
         if token is None:
             raise ApiError("not signed in: reconnect the MCP client to sign in again", status=401)
-        headers = {"Authorization": f"Bearer {token}"}
-        try:
-            resp = await self._http.request(method, path, headers=headers, **kwargs)
-        except (httpx2.TransportError, httpx2.TimeoutException) as exc:
-            raise ApiUnavailableError(
-                f"Stonks API not reachable ({type(exc).__name__}). Is `stonks serve` running?"
-            ) from None
-        if resp.status_code >= 400:
-            raise ApiError(self._error_message(resp), status=resp.status_code, code=_code(resp))
-        if not resp.content:
-            return None
-        return resp.json()
+        return {"Authorization": f"Bearer {token}"}
+
+    def _unreachable(self, why: str) -> str:
+        return f"Stonks API not reachable ({why}). Is `stonks serve` running?"

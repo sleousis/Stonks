@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from stonks.accounts.audit import AuditLog
-from stonks.accounts.erasure import AccountErasure, ErasureRefused
+from stonks.accounts.erasure import AccountErasure, ErasureIncomplete, ErasureRefused
 from stonks.accounts.hooks.base import EraseContext
 from stonks.accounts.users import UserRepository
 from stonks.app.errors import ConflictError, NotFoundError
@@ -65,7 +65,11 @@ class AccountDeletion:
             if user.kind != "human" or user.deleted:
                 raise NotFoundError("this account no longer exists")
             AccountErasure(self._state).check(user)
-            self._stop(user_id, due=due, actor=actor)
+            held = self._stop(user_id, due=due, actor=actor)
+            if held:  # a way in stayed open: say so instead of "stopped"
+                raise ErasureIncomplete(
+                    held, "not everything could be stopped, so nothing was changed; try again"
+                )
             AuditLog(self._state).record(
                 actor,
                 "account.deletion_requested",
@@ -94,14 +98,17 @@ class AccountDeletion:
             "/login",
         )
 
-    def _stop(self, user_id: str, *, due: str, actor: str) -> None:
+    def _stop(self, user_id: str, *, due: str, actor: str) -> list[str]:
+        """Every hook's ``stop``. Returns the tables that refused a write."""
         now = _iso(self._clock())
         ctx = EraseContext(self._state, user_id, now=now, actor=actor, data_dir=self._data_dir)
         AccountErasure.stop(ctx)
+        held = ctx.settle()
         self._state.execute(
             "UPDATE users SET deletion_requested_at = ?, deletion_due_at = ? WHERE id = ?",
             [now, due, user_id],
         )
+        return held
 
     def cancel(self, user_id: str, *, actor: str, ip: str | None = None) -> bool:
         """Keep the account. False when nobody asked to delete it."""
@@ -119,7 +126,8 @@ class AccountDeletion:
 
     def run_due(self) -> dict[str, int]:
         """Erase every account past its day. One that is blocked again (a
-        live portfolio) waits for the next run and is logged."""
+        live portfolio) waits for the next run and is logged. So does one
+        that fails, and the others go on."""
         now = _iso(self._clock())
         ids = [
             r["id"]
@@ -127,7 +135,7 @@ class AccountDeletion:
                 "SELECT id FROM users WHERE deletion_due_at <= ? ORDER BY deletion_due_at", [now]
             )
         ]
-        erased = blocked = 0
+        erased = blocked = failed = 0
         erasure = AccountErasure(
             self._state, clock=self._clock, data_dir=self._data_dir, mailer=self._mailer
         )
@@ -140,13 +148,21 @@ class AccountDeletion:
                         continue
                     erasure.erase(user_id, actor=CLEANUP_ACTOR, by="self")
                 erased += 1
+            except ErasureIncomplete as exc:
+                blocked += 1
+                erasure.keep_due(user_id, exc, actor=CLEANUP_ACTOR)
             except ErasureRefused as exc:
                 blocked += 1
                 _log.warning("account.deletion_blocked", user_id=user_id, code=exc.code)
             except (ConflictError, NotFoundError):
                 blocked += 1
                 _log.warning("account.deletion_failed", user_id=user_id)
-        return {"erased": erased, "blocked": blocked}
+            except Exception as exc:  # one account never stops the others
+                failed += 1
+                _log.error(
+                    "account.deletion_failed", user_id=user_id, error_type=type(exc).__name__
+                )
+        return {"erased": erased, "blocked": blocked, "failed": failed}
 
     def _still_due(self, user_id: str, now: str) -> bool:
         return bool(

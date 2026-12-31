@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.operations import HealthReportView
@@ -168,3 +169,10 @@ def run_sample_check(body: SampleCheckRunBody, services: ServicesDep) -> SampleC
     last run is a month old (or now with ``force``) and store both match
     rates. Skips while ``[production.sample_check] enabled = false``."""
     return services.sample_checks.run(force=body.force)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(report_router),
+    Mount(router, "public"),
+)

@@ -50,11 +50,10 @@ from stonks.features.trend import max_gap, regression_momentum
 from stonks.logging import get_logger
 from stonks.portfolio.atr_parity import AtrConstructionInput
 from stonks.portfolio.base import get_constructor
-from stonks.strategies._common import LakeBarCaches
+from stonks.strategies._common import LakeBarCaches, is_fresh
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
-    is_fresh,
     lake_universe,
     orders_from_constructor,
     parse_universe,
@@ -227,7 +226,8 @@ class StocksOnTheMove(BaseStrategy):
             portfolio=portfolio,
             prices=prices,
             as_of=day,
-            atrs=ev.atrs if ev is not None else {},
+            # the bars are in the lake's unit, the book in its own money
+            atrs={t: a * portfolio.unit(t) for t, a in ev.atrs.items()} if ev is not None else {},
         )
         constructor = get_constructor(
             "atr_parity",

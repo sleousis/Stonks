@@ -74,15 +74,18 @@ import dataclasses
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal
+
+import pandas as pd
 
 from stonks.backtest.benchmark import AUTO_BENCHMARK_TICKER, normalize_spec
 from stonks.backtest.calendar import EXCHANGE_SESSIONS
 from stonks.core.interval import Interval
 from stonks.core.progress import counted
-from stonks.store.bars import prices_relation
+from stonks.core.timeutil import day_end, day_start
+from stonks.store.bars import bars_relation, prices_relation
 from stonks.strategies.base import strategy_data_tickers
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -134,17 +137,21 @@ def session_dates(
     lake: Any, tickers: Iterable[str], interval: Interval, start: date, end: date
 ) -> tuple[date, ...]:
     """The UTC days in ``[start, end]`` on which any of ``tickers`` has a
-    bar at ``interval``, sorted (the sessions of the module doc)."""
-    days: set[date] = set()
-    lo = datetime.combine(start, time.min)
-    hi = datetime.combine(end, time.max)
-    for ticker in dict.fromkeys(tickers):
-        frame = lake.get_bars(ticker, interval, start=lo, end=hi)
-        if frame is None or frame.empty:
-            continue
-        stamps = frame["timestamp"]
-        days.update(d for d in (ts.date() for ts in stamps) if start <= d <= end)
-    return tuple(sorted(days))
+    bar at ``interval``, sorted (the sessions of the module doc). The lake
+    lists the days itself, so no bar is loaded for it."""
+    universe = list(dict.fromkeys(tickers))
+    if not universe:
+        return ()
+    frame = lake.sql(
+        f"""
+        SELECT DISTINCT CAST(timestamp AS DATE) AS day
+          FROM {bars_relation(lake, universe, interval)}
+         WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
+         ORDER BY day
+        """,
+        [universe, interval.code, day_start(start), day_end(end)],
+    )
+    return tuple(day.date() for day in pd.DatetimeIndex(frame["day"]))
 
 
 @dataclass
@@ -200,6 +207,9 @@ class LabDataset:
     #: How a delisted holding settles, by its reason (``[backtest.delisting]``,
     #: REQ-DATA-ADJ-4). ``None``: the engine's defaults.
     delisting: DelistingSettings | None = None
+    #: The one currency every backtest keeps its book in (REQ-LAB-DATA-15).
+    #: ``None``: the one most of the universe trades in.
+    account_currency: str | None = None
     #: Trading sessions of the universe (see the module doc). Empty: the
     #: windows split by calendar days.
     sessions: tuple[date, ...] = ()

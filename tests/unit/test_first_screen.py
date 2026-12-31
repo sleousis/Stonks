@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 
-from stonks.app.first_screen import MAX_BYTES, answers, first_screen_paths
+from stonks.app.first_screen import LAST_READS, MAX_BYTES, answers, first_screen_paths
 
 
 def _collect(fetch, paths, **kw):
@@ -20,6 +20,8 @@ def test_the_picked_portfolio_goes_into_the_reads_that_take_one():
     assert plain[0] == "/api/auth/me"
     assert "/api/portfolio" in plain and "/api/orders?limit=50" in plain
     assert not any("{" in p or "portfolio_id" in p for p in plain)
+    # The footer on every page reads the version and the data provider.
+    assert "/api/deploys/version" in plain and "/api/sources" in plain
     picked = first_screen_paths("pf_1&x=2")
     assert "/api/portfolio?portfolio_id=pf_1%26x%3D2" in picked
     assert "/api/orders?limit=50&portfolio_id=pf_1%26x%3D2" in picked
@@ -34,6 +36,27 @@ def test_answers_come_as_they_finish():
     got = _collect(fetch, ["/slow", "/a", "/b"])
     assert [a.path for a in got] == ["/a", "/b", "/slow"]
     assert all(a.kind == "read" for a in got)
+
+
+def test_a_read_nobody_waits_for_starts_once_the_others_are_out():
+    """The markets part of Today is the biggest answer and sits below the
+    first screen, so it may not hold up the figures on it."""
+    done: list[str] = []
+
+    async def fetch(path):
+        if path == LAST_READS[0]:
+            assert sorted(done) == ["/a", "/slow"]
+        await asyncio.sleep(0.1 if path == "/slow" else 0)
+        done.append(path)
+        return "1"
+
+    got = _collect(fetch, [LAST_READS[0], "/slow", "/a"])
+    assert [(a.path, a.kind) for a in got] == [
+        ("/a", "read"),
+        ("/slow", "read"),
+        (LAST_READS[0], "read"),
+    ]
+    assert set(LAST_READS) <= set(first_screen_paths())
 
 
 def test_a_failed_late_or_refused_read_is_skipped_and_the_rest_arrive():

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "A fairer check on other stocks"
+el = "Πιο δίκαιος έλεγχος σε άλλες μετοχές"
+
+[body]
+en = "The Lab also tries your strategy on stocks it was not built on. It now picks stocks like yours, from the same exchange and with a similar amount of money changing hands. Before, it took the first names in the alphabet, so a new test can end differently."
+el = "Το Εργαστήριο δοκιμάζει τη στρατηγική σας και σε μετοχές στις οποίες δεν βασίστηκε. Διαλέγει πλέον μετοχές σαν τις δικές σας, από το ίδιο χρηματιστήριο και με παρόμοια αξία συναλλαγών. Πριν έπαιρνε τις πρώτες αλφαβητικά, άρα μια νέα δοκιμή μπορεί να βγει διαφορετική."

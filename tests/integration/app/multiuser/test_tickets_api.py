@@ -207,3 +207,26 @@ def test_a_decision_says_how_it_was_confirmed_and_why(app, client, settings, peo
     assert all(listed[i]["decided_at"] for i in ids)
     one = client.get(f"/api/tickets/{ids[0]}", headers=alice).json()
     assert one["decided_with"] == "code"
+
+
+def test_a_decision_names_where_it_was_made(app, client, settings, people):
+    """REQ-UX-XAREA-3: a ticket approved in Telegram or on the server says
+    so in the console ("Approved in Telegram"), from the decision's own
+    audit row. A rejection keeps its source too."""
+    _, ids = _book_with_tickets(settings, people["alice"], n=4)
+    actor = f"user:{people['alice']['id']}"
+    with SqliteState(settings.state.path) as state:
+        for ticket, way in zip(ids[:3], ("telegram", "cli", "session"), strict=True):
+            with acting_through(way):
+                decide_tickets(
+                    state, [ticket], approve=True, actor=actor, now=datetime.now(UTC), reason="ok"
+                )
+        with acting_through("token"):
+            decide_tickets(
+                state, [ids[3]], approve=False, actor=actor, now=datetime.now(UTC), reason="no"
+            )
+    alice = people["alice"]["headers"]
+    listed = {t["id"]: t for t in client.get("/api/tickets", headers=alice).json()["items"]}
+    assert [listed[i]["decided_source"] for i in ids] == ["telegram", "cli", "console", "api"]
+    one = client.get(f"/api/tickets/{ids[0]}", headers=alice).json()
+    assert one["decided_source"] == "telegram"

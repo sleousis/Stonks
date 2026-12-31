@@ -154,6 +154,9 @@ from stonks.ingest.sources.base import (
     QuotaExceededError,
     RequestMeter,
     SchemaDriftError,
+    SourceUnavailableError,
+    UnsupportedIntervalError,
+    is_transient,
     read_json_capped,
 )
 from stonks.ingest.sources.eodhd_options import fetch_option_quotes
@@ -515,6 +518,11 @@ def request_cost(path: str, costs: EodhdCallCosts | None = None) -> int:
     return (costs or _DEFAULT_COSTS).cost(path)
 
 
+class EodhdErrorAnswer(DataSourceError):
+    """A JSON object that only carries an error, sent with status 200. The
+    parsers look for rows and would read it as "no data"."""
+
+
 class EodhdAllEndpointsFailedError(DataSourceError):
     """Raised when every parallel sub-fetch in ``fetch_metadata`` failed
     with a transport-class error (network, HTTP, JSON decode). Free-tier
@@ -522,6 +530,11 @@ class EodhdAllEndpointsFailedError(DataSourceError):
     free-tier users and produce empty bundles instead. The pipeline's
     per-ticker soft-fail catches this so the run continues with the
     failed ticker recorded in ``tickers_failed``."""
+
+
+class EodhdUnreachableError(EodhdAllEndpointsFailedError, SourceUnavailableError):
+    """Every endpoint failed because EODHD did not answer, so the failure
+    says nothing about the ticker."""
 
 
 class EodhdFieldParseError(DataSourceError):
@@ -2319,7 +2332,7 @@ class EodhdDataSource(DataSource):
         until: date | None = None,
     ) -> Iterable[IntradayBar]:
         if interval.code not in self._INTRADAY_NATIVE:
-            raise ValueError(
+            raise UnsupportedIntervalError(
                 f"EODHD intraday supports {sorted(self._INTRADAY_NATIVE)}; "
                 f"use aggregation for {interval.code!r}"
             )
@@ -2511,12 +2524,12 @@ class EodhdDataSource(DataSource):
         results: dict[str, Any] = dict.fromkeys(_METADATA_ENDPOINTS)
         results.update({name: fut.result() for name, fut in futures.items()})
 
-        transport_failures = sum(1 for kind in errors.values() if kind == "transport")
-        if transport_failures == len(jobs):
+        kinds = list(errors.values())
+        if len(kinds) == len(jobs) and "free_tier" not in kinds:
             # Every endpoint failed with a network/HTTP/JSON error — that's
             # a real outage, not a steady-state empty bundle. Surface it so
             # the pipeline can record this ticker as failed.
-            raise EodhdAllEndpointsFailedError(
+            raise _all_failed(kinds)(
                 f"all {len(jobs)} metadata endpoints failed for {ticker} with transport errors"
             )
 
@@ -2645,12 +2658,13 @@ class EodhdDataSource(DataSource):
             ticker=ticker,
             errors=errors,
         )
-        if errors.get("fundamentals") == "transport":
+        kind = errors.get("fundamentals")
+        if kind is not None and kind != "free_tier":
             # Sole endpoint failed with a transport-class error — that's
             # an outage, not a steady-state empty bundle. Equity path
             # raises this when *all* endpoints fail; with a single
             # endpoint here, "all" and "the one" coincide.
-            raise EodhdAllEndpointsFailedError(
+            raise _all_failed([kind])(
                 f"sole metadata endpoint /fundamentals failed for {ticker} "
                 f"(non-equity, asset_class={asset_class})"
             )
@@ -2700,7 +2714,7 @@ class EodhdDataSource(DataSource):
         """Run ``fn`` and swallow *known-safe* error types so one blocked
         endpoint doesn't poison the rest of the metadata bundle. Only
         ``EodhdFreeTierError`` (subscription), ``requests.RequestException``
-        (transport), and JSON decode errors are suppressed — everything
+        (transport), JSON decode errors and error answers are suppressed — everything
         else (ValidationError, KeyError, AttributeError, TypeError) is a
         programming bug and propagates so tests can catch it.
 
@@ -2720,8 +2734,8 @@ class EodhdDataSource(DataSource):
                 reason=redact_secrets(str(exc), (self._api_key,)),
             )
             return None
-        except (requests.RequestException, json.JSONDecodeError) as exc:
-            errors[endpoint] = "transport"
+        except (requests.RequestException, json.JSONDecodeError, EodhdErrorAnswer) as exc:
+            errors[endpoint] = "outage" if is_transient(exc) else "refused"
             self._log.warning(
                 "eodhd.metadata.skipped_error",
                 ticker=ticker,
@@ -2734,8 +2748,9 @@ class EodhdDataSource(DataSource):
         """GET ``url`` and decode JSON, retrying only transient failures.
 
         Retried (with exponential backoff): connection errors, timeouts,
-        HTTP 429 and 5xx. Everything else — other 4xx, undecodable bodies,
-        programming errors — raises on the first attempt. 403 maps to
+        HTTP 429 and 5xx, and a body that is not JSON (:func:`is_transient`).
+        Everything else (other 4xx, programming errors) raises on the
+        first attempt. 403 maps to
         :class:`EodhdFreeTierError` without retry.
 
         The API key rides in the query string, and ``requests`` embeds the
@@ -2755,7 +2770,7 @@ class EodhdDataSource(DataSource):
                 raise redact_exception(exc, secrets) from None
             except Exception as exc:
                 redact_exception(exc, secrets)
-                retry = _is_retryable(exc) and attempt < self._max_retries
+                retry = is_transient(exc) and attempt < self._max_retries
                 self._log.warning(
                     "eodhd.request.failed",
                     url=url,
@@ -2788,7 +2803,7 @@ class EodhdDataSource(DataSource):
             raise EodhdQuotaExceededError(response.text.strip() or "HTTP 402 Payment Required")
         response.raise_for_status()
         try:
-            return read_json_capped(
+            payload = read_json_capped(
                 response, self.answer_guard.max_answer_bytes, what=_endpoint_of(url)
             )
         except ValueError:
@@ -2797,6 +2812,33 @@ class EodhdDataSource(DataSource):
             if any(marker in lowered for marker in _FREE_TIER_MARKERS):
                 raise EodhdFreeTierError(text.strip()) from None
             raise
+        said = _error_in(payload)
+        if said is not None:
+            if any(marker in said.lower() for marker in _FREE_TIER_MARKERS):
+                raise EodhdFreeTierError(said)
+            raise EodhdErrorAnswer(f"{_endpoint_of(url)} answered with an error: {said}")
+        return payload
+
+
+def _all_failed(kinds: Collection[str]) -> type[EodhdAllEndpointsFailedError]:
+    """The error for a ticker with no endpoint answered: an outage only when
+    every one of them was (a 404 on each is an unknown ticker)."""
+    if all(kind == "outage" for kind in kinds):
+        return EodhdUnreachableError
+    return EodhdAllEndpointsFailedError
+
+
+#: The keys of an answer that is only an error, and those that name it.
+_ERROR_TEXT_KEYS = frozenset({"error", "errors", "message", "detail"})
+_ERROR_ANSWER_KEYS = _ERROR_TEXT_KEYS | {"code", "status", "success"}
+
+
+def _error_in(payload: Any) -> str | None:
+    """What went wrong when ``payload`` holds an error and nothing else."""
+    if not isinstance(payload, dict) or not payload.keys() <= _ERROR_ANSWER_KEYS:
+        return None
+    said = [str(payload[k]) for k in sorted(_ERROR_TEXT_KEYS & payload.keys()) if payload[k]]
+    return "; ".join(said)[:200] or None
 
 
 def _names_the_key(body: str) -> bool:
@@ -2808,26 +2850,9 @@ def _names_the_key(body: str) -> bool:
     return any(marker in lowered for marker in _KEY_REFUSED_MARKERS)
 
 
-_RETRYABLE_TRANSPORT_ERRORS = (
-    requests.ConnectionError,
-    requests.Timeout,
-    requests.exceptions.ChunkedEncodingError,
-)
-
-
 def _endpoint_of(url: str) -> str:
     """The request path without the host, for messages (never the key)."""
     return url.split("/api", 1)[-1] or url
-
-
-def _is_retryable(exc: BaseException) -> bool:
-    """Transient failures only: transport errors, HTTP 429 and 5xx."""
-    if isinstance(exc, _RETRYABLE_TRANSPORT_ERRORS):
-        return True
-    if isinstance(exc, requests.HTTPError) and exc.response is not None:
-        status = exc.response.status_code
-        return status == 429 or status >= 500
-    return False
 
 
 #: Longest wait a ``Retry-After`` header can ask for (a bad header must not

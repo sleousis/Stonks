@@ -94,3 +94,16 @@
 .hint {
   color: var(--muted);
 }
+
+// A block that can be carried to the map. A finger that moves up or down
+// still scrolls the list: moving sideways, toward the map, picks it up.
+.choice.can-carry {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.carry-hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

@@ -59,9 +59,11 @@ from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
     RateLimitedError,
+    SourceUnavailableError,
     UnknownSymbolError,
     UnsupportedCapabilityError,
     check_answer_size,
+    is_transient,
 )
 from stonks.ingest.sources.sec_facts import parse_company_facts
 from stonks.logging import get_logger
@@ -120,6 +122,11 @@ class EdgarUnknownTickerError(EdgarError, UnknownSymbolError):
 
 class EdgarRateLimitedError(EdgarError, RateLimitedError):
     """EDGAR refused requests for going too fast (403 or 429)."""
+
+
+class EdgarUnavailableError(EdgarError, SourceUnavailableError):
+    """EDGAR is failing (a 5xx, or a page that is not JSON), so what it did
+    not send is not known."""
 
 
 #: Statuses the SEC answers when a client goes past its request rate.
@@ -310,17 +317,18 @@ def parse_form4(
 ) -> list[InsiderTransactionRow]:
     """The non-derivative trades of one Form 4. Derivative lines (option
     grants and exercises) are left out: they are not open-market trades.
-    Every row carries the Form 4's acceptance time as ``known_at``."""
+    Every row carries the Form 4's acceptance time as ``known_at``, its
+    accession number and form type, and the line's number in the report."""
     root = _xml(xml)
     owner = _find(root, "reportingOwner")
     relation, title = _relation(owner)
     name = _text(owner, "reportingOwnerId", "rptOwnerName")
     owner_cik = _text(owner, "reportingOwnerId", "rptOwnerCik")
     table = _find(root, "nonDerivativeTable")
+    entries = () if table is None else tuple(table)
+    trades = [e for e in entries if _local(e.tag) == "nonDerivativeTransaction"]
     rows: list[InsiderTransactionRow] = []
-    for line in [] if table is None else list(table):
-        if _local(line.tag) != "nonDerivativeTransaction":
-            continue
+    for number, line in enumerate(trades):
         traded = _day(_text(line, "transactionDate"))
         if traded is None:
             continue
@@ -346,6 +354,9 @@ def parse_form4(
                 ),
                 sec_link=url or filing.url,
                 known_at=filing.known_at,
+                accession_number=filing.accession_number,
+                line=number,
+                form=filing.form,
             )
         )
     return rows
@@ -496,6 +507,8 @@ class EdgarDataSource(DataSource):
                 raise EdgarError(f"EDGAR has no {url}")
             if status in _RATE_STATUS:
                 raise EdgarRateLimitedError(f"EDGAR answered {status} (too fast) for {url}")
+            if status >= 500:
+                raise EdgarUnavailableError(f"EDGAR answered {status} for {url}")
             if status >= 400:
                 raise EdgarError(f"EDGAR answered {status} for {url}")
             check_answer_size(response, self.answer_guard.max_answer_bytes, what=url)
@@ -506,7 +519,7 @@ class EdgarDataSource(DataSource):
         try:
             return self._get(url).json()
         except ValueError:
-            raise EdgarError(f"EDGAR sent no JSON for {url}") from None
+            raise EdgarUnavailableError(f"EDGAR sent no JSON for {url}") from None
 
     def _text(self, url: str) -> bytes:
         return self._get(url).content
@@ -621,6 +634,8 @@ class EdgarDataSource(DataSource):
             try:
                 rows.extend(parse_form4(self._text(raw), ticker=ticker, filing=filing, url=raw))
             except EdgarError as exc:
+                if is_transient(exc):
+                    raise  # EDGAR is failing or refusing: not this report's fault
                 # one unreadable report never costs the ticker's other trades
                 _log.warning(
                     "edgar.form4_skipped", accession=filing.accession_number, error=str(exc)
@@ -655,6 +670,8 @@ class EdgarDataSource(DataSource):
             try:
                 rows.extend(self._holdings_report(cik, filing, name, tickers))
             except EdgarError as exc:
+                if is_transient(exc):
+                    raise
                 # one unreadable report never costs the filer's other quarters
                 _log.warning(
                     "edgar.report_skipped", accession=filing.accession_number, error=str(exc)

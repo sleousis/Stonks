@@ -18,6 +18,7 @@ import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
+import { LargeOrderService } from '../../core/confirm/large-order.service';
 import {
   formatAgo,
   formatDateTime,
@@ -37,6 +38,7 @@ import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
 import { costsLine } from '../../shared/ui/order-costs';
 import { refusalOf } from '../orders/order-refusal';
 import { TaxPreviewPanel, type TaxQuestion } from '../orders/tax-preview';
+import { plainValue } from '../../core/http/open-enum';
 
 type DraftStatus = OrderDraftView['status'];
 
@@ -60,7 +62,9 @@ const SOURCES: Record<OrderDraftView['source'], string> = {
 /** A suggested order's status in trader words, with its pill tone. */
 export function draftStatus(status: DraftStatus): { label: string; tone: PillTone } {
   const known = STATUS[status];
-  return known ? { ...known, label: t(known.label) } : { label: status, tone: 'neutral' };
+  return known
+    ? { ...known, label: t(known.label) }
+    : { label: plainValue(status), tone: 'neutral' };
 }
 
 /** Who suggested the order, in lower case to sit inside a sentence. */
@@ -404,6 +408,7 @@ export class SuggestedOrders {
   private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);
   private readonly confirm = inject(ConfirmService);
+  private readonly largeOrders = inject(LargeOrderService);
   private readonly toasts = inject(ToastService);
   private readonly dialog = viewChild.required(StatusChangeDialog);
 
@@ -466,7 +471,7 @@ export class SuggestedOrders {
       },
       { label: t('Last close'), value: formatPrice(d.reference_price, currency) },
       { label: t('About'), value: formatMoney(d.notional, { currency }) },
-      costsLine(d.estimated_costs?.total ?? null, currency),
+      costsLine(d.estimated_costs?.total ?? null, currency, d.estimated_costs?.taxes),
     ];
   }
 
@@ -514,7 +519,11 @@ export class SuggestedOrders {
     this.busy.set(d.id);
     this.setProblem(d.id, null);
     try {
-      const { order } = await this.api.approve(d.id);
+      const approved = await this.largeOrders.send((confirmAmount) =>
+        this.api.approve(d.id, confirmAmount),
+      );
+      if (!approved) return; // stopped at the large order: the suggestion keeps waiting
+      const { order } = approved;
       if (order.status === 'rejected') {
         // Approved, but the order did not trade (cash, a broker rejection).
         this.setProblem(

@@ -15,8 +15,8 @@ whose asset class (when known) the strategy applies to.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Callable, Iterable
-from datetime import date, datetime, timedelta
+from collections.abc import Callable, Collection, Iterable
+from datetime import date, datetime
 from typing import Any
 
 from stonks.core.interval import Interval
@@ -24,13 +24,9 @@ from stonks.core.types import Order
 from stonks.logging import get_logger
 from stonks.portfolio.base import ConstructionInput, PortfolioConstructor
 from stonks.portfolio.orders import orders_from_targets
-from stonks.strategies._common import BarCache, as_datetime
+from stonks.strategies._common import as_datetime
 
 _log = get_logger("stonks.strategies.cross_section")
-
-#: A last bar older than this (calendar days) means the name stopped
-#: trading (delisted, halted): its frozen history must not rank.
-MAX_STALENESS_DAYS = 10
 
 
 def session_cutoff(as_of: Any) -> tuple[date, datetime]:
@@ -62,12 +58,6 @@ def lake_universe(lake: Any, asset_classes: Iterable[str]) -> list[str]:
     known = lake.get_asset_classes(tickers) if tickers else {}
     allowed = set(asset_classes)
     return [t for t in tickers if t not in known or known[t] in allowed]
-
-
-def is_fresh(cache: BarCache, ticker: str, cutoff: datetime) -> bool:
-    """True when ``ticker``'s latest bar as of ``cutoff`` is recent."""
-    last = cache.last_close(ticker, Interval.DAY_1, cutoff)
-    return last is not None and cutoff - last[0] <= timedelta(days=MAX_STALENESS_DAYS + 1)
 
 
 class CrossSectionMemo:
@@ -105,15 +95,18 @@ def orders_from_constructor(
     strategy_id: str,
     buffer_fraction: float = 0.0,
     allow_short: bool = False,
+    only: Collection[str] | None = None,
 ) -> list[Order]:
     """Size ``inp`` with ``constructor`` and diff the target book into
     orders (sells first; buys never spend more than cash plus proceeds).
-    ``allow_short`` diffs signed targets (roadmap 16.3)."""
+    ``allow_short`` diffs signed targets (roadmap 16.3). ``only`` are the
+    names that may be held (default: all of them): the others are sized with
+    the rest and then left out, so their share stays in cash."""
     book = constructor.target_weights(inp)
     if book.meta.get("unfunded"):
         _log.info("strategy.unfunded", strategy_id=strategy_id, tickers=book.meta["unfunded"])
     return orders_from_targets(
-        book.weights,
+        {t: w for t, w in book.weights.items() if only is None or t in only},
         inp.portfolio,
         inp.prices,
         buffer_fraction=buffer_fraction,

@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/assistant"
+
+[title]
+en = "The assistant reads the newest days"
+el = "Ο βοηθός διαβάζει τις πιο πρόσφατες ημέρες"
+
+[body]
+en = "When you ask about a long price or profit history, the assistant now answers from the newest days. Before, it could show an old price as the last one."
+el = "Όταν ρωτάτε για ένα μεγάλο ιστορικό τιμών ή κερδών, ο βοηθός απαντά πλέον από τις πιο πρόσφατες ημέρες. Πριν, μπορούσε να δείξει μια παλιά τιμή ως την τελευταία."

@@ -27,9 +27,11 @@ Three parts, each usable alone:
 
 The trading day is the UTC date of the bar close, which is the session
 date for US and European markets. The start of the day is the portfolio's
-last snapshot before that date (the previous tick). A name held without a
-prior close is priced at its first mark of the day. A fill is applied once
-its time has come on the clock, so a replay never sees a later fill early
+last snapshot before that date (the previous tick), its shares and its
+prior closes carried over a stock split since then: 100 shares at 600 open
+the day of a 10 for 1 split as 1,000 at 60. A name held without a prior
+close is priced at its first mark of the day. A fill is applied once its
+time has come on the clock, so a replay never sees a later fill early
 (P12). The high-water mark survives a restart: it is read back from the
 day's stored rows.
 """
@@ -44,11 +46,16 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.stream import QuoteTick, StreamBar, StreamEvent, TradeTick
+from stonks.core.timeutil import as_datetime
 from stonks.core.types import Portfolio
+from stonks.fx.units import price_scales
 from stonks.logging import get_logger
+from stonks.production.corporate_actions import ActionsFor, load_corporate_actions
 from stonks.production.intraday_pnl_settings import IntradayPnlSettings
 from stonks.production.ledger import ledger_columns, ledger_filter
+from stonks.production.share_basis import share_basis
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 
@@ -322,13 +329,35 @@ def load_day_start(state: SqliteState, portfolio_id: str, day: date) -> DayStart
     )
 
 
-def _managed_start(state: SqliteState, start: DayStart) -> DayStart:
+def _in_the_days_shares(
+    state: SqliteState, start: DayStart, actions: CorporateActions | None
+) -> DayStart:
+    """``start`` with the shares of its snapshot carried over the splits
+    between that day and the one that begins."""
+    since = start.as_of
+    if since is None:
+        return start
+    basis = share_basis(state, start.portfolio_id, actions, on=start.day)
+
+    def carried(held: Mapping[str, float]) -> dict[str, float]:
+        return {t: q * basis.factor(t, since) for t, q in held.items()}
+
+    return replace(
+        start,
+        positions=carried(start.positions),
+        sleeves={sid: carried(held) for sid, held in start.sleeves.items()},
+    )
+
+
+def _managed_start(
+    state: SqliteState, start: DayStart, actions: CorporateActions | None
+) -> DayStart:
     """``start`` narrowed to what the book owned when the day began (its
     fills before the day, capped by the account): the managed view of
     ``production.ownership``. The cash stays the account's, as in the tick."""
     from stonks.production.ownership import managed_view, owned_positions
 
-    owned = owned_positions(state, start.portfolio_id, before=start.day)
+    owned = owned_positions(state, start.portfolio_id, actions, on=start.day, before=start.day)
     view, _ = managed_view(Portfolio(cash=start.cash, positions=start.positions), owned)
     return replace(start, positions=dict(view.positions))
 
@@ -401,20 +430,32 @@ def _new_fills(
 
 
 def lake_reference_prices(lake: Any) -> ReferencePrices:
-    """Prior closes from the lake's daily ``prices`` (the raw close on the
-    last trading day before ``day``)."""
+    """Prior closes from the lake's daily ``prices``: the raw close on the
+    last trading day before ``day``, in the major currency unit (pounds, not
+    pence) and in the shares of ``day``."""
 
     def read(tickers: Sequence[str], day: date) -> dict[str, float]:
         if not tickers:
             return {}
         df = lake.sql(
-            "SELECT ticker, close FROM ("
-            " SELECT ticker, close, row_number() OVER (PARTITION BY ticker ORDER BY date DESC)"
+            "SELECT ticker, date, close FROM ("
+            " SELECT ticker, date, close,"
+            " row_number() OVER (PARTITION BY ticker ORDER BY date DESC)"
             f" AS rn FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?) AND date < ?)"
             " WHERE rn = 1",
             [sorted(set(tickers)), day],
         )
-        return {str(r.ticker): float(r.close) for r in df.itertuples(index=False) if r.close}
+        scales = price_scales(lake, tickers)
+        actions = load_corporate_actions(lake, tickers)
+        out: dict[str, float] = {}
+        for r in df.to_dict("records"):
+            if not r["close"]:
+                continue
+            ticker = str(r["ticker"])
+            closed = as_datetime(r["date"]).date()
+            split = actions.split_factor(ticker, after=closed, through=day)
+            out[ticker] = float(r["close"]) * scales.get(ticker, 1.0) / split
+        return out
 
     return read
 
@@ -659,6 +700,7 @@ class IntradayPnlTracker:
         state: SqliteState,
         portfolio_ids: Iterable[str],
         *,
+        actions_for: ActionsFor,
         marks: MarkBook | None = None,
         reference_prices: ReferencePrices | None = None,
         settings: IntradayPnlSettings | None = None,
@@ -673,6 +715,8 @@ class IntradayPnlTracker:
         #: view the daily tick and the engine use (the start positions the
         #: book's fills explain, never the owner's manual fills).
         self.managed = frozenset(managed)
+        #: The splits since the start of the day's snapshot.
+        self.actions_for = actions_for
         self.marks = marks if marks is not None else MarkBook()
         self.reference_prices = reference_prices
         self.snapshot_every = timedelta(minutes=cfg.snapshot_minutes)
@@ -732,9 +776,11 @@ class IntradayPnlTracker:
         self._portfolios = {}
         for pid in self.portfolio_ids:
             start = load_day_start(self.state, pid, day)
-            if pid in self.managed:
-                start = _managed_start(self.state, start)
             tickers = set(start.positions) | {t for s in start.sleeves.values() for t in s}
+            actions = self.actions_for(sorted(tickers))
+            start = _in_the_days_shares(self.state, start, actions)
+            if pid in self.managed:
+                start = _managed_start(self.state, start, actions)
             ref = dict(self.reference_prices(sorted(tickers), day)) if self.reference_prices else {}
             books = {PORTFOLIO_BOOK: _Book(PORTFOLIO_BOOK, PositionLedger(start.positions, ref))}
             books[PORTFOLIO_BOOK].cash = start.cash

@@ -103,7 +103,7 @@ def test_a_past_date_question_passes_as_of_and_labels_the_rest(tmp_path):
     bridge = PitBridge()
     h = harness(tmp_path, model, bridge=bridge)
     cid = h.conversation()
-    _turn(h, cid, "How was my book on 2025-06-30?")
+    _turn(h, cid, "How was AAPL in my book on 2025-06-30?")
     calls = dict(bridge.calls)
     assert calls["get_portfolio"] == {"exchange": "US", "as_of": "2025-06-30"}
     assert calls["search_instruments"] == {"ticker": "AAPL"}
@@ -138,12 +138,12 @@ def test_a_question_about_today_passes_no_as_of(tmp_path):
 
 
 def test_a_failing_check_sends_timed_out_and_never_breaks_the_turn(tmp_path, monkeypatch):
-    from stonks.assistant import chat_loop
+    from stonks.assistant.turn import grounding
 
     def boom(*a: Any, **k: Any) -> dict[str, Any]:
         raise RuntimeError("x")
 
-    monkeypatch.setattr(chat_loop, "build_grounding", boom)
+    monkeypatch.setattr(grounding, "build_grounding", boom)
     model = StreamModel(calls=_tool_then("Cash 1,000.", ToolCall("c1", "get_portfolio", {})))
     h = harness(tmp_path, model)
     cid = h.conversation()
@@ -234,9 +234,9 @@ def test_a_failing_name_lookup_leaves_the_check_as_it_was(tmp_path):
 
 
 def test_a_slow_name_lookup_never_holds_the_answer(tmp_path, monkeypatch):
-    from stonks.assistant import chat_loop
+    from stonks.assistant.turn import grounding
 
-    monkeypatch.setattr(chat_loop, "NAMES_SECONDS", 0.05)
+    monkeypatch.setattr(grounding, "NAMES_SECONDS", 0.05)
     release = threading.Event()
 
     def slow(tickers: Sequence[str]) -> dict[str, str]:

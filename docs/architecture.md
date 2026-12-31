@@ -76,7 +76,7 @@ flowchart LR
   API --> TICK
 ```
 
-The CLI opens the stores itself and reuses the services for lab and registry work. Its command modules share one bootstrap in `cli_common.py`: `shell_context` and `service` build the app context and migrate the stores, `call` turns a service refusal into a usage error (exit 2, no traceback), and `parse_day`, `require_day` and `split_csv` parse option values. The console and MCP always go through the API. The assistant calls the in-process MCP tools as the signed-in user. The intraday engine runs in its own process.
+The CLI opens the stores itself and reuses the services for lab and registry work. Its command modules share one bootstrap in `cli_common.py`: `shell_context` and `service` build the app context and migrate the stores, `call` turns a service refusal into a usage error (exit 2, no traceback), and `parse_day`, `require_day` and `split_csv` parse option values. `stonks chat` and `stonks ask` are clients of the running app (`terminal/`, with `prompt_toolkit` in one module). The console and MCP always go through the API. The assistant calls the in-process MCP tools as the signed-in user. The intraday engine runs in its own process.
 
 ## Building blocks
 
@@ -108,6 +108,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `insights` | Allocation, exposure, P&L and risk of any portfolio you own, and which strategies agree with each holding. |
 | `notify`, `telegram`, `price_alerts` | Operator alerts and per-user notifications (Web Push, email, webhook, Telegram), the Telegram bot, price alerts. Categories, producers and delivery rules: [notifications.md](notifications.md). |
 | `assistant` | The in-app AI assistant on a local model: the agentic chat (turns on the server, event log, queue, skills, attachments, widgets, suggested orders; [design](design/assistant-chat.md)), its safety gate and the AI research loop. |
+| `terminal` | `stonks chat` and `stonks ask` ([in the terminal](assistant.md#in-the-terminal)): a client of the running app's chat routes. Reads the event stream, removes control codes, lays the answer out in lines. Only `prompt.py` knows `prompt_toolkit`. |
 | `fx`, `tax` | FX conversion over the lake's rates, and yearly tax exports. See [tax](tax.md). |
 | `options` | Options research: pricing, chains, structures, strategies and risk. Off by default, never in the tick. See [options](design/options.md). |
 | `futures` | Futures for research and paper: a continuous series built forward, fills and rolls on dated contracts, sizing by full contract value with a 20% gap check. Nothing goes to a broker. See [futures](futures.md). |
@@ -272,11 +273,13 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 - **Soft fails:** a bad ticker, book, hook or channel is logged and skipped; the run records it.
 - **Idempotency:** upserts by primary key, orders by `client_id`, scheduled runs by `(job, run key)`, notifications by dedupe key.
 - **Testing:** TDD, hermetic by default, live tests behind `STONKS_RUN_LIVE_TESTS=1`.
+- **Routers:** each module in `api/routers/` declares `MOUNTS = (Mount(router, group),)` and is discovered (`api/mounts.py`), so a new domain edits no list. The group (`public`, `api`, `token`, `stream`, `metrics`) picks the auth dependency. A test fails when a route would hide behind another, so mount order never matters.
+- **REST conventions:** one filter and sort syntax, 202 with `Location` for a started job, `ETag` with 304 on unchanged reads, `If-Match` with 412 on shared records (`api/etag.py`), and open enums. Written in `docs/api/rest.md` (Conventions).
 - **Strict JSON:** every router is built with `route_class=SafeJSONRoute` (`api/safe_json.py`), so a NaN or Infinity in a result is `null`. A guard test fails on a router without it.
 - **CSV exports:** every cell goes through `core/csv_cells.escape_formula`, so a spreadsheet never runs a cell as a formula.
 - **Lists:** every record list answers a `Page` (`items`, `total`, `limit`, `offset`). Orders, fills, the audit log, jobs and lab runs also answer `next_cursor`: pass it back as `cursor` to read on, and rows added meanwhile never shift the page. Every paged query ends its sort in a unique key (`tests/unit/test_paged_sort_tiebreaker.py`).
 - **Contract rules:** `tests/contract/` checks the whole OpenAPI spec: snake_case domain names, `as_of` echoed by reads that take it, and a currency next to money. `GET /api/market/bars` answers adjusted prices unless `adjusted=false`, and says which.
-- **Breaking changes and deprecation:** CI runs `tools/openapi_diff.py` against the last release tag. A removed path, a removed or retyped field or a new required input needs a `### Breaking API changes` note in `CHANGELOG.md`. A deprecated route or field has a row in `app/deprecation.py` and answers with `Deprecation` and `Sunset` headers. It stays for at least one minor release.
+- **Breaking changes and deprecation:** CI runs `tools/openapi_diff.py` against the last release tag. A removed path, a removed or retyped field or a new required input needs a `### Breaking API changes` note in `CHANGELOG.md`. A new value of a response enum needs its name under `### New API values`. A deprecated route or field has a row in `app/deprecation.py` and answers with `Deprecation` and `Sunset` headers. It stays for at least one minor release.
 - **Inventory:** `uv run python -m stonks.inventory` lists every REST route, MCP tool and CLI command with the permission it needs. It is built from the code, and a test fails when a tool calls a path that is not a route.
 
 ## More

@@ -77,6 +77,7 @@ A node's `fraction`:
 3. A node with no children and a `total`: `done / total`, capped at 0.99 until the node finishes.
 4. A node with no children and no `total`: 0 while running.
 5. A legacy call `ctx.progress(f, message)` sets a floor on the root: `root.fraction = max(rolled_up, f)`, and `message` becomes the root's `detail`. With no steps at all the tree is just the root, so old handlers behave exactly as today.
+6. While the job runs, `root.fraction` is never below the highest value a snapshot already showed. A step that runs again or a later plan makes the sum smaller, and the bar waits. A stage that repeats the same work (a robustness test with several periods) counts its repeats (`run_tasks`), so its bar moves with the work.
 
 Parents plan their children up front with weights (`plan`), so the overall percent does not jump when a later stage starts. Weights are estimates of cost, not promises. Section 4 gives the defaults.
 
@@ -329,7 +330,7 @@ The live channel stays SSE with the existing 1 s poll fallback in `JobsService`.
 | Clock skew between server and browser | n/a | The client computes "ago" against the server time sent with each event (`server_time` on `JobEvent` and `Job`), not the browser clock. | Major |
 | Progress write hits `database is locked` | n/a | Writer skips this tick and retries; never blocks the handler. | Major |
 | A handler calls legacy `ctx.progress` and steps | n/a | Floor rule (2.2 point 5). The floor never pulls the bar backwards. | Minor |
-| Fraction goes backwards (a later plan adds work) | n/a | The displayed overall percent never decreases while running: the console holds the highest value seen and the server caps leaf fractions at 0.99. | Minor |
+| Fraction goes backwards (a later plan adds work) | n/a | The overall percent never decreases while running: the server (2.2 point 6) and the console both hold the highest value seen, and the server caps leaf fractions at 0.99. | Minor |
 | Remote worker loses its lease | Job requeued | `progress_json` is cleared with `progress`; the console shows queued again. | Minor |
 
 ## 9. Copy deck

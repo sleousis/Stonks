@@ -185,8 +185,10 @@ services:
     environment:
       STONKS_DATA_DIR: /data
       STONKS_LAB_EXECUTOR: worker
-      # One pool process per CPU the container may use.
+      # At most one pool process per CPU the container may use, and no more
+      # than fit in its memory limit (2 GB each, 1 GB kept for the worker).
       STONKS_LAB_MAX_WORKERS: ${STONKS_LAB_WORKER_CPUS:-2}
+      STONKS_LAB_MEMORY_RESERVE_GB: "1"
       # Per-run pool snapshots on the data volume, not the in-memory /tmp.
       TMPDIR: /data/lab_tmp
       # Read by the healthcheck below (python -m stonks.lab.offload alive).
@@ -329,18 +331,22 @@ services:
     mem_limit: ${STONKS_AI_MEMORY:-8g}
     # The chat's settings (CHAT-PERF-3): flash attention and an 8-bit KV
     # cache fit a 32k context on 10 GB, one request and one model at a time
-    # keep the GPU for the answer that runs. The healthcheck fails without them.
+    # keep the GPU for the answer that runs. The context length is the window
+    # of requests that name none (briefings and research go through /v1), so
+    # keep it the same as [assistant] num_ctx. The healthcheck fails without them.
     environment:
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: q8_0
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: "32768"
     healthcheck:
       test:
         - CMD-SHELL
         - >-
           [ "$$OLLAMA_FLASH_ATTENTION" = 1 ] && [ "$$OLLAMA_KV_CACHE_TYPE" = q8_0 ] &&
           [ "$$OLLAMA_NUM_PARALLEL" = 1 ] && [ "$$OLLAMA_MAX_LOADED_MODELS" = 1 ] &&
+          [ "$$OLLAMA_CONTEXT_LENGTH" = 32768 ] &&
           ollama list
       interval: 60s
       timeout: 10s
@@ -432,7 +438,7 @@ services:
   # output: the app redacts its own logs, nothing else does. Actions
   # (restart, shell) stay off: a restart here would skip the drain.
   dozzle:
-    image: amir20/dozzle:v11.6.4@sha256:0e06cdeceaeae483ef5cbd373f1350a129fc4e69d32b6e4c3248017694ca7d52
+    image: amir20/dozzle:v11.6.7@sha256:2bfe2e4a8616969a5a6e640a9c56919b11ac10257537d05ce4d250fede45a4b9
     profiles: ["dozzle"]
     restart: unless-stopped
     environment:

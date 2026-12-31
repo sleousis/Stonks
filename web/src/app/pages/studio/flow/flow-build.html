@@ -24,7 +24,21 @@
       @if (r.problems.length) {
         <ul>
           @for (p of r.problems; track $index) {
-            <li>{{ say(p.message) }} {{ say(p.fix.text) }}</li>
+            <li>
+              {{ say(p.message) }}
+              @if (p.fix.edits.length && !editor.retryable()) {
+                <button
+                  type="button"
+                  class="btn btn-compact"
+                  [disabled]="editor.saving()"
+                  (click)="fix($any(p.fix.edits), say(p.fix.text))"
+                >
+                  {{ say(p.fix.text) }}
+                </button>
+              } @else {
+                {{ say(p.fix.text) }}
+              }
+            </li>
           }
         </ul>
       } @else {
@@ -89,9 +103,11 @@
           [direction]="wide() ? 'across' : 'down'"
           [selected]="open()"
           [adding]="adding()"
+          [browsing]="browsing()"
           [readonly]="readonly() || !wide()"
           (opened)="openBlock($event)"
           (add)="addIn($event)"
+          (browse)="toggleBrowse()"
         />
       } @placeholder {
         <app-loading-state [label]="'Loading the map' | t" [rows]="6" />
@@ -121,6 +137,18 @@
           </fieldset>
         } @else if (adding(); as lane) {
           <ng-container *ngTemplateOutlet="addList; context: { $implicit: lane }" />
+        } @else if (browsing()) {
+          <app-add-block
+            id="map-add-all"
+            [lane]="null"
+            [only]="addableKinds()"
+            [catalogue]="editor.catalogue()"
+            [title]="'All blocks' | t"
+            [plain]="true"
+            (picked)="pickAny($event)"
+            (cancelled)="closeAdd()"
+            [roles]="addable()"
+          />
         } @else {
           <ng-container *ngTemplateOutlet="toFix" />
         }
@@ -158,7 +186,7 @@
     <p class="panel-lead">
       {{
         view() === 'map'
-          ? ('Pick a block to change it, or add one with a lane’s Add button.' | t)
+          ? ('Pick a block to change it, add one, or pull a line from its dot to connect it.' | t)
           : ('Pick a step to change it.' | t)
       }}
     </p>
@@ -196,9 +224,16 @@
         }}
       </p>
       <ul class="to-fix">
-        @for (u of unused(); track u.id) {
+        @for (u of unusedShown(); track u.id) {
           <li>
             <button type="button" class="fix-link" (click)="openBlock(u.id)">{{ u.name }}</button>
+          </li>
+        }
+        @if (unused().length > unusedShown().length) {
+          <li>
+            <button type="button" class="fix-link" (click)="allUnused.set(true)">
+              {{ 'and {n} more' | t: { n: unused().length - unusedShown().length } }}
+            </button>
           </li>
         }
       </ul>
@@ -215,10 +250,17 @@
           {{ 'Cancel' | t }}
         </button>
       </div>
+      <p class="carry-hint">{{ 'Tap to add it, or drag it onto the map.' | t }}</p>
       <ul class="choices">
         @for (c of addingChoices(); track c.label) {
           <li>
-            <button type="button" class="choice" (click)="runChoice(c)">
+            <button
+              type="button"
+              class="choice"
+              [appCarryBlock]="c.kind"
+              [carryRole]="c.role ?? null"
+              (click)="runChoice(c)"
+            >
               <span class="choice-name">{{ c.label }}</span>
               @if (c.kind) {
                 <span class="choice-sentence">{{ say(c.kind.sentence) }}</span>

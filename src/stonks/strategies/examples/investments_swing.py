@@ -80,11 +80,10 @@ from stonks.features.swing import (
     trend_template,
 )
 from stonks.logging import get_logger
-from stonks.strategies._common import LakeBarCaches, as_datetime, iso, memo_scope
+from stonks.strategies._common import LakeBarCaches, as_datetime, is_fresh, iso, memo_scope
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
-    is_fresh,
     lake_universe,
     parse_universe,
     session_cutoff,
@@ -1566,7 +1565,7 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
                 equity,
                 float(p["risk_per_trade"]),
                 mult,
-                entry.risk,
+                entry.risk * portfolio.unit(t),
                 float(price),
                 float(p["max_position_weight"]),
             )

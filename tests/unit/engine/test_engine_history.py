@@ -134,8 +134,11 @@ def test_catalog_and_flatten_orders_keep_their_owner_in_the_ledger(lake, state, 
     owners = {r["strategy_owner"] for r in rows}
     assert owners == {"0", FLATTEN_STRATEGY_ID}
     # a restart learns every holding's owner from the ledger alone
-    assert {f.strategy_id for f in ledger_fills(state, PF)} <= {"0", FLATTEN_STRATEGY_ID}
-    assert all(f.strategy_id is not None for f in ledger_fills(state, PF))
+    assert {f.strategy_id for f in ledger_fills(state, PF, None, on=DAY)} <= {
+        "0",
+        FLATTEN_STRATEGY_ID,
+    }
+    assert all(f.strategy_id is not None for f in ledger_fills(state, PF, None, on=DAY))
 
 
 # ---- the crash limit (PROC-9) ---------------------------------------------------------

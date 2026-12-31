@@ -58,27 +58,22 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.accounts.retirement import kept_strategies
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
-from stonks.core.corporate_actions import CorporateActions
 from stonks.core.options import is_option_id
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Order
 from stonks.execution.brokers.base import (
     NativeAlgoBroker,
-    OrderRejectedError,
     OrderStateSource,
     Quote,
     QuoteSource,
     close_broker,
 )
-from stonks.execution.order_state import (
-    TERMINAL,
-    current_state,
-    mark_unknown,
-    write_state,
-)
-from stonks.execution.reconcile import never_arrived, reconcile_order, revive_never_arrived
+from stonks.execution.order_state import TERMINAL, current_state
+from stonks.execution.reconcile import never_arrived
+from stonks.execution.send import SendResult, send_one
 from stonks.logging import get_logger
+from stonks.production.corporate_actions import ActionsFor
 from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
 from stonks.production.live.gap import (
@@ -89,12 +84,13 @@ from stonks.production.live.gap import (
     preopen_holds,
 )
 from stonks.production.live.settings import LiveSettings
-from stonks.production.ownership import owned_positions
-from stonks.production.send_lock import renew, send_lock
+from stonks.production.ownership import traded_tickers
+from stonks.production.send_lock import send_lock
 from stonks.production.submit_combos import (
     held_by_unknown,
     no_answer_reason,
     send_combo,
+    settle_tickets,
     split_combos,
 )
 from stonks.production.tca import record_arrival_quote
@@ -115,8 +111,6 @@ _log = get_logger("stonks.production.submit")
 
 #: Opens the broker a portfolio trades through.
 BrokerOpener = Callable[[str], Broker]
-#: The splits and dividends of some tickers, ``None`` when unknown now.
-ActionsFor = Callable[[Sequence[str]], CorporateActions | None]
 
 PortfolioSubmitStatus = Literal["ok", "partial", "skipped", "error"]
 
@@ -340,7 +334,7 @@ def _submit_with(
     try:
         actions = None
         if run.actions_for is not None:
-            actions = run.actions_for(sorted(owned_positions(state, portfolio_id)))
+            actions = run.actions_for(traded_tickers(state, [portfolio_id]))
         gate = submit_gate(
             state,
             broker,
@@ -404,7 +398,6 @@ def _submit_with(
         # read before each send: an order of this run may have gone unknown
         underlying = held_by_unknown(state, portfolio_id, order)
         if underlying is None:
-            renew(state, portfolio_id)
             return False
         unknown_held.extend(t.id for t in order)
         log.warning("submit.held_by_unknown", underlying=underlying, tickets=[t.id for t in order])
@@ -691,72 +684,31 @@ def _send(
         _log.warning("submit.ended_order", client_id=cid, state=existing)
         set_ticket_status(state, ticket.id, "failed", now=clock.now(), reason=reason)
         return "failed"
-    with state.transaction():
-        claimed = existing is None and claim_orders(state, [order], ticket.portfolio_id)
-        if claimed:
-            try:
-                record_arrival_quote(state, cid, quote)
-            except Exception as exc:  # a figure never keeps back a claimed order
-                _log.warning("submit.quote_not_kept", client_id=cid, error=str(exc))
-    if not claimed:
-        set_ticket_status(state, ticket.id, "submitted", now=clock.now())
-        return "known"
-    try:
-        broker.place_order(order)
-    except OrderRejectedError as exc:
-        _log.warning("submit.rejected", client_id=cid, error=str(exc))
-        with state.transaction():
-            revive_never_arrived(state, cid, clock.now())
-            write_state(state, cid, "rejected", reason=str(exc)[:500], clock=clock)
-            set_ticket_status(state, ticket.id, "failed", now=clock.now(), reason=str(exc))
-        return "failed"
-    except Exception as exc:
-        # it may or may not have reached the broker: nothing is sent for it
-        # again until reconciliation settles it by client id
-        _log.warning("submit.no_answer", client_id=cid, error=str(exc))
-        reason = (
-            no_answer_reason([ticket])
+
+    def keep_quote() -> None:
+        try:
+            record_arrival_quote(state, cid, quote)
+        except Exception as exc:  # a figure never keeps back a claimed order
+            _log.warning("submit.quote_not_kept", client_id=cid, error=str(exc))
+
+    def move_ticket(result: SendResult) -> None:
+        settle_tickets(state, [ticket], result, clock)
+
+    if existing is None:
+        result = send_one(
+            state,
+            broker,
+            order,
+            portfolio_id=ticket.portfolio_id,
+            clock=clock,
+            resend="never_arrived",
+            on_claim=keep_quote,
+            on_outcome=move_ticket,
+            unknown_words=(lambda _: no_answer_reason([ticket]))
             if is_option_id(ticket.ticker)
-            else f"submit outcome unknown: {exc}"[:500]
+            else None,
         )
-        with state.transaction():
-            revive_never_arrived(state, cid, clock.now())
-            mark_unknown(state, cid, reason, clock=clock)
-            set_ticket_status(
-                state, ticket.id, "submitted", now=clock.now(), reason="outcome unknown"
-            )
-        return "failed"
-    with state.transaction():
-        # a reconcile that ran while the send was in flight may have called
-        # it never arrived: it did (finding 171)
-        revive_never_arrived(state, cid, clock.now())
-        write_state(state, cid, "submitted", clock=clock)
-        set_ticket_status(state, ticket.id, "submitted", now=clock.now())
-    try:
-        assert isinstance(broker, OrderStateSource)
-        reconcile_order(broker, state, cid, reject_unknown=False)
-    except Exception as exc:
-        _log.warning("submit.sync_failed", client_id=cid, error=str(exc))
-    return "sent"
-
-
-def claim_orders(state: SqliteState, orders: Sequence[Order], portfolio_id: str) -> bool:
-    """Write ``orders`` as ``pending``, the claim to send them, only when
-    none of them is known yet (or each was rejected as never arrived). One
-    write transaction: of two passes that both read no row, one claims and
-    the other sends nothing (finding 165)."""
-    from stonks.production.tick import _record_order
-
-    with state.transaction():
-        for order in orders:
-            rows = state.sql(
-                "SELECT status, status_reason FROM orders WHERE client_id = ?", [order.client_id]
-            )
-            if rows and not (
-                rows[0]["status"] == "rejected" and never_arrived(state, order.client_id)
-            ):
-                _log.warning("submit.already_claimed", client_id=order.client_id)
-                return False
-        for order in orders:
-            _record_order(state, order, status="pending", portfolio_id=portfolio_id)
-    return True
+        if result.outcome != "known":
+            return "sent" if result.outcome == "sent" else "failed"
+    set_ticket_status(state, ticket.id, "submitted", now=clock.now())
+    return "known"

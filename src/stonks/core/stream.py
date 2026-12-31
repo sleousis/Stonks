@@ -169,6 +169,14 @@ def event_ticker(event: StreamEvent) -> str | None:
     return None if isinstance(event, Heartbeat) else event.ticker
 
 
+def event_time(event: StreamEvent) -> datetime:
+    """The moment an event is about: a tick's stamp, a bar's close, the
+    time a heartbeat carries."""
+    if isinstance(event, StreamBar):
+        return event.timestamp + event.interval.to_timedelta()
+    return event.timestamp
+
+
 def bucket_start(when: datetime, interval: Interval) -> datetime:
     """The start of the ``interval`` bar holding ``when`` (UTC, aligned to
     the epoch, so a 5m bar starts at :00, :05 and so on)."""

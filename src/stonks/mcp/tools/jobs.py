@@ -18,12 +18,15 @@ from stonks.mcp.tools.common import (
     JOB,
     JOB_OPEN_WORLD,
     READ,
+    AccountCurrency,
+    BarInterval,
     Benchmark,
     Confirm,
     CostModelName,
     EmbargoBars,
     Hypothesis,
     IsoDate,
+    JobId,
     LabCostModel,
     ObjectiveName,
     Premortem,
@@ -212,12 +215,25 @@ def register(t: ToolContext) -> None:
         params: Annotated[
             dict[str, Any] | None, Field(description="strategy params (with class_path)")
         ] = None,
-        interval: str = "1d",
-        initial_cash: Annotated[float, Field(gt=0)] = 10_000.0,
-        threshold: float = 0.0,
-        rebalance_every_bars: Annotated[int, Field(ge=1)] = 1,
-        slippage_bps: Annotated[float, Field(ge=0)] = 0.0,
-        fee_per_trade: Annotated[float, Field(ge=0)] = 0.0,
+        interval: BarInterval = "1d",
+        initial_cash: Annotated[
+            float, Field(gt=0, description="starting cash of the test")
+        ] = 10_000.0,
+        threshold: Annotated[
+            float,
+            Field(
+                description="buy only when the expected return is above this fraction (0.01 is 1%)"
+            ),
+        ] = 0.0,
+        rebalance_every_bars: Annotated[
+            int, Field(ge=1, description="decide every this many bars (1: every bar)")
+        ] = 1,
+        slippage_bps: Annotated[
+            float, Field(ge=0, description="price lost on every fill, in basis points (100 is 1%)")
+        ] = 0.0,
+        fee_per_trade: Annotated[
+            float, Field(ge=0, description="money taken off per trade, in the test's currency")
+        ] = 0.0,
         cost_model: Annotated[
             CostModelName | None,
             Field(
@@ -226,6 +242,7 @@ def register(t: ToolContext) -> None:
             ),
         ] = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
     ) -> dict[str, Any]:
         """Queue a backtest of one strategy over typed tickers (universe) or a
         stored universe (universe_id) and a date window. Returns the job. Use
@@ -247,6 +264,7 @@ def register(t: ToolContext) -> None:
                 "fee_per_trade": fee_per_trade,
                 "cost_model": cost_model,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
             }
         )
         return await t.post("/api/lab/backtests", body)
@@ -274,9 +292,18 @@ def register(t: ToolContext) -> None:
         ] = False,
         objective: ObjectiveName = "sharpe",
         budget: Annotated[int, Field(ge=1, le=1000, description="tuner trials")] = 20,
-        train_ratio: Annotated[float, Field(gt=0, lt=1)] = 0.7,
-        interval: str = "1d",
-        seed: int = 0,
+        train_ratio: Annotated[
+            float,
+            Field(
+                gt=0,
+                lt=1,
+                description="share of the window used for tuning (0.7: the last 30% is held back)",
+            ),
+        ] = 0.7,
+        interval: BarInterval = "1d",
+        seed: Annotated[
+            int, Field(description="random seed: the same seed gives the same run")
+        ] = 0,
         register_strategy: RegisterStrategy = False,
         register_if_passes: RegisterIfPasses = False,
         confirm: RegisterConfirm = False,
@@ -294,6 +321,7 @@ def register(t: ToolContext) -> None:
         ] = None,
         test_options: TestOptions = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
         embargo_bars: EmbargoBars = None,
         heatmap: Annotated[
             HeatmapOptions | None,
@@ -337,6 +365,7 @@ def register(t: ToolContext) -> None:
                 "mcpt": mcpt.body() if mcpt else None,
                 "test_options": test_options,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
                 "embargo_bars": embargo_bars,
                 "heatmap": heatmap.body() if heatmap else None,
             }
@@ -368,11 +397,21 @@ def register(t: ToolContext) -> None:
         tuner: TunerName = "random",
         objective: ObjectiveName = "sharpe",
         budget: Annotated[int, Field(ge=1, le=1000, description="tuner trials each")] = 20,
-        train_ratio: Annotated[float, Field(gt=0, lt=1)] = 0.7,
-        interval: str = "1d",
-        seed: int = 0,
+        train_ratio: Annotated[
+            float,
+            Field(
+                gt=0,
+                lt=1,
+                description="share of the window used for tuning (0.7: the last 30% is held back)",
+            ),
+        ] = 0.7,
+        interval: BarInterval = "1d",
+        seed: Annotated[
+            int, Field(description="random seed: the same seed gives the same run")
+        ] = 0,
         cost_model: LabCostModel = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
         embargo_bars: EmbargoBars = None,
         preflight: Preflight = None,
         strict_preflight: StrictPreflight = None,
@@ -404,6 +443,7 @@ def register(t: ToolContext) -> None:
                 "seed": seed,
                 "cost_model": cost_model,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
                 "embargo_bars": embargo_bars,
                 "preflight": preflight,
                 "strict_preflight": strict_preflight,
@@ -414,7 +454,7 @@ def register(t: ToolContext) -> None:
         return await t.post("/api/lab/sweeps", body)
 
     @server.tool(annotations=CANCEL)
-    async def cancel_job(job_id: str) -> dict[str, Any]:
+    async def cancel_job(job_id: JobId) -> dict[str, Any]:
         """Stop one of your background jobs: a queued job never starts, a
         running lab run stops at its next trial and a running data update after
         the ticker in flight (both end cancelled). Other running jobs cannot
@@ -436,13 +476,18 @@ def register(t: ToolContext) -> None:
         params: Annotated[
             dict[str, Any] | None, Field(description="strategy params (with class_path)")
         ] = None,
-        interval: str = "1d",
+        interval: BarInterval = "1d",
         horizons: Annotated[
             list[int] | None,
             Field(description="forward-return horizons in bars; default [1, 5, 21]"),
         ] = None,
         every_bars: Annotated[int, Field(ge=1, description="score every N bars")] = 5,
-        n_quantiles: Annotated[int, Field(ge=2, le=20)] = 5,
+        n_quantiles: Annotated[
+            int,
+            Field(
+                ge=2, le=20, description="how many equal groups to split the ranked tickers into"
+            ),
+        ] = 5,
     ) -> dict[str, Any]:
         """Queue a signal IC analysis: does the strategy's estimate_return rank
         future returns across the universe? Reports mean IC, ICIR, HAC t-stat
@@ -484,25 +529,30 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=JOB_OPEN_WORLD)
     async def run_ingest(
-        kind: Literal[
-            "prices",
-            "intraday",
-            "fundamentals",
-            "metadata",
-            "borrow",
-            "options",
-            "funds",
-            "macro",
-            "tvl",
-            "fx",
-            "filings",
-            "insiders",
-            "holdings",
-            "facts",
-            "aggregate",
-            "all_intervals",
-            "statement_audit",
-            "estimates",
+        kind: Annotated[
+            Literal[
+                "prices",
+                "intraday",
+                "fundamentals",
+                "metadata",
+                "borrow",
+                "options",
+                "funds",
+                "macro",
+                "tvl",
+                "fx",
+                "filings",
+                "insiders",
+                "holdings",
+                "facts",
+                "aggregate",
+                "all_intervals",
+                "statement_audit",
+                "estimates",
+            ],
+            Field(
+                description="what to update (see above); prices are daily bars, metadata is profiles, splits, dividends and news"
+            ),
         ],
         source: Annotated[
             Literal["eodhd", "yahoo", "defillama"] | None,
@@ -512,8 +562,13 @@ def register(t: ToolContext) -> None:
             list[str] | None, Field(description="instrument ids; or use exchange")
         ] = None,
         exchange: Annotated[str | None, Field(description="update a whole exchange")] = None,
-        since: IsoDate | None = None,
-        until: IsoDate | None = None,
+        since: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD; first day to fetch; default what is missing"),
+        ] = None,
+        until: Annotated[
+            IsoDate | None, Field(description="YYYY-MM-DD; last day to fetch; default today")
+        ] = None,
         interval: Annotated[
             str | None,
             Field(description="for intraday, e.g. 5m; for aggregate the stored interval"),
@@ -591,7 +646,7 @@ def register(t: ToolContext) -> None:
         return await t.post("/api/ingest/runs", body)
 
     @server.tool(annotations=CANCEL)
-    async def cancel_ingest(job_id: str, confirm: Confirm = False) -> dict[str, Any]:
+    async def cancel_ingest(job_id: JobId, confirm: Confirm = False) -> dict[str, Any]:
         """Cancel a data update job: a queued one never runs, a running one stops
         once the ticker in flight is stored (the tickers before it stay).
         Needs an admin; the cancel is audited. Without confirm=true returns
@@ -609,11 +664,13 @@ def register(t: ToolContext) -> None:
     )
     async def wait_for_job(
         ctx: Context,
-        job_id: str,
+        job_id: JobId,
         timeout_seconds: Annotated[
             float, Field(gt=0, description=f"give up after this long (max {max_wait:g})")
         ] = 120.0,
-        poll_seconds: Annotated[float, Field(ge=0.05, le=30)] = 1.0,
+        poll_seconds: Annotated[
+            float, Field(ge=0.05, le=30, description="seconds between two checks of the job")
+        ] = 1.0,
     ) -> dict[str, Any]:
         """Poll a job until it finishes or the timeout passes. Returns
         {"timed_out": bool, "job": {...}, "result": {...} | null}: once the job

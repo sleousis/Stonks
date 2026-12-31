@@ -61,11 +61,9 @@ import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Any
-
-import pandas as pd
 
 from stonks.backtest.corporate_actions import (
     CorporateActionRecord,
@@ -75,14 +73,21 @@ from stonks.backtest.corporate_actions import (
 from stonks.core.corporate_actions import CorporateAction, CorporateActions, Dividend, Split
 from stonks.core.types import Portfolio
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
-from stonks.fx.units import price_scales, quote_scale
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.bars import prices_relation
-from stonks.store.corporate_actions import LakeCorporateActions, new_events
+from stonks.store.corporate_actions import (
+    LakeCorporateActions,
+    dividends_in_major,
+    new_events,
+)
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.corporate_actions")
+
+#: Reads the splits and dividends of some tickers, ``None`` while the lake
+#: cannot be read.
+ActionsFor = Callable[[Sequence[str]], CorporateActions | None]
 
 
 def load_corporate_actions(lake: object, tickers: Iterable[str]) -> CorporateActions:
@@ -91,40 +96,14 @@ def load_corporate_actions(lake: object, tickers: Iterable[str]) -> CorporateAct
     unique = sorted(set(tickers))
     if not unique:
         return CorporateActions()
-    return _in_major_units(lake, LakeCorporateActions(lake).load(unique))
+    return dividends_in_major(lake, LakeCorporateActions(lake).load(unique))
 
 
-def _in_major_units(lake: Any, actions: CorporateActions) -> CorporateActions:
-    paying = [
-        t for t, evs in actions.by_ticker.items() if any(isinstance(e, Dividend) for e in evs)
-    ]
-    if not paying or not hasattr(lake, "sql"):
-        return actions
-    scales = price_scales(lake, paying)
-    # a dividend that names its own currency is in that one, not the quote's
-    named = {
-        (r.ticker, pd.Timestamp(r.ex_date).date()): quote_scale(r.currency)
-        for r in lake.sql(
-            "SELECT ticker, ex_date, currency FROM dividends"
-            " WHERE ticker = ANY(?) AND currency IS NOT NULL",
-            [paying],
-        ).itertuples(index=False)
-    }
-    return CorporateActions.from_events(
-        replace(e, amount=e.amount * named.get((e.ticker, e.ex_date), scales.get(e.ticker, 1.0)))
-        if isinstance(e, Dividend)
-        else e
-        for events in actions.by_ticker.values()
-        for e in events
-    )
-
-
-def actions_reader(
-    open_lake: Callable[[], AbstractContextManager[Any]],
-) -> Callable[[Sequence[str]], CorporateActions | None]:
+def actions_reader(open_lake: Callable[[], AbstractContextManager[Any]]) -> ActionsFor:
     """The splits and dividends a reconciliation check applies before it
     compares (REQ-EXEC-REC-13), read through ``open_lake``. ``None`` while
-    the lake cannot be read: ownership then counts raw fills."""
+    the lake cannot be read: ownership then knows only the splits the daily
+    run recorded."""
 
     def actions_for(tickers: Sequence[str]) -> CorporateActions | None:
         if not tickers:

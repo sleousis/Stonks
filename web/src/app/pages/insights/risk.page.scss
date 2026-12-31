@@ -94,8 +94,11 @@
   }
 }
 
-.limit-none .limit-status {
-  color: var(--muted);
+.limit-none,
+.limit-unknown {
+  .limit-status {
+    color: var(--muted);
+  }
 }
 
 // The bad-day figures stand out: stat size, one per row.

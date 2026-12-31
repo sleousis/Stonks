@@ -65,6 +65,15 @@ describe('PriceChart', () => {
     expect(el.querySelector('.legend')?.getAttribute('tabindex')).toBe('0');
   });
 
+  it("names the last bar's values in words when the keyboard reaches the legend (MKT-12)", async () => {
+    const { el } = await render();
+    const legend = el.querySelector('.legend')!;
+    expect(legend.getAttribute('role')).toBe('group');
+    expect(legend.getAttribute('aria-label')).toBe(
+      '2026-12-02: open $11.00, high $11.50, low $10.00, close $10.50.',
+    );
+  });
+
   it('masks a money line such as the first stop (REQ-BOOKS-X-10)', async () => {
     const stop = { id: 'stop', label: 'First stop', kind: 'line', color: 'loss', format: 'money' };
     const points = [{ time: '2026-12-02', value: 95 }];

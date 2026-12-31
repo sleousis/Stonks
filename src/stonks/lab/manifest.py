@@ -175,12 +175,14 @@ def _backtest(dataset: Any) -> dict[str, Any]:
     ``shorting`` means none (an older manifest falls back to settings)."""
     if dataset is None or not hasattr(dataset, "embargo_bars"):
         return {}
+    currency = getattr(dataset, "account_currency", None)
     return {
         "backtest": {
             "execution": _jsonable(getattr(dataset, "execution", None)),
             "construction": _jsonable(getattr(dataset, "construction", None)),
             "benchmark": getattr(dataset, "benchmark", "auto"),
             "embargo_bars": int(getattr(dataset, "embargo_bars", 0) or 0),
+            **({"account_currency": currency} if currency else {}),
         }
     }
 
@@ -435,11 +437,14 @@ class _TableSpec:
     """How the fingerprint reads one declared lake table: the date column
     that bounds it by the window end, its ticker column (``None`` for a
     table that is not per ticker, which is hashed whole), and its
-    ``*_versions`` table with ``known_at`` (migrations 018 and 025)."""
+    ``*_versions`` table with ``known_at`` (migrations 018 and 025).
+    ``added``: columns a later migration added that change no value of a
+    stored row, left out so runs made before it still verify."""
 
     date_column: str | None
     ticker_column: str | None = None
     versions: str | None = None
+    added: frozenset[str] = frozenset()
 
 
 #: The lake tables a strategy may declare in ``data_tables``. A table not
@@ -451,13 +456,17 @@ DATA_TABLES: dict[str, _TableSpec] = {
     "dividend_calendar": _TableSpec("ex_date", "ticker"),
     "economic_events": _TableSpec("event_time"),
     "corporate_filings": _TableSpec("filing_date", "ticker"),
-    "insider_transactions": _TableSpec("transaction_date", "ticker"),
+    # DuckDB 043: a line's report, number and form also show in its natural key
+    "insider_transactions": _TableSpec(
+        "transaction_date", "ticker", added=frozenset({"accession_number", "line", "form"})
+    ),
     "shares_outstanding": _TableSpec("date", "ticker"),
     "market_cap_history": _TableSpec("date", "ticker"),
     "income_statement": _TableSpec("period_end", "ticker", "income_statement_versions"),
     "balance_sheet": _TableSpec("period_end", "ticker", "balance_sheet_versions"),
     "cash_flow_statement": _TableSpec("period_end", "ticker", "cash_flow_statement_versions"),
     "fund_holdings": _TableSpec("as_of", None, "fund_holdings_versions"),
+    "fx_rates": _TableSpec("observation_date", None, "fx_rates_versions"),
 }
 
 #: Bookkeeping columns left out of a table's hash: a re-fetch of the same
@@ -546,6 +555,7 @@ def data_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any]
 
     start, end = dataset.full_window
     universe = sorted(set(dataset.universe))
+    tables = {*tables, *_rate_tables(dataset.lake, universe, _account(dataset))}
     references = sorted(set(data_tickers(dataset)) - set(universe))
     return _fingerprint(
         dataset.lake,
@@ -560,6 +570,18 @@ def data_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any]
     )
 
 
+def _account(request: Any) -> str | None:
+    return getattr(request, "account_currency", None)
+
+
+def _rate_tables(lake: Any, universe: list[str], currency: str | None) -> tuple[str, ...]:
+    """The exchange rates count as data only for a run that converts, so a
+    run in one currency keeps the fingerprint it had."""
+    from stonks.fx.account import load_account_money
+
+    return ("fx_rates",) if load_account_money(lake, universe, currency=currency).converts else ()
+
+
 def backtest_fingerprint(
     lake: Any, strategy: Any, request: Any, names: Iterable[str]
 ) -> str | None:
@@ -572,7 +594,8 @@ def backtest_fingerprint(
     try:
         universe = sorted(set(names))
         references = sorted(set(strategy_data_tickers(strategy)) - set(universe))
-        tables = strategy_data_tables(strategy)
+        declared = strategy_data_tables(strategy)
+        tables = {*declared, *_rate_tables(lake, universe, _account(request))}
         return _fingerprint(
             lake,
             universe,
@@ -580,7 +603,7 @@ def backtest_fingerprint(
             request.interval,
             request.start,
             request.end,
-            statements=bool(tables),
+            statements=bool(declared),
             tables=sorted(tables),
         )["hash"]
     except Exception as exc:
@@ -850,7 +873,7 @@ def _table_hash(lake: Any, table: str, tickers: list[str], stop: date) -> str | 
             if i == 0:
                 return None
             continue
-        kept = [c for c in columns if c not in _BOOKKEEPING_COLUMNS]
+        kept = [c for c in columns if c not in _BOOKKEEPING_COLUMNS | spec.added]
         row = " || '|' || ".join(f"COALESCE(CAST({_quote(c)} AS VARCHAR), '')" for c in kept)
         clauses = []
         if spec.date_column is not None and spec.date_column in columns:

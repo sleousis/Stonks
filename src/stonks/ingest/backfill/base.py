@@ -39,6 +39,20 @@ class Outcome:
     gave_way: bool = False
 
 
+@dataclass(frozen=True)
+class PhasePreview:
+    """What an ``on_request`` phase would do, before anyone starts it."""
+
+    #: Units it would run (tickers).
+    units: int
+    #: Stored rows it would read again.
+    rows: int
+    #: Requests it would make at least, and the hours they take at the
+    #: source's own pace.
+    requests: int
+    hours: float
+
+
 @dataclass
 class BackfillContext:
     source: DataSource
@@ -93,6 +107,11 @@ class BackfillPhase(ABC):
     #: How long a listing stays good; ``None``: list again on every run
     #: (cheap phases that read the lake).
     relist_after: ClassVar[timedelta | None] = None
+    #: How old a fetched unit may get before the phase fetches it again, for
+    #: data that goes on changing (``None``: once is enough). The one rule
+    #: for keeping a phase current. ``[ingest.backfill] refresh_days`` can
+    #: change it, and ``UnitSpec.refresh`` leaves a unit out.
+    refresh_after: ClassVar[timedelta | None] = None
     #: ``False``: the phase reads a free source with its own rate limit, not
     #: the metered vendor. It spends no budget, so it also runs while the
     #: day's budget is used up (until the reset).
@@ -133,6 +152,19 @@ class BackfillPhase(ABC):
         del ctx
         return self.relist_after
 
+    def preview(self, lake: DuckDBLake) -> PhasePreview | None:
+        """What the phase would do now (reads the lake only).
+        ``None``: it has no preview."""
+        del lake
+        return None
+
+    def refresh_interval(self, settings: BackfillSettings) -> timedelta | None:
+        """:attr:`refresh_after`, or what the settings say (0 days: never)."""
+        days = settings.refresh_days.get(self.phase_id)
+        if self.refresh_after is None or days is None:
+            return self.refresh_after
+        return timedelta(days=days) if days else None
+
     def ready(self, ctx: BackfillContext) -> str | None:
         """Why the phase cannot run now (``None``: it can)."""
         del ctx
@@ -146,6 +178,17 @@ def exchange_of(ticker: str) -> str | None:
     """The exchange code of a ``CODE.EXCHANGE`` ticker."""
     base, dot, suffix = ticker.rpartition(".")
     return suffix.upper() if dot and base else None
+
+
+def passed_day(key: str) -> bool:
+    """Whether ``key`` ends in a day (``usa:2026-10-12``). Phases that fetch
+    today's file used to list one unit a day. Such a unit still waiting is
+    done with nothing fetched, as the unit without a day fetches the file."""
+    try:
+        date.fromisoformat(key.rpartition(":")[2])
+    except ValueError:
+        return False
+    return True
 
 
 def pipeline_outcomes(

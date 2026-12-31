@@ -491,6 +491,11 @@
             [error]="errors()['benchmarkTicker'] ?? null"
             (patch)="patch($event)"
           />
+          <app-account-currency-field
+            idPrefix="lr"
+            [value]="form().accountCurrency"
+            (picked)="patch({ accountCurrency: $event })"
+          />
         </div>
       </section>
 

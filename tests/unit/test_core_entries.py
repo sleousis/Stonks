@@ -63,8 +63,6 @@ def test_a_split_divides_the_price_and_never_a_later_fill() -> None:
     split = [Split("A", date(2026, 3, 5), 4.0)]
     # 40 shares at 25 and 10 at 30
     assert _entry(fills, split) == PositionEntry(26.0, _at(2))
-    # a book that keeps its share count: 10 at 25 and 10 at 30
-    assert _entry(fills, split, split_shares=False) == PositionEntry(27.5, _at(2))
 
 
 def test_a_split_while_flat_is_not_carried_to_the_next_buy() -> None:

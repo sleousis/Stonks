@@ -22,6 +22,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { FollowControl } from '../../shared/follow/follow-control';
 import { MODES, type ModeOption, modeLabel } from '../../shared/governance-labels';
+import { offText } from '../../shared/off-steps';
 import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -74,6 +75,9 @@ export const FOLLOW_MODES = MODES.filter(
         <app-loading-state [label]="'Loading what you follow' | t" [rows]="2" />
       } @else if (mine().length) {
         <div class="panel-body following">
+          @if (offSteps(); as text) {
+            <p class="book-note callout off-steps" data-tone="warn">{{ text }}</p>
+          }
           <p class="lead">{{ followLine() }}</p>
           @if (status() && status() !== 'active' && trades()) {
             <p class="muted days">{{ 'It trades for you only once it is approved.' | t }}</p>
@@ -119,6 +123,10 @@ export const FOLLOW_MODES = MODES.filter(
               {{ 'It is not approved yet, so it trades for you only once it is.' | t }}
             }
           </p>
+          @if (offSteps(); as text) {
+            <!-- A stop or gate its author switched off (REQ-FLOW-WIRE-6). -->
+            <p class="book-note callout off-steps" data-tone="warn">{{ text }}</p>
+          }
           <!-- REQ-QUAL-COMP-6: who made it, and the current risk notice. -->
           <p class="muted author">
             {{
@@ -414,6 +422,10 @@ export class FollowPanel {
     params: () => ({ id: this.strategyId() }),
     loader: ({ params }) => this.api.notes(params.id),
   });
+  /** Each step its author switched off, before a person follows it. */
+  protected readonly offSteps = computed(() =>
+    this.notes.hasValue() ? offText(this.notes.value().off) : null,
+  );
   protected readonly portfolios = computed(() =>
     this.ctx.options().filter((p) => p.status !== 'archived'),
   );
@@ -446,7 +458,7 @@ export class FollowPanel {
   /** One sentence for each thing this portfolio does differently with the strategy. */
   protected notesFor(portfolioId: string | null | undefined): string[] {
     const n = this.notes.hasValue()
-      ? this.notes.value().find((x) => x.portfolio_id === portfolioId)
+      ? this.notes.value().portfolios.find((x) => x.portfolio_id === portfolioId)
       : undefined;
     if (!n) return [];
     return [

@@ -53,6 +53,7 @@ from stonks.accounts.models import UiLanguage, stored_role
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
 from stonks.auth import lockout
+from stonks.auth.client_key import rate_key
 from stonks.auth.credentials import (
     hash_secret,
     looks_like_api_token,
@@ -422,7 +423,7 @@ class AuthService:
             state.execute(
                 "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
                 " VALUES (NULL, ?, 'token', 0, ?)",
-                [ip, _iso(now)],
+                [rate_key(ip), _iso(now)],
             )
 
     def _reserve(
@@ -446,7 +447,7 @@ class AuthService:
                 [row] = state.execute(
                     "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
                     " VALUES (?, ?, ?, 0, ?) RETURNING id",
-                    [email, ip, stage, _iso(now)],
+                    [email, rate_key(ip), stage, _iso(now)],
                 ).fetchall()
                 attempt_id = int(row[0])
         except BaseException:
@@ -770,12 +771,21 @@ class AuthService:
             row = self._auth_row(state, user.id)
             enrolled = row["mfa_enrolled_at"] is not None
             passkey = enrolled and bool(self._known_passkeys(state, user.id))
+            # Hashed before the write lock is taken: a hash is slow on
+            # purpose, and every other write would wait for it.
+            upgraded = (
+                self._hasher.hash(password)
+                if stored and (match == "legacy" or self._hasher.needs_rehash(stored))
+                else None
+            )
             with state.transaction():
                 self._succeeded(state, attempt)
-                if stored and (match == "legacy" or self._hasher.needs_rehash(stored)):
+                if upgraded is not None:
+                    # Only over the hash that was checked: a password changed
+                    # meanwhile stays.
                     state.execute(
-                        "UPDATE users SET password_hash = ? WHERE id = ?",
-                        [self._hasher.hash(password), user.id],
+                        "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?",
+                        [upgraded, user.id, stored],
                     )
                 session = self._open_session(
                     state, user.id, mfa_verified=False, ip=ip, user_agent=user_agent
@@ -1552,6 +1562,20 @@ class AuthService:
                 principal.user_id, language, actor=principal.actor
             )
 
+    def set_number_locale(self, principal: Principal, locale: str | None) -> User:
+        """The signed-in person's region format for figures and dates, kept
+        on the account (REQ-QUAL-I18N-4)."""
+        from stonks.accounts.users import valid_number_locale
+
+        if locale is not None and not valid_number_locale(locale):
+            raise FieldError(
+                "number_locale", "locale_unknown", "pick a region format from the list"
+            )
+        with self._state() as state:
+            return UserRepository(state).set_number_locale(
+                principal.user_id, locale, actor=principal.actor
+            )
+
     def set_timezone(self, principal: Principal, timezone: str, *, only_if_unset: bool) -> User:
         """The signed-in person's IANA time zone, kept on the account."""
         if known_zone(timezone) is None:
@@ -1625,12 +1649,20 @@ class AuthService:
         self._hasher.burn(password)
 
     def set_password_after_reset(
-        self, state: SqliteState, user_id: str, password_hash: str, *, actor: str
+        self,
+        state: SqliteState,
+        user_id: str,
+        password_hash: str,
+        *,
+        actor: str,
+        notice: bool = True,
     ) -> None:
         """A self-service reset, inside the caller's transaction: set the
         hash, sign out every session, revoke every API token and drop the
-        Telegram link (as an admin reset does)."""
-        self._notify(state, SecurityNotice(user_id, "password_reset"))
+        Telegram link (as an admin reset does). ``notice=False`` tells
+        nobody: a sign-up repeated before the mailbox was proved."""
+        if notice:
+            self._notify(state, SecurityNotice(user_id, "password_reset"))
         self._set_password(state, user_id, password_hash, own=True)
         self._revoke_tokens(state, user_id)
         self._drop_telegram(state, user_id, actor=actor, reason="password_reset")

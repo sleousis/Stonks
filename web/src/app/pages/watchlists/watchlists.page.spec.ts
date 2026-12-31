@@ -136,6 +136,10 @@ describe('WatchlistsPage', () => {
     );
     expect(lab?.getAttribute('href')).toBe('/lab?tickers=AAPL.US,MSFT.US');
     expect(labLink(TECH)).toEqual({ tickers: 'AAPL.US,MSFT.US' });
+    const alike = [...el.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('What moves together'),
+    );
+    expect(alike?.getAttribute('href')).toBe(`/insights/together?of=watchlist&list=${TECH.id}`);
     // F37: price alerts are reached from the lists, and no callout repeats the empty state (F128).
     const alerts = [...el.querySelectorAll('a')].find(
       (a) => a.textContent?.trim() === 'Set price alerts',

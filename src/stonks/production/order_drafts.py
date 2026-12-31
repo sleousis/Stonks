@@ -131,15 +131,35 @@ def create_draft(
     now: datetime | None = None,
 ) -> tuple[Draft, bool]:
     """``(draft, created)``: the new draft, or the one this retry key made
-    before (``created`` False). Raises :class:`DraftRefused`."""
+    before (``created`` False). A key already used for a different order is
+    refused, never answered with the old draft. Raises :class:`DraftRefused`."""
     now = now or datetime.now(UTC)
     existing = state.sql(
         "SELECT * FROM order_drafts WHERE owner_id = ? AND retry_key = ?",
         [request.owner_id, request.retry_key],
     )
-    if existing:
-        return Draft.from_row(existing[0]), False
     ticker = request.ticker.strip().upper()
+    if existing:
+        draft = Draft.from_row(existing[0])
+        if (
+            draft.portfolio_id,
+            draft.ticker,
+            draft.side,
+            draft.quantity,
+            draft.order_type,
+            draft.limit_price,
+        ) != (
+            request.portfolio_id,
+            ticker,
+            request.side,
+            float(request.quantity),
+            request.order_type,
+            request.limit_price,
+        ):
+            raise DraftRefused(
+                "this retry key was already used for a different order: use a new one"
+            )
+        return draft, False
     if request.quantity <= 0:
         raise DraftRefused("the quantity must be positive")
     if len(request.reason.strip()) < 3:
@@ -391,6 +411,18 @@ def claim_draft(
     if not cur.rowcount:
         raise DraftRefused(f"draft {draft_id} is {draft.status}, not pending")
     return get_draft(state, owner_id, draft_id)
+
+
+def unclaim_draft(state: SqliteState, draft_id: str) -> None:
+    """Give a draft claimed for placing back to its owner, when the order
+    was refused before anything was written or sent (its large amount still
+    has to be typed, another send was running). A draft that became an
+    order keeps its status."""
+    state.execute(
+        "UPDATE order_drafts SET status = 'pending', decided_at = NULL, decided_by = NULL,"
+        " decision_note = NULL WHERE id = ? AND status = 'placed' AND client_id IS NULL",
+        [draft_id],
+    )
 
 
 def withdraw_for_conversation(

@@ -112,6 +112,22 @@ describe('LivePage', () => {
     expect(el.querySelector('app-admin-detail code')!.textContent).toBe('OSError: gone');
   });
 
+  it('names the price feed that went silent and counts the gaps still open', async () => {
+    const stream = { ...engine().stream!, silent_feeds: ['us'], gaps: 3, gaps_open: 2 };
+    const el = await render(status({ engines: [engine({ stream })] }));
+    const note = el.querySelector('.problem[role="note"]')!;
+    expect(note.textContent).toContain('No prices right now: US shares.');
+    const open = [...el.querySelectorAll('.fact-list > div')].find(
+      (row) => row.querySelector('dt')!.textContent === 'Gaps still open',
+    )!;
+    expect(open.querySelector('dd')!.textContent).toBe('2');
+  });
+
+  it('says nothing about silent feeds while all of them send prices', async () => {
+    const el = await render(status());
+    expect(el.textContent).not.toContain('No prices right now');
+  });
+
   it('says when the stream sends only delayed prices', async () => {
     const base = engine();
     const el = await render(
@@ -235,6 +251,49 @@ describe('LivePage', () => {
     expect(paper.classList).not.toContain('live');
     expect(paper.querySelector('h3 app-mode-stamp')!.textContent).toContain('PAPER');
     expect(paper.querySelector('.pnl-facts dd')!.classList).not.toContain('brass');
+  });
+
+  it('never stamps a portfolio PAPER when the portfolio list could not be read', async () => {
+    const loading = TestBed.inject(PortfolioContextService).load();
+    (await nextRequest(http, '/api/portfolios')).flush(
+      { title: 'x', status: 503 },
+      { status: 503, statusText: 'Unavailable' },
+    );
+    await loading;
+    const el = await render(statusWithPnl());
+    (await nextRequest(http, '/api/risk/intraday')).flush(page([pnlRow()]));
+    await tick();
+    fixture.detectChanges();
+    const line = el.querySelector('.pnl-line')!;
+    expect(line.querySelector('h3 app-mode-stamp')!.textContent).toContain('LIVE');
+    expect(line.textContent).not.toContain('PAPER');
+  });
+
+  it('stamps nothing LIVE for someone who has no portfolio', async () => {
+    const loading = TestBed.inject(PortfolioContextService).load();
+    (await nextRequest(http, '/api/portfolios')).flush(page([]));
+    await loading;
+    const el = await render(statusWithPnl());
+    (await nextRequest(http, '/api/risk/intraday')).flush(page([]));
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.pnl-line')!.textContent).not.toContain('LIVE');
+  });
+
+  it('waits for the first read of the portfolio list before it shows P&L', async () => {
+    const loading = TestBed.inject(PortfolioContextService).load();
+    const list = await nextRequest(http, '/api/portfolios');
+    await render(statusWithPnl());
+    http.expectNone((r) => r.url.includes('/api/risk/intraday'));
+    list.flush(page([{ id: 'pf_1', name: 'Practice', trading: 'paper', is_default: true }]));
+    await loading;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/risk/intraday')).flush(page([pnlRow()]));
+    await tick();
+    fixture.detectChanges();
+    const line = (fixture.nativeElement as HTMLElement).querySelector('.pnl-line')!;
+    expect(line.querySelector('h3')!.textContent).toContain('Practice');
+    expect(line.querySelector('h3 app-mode-stamp')!.textContent).toContain('PAPER');
   });
 
   it('says when a portfolio has no intraday rows yet', async () => {

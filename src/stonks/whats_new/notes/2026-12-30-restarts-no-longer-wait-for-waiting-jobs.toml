@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "A restart no longer gets stuck on a scheduled job"
+el = "Η επανεκκίνηση δεν κολλάει πια σε προγραμματισμένη εργασία"
+
+[body]
+en = "Sometimes a restart waited for a scheduled job while that job waited for the restart, so neither moved. Now a job that is only waiting steps aside and carries on by itself afterwards. Work that is really running is still never cut off."
+el = "Μερικές φορές η επανεκκίνηση περίμενε μια προγραμματισμένη εργασία, ενώ η εργασία περίμενε την επανεκκίνηση, και δεν προχωρούσε τίποτα. Τώρα μια εργασία που απλώς περιμένει κάνει στην άκρη και συνεχίζει μόνη της μετά. Ό,τι πραγματικά εκτελείται εξακολουθεί να μη διακόπτεται ποτέ."

@@ -10,7 +10,16 @@
       }
     </div>
     <p class="sentence">{{ sentence() }}</p>
-    @if (value(); as v) {
+    @if (off()) {
+      <!-- Off: the strategy works as if it was not there (REQ-FLOW-WIRE-6). -->
+      <div class="off-note callout" role="note">
+        <p>{{ 'This step is off. The strategy works as if it was not there.' | t }}</p>
+        <button type="button" id="block-switch" class="btn btn-compact" (click)="setOff(false)">
+          {{ 'Switch it on' | t }}
+        </button>
+      </div>
+    }
+    @if (!off() && value(); as v) {
       <p class="value-line">
         <!-- The word in the body face, the date in the figure face (the Mono Figure Rule). -->
         <span class="value-day">
@@ -21,6 +30,13 @@
       </p>
       @if (v.scope; as scope) {
         <p class="scope">{{ say(scope) }}</p>
+      }
+      @if (knownText(); as known) {
+        <!-- When the value became known, and whether it may hold later corrections (REQ-FLOW-TIME-1). -->
+        <p class="scope known">{{ known }}</p>
+      }
+      @if (v.corrections; as c) {
+        <p class="callout corrections" data-tone="warn" role="note">{{ say(c) }}</p>
       }
       @if (unpriced().length) {
         <p class="callout unpriced" data-tone="warn" role="note">
@@ -33,6 +49,10 @@
     }
     @if (kind(); as k) {
       <p class="about">{{ say(k.sentence) }}</p>
+      @if (scale(); as s) {
+        <!-- What its score means beside other strategies (REQ-FLOW-BLOCK-7). -->
+        <p class="about scale">{{ s }}</p>
+      }
       @if (k.hindsight) {
         <p class="hindsight callout" data-tone="warn">{{ say(k.hindsight) }}</p>
       }
@@ -127,6 +147,22 @@
               <option [value]="o.id" [selected]="i.from === o.id">{{ o.label }}</option>
             }
           </select>
+          @if (!i.from && i.add.length) {
+            <!-- Blocks that fit and work at once, the likeliest first (REQ-FLOW-WIRE-4). -->
+            <div class="fits" role="group" [attr.aria-label]="say(i.input.label)">
+              <span class="fits-lead">{{ 'Or add' | t }}</span>
+              @for (k of i.add; track k.kind) {
+                <button
+                  type="button"
+                  class="btn btn-compact fit"
+                  [title]="say(k.sentence)"
+                  (click)="addFor(i.input.name, k)"
+                >
+                  {{ say(k.name) }}
+                </button>
+              }
+            </div>
+          }
         </div>
       }
     </fieldset>
@@ -155,7 +191,10 @@
           @case ('choice') {
             <div class="field">
               <label [for]="id">{{ say(s.label) }}</label>
-              <select class="input" [id]="id" (change)="set(s, $any($event.target).value)">
+              <select class="input" [id]="id" (change)="set(s, $any($event.target).value || null)">
+                @if (s.default === null) {
+                  <option value="" [selected]="!current(s)">{{ emptyChoice(s) }}</option>
+                }
                 @for (c of s.choices ?? []; track c.id) {
                   <option [value]="c.id" [selected]="current(s) === c.id">{{ say(c.name) }}</option>
                 }
@@ -207,6 +246,56 @@
               <label [for]="id">{{ say(s.label) }}</label>
               @if (s.stamped) {
                 <p class="stamped" [id]="id">{{ words(s) }}</p>
+              } @else if (isList(s)) {
+                <select
+                  class="input"
+                  [id]="id"
+                  (change)="set(s, $any($event.target).value || null)"
+                >
+                  <option value="" [selected]="!current(s)">{{ 'Pick a list' | t }}</option>
+                  @for (u of listOptions(); track u.id) {
+                    <option [value]="u.id" [selected]="current(s) === u.id">{{ u.label }}</option>
+                  }
+                </select>
+                @if (lists.error()) {
+                  <p class="hint">
+                    {{ 'Could not load your lists.' | t }}
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-compact"
+                      (click)="lists.reload()"
+                    >
+                      {{ 'Try again' | t }}
+                    </button>
+                  </p>
+                }
+              } @else if (isFormula(s)) {
+                <textarea
+                  class="input texts formula"
+                  rows="3"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [id]="id"
+                  [value]="current(s) ?? ''"
+                  (change)="setEither(s, $any($event.target).value.trim())"
+                ></textarea>
+              } @else if (isFactor(s)) {
+                <input
+                  class="input mono"
+                  autocomplete="off"
+                  spellcheck="false"
+                  list="factor-names"
+                  [id]="id"
+                  [placeholder]="'Not set' | t"
+                  [value]="current(s) ?? ''"
+                  (change)="setEither(s, $any($event.target).value.trim())"
+                />
+                <datalist id="factor-names">
+                  @for (f of factorOptions(); track f.id) {
+                    <option [value]="f.id">{{ f.description }}</option>
+                  }
+                </datalist>
               } @else {
                 <input
                   class="input"
@@ -255,6 +344,11 @@
   }
 
   <div class="form-foot">
+    @if (canSwitchOff()) {
+      <button type="button" id="block-switch" class="btn btn-ghost" (click)="setOff(true)">
+        {{ 'Switch it off' | t }}
+      </button>
+    }
     <button type="button" class="btn btn-ghost danger" (click)="remove()">
       {{ 'Remove this block' | t }}
     </button>

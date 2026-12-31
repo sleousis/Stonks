@@ -65,12 +65,14 @@ from typing import Any
 
 from stonks.logging import get_logger
 from stonks.scheduling.jobs import (
+    OUTAGE_DETAIL,
     ActionRegistry,
     JobExecutor,
     JobOutcome,
     MembersResolver,
     RunContext,
     borrow_markets,
+    cleanup_outcome,
     closed_day_outcome,
     ensure_window,
     estimates_body,
@@ -85,6 +87,7 @@ from stonks.scheduling.jobs import (
     no_fund_lists,
     no_gateways,
     options_snapshot_body,
+    own_list_names,
     price_source,
     retention_outcome,
     retrain_body,
@@ -172,6 +175,7 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+        **(OUTAGE_DETAIL if result.outage else {}),
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 
@@ -201,6 +205,7 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+        **(OUTAGE_DETAIL if result.outage else {}),
     }
     outcome = JobOutcome("failed" if result.status == "error" else "succeeded", detail)
     return metadata_outcome(ctx, outcome, result.events_unread)
@@ -377,23 +382,23 @@ def tick_action(ctx: RunContext) -> JobOutcome:
     from stonks.store.state import SqliteState
 
     universe = job_universe(ctx, lake_members(ctx))
-    if not universe:
+    # strategies that choose from a stored universe bring its names (FLOW20)
+    names = list(dict.fromkeys([*universe, *own_list_names(ctx, lake_members(ctx))]))
+    if not names:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     settings = ctx.settings
     state = SqliteState(settings.state.path)
     try:
         registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
         with DuckDBLake(settings.lake.path) as lake:
-            closed = closed_day_outcome(ctx, universe, lake.get_asset_classes(universe))
+            closed = closed_day_outcome(ctx, names, lake.get_asset_classes(names))
             if closed is not None:
                 return closed
             runtime = build_tick_runtime(
                 settings,
                 universe,
                 scoped=job_is_scoped(ctx),
-                bars_due=bars_due(
-                    universe, lake.get_asset_classes(universe), ctx.fire.scheduled_for
-                ),
+                bars_due=bars_due(names, lake.get_asset_classes(names), ctx.fire.scheduled_for),
             )
             dry_run = bool(ctx.params.get("dry_run", False))
             # built before the tick starts: its failure was not alerted yet,
@@ -688,7 +693,7 @@ def account_cleanup_action(ctx: RunContext) -> JobOutcome:
     old rate-limit rows and spent links."""
     from stonks.signup.cleanup import run_cleanup
 
-    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+    return cleanup_outcome(run_cleanup(ctx.settings))
 
 
 @register_action("retention")
@@ -1183,8 +1188,9 @@ def live_stops_action(ctx: RunContext) -> JobOutcome:
     after the opening auction (roadmap 19.10), so an entry that filled this
     morning is protected before the evening tick. Skips while no live book
     turns stops on and none has a working stop. The lake is opened read
-    only for the ATR. While another process holds it, stops are priced with
-    ``fallback_pct`` instead."""
+    only for the ATR and for stock splits. While another process holds it,
+    stops are priced with ``fallback_pct`` instead, and a position the ledger
+    does not explain keeps the stop it has."""
     from stonks.production.live.stops import live_books_of, stops_recorded, sync_live_books
     from stonks.production.settings_builder import (
         build_tick_settings,
@@ -1222,8 +1228,9 @@ def live_stops_action(ctx: RunContext) -> JobOutcome:
 @register_action("stop_watch")
 def stop_watch_action(ctx: RunContext) -> JobOutcome:
     """Alert the owner of a filled real-money entry that still has no stop
-    the broker confirmed (REQ-EXEC-DOWN-4). Reads the state store only.
-    Skips while no portfolio trades real money."""
+    the broker confirmed (REQ-EXEC-DOWN-4). Reads the state store, and the
+    lake for stock splits: while another process holds it, the splits the
+    daily run recorded. Skips while no portfolio trades real money."""
     from stonks.production.live.real_money import real_money_portfolios
     from stonks.production.live.stop_support import portfolio_stop_support
     from stonks.production.live.unprotected import alert_missing_stops
@@ -1239,6 +1246,7 @@ def stop_watch_action(ctx: RunContext) -> JobOutcome:
             ctx.settings.production.risk,
             books,
             now=ctx.now,
+            actions_for=_lake_actions(ctx),
             settings=ctx.settings.production.live.stop_alert,
             support_for=lambda pid: portfolio_stop_support(state, ctx.settings, pid),
         )
@@ -1555,6 +1563,13 @@ def backfill_topup_action(ctx: RunContext) -> JobOutcome:
     return backfill_topup_outcome("succeeded", None, view.model_dump(mode="json"))
 
 
+@register_action("backfill_refresh")
+def backfill_refresh_action(ctx: RunContext) -> JobOutcome:
+    """The backfill it starts lives inside the app. Without one, ``stonks
+    ingest backfill run`` fetches the parts that are due."""
+    return JobOutcome("skipped", {"reason": "backfill_not_in_app"})
+
+
 @register_action("live_gate_days")
 def live_gate_days_action(ctx: RunContext) -> JobOutcome:
     """Record the session's gate metrics for every portfolio in
@@ -1613,6 +1628,7 @@ def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
         real_money_portfolios,
         record_days,
     )
+    from stonks.production.own_lists import names_of, own_lists
     from stonks.production.universe import EmptyUniverseError, production_tickers
     from stonks.registry.store import StrategyRegistry
     from stonks.registry.versions import ModelVersionRegistry
@@ -1635,6 +1651,7 @@ def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
             universe = production_tickers(lake, ctx.settings.production.universe, day)
         except EmptyUniverseError:
             universe = []
+        universe = list(dict.fromkeys([*universe, *names_of(own_lists(registry, lake, day))]))
         replay = BacktestReplay(load, lake_backtest_runner(lake, universe))
         return len(record_days(state, day, replay=replay, clock=FixedClock(ctx.now)))
     finally:

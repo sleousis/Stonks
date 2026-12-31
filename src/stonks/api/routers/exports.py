@@ -12,6 +12,7 @@ from fastapi import APIRouter, Query, Response
 
 from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, busy_slot, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.period_query import BenchmarkQuery, PeriodQuery
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.exports import CsvExport, ExportKind, ExportService, filename
@@ -200,3 +201,7 @@ def export_lab_trials(
     status, newest run first."""
     export = _service(services).lab_trials(principal, run_id)
     return _csv(export, "lab-trials", run_id or "all")
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

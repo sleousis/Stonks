@@ -53,7 +53,12 @@ export interface CostForm {
   feePerTrade: number | null;
 }
 
-export interface BacktestForm extends WindowForm, BenchmarkForm, CostForm {
+/** The one currency a test keeps its money in ('' = the server picks). */
+export interface CurrencyForm {
+  accountCurrency: string;
+}
+
+export interface BacktestForm extends WindowForm, BenchmarkForm, CurrencyForm, CostForm {
   params: ParamValues;
   initialCash: number | null;
   rebalanceEveryBars: number | null;
@@ -68,7 +73,7 @@ export type SamplerChoice = string;
 export const HEATMAP_GRID_MIN = 2;
 export const HEATMAP_GRID_MAX = 15;
 
-export interface LabRunForm extends WindowForm, BenchmarkForm {
+export interface LabRunForm extends WindowForm, BenchmarkForm, CurrencyForm {
   tuner: TunerChoice;
   /** Optuna only: how it searches. */
   sampler: SamplerChoice;
@@ -136,9 +141,9 @@ export const SUITES: readonly SuiteInfo[] = [
     id: 'quick',
     label: msg('Quick'),
     description: msg(
-      'The everyday check: does it hold up on unseen data and in each sub-period? Fast.',
+      'The everyday check: does it hold up on unseen data and in each sub-period, without peeking ahead? Fast.',
     ),
-    tests: ['oos', 'period_stability'],
+    tests: ['oos', 'lookahead', 'period_stability'],
   },
   {
     id: 'standard',
@@ -148,6 +153,7 @@ export const SUITES: readonly SuiteInfo[] = [
     ),
     tests: [
       'oos',
+      'lookahead',
       'period_stability',
       'perturbation',
       'walk_forward',
@@ -160,10 +166,11 @@ export const SUITES: readonly SuiteInfo[] = [
     id: 'promotion',
     label: msg('Full'),
     description: msg(
-      'Every test the approval check asks for: the luckiest setting, shuffled trades and prices, nearby settings, other tickers, the benchmark, random data and past crises. Slow.',
+      'Every test the approval check asks for: peeking ahead, the luckiest setting, shuffled trades and prices, nearby settings, other tickers, the benchmark, random data and past crises. Slow.',
     ),
     tests: [
       'oos',
+      'lookahead',
       'walk_forward',
       'deflated_sharpe',
       'pbo',
@@ -244,6 +251,7 @@ export function defaultBacktestForm(today?: Date): BacktestForm {
     rebalanceEveryBars: 1,
     benchmark: 'default',
     benchmarkTicker: '',
+    accountCurrency: '',
   };
 }
 
@@ -267,7 +275,7 @@ export function defaultLabRunForm(today?: Date, lockboxStart?: string | null): L
     trainRatio: 0.7,
     embargoBars: null,
     suite: 'quick',
-    tests: ['oos', 'period_stability'],
+    tests: ['oos', 'lookahead', 'period_stability'],
     wfSplits: null,
     wfTestDays: null,
     wfAnchored: false,
@@ -284,6 +292,7 @@ export function defaultLabRunForm(today?: Date, lockboxStart?: string | null): L
     premortem: '',
     benchmark: 'default',
     benchmarkTicker: '',
+    accountCurrency: '',
     universeId: '',
     ensureData: false,
   };
@@ -498,6 +507,7 @@ export function buildBacktestRequest(
   Object.assign(body, costFields(f));
   const benchmark = benchmarkValue(f);
   if (benchmark) body.benchmark = benchmark;
+  if (f.accountCurrency) body.account_currency = f.accountCurrency;
   return body;
 }
 
@@ -542,6 +552,7 @@ export function buildLabRunRequest(
   if (f.embargoBars !== null) body.embargo_bars = f.embargoBars;
   const benchmark = benchmarkValue(f);
   if (benchmark) body.benchmark = benchmark;
+  if (f.accountCurrency) body.account_currency = f.accountCurrency;
 
   if (f.register) {
     if (f.registerIfPasses) body.register_if_passes = true;
@@ -658,6 +669,8 @@ export function formFromRequest(
     f.benchmark = 'ticker';
     f.benchmarkTicker = benchmark;
   }
+  const currency = r['account_currency'];
+  if (str(currency) && /^[A-Z]{3}$/.test(currency)) f.accountCurrency = currency;
   if (r['register_if_passes'] === true || r['register_strategy'] === true) {
     f.register = true;
     f.registerIfPasses = r['register_if_passes'] === true;

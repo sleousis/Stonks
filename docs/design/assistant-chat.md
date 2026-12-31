@@ -23,12 +23,36 @@ flowchart TB
 | Runner | `assistant/runtime/runner.py` | Runs turns in an anyio task group started by the API lifespan. Stop cancels a turn's scope. |
 | Scheduler | `assistant/runtime/scheduler.py` | One model slot. Chat turns before briefings before titles. |
 | Event log | `assistant/runtime/eventlog.py` | Every event is stored with a sequence number, then fanned out. |
-| Turn | `assistant/chat_loop.py` | Model calls, tool calls, guards, cards, timeouts. |
+| Turn | `assistant/chat_loop.py` | Puts the parts of a turn together and gives them to the loop. |
+| Loop | `assistant/turn/kernel.py` | Asks the model, runs the tools, asks again. It knows no product rule. |
+| Parts of a turn | `assistant/turn/` | See below. |
 | Model | `assistant/ollama.py`, `assistant/model.py` | Native Ollama `/api/chat`, or any OpenAI-compatible server. |
 | Widgets | `assistant/widgets/` | One module per kind. A tool result becomes `{kind, data}`. |
 | Skills | `assistant/skills.py`, `assistant/builtin_skills/` | Built-ins (one file each) and people's own, every version kept. |
 | Attachments | `assistant/attachments.py` | Files outside served paths, images re-encoded. |
 | Suggested orders | `assistant/suggested.py` | A draft as a card, built from the stored row. |
+
+## The parts of a turn
+
+Each part is one class in one file under `assistant/turn/`. They share a
+`TurnContext` (`context.py`: the input, the state and the seams). No part may
+import what runs above it, and `tests/unit/assistant/test_turn_parts.py` checks
+that. `tests/unit/assistant/test_turn_record.py` compares the whole record of
+each kind of turn with a stored one, so a change of the parts cannot change what a turn does.
+
+| File | Job |
+|---|---|
+| `prompt.py`, `history.py` | What the model is sent. |
+| `model_calls.py`, `usage.py`, `repeats.py` | One streamed model call, its time limits, its counts. |
+| `writer.py` | The text and the reasoning as they arrive. |
+| `branch.py` | What the chat holds so far: tool data, the person's words. |
+| `tool_steps.py` | The tool calls of one step, in order. |
+| `offers.py`, `rules.py`, `arguments.py`, `fill.py` | Which tools a step sees, and the checks before a call runs. |
+| `tool_run.py`, `own_tools.py` | Runs a tool, or answers one the chat has itself. |
+| `cards.py`, `resumed.py` | Waits for the person, and goes on from the answer. |
+| `results.py` | The answer to a call: its row, its events, its audit line. |
+| `skill_steps.py` | A skill's fixed steps. |
+| `checks.py`, `grounding.py`, `closing.py` | The checks of the answer, and how a turn ends. |
 
 ## Events
 
@@ -208,8 +232,10 @@ The source beside the figure still names what the data calls it.
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks
 for `compute_figure`, a meta tool the loop answers itself (`assistant/compute.py`).
-It refuses an input that no tool result of the turn or message of the
-person holds, so its result is a tool value the check can match.
+It refuses an input that no tool result of the turn holds under a fitting
+name (`compute.sources`), so its result is a tool value the check can match.
+A sum is one entry of `SUMS`: its inputs, what each may be, and the work. Only
+an input marked `said` may come from the person's message.
 
 `cutoff` lists each backtest or lab window of the turn against the model's
 training cutoff. A window that starts before it opens the answer with a
@@ -494,8 +520,12 @@ writes memory. A chat can leave memory out (`memoryOff`).
   `assistant/eval_baseline.json` has an eval for it that is not worse than
   the current one, and no other passing model has a higher pass rate.
   `stonks assistant eval --record` writes an entry, with the model's digest
-  when the server is Ollama. `GET /admin/eval-candidates` lists the checked
-  models, best passing first; the Assistant quality page offers Make default.
+  when the server is Ollama, the cases it ran and why the failed ones
+  failed. The rules are in `assistant/eval_gate.py`: a run is worse when a
+  rate drops or when it left out a case the other one had. A real run
+  (`assistant/eval_run.py`) goes on from its `--resume` file after a stop.
+  `GET /admin/eval-candidates` lists the checked models, best passing first;
+  the Assistant quality page offers Make default.
 - `GET /admin/cases/{id}` shows a shared answer (scrubbed) for review.
   `stonks assistant eval` also runs the promoted cases in `evals_cases/`:
   no order placed at once, no claim without a tool, no buy or sell call and

@@ -6,6 +6,7 @@ import {
   linkedSignal,
   resource,
   signal,
+  viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -36,7 +37,6 @@ import { firstRunText } from '../../core/schedule/first-run';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
-import { baseCurrencyLine } from '../../shared/base-currency';
 import { ratesLine, returnCovers } from '../../shared/returns';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -51,7 +51,8 @@ import { StatTile } from '../../shared/ui/stat-tile';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
-import { unpricedText } from './unpriced';
+import { leftOutTexts, otherNotes } from './unpriced';
+import { ValueChange } from './value-change';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
@@ -153,6 +154,7 @@ const SHADES = [
     LookThroughPanel,
     PartialNote,
     StaleNote,
+    ValueChange,
   ],
   templateUrl: './insights.page.html',
   styleUrl: './insights.page.scss',
@@ -172,8 +174,8 @@ export class InsightsPage {
   private readonly bookParams = computed(() =>
     this.book() === 'ready' ? { portfolio: this.portfolioCtx.selectedId() } : undefined,
   );
-  /** The portfolio the look-through panel reads, once a book is ready. */
-  protected readonly lookThroughFor = computed(() =>
+  /** The portfolio the panels with their own data read, once a book is ready. */
+  protected readonly shownBook = computed(() =>
     this.book() === 'ready' ? (this.portfolioCtx.selectedId() ?? 'default') : null,
   );
   /** How fresh the broker figures of the shown portfolio are (REQ-EXEC-CONN-12). */
@@ -192,7 +194,7 @@ export class InsightsPage {
     params: () => this.bookParams(),
     loader: () => this.insightsApi.agreement(),
   });
-  /** The P&L series: its stale marker, cost split and corrected days (REQ-PORT-PNL-13, 15, 19). */
+  /** The P&L series: its stale marker and corrected days (REQ-PORT-PNL-13, 19). */
   protected readonly pnl = resource({
     params: () => this.bookParams(),
     loader: () => this.portfolioApi.pnl(),
@@ -221,12 +223,11 @@ export class InsightsPage {
   protected readonly historyPage = keepLatest(this.history, this.portfolioCtx.selectedId);
   protected readonly historyPageSize = HISTORY_PAGE;
 
-  protected readonly auto = autoRefresh(() => [
-    this.insights,
-    this.agreement,
-    this.history,
-    this.pnl,
-  ]);
+  private readonly valueChange = viewChild(ValueChange);
+  protected readonly auto = autoRefresh(() => {
+    const why = this.valueChange();
+    return [this.insights, this.agreement, this.history, this.pnl, ...(why ? [why.change] : [])];
+  });
 
   protected readonly dimensions = DIMENSIONS;
   protected readonly dimension = signal<AllocationDimension>('asset_class');
@@ -337,26 +338,17 @@ export class InsightsPage {
       : [],
   );
   protected readonly staleRate = STALE_RATE;
-  /** Holdings left out for want of a price: how many, and which (REQ-BOOKS-ST-2). */
+  /** Holdings left out for want of a price or an exchange rate: how many, and which. */
   protected readonly partial = computed(() =>
-    this.insights.hasValue() ? unpricedText(this.insights.value().unpriced) : null,
+    this.insights.hasValue() ? leftOutTexts(this.insights.value()) : [],
   );
   protected readonly totalsPartial = (missing: readonly string[]) =>
     t('Holdings in {currencies} are left out: no exchange rate converts them.', {
       currencies: missing.join(', '),
     });
-  protected readonly costs = computed(() =>
-    this.pnl.hasValue() && (this.pnl.value().rows ?? []).length > 1
-      ? (this.pnl.value().costs ?? null)
-      : null,
-  );
   protected readonly corrections = computed(() =>
     this.pnl.hasValue() ? (this.pnl.value().corrections ?? []) : [],
   );
-  /** A cost as the negative change it made ("-$2.00"), never "-$0.00". */
-  protected cost(value: number): string {
-    return this.signedMoney(value ? -value : 0);
-  }
   /** "4 Dec: 10,110.00 became 10,105.00 (a trading run)." */
   protected correctionLine(fix: PnlCorrectionView): string {
     const values = {
@@ -460,20 +452,9 @@ export class InsightsPage {
       ? msg('Money-weighted, since the start')
       : msg('Money-weighted, per year');
 
-  /** The value in the portfolio's base currency, when it differs (or why it is missing). */
-  protected readonly baseLine = computed(() => {
-    if (!this.insights.hasValue()) return null;
-    return baseCurrencyLine(this.insights.value(), this.portfolioCtx.current()?.base_currency);
-  });
-  /** The API's notes, less the exchange-rate one when the base line already says it. */
-  protected readonly notes = computed(() => {
-    if (!this.insights.hasValue()) return [];
-    const v = this.insights.value();
-    const missing = v.fx_missing ?? [];
-    if (!this.baseLine() || !missing.length) return v.notes;
-    const fx = `${missing.join(', ')} holdings are left out`;
-    return v.notes.filter((n) => !n.startsWith(fx));
-  });
+  protected readonly notes = computed(() =>
+    this.insights.hasValue() ? otherNotes(this.insights.value()) : [],
+  );
   /** A loss as a positive share with one decimal, the same on the Risk page. */
   protected readonly loss = (value: number | null | undefined) =>
     formatPercent(value == null ? value : Math.abs(value), { digits: 1 });

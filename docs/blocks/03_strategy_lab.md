@@ -125,15 +125,15 @@ A test is one module in `lab/survival/` with an `id` and a `run` method; `surviv
 | `cpcv` | Combinatorial purged CV: most backtest paths of models that never saw their data are positive (BL-45) |
 | `crisis` | Drawdown in each named crisis window stays within 1.5x the benchmark's (BL-48) |
 | `stress` | 5th-percentile Sharpe and 95th-percentile drawdown over 200 simulated validation windows (BL-48) |
-| `lookahead` | Signals stay the same when the data after each decision is cut away (no look-ahead, P12). Also reports how much the signals move with only `warmup_bars` of history |
+| `lookahead` | Signals stay the same when the data after each decision is cut away and the decision is made again (no look-ahead, P12, no random results). Also reports how much the signals move with only `warmup_bars` of history |
 
 Presets (`--preset`):
 
 | Preset | Tests |
 |--------|-------|
-| `quick` (default; `--register` defaults to `promotion`) | `oos`, `period_stability` |
+| `quick` (default; `--register` defaults to `promotion`) | `oos`, `lookahead`, `period_stability` |
 | `standard` | `quick` plus `perturbation`, `walk_forward`, `deflated_sharpe`, `cost_stress` |
-| `promotion` | `oos`, `walk_forward`, `deflated_sharpe`, `pbo`, `mc_trades`, `cost_stress`, `plateau`, `cross_instrument`, `benchmark_relative`, `mcpt` (200 permutations), `event_study`, `vs_random`, `cpcv`, `crisis`, `data_snooping`, `pool_correlation` |
+| `promotion` | `oos`, `lookahead`, `walk_forward`, `deflated_sharpe`, `pbo`, `mc_trades`, `cost_stress`, `plateau`, `cross_instrument`, `benchmark_relative`, `mcpt` (200 permutations), `event_study`, `vs_random`, `cpcv`, `crisis`, `data_snooping`, `pool_correlation` |
 
 `--tests a,b,c` picks tests by id instead. `--test-option` passes options to one test.
 
@@ -142,25 +142,27 @@ No evidence is never a pass:
 - An empty suite fails.
 - `benchmark_relative`, `runs_test`, `cross_instrument`, `vs_random`, `walk_forward`, `walk_forward_mcpt` and `mcpt` fail with "insufficient data" when they have no trades, too few bars, too few tickers or runs, or no finite score.
 - `benchmark_relative` needs at least one trade, 20 bars and some tracking error.
-- `cross_instrument` fails with fewer than `min_tickers` names. The promotion preset adds 3 held-out tickers from the lake.
+- `cross_instrument` fails with fewer than `min_tickers` names. The promotion preset adds 3 held-out tickers from the lake: same asset class and exchange as the universe, enough bars for the strategy's warm-up, and the closest traded value before the validation window. The notes of the report name them.
 - `pool_correlation` (P17) backtests every active strategy on the same window and fails a candidate whose daily returns correlate above 0.7 with one of them, unless its IR is at least 10% better. An empty pool passes. The lab compares against its own registry.
 - `vs_random` needs at least half of its noise runs, and never fewer than 5.
 - `event_study` counts only entries with a forward return at the holding horizon.
-- `lookahead` fails when none of its cut days has a signal.
+- `lookahead` fails when it finds no day with a signal.
 
 ### The look-ahead check
 
 The engine hands a strategy a point-in-time view, but a strategy can still peek: it can keep the raw lake from `fit`, reach the lake behind the view, or learn future prices while fitting. `lookahead` catches this from the outside, for Studio rules and Python strategies alike:
 
-1. It picks `n_cuts` decision days (default 8) spread over the validation window.
-2. On each day it scores every universe ticker twice, each time with a fresh copy of the strategy: once on the whole lake, once on an in-memory copy that holds only what was known at that decision. Strategies with their own `fit` are fitted on each lake.
+1. It picks `n_cuts` decision days (default 8) spread over the validation window, never its last bar, because there is often no later data to hide there. When none of them has a signal it searches up to 500 bars of the window for days that do.
+2. On each day it scores every universe ticker twice, each time with a fresh copy of the strategy: once on the whole lake, once on an in-memory copy that holds only what was known at that decision. Strategies with their own `fit` are fitted on each lake. `fitted_cuts` caps their days, because each day trains them twice. Their days always come after the training data, also on the full window.
 3. Any signal that differs fails the test (`max_mismatch_share`, default 0).
 
-The warm-up part keeps only the last `warmup_bars` bars (default 250) and scores again. A signal that moves means results depend on where the data starts. It is reported for information unless `max_warmup_share` is set. The test is in no preset yet. Add it with `--tests lookahead`.
+**Random results.** Every decision is made twice, so an unseeded model or a coin flip shows as a difference too. When there is one, the test asks again on the whole lake, up to three times. If the answer changes with nothing removed, the note says "Random results" and asks for a fixed seed. Random results always fail, whatever `max_mismatch_share` allows.
 
-```bash
-uv run stonks lab run momentum --tickers AAPL.US,MSFT.US --start 2023-01-01 --end 2025-01-01 --tests oos,lookahead
-```
+**Warm-up.** On each day it also keeps only the last `warmup_bars` bars (default 250, or the strategy's `required_history_bars` when longer) and scores again. A signal that moves by more than `warmup_tolerance` (0.1%) means results depend on where the data starts. It is reported for information unless `max_warmup_share` is set.
+
+**What it copies.** The first copy leaves out bars finer than the decision interval and a few very large tables the strategy does not declare. If a signal differs there, the test runs again on a full copy before it says anything.
+
+Every preset runs it, with 3 days and 2 for a strategy that learns, so a lab run always has it. The added time is in [capacity.md](../capacity.md#lab). A run with `--tests` runs only the tests you name. A strategy registered before this needs a new full run before the approval check passes.
 
 Other rules:
 
@@ -298,13 +300,14 @@ uv run stonks lab sweep --start 2023-01-01 --end 2025-01-01 --csv-out sweep.csv
 
 ### Preflight and universes
 
-Before tuning, the runner checks the data (`lab/preflight.py`). An empty universe, or no bars at all in the window, stops the run with a clear message. Everything else is a warning: missing tickers, data that starts late, too little history for the strategy's `required_history_bars`, quarantined bars, audit flags, a static ticker list (survivorship bias, P14), members of the named universe missing from the dataset, a long window with no delisted name, zero costs, a benchmark with no bars, a reference ticker the strategy reads with no bars (`missing_reference_data`), tickers that are never members of the named universe in the window (`not_members`, they never trade), and tickers whose prices could not be fetched first (`ensure_incomplete`, also with the preflight off). Three checks on what the basket trades always stop the run (REQ-LAB-DATA-15, REQ-LAB-DATA-16): a basket in more than one currency (`mixed_currencies`, backtests do not convert between currencies yet), a basket of an asset class the strategy does not declare in `applicable_asset_classes` (`asset_class_not_applicable`, it names the class), and a mix of classes the strategy does not all declare (`mixed_asset_classes`). A run also warns with `reused_window` when its strategy class was already scored `[lab] window_reuse_limit` times (default 10) on the same validation window, which has then become in-sample (REQ-LAB-DATA-13, P7). It warns with `many_free_params` when the strategy tunes more settings than `[lab] free_params_limit` (default 5, pinned settings not counted), because each extra one makes overfitting easier (REQ-LAB-TUNE-9, P4). That one stays a warning with the strict preflight, since it is about the strategy and not the data. Warnings go to the log and to the run manifest. `LabRunner(strict_preflight=True)` turns them into errors, and `preflight=False` turns the check off. A preflight that crashes never blocks a run.
+Before tuning, the runner checks the data (`lab/preflight.py`). An empty universe, or no bars at all in the window, stops the run with a clear message. Everything else is a warning: missing tickers, data that starts late, too little history for the strategy's `required_history_bars`, quarantined bars, audit flags, a static ticker list (survivorship bias, P14), members of the named universe missing from the dataset, a long window with no delisted name, zero costs, a benchmark with no bars, a benchmark in another currency with no rates (`benchmark_no_fx_rates`), a reference ticker the strategy reads with no bars (`missing_reference_data`), tickers that are never members of the named universe in the window (`not_members`, they never trade), and tickers whose prices could not be fetched first (`ensure_incomplete`, also with the preflight off). Three checks on what the basket trades always stop the run (REQ-LAB-DATA-15, REQ-LAB-DATA-16): a basket in more than one currency whose exchange rates do not cover the window (`missing_fx_rates`, it names the pair to load with `stonks ingest fx`), a basket of an asset class the strategy does not declare in `applicable_asset_classes` (`asset_class_not_applicable`, it names the class), and a mix of classes the strategy does not all declare (`mixed_asset_classes`). A run also warns with `reused_window` when its strategy class was already scored `[lab] window_reuse_limit` times (default 10) on the same validation window, which has then become in-sample (REQ-LAB-DATA-13, P7). It warns with `many_free_params` when the strategy tunes more settings than `[lab] free_params_limit` (default 5, pinned settings not counted), because each extra one makes overfitting easier (REQ-LAB-TUNE-9, P4). That one stays a warning with the strict preflight, since it is about the strategy and not the data. Warnings go to the log and to the run manifest. `LabRunner(strict_preflight=True)` turns them into errors, and `preflight=False` turns the check off. A preflight that crashes never blocks a run.
 
 `lab/universe.py` resolves a universe on a date. It takes a universe id (rows in `universe_membership`), a static list, or a rule with `min_adv`, `asset_classes` and `exclude_sectors`. A rule includes a delisted name up to its delisting date. `resolve_window` gives every name that was in the universe at any point in a window.
 
 ## Backtester
 
 - Interval-aware: `BacktestConfig.interval` is any `Interval`; `rebalance_every_bars` counts bars.
+- One account currency, in its major unit (`BacktestConfig.account_currency`, `fx/account.py`): pence are read as pounds, and shares in other currencies are converted at the rate known on each day ([details](../design/whole-shares-and-fees.md#changing-currency-in-a-test)).
 - Orders decided on bar t fill at the next bar's open. Equity is marked at each close, carried forward for tickers with no bar.
 - With a `universe_id` (`BacktestConfig.universe_id`, passed through from the lab dataset) a name is traded only on days it is a member of that universe. Buys of other names are dropped and a holding that leaves is sold (P14).
 - `SimulatedBroker` uses the same `Broker` protocol as production. Its `FillModel` caps participation, fills limit and stop orders from the bar range and guards gaps. The gap limit is never shorter than two bars, so weekly and monthly runs fill. Its `CostModel` charges per-asset-class spread, fees and impact (`[backtest.costs]`, realistic by default). I-Star annualises volatility with the bars per year of the interval on each asset class's calendar. Lagged ADV and volatility are split-adjusted.

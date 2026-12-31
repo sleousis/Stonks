@@ -85,6 +85,15 @@ def check_floor(path: str | Path, *, min_pct: float, min_gb: float, taking: int 
     )
 
 
+def shortage(dest: str | Path, needed: int, name: str) -> str | None:
+    """Why the disk holding ``dest`` (``name`` in the text) cannot take
+    ``needed`` more bytes, ``None`` when it can."""
+    free = disk_space(dest).free
+    if free >= needed:
+        return None
+    return f"it needs about {format_bytes(needed)} and {name} has {format_bytes(free)} free"
+
+
 def same_disk(a: str | Path, b: str | Path) -> bool:
     """Whether two paths sit on the same file system (a hard link works)."""
     try:

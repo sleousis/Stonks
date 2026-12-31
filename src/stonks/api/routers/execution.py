@@ -14,6 +14,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.planner import (
     AlgoList,
@@ -127,3 +128,7 @@ def confirm_rebalance(
     """One order ticket per trade of the plan. Each waits for your approval
     (a fresh second factor) before it is sent in the submit window."""
     return services.execution.confirm(principal, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

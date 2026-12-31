@@ -24,6 +24,7 @@ import { PortfolioService } from '../../api/portfolio.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
+import { LargeOrderService } from '../../core/confirm/large-order.service';
 import { formatMoney, formatNumber, formatPrice, formatQuantity } from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
@@ -49,6 +50,7 @@ import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
 import { costsLine } from '../../shared/ui/order-costs';
 import { brokerCostLines, brokerQuoteLine } from './broker-preview';
+import { type HasUnsavedChanges, warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 type Side = 'buy' | 'sell';
 type OrderType = 'market' | 'limit' | 'stop' | 'stop_limit';
@@ -154,18 +156,6 @@ const RISK_MODES: SegmentOption<RiskMode>[] = [
 ];
 
 /** An optional positive price field: null when empty, NaN when not a price. */
-/** The whole amount a trader types to confirm a large order: "12345". */
-export function largeAmountText(notional: number): string {
-  return String(Math.round(notional));
-}
-
-/** Why an order is large, as one sentence: "It is 15% of the portfolio, above 10% of its value." */
-export function largeReasonText(reasons: readonly string[]): string {
-  if (!reasons.length) return t('It is much larger than usual.');
-  const text = reasons.join(', and ');
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
-}
-
 function optionalPrice(raw: string): number | null {
   if (!raw.trim()) return null;
   const n = Number(raw);
@@ -247,7 +237,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     }),
   });
   // Every ticket, paper included, says what the order should cost (REQ-UX-MONEY-8).
-  lines.push(costsLine(r.estimated_costs?.total ?? null, currency));
+  lines.push(costsLine(r.estimated_costs?.total ?? null, currency, r.estimated_costs?.taxes));
   return [...lines, ...brokerCostLines(r)];
 }
 
@@ -265,6 +255,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
 @Component({
   selector: 'app-manual-ticket-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   imports: [
     AlertPrices,
     ErrorState,
@@ -985,7 +976,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     }
   `,
 })
-export class ManualTicketPage implements OnInit {
+export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ManualOrdersService);
   private readonly alerts = inject(AlertTriggersService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -994,6 +985,7 @@ export class ManualTicketPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);
   private readonly confirm = inject(ConfirmService);
+  private readonly largeOrders = inject(LargeOrderService);
   private readonly toasts = inject(ToastService);
 
   /** Query params that prefill the ticket. */
@@ -1140,6 +1132,20 @@ export class ManualTicketPage implements OnInit {
       price: p.limit_price ?? p.reference_price,
     };
   });
+
+  /**
+   * Typed input not placed yet: a size, a price or the reason. A ticker or
+   * side a link filled in is not typed input (REQ-UX-PAGE-12).
+   */
+  hasUnsavedChanges(): boolean {
+    return [this.quantity, this.limit, this.trigger, this.reason, this.stop, this.target].some(
+      (field) => field().trim() !== '',
+    );
+  }
+
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    warnBeforeUnload(event, this.hasUnsavedChanges());
+  }
 
   constructor() {
     // A check, a size or a refusal was for the portfolio picked then:
@@ -1397,8 +1403,11 @@ export class ManualTicketPage implements OnInit {
     });
     if (!ok) return;
     // REQ-PORT-PRE-14: a large order needs its amount typed back.
-    const confirmAmount = await this.confirmLarge(checked);
-    if (confirmAmount === false) return;
+    let confirmAmount: number | null = null;
+    if (checked.large_order) {
+      confirmAmount = await this.largeOrders.ask(checked.large_order);
+      if (confirmAmount === null) return;
+    }
     const request = this.request();
     if (!request) return;
     const body = confirmAmount === null ? request : { ...request, confirm_amount: confirmAmount };
@@ -1430,33 +1439,6 @@ export class ManualTicketPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  /**
-   * The fat-finger check (REQ-PORT-PRE-14): an order above 10% of the
-   * portfolio or 5 times the trader's usual order asks a second time, with
-   * the amount typed back in the portfolio currency. Returns the amount to
-   * send, null when the order is not large, or false when the trader stops.
-   */
-  private async confirmLarge(r: ManualOrderResult): Promise<number | false | null> {
-    const large = r.large_order;
-    if (!large) return null;
-    const whole = largeAmountText(large.notional);
-    const value = formatMoney(large.notional, { currency: large.currency });
-    const ok = await this.confirm.confirm({
-      // REQ-EXEC-MAN-14: the size in shares is named too.
-      title: large.quantity
-        ? t('This order is for {quantity} shares, worth {value}', {
-            quantity: formatQuantity(large.quantity),
-            value,
-          })
-        : t('This order is worth {value}', { value }),
-      message: `${largeReasonText(large.reasons)} ${t('Type {amount} to place it.', { amount: whole })}`,
-      confirmLabel: t('Place this large order'),
-      tone: 'danger',
-      typedConfirmation: whole,
-    });
-    return ok ? Math.round(large.notional) : false;
   }
 
   /**

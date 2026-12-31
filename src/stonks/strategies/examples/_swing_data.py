@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 import numpy as np
@@ -32,8 +32,12 @@ from stonks.core.interval import Interval, decision_reach
 from stonks.core.params import ParameterSpec
 from stonks.core.timeutil import as_datetime
 from stonks.logging import get_logger
-from stonks.strategies._common import LakeBarCaches, current_decision_interval
-from stonks.strategies.examples._cross_section import MAX_STALENESS_DAYS
+from stonks.strategies._common import (
+    MAX_STALENESS_DAYS,
+    LakeBarCaches,
+    current_decision_interval,
+    is_recent,
+)
 from stonks.strategies.examples._swing_types import Bars
 
 __all__ = [
@@ -92,10 +96,7 @@ def finite(*values: Any) -> bool:
 
 
 def _fresh(stamps: np.ndarray, as_of: Any, fresh_days: int) -> bool:
-    if len(stamps) == 0:
-        return False
-    last = np.datetime64(stamps[-1], "D").astype(object)
-    return decision_day(as_of) - last <= timedelta(days=fresh_days + 1)
+    return len(stamps) > 0 and is_recent(np.datetime64(stamps[-1], "us").item(), as_of, fresh_days)
 
 
 def daily_bars(

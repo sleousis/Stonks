@@ -12,6 +12,8 @@ from collections.abc import Iterable
 
 from playwright.sync_api import Page
 
+from tests.e2e.a11y import PRESS_SPAN
+
 #: The narrowest and the widest phone the console is made for.
 WIDTHS = (360, 430)
 HEIGHT = 800
@@ -24,7 +26,7 @@ _CONTROLS = (
 )
 
 # An open dialog makes the page behind it inert, so only the dialog counts.
-_SMALL = """([selector, min]) => {
+_SMALL = """([selector, min]) => {/* PRESS_SPAN */
   const root = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document;
   const shown = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     && !e.closest('[inert], [aria-hidden=true]');
@@ -49,16 +51,14 @@ _SMALL = """([selector, min]) => {
     let b = area(e);
     if (!b || big(b)) continue;
     // A pseudo-element can make the press area larger than the box: ask the
-    // page what a finger near the edge of a 44 px target would press.
+    // page how far a finger still presses it.
     e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     b = area(e);
-    const x = b.left + b.width / 2, y = b.top + b.height / 2, r = min / 2 - 1;
-    const presses = (dx, dy) => {
-      const el = document.elementFromPoint(x + dx, y + dy);
-      return !!el && [e, ...labels(e)].some((p) => p.contains(el));
-    };
-    const wide = b.width >= min - 0.5 || (presses(-r, 0) && presses(r, 0));
-    const tall = b.height >= min - 0.5 || (presses(0, -r) && presses(0, r));
+    const x = b.left + b.width / 2, y = b.top + b.height / 2;
+    const presses = (el) => !!el && [e, ...labels(e)].some((p) => p.contains(el));
+    const span = (dx, dy) => pressSpan(x, y, dx, dy, min, presses);
+    const wide = b.width >= min - 0.5 || span(1, 0) >= min - 0.5;
+    const tall = b.height >= min - 0.5 || span(0, 1) >= min - 0.5;
     if (wide && tall) continue;
     const name = (e.getAttribute('aria-label') || e.textContent || e.id).trim().replace(/\\s+/g, ' ');
     const host = e.closest('[class]') === e ? e.parentElement?.closest('[class]') : e.closest('[class]');
@@ -67,7 +67,7 @@ _SMALL = """([selector, min]) => {
   }
   window.scrollTo(...at);
   return [...out];
-}"""
+}""".replace("/* PRESS_SPAN */", PRESS_SPAN)
 
 # A rule with :hover that shows something says what it shows: take :hover out
 # of its selector and look for a control hidden at rest. A rule that also

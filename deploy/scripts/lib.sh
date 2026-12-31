@@ -332,7 +332,7 @@ snapshot_create() {
 # second container of the same name, so two scripts never work on the data at once.
 data_tool() {
 	local access=ro
-	case "$1" in restore | settle) access=rw ;; esac
+	case "$1" in unpack | swap | settle) access=rw ;; esac
 	mkdir -p "$(snapshot_dir)" || return 1
 	docker run --rm --name stonks-data-folder -v "$(data_path):/data:$access" \
 		-v "$(snapshot_dir):/snapshots" -v "$DEPLOY_DIR/scripts:/scripts:ro" "$ALPINE_IMAGE" \
@@ -403,13 +403,45 @@ snapshot_room() {
 	fi
 }
 
+# Can the app at tag $1 make restored data safe to start on? An image from
+# before that step cannot.
+can_secure() {
+	STONKS_IMAGE_TAG="$1" compose run --rm --no-deps -T api \
+		python -c "import stonks.ops.secure_restored" </dev/null >&2
+}
+
+# The same safety step every restore runs, on the unpacked state DB and before
+# it is the live one: sessions end, account deletions and token revocations made
+# since the snapshot are applied again, and each book at a broker is halted
+# until a reconcile passes. The snapshot is the whole folder, so the files of a
+# deleted account leave the unpacked copy too. secure_unpacked state|no-state SNAPSHOT TAG
+secure_unpacked() {
+	case "$1" in
+	state) ;;
+	no-state)
+		log "$2 holds no state DB, so there are no accounts or portfolios to make safe"
+		return 0
+		;;
+	*) return 1 ;;
+	esac
+	STONKS_IMAGE_TAG="$3" compose run --rm --no-deps -T api \
+		python -m stonks.ops.secure_restored --state /data/.restore/unpacking/state.sqlite \
+		--replaced /data/state.sqlite --data-dir /data/.restore/unpacking --backup-id "${2%.tar.gz}" </dev/null >&2 ||
+		{
+			log "$3 could not make the state DB of $2 safe to start on, so it is not put back"
+			return 1
+		}
+}
+
 # Replace the data volume's contents with a snapshot (services must be stopped).
+# snapshot_restore FILE [TAG]: TAG is the version that starts on the data next,
+# by default the one in .env. It makes the unpacked state DB safe to start on.
 # The new files are unpacked next to the old ones first, and the old ones are
 # moved to pre-restore-<time> in the data folder, never deleted.
 # Returns 1 when the data is still what it was, and 2 when it is not whole:
 # then nothing may start on it (docs/runbooks/deploy-failed.md).
 snapshot_restore() {
-	local file="$1" dir stamp left
+	local file="$1" tag="${2:-$(env_get STONKS_IMAGE_TAG)}" dir stamp left contents
 	dir="$(snapshot_dir)"
 	stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 	[ -f "$dir/$file" ] || {
@@ -417,7 +449,9 @@ snapshot_restore() {
 		return 1
 	}
 	data_ready || return 2
-	if ! data_tool restore "$file" "$stamp"; then
+	if ! contents="$(data_tool unpack "$file")" ||
+		! secure_unpacked "$contents" "$file" "$tag" ||
+		! data_tool swap "$stamp"; then
 		left="$(data_tool settle "$stamp")" || {
 			log "the restore of $dir/$file failed and could not be undone. The data is in $(data_path), in its .restore folder and in pre-restore-$stamp"
 			return 2

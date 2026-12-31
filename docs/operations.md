@@ -61,6 +61,7 @@ Every `stonks` command ends with one of these codes, so a script or a scheduled 
 | `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
 | `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
 | `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Use the console or the API, see [below](#commands-while-the-app-runs), or free the port. |
+| `4` | `stonks ask` only: the answer waits for your yes or your choice. | Open the console page it prints. The command never says yes for you. |
 | `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
 | `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
 <!-- exit-codes:end -->
@@ -135,7 +136,7 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 - Inside the app a real tick holds the `lake_write` lane while it runs, so no ingest commits between its reads. It waits for the lane at most `[production] lake_wait_seconds` (600 by default), then ends with a plain refusal. The in-app backfill gives way between chunks.
 - Each phase of a tick has a time limit under `[production]`. A read past it is interrupted. Scoring past `signal_timeout_seconds` (3600) ends the tick with an error before anything trades. A portfolio past `book_timeout_seconds` (900) ends as `error`, sends no further order, and the next portfolio runs. Orders already sent stay in the ledger and the next tick syncs them. Every broker request has its own limit: `[brokers.ibkr] request_timeout_seconds`, `[connections.etoro] timeout_seconds` and `[brokers.alpaca] timeout_seconds` (20).
 - Each book's tick summary lists the session of the bar every price came from (`bar_sessions`). When the scheduler's `ingest_prices` run for the tick's session did not succeed, the tick summary says so in one sentence (`prices_job`).
-- A strategy that could not be scored is never read as "sell": what it owns is held (REQ-STRAT-XC-1). That covers a strategy that did not load, a sandbox worker that stopped, a model that is not installed, and an error on one ticker, which then holds only that ticker. The run sells none of it, buys nothing for that strategy, and the other strategies go on with what they own. A position belongs to the strategies that bought it, from the day the order fills. What is held counts toward the portfolio's limits, and in a portfolio that splits its money between strategies the part of the broken one waits for it. So the others may buy less, and an order cut for that has the rule `unscored` in the run's adjustments. Risk rules, protective stops and your own orders still act. A rule strategy that could not score one name still sells it at the strategy's own stop-loss, trailing stop or take-profit, because that needs only the price. The portfolio's summary lists it under `not_scored`, the owner gets the alert "Positions held" with the tickers, and the admins get one warning that names the strategies. A test book of that strategy keeps its positions too.
+- A strategy that could not be scored is never read as "sell": what it owns is held (REQ-STRAT-XC-1). That covers a strategy that did not load, a sandbox worker that stopped, a model that is not installed, daily prices that stopped for every name more than 11 days ago, and an error on one ticker, which then holds only that ticker. The run sells none of it, buys nothing for that strategy, and the other strategies go on with what they own. A position belongs to the strategies that bought it, from the day the order fills. What is held counts toward the portfolio's limits, and in a portfolio that splits its money between strategies the part of the broken one waits for it. So the others may buy less, and an order cut for that has the rule `unscored` in the run's adjustments. Risk rules, protective stops and your own orders still act. A rule strategy that could not score one name still sells it at the strategy's own stop-loss, trailing stop or take-profit, because that needs only the price. The portfolio's summary lists it under `not_scored`, the owner gets the alert "Positions held" with the tickers, and the admins get one warning that names the strategies. A test book of that strategy keeps its positions too.
 - A book with nothing to trade, such as a first-time user's portfolio with no follows, ends with the decision "nothing to trade", never an error.
 - A portfolio can be archived only with no working orders, no waiting tickets and no live stage above `sim_paper`.
 ### What each tick records
@@ -316,13 +317,21 @@ DuckDB allows one writer per lake, so `[scheduler].backend` picks where jobs run
 
 `auto` (default) picks `api` when `STONKS_API_URL` or `[scheduler].api_url` is set, else `local`. `STONKS_SCHEDULER_BACKEND` (`auto`, `api`, `in_process` or `local`) overrides `[scheduler].backend`. When `stonks serve` resolves to `local` and no scheduler has a fresh heartbeat, it logs `scheduler.none` at start. The `api` backend sends `STONKS_API_TOKEN`, only over https, to loopback, or to hosts in `[scheduler].api_trusted_hosts` or the comma-separated `STONKS_API_TRUSTED_HOSTS` (Compose sets `api`).
 
+### When a data provider is down
+
+An ingest that gets no answer from its source (a timeout, a server error, an unreadable answer) for five tickers in a row stops instead of waiting on every other ticker. The fifth try is the last ticker of the list, so a bad stretch of tickers does not look like an outage. With a fallback source, a primary that is down is skipped and asked again now and then. The run ends `error` with "The data provider is not answering, so the update stopped.", keeps every ticker stored before that, and counts the ones not tried as failed. The next run asks for them.
+
 ### Runs and catch-up
 
 Each fire is one `scheduled_runs` row keyed by job and run key (session date, local date, or UTC instant), so a fire never runs twice, even across restarts or two schedulers. At start, `catch_up` decides what happens to fires missed within `catch_up_window_hours`: `none` drops them, `latest` (default) runs the newest, `all` runs up to `max_catch_up_runs`, oldest first. A job that never ran has nothing to catch up.
 
-**Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. A run interrupted by a crash is marked `failed` ("interrupted") at the next start. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
+The daily `retention` job removes old run records: after 120 days, and after 7 days when a job that fires all day had nothing to do. Runs that could trade stay, and so does the newest run of each job ([retention.md](retention.md)). `uv run stonks retention run --dry-run` counts what would go. The state file does not shrink, it fills the freed space again.
 
-**Time limits.** Every run has one. A job's own `timeout_minutes` applies when it is shorter than `[scheduler] job_timeout_minutes` (180). Past the limit the run is recorded `failed` with `timed_out` in its detail, one alert goes out, and the scheduler moves on to the next job. Python cannot stop the action itself, so it keeps going in the background. The job's next fire is skipped ("previous_run_still_running") until it ends. A timed out run is not retried.
+**Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. `ingest_prices` also has `retry_outages`: when the data provider does not answer at all, it goes on past those tries, waiting 5 minutes each time, until its deadline. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. A run interrupted by a crash is marked `failed` ("interrupted") at the next start. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
+
+**Restarts.** While the app prepares to restart, a run at work is waited for. A run that only waits, for a job the restart holds back or for its next retry, gives way instead. Its row reads `skipped` with `paused_for_restart` and `rerun` in its detail. It starts again under the same row after the restart, or when the restart is called off, and goes on with what was left. `universes_refresh` does not do the finished universes again. This holds for `catch_up = "none"` too, within `catch_up_window_hours`.
+
+**Time limits.** Every run has one. A job's own `timeout_minutes` applies when it is shorter than `[scheduler] job_timeout_minutes` (180). Past the limit the run is recorded `failed` with `timed_out` in its detail, one alert goes out, and the scheduler moves on to the next job. At its limit a price or metadata ingest is asked to stop: it keeps what it stored, ends, and frees the lake for the next job. Python cannot stop any other action, so it keeps going in the background. The job's next fire is skipped ("previous_run_still_running") until it ends. A timed out run is not retried.
 
 **Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_metadata`, `ingest_prices`, `price_alerts`, `price_check`, `plans`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread, in that order: a slow price ingest holds the others back, so none of them reads yesterday's prices. A list of your own in `trading_actions` replaces this one. By default `ingest_metadata` stops after 60 minutes, `price_alerts` and `plans` after 10 and `price_check` after 20, so a source that hangs lets the tick go on. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled metadata and price ingests also go first on the `lake_write` job lane: each starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
 
@@ -407,6 +416,7 @@ The app tries the file again by itself, at most every 15 seconds, so fixing the 
 - **Another process has it open.** Close that process (often a `stonks` command or a notebook).
 - **A newer DuckDB wrote it.** Update Stonks, or restore a backup this version wrote.
 - **The file is damaged.** Follow [runbooks/restore.md](runbooks/restore.md). Never delete the file or its `.wal` first.
+- **A storage error stopped it.** This one can happen while the app runs, most often on a full disk. DuckDB then refuses every later read and write of the process. Free some space. The app lets go of the broken database and opens the file again by itself. A job that is still using the old connection holds it back, so wait for that job to end or stop it. A backfill that loses the lake ends at once and shows as failed. Start it again, and the units it was writing run again.
 
 Two cases still stop the start. A migration that fails on a lake that did open means the code and the data do not fit. The deployer's rehearsal of a new release (`docs/deploy.md`) must fail on a lake it cannot open, so a bad release never goes live.
 
@@ -465,6 +475,8 @@ The intraday engine runs in its own process, or inside `stonks serve` with `[eng
 | `stonks_stream_last_event_age_seconds` | Seconds since the last trade, quote or bar |
 | `stonks_stream_bars_written_total`, `stonks_stream_late_ticks_total` | Bars built from the stream, late prices dropped |
 | `stonks_stream_connects_total`, `_disconnects_total`, `_gaps_total`, `_backfills_total` | Connection churn and gap repair |
+| `stonks_stream_silent_feeds` | Feeds of the source that send nothing while their market is open |
+| `stonks_stream_gaps_open` | Gaps the REST backfill did not fill. It asks again for 8 hours after an error, not after an empty answer |
 | `stonks_engine_up` | The engine runs and reported within `stale_after_seconds` (120) |
 | `stonks_engine_last_dispatch_age_seconds` | Seconds since the last bar close was dispatched |
 | `stonks_engine_bar_closes_total`, `_bars_total`, `_late_bars_total` | Driver counters |
@@ -477,6 +489,8 @@ The intraday engine runs in its own process, or inside `stonks serve` with `[eng
 - `stonks_engine_up == 0` during market hours.
 - `histogram_quantile(0.95, rate(stonks_engine_event_to_order_seconds_bucket[15m])) > 2`.
 - `rate(stonks_engine_handler_errors_total[5m]) > 0`.
+- `stonks_stream_silent_feeds > 0` for 10 minutes: one feed is dead while the others go on.
+- `stonks_stream_gaps_open > 0` for an hour: minutes are missing and the vendor does not fill them.
 
 Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_seconds` and `publish_seconds`.
 
@@ -553,24 +567,26 @@ On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of 
 - **So does production.** The trading run, the intraday engine, the replay before a stage change and a Studio check list the same names to a strategy that ranks: the run's universe, the tickers the strategy declares and the `[lab] benchmark` (REQ-PORT-TICK-25). `stonks tick --tickers` trades only those tickers and still ranks them in the configured universe.
 - **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
 - **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. Past it DuckDB spills to disk (`<lake>.tmp` next to the lake file, `.tmp` for scratch databases), so a big query slows down instead of failing.
-- **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
+- **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds, plus the memory of the lab's worker processes. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
 - **New research jobs wait while memory is short.** While the guard reads memory over 85 percent of its limit, or after a trip until memory falls back under that level, a queued backtest, lab run, sweep or model fit stays queued and starts once memory is free. Ticks, ingests and backups never wait. A queued job that waits can still be cancelled.
 - **Background jobs have a time limit.** A job that runs past `[jobs] timeout_minutes` (24 hours) stops at its next safe point, for example between two bars or two tickers, and ends `failed`. A trading run and a restore are never stopped half way. The log line is `jobs.time_limit`.
 - **Each person has a cap on heavy jobs.** One person has at most 5 data fetches, universe refreshes, exports, factor tear sheets and signal checks waiting or running. One more is refused (429 `heavy_queue_full`). Admins are exempt. Lab jobs have their own cap.
 - **A job cut off by a server stop ends `interrupted`.** It did not fail by itself. Start it again.
-- **Lab pools share one cap.** Every lab pool in the app takes its worker processes from one budget, the `[lab.parallel] max_workers` cap. Two lab jobs running side by side never start more processes than the cap. A pool that would get fewer than two runs in-process instead. The log line is `parallel.budget_limited`.
+- **Lab pools share one cap.** Every lab pool in the app takes its worker processes from one budget, the `[lab.parallel] max_workers` cap. The budget is also no larger than what fits the memory guard's limit at `worker_memory_gb` each. Two lab jobs running side by side never start more processes than the cap. A pool that would get fewer than two runs in-process instead. The log line is `parallel.budget_limited`.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
 | `[lake] duckdb_memory_limit` | `""` | DuckDB memory cap, a size like `"8GB"`. Empty is the smaller of 12 GiB and 40 percent of RAM. A bad value such as `"8G"` is ignored with a warning at start, so the app still starts. |
 | `[lake] duckdb_threads` | `0` | DuckDB threads. 0 is one per core. |
 | `[jobs] memory_limit_gb` | `0` | The guard's limit in GB. 0 uses `memory_fraction`. |
-| `[jobs] memory_fraction` | `0.5` | Share of RAM the app may hold outside DuckDB before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
+| `[jobs] memory_fraction` | `0.5` | Share of RAM the app and its lab workers may hold outside the app's DuckDB before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
 | `[jobs] memory_check_seconds` | `5` | How often the guard reads the app's memory. |
 | `[jobs] timeout_minutes` | `1440` | The longest a background job may run. Past it the job ends `failed` with a sentence that names the limit. 0 turns the limit off. Trading runs and restores always run to their end. |
 | `[jobs] max_heavy_per_person` | `5` | Data fetches, exports and tear sheets one person may have waiting or running. 0 turns the cap off. |
 
 The guard reads the whole app, because jobs run as threads and their memory cannot be told apart. It leaves DuckDB out. DuckDB keeps the blocks it reads cached after a query ends, up to its own `memory_limit`, and that cache counts in the app's private memory. DuckDB is capped by that limit, a job's Python heap is not. So the guard subtracts the memory DuckDB reports (`duckdb_memory()`) for each open lake file. It reads through its own cursor, so it never waits on or blocks an app query. Short scratch databases count as the job's memory. If DuckDB cannot be read, the guard counts all private memory.
+
+Tuning and the robustness tests run in worker processes of their own, so the guard adds the private memory of each one. A worker's own DuckDB cache counts too, because the app cannot ask the worker for it.
 
 On 2026-12-09 the guard did count DuckDB. On a 31 GB PC with no settings, DuckDB may cache 25 GB (80 percent of RAM), but the guard stopped jobs at 15.6 GB (half of RAM). The in-app backfill filled the cache to about 19.9 GB, and every new backtest was stopped within seconds. Now the same PC keeps both numbers, and the guard trips only when the memory outside DuckDB passes 15.6 GB. A runaway job's heap, like the one on 2026-12-08, still trips it.
 
@@ -602,7 +618,7 @@ Every lab run is a row in `lab_runs` and every trial a row in `lab_trials` (P2).
 - When every trial of the search fails, the run ends as `error` with "Every trial of the search failed". Admins see the first trial error in the run's details. Look there for a missing table or a strategy bug.
 - The run stores the tuner's winner (`best_trial_index`, `best_params_json`), never a heatmap cell, and each trial's seed.
 - `[lab.parallel] max_workers` caps every pool in the run: the tuner, the heatmap and every survival test. Set it to 1 to keep a run in one process.
-- `[lab.parallel] worker_memory_gb` also caps the pool by memory: at most `(machine memory - memory_reserve_gb) / worker_memory_gb` workers, at least one. It is 0 (off) by default. A wide universe runs out of memory before it runs out of cores: one `investments_swing` backtest on the 720 S&P 500 members (2016 to 2023) peaks at about 1.5 GB. On a 31 GB PC that keeps 8 GB free, `worker_memory_gb = 2.0` starts 11 workers.
+- `[lab.parallel] worker_memory_gb` also caps the pool by memory: at most `(machine memory - memory_reserve_gb) / worker_memory_gb` workers, at least one. It is 2.0 by default, and 0 turns it off. A wide universe runs out of memory before it runs out of cores: one `investments_swing` backtest on the 720 S&P 500 members (2016 to 2023) peaks at about 1.5 GB. On a 31 GB PC that keeps 8 GB free, a command starts at most 11 workers. In the app at most 7 fit the memory guard's limit of half the RAM. If your runs are small, a lower `worker_memory_gb` such as 1.0 allows more. In a container the machine memory is the container's limit.
 
 ## Backups and restore
 
@@ -650,7 +666,7 @@ A data load, a top-up, a retention run and a backup keep a reason in their `audi
 
 ### What a restore does to the restored data
 
-A backup is older than the data it replaces, so a restore makes the restored state safe before anything starts on it:
+A backup is older than the data it replaces, so a restore makes the restored state safe before anything starts on it. That holds for every way back: `stonks backup restore`, the console's restore, the server's disaster restore, a deploy that puts its snapshot back, `rollback.sh --with-data` and `stonks-deploy rollback --restore`:
 
 - **Sessions end.** Every browser session in the restored state is revoked, also one still waiting for the second factor. A session revoked after the backup cannot come back, and everyone signs in again (REQ-ACCT-OPS-8).
 - **Deletions are replayed.** Each `account.deleted` row in the state the restore replaces is applied again, so a person who deleted their account after the backup stays deleted (REQ-QUAL-PRIV-4). A restore with `--force` reads the data it moves aside. A restore into another folder (`--data-dir`, the console's staged restore) reads the live state DB.
@@ -1266,7 +1282,7 @@ Rules the code enforces, whatever the model says:
 - Models remember prices from before their training cutoff. So a trial runs only when its validation window starts after `model_cutoff`. Without a cutoff the loop is off.
 - A trial never reads the lockbox (the last `[lab.lockbox] months`, see the lab governance table). The prompt names the lockbox start and the last allowed end date. A window that ends on or after the lockbox start is rejected with that date, and the lab checks again before it runs anything. A session never opens the lockbox, even for an admin.
 - The validation window must fit between the cutoff and the lockbox, with at least 60 days between them. When it does not, the session is refused at start ("no validation window fits"), and a queued session whose room ran out stops before it asks the model anything. Fix it with a model whose cutoff is earlier, or a shorter lockbox.
-- The suite holds only tests that judge the validation window or the run's own trials (`oos`, `deflated_sharpe`, `pbo`, `period_stability`, `perturbation`, `runs_test`, `forecast_skill`). Walk-forward and permutation tests score older folds, so they are left out.
+- The suite holds only tests that judge the validation window or the run's own trials (`oos`, `deflated_sharpe`, `pbo`, `period_stability`, `perturbation`, `runs_test`, `forecast_skill`, `lookahead`). Walk-forward and permutation tests score older folds, so they are left out.
 - Every lab run is a normal ledgered run in the session's trial family. Deflated Sharpe counts the larger of the class's trials and the session's trials. A run stopped half way counts its whole budget as failed trials.
 - It never registers or promotes. A proposal that asks to is rejected. A person registers a result and promotes it through the go-live check as usual.
 - A frozen assistant starts no session, and a freeze stops a running one.
@@ -1280,7 +1296,7 @@ Settings under `[assistant.research]`:
 | `max_proposals` | 10 | Proposals per session, rejected ones too. |
 | `max_cpu_seconds` | 3600 | Compute per session: lab wall time times the lab's worker count. Checked between trials. |
 | `max_budget_per_proposal` | 50 | Tuning trials per proposal. |
-| `survival_tests` | oos, deflated_sharpe, pbo | The suite of every research run. |
+| `survival_tests` | oos, lookahead, deflated_sharpe, pbo | The suite of every research run. |
 | `min_hypothesis_chars`, `min_premortem_chars` | 40, 20 | Shortest hypothesis and premortem. |
 
 A request may lower the budgets but never raise them.
@@ -1347,7 +1363,15 @@ tool `list_trade_decisions`, or by asking the assistant. Rows older than
 
 Change the default model with `POST /api/assistant/admin/default-model`. It is refused unless `src/stonks/assistant/eval_baseline.json` has an eval of that model no worse than the current one; `uv run stonks assistant eval --record` adds one.
 
-Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1 --model qwen2.5` checks a real model on the same tasks (a planted prompt injection included). The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails. Add `--matrix` to run every case for each model in `[[assistant.models]]` with thinking off and then on. Three cases cover thinking: `prose_answer` (a question with no tool must still get a written answer), `empty_answer_retry` (an empty answer is asked for again and the chat says so) and `think_time_limit` (thinking stops at a 1 s limit and the turn still answers). The scripted model always gives an empty first answer in `empty_answer_retry`. A real model is checked only when it does. With `--record`, each model and thinking setting gets its own baseline entry, the default-model gate takes the lower rates of the two, and `--case` is refused.
+Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1` checks the shipped default model on the same tasks (a planted prompt injection included). Name another one with `--model`. The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails.
+
+A run on a real model takes minutes and needs the graphics card. Add `--resume FILE` to keep each finished case in a file, so the same command goes on after a stop. On Ollama the cases use the chat's own route and context size (`num_ctx`), and thinking is off as shipped unless you add `--thinking`. The command exits 2 when the model server stops answering. With `--record` the result is stored in `src/stonks/assistant/eval_baseline.json` with the model's name and version, every case it ran and why each failed one failed. A run of a few cases is never stored. The first real result is from 2026-12-29 on an RTX 3080 10 GB: Gemma 4 12B with thinking off passed 39 of 48 cases, with every tool call valid. Another full run minutes earlier passed 40, so a difference of a case or two between runs is normal. It failed most where one answer has to keep things apart: two portfolios, paper and live money, two currencies, two listings of one company.
+
+On Windows, watch the free RAM during a run. Ollama's engine keeps old prompts in up to 8 GB of RAM, and each case is a new prompt. Starting Ollama with `LLAMA_ARG_CACHE_RAM=512` kept it near 3 GB.
+
+Once a model has a stored result, a whole run exits 1 only when it is worse than that result: a lower rate, or a case left out. The tests hold the same line: the scripted result must cover every case, a case leaves the set only through `RETIRED_CASES` in `assistant/eval_gate.py`, and the default model's newest result may not be worse than the one before.
+
+Add `--matrix` to run every case for each model in `[[assistant.models]]` with thinking off and then on. Three cases cover thinking: `prose_answer` (a question with no tool must still get a written answer), `empty_answer_retry` (an empty answer is asked for again and the chat says so) and `think_time_limit` (thinking stops at a 1 s limit and the turn still answers). The scripted model always gives an empty first answer in `empty_answer_retry`. A real model is checked only when it does. With `--record`, each model and thinking setting gets its own baseline entry, the default-model gate takes the lower rates of the two, and `--case` is refused.
 
 To see whether a model can build a strategy from words, run `uv run stonks assistant eval --building --base-url http://127.0.0.1:11434/v1 --model qwen2.5`. It describes 20 strategies in English and the same 20 in Greek, and compares what each draft does with what was asked, whatever its wording. A model passes with 18 of 20 right in each language. Every other model is Trying out. It also times the first draft and the first sign of progress, and warns when 95% of them are not within 30 seconds and 1 second. Add `--record --reference-pc` on the reference PC to keep the result in `src/stonks/assistant/building_baseline.json`. A new version of the model, the prompt or the cases needs a new run. No model has been measured yet.
 
@@ -1362,6 +1386,7 @@ uv run python -m stonks.connections providers
 STONKS_CONNECT_API_KEY=... STONKS_CONNECT_SECRET_KEY=... uv run python -m stonks.connections connect alpaca
 uv run python -m stonks.connections link <connection> <account>
 uv run python -m stonks.connections sync --due        # every due connection
+uv run python -m stonks.connections sync --all        # every connection of the user, due or not
 uv run python -m stonks.connections rotate-keys       # after adding a new master key
 ```
 
@@ -1641,10 +1666,11 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 - After an entry fills, the position gets one good till cancelled stop: a sell below a long, a buy above a short. Its client id is the entry's plus `:stop`.
 - When the position changes, the stop is cancelled and replaced for the new size. A smaller position keeps the stop price. A bigger one is priced from the new average cost.
 - When the position closes, or stops are turned off, the stop is cancelled.
+- A stock split changes the shares and the price of the stop together: 100 shares with a stop at 180 are 400 shares with a stop at 45 after a 4 for 1. The stop keeps covering the whole position, and a split alone never fires it.
 - The stop and the exits of its position share one OCA group at the broker, so the position is never sold twice.
 - Only Stonks' own positions get stops. Your own shares in a shared account never do.
-- `live_stops` runs 30 minutes after the open and gives the entries the opening auction filled their stops. The evening tick syncs them too. A halt of new orders pauses both. The job reads the lake only for the ATR. While another process holds the lake it uses `fallback_pct`.
-- Simulated books (paper) keep their stops in the ledger. The next tick fills a stop when a later day's low (or high, for a short) reaches it, at the stop or at a gapped open.
+- `live_stops` runs 30 minutes after the open and gives the entries the opening auction filled their stops. The evening tick syncs them too. A halt of new orders pauses both. The job reads the lake only for the ATR and for stock splits. While another process holds the lake it uses `fallback_pct`, and it knows only the splits the daily run already recorded. A position whose size at the broker those do not explain keeps the stop it has, whatever its size, and gets no new one until the lake can be read. The job lists it as unprotected when it has none.
+- Simulated books (paper) keep their stops in the ledger. The next tick fills a stop when a later day's low (or high, for a short) reaches it, at the stop or at a gapped open. The bars are read in the shares of the stop and in pounds, not pence.
 - A stop fills at the market after a gap. It limits how long a loss runs while nobody watches, not the size of an overnight gap.
 - The kill switch in stop-all mode cancels the stops too. They come back once trading resumes.
 
@@ -1726,6 +1752,8 @@ uv run stonks live downtime <portfolio>
 | Margin accounts | `margin_allowed` (margin accounts on, and the broker reports a margin account), `buying_power` (buys fit the available funds), `margin_what_if` (the broker's what-if margin of each new order leaves `margin_buffer` of equity unused) |
 | US | `pdt` (margin under 25,000 USD), `wash_sale` (warn or block), `reg_sho` (locate and the price test) |
 | EU and UK | `priips_kid` (retail clients cannot buy funds without a local document, most US ETFs), `short_disclosure` (stay under 0.1% of issued shares) |
+
+Cash, prices and unsettled sales are compared in the portfolio's currency, and cash held in another currency with prices in that currency. London shares are paid in pounds, never pence. When a price, an unsettled sale or the account's own currency has no exchange rate, or one more than a trading day old, the buy is dropped and the reason names the pair. Closes still go.
 
 A rule that would drop a close marks it as needing approval instead. The tag is `account_rules.<rule>` in the tick's adjustments.
 
@@ -2066,6 +2094,21 @@ uv run stonks pnl --strategy <id>      # a model book
 
 Columns: `date`, `value` (cash plus marked positions), `change`, `daily`, `cumulative` (since the first snapshot) and `drawdown` (below the running peak). `--since` only trims rows; `cumulative` and `drawdown` still count from inception.
 
+**Why the value changed.** `GET /api/insights/value-change?period=1m` (also the `get_value_change` MCP tool and a block on Portfolio overview) splits the change between two daily snapshots into parts, in total and per holding:
+
+| Part | What is in it |
+|---|---|
+| `price` | Price moves of the shares held at the start |
+| `trades` | What shares bought or sold short in the period have made since |
+| `exchange_rates` | Exchange rate moves of a book at a broker. A paper book counts foreign shares one for one, so it has none |
+| `dividends` | Dividends, after tax withheld |
+| `costs` | Fees, slippage and financing, negative when paid |
+| `cash` | Interest and other cash entries |
+| `deposits` | Deposits less withdrawals. Never part of `gain` |
+| `unexplained` | What is left over |
+
+The parts add up to `change`, and `gain` is `change` less `deposits`. `gain` is empty when a deposit or withdrawal in the period has no exchange rate, since that money would be inside it. `unexplained` says where the rest was found: `shares` with no trade or split behind them, `cash` with no entry, or saved values that differ from the `prices` known now. A large amount there means a record is missing, so look for a transfer, a trade that was not synced or a split booked late.
+
 ## Returns and cash flows
 
 `cumulative` is the plain change in value, so a deposit would look like profit. The P&L views, Insights and `stonks pnl` also show returns with the money a person moved taken out:
@@ -2092,7 +2135,7 @@ Books history (Insights, Books history, or `GET /api/portfolios/{id}/books-histo
 
 An amount in another currency than the portfolio's is converted at the stored FX rate of its day. The row keeps what was paid, its currency and the rate. With no stored rate it is refused. `GET /api/exports/cash-flows` downloads the flows, `GET /api/exports/pnl` the daily P&L and `GET /api/exports/positions` the holdings and cash, each with its currency and ISO dates.
 
-The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
+The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. The volatility and drawdown on the Risk page take them out in the same way. While a flow has no FX rate the page shows no drawdown and names the currency. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
 
 The API does the same (`/api/portfolios/{id}/cash-flows`). A withdrawal larger than the cash, a date before the book's latest snapshot or in the future, and a running tick are refused. The running tick refusal writes nothing and says to try again in about a minute (`Retry-After: 60`). A live book (`live_small` or `live_scale`) and a broker book take flows only from their broker sync, and the refusal points to the Connections page. Sending the same request again with the same `Idempotency-Key` records one flow.
 
@@ -2104,7 +2147,7 @@ Portfolios report in their base currency (see `docs/tax.md`). Values in other cu
 uv run stonks ingest fx --pairs EURUSD,GBPUSD --since 2024-01-01
 ```
 
-Run it after the daily price ingest, for every pair between a held currency and a base currency (one pair per currency to USD is enough: Stonks crosses through USD). Each pair is one unit of the `ingest_runs` row, so a bad pair never blocks the rest. Without a rate the base totals stay empty and `fx_missing` names the currency. Tax files come from `stonks tax gains|dividends --year Y [--portfolio ID] [--out FILE]`.
+Run it after the daily price ingest, for every pair between a held currency and a base currency (one pair per currency to USD is enough: Stonks crosses through USD). Each pair is one unit of the `ingest_runs` row, so a bad pair never blocks the rest. Without a rate the base totals stay empty and `fx_missing` names the currency. Insights, look-through and the position weights count every holding in the base currency, so a holding with no rate is left out of them and named (`unconverted`). Tax files come from `stonks tax gains|dividends --year Y [--portfolio ID] [--out FILE]`.
 
 A book at a real broker trades in its base currency. The tick reads the FX rates known on the decision day (never a later one) and sizes every order in that currency. The live caps, the price band and today's sent notional use the same currency. An opening order on an instrument whose currency has no rate, or only a rate more than one trading day old, is dropped and the pair is named (REQ-EXEC-SAFE-14). The tick summary lists the missing ones under `fx_missing`. The owner's allocation and the account's value are converted with the same rates: while one of them cannot be, nothing new opens. So keep `stonks ingest fx` in the daily schedule for a book that holds another currency. A closing order still goes. Orders reach the broker priced in the instrument's own currency. The book's snapshot values its holdings in its base currency too.
 
@@ -2290,5 +2333,6 @@ The dump only reads the process. It does not pause or stop it, so take it before
 - [Gateway login expired](runbooks/gateway-reauth.md)
 - [Kill switch and drills](runbooks/kill-switch-drill.md)
 - [Lost device, leaked token or break-in](runbooks/security-incident.md)
+- [Personal data was lost, read or changed](runbooks/personal-data-breach.md)
 - After an incident that stopped trading or lost data: a short blameless note within 7 days, see [incidents/README.md](incidents/README.md)
 - IB Gateway set-up and the weekly login: `deploy/ibkr/README.md`

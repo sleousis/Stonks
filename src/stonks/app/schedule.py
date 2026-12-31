@@ -31,7 +31,12 @@ from stonks.app.serialize import UtcDatetime
 from stonks.logging import get_logger
 from stonks.scheduling import delivery
 from stonks.scheduling.calendar import US_CALENDAR, get_calendar
-from stonks.scheduling.config import SchedulerConfig, resolve_backend, scheduler_config_from
+from stonks.scheduling.config import (
+    LIVE_ORDER_ACTIONS,
+    SchedulerConfig,
+    resolve_backend,
+    scheduler_config_from,
+)
 from stonks.scheduling.in_process import (
     IN_PROCESS_ACTIONS,
     InProcessExecutor,
@@ -65,11 +70,6 @@ RECENT_RUNS_MAX = 200
 #: What an admin types to run a job that touches real-money orders now
 #: (owner decision OPS8, REQ-OPS-SCHED-21).
 RUN_LIVE_PHRASE = "RUN LIVE JOB"
-
-#: Jobs whose run can send, change or cancel orders of a book that trades
-#: real money: the trading run, ticket submission, protective stops, algo
-#: slices and live options.
-LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
 
 
 class LivePortfolioRef(BaseModel):
@@ -437,6 +437,8 @@ class ScheduleService:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._services: Any = None
         self._inflight: set[str] = set()
+        #: The schedulers of the Run now runs at work (a restart waits for them).
+        self._manual: list[Any] = []
         self._guard = threading.Lock()
         self.handle: SchedulerHandle | None = None
         #: Serve's own notification delivery worker (``None``: not running).
@@ -465,11 +467,15 @@ class ScheduleService:
     def next_trading_fire(self, now: datetime | None = None) -> tuple[str, datetime] | None:
         """The next fire of a trading job this install really runs (a tick,
         a submit window, stops, algo slices, the engine): ``(job name, when)``
-        or ``None``. A restart never falls inside one (REQ-OPS-CD-50)."""
+        or ``None``. A restart never falls inside one (REQ-OPS-CD-50).
+        ``algo_slices`` fires every few minutes day and night, so it counts
+        only while a parent order is being worked."""
         now = now or self._clock()
         specs = [s for s in self._specs() if s.action in TRADING_ACTIONS]
         if not specs or not self.config.enabled:
             return None
+        if not self._slices_waiting():
+            specs = [s for s in specs if s.action != "algo_slices"]
         facts = self._install_facts({s.action for s in specs})
         best: tuple[str, datetime] | None = None
         for spec in specs:
@@ -482,6 +488,18 @@ class ScheduleService:
                 best = (spec.name, fire.scheduled_for)
         return best
 
+    def _slices_waiting(self) -> bool:
+        """Whether a TWAP or VWAP parent order is still being worked. A read
+        that fails counts as one, so it never lets a restart through."""
+        from stonks.production import algo_slices
+
+        try:
+            with self._ctx.state() as state:
+                return algo_slices.open_parent_count(state) > 0
+        except Exception as exc:
+            _log.warning("schedule.open_parents_unreadable", error_type=type(exc).__name__)
+            return True
+
     def trading_run_now(self) -> str | None:
         """The trading job the hosted scheduler runs right now, if any. Each
         lane is checked on its own: a maintenance job on the general lane
@@ -493,6 +511,16 @@ class ScheduleService:
             return None
         actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
         return next((name for name in running if actions.get(name) in TRADING_ACTIONS), None)
+
+    def schedulers(self) -> list[Any]:
+        """The hosted scheduler and those of the Run now runs at work: what a
+        restart waits for. Empty when another process hosts the scheduler,
+        since nobody here would start a paused run again."""
+        hosted = getattr(self.handle, "scheduler", None)
+        if hosted is None:
+            return []
+        with self._guard:
+            return [hosted, *self._manual]
 
     # ---- hosting ------------------------------------------------------------------
 
@@ -888,6 +916,8 @@ class ScheduleService:
         from stonks.notify import notifier_from_settings
         from stonks.scheduling.scheduler import Scheduler
 
+        hosted = getattr(self.handle, "scheduler", None)
+        scheduler: Scheduler | None = None
         try:
             store = self._store()
             store.migrate()
@@ -898,13 +928,26 @@ class ScheduleService:
                 notifier=notifier_from_settings(self._ctx.settings),
                 config=self.config,
                 executor=InProcessExecutor(
-                    self._services, timeout_seconds=self.config.job_timeout_minutes * 60
+                    self._services,
+                    timeout_seconds=self.config.job_timeout_minutes * 60,
+                    reruns=hosted is not None,
                 ),
             )
+            with self._guard:
+                self._manual.append(scheduler)
+            if hosted is not None and hosted.held:
+                scheduler.hold()
             scheduler.run_one(spec, fire)
+            if hosted is not None:
+                # It gave way to a restart: the hosted scheduler goes on.
+                for paused in scheduler.paused:
+                    hosted.adopt(paused)
         except Exception as exc:  # run_one records job failures; this is wiring
             _log.error("schedule.run_now_failed", job=spec.name, error_type=type(exc).__name__)
         finally:
+            with self._guard:
+                if scheduler in self._manual:
+                    self._manual.remove(scheduler)
             self._release(spec.name)
 
     def _release(self, job: str) -> None:

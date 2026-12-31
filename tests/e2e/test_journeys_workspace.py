@@ -113,7 +113,7 @@ def test_a_trader_charts_a_ticker_from_a_watchlist(browse, stack, viewport):
     ranges = page.get_by_role("group", name="Range")
     ranges.get_by_role("button", name="3M").click()
     expect(ranges.get_by_role("button", name="3M")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("section", has_text="Your fills")).to_be_visible()
+    expect(page.locator("section[aria-labelledby='fills-title']")).to_be_visible()
 
     # Compare another ticker on one scale, then read the rolling Sharpe (13.5).
     add_tickers(ticker_field(page, "Ticker to compare"), ["aaa.us"])

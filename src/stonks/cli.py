@@ -2603,6 +2603,14 @@ _BENCHMARK = typer.Option(
 )
 
 
+_ACCOUNT_CURRENCY = typer.Option(
+    None,
+    "--currency",
+    help="the one currency the run keeps its money in, e.g. EUR; "
+    "default: the one most of the tickers trade in",
+)
+
+
 def _passed_word(report: Any) -> str:
     """The "passed" cell of a survival report."""
     return "not needed" if report.not_needed else "yes" if report.passed else "no"
@@ -2853,6 +2861,7 @@ def lab_run(
     ),
     test_option: list[str] | None = _TEST_OPTION,
     benchmark: str | None = _BENCHMARK,
+    currency: str | None = _ACCOUNT_CURRENCY,
     strict: bool = typer.Option(
         False, "--strict", help="treat data preflight warnings as errors (\\[lab] strict_preflight)"
     ),
@@ -2972,6 +2981,7 @@ def lab_run(
             premortem=premortem,
             test_options=test_options,
             benchmark=benchmark,
+            account_currency=currency,
             embargo_bars=embargo_bars,
             preflight=False if no_preflight else None,
             strict_preflight=True if strict else None,
@@ -3166,6 +3176,7 @@ def lab_sweep(
     ),
     test_option: list[str] | None = _TEST_OPTION,
     benchmark: str | None = _BENCHMARK,
+    currency: str | None = _ACCOUNT_CURRENCY,
     csv_out: str | None = typer.Option(None, "--csv-out", help="write the summary as CSV"),
     json_out: str | None = typer.Option(None, "--json-out", help="write the summary as JSON"),
     hypothesis: str | None = typer.Option(
@@ -3258,6 +3269,7 @@ def lab_sweep(
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
             test_options=_parse_test_options(test_option),
             benchmark=benchmark,
+            account_currency=currency,
             hypothesis=hypothesis,
             premortem=premortem,
         )
@@ -3870,6 +3882,12 @@ from stonks.cli_assistant import app as assistant_app  # noqa: E402
 
 app.add_typer(assistant_app, name="assistant")
 
+# ---- talk to the assistant in the terminal (REQ-API-CLI-19) -------------------
+
+from stonks.cli_chat import register as _register_chat  # noqa: E402
+
+_register_chat(app)
+
 # ---- system settings the console edits (complexity audit F61) ---------------
 
 from stonks.cli_settings import app as settings_app  # noqa: E402
@@ -3887,6 +3905,12 @@ app.add_typer(starter_app, name="starter")
 from stonks.cli_ideas import app as ideas_app  # noqa: E402
 
 app.add_typer(ideas_app, name="ideas")
+
+# ---- strategies made in the Studio (REQ-FLOW-SHARE-4) --------------------------
+
+from stonks.cli_studio import app as studio_app  # noqa: E402
+
+app.add_typer(studio_app, name="studio")
 
 # ---- restart the running app without losing work (REQ-OPS-CD-55) ---------------
 

@@ -23,7 +23,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -36,11 +36,14 @@ from stonks.app.draft_no_short import short_refusal
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import (
+    LargeOrderUnconfirmedError,
     ManualOrderRequest,
     ManualOrderResult,
     ManualOrdersService,
+    OrderBusyError,
     OrderRefusedError,
 )
+from stonks.app.order_costs import order_costs
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.assistant.guard import gate_for
@@ -71,6 +74,7 @@ from stonks.production.order_drafts import (
     mark_placed,
     record_currencies,
     set_moments,
+    unclaim_draft,
     void_draft,
 )
 from stonks.store.state import SqliteState
@@ -127,6 +131,32 @@ class OrderDraftDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     note: str | None = Field(default=None, max_length=500)
+
+
+class OrderDraftApprove(BaseModel):
+    """What an approval may carry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_amount: float | None = Field(
+        default=None,
+        gt=0,
+        description="A large order's amount typed back, in the portfolio currency "
+        "(REQ-PORT-PRE-14). Needed when the approval answers large_order_unconfirmed.",
+    )
+    currency: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="The currency confirm_amount was typed in, as large_order named it. "
+        "An amount in another currency than the portfolio's confirms nothing. "
+        "Default: the portfolio's.",
+    )
+
+    def amount_in(self, base: str) -> float | None:
+        """The typed amount, when it is one of the ``base`` currency."""
+        same = self.currency is None or self.currency.upper() == base.upper()
+        return self.confirm_amount if same else None
 
 
 class OrderDraftView(BookStamped, Priced):
@@ -708,7 +738,10 @@ class OrderDraftService:
             checks.append({"name": "pre_trade", "ok": False, "reason": result.reason or "refused"})
         if all(c["ok"] for c in checks):  # notes only: every rule passed
             checks.append({"name": "risk_rules", "ok": True})
-        return {"passed": all(c["ok"] for c in checks), "checks": checks}
+        out: dict[str, Any] = {"passed": all(c["ok"] for c in checks), "checks": checks}
+        if result.large_order is not None:  # approving asks for its amount (REQ-PORT-PRE-14)
+            out["largeOrder"] = result.large_order.model_dump()
+        return out
 
     def _record_moments(self, state: Any, draft: Draft, now: datetime) -> None:
         """When the draft can first execute, the session phase and the halt
@@ -760,7 +793,7 @@ class OrderDraftService:
             if self._sweep(state, drafts, now, notes):
                 drafts = list_drafts(state, principal.user_id, status=status, now=now)
             held = holding_halts(state, (d.portfolio_id for d in drafts), now=now)
-            costs = self._costs()
+            costs = self._costs(drafts)
             stamps = BookStamps(state, self._ctx.settings)
             views = [draft_view(d, costs, held.get(d.portfolio_id), stamps=stamps) for d in drafts]
             price_views(self._ctx, views)
@@ -790,8 +823,12 @@ class OrderDraftService:
                 changed = True
         return changed
 
-    def approve(self, principal: Principal, draft_id: str) -> OrderDraftApproval:
-        """Place a pending draft as a manual order (a fresh second factor)."""
+    def approve(
+        self, principal: Principal, draft_id: str, body: OrderDraftApprove | None = None
+    ) -> OrderDraftApproval:
+        """Place a pending draft as a manual order (a fresh second factor).
+        A large order needs its amount typed back: without it the approval
+        is refused, nothing is placed and the draft keeps waiting."""
         require(principal, Permission.ORDER_APPROVE)
         # The app prepares to restart: the draft keeps waiting (CD-51).
         self._manual.order_gate.check_open(APPROVAL_HELD_MESSAGE)
@@ -810,6 +847,9 @@ class OrderDraftService:
                     raise NotFoundError(str(exc)) from None
                 except DraftRefused as exc:
                     raise ConflictError(str(exc)) from None
+                [book] = state.sql(
+                    "SELECT base_currency FROM portfolios WHERE id = ?", [draft.portfolio_id]
+                )
         finally:
             self._notify(notes)
         request = ManualOrderRequest(
@@ -821,9 +861,16 @@ class OrderDraftService:
             limit_price=draft.limit_price,
             reason=f"draft {draft.id}: {draft.reason}"[:500],
             client_id=draft.id,
+            confirm_amount=body.amount_in(book["base_currency"]) if body is not None else None,
         )
         try:
             order = self._manual.place(principal, request)
+        except (LargeOrderUnconfirmedError, OrderBusyError):
+            # asked before anything was written or sent: the owner answers
+            # and approves the same draft again
+            with self._ctx.state() as state:
+                unclaim_draft(state, draft.id)
+            raise
         except Exception as exc:
             with self._ctx.state() as state:
                 state.execute(
@@ -893,13 +940,15 @@ class OrderDraftService:
 
     def _view(self, draft: Draft) -> OrderDraftView:
         with self._ctx.state() as state:
-            view = draft_view(draft, self._costs(), stamps=BookStamps(state, self._ctx.settings))
+            view = draft_view(
+                draft, self._costs([draft]), stamps=BookStamps(state, self._ctx.settings)
+            )
         price_views(self._ctx, [view])
         return view
 
-    def _costs(self) -> OrderCostEstimator:
+    def _costs(self, drafts: Sequence[Draft]) -> OrderCostEstimator:
         """The cost model the drafts' estimates come from."""
-        return OrderCostEstimator.from_settings(self._ctx.settings)
+        return order_costs(self._ctx, {d.ticker for d in drafts}, self._clock().date())
 
     def _halted_or_staged(self, state: Any, portfolio_id: str, side: str, now: datetime) -> None:
         """Refuse an assistant draft for a portfolio a halt covers, with the

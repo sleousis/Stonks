@@ -83,7 +83,7 @@
     @if (insights.hasValue() && insights.value().fx_stale_day; as day) {
       <app-stale-note class="stale-note" [day]="day" [text]="staleRate | t" />
     }
-    @if (partial(); as text) {
+    @for (text of partial(); track text) {
       <app-left-out-note class="partial-note" [text]="text" />
     }
     <details class="explain">
@@ -122,9 +122,6 @@
 
     @if (insights.hasValue()) {
       @let i = insights.value();
-      @if (baseLine(); as line) {
-        <p class="base-line">{{ line }}</p>
-      }
       @if (notes().length || i.uncovered.length) {
         <ul class="callout notes" [attr.aria-label]="'About these numbers' | t">
           @for (note of notes(); track note) {
@@ -142,56 +139,25 @@
       }
     }
 
+    <app-value-change *appSection [portfolio]="shownBook()" />
+
     @if (pnl.error(); as err) {
       <app-error-state
-        [title]="'Could not load what moved the value' | t"
+        [title]="'Could not load the corrected days' | t"
         [error]="err"
         (retry)="pnl.reload()"
       />
-    } @else if (pnl.isLoading() && !pnl.hasValue()) {
-      <app-loading-state [label]="'Loading what moved the value' | t" [rows]="3" />
-    } @else if (costs(); as c) {
-      <!-- REQ-PORT-PNL-15 and PNL-19: what the change is made of, and corrected days. -->
-      <section *appSection class="page-section cost-split" aria-labelledby="costs-title">
+    } @else if (corrections().length) {
+      <!-- REQ-PORT-PNL-19: past days that changed, and who changed them. -->
+      <section *appSection class="page-section" aria-labelledby="corrected-title">
         <header class="section-head">
-          <h2 id="costs-title">{{ 'What moved the value' | t }}</h2>
+          <h2 id="corrected-title">{{ 'Corrected days' | t }}</h2>
         </header>
-        <dl class="cost-list">
-          <div>
-            <dt>{{ 'Market moves' | t }}</dt>
-            <dd class="num">{{ signedMoney(c.market) }}</dd>
-          </div>
-          <div>
-            <dt>{{ 'Fees' | t }}</dt>
-            <dd class="num">{{ cost(c.fees) }}</dd>
-          </div>
-          <div>
-            <dt>{{ 'Financing' | t }}</dt>
-            <dd class="num">{{ cost(c.financing) }}</dd>
-          </div>
-          <div>
-            <dt>{{ 'Slippage' | t }}</dt>
-            <dd class="num">{{ cost(c.slippage) }}</dd>
-          </div>
-          <div class="total">
-            <dt>{{ 'Change after costs' | t }}</dt>
-            <dd class="num">{{ signedMoney(c.total) }}</dd>
-          </div>
-        </dl>
-        <p class="muted">
-          {{
-            'Since the first snapshot, deposits and withdrawals taken out. Slippage is the fill price against the price when the order reached the market.'
-              | t
-          }}
-        </p>
-        @if (corrections().length) {
-          <h3 class="sub">{{ 'Corrected days' | t }}</h3>
-          <ul class="corrections">
-            @for (fix of corrections(); track fix.recorded_at + fix.day) {
-              <li>{{ correctionLine(fix) }}</li>
-            }
-          </ul>
-        }
+        <ul class="section-body corrections">
+          @for (fix of corrections(); track fix.recorded_at + fix.day) {
+            <li>{{ correctionLine(fix) }}</li>
+          }
+        </ul>
       </section>
     }
 
@@ -282,7 +248,7 @@
           </div>
         </section>
 
-        <app-look-through *appSection [portfolio]="lookThroughFor()" />
+        <app-look-through *appSection [portfolio]="shownBook()" />
 
         <!-- Monthly returns ----------------------------------------------------->
         <section *appSection class="page-section" aria-labelledby="months-title">

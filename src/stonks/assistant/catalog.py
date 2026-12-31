@@ -95,12 +95,14 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "market": (
-        "market data: coverage, catalog, charts, watchlists, the price stream and engine status",
+        "market data: a US company's accounts from its SEC filings with the last twelve months"
+        " and ratios, coverage, catalog, charts, watchlists, the price stream and engine status",
         frozenset(
             {
                 "get_coverage",
                 "get_catalog",
                 "get_chart",
+                "get_filed_accounts",
                 "get_watchlist",
                 "create_watchlist",
                 "update_watchlist",
@@ -310,6 +312,7 @@ NEVER: frozenset[str] = frozenset(
         "enable_draft",
         "disable_draft",
         "sync_connection",
+        "sync_all_connections",
         "confirm_rebalance",
         "set_execution_algo",
         "run_ingest",
@@ -739,8 +742,10 @@ LABELS: dict[str, str] = {
     "list_portfolios": "List your portfolios",
     "get_pnl": "Read your profit and loss",
     "get_insights": "Read portfolio insights",
+    "get_value_change": "Read why the value changed",
     "list_portfolio_snapshots": "Read portfolio history",
     "get_strategy_agreement": "Check which strategies agree",
+    "get_moves_together": "Check what moves together",
     "list_trading_modes": "Read trading modes",
     "get_tca_summary": "Read trade costs",
     "list_trade_journal": "Read the trade journal",
@@ -759,6 +764,7 @@ LABELS: dict[str, str] = {
     "search_instruments": "Search tickers",
     "list_listings": "List what was listed on a day",
     "get_bars": "Read prices",
+    "get_filed_accounts": "Read accounts from SEC filings",
     "get_coverage": "Check data coverage",
     "get_catalog": "Read the data catalog",
     "get_chart": "Read a chart",
@@ -1428,8 +1434,17 @@ _CREATES: dict[str, str] = {
     "run_lab": "job",
     "run_sweep": "job",
     "run_signal_ic": "job",
+    "run_draft_backtest": "job",
+    "run_draft_lab": "job",
+    "verify_lab_results": "job",
+    "get_factor_values": "job",
+    "run_screen": "job",
+    "start_research": "job",
     "create_watchlist": "watchlist",
 }
+#: Reads that answer at once, or start a job when the work is too slow for
+#: one call. Only their ``job`` counts: an ``id`` beside it names something else.
+_JOB_WHEN_SLOW: frozenset[str] = frozenset({"get_factor_values", "run_screen"})
 CREATED_KINDS: frozenset[str] = frozenset(_CREATES.values())
 
 
@@ -1441,6 +1456,8 @@ def created_object(name: str, result: Any) -> tuple[str, str] | None:
         return None
     # A confirmed lab run answers {"applied": true, "job": {...}}.
     inner = result.get("job")
+    if name in _JOB_WHEN_SLOW and not isinstance(inner, Mapping):
+        return None
     oid = inner.get("id") if isinstance(inner, Mapping) else result.get("id")
     if not isinstance(oid, str) or not oid:
         return None

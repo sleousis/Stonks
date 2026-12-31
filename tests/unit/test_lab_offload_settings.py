@@ -33,6 +33,15 @@ def test_env_turns_the_worker_on(monkeypatch, tmp_path):
     assert load_settings(tmp_path / "none.toml").lab.offload.executor == "worker"
 
 
+def test_env_sets_the_memory_a_worker_container_keeps(monkeypatch, tmp_path):
+    monkeypatch.setenv("STONKS_LAB_MEMORY_RESERVE_GB", "1")
+    parallel = load_settings(tmp_path / "none.toml").lab.parallel
+    assert parallel.memory_reserve_gb == 1.0
+    monkeypatch.setattr("stonks.lab.parallel.physical_memory_bytes", lambda: 6 * 1024**3)
+    monkeypatch.setattr("stonks.lab.parallel.default_max_workers", lambda: 8)
+    assert parallel.resolved_workers() == 2
+
+
 def test_an_unknown_executor_is_refused(monkeypatch, tmp_path):
     monkeypatch.setenv("STONKS_LAB_EXECUTOR", "cloud")
     with pytest.raises(ValidationError):

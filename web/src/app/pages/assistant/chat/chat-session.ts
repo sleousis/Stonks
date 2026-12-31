@@ -1597,7 +1597,19 @@ export class ChatSession {
   /** Edits saved while a row was still local, by client id: sent once the server has it. */
   private readonly pendingEdits = new Map<string, string>();
 
-  async editQueueItem(itemId: string, text: string, chat = this.chat): Promise<void> {
+  /**
+   * The id a row goes by now. A press can still carry the local id just after
+   * the server confirmed the row, before the page drew it again.
+   */
+  private currentQueueId(itemId: string): string {
+    if (!itemId.startsWith('local:')) return itemId;
+    const clientMessageId = itemId.slice('local:'.length);
+    const row = this._state().queue.items.find((q) => q.clientMessageId === clientMessageId);
+    return row?.id ?? itemId;
+  }
+
+  async editQueueItem(rowId: string, text: string, chat = this.chat): Promise<void> {
+    const itemId = this.currentQueueId(rowId);
     const id = chat.id;
     if (itemId.startsWith('local:')) {
       // The server does not have the row yet: the edit goes once it does.
@@ -1623,7 +1635,8 @@ export class ChatSession {
   /** Rows removed while still local, by client id: removed on the server once it has them. */
   private readonly pendingRemovals = new Set<string>();
 
-  async removeQueueItem(itemId: string): Promise<void> {
+  async removeQueueItem(rowId: string): Promise<void> {
+    const itemId = this.currentQueueId(rowId);
     const id = this.conversationId;
     if (itemId.startsWith('local:')) {
       // The server does not have the row yet: it is removed there once it does.

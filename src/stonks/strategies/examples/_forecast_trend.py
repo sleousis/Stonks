@@ -19,7 +19,9 @@ does the rest the same way for all three:
   day, flat ones included, so a single long name is not levered up to the
   whole risk budget. Gross is capped at 1.0 and buys never spend more than
   cash plus sale proceeds (``orders_from_targets``), with Carver's 10%
-  no-trade buffer.
+  no-trade buffer. A name with a forecast that is not among the picks (a
+  wrapper blocked it, or it is under the threshold) is sized with the rest
+  and then left out: its share stays in cash.
 - ``decide`` gets no lake, so it sizes over every ticker this instance was
   asked about on the last lake it saw, evaluated on ``decide``'s own day
   (the rows ``estimate_return`` cached, recomputed if another day was
@@ -53,10 +55,9 @@ from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.portfolio.constructors import diversification_multiplier
 from stonks.portfolio.orders import orders_from_targets
 from stonks.portfolio.signals import estimate_forecast_scalar
-from stonks.strategies._common import BarCache, LakeBarCaches, visible_cutoff
+from stonks.strategies._common import BarCache, LakeBarCaches, is_fresh, visible_cutoff
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
-    is_fresh,
     orders_from_constructor,
     session_cutoff,
 )
@@ -408,10 +409,9 @@ class ForecastTrendStrategy(BaseStrategy):
         # day came in between, e.g. a wrapper replaying past bars)
         evaluated = {t: self._row(t, as_of, lake) for t in seen}
         rows = {t: r for t, r in evaluated.items() if r is not None}
-        signals = {
-            t: ((r.forecast if shorts else max(r.forecast, 0.0)) if t in picked else 0.0)
-            for t, r in rows.items()
-        }
+        # on its own forecast, picked or not: at the gross cap a name sized as
+        # flat would hand its share to the others
+        signals = {t: r.forecast if shorts else max(r.forecast, 0.0) for t, r in rows.items()}
         vols = {t: r.sigma_annual for t, r in rows.items() if r.sigma_annual is not None}
         returns = {t: r.returns for t, r in rows.items() if not r.returns.empty}
         inp = ConstructionInput(
@@ -431,6 +431,7 @@ class ForecastTrendStrategy(BaseStrategy):
             strategy_id=self.id,
             buffer_fraction=float(self.params["buffer_fraction"]),
             allow_short=shorts,
+            only=picked,
         )
 
     def _exits_only(
