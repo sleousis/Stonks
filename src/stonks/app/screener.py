@@ -71,10 +71,11 @@ from stonks.screener import (
 )
 from stonks.screener.cache import ScreenCache, cache_key, data_stamp
 from stonks.screener.data import reads_statements
-from stonks.screener.engine import Progress, candidates
+from stonks.screener.engine import MetricRanges, Progress, candidates, metric_ranges
 from stonks.screener.factor_metric import FACTOR_PREFIX, ranking_ref_of
 from stonks.screener.metrics.base import MetricGroup, MetricUnit
 from stonks.screener.settings import ScreenerSettings
+from stonks.screener.spec import MAX_FILTERS, known_metric
 from stonks.store.busy import is_lock_busy
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
@@ -147,6 +148,23 @@ class ScreenRunRequest(BaseModel):
         if (self.spec is None) == (self.screen_id is None):
             raise ValueError("give either spec or screen_id")
         return self
+
+
+class MetricRangesRequest(BaseModel):
+    """Which metrics to measure over the candidates of ``spec``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Where to look. Its metric filters are not applied.
+    spec: ScreenSpec = Field(default_factory=ScreenSpec)
+    metrics: list[str] = Field(min_length=1, max_length=MAX_FILTERS)
+    #: The day to read (default today).
+    as_of: date | None = None
+
+    @field_validator("metrics")
+    @classmethod
+    def _known(cls, v: list[str]) -> list[str]:
+        return [known_metric(m) for m in dict.fromkeys(v)]
 
 
 class ScreenSize(BaseModel):
@@ -354,6 +372,27 @@ class ScreenerService:
             over_cap=over,
             use_job=not over and count > settings.job_threshold,
         )
+
+    def ranges(
+        self, principal: Principal, request: MetricRangesRequest, *, bounded: bool = False
+    ) -> MetricRanges:
+        """The lowest and highest value of each metric among the candidates,
+        as a hint next to a filter (REQ-UNIV-SCR-20). 422 over the candidate
+        cap, ``bounded`` as in :meth:`run`."""
+        require(principal, Permission.READ)
+        asked = ScreenRunRequest(spec=request.spec, as_of=request.as_of)
+        spec, as_of = self._resolve(principal, asked)
+        cap = self._settings().max_candidates
+        with self._ctx.lake() as lake:
+            try:
+                with self._limit(lake, _RUN_AS_JOB if bounded else None):
+                    return metric_ranges(lake, spec, request.metrics, as_of, max_candidates=cap)
+            except KeyError as exc:
+                raise NotFoundError(str(exc.args[0]) if exc.args else str(exc)) from None
+            except TooManyCandidates as exc:
+                raise ValidationError(str(exc)) from None
+            except TimeLimitExceeded:
+                raise NeedsJobError(_RUN_AS_JOB) from None
 
     def submit(self, principal: Principal, request: ScreenRunRequest) -> Job:
         """Queue the screen as a background job with progress. The spec is

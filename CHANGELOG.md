@@ -31,6 +31,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - state migration 078: an API token without an end date gets one.
 - state migration 141: the answers kept for repeated requests in the last 24 hours are cleared.
 - state migration 169: how each investing plan acts is stored in a new form.
+- state migration 178: price alerts can be about earnings and ex-dividend dates. The version before cannot read such an alert, so delete those first if you go back without the backup.
 
 ### Code strategies and lab workers
 

@@ -479,6 +479,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/schedule/{job}/run-now` | `stonks schedule`, `stonks backup offsite push`, `stonks backup offsite drill`, `stonks reconcile run` |
 | `POST /api/screener/alerts/evaluate` | `stonks screener alerts-run` |
 | `POST /api/screener/jobs` | - |
+| `POST /api/screener/ranges` | - |
 | `POST /api/screener/run` | - |
 | `POST /api/screener/screens` | `stonks screener save` |
 | `DELETE /api/screener/screens/{screen_id}` | `stonks screener delete` |

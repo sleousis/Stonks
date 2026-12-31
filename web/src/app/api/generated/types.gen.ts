@@ -427,13 +427,17 @@ export type AlertTriggerView = {
     /**
      * Condition
      */
-    condition?: 'crosses_above' | 'crosses_below' | 'moves_pct' | null;
+    condition?: 'crosses_above' | 'crosses_below' | 'moves_pct' | 'earnings_within' | 'ex_dividend_within' | null;
     /**
      * Currency
      *
      * The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown.
      */
     currency?: string | null;
+    /**
+     * Days Ahead
+     */
+    days_ahead?: number | null;
     /**
      * Detail
      *
@@ -517,7 +521,7 @@ export type AlertTriggerView = {
     /**
      * Tickers
      *
-     * Every name a screen alert found, this one included.
+     * Every name a screen alert found or lost, this one included.
      */
     tickers?: Array<string>;
     /**
@@ -19876,6 +19880,70 @@ export type MetricFilter = {
 };
 
 /**
+ * MetricRange
+ *
+ * The lowest and highest value of one metric among the candidates,
+ * before any metric filter (REQ-UNIV-SCR-20).
+ */
+export type MetricRange = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Max
+     */
+    max?: number | null;
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Min
+     */
+    min?: number | null;
+};
+
+/**
+ * MetricRanges
+ */
+export type MetricRanges = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Base Currency
+     */
+    base_currency?: string | null;
+    /**
+     * Candidates
+     */
+    candidates: number;
+    /**
+     * Ranges
+     */
+    ranges: Array<MetricRange>;
+};
+
+/**
+ * MetricRangesRequest
+ *
+ * Which metrics to measure over the candidates of ``spec``.
+ */
+export type MetricRangesRequest = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
+     * Metrics
+     */
+    metrics: Array<string>;
+    spec?: ScreenSpec;
+};
+
+/**
  * MetricView
  */
 export type MetricView = {
@@ -19886,7 +19954,7 @@ export type MetricView = {
     /**
      * Group
      */
-    group: 'price' | 'fundamental';
+    group: 'price' | 'fundamental' | 'calendar';
     /**
      * Id
      */
@@ -19898,7 +19966,7 @@ export type MetricView = {
     /**
      * Unit
      */
-    unit: 'ratio' | 'percent' | 'money';
+    unit: 'ratio' | 'percent' | 'money' | 'days';
 };
 
 /**
@@ -29312,13 +29380,19 @@ export type PriceAlertCreate = {
     /**
      * Condition
      */
-    condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
+    condition: 'crosses_above' | 'crosses_below' | 'moves_pct' | 'earnings_within' | 'ex_dividend_within';
     /**
      * Cooldown Hours
      *
      * Hours an `every` alert waits after firing before it fires again.
      */
     cooldown_hours?: number | null;
+    /**
+     * Days Ahead
+     *
+     * Calendar days before the event the alert may fire (earnings_within, ex_dividend_within).
+     */
+    days_ahead?: number | null;
     /**
      * Enabled
      */
@@ -29396,6 +29470,10 @@ export type PriceAlertEventView = {
      */
     detail: string;
     /**
+     * Event Date
+     */
+    event_date?: string | null;
+    /**
      * Id
      */
     id: number;
@@ -29406,7 +29484,7 @@ export type PriceAlertEventView = {
     /**
      * Price
      */
-    price: number;
+    price: number | null;
     /**
      * Rule Id
      */
@@ -29532,6 +29610,12 @@ export type PriceAlertUpdate = {
      */
     cooldown_hours?: number | null;
     /**
+     * Days Ahead
+     *
+     * Calendar days before the event the alert may fire (earnings_within, ex_dividend_within).
+     */
+    days_ahead?: number | null;
+    /**
      * Enabled
      */
     enabled?: boolean | null;
@@ -29590,7 +29674,7 @@ export type PriceAlertView = {
     /**
      * Condition
      */
-    condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
+    condition: 'crosses_above' | 'crosses_below' | 'moves_pct' | 'earnings_within' | 'ex_dividend_within';
     /**
      * Cooldown Hours
      */
@@ -29603,6 +29687,10 @@ export type PriceAlertView = {
      * Currency
      */
     currency?: string | null;
+    /**
+     * Days Ahead
+     */
+    days_ahead?: number | null;
     /**
      * Enabled
      */
@@ -34911,6 +34999,10 @@ export type ScreenAlertEventView = {
      */
     created_at: string;
     /**
+     * Dropped
+     */
+    dropped?: Array<string>;
+    /**
      * Id
      */
     id: number;
@@ -34991,6 +35083,12 @@ export type ScreenAlertSet = {
      */
     enabled?: boolean;
     /**
+     * Notify Dropped
+     *
+     * Also tell you about names that drop out of the screen. Left out: a new alert starts with it off, an existing one keeps its setting.
+     */
+    notify_dropped?: boolean | null;
+    /**
      * Weekday
      *
      * Weekly: the day it runs, 0 = Monday.
@@ -35034,6 +35132,10 @@ export type ScreenAlertView = {
      * Matched
      */
     matched: number;
+    /**
+     * Notify Dropped
+     */
+    notify_dropped?: boolean;
     /**
      * Paused
      */
@@ -35143,6 +35245,10 @@ export type ScreenResult = {
      * Matched
      */
     matched: number;
+    /**
+     * Metric Ranges
+     */
+    metric_ranges?: Array<MetricRange>;
     /**
      * Metrics
      */
@@ -59927,6 +60033,106 @@ export type ExportSnapshotsResponses = {
 
 export type ExportSnapshotsResponse = ExportSnapshotsResponses[keyof ExportSnapshotsResponses];
 
+export type ExportUniverseHistoryData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Universe Id
+         *
+         * the universe's id
+         */
+        universe_id: string;
+    };
+    url: '/api/exports/universe-history';
+};
+
+export type ExportUniverseHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportUniverseHistoryError = ExportUniverseHistoryErrors[keyof ExportUniverseHistoryErrors];
+
+export type ExportUniverseHistoryResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportUniverseHistoryResponse = ExportUniverseHistoryResponses[keyof ExportUniverseHistoryResponses];
+
+export type ExportUniverseMembersData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Universe Id
+         *
+         * the universe's id
+         */
+        universe_id: string;
+        /**
+         * As Of
+         */
+        as_of?: string | null;
+    };
+    url: '/api/exports/universe-members';
+};
+
+export type ExportUniverseMembersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportUniverseMembersError = ExportUniverseMembersErrors[keyof ExportUniverseMembersErrors];
+
+export type ExportUniverseMembersResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportUniverseMembersResponse = ExportUniverseMembersResponses[keyof ExportUniverseMembersResponses];
+
 export type ListFactorsData = {
     body?: never;
     path?: never;
@@ -76666,6 +76872,47 @@ export type ListScreenPresetsResponses = {
 };
 
 export type ListScreenPresetsResponse = ListScreenPresetsResponses[keyof ListScreenPresetsResponses];
+
+export type GetScreenMetricRangesData = {
+    body: MetricRangesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/screener/ranges';
+};
+
+export type GetScreenMetricRangesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetScreenMetricRangesError = GetScreenMetricRangesErrors[keyof GetScreenMetricRangesErrors];
+
+export type GetScreenMetricRangesResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetricRanges;
+};
+
+export type GetScreenMetricRangesResponse = GetScreenMetricRangesResponses[keyof GetScreenMetricRangesResponses];
 
 export type RunScreenData = {
     body: ScreenRunRequest;

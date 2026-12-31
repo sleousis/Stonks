@@ -24,6 +24,7 @@ export function ruleText(a: AlertTriggerView): string {
     level: a.level ?? null,
     pct: a.pct ?? null,
     window_days: a.window_days ?? null,
+    days_ahead: a.days_ahead ?? null,
     currency: a.currency ?? null,
   });
   return a.rule_name ? `${a.rule_name}: ${rule}` : rule;
@@ -61,8 +62,8 @@ export function ruleText(a: AlertTriggerView): string {
         <app-alert-prices [trigger]="a" />
         @if (others(a); as names) {
           @if (names.length) {
-            <nav class="names" [attr.aria-label]="'Other new names in this alert' | t">
-              <span>{{ 'Also new:' | t }}</span>
+            <nav class="names" [attr.aria-label]="'Other names in this alert' | t">
+              <span>{{ 'Also in this alert:' | t }}</span>
               @for (name of names; track name) {
                 <a
                   class="chip num"

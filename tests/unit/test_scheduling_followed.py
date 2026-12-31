@@ -243,3 +243,16 @@ def test_holdings_that_cannot_be_read_are_not_taken_for_none(settings, tmp_path)
     settings.state.path.write_bytes(b"not a database, not a database, not a database")
     assert tickers_at_stake(settings.state.path) is None
     assert tickers_at_stake(tmp_path / "elsewhere.sqlite") is None
+
+
+def test_a_date_alert_asks_for_no_prices(settings):
+    with SqliteState(settings.state.path) as state:
+        ann = _user(state, "ann")
+        _alert(state, ann, "TSLA.US")
+        state.execute(
+            "INSERT INTO price_alert_rules (id, owner_id, target_kind, ticker, condition,"
+            " days_ahead, created_at, updated_at) VALUES ('pal_e', ?, 'ticker', 'IBM.US',"
+            " 'earnings_within', 7, 'x', 'x')",
+            [ann],
+        )
+        assert watched(state, DAY) == ["TSLA.US"]

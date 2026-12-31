@@ -215,16 +215,22 @@ def kinds_for_strategy(
 
 
 def kinds_for_metrics(metric_ids: Iterable[str]) -> tuple[DataKind, ...]:
-    """``fundamentals`` when any screen metric is of the fundamental group."""
+    """``fundamentals`` when any screen metric is of the fundamental group,
+    ``calendars`` when one is of the calendar group."""
     from stonks.screener.registry import metric_for
 
+    groups = set()
     for metric_id in metric_ids:
         try:
-            if metric_for(metric_id).group == "fundamental":
-                return ("fundamentals",)
+            groups.add(metric_for(metric_id).group)
         except KeyError:
             continue
-    return ()
+    found: list[DataKind] = []
+    if "fundamental" in groups:
+        found.append("fundamentals")
+    if "calendar" in groups:
+        found.append("calendars")
+    return tuple(found)
 
 
 def index_universe_ids(lake: Any) -> set[str]:
