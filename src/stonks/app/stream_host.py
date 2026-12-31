@@ -332,6 +332,10 @@ class StreamHostService:
         if supervisor is not None and supervisor is not threading.current_thread():
             supervisor.join(timeout)
 
+    def following(self) -> list[str]:
+        """The tickers the stream was last asked for, none while it is off."""
+        return list(self._asked) if self.running() else []
+
     def running(self) -> bool:
         thread = self._thread
         return thread is not None and thread.is_alive()

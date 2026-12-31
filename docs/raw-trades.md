@@ -28,7 +28,8 @@ max_days = 90
 max_gb = 50
 ```
 
-- At most 20 tickers. The price stream must follow them too
+- At most 20 tickers. The price stream must follow them too: it does when
+  somebody holds or watches them, and otherwise you name them there
   (`[streaming] tickers`).
 - When a limit is reached the oldest days go first. When today alone passes
   the size limit, or the disk is full, only this store stops until the next

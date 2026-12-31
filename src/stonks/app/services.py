@@ -651,7 +651,10 @@ class Services:
         services.price_alerts.live_prices = lambda: host.state
         services.chart_fetch = ChartFetchService(context, runner)
         services.raw_trades = RawTradeService(
-            context, runner, sees_stream=services.live_prices.sees_stream
+            context,
+            runner,
+            sees_stream=services.live_prices.sees_stream,
+            following=host.following,
         )
         return services
 

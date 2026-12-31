@@ -224,6 +224,9 @@ def test_the_view_says_what_the_keeper_does(raw_settings, seeded) -> None:
     admin = _principal("admin")
     waiting = service.view(admin)
     assert (waiting.state, waiting.not_streamed) == ("waiting", ["OTHER.US"])
+    # held or watched, so the app's stream follows it without being told to
+    held = RawTradeService(AppContext(raw_settings), clock=clock, following=lambda: ["OTHER.US"])
+    assert held.view(admin).not_streamed == []
 
     raw_settings.raw_trades.max_gb = 0.000001
     raw_settings.raw_trades.chunk_events = 10

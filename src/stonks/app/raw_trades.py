@@ -11,7 +11,7 @@ vendor agreed in writing (:mod:`stonks.streaming.access`, REQ-LEAD-LIVE-9).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
@@ -160,13 +160,17 @@ class RawTradeService:
         *,
         clock: Clock = SYSTEM_CLOCK,
         sees_stream: Callable[[Principal], bool] = lambda _principal: False,
+        following: Callable[[], Collection[str]] = tuple,
     ) -> None:
         """``sees_stream``: who may read what the live stream wrote today
-        (``LivePricesService.sees_stream``). Nobody without it."""
+        (``LivePricesService.sees_stream``). Nobody without it. ``following``:
+        the tickers the app's stream follows now, picked from holdings,
+        watchlists and open pages (``StreamHostService.following``)."""
         self._ctx = context
         self._runner = runner
         self._clock = clock
         self._sees_stream = sees_stream
+        self._following = following
         #: A stored day's counts, until one of its files changes.
         self._counted: dict[date, tuple[object, list[StoredDay]]] = {}
         if runner is not None:
@@ -195,7 +199,7 @@ class RawTradeService:
         store = self._store()
         usage = store.usage()
         status = store.read_status() or {}
-        followed = {t.upper() for t in stream.tickers}
+        followed = {t.upper() for t in (*stream.tickers, *self._following())}
         return RawTradesView(
             keep=cfg.keep,
             tickers=cfg.tickers,
