@@ -171,6 +171,8 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     for name in [n for n in os.environ if _is_isolated_var(n)]:
         monkeypatch.delenv(name)
     monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: False)
+    # A worktree below a folder with a ``.env`` would say so on stderr.
+    monkeypatch.setattr("stonks.env_secrets.ignored_env_file", lambda: None)
     # The values the log scrubber removes are process-wide. A CLI test with a
     # fake key must not scrub that word from the lines of a later test.
     monkeypatch.setattr("stonks.logging._SECRETS", ())

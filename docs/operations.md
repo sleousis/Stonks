@@ -78,6 +78,7 @@ A command never waits for an answer nobody can give. With no terminal it ends wi
 
 - Results go to stdout. Errors, questions, log lines and progress go to stderr, so `stonks registry list > list.txt` holds only the list.
 - Every list and show command takes `--json`. It prints JSON on stdout and nothing else.
+- A command that changes data first names its data folder on stderr: `data folder: C:\Git\Stonks\data`. [Which `.env` is read](container-env.md#which-env-is-read) says where the folder comes from.
 - Color is only for a terminal. Set `NO_COLOR=1` to turn it off there too. A status is always a word, so nothing is lost.
 - A command that takes longer than a few seconds prints a line on stderr every 8 seconds with its current step.
 - Ctrl+C stops a command with code 130 and one line on what is kept and how to go on.
