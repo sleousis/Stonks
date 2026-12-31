@@ -35,7 +35,7 @@ describe('In words (REQ-FLOW-STEP-3)', () => {
     ]);
     const decide = lanes.find((l) => l.lane === 'decide')!;
     expect(decide.said[0].name).toBe('Buy when');
-    expect(decide.said[0].sentence).toContain('“How hard it fell or rose” is under 30');
+    expect(decide.said[0].sentence).toContain('“RSI (0 to 100)” is under 30');
   });
 
   it('changes with every edit', () => {
@@ -97,7 +97,7 @@ describe('In words (REQ-FLOW-STEP-3)', () => {
       editor.flow.set(flow);
       fixture.detectChanges();
       const hold = (fixture.nativeElement as HTMLElement).querySelector('[data-block="hold"]')!;
-      expect(hold.textContent).toContain('Holds 3 names at most');
+      expect(hold.textContent).toContain('Holds 3 stocks at most');
     });
   });
 });

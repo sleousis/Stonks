@@ -11,7 +11,14 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { PrintService } from '../../shared/print.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
-import { PeriodReportPage, periodKeys, periodName, reportRows } from './period-report.page';
+import {
+  PeriodReportPage,
+  heldPeriods,
+  openingPeriod,
+  periodKeys,
+  periodName,
+  reportRows,
+} from './period-report.page';
 
 const REPORT: PeriodReportView = {
   portfolio_id: 'pf_1',
@@ -97,6 +104,48 @@ describe('PeriodReportPage', () => {
     expect(periodName('2026-03')).toContain('2026');
   });
 
+  it('opens on a period the portfolio has values in (U-27)', () => {
+    const now = new Date(2026, 11, 30);
+    const open = (kind: 'month' | 'quarter' | 'year', first: string | null) =>
+      openingPeriod(kind, periodKeys(kind, now), first);
+    // Three weeks old: nothing before this month, quarter or year.
+    expect(open('month', '2026-12-04')).toBe('2026-12');
+    expect(open('quarter', '2026-12-04')).toBe('2026-Q4');
+    expect(open('year', '2026-12-04')).toBe('2026');
+    // One value on the last day of November is no return yet; two days are.
+    expect(open('month', '2026-11-30')).toBe('2026-12');
+    expect(open('month', '2026-11-29')).toBe('2026-11');
+    expect(open('quarter', '2026-05-02')).toBe('2026-Q3');
+    expect(open('year', '2025-06-01')).toBe('2025');
+    expect(open('month', null)).toBe('2026-12');
+    expect(heldPeriods('month', periodKeys('month', now), '2026-10-31')).toEqual([
+      '2026-12',
+      '2026-11',
+      '2026-10',
+    ]);
+    expect(heldPeriods('year', periodKeys('year', now), null)).toEqual(['2026']);
+  });
+
+  /** The portfolio's first saved value, asked for before the report. */
+  async function started(first_day: string | null): Promise<void> {
+    (await nextRequest(http, '/api/pnl')).flush({ strategy_id: null, rows: [], first_day });
+  }
+
+  it('opens a new portfolio on the running month and offers no month before it', async () => {
+    const fixture = TestBed.createComponent(PeriodReportPage);
+    fixture.detectChanges();
+    const running = periodKeys('month')[0];
+    await started(`${running}-01`);
+    const first = await nextRequest(http, '/api/insights/period-report');
+    expect(first.request.urlWithParams).toContain(`period=${running}`);
+    first.flush({ ...REPORT, complete: false });
+    await tick(2);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect([...el.querySelectorAll('option')].map((o) => o.value)).toEqual([running]);
+    http.verify();
+  });
+
   it('gives every figure the days it covers, and a dash when it is not known', () => {
     const rows = Object.fromEntries(reportRows(REPORT).map((r) => [r.key, r]));
     expect(rows['TWR'].value).toBe('+5.00%');
@@ -115,6 +164,7 @@ describe('PeriodReportPage', () => {
     const fixture = TestBed.createComponent(PeriodReportPage);
     const el = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
+    await started('2020-01-02');
     const first = await nextRequest(http, '/api/insights/period-report');
     expect(first.request.urlWithParams).toContain(`period=${periodKeys('month')[1]}`);
     first.flush(REPORT);
@@ -147,6 +197,7 @@ describe('PeriodReportPage', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('app-loading-state')).not.toBeNull();
+    await started('2020-01-02');
     (await nextRequest(http, '/api/insights/period-report')).flush({
       ...REPORT,
       unpriced: ['AAA.US', 'BBB.US'],

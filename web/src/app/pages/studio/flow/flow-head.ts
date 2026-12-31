@@ -66,7 +66,7 @@ import { say } from './flow-model';
     @if (describing() || doc()?.description) {
       <div class="field">
         <label for="flow-description">
-          {{ 'What it does, in your words' | t }}
+          {{ 'Your note about this strategy' | t }}
           <span class="optional">{{ 'optional' | t }}</span>
         </label>
         <textarea
@@ -81,7 +81,7 @@ import { say } from './flow-model';
       </div>
     } @else if (!readonly()) {
       <button type="button" class="btn btn-ghost btn-compact describe" (click)="startDescribing()">
-        {{ 'Describe it in your words' | t }}
+        {{ 'Add a note about it' | t }}
       </button>
     }
   `,

@@ -6874,12 +6874,14 @@ export type DataUpdate = {
 export type DayChangeView = {
     /**
      * Change
+     *
+     * What the book made since previous_day, deposits and withdrawals taken out: new money is never a gain. Null also when one of them has no exchange rate.
      */
     change: number | null;
     /**
      * Change Pct
      *
-     * change / the previous value (0.01 = +1%).
+     * The time-weighted return behind change (0.01 = +1%).
      */
     change_pct: number | null;
     /**
@@ -6894,6 +6896,12 @@ export type DayChangeView = {
      * The trading day of the latest snapshot.
      */
     day: string;
+    /**
+     * Net Flows
+     *
+     * Deposits less withdrawals since previous_day. In value, not in change.
+     */
+    net_flows?: number;
     /**
      * Previous Day
      *
@@ -11865,7 +11873,7 @@ export type FlowChecksView = {
     /**
      * Names Chosen
      *
-     * Its names were chosen knowing what happened later.
+     * Its stocks were chosen knowing what happened later.
      */
     names_chosen?: boolean;
     /**
@@ -16400,7 +16408,7 @@ export type JournalTradeView = {
     /**
      * Excursions Missing
      *
-     * Why worst move, best move and exit efficiency are empty: no_bars (no daily bars), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25).
+     * Why worst move, best move and exit efficiency are empty: no_bars (no daily bar falls inside the trade, the ticker may have others), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25).
      */
     excursions_missing?: 'no_bars' | 'partial_bars' | 'other_currency' | null;
     /**
@@ -26182,6 +26190,12 @@ export type PeriodPnl = {
      * In the `history_currency` of the answer.
      */
     end_value: number;
+    /**
+     * Gain
+     *
+     * What the portfolio made: change less net_flows and unconfirmed_flows, so a deposit is never a gain. The figure to show first. Null without a start value, or when a deposit or withdrawal has no exchange rate. In the `history_currency` of the answer.
+     */
+    gain?: number | null;
     /**
      * Net Flows
      *
