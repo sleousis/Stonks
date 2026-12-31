@@ -168,7 +168,7 @@ const ORDERS_SHOWN = 5;
             }
           </ul>
           @if (orderCount() > orders().length) {
-            <button type="button" class="btn-link" (click)="all.set(true)">
+            <button type="button" class="btn btn-link" (click)="all.set(true)">
               {{ 'Show all {n}' | t: { n: orderCount() } }}
             </button>
           }

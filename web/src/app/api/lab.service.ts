@@ -25,7 +25,7 @@ import {
   startLabRun,
   startLabVerify,
   startSweep,
-} from './generated/sdk.gen';
+} from './generated/sdk/lab.gen';
 import type {
   BacktestRequest,
   LabRunRequest,

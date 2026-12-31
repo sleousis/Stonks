@@ -10,7 +10,8 @@ covers that case.
 
 from __future__ import annotations
 
-from collections.abc import Hashable
+import math
+from collections.abc import Hashable, Iterator, Sequence
 from datetime import timedelta
 from typing import Any
 
@@ -18,14 +19,25 @@ import pandas as pd
 
 from stonks.core.cancel import checkpoint
 from stonks.core.timeutil import day_end, day_start
-from stonks.factors.base import Factor, ScorecardFactor, ScorecardTable
+from stonks.factors.base import Factor, ScorecardFactor, ScorecardTable, shared_formula
 from stonks.factors.cache import PanelCache, PanelKey, data_fingerprint, slot_of
 from stonks.factors.engine import PanelRequest, warmup_days
+from stonks.factors.leaf_panels import iter_node_panels
 from stonks.logging import get_logger
 
-__all__ = ["FactorEngine"]
+__all__ = ["BATCH_CELLS", "FactorEngine"]
 
 _log = get_logger("stonks.factors.panels")
+
+#: The most values (dates by tickers by factors) computed from one read, a
+#: quarter of a gigabyte.
+BATCH_CELLS = 32_000_000
+
+
+def _bars_in(request: PanelRequest) -> int:
+    """The most bars a name can have in the window."""
+    days = (request.end - request.start).days + 1
+    return math.ceil(days / (request.interval.to_timedelta() / timedelta(days=1)))
 
 
 class FactorEngine:
@@ -43,26 +55,67 @@ class FactorEngine:
         request: PanelRequest,
         dates: pd.DatetimeIndex | None = None,
     ) -> pd.DataFrame:
-        """Dates by tickers for ``request`` (at ``dates`` only, when given).
-        A whole-window factor is computed and cached for every bar and
-        sliced to ``dates``; a per-date factor is computed at ``dates``.
-        Factors that read one scorecard share its table while the data
-        stays the same."""
-        sample = None if factor.whole_window or dates is None else dates
-        fingerprint = self._fingerprint(factor, request)
-        key = self._key(factor, request, sample, fingerprint)
-        panel = self.cache.get(key) if (self.cache is not None and key is not None) else None
-        if panel is None:
-            panel = self._compute(factor, request, sample, fingerprint)
+        """Dates by tickers for ``request`` (at ``dates`` only, when given)."""
+        return next(self.panels([factor], request, dates))
+
+    def panels(
+        self,
+        factors: Sequence[Factor],
+        request: PanelRequest,
+        dates: pd.DatetimeIndex | None = None,
+    ) -> Iterator[pd.DataFrame]:
+        """:meth:`panel` of each of ``factors``, in their order. Formulas
+        share one read of the bars, and factors that read one scorecard
+        share its table while the data stays the same. A whole-window factor
+        is computed and cached for every bar and sliced to ``dates``; a
+        per-date factor is computed at ``dates``. At most
+        :data:`BATCH_CELLS` values are held at a time, so many factors on a
+        big universe take a few reads."""
+        rows = len(dates) if dates is not None and self.cache is None else _bars_in(request)
+        size = max(1, BATCH_CELLS // max(1, rows * len(request.universe)))
+        for at in range(0, len(factors), size):
+            for panel in self._batch(factors[at : at + size], request, dates):
+                yield panel if dates is None else panel.reindex(pd.DatetimeIndex(dates))
+
+    def _batch(
+        self, factors: Sequence[Factor], request: PanelRequest, dates: pd.DatetimeIndex | None
+    ) -> Iterator[pd.DataFrame]:
+        found: dict[int, pd.DataFrame] = {}
+        plans: list[tuple[pd.DatetimeIndex | None, str | None, PanelKey | None]] = []
+        for i, factor in enumerate(factors):
+            # only a panel that is kept is worth computing for every bar
+            sample = None if factor.whole_window and self.cache is not None else dates
+            fingerprint = self._fingerprint(factor, request)
+            key = self._key(factor, request, sample, fingerprint)
+            plans.append((sample, fingerprint, key))
+            if self.cache is not None and key is not None:
+                kept = self.cache.get(key)
+                if kept is not None:
+                    _log.debug("factor.cache.hit", factor=factor.id)
+                    found[i] = kept
+        formulas = {
+            i: node
+            for i, factor in enumerate(factors)
+            if i not in found and (node := shared_formula(factor)) is not None
+        }
+        shared = iter_node_panels(
+            list(formulas.values()), self.lake, request, None if self.cache is not None else dates
+        )
+        for i, factor in enumerate(factors):
+            if i in found:
+                yield found.pop(i)
+                continue
+            sample, fingerprint, key = plans[i]
+            panel = (
+                next(shared)
+                if i in formulas
+                else self._compute(factor, request, sample, fingerprint)
+            )
             # a read the cancel interrupted may have been taken for missing data
             checkpoint()
             if self.cache is not None and key is not None:
                 self.cache.put(key, panel)
-        else:
-            _log.debug("factor.cache.hit", factor=factor.id)
-        if dates is not None:
-            panel = panel.reindex(pd.DatetimeIndex(dates))
-        return panel
+            yield panel
 
     def _compute(
         self,

@@ -116,6 +116,7 @@ _LAB_PAGE_KINDS = frozenset({"backtest", "lab_run", "lab_sweep", "signal_ic"})
 #: result field that counts or lists what failed.
 _FAILED_PARTS: dict[str, str] = {
     "backfill_topup": "units_failed",
+    "calendar_push": "failed",
     "calendars_refresh": "calendars_failed",
     "ideas_recheck": "failed",
     "model_retrain": "failed",

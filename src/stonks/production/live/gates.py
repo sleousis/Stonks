@@ -1070,7 +1070,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
         GateCheck(
             "tca_gap",
             None if low is None else low <= 0,
-            "no TCA gap interval yet (needs two orders with a cost estimate)"
+            "it needs two orders with a cost estimate first"
             if low is None
             else (
                 f"95% interval {low:.1f} to {metrics['tca_gap_ci_high']:.1f} bps"

@@ -4,12 +4,12 @@ import type { ToastService } from '../core/notify/toast.service';
 import { msg, t } from '../core/i18n/translate';
 import { LIFECYCLE, modeLabel } from './governance-labels';
 import { isReadOnly } from './ui/portfolio-picker';
-import {
-  OVERRIDE_MIN_REASON,
-  type StatusChangeDialog,
-  type StatusChangeOptions,
-  type StatusChangeTicket,
-  type TicketBook,
+import { OVERRIDE_MIN_REASON } from './override-reason';
+import type {
+  StatusChangeDialog,
+  StatusChangeOptions,
+  StatusChangeTicket,
+  TicketBook,
 } from './ui/status-change-dialog';
 
 /** The approval check refused the approval (the API answers 409). */
@@ -102,6 +102,25 @@ export function recordBooks(
     if (p && REAL_MONEY_STAGES.has(p.live_stage ?? '')) out.push({ id: p.id, name: p.name });
   }
   return out;
+}
+
+/**
+ * One of the reader's own portfolios trades `strategyId` with real money: an
+ * Approve each trade or Automatic follow that is on, in a portfolio that
+ * trades live. A portfolio the list does not hold counts as live, so real
+ * money of the reader's own is never hidden.
+ */
+export function tradesYourRealMoney(
+  strategyId: string,
+  follows: readonly (FollowRef & { enabled?: boolean })[],
+  books: readonly BookRef[],
+): boolean {
+  return follows.some((f) => {
+    if (f.strategy_id !== strategyId || f.enabled === false) return false;
+    if (f.mode !== 'approve' && f.mode !== 'auto') return false;
+    const book = books.find((b) => b.id === f.portfolio_id);
+    return !book || book.trading === 'live';
+  });
 }
 
 /**
@@ -423,7 +442,7 @@ export function demoteOptions(action: 'pause' | 'stop', name: string): StatusCha
   return {
     title: t('Put {name} back on trial?', { name }),
     message: t(
-      'People can no longer follow it for trades. Its test book keeps deciding on every run. Positions it already holds are not closed.',
+      'It stops trading for the people who follow it on Paper or above, and Alerts only goes on. Its test book keeps deciding on every run. Positions it already holds are not closed.',
     ),
     confirmLabel: t(LIFECYCLE.pause.label),
     minReason: 1,

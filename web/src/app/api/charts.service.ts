@@ -9,7 +9,7 @@ import {
   getForecastFan,
   getReturnLines,
   listFanModels,
-} from './generated/sdk.gen';
+} from './generated/sdk/charts.gen';
 import type { CompareChartsData, GetChartData } from './models';
 
 /**

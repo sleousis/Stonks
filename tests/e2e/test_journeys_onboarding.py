@@ -470,7 +470,9 @@ def test_the_sign_up_errors_waiting_and_expired_link_screens(browse, viewport):
     page.get_by_label("Email").fill("robin at home")
     page.get_by_label("Name", exact=True).fill("Robin")
     page.get_by_label("Password", exact=True).fill("short")
-    page.get_by_role("button", name="Create account").click()
+    # Held as long as a person holds it: an error that shows up meanwhile must
+    # not move the button away from under the pointer.
+    page.get_by_role("button", name="Create account").click(delay=150)
     expect(page.locator("#su-email-error")).to_be_visible()
     expect(page.locator("#su-password-error")).to_be_visible()
     expect(page.locator("#su-accept-error")).to_be_visible()

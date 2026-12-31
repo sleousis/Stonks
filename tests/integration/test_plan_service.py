@@ -24,8 +24,9 @@ from stonks.core.types import Order
 from stonks.plans.books import mix_plan_running
 from stonks.plans.runner import load_plan
 from stonks.plans.terms import PlanTerms
-from stonks.production.live.gates import GateFacts, gate_report
+from stonks.production.live.gates import GateCheck, GateFacts, gate_report
 from stonks.production.live.path import real_money_path
+from stonks.production.live.replay import NO_STRATEGY
 from stonks.production.live.settings import StageGateSettings, SubmitSettings
 from stonks.production.live.stages import change_stage, real_money_books
 from stonks.production.tickets import submit_window, write_tickets
@@ -341,13 +342,16 @@ def test_real_money_opens_only_through_paper_days_stage_and_checks(ready):
 def test_the_first_gate_counts_the_plans_own_paper_days(ready):
     world, pid, plan = ready
     _at_broker(world, pid)
+    facts = GateFacts(
+        broker_linked=True, extra_checks=(GateCheck("recent_replay", None, NO_STRATEGY),)
+    )
     with world.state() as state:
-        report = gate_report(state, pid, facts=GateFacts(broker_linked=True))
+        report = gate_report(state, pid, facts=facts)
         path = real_money_path(
             state,
             pid,
             report=report,
-            facts=GateFacts(broker_linked=True),
+            facts=facts,
             account_blockers=[],
             settings=StageGateSettings(),
             today=START,
@@ -355,6 +359,8 @@ def test_the_first_gate_counts_the_plans_own_paper_days(ready):
     assert report.passed, [c for c in report.checks if c.passed is False]
     items = {i.key: i for i in path.items}
     assert items["paper_days"].state == "done" and items["go_live"].state == "done"
+    # A mix has no strategy to replay: that never holds its plan back.
+    assert items["recent_replay"].state == "done"
     world.plans.act(world.me(), plan.id, "pause")
     with world.state() as state:
         paused = gate_report(state, pid, facts=GateFacts(broker_linked=True))

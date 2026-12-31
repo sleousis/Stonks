@@ -52,6 +52,7 @@ export function goliveLabel(passed: boolean | null | undefined): string {
 export function rowDecision(r: LeaderboardRow): Decision {
   return decisionOf({
     status: r.status,
+    approved_by_override: r.approved_by_override,
     golive_passed: r.golive_passed,
     survival_passed: r.survival_passed,
     survival_total: r.survival_total,
@@ -385,7 +386,8 @@ export class RankedView {
       key: 'tests',
       label: msg('Tests passed'),
       value: (r) => (r.survival_total ? r.survival_passed / r.survival_total : null),
-      display: (r) => `${r.survival_passed} of ${r.survival_total}`,
+      display: (r) =>
+        t('{passed} of {total}', { passed: r.survival_passed, total: r.survival_total }),
       format: 'number',
       mobile: 'hide',
       help: false,

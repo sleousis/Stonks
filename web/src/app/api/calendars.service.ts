@@ -16,7 +16,7 @@ import {
   revokeCalendarFeed,
   runCalendarPush,
   startCalendarPush,
-} from './generated/sdk.gen';
+} from './generated/sdk/calendars.gen';
 import type { GetCalendarData, GetNewsData } from './models';
 
 export type CalendarQuery = NonNullable<GetCalendarData['query']>;

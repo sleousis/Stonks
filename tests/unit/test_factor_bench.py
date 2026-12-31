@@ -210,3 +210,23 @@ def test_a_cancel_stops_between_two_factors(lake):
     with cancellation(check), pytest.raises(Stop):
         factor_bench([Seen(5), Seen(1)], lake, _request(), horizon=5)
     assert seen == ["oracle5"]
+
+
+def test_a_broken_formula_does_not_stop_the_ones_that_share_its_read(lake, monkeypatch):
+    from stonks.factors import engine as factor_engine
+
+    compile_sql = factor_engine.compile_sql
+
+    def compiled(node, source):
+        if "Ref($close,7)" in str(node):
+            raise RuntimeError("no such column")
+        return compile_sql(node, source)
+
+    monkeypatch.setattr(factor_engine, "compile_sql", compiled)
+    factors = [
+        ExpressionFactor(name, f"$close/Ref($close, {bars})", family="test")
+        for name, bars in (("before", 3), ("broken", 7), ("after", 4))
+    ]
+    rows = factor_bench(factors, lake, _request(), horizon=5).rows
+    assert [bool(r.note) for r in rows] == [False, True, False]
+    assert rows[0].n_dates > 0 and rows[2].n_dates > 0

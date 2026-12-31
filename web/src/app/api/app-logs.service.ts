@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { getAppLogs } from './generated/sdk.gen';
+import { getAppLogs } from './generated/sdk/operations.gen';
 import type { AppLogLine } from './models';
 
 export type AppLogLevel = AppLogLine['level'];

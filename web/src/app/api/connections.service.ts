@@ -17,7 +17,7 @@ import {
   releaseConnectionGateway,
   startConnectionPortal,
   syncConnection,
-} from './generated/sdk.gen';
+} from './generated/sdk/connections.gen';
 import type {
   ClaimGatewayRequest,
   CompleteConnectionPortalData,
