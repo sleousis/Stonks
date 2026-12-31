@@ -573,6 +573,13 @@ class DataSource(ABC):
             f"{self.source_id} does not serve institutional holdings ({filer_cik!r})"
         )
 
+    def fetch_filing_document(self, filing: CorporateFilingRow) -> str:
+        """The filing's main document as HTML, as the company wrote it: text
+        from outside, never instructions."""
+        raise UnsupportedCapabilityError(
+            f"{self.source_id} does not serve the text of filings ({filing.accession_number!r})"
+        )
+
     # ---- event calendars (roadmap 20.7) ----------------------------------------
     # Optional capabilities: the defaults raise UnsupportedCapabilityError so a
     # source without calendars shows up as a failed unit, not an empty run.

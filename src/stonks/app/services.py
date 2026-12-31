@@ -36,6 +36,7 @@ from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.filed_accounts import FiledAccountsService
+from stonks.app.filing_text import FilingTextService
 from stonks.app.http_metrics import HttpMetrics
 from stonks.app.ideas_recheck import IdeasRecheckService
 from stonks.app.indices import IndexService
@@ -369,6 +370,8 @@ class Services:
     today_markets: TodayMarketsService
     #: Quarters, last twelve months and ratios from SEC filings (REQ-LEAD-HIST-12).
     filed_accounts: FiledAccountsService
+    #: Quoted passages of a company's SEC filing (REQ-DATA-SRC-16).
+    filing_text: FilingTextService
     screener: ScreenerService
     #: Saved screens that run on a schedule and notify their owner.
     screen_alerts: ScreenAlertService
@@ -581,6 +584,7 @@ class Services:
             instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),
             today_markets=TodayMarketsService(context),
             filed_accounts=FiledAccountsService(context),
+            filing_text=FilingTextService(context),
             screener=ScreenerService(context, universes, runner),
             screen_alerts=ScreenAlertService(context, runner),
             backfill_topup=BackfillTopupService(context, runner),
