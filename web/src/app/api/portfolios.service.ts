@@ -17,7 +17,7 @@ import {
   sharePortfolio,
   turnOffPortfolioIntraday,
   unsharePortfolio,
-} from './generated/sdk.gen';
+} from './generated/sdk/portfolio.gen';
 import type {
   IntradayPlan,
   IntradaySetupView,

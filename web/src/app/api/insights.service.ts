@@ -13,7 +13,7 @@ import {
   getStrategyAgreement,
   getTogether,
   getValueChange,
-} from './generated/sdk.gen';
+} from './generated/sdk/insights.gen';
 import type { GetInsightsData, TogetherRequest, ValueChangeView } from './models';
 
 /**

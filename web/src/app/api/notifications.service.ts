@@ -5,20 +5,14 @@ import { allItems, unwrap } from './api-call';
 import {
   clearAlertEmail,
   clearNotifications,
-  createPushSubscription,
-  deletePushDevice,
-  deletePushSubscription,
   dismissNotificationSetup,
   getNotificationChannelHealth,
   getNotification,
   getNotificationDigest,
   getNotificationPreferences,
-  getPushSubscriptionStatus,
-  getVapidKey,
   listFailedNotifications,
   listNotificationDeliveries,
   listNotifications,
-  listPushSubscriptions,
   markNotificationsRead,
   resendNotification,
   rotateWebhookSecret,
@@ -31,7 +25,15 @@ import {
   setQuietHours,
   setStrategyMute,
   updateNotificationPreferences,
-} from './generated/sdk.gen';
+} from './generated/sdk/notifications.gen';
+import {
+  createPushSubscription,
+  deletePushDevice,
+  deletePushSubscription,
+  getPushSubscriptionStatus,
+  getVapidKey,
+  listPushSubscriptions,
+} from './generated/sdk/push.gen';
 import type {
   DigestUpdate,
   ListNotificationsData,

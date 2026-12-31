@@ -7,7 +7,7 @@ import {
   getSchedule,
   getScheduledJobRuns,
   runScheduledJobNow,
-} from './generated/sdk.gen';
+} from './generated/sdk/schedule.gen';
 import type { GetScheduleData, RunNowRequest } from './models';
 
 /** The scheduler: jobs with their next run, recent runs, and run-now. */

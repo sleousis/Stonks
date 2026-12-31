@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { cancelJob, createStreamToken, getJob, listJobs } from './generated/sdk.gen';
+import { cancelJob, createStreamToken, getJob, listJobs } from './generated/sdk/jobs.gen';
 import type { ListJobsData } from './models';
 
 /**

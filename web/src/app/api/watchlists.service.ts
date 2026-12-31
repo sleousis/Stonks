@@ -9,7 +9,7 @@ import {
   getWatchlist,
   listWatchlists,
   updateWatchlist,
-} from './generated/sdk.gen';
+} from './generated/sdk/watchlists.gen';
 import type { WatchlistAdd, WatchlistCreate, WatchlistUpdate } from './models';
 
 /** Your watchlists: named ticker lists, never shared. */

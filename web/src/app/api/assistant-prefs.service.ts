@@ -11,7 +11,7 @@ import {
   listAssistantMemories,
   updateAssistantMemory,
   updateAssistantPrefs,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
 import type { MemoryView, PrefsUpdate, PrefsView } from './generated/types.gen';
 
 /** A note you asked the assistant to keep (CHAT-MEM-12). */

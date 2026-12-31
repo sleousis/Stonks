@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { getSignalIcResult, startSignalIc } from './generated/sdk.gen';
+import { getSignalIcResult, startSignalIc } from './generated/sdk/lab.gen';
 import type { SignalIcRequest } from './models';
 
 /** Signal research: IC analysis of a strategy's scores (a background job). */

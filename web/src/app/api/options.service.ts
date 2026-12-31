@@ -17,7 +17,7 @@ import {
   startOptionPaperRun,
   startOptionsBacktest,
   stopOptionRun,
-} from './generated/sdk.gen';
+} from './generated/sdk/options.gen';
 import type { OptionPayoffRequest, OptionsBacktestRequest, StartPaperRun, StopRun } from './models';
 
 /**

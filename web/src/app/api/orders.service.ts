@@ -5,7 +5,7 @@ import { PortfolioContextService } from '../core/portfolio/portfolio-context.ser
 import { SILENT_HEADERS } from '../core/http/interceptors';
 
 import { unwrap } from './api-call';
-import { getOrderSync, listFills, listOrders } from './generated/sdk.gen';
+import { getOrderSync, listFills, listOrders } from './generated/sdk/orders.gen';
 import type { ListFillsData, ListOrdersData } from './models';
 
 /** Orders placed by ticks and their fills, for the picked portfolio. */

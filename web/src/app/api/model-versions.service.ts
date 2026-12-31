@@ -12,7 +12,7 @@ import {
   rollbackModelVersion,
   startModelRetrain,
   swapModelVersion,
-} from './generated/sdk.gen';
+} from './generated/sdk/model-versions.gen';
 import type { RetrainRequest, VersionChangeRequest } from './generated/types.gen';
 
 export type {

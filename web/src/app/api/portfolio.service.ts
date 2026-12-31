@@ -3,13 +3,13 @@ import { Injectable, inject } from '@angular/core';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 
 import { unwrap } from './api-call';
+import { getPnl } from './generated/sdk/pnl.gen';
 import {
-  getPnl,
   getPortfolio,
   getPortfolioConstruction,
   getPortfolioTotals,
   listPortfolioSnapshots,
-} from './generated/sdk.gen';
+} from './generated/sdk/portfolio.gen';
 import type { GetPnlData, ListPortfolioSnapshotsData } from './models';
 
 /**

@@ -15,7 +15,7 @@ import {
   startRankTest,
   startRankingScores,
   updateRankingSystem,
-} from './generated/sdk.gen';
+} from './generated/sdk/factors.gen';
 import type {
   RankTestRequest,
   RankingExplainRequest,

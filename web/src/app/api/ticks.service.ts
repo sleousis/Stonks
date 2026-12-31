@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { getTick, getTickResult, listTicks, startTick } from './generated/sdk.gen';
+import { getTick, getTickResult, listTicks, startTick } from './generated/sdk/ticks.gen';
 import type { ListTicksData, TickRequest } from './models';
 
 /** Production ticks: history, detail, and starting one (a background job). */

@@ -65191,6 +65191,10 @@
           "password": {
             "$ref": "#/components/schemas/PasswordRulesView"
           },
+          "reads_open": {
+            "title": "Reads Open",
+            "type": "boolean"
+          },
           "versions": {
             "$ref": "#/components/schemas/LegalVersionsView"
           }
@@ -65200,7 +65204,8 @@
           "email_available",
           "captcha",
           "versions",
-          "password"
+          "password",
+          "reads_open"
         ],
         "title": "SignupConfigView",
         "type": "object"
@@ -97506,7 +97511,7 @@
     },
     "/api/auth/signup": {
       "get": {
-        "description": "Whether sign-up is open, whether this server can send email, the\ncaptcha to show, the current legal versions and the password length.",
+        "description": "Whether sign-up is open, whether this server can send email, the\ncaptcha to show, the current legal versions, the password length and\nwhether reads need a sign-in.",
         "operationId": "getSignupConfig",
         "responses": {
           "200": {
@@ -135748,7 +135753,7 @@
     },
     "/api/portfolios/{portfolio_id}/live/account-profile": {
       "get": {
-        "description": "The account profile (404 until one is set).",
+        "description": "The account profile, or ``null`` until one is set.",
         "operationId": "getAccountProfile",
         "parameters": [
           {
@@ -135767,7 +135772,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountProfileView"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountProfileView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getaccountprofile"
                 }
               }
             },

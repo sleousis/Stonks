@@ -24,7 +24,7 @@ import {
   promoteAssistantCase,
   setAssistantDefaultModel,
   warmAssistantModel,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
 import type {
   AssistantMetricsView,
   AssistantStatusView,

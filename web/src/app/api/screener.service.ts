@@ -19,7 +19,7 @@ import {
   sizeScreen,
   submitScreenJob,
   updateScreen,
-} from './generated/sdk.gen';
+} from './generated/sdk/screener.gen';
 import type {
   SavedScreenCreate,
   SavedScreenUpdate,

@@ -3,17 +3,19 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
-  cancelDrain,
-  forceDrain,
   getAppVersion,
   getDeployBanner,
   getDeploys,
-  getDrain,
-  getDrainResumeReport,
   rollbackDeploy,
   sendDeployCommand,
+} from './generated/sdk/deploys.gen';
+import {
+  cancelDrain,
+  forceDrain,
+  getDrain,
+  getDrainResumeReport,
   startDrain,
-} from './generated/sdk.gen';
+} from './generated/sdk/operations.gen';
 import type { BannerView, DeployCommandBody, DrainStatus, ResumeReport } from './models';
 
 /** The console's actions on automatic deploys: one of these plus a reason. */

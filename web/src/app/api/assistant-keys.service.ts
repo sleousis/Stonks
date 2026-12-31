@@ -3,7 +3,7 @@ import { Injectable } from '@angular/core';
 import { unwrap } from './api-call';
 import type { ChatMode } from './assistant-events';
 import { client } from './generated/client.gen';
-import { searchAssistantMentions } from './generated/sdk.gen';
+import { searchAssistantMentions } from './generated/sdk/assistant.gen';
 
 /** One prompt you sent before (GET /assistant/prompt-history). */
 export interface PromptHistoryItem {

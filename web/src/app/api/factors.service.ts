@@ -12,7 +12,7 @@ import {
   listFactors,
   startFactorTearsheet,
   startFactorValues,
-} from './generated/sdk.gen';
+} from './generated/sdk/factors.gen';
 import type {
   FactorSourcesRequest,
   FactorTearSheetRequest,
