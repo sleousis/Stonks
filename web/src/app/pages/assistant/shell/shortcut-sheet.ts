@@ -16,42 +16,50 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
   imports: [TranslatePipe, PanelSheet],
   template: `
     <app-panel-sheet [open]="open()" [title]="'Keyboard shortcuts' | t" (dismiss)="dismiss.emit()">
-      <table class="keys">
-        <caption class="visually-hidden">
-          {{
-            'Keyboard shortcuts' | t
-          }}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ 'Keys' | t }}</th>
-            <th scope="col">{{ 'What it does' | t }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of rows(); track r.keys + r.action) {
+      <!-- A focus stop, so the arrow keys scroll a long list in every browser. -->
+      <div class="keys-box" role="region" tabindex="0" [attr.aria-label]="'Keyboard shortcuts' | t">
+        <table class="keys">
+          <caption class="visually-hidden">
+            {{
+              'Keyboard shortcuts' | t
+            }}
+          </caption>
+          <thead>
             <tr>
-              <td>
-                <kbd class="num">{{ r.keys }}</kbd>
-              </td>
-              <td>
-                {{ r.action }}
-                @if (r.note) {
-                  <span class="note">{{ r.note }}</span>
-                }
-                @if (r.single) {
-                  <span class="note"
-                    >{{ 'Single key' | t }}{{ singleKeys() ? '' : (', off in settings' | t) }}</span
-                  >
-                }
-              </td>
+              <th scope="col">{{ 'Keys' | t }}</th>
+              <th scope="col">{{ 'What it does' | t }}</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (r of rows(); track r.keys + r.action) {
+              <tr>
+                <td>
+                  <kbd class="num">{{ r.keys }}</kbd>
+                </td>
+                <td>
+                  {{ r.action }}
+                  @if (r.note) {
+                    <span class="note">{{ r.note }}</span>
+                  }
+                  @if (r.single) {
+                    <span class="note"
+                      >{{ 'Single key' | t }}{{ singleKeys() ? '' : (', off in settings' | t) }}</span
+                    >
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     </app-panel-sheet>
   `,
   styles: `
+    .keys-box:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: var(--r-tag);
+    }
     /* Fixed columns: a long key list wraps in its own cell instead of
        squeezing "What it does" to one letter a line. */
     .keys {

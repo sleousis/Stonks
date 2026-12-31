@@ -198,190 +198,211 @@
       </section>
     </div>
 
-    <app-envelope-sheet
-      [open]="sheet() === 'envelope'"
-      [status]="status.status()"
-      [researchOnly]="status.envelopeResearchOnly()"
-      [timeZone]="timeZone()"
-      [canStop]="canStop()"
-      (dismiss)="closeSheet()"
-    />
-    <app-tools-sheet
-      [open]="sheet() === 'tools'"
-      [conversationId]="id()"
-      [enabled]="chat()?.toolCategories ?? null"
-      [askBeforeChange]="chat()?.askBeforeChange ?? false"
-      [thinking]="chat()?.thinking ?? false"
-      [thinkingAvailable]="status.thinkingAvailable()"
-      (changed)="changeTools($event)"
-      (dismiss)="closeSheet()"
-    />
-    <app-settings-sheet
-      [open]="sheet() === 'settings'"
-      (saved)="applyPrefs($event)"
-      (dismiss)="closeSheet()"
-    />
-    <app-share-sheet
-      [open]="sheet() === 'share'"
-      [conversationId]="id()"
-      (dismiss)="closeSheet()"
-    />
-    <app-shortcut-sheet
-      [open]="sheet() === 'shortcuts'"
-      [mac]="mac"
-      [singleKeys]="singleKeys()"
-      (dismiss)="closeSheet()"
-    />
+    <!-- Each sheet loads after the chat is drawn, or at its first press (LH-1). -->
+    @defer (when sheet() === 'envelope'; prefetch on idle) {
+      <app-envelope-sheet
+        [open]="sheet() === 'envelope'"
+        [status]="status.status()"
+        [researchOnly]="status.envelopeResearchOnly()"
+        [timeZone]="timeZone()"
+        [canStop]="canStop()"
+        (dismiss)="closeSheet()"
+      />
+    }
+    @defer (when sheet() === 'tools'; prefetch on idle) {
+      <app-tools-sheet
+        [open]="sheet() === 'tools'"
+        [conversationId]="id()"
+        [enabled]="chat()?.toolCategories ?? null"
+        [askBeforeChange]="chat()?.askBeforeChange ?? false"
+        [thinking]="chat()?.thinking ?? false"
+        [thinkingAvailable]="status.thinkingAvailable()"
+        (changed)="changeTools($event)"
+        (dismiss)="closeSheet()"
+      />
+    }
+    @defer (when sheet() === 'settings'; prefetch on idle) {
+      <app-settings-sheet
+        [open]="sheet() === 'settings'"
+        (saved)="applyPrefs($event)"
+        (dismiss)="closeSheet()"
+      />
+    }
+    @defer (when sheet() === 'share'; prefetch on idle) {
+      <app-share-sheet
+        [open]="sheet() === 'share'"
+        [conversationId]="id()"
+        (dismiss)="closeSheet()"
+      />
+    }
+    @defer (when sheet() === 'shortcuts'; prefetch on idle) {
+      <app-shortcut-sheet
+        [open]="sheet() === 'shortcuts'"
+        [mac]="mac"
+        [singleKeys]="singleKeys()"
+        (dismiss)="closeSheet()"
+      />
+    }
 
-    <app-panel-sheet
-      [open]="sheet() === 'portfolio'"
-      [title]="'Portfolio for this chat' | t"
-      (dismiss)="closeSheet()"
-    >
-      <ul class="sheet-rows">
-        <li>
-          <button
-            type="button"
-            class="sheet-row"
-            [attr.aria-current]="!chat()?.portfolioId ? 'true' : null"
-            (click)="setPortfolio(null)"
-          >
-            {{ 'No portfolio' | t }}
-          </button>
-        </li>
-        @for (p of portfolioOptions(); track p.id) {
+    @defer (when sheet() === 'portfolio'; prefetch on idle) {
+      <app-panel-sheet
+        [open]="sheet() === 'portfolio'"
+        [title]="'Portfolio for this chat' | t"
+        (dismiss)="closeSheet()"
+      >
+        <ul class="sheet-rows">
           <li>
             <button
               type="button"
               class="sheet-row"
-              [attr.aria-current]="chat()?.portfolioId === p.id ? 'true' : null"
-              (click)="setPortfolio(p.id)"
+              [attr.aria-current]="!chat()?.portfolioId ? 'true' : null"
+              (click)="setPortfolio(null)"
             >
-              <span>{{ p.name }}</span>
-              <app-mode-stamp [live]="p.trading === 'live'" />
+              {{ 'No portfolio' | t }}
             </button>
           </li>
-        }
-      </ul>
-    </app-panel-sheet>
-
-    <app-panel-sheet
-      [open]="sheet() === 'more' || sheet() === 'model'"
-      [title]="'This chat' | t"
-      (dismiss)="closeSheet()"
-    >
-      @if (status.status(); as s) {
-        <p class="more-line">
-          {{ 'Model' | t }} <span class="num">{{ s.model }}</span>.
-          {{ 'It runs on your server.' | t }}
-        </p>
-      }
-      @if (contextPct(); as pct) {
-        <p class="more-line">
-          <app-context-meter
-            [percent]="pct"
-            [summarizing]="summarizing()"
-            (summarize)="summarize()"
-          />
-        </p>
-      }
-      <ul class="sheet-rows">
-        <li>
-          <button type="button" class="sheet-row" (click)="openSheet('envelope')">
-            {{ 'What the assistant can do now' | t }}
-          </button>
-        </li>
-        <li>
-          <button type="button" class="sheet-row" (click)="openSheet('skill')">
-            {{ 'Skill' | t }}
-          </button>
-        </li>
-        <li>
-          <button type="button" class="sheet-row" (click)="sheet.set('tools')">
-            {{ 'Tools' | t }}
-          </button>
-        </li>
-        <li>
-          <button type="button" class="sheet-row" (click)="sheet.set('portfolio')">
-            {{ 'Portfolio' | t }}
-          </button>
-        </li>
-        @if (!temporary() && chat(); as c) {
-          <li class="sheet-switch">
-            <span>{{ memoryToggleText }}</span>
-            <button
-              type="button"
-              class="switch-control"
-              role="switch"
-              [attr.aria-label]="memoryToggleText"
-              [attr.aria-checked]="!c.memoryOff"
-              (click)="toggleMemory()"
-            >
-              <span class="track"><span class="thumb"></span></span>
-            </button>
-          </li>
-        }
-        @if (chat()) {
-          <li>
-            <button type="button" class="sheet-row" (click)="closeSheet(); exportChat()">
-              {{ 'Export this chat' | t }}
-            </button>
-          </li>
-          @if (!temporary()) {
+          @for (p of portfolioOptions(); track p.id) {
             <li>
-              <button type="button" class="sheet-row" (click)="sheet.set('share')">
-                {{ 'Share a read-only link' | t }}
+              <button
+                type="button"
+                class="sheet-row"
+                [attr.aria-current]="chat()?.portfolioId === p.id ? 'true' : null"
+                (click)="setPortfolio(p.id)"
+              >
+                <span>{{ p.name }}</span>
+                <app-mode-stamp [live]="p.trading === 'live'" />
+              </button>
+            </li>
+          }
+        </ul>
+      </app-panel-sheet>
+    }
+
+    @defer (when sheet() === 'more' || sheet() === 'model'; prefetch on idle) {
+      <app-panel-sheet
+        [open]="sheet() === 'more' || sheet() === 'model'"
+        [title]="'This chat' | t"
+        (dismiss)="closeSheet()"
+      >
+        @if (status.status(); as s) {
+          <p class="more-line">
+            {{ 'Model' | t }} <span class="num">{{ s.model }}</span>.
+            {{ 'It runs on your server.' | t }}
+          </p>
+        }
+        @if (contextPct(); as pct) {
+          <p class="more-line">
+            <app-context-meter
+              [percent]="pct"
+              [summarizing]="summarizing()"
+              (summarize)="summarize()"
+            />
+          </p>
+        }
+        <ul class="sheet-rows">
+          <li>
+            <button type="button" class="sheet-row" (click)="openSheet('envelope')">
+              {{ 'What the assistant can do now' | t }}
+            </button>
+          </li>
+          <li>
+            <button type="button" class="sheet-row" (click)="openSheet('skill')">
+              {{ 'Skill' | t }}
+            </button>
+          </li>
+          <li>
+            <button type="button" class="sheet-row" (click)="sheet.set('tools')">
+              {{ 'Tools' | t }}
+            </button>
+          </li>
+          <li>
+            <button type="button" class="sheet-row" (click)="sheet.set('portfolio')">
+              {{ 'Portfolio' | t }}
+            </button>
+          </li>
+          @if (!temporary() && chat(); as c) {
+            <li class="sheet-switch">
+              <span>{{ memoryToggleText }}</span>
+              <button
+                type="button"
+                class="switch-control"
+                role="switch"
+                [attr.aria-label]="memoryToggleText"
+                [attr.aria-checked]="!c.memoryOff"
+                (click)="toggleMemory()"
+              >
+                <span class="track"><span class="thumb"></span></span>
+              </button>
+            </li>
+          }
+          @if (chat()) {
+            <li>
+              <button type="button" class="sheet-row" (click)="closeSheet(); exportChat()">
+                {{ 'Export this chat' | t }}
+              </button>
+            </li>
+            @if (!temporary()) {
+              <li>
+                <button type="button" class="sheet-row" (click)="sheet.set('share')">
+                  {{ 'Share a read-only link' | t }}
+                </button>
+              </li>
+            }
+            <li>
+              <button type="button" class="sheet-row" (click)="openTrace()">
+                {{ 'How the assistant got there' | t }}
               </button>
             </li>
           }
           <li>
-            <button type="button" class="sheet-row" (click)="openTrace()">
-              {{ 'How the assistant got there' | t }}
+            <button type="button" class="sheet-row" (click)="sheet.set('settings')">
+              {{ 'Assistant settings' | t }}
             </button>
           </li>
-        }
-        <li>
-          <button type="button" class="sheet-row" (click)="sheet.set('settings')">
-            {{ 'Assistant settings' | t }}
-          </button>
-        </li>
-        <li>
-          <button type="button" class="sheet-row" (click)="sheet.set('shortcuts')">
-            {{ 'Keyboard shortcuts' | t }}
-          </button>
-        </li>
-      </ul>
-    </app-panel-sheet>
+          <li>
+            <button type="button" class="sheet-row" (click)="sheet.set('shortcuts')">
+              {{ 'Keyboard shortcuts' | t }}
+            </button>
+          </li>
+        </ul>
+      </app-panel-sheet>
+    }
 
-    <app-skill-menu
-      [open]="skillMenu.open()"
-      [initialQuery]="skillMenu.query()"
-      [current]="
-        headerChat()?.skillId
-          ? { id: headerChat()!.skillId!, name: headerChat()!.skillName ?? '' }
-          : null
-      "
-      (picked)="pickSkill($event)"
-      (removed)="removeSkill()"
-      (edit)="editSkill($event.id)"
-      (create)="editSkill(null)"
-      (dismiss)="skillMenu.close()"
-    />
-    <app-skill-editor
-      [open]="editor().open"
-      [skillId]="editor().skillId"
-      [conversationId]="id()"
-      (dismiss)="editor.set({ open: false, skillId: null })"
-    />
+    @defer (when skillMenu.open(); prefetch on idle) {
+      <app-skill-menu
+        [open]="skillMenu.open()"
+        [initialQuery]="skillMenu.query()"
+        [current]="
+          headerChat()?.skillId
+            ? { id: headerChat()!.skillId!, name: headerChat()!.skillName ?? '' }
+            : null
+        "
+        (picked)="pickSkill($event)"
+        (removed)="removeSkill()"
+        (edit)="editSkill($event.id)"
+        (create)="editSkill(null)"
+        (dismiss)="skillMenu.close()"
+      />
+    }
+    @defer (when editor().open; prefetch on idle) {
+      <app-skill-editor
+        [open]="editor().open"
+        [skillId]="editor().skillId"
+        [conversationId]="id()"
+        (dismiss)="editor.set({ open: false, skillId: null })"
+      />
+    }
   }
 }
 
-<app-trace-sheet
-  [open]="traceOpen()"
-  [turns]="turns()"
-  [error]="traceError()"
-  (closed)="traceOpen.set(false)"
-  (retry)="openTrace()"
-/>
+@defer (when traceOpen(); prefetch on idle) {
+  <app-trace-sheet
+    [open]="traceOpen()"
+    [turns]="turns()"
+    [error]="traceError()"
+    (closed)="traceOpen.set(false)"
+    (retry)="openTrace()"
+  />
+}
 <app-session-sheet />
 <stk-announcer />

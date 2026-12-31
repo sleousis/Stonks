@@ -404,7 +404,25 @@ describe('AssistantPage', () => {
     );
     fixture.detectChanges();
     expect(page.sheet()).toBe('shortcuts');
+    await settle();
     expect(el.textContent).toContain('Keyboard shortcuts');
+    // The list is longer than a phone: it takes the focus, so the arrow keys scroll it.
+    const box = el.querySelector<HTMLElement>('app-shortcut-sheet [role="region"]')!;
+    expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute('aria-label')).toBe('Keyboard shortcuts');
+  });
+
+  it('REQ-UX-PAGE-8: no sheet is drawn before it is first opened', async () => {
+    await mount('/assistant/c1');
+    expect(el.querySelector('app-panel-sheet')).toBeNull();
+    expect(el.querySelector('app-trace-sheet')).toBeNull();
+    page.sheet.set('tools');
+    await settle();
+    expect(el.querySelector('app-tools-sheet dialog')?.hasAttribute('open')).toBe(true);
+    // Once drawn it stays, so closing it still plays and gives the focus back.
+    page.sheet.set(null);
+    await settle();
+    expect(el.querySelector('app-tools-sheet dialog')?.hasAttribute('open')).toBe(false);
   });
 
   it('CHAT-KEY-1: Alt+N starts a new chat', async () => {
