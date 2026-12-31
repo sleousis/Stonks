@@ -11,7 +11,7 @@ import {
   placeManualOrder,
   planManualOrder,
   previewManualOrder,
-} from './generated/sdk.gen';
+} from './generated/sdk/orders.gen';
 import type {
   ManualOrderChange,
   ManualOrderRequest,

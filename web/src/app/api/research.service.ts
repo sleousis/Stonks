@@ -5,7 +5,7 @@ import {
   getAssistantResearch,
   listAssistantResearch,
   startAssistantResearch,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
 import type { ListAssistantResearchData, ResearchStart } from './models';
 
 /**

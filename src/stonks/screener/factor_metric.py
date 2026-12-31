@@ -59,15 +59,19 @@ class FactorMetric(ScreenMetric):
     unit = "ratio"
 
     def __init__(self, factor: Factor) -> None:
-        self.factor = factor
+        self._factor = factor
         self.id = f"{FACTOR_PREFIX}{factor.id}"  # type: ignore[misc]
         self.label = factor.id  # type: ignore[misc]
         self.description = factor.description  # type: ignore[misc]
         group: MetricGroup = "fundamental" if factor.kind == "fundamental" else "price"
         self.group = group  # type: ignore[misc]
 
+    @property
+    def factor(self) -> Factor:
+        return self._factor
+
     def compute(self, data: ScreenData) -> dict[str, float]:
-        return data.values_of(self.factor)
+        return data.values_of(self._factor)
 
 
 @cache

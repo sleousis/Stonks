@@ -264,7 +264,7 @@ def test_the_approval_check_refuses_then_a_trader_overrides(browse, stack, viewp
     # The stage bar says it was approved by an override (F10).
     expect(page.locator("app-stage-bar")).to_contain_text("override")
 
-    # To review now folds it under Approved, with a quiet "by override" tag.
+    # To review now folds it under Approved, with its own word, "Approved by override".
     page = trader.go("/strategies?view=review")
     group = page.locator("app-review-view details.approved-group")
     group.locator("summary").click()

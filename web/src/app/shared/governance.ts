@@ -2,14 +2,15 @@ import type { BrokerInfo, GoLiveReport, StatusChangeRequest } from '../api/model
 import { ApiError, errorMessage } from '../core/http/api-error';
 import type { ToastService } from '../core/notify/toast.service';
 import { msg, t } from '../core/i18n/translate';
+import { liveIn } from '../core/portfolio/portfolio-context.service';
 import { LIFECYCLE, modeLabel } from './governance-labels';
 import { isReadOnly } from './ui/portfolio-picker';
-import {
-  OVERRIDE_MIN_REASON,
-  type StatusChangeDialog,
-  type StatusChangeOptions,
-  type StatusChangeTicket,
-  type TicketBook,
+import { OVERRIDE_MIN_REASON } from './override-reason';
+import type {
+  StatusChangeDialog,
+  StatusChangeOptions,
+  StatusChangeTicket,
+  TicketBook,
 } from './ui/status-change-dialog';
 
 /** The approval check refused the approval (the API answers 409). */
@@ -77,6 +78,7 @@ interface BookRef {
   name: string;
   kind?: string;
   trading: string;
+  is_default?: boolean;
   live_stage?: string | null;
 }
 
@@ -105,10 +107,29 @@ export function recordBooks(
 }
 
 /**
+ * One of the reader's own portfolios trades `strategyId` with real money: an
+ * Approve each trade or Automatic follow that is on, in a portfolio that
+ * trades live. A portfolio the list does not hold counts as live, so real
+ * money of the reader's own is never hidden.
+ */
+export function tradesYourRealMoney(
+  strategyId: string,
+  follows: readonly (FollowRef & { enabled?: boolean })[],
+  books: readonly BookRef[],
+): boolean {
+  return follows.some((f) => {
+    if (f.strategy_id !== strategyId || f.enabled === false) return false;
+    if (f.mode !== 'approve' && f.mode !== 'auto') return false;
+    const book = books.find((b) => b.id === f.portfolio_id);
+    return !book || book.trading === 'live';
+  });
+}
+
+/**
  * The caller's portfolios that trade `strategyId` (alerts-only follows left
  * out), each with its PAPER or LIVE stamp and follow mode (STRAT-GATE-12).
- * A portfolio missing from `books` keeps a plain name and a PAPER stamp: the
- * go-live report's real-money count still stamps the ticket LIVE.
+ * A portfolio missing from `books` keeps a plain name and the LIVE stamp:
+ * real money is never hidden behind a list that did not load (`liveIn`).
  */
 export function followerBooks(
   strategyId: string,
@@ -122,7 +143,7 @@ export function followerBooks(
       return {
         name: p?.name ?? t('One of your portfolios'),
         mode: modeLabel(f.mode),
-        live: p?.trading === 'live',
+        live: liveIn(books, f.portfolio_id) ?? true,
         stage: p?.live_stage ?? null,
         readOnly: p ? isReadOnly(p) : false,
       };
@@ -423,7 +444,7 @@ export function demoteOptions(action: 'pause' | 'stop', name: string): StatusCha
   return {
     title: t('Put {name} back on trial?', { name }),
     message: t(
-      'People can no longer follow it for trades. Its test book keeps deciding on every run. Positions it already holds are not closed.',
+      'It stops trading for the people who follow it on Paper or above, and Alerts only goes on. Its test book keeps deciding on every run. Positions it already holds are not closed.',
     ),
     confirmLabel: t(LIFECYCLE.pause.label),
     minReason: 1,

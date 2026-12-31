@@ -1,0 +1,44 @@
+<details class="notes">
+  <summary>
+    <span class="disclosure-chev" aria-hidden="true"></span>
+    <span>
+      <strong>{{ 'Your notes on the broker account' | t }}</strong>
+      <span class="hint">{{
+        'What Stonks cannot see there. A mark is your own note and opens no gate.' | t
+      }}</span>
+    </span>
+  </summary>
+  @if (tickError(); as e) {
+    <p class="error" role="alert">{{ e }}</p>
+  }
+  <ul class="owner-steps">
+    @for (step of notes(); track step.key) {
+      @let w = stepWords(step);
+      <li [attr.data-testid]="'step-' + step.key" [attr.data-done]="step.done">
+        <label class="tick">
+          <input
+            type="checkbox"
+            [checked]="step.done"
+            [disabled]="saving() === step.key"
+            (change)="tick(step, $any($event.target).checked)"
+          />
+          <span class="words">
+            <strong>{{ w.title }}</strong>
+            <span class="step-detail">{{ w.detail }}</span>
+          </span>
+        </label>
+        <p class="step-foot">
+          <a [href]="guideUrl(step.guide)" target="_blank" rel="noopener">{{
+            'How to do it' | t
+          }}</a>
+          @if (step.at) {
+            <span class="muted">
+              {{ (step.done ? 'Marked done' : 'Marked not done') | t }}
+              <span class="num">{{ step.at | dateTime }}</span>
+            </span>
+          }
+        </p>
+      </li>
+    }
+  </ul>
+</details>

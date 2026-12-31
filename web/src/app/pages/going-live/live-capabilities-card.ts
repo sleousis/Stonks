@@ -12,6 +12,7 @@ import type { BrokerCapabilitiesView } from '../../api/models';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { brokerWhy } from './broker-why';
 
 /** How many needed capabilities the broker lacks. */
 export function missingCount(v: Pick<BrokerCapabilitiesView, 'capabilities'>): number {
@@ -42,6 +43,7 @@ export class LiveCapabilitiesCard {
     loader: ({ params }) => this.live.capabilities(params.id),
   });
 
+  protected readonly brokerWhy = brokerWhy;
   protected readonly missing = computed(() =>
     this.view.hasValue() ? missingCount(this.view.value()) : 0,
   );

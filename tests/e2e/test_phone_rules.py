@@ -38,7 +38,6 @@ from tests.e2e.phone_rules import WIDTHS, hover_only, phone_problems, sideways_s
 from tests.e2e.stack import Stack
 from tests.e2e.test_accessibility import (
     ADMIN_PAGES,
-    _expect_live_settings_refusals,
     _settle,
     _trader_pages,
 )
@@ -215,14 +214,12 @@ def test_every_signed_out_page_keeps_the_phone_rules(browse):
 
 def test_every_admin_page_keeps_the_phone_rules(browse, stack):
     v = browse(stack.admin)
-    _expect_live_settings_refusals(v)
     found = _sweep(v, (*ADMIN_PAGES, "/help", "/whats-new"), "admin")
     assert not found, "\n".join(found)
 
 
 def test_every_trader_page_keeps_the_phone_rules(browse, stack):
     v = browse(stack.trader)
-    _expect_live_settings_refusals(v)
     found = _sweep(v, _trader_pages(stack), "trader")
     assert not found, "\n".join(found)
 

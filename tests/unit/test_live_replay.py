@@ -114,6 +114,15 @@ def test_nothing_to_replay_is_unknown_and_does_not_block(lake):
     assert replay_strategies(lake, {"s1": Scores}, [], AS_OF, sessions=2).passed is None
 
 
+def test_the_replay_says_what_it_did_in_plain_words(lake):
+    """U-15: "1 strategies over 5 sessions decided" reached the page."""
+    seed(lake)
+    one = replay_strategies(lake, {"s1": Scores}, ["A.US"], AS_OF, sessions=2)
+    assert one.detail == "1 strategy replayed without a problem over 2 sessions"
+    none = replay_strategies(lake, {}, ["A.US"], AS_OF, sessions=2)
+    assert none.detail == "nothing to replay before a strategy trades here"
+
+
 def test_only_sessions_on_or_before_the_day_are_replayed(lake):
     seed(lake)
     seen: list[date] = []

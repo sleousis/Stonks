@@ -21,6 +21,7 @@ import {
   haltLine,
   isGoLiveRefusal,
   recordBooks,
+  tradesYourRealMoney,
   promoteThroughGate,
   tradesRealMoney,
 } from './governance';
@@ -475,14 +476,20 @@ describe('followerBooks (STRAT-GATE-12)', () => {
     ]);
   });
 
-  it('keeps a portfolio it cannot name as a plain line', () => {
+  it('keeps a portfolio it cannot name as a plain line that never reads as paper', () => {
     const out = followerBooks(
       's1',
-      [{ strategy_id: 's1', portfolio_id: 'pf_x', mode: 'paper' }],
+      [{ strategy_id: 's1', portfolio_id: 'pf_x', mode: 'auto' }],
       [],
     );
     expect(out).toEqual([
-      { name: 'One of your portfolios', mode: 'Paper', live: false, stage: null, readOnly: false },
+      {
+        name: 'One of your portfolios',
+        mode: 'Automatic',
+        live: true,
+        stage: null,
+        readOnly: false,
+      },
     ]);
   });
 });
@@ -515,6 +522,31 @@ describe('haltLine (REQ-STRAT-XA-4)', () => {
     expect(haltLine(report(halt('portfolio'), halt('portfolio')))).toBe(
       'Trading is stopped on 2 portfolios that follow it. Approving does not restart it.',
     );
+  });
+});
+
+describe('tradesYourRealMoney (U-03)', () => {
+  const books = [
+    { id: 'pf_real', name: 'Real', trading: 'live', live_stage: 'live_small' },
+    { id: 'pf_paper', name: 'Main', trading: 'paper', live_stage: 'sim_paper' },
+  ] as Parameters<typeof tradesYourRealMoney>[2];
+  const follow = (portfolio_id: string | null, mode: string, enabled = true) =>
+    [{ strategy_id: 's1', portfolio_id, mode, enabled }] as Parameters<
+      typeof tradesYourRealMoney
+    >[1];
+
+  it('is true only for a follow of your own that trades a live portfolio', () => {
+    expect(tradesYourRealMoney('s1', follow('pf_real', 'auto'), books)).toBe(true);
+    expect(tradesYourRealMoney('s1', follow('pf_real', 'approve'), books)).toBe(true);
+    expect(tradesYourRealMoney('s1', follow('pf_paper', 'paper'), books)).toBe(false);
+    expect(tradesYourRealMoney('s1', follow(null, 'notify'), books)).toBe(false);
+    expect(tradesYourRealMoney('s1', follow('pf_real', 'auto', false), books)).toBe(false);
+    expect(tradesYourRealMoney('s2', follow('pf_real', 'auto'), books)).toBe(false);
+    expect(tradesYourRealMoney('s1', [], books)).toBe(false);
+  });
+
+  it('never hides real money of your own: an unknown portfolio counts as live', () => {
+    expect(tradesYourRealMoney('s1', follow('pf_gone', 'auto'), books)).toBe(true);
   });
 });
 

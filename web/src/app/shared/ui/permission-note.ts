@@ -54,7 +54,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           @if (access.canAsk()) {
             <button
               type="button"
-              class="btn-link ask"
+              class="btn btn-link ask"
               [disabled]="access.busy()"
               (click)="access.ask()"
             >

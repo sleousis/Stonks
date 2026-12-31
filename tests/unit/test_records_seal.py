@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 
 import pytest
@@ -622,3 +622,62 @@ def test_the_cli_refuses_a_start_before_tomorrow(state, cli):
     )  # fmt: skip
     assert result.exit_code == 2
     assert "starts after" in result.output
+
+
+# ---- a long record stays quick ---------------------------------------------------------
+
+
+def _reads(state, work) -> int:
+    seen: list[str] = []
+    state.con.set_trace_callback(lambda sql: seen.append(sql) if sql.startswith("SELECT") else None)
+    try:
+        work()
+    finally:
+        state.con.set_trace_callback(None)
+    return len(seen)
+
+
+def test_the_reads_of_a_daily_seal_do_not_grow_with_the_record(state):
+    """One run after each trading day, for as long as the record lives."""
+    record = _declare(state)
+    clock = FixedClock(datetime(2028, 1, 1, tzinfo=UTC))
+    first = date(2027, 1, 5)
+    counts = []
+    for start, stop in ((0, 5), (5, 105)):
+        for n in range(start, stop):
+            day = (first + timedelta(days=n)).isoformat()
+            _snapshot(state, day, 10_000.0 + n)
+            _fill(state, day, "AAPL.US", 1, 190.0, 1.0)
+        assert len(seal_due(state, record.id, through=date(2027, 12, 31), clock=clock)) == (
+            stop - start
+        )
+        counts.append(
+            _reads(
+                state,
+                lambda: (
+                    seal_due(state, record.id, through=date(2027, 12, 31), clock=clock),
+                    verify_record(state, record.id),
+                ),
+            )
+        )
+    assert counts[1] == counts[0]
+
+
+def test_the_facts_of_a_day_come_from_that_day_alone(state):
+    """The newest snapshot of the day counts, with the session before as
+    its base, that day's fills and the stage it had then."""
+    from stonks.records.ledger import SessionLedger
+
+    _week(state)
+    _snapshot(state, "2027-01-06", 10_400.0, taken_at="2027-01-06T22:00:00Z")
+    _fill(state, "2027-01-06", "MSFT.US", 2, 400.0, 0.5)
+    ledger = SessionLedger(state, PF)
+    facts = ledger.facts(date(2027, 1, 6), {"b": "2", "a": "1"})
+    assert facts is not None
+    assert (facts["value"], facts["base_value"], facts["fees"]) == (10_400.0, 10_100.0, 0.5)
+    assert [f["ticker"] for f in facts["fills"]] == ["MSFT.US"]
+    assert list(facts["versions"]) == ["a", "b"]
+    first = ledger.facts(date(2027, 1, 4), {})
+    assert first is not None and first["base_value"] is None
+    assert ledger.facts(date(2027, 1, 8), {}) is None
+    assert ledger.sessions() == [date(2027, 1, d) for d in (4, 5, 6, 7)]

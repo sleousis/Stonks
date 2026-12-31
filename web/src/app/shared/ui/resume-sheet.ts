@@ -148,7 +148,7 @@ const CHECK_LABEL: Record<string, string> = {
                 } @else {
                   <p id="resume-code-hint" class="hint">{{ codeHint() }}</p>
                 }
-                <button type="button" class="btn-link switch" (click)="toggleRecovery()">
+                <button type="button" class="btn btn-link switch" (click)="toggleRecovery()">
                   {{
                     useRecovery() ? ('Use the app code instead' | t) : ('Use a recovery code' | t)
                   }}

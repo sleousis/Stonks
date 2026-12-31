@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { getBriefingPrefs, setBriefingPrefs } from './generated/sdk.gen';
+import { getBriefingPrefs, setBriefingPrefs } from './generated/sdk/assistant.gen';
 import type { BriefingPrefsUpdate } from './models';
 
 /**

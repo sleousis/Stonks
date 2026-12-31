@@ -45,8 +45,8 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "600kB",
-                  "maximumError": "1MB"
+                  "maximumWarning": "740kB",
+                  "maximumError": "750kB"
                 },
                 {
                   "type": "anyComponentStyle",
@@ -98,7 +98,11 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "setupFiles": ["src/testing/browser-env.ts", "src/testing/load-greek.ts"]
+            "setupFiles": [
+              "src/testing/browser-env.ts",
+              "src/testing/load-greek.ts",
+              "src/testing/load-error-codes.ts"
+            ]
           }
         },
         "lint": {

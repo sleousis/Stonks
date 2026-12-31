@@ -12,7 +12,7 @@ import {
   listJournal,
   listJournalNoteHistory,
   updateJournalNote,
-} from './generated/sdk.gen';
+} from './generated/sdk/tca.gen';
 import type { GetTcaSummaryData, ListJournalData } from './models';
 
 /** Trade costs (implementation shortfall) and the trade journal, for the picked portfolio. */

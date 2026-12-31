@@ -29,7 +29,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Literal
 
-from stonks.records.ledger import ledger_sessions, session_facts
+from stonks.records.ledger import SessionLedger
 from stonks.records.seal import (
     GENESIS,
     PUBLIC_VERSION,
@@ -210,12 +210,11 @@ def verify_record(state: SqliteState, record_id: str) -> VerifyResult:
             flag(session, "changed", f"entry {seq} has an unknown kind", seq)
 
     # 5. the facts that count now against the ledger
+    ledger = SessionLedger(state, record.portfolio_id)
     for session, facts in effective.items():
         # None: only a correction is left, its session's own entry is gone
         seq_of = session_seq.get(session)
-        now = session_facts(
-            state, record.portfolio_id, date.fromisoformat(session), record.versions
-        )
+        now = ledger.facts(date.fromisoformat(session), record.versions)
         if now is None:
             flag(session, "added", f"the ledger holds no session {session}", seq_of)
         elif canonical(now) != canonical(facts):
@@ -226,7 +225,7 @@ def verify_record(state: SqliteState, record_id: str) -> VerifyResult:
                 seq_of,
             )
     if last_session is not None:
-        for day in ledger_sessions(state, record.portfolio_id):
+        for day in ledger.sessions():
             key = day.isoformat()
             if day <= record.declared_on or day < record.start_date or key > last_session:
                 continue

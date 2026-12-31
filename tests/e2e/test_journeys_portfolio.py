@@ -18,6 +18,7 @@ from playwright.sync_api import expect
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.store.state import SqliteState
+from tests.e2e.conftest import open_fold
 from tests.e2e.stack import ACTIVE_IDS, Person, Stack
 from tests.e2e.test_journeys_account import (
     allow_step_up,
@@ -173,7 +174,10 @@ def test_going_live_lists_every_step_and_saves_my_limits(browse, stack, viewport
     page = v.go(f"/going-live?portfolio={pid}")
     expect(page.get_by_role("heading", level=1)).to_have_text("Going live")
     steps = page.locator("ol.steps > li")
-    expect(steps).to_have_count(7)
+    # One list with one count: the server's gates and the console's steps (U-15).
+    expect(steps).to_have_count(16)
+    expect(page.locator(".progress")).to_contain_text("of 16 done")
+    expect(page.locator("ol.steps > li[aria-current='step']")).to_have_count(1)
     # Before a broker is linked the broker steps are listed, locked (F34).
     locked = page.locator("ol.steps > li[data-state='locked']")
     expect(locked.first).to_contain_text("Needs a broker")
@@ -182,6 +186,7 @@ def test_going_live_lists_every_step_and_saves_my_limits(browse, stack, viewport
     v.check_page("going-live")
 
     # My limits: a stricter limit of your own, checked and saved.
+    open_fold(page, "limits")
     limits = page.locator("#limits")
     largest = limits.get_by_label("Largest holding")
     largest.fill("not a number")
@@ -192,6 +197,7 @@ def test_going_live_lists_every_step_and_saves_my_limits(browse, stack, viewport
     limits.get_by_role("button", name="Save limits").click()
     expect(toast(page, "Saved your risk limits.")).to_be_visible()
     page.reload()
+    open_fold(page, "limits")
     expect(page.locator("#limits").get_by_label("Largest holding")).to_have_value(
         re.compile(r"^30(\.0+)?$")
     )
@@ -206,14 +212,13 @@ def test_going_live_lists_every_step_and_saves_my_limits(browse, stack, viewport
 def test_old_real_money_settings_address_lands_on_going_live(browse, stack, viewport):
     person, pid = _live_trader(stack, viewport, "liveold")
     v = sign_in(browse, person)
-    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     v.guard.expect_refusal(422, r"/live/preview$", "no live book to preview yet")
     page = v.go(f"/profile/live/{pid}")
     expect(page).to_have_url(re.compile(rf"/going-live\?portfolio={pid}"))
     expect(page.get_by_role("heading", level=1)).to_have_text("Going live")
     # A portfolio at a broker shows its real-money settings on the same page.
-    card = page.locator("app-live-stage-card")
-    expect(card.locator(".step[aria-current='step']")).to_contain_text("Real money")
+    open_fold(page, "settings")
+    expect(page.locator("app-live-stage-card .panel-head")).to_contain_text("Real money")
     expect(page.locator("app-live-settings")).to_be_visible()
     v.check_page("going-live-broker")
 
@@ -295,7 +300,6 @@ def test_a_real_money_resume_is_the_live_ticket_with_typed_words(
     person, pid = _live_trader(stack, viewport, "liveresume")
     v = sign_in(browse, person)
     allow_step_up(v)
-    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     made = v.api(
         "POST",
         "/api/halts/kill",
