@@ -66,9 +66,11 @@ import json
 import math
 import threading
 import time
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
@@ -2145,16 +2147,93 @@ def _profile_parts(ticker: str, fundamentals: Any) -> dict[str, Any]:
 
 # Equity ``fetch_metadata`` fans out to seven endpoints concurrently.
 _METADATA_WORKERS = 7
-#: The part each of those endpoints fills.
-_METADATA_ENDPOINTS: dict[str, CompanyPart] = {
-    "fundamentals": "profile",
-    "dividends": "dividends",
-    "splits": "splits",
-    "market_cap": "market_cap",
-    "news": "news",
-    "insider": "insiders",
-    "sentiments": "sentiment",
+#: The most rows one insider answer holds. There is no way to page further.
+_INSIDERS_LIMIT = 1000
+
+
+def _by_symbol(source: EodhdDataSource, ticker: str) -> dict[str, str]:
+    return {"fmt": "json", "s": ticker}
+
+
+def _news_params(source: EodhdDataSource, ticker: str) -> dict[str, str]:
+    limit = source._news_limit
+    return _by_symbol(source, ticker) | ({} if limit is None else {"limit": str(limit)})
+
+
+def _insider_params(source: EodhdDataSource, ticker: str) -> dict[str, str]:
+    # without a start the endpoint answers the last year only
+    return {
+        "fmt": "json",
+        "code": ticker,
+        "from": "1990-01-01",
+        "limit": str(_INSIDERS_LIMIT),
+    }
+
+
+@dataclass(frozen=True)
+class _PartEndpoint:
+    """How one part of a company's data is asked for and read."""
+
+    name: str
+    path: str
+    parse: Callable[[str, Any], dict[str, Any]]
+    params: Callable[[EodhdDataSource, str], dict[str, str]] = lambda source, ticker: {
+        "fmt": "json"
+    }
+    #: An answer with this many rows is probably cut (``None``: no limit).
+    limit: int | None = None
+
+    def ask(self, source: EodhdDataSource, ticker: str) -> Any:
+        return source._get_json(self.path.format(ticker=ticker), self.params(source, ticker))
+
+    def read(self, ticker: str, payload: Any) -> dict[str, Any]:
+        """The :class:`MetadataBundle` fields ``payload`` fills."""
+        if self.limit is not None and isinstance(payload, list) and len(payload) >= self.limit:
+            _PARSER_LOG.warning(
+                "eodhd.answer_full", endpoint=self.name, ticker=ticker, rows=len(payload)
+            )
+        return self.parse(ticker, payload)
+
+
+def _rows_into(
+    field: str, parse: Callable[[str, Any], Iterable[Any]]
+) -> Callable[[str, Any], dict[str, Any]]:
+    return lambda ticker, payload: {field: tuple(parse(ticker, payload))}
+
+
+#: Every metadata part, for :meth:`EodhdDataSource.fetch_metadata_parts` and
+#: :meth:`EodhdDataSource.fetch_company_data` alike.
+_PART_ENDPOINTS: dict[CompanyPart, _PartEndpoint] = {
+    "profile": _PartEndpoint("fundamentals", "/fundamentals/{ticker}", _profile_parts),
+    "dividends": _PartEndpoint(
+        "dividends", "/div/{ticker}", _rows_into("dividends", parse_dividends_response)
+    ),
+    "splits": _PartEndpoint(
+        "splits", "/splits/{ticker}", _rows_into("splits", parse_splits_response)
+    ),
+    "market_cap": _PartEndpoint(
+        "market_cap",
+        "/historical-market-cap/{ticker}",
+        _rows_into("market_cap_history", parse_market_cap_response),
+    ),
+    "news": _PartEndpoint("news", "/news", _rows_into("news", parse_news_response), _news_params),
+    "sentiment": _PartEndpoint(
+        "sentiments",
+        "/sentiments",
+        _rows_into("news_sentiment", parse_sentiments_response),
+        _by_symbol,
+    ),
+    "insiders": _PartEndpoint(
+        "insider",
+        "/insider-transactions",
+        _rows_into("insider_transactions", parse_insider_response),
+        _insider_params,
+        limit=_INSIDERS_LIMIT,
+    ),
 }
+#: Parts whose gap matters for any reason, the plan too: a held position
+#: waits for its split, so it must not read as "there are none".
+_ALWAYS_NAMED: frozenset[CompanyPart] = frozenset({"dividends", "splits"})
 
 
 class EodhdDataSource(DataSource):
@@ -2567,10 +2646,11 @@ class EodhdDataSource(DataSource):
         decode), the whole fetch raises ``EodhdAllEndpointsFailedError``
         rather than returning an empty bundle that looks like a successful
         free-tier user — that's the difference between "vendor said no
-        data" and "we couldn't reach the vendor at all." Splits or dividends
-        that could not be read, for any reason, are named in
-        ``failed_parts``: a held position waits for them, so it must not
-        read as "there are none".
+        data" and "we couldn't reach the vendor at all." A part that could
+        not be read is named in ``failed_parts``, so it does not read as
+        "there are none". One the plan lacks or the vendor has nothing for
+        (a 404) is not named, except splits and dividends: a held position
+        waits for them.
 
         The single ``/fundamentals`` payload contributes the lion's share —
         profile, ticker_snapshot, holders, earnings_announcements,
@@ -2587,22 +2667,7 @@ class EodhdDataSource(DataSource):
             if "profile" not in parts:
                 return MetadataBundle()
             return self._fetch_metadata_non_equity(ticker)
-        jobs = {
-            "fundamentals": lambda: self._get_json(f"/fundamentals/{ticker}"),
-            "dividends": lambda: self._get_json(f"/div/{ticker}", {"fmt": "json"}),
-            "splits": lambda: self._get_json(f"/splits/{ticker}", {"fmt": "json"}),
-            "market_cap": lambda: self._get_json(
-                f"/historical-market-cap/{ticker}",
-                {"fmt": "json"},
-            ),
-            "news": lambda: self._get_json("/news", self._news_params(ticker)),
-            "insider": lambda: self._get_json(
-                "/insider-transactions",
-                {"fmt": "json", "code": ticker},
-            ),
-            "sentiments": lambda: self._get_json("/sentiments", {"fmt": "json", "s": ticker}),
-        }
-        jobs = {name: fn for name, fn in jobs.items() if _METADATA_ENDPOINTS[name] in parts}
+        jobs = {part: e for part, e in _PART_ENDPOINTS.items() if part in parts}
         if not jobs:
             return MetadataBundle()
 
@@ -2612,11 +2677,16 @@ class EodhdDataSource(DataSource):
         errors: dict[str, str] = {}
         pool = self._metadata_executor()
         futures = {
-            name: pool.submit(self._try, fn, endpoint=name, ticker=ticker, errors=errors)
-            for name, fn in jobs.items()
+            part: pool.submit(
+                self._try,
+                partial(e.ask, self, ticker),
+                endpoint=e.name,
+                ticker=ticker,
+                errors=errors,
+            )
+            for part, e in jobs.items()
         }
-        results: dict[str, Any] = dict.fromkeys(_METADATA_ENDPOINTS)
-        results.update({name: fut.result() for name, fut in futures.items()})
+        results = {part: future.result() for part, future in futures.items()}
 
         kinds = list(errors.values())
         if len(kinds) == len(jobs) and "free_tier" not in kinds:
@@ -2628,44 +2698,17 @@ class EodhdDataSource(DataSource):
             )
 
         bundle_parts: dict[str, Any] = {
-            "failed_parts": tuple(p for p in ("dividends", "splits") if p in errors)
+            "failed_parts": tuple(
+                part
+                for part, e in jobs.items()
+                if errors.get(e.name) in ("outage", "refused")
+                or (part in _ALWAYS_NAMED and e.name in errors)
+            )
         }
-        fundamentals = results["fundamentals"]
-        if fundamentals is not None:
-            bundle_parts.update(_profile_parts(ticker, fundamentals))
-
-        if results["dividends"] is not None:
-            bundle_parts["dividends"] = tuple(
-                parse_dividends_response(ticker, results["dividends"])
-            )
-        if results["splits"] is not None:
-            bundle_parts["splits"] = tuple(parse_splits_response(ticker, results["splits"]))
-        if results["market_cap"] is not None:
-            bundle_parts["market_cap_history"] = tuple(
-                parse_market_cap_response(ticker, results["market_cap"])
-            )
-        if results["news"] is not None:
-            bundle_parts["news"] = tuple(parse_news_response(ticker, results["news"]))
-        if results["insider"] is not None:
-            bundle_parts["insider_transactions"] = tuple(
-                parse_insider_response(ticker, results["insider"])
-            )
-        if results["sentiments"] is not None:
-            bundle_parts["news_sentiment"] = tuple(
-                parse_sentiments_response(ticker, results["sentiments"])
-            )
-
+        for part, e in jobs.items():
+            if results[part] is not None:
+                bundle_parts.update(e.read(ticker, results[part]))
         return MetadataBundle(**bundle_parts)
-
-    def _news_params(self, ticker: str) -> dict[str, str]:
-        params = {"fmt": "json", "s": ticker}
-        if self._news_limit is not None:
-            params["limit"] = str(self._news_limit)
-        return params
-
-    #: The insider endpoint answers the last year unless told a start.
-    _INSIDERS_SINCE = "1990-01-01"
-    _INSIDERS_LIMIT = 1000
 
     def fetch_company_data(self, ticker: str, parts: Collection[CompanyPart]) -> CompanyData:
         """Only the ``parts`` asked for, one request each, in this thread.
@@ -2693,32 +2736,9 @@ class EodhdDataSource(DataSource):
                 statements = parse_financial_statements_response(ticker, payload)
             if "fund_holdings" in wanted:
                 holdings = tuple(parse_fund_holdings_from_fundamentals(ticker, payload))
-        if "dividends" in wanted:
-            data = self._get_json(f"/div/{ticker}")
-            bundle_parts["dividends"] = tuple(parse_dividends_response(ticker, data))
-        if "splits" in wanted:
-            data = self._get_json(f"/splits/{ticker}")
-            bundle_parts["splits"] = tuple(parse_splits_response(ticker, data))
-        if "market_cap" in wanted:
-            data = self._get_json(f"/historical-market-cap/{ticker}")
-            bundle_parts["market_cap_history"] = tuple(parse_market_cap_response(ticker, data))
-        if "news" in wanted:
-            data = self._get_json("/news", self._news_params(ticker))
-            bundle_parts["news"] = tuple(parse_news_response(ticker, data))
-        if "sentiment" in wanted:
-            data = self._get_json("/sentiments", {"fmt": "json", "s": ticker})
-            bundle_parts["news_sentiment"] = tuple(parse_sentiments_response(ticker, data))
-        if "insiders" in wanted:
-            data = self._get_json(
-                "/insider-transactions",
-                {
-                    "fmt": "json",
-                    "code": ticker,
-                    "from": self._INSIDERS_SINCE,
-                    "limit": str(self._INSIDERS_LIMIT),
-                },
-            )
-            bundle_parts["insider_transactions"] = tuple(parse_insider_response(ticker, data))
+        for part, endpoint in _PART_ENDPOINTS.items():
+            if part in wanted and part != "profile":
+                bundle_parts.update(endpoint.read(ticker, endpoint.ask(self, ticker)))
         return CompanyData(
             metadata=MetadataBundle(**bundle_parts), statements=statements, fund_holdings=holdings
         )
@@ -2829,7 +2849,9 @@ class EodhdDataSource(DataSource):
             )
             return None
         except (requests.RequestException, json.JSONDecodeError, EodhdErrorAnswer) as exc:
-            errors[endpoint] = "outage" if is_transient(exc) else "refused"
+            errors[endpoint] = (
+                "outage" if is_transient(exc) else "not_found" if _not_found(exc) else "refused"
+            )
             self._log.warning(
                 "eodhd.metadata.skipped_error",
                 ticker=ticker,
@@ -2912,6 +2934,11 @@ class EodhdDataSource(DataSource):
                 raise EodhdFreeTierError(said)
             raise EodhdErrorAnswer(f"{_endpoint_of(url)} answered with an error: {said}")
         return payload
+
+
+def _not_found(exc: Exception) -> bool:
+    response = getattr(exc, "response", None)
+    return response is not None and response.status_code == 404
 
 
 def _all_failed(kinds: Collection[str]) -> type[EodhdAllEndpointsFailedError]:
