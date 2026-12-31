@@ -2284,11 +2284,16 @@ class LabService:
                 tickers += lake.members_between(universe_id, request.start, request.end)
             coverage = lake.bar_coverage(sorted(set(tickers)), interval, request.start, request.end)
         priced = 0 if coverage.empty else int(coverage["n_window"].to_numpy().sum())
+        if priced == 0 and can_fetch:
+            raise ValidationError(
+                f"the lake has no priced {interval} bars for these tickers between "
+                f"{request.start} and {request.end}: ingest prices for the window first, "
+                "or turn on ensure_data to fetch them"
+            )
         if priced == 0:
             raise ValidationError(
                 f"the lake has no priced {interval} bars for these tickers between "
                 f"{request.start} and {request.end}: ingest prices for the window first"
-                + (", or turn on ensure_data to fetch them" if can_fetch else "")
             )
 
     def check_lockbox(self, request: Any, *, owner_id: str | None) -> LockboxOpening | None:
