@@ -103,6 +103,9 @@ interface DayRange {
   end: string;
 }
 
+/** A day that never breaks over two lines at its hyphens. */
+const wholeDay = (day: string): string => formatDate(day).replaceAll('-', '\u2011');
+
 /**
  * Earnings, ex-dividend dates and economic releases for your holdings, a
  * watchlist, some tickers or the whole market, the SEC filings (8-K) of
@@ -154,8 +157,8 @@ export class CalendarPage implements OnInit {
     const who = t(SCOPES.find((s) => s.value === this.scope())?.label ?? '');
     return t('{who}, {start} to {end}', {
       who,
-      start: formatDate(this.start()),
-      end: formatDate(this.end()),
+      start: wholeDay(this.start()),
+      end: wholeDay(this.end()),
     });
   });
   protected readonly watchlistId = signal<string | null>(null);

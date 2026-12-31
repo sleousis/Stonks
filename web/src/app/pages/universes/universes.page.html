@@ -58,7 +58,7 @@
             s.behind ? ('changed, out of date or never filled' | t) : ('all up to date' | t)
           "
         />
-        <app-stat-tile [label]="'Last refresh' | t" [value]="s.last" />
+        <app-stat-tile [label]="'Last refresh' | t" [value]="s.last" [detail]="s.lastTime" />
       </div>
     }
 

@@ -50,7 +50,8 @@ app-public-sheet {
     box-shadow: var(--shadow-overlay);
 
     &.ps-wide {
-      max-width: 720px;
+      // A little wider than a line of text (--measure) with the sheet's padding.
+      max-width: 520px;
     }
   }
 

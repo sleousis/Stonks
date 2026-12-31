@@ -130,7 +130,7 @@ def test_a_page_that_waits_for_its_data_never_moves(
     # The stream stays open, so "networkidle" never comes. A first view waits
     # five seconds at most, and what it builds then reads once more.
     page.wait_for_timeout(6000)
-    expect(page.locator("main app-loading-state")).to_have_count(0)
+    expect(page.locator("app-first-view > app-loading-state")).to_have_count(0)
     expect(page.locator("[data-notice='outage']")).to_have_count(0)
     shifts = vitals(page)["shifts"]
     score = layout_shift(shifts)

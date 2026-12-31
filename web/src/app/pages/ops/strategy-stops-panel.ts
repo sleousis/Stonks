@@ -162,6 +162,7 @@ export function stoppableStrategies(
   `,
   styles: `
     .intro {
+      margin-top: var(--space-3);
       max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
