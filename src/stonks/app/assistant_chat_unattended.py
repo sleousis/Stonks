@@ -176,6 +176,8 @@ class ChatUnattendedMixin:
     async def _ask(self, user: User, title: str, prompt: str, **options: Any) -> UnattendedEnd:
         while not self.can_start_unattended(user.id):
             self._running_runtime()
+            if self.runtime.draining:  # the restart waits for us: the start says busy
+                break
             await anyio.sleep(_POLL_SECONDS)
         turn = self.start_unattended(user, title, prompt, **options)
         try:

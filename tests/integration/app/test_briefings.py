@@ -3,6 +3,7 @@ read tools only, delivered through the notification router."""
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, date, datetime
 
 import anyio
@@ -115,6 +116,21 @@ def test_the_pause_switch_of_the_tasks_holds_briefings_too(world, settings):
     svc.assistant_tasks.store.pause(alice, datetime.now(UTC))
     view = _run(svc, "pre_open", DAY)
     assert (view.people, view.sent) == (0, 0) and sent == [] and model.requests == []
+
+
+def test_a_briefing_never_holds_a_restart(world, settings, monkeypatch):
+    """While the app drains no answer may start, and the drain waits for this
+    run: it ends at once instead of waiting for its whole time limit."""
+    svc, _, model, sent, alice, _ = world
+    settings.assistant.briefings.person_seconds = 20
+    with SqliteState(settings.state.path) as state:
+        briefings.set_prefs(state, alice, BriefingPrefs(pre_open=True))
+    monkeypatch.setattr(type(svc.assistant_chat.runtime), "draining", property(lambda self: True))
+    began = time.monotonic()
+    view = _run(svc, "pre_open", DAY)
+    assert time.monotonic() - began < 15
+    assert (view.sent, view.failed) == (0, 1) and model.requests == []
+    assert [e.dedupe_key for e in sent] == ["briefing_failed:pre_open:2026-03-20"]
 
 
 def test_off_by_default_skips_the_run(world, settings):
