@@ -22,28 +22,33 @@ with the window you ask for.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-import numpy as np
-
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+from stonks.core.instruments import market_of
 from stonks.production.ledger import ledger_filter
+from stonks.scheduling.calendar import business_days_between
 from stonks.store.state import SqliteState
 
 DEFAULT_MAX_GAP_DAYS = 4
 
-#: A P&L figure is stale when more trading days than this (Monday to
-#: Friday) separate its newest price from today (REQ-PORT-PNL-13).
-STALE_AFTER_TRADING_DAYS = 1
+#: The market the daily run follows: figures with no tickers of their own
+#: (cash alone, a test book) are judged on its days.
+_RUN_MARKET = "US"
 
 
-def stale_as_of(day: date, today: date) -> bool:
+def stale_as_of(day: date, today: date, tickers: Iterable[str] = ()) -> bool:
     """True when the newest price behind a P&L figure, dated ``day``, is
-    older than one trading day on ``today``. Weekends and a Saturday
-    crypto day never count, so Friday's figure read on Monday is fresh."""
-    return int(np.busday_count(day, today)) > STALE_AFTER_TRADING_DAYS
+    older than one trading day on ``today``: a whole trading day passed
+    between them (REQ-PORT-PNL-13). ``tickers`` are the ones the figure
+    covers. One exchange that traded is enough, and an exchange holiday is
+    no trading day. Weekends never count, for crypto either, so Friday's
+    figure read on Monday is fresh."""
+    markets = {market_of(t) for t in tickers} or {_RUN_MARKET}
+    after = day + timedelta(days=1)
+    return any(business_days_between(m, after, today) > 0 for m in markets)
 
 
 def old_price_day(state: SqliteState, portfolio_id: str, now: datetime) -> date | None:
@@ -78,10 +83,9 @@ def old_price_day(state: SqliteState, portfolio_id: str, now: datetime) -> date 
         return None
     held = {t for t, quantity in positions.items() if abs(float(quantity or 0.0)) > 1e-12}
     for day in sorted(sessions):
-        if not stale_as_of(day, _utc_day(now)):
-            return None
         for ticker in held.intersection(sessions[day]):
-            # a market holiday is no missed price
+            if not stale_as_of(day, _utc_day(now), [ticker]):
+                continue
             due = last_closed_session(ticker, None, now - timedelta(days=1))
             if due is not None and day < due:
                 return day

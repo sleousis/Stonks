@@ -93,6 +93,7 @@ from stonks.connections.words import ACCOUNT_GONE, NOT_FINISHED, connection_word
 from stonks.core.clock import FixedClock
 from stonks.execution.brokers.conformance import guard_route
 from stonks.logging import get_logger
+from stonks.scheduling.calendar import business_days_between
 from stonks.security import SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
 
@@ -141,9 +142,11 @@ def trading_date(ts: datetime) -> date:
 
 def next_sync_after(ts: datetime, config: ConnectionsConfig) -> datetime:
     """Every ``market_hours_sync_minutes`` during US market hours, every
-    ``off_hours_sync_minutes`` otherwise."""
+    ``off_hours_sync_minutes`` otherwise (a holiday too)."""
     local = ts.astimezone(_MARKET_TZ)
-    open_now = local.weekday() < 5 and _MARKET_OPEN <= local.time() < _MARKET_CLOSE
+    day = local.date()
+    trades = business_days_between("US", day, day + timedelta(days=1)) > 0
+    open_now = trades and _MARKET_OPEN <= local.time() < _MARKET_CLOSE
     minutes = config.market_hours_sync_minutes if open_now else config.off_hours_sync_minutes
     return ts + timedelta(minutes=minutes)
 
