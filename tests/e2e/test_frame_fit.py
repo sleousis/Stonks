@@ -55,6 +55,13 @@ def _scheduler(stack: Stack, running: bool) -> None:
             )
 
 
+def _nothing_down(v: Visit) -> None:
+    """The line that says a part of Stonks is down stays away: it would sit
+    above the rail, which these tests read with the scheduler stopped too."""
+    nothing = {"checked_at": "2026-01-01T00:00:00Z", "outages": []}
+    v.context.route("**/api/status/outages", lambda route: route.fulfill(json=nothing))
+
+
 def _speak(v: Visit, language: str) -> None:
     assert v.api("PUT", "/api/auth/me/language", data={"language": language}).ok
     v.page.evaluate("(l) => localStorage.setItem('stonks.language', l)", language)
