@@ -87,14 +87,27 @@ class FakeIB:
         self.shortable: dict[int, tuple[float, float]] = {}
         self.mkt_requests: list = []
         self.mkt_cancels: list = []
+        #: The start-up read of the positions gets no answer.
+        self.positions_time_out = False
         self.all_open: list[Trade] = []
         self.all_open_calls = 0
 
     def isConnected(self):
         return self.connected
 
-    async def connectAsync(self, host, port, clientId, timeout, readonly):  # noqa: ASYNC109
+    async def connectAsync(
+        self,
+        host,
+        port,
+        clientId,
+        timeout,  # noqa: ASYNC109
+        readonly,
+        raiseSyncErrors=False,
+    ):
         self.connect_calls += 1
+        if self.positions_time_out and raiseSyncErrors:
+            # as ib_async, which only logs it without the flag
+            raise ConnectionError(["positions request timed out"])
         if self.refuse:
             self.refuse -= 1
             raise ConnectionRefusedError("refused")
@@ -301,6 +314,19 @@ def test_an_answered_time_read_ends_a_competing_session_notice(pair):
     ib.reqCurrentTimeAsync = told_meanwhile
     c.server_time()
     assert c.status().competing
+
+
+def test_a_start_that_never_read_the_positions_is_not_a_connection():
+    """It would read as an account that holds nothing."""
+    ib = FakeIB()
+    ib.positions_time_out = True
+    c, _ = client(ib)
+    try:
+        with pytest.raises(IbConnectionError, match="positions"):
+            c.connect_within(0.0)
+        assert not c.status().connected
+    finally:
+        c.close()
 
 
 def test_reads_map_to_our_types(pair):

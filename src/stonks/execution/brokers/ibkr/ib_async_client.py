@@ -194,6 +194,10 @@ class IbAsyncClient:
                     clientId=ep.client_id,
                     timeout=ep.connect_timeout,
                     readonly=ep.readonly,
+                    # without it a start-up read that times out is only
+                    # logged, and the account reads as empty. A read-only
+                    # role (health, stream) uses none of those reads.
+                    raiseSyncErrors=not ep.readonly,
                 ),
                 ep.connect_timeout + 2.0,
             )
