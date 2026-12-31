@@ -11,10 +11,18 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from stonks.accounts.scope import Scope
+from stonks.app.context import AppContext
+from stonks.app.data_holds import _dropped_buys
+from stonks.app.schedule import outside_trading_runs
+from stonks.app.strategy_figures import FigureReader
+from stonks.app.ticks import TickService
+from stonks.config import Settings
 from stonks.notify.retention import prune_notifications
 from stonks.notify.settings import OutboxSettings
 from stonks.store.state import SqliteState
@@ -138,3 +146,55 @@ def test_the_clean_up_of_old_notifications_never_keeps_other_writers_waiting(db,
         left = state.sql("SELECT COUNT(*) AS n FROM alerts")[0]["n"]
     assert left == 18_000
     assert len(writes) == 10  # four full batches and an empty one for each kind
+
+
+# ---- the list of trading runs ----------------------------------------------------------
+
+
+@pytest.fixture
+def ctx(db, tmp_path):
+    base = Settings()
+    context = AppContext(
+        base.model_copy(
+            update={
+                "lake": base.lake.model_copy(update={"path": tmp_path / "lake.duckdb"}),
+                "state": base.state.model_copy(update={"path": db}),
+            }
+        )
+    )
+    yield context
+    context.close()
+
+
+def _tick_service(ctx) -> TickService:
+    runner = SimpleNamespace(register=lambda *a, **kw: None)
+    return TickService(ctx, orders=None, runner=runner)  # type: ignore[arg-type]
+
+
+RUN_READERS: dict[str, Callable[[Any, SqliteState], Any]] = {
+    "the trading runs page": lambda ctx, s: _tick_service(ctx).list(
+        Scope.service("system"), limit=10, offset=0
+    ),
+    "the trading runs of one status": lambda ctx, s: _tick_service(ctx).list(
+        Scope.service("system"), status="ok", limit=10, offset=0
+    ),
+    "the schedule on Today": lambda ctx, s: outside_trading_runs(s, job_name="tick", limit=1),
+    "the held orders on Today": lambda ctx, s: _dropped_buys(s, set()),
+    "why a strategy's figures are old": lambda ctx, s: FigureReader._read_runs(
+        SimpleNamespace(_runs=None, _read_halt=lambda: None, _state=s)  # type: ignore[arg-type]
+    ),
+}
+
+
+@pytest.mark.parametrize("name", RUN_READERS)
+def test_the_newest_trading_runs_are_read_without_sorting_every_run(db, ctx, monkeypatch, name):
+    """Each row carries its summary, so a sort moves all of them."""
+    found = [
+        plan
+        for plan in plans(db, monkeypatch, {"tick_runs"}, lambda s: RUN_READERS[name](ctx, s))
+        if "ORDER BY" in plan
+    ]
+    assert found
+    for plan in found:
+        assert "FOR ORDER BY" not in plan, plan
+        assert "idx_tick_runs_started" in plan, plan
