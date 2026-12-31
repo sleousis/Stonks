@@ -10,6 +10,7 @@ import time
 from threading import Event, Thread
 from typing import Any
 
+import anyio
 import pytest
 
 from stonks.assistant.fake import FakeChatModel, Script
@@ -231,3 +232,32 @@ def test_the_sweep_starts_a_message_that_nothing_else_would_start(app, client, p
     _sweep(client, chat)
     _idle(app, alice["id"])
     assert _messages(client, alice["headers"], cid) == ["hello", "answer"]
+
+
+def test_a_research_call_waits_while_a_person_is_answered(app, client, people, model):
+    """The research loop runs in a job's thread, yet the model server
+    answers one call at a time: its call takes a place in the same line."""
+    alice = people["alice"]
+    services = app.state.services
+    services.assistant.stop()
+    services.assistant.slot = None
+    gate = Event()
+    model.turns = [Script(text="for you", gate=gate), Script(text="research")]
+    tid = _send(client, alice["headers"], _chat(client, alice["headers"]), "hi", "c-00000001")
+    deadline = time.monotonic() + 10
+    while not model.requests and time.monotonic() < deadline:
+        time.sleep(0.02)
+    scheduled = services.assistant.scheduled_model_factory(services.assistant.config)
+
+    async def ask() -> None:
+        async for _ in scheduled.stream([], [], max_tokens=10, temperature=0.0):
+            pass
+
+    asking = Thread(target=lambda: anyio.run(ask))
+    asking.start()
+    time.sleep(0.7)
+    assert len(model.requests) == 1
+    gate.set()
+    _wait(app, tid.json()["turn"]["id"])
+    asking.join(20)
+    assert len(model.requests) == 2
