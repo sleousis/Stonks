@@ -93,12 +93,20 @@ class S3ObjectStore(ObjectStore):
         return TransferConfig(multipart_threshold=_PART, multipart_chunksize=_PART)
 
     def _call(self, what: str, fn: Any, *args: Any, **kwargs: Any) -> Any:
+        from boto3.exceptions import Boto3Error
         from botocore.exceptions import BotoCoreError, ClientError
 
         try:
             return fn(*args, **kwargs)
-        except ClientError as exc:
-            code = exc.response.get("Error", {}).get("Code", "error")
+        except (ClientError, Boto3Error) as exc:
+            # A managed upload raises an error of boto3 itself, and only the
+            # refusal it was raised from names the reason.
+            cause = exc if isinstance(exc, ClientError) else exc.__context__
+            code = (
+                cause.response.get("Error", {}).get("Code", "error")
+                if isinstance(cause, ClientError)
+                else type(cause or exc).__name__
+            )
             raise ObjectStoreError(f"{what} failed at {self.describe()}: {code}") from None
         except BotoCoreError as exc:
             raise ObjectStoreError(

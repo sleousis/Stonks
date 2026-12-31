@@ -31,6 +31,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - state migration 078: an API token without an end date gets one.
 - state migration 141: the answers kept for repeated requests in the last 24 hours are cleared.
 - state migration 169: how each investing plan acts is stored in a new form.
+- state migration 178: price alerts can be about earnings and ex-dividend dates. The version before cannot read such an alert, so delete those first if you go back without the backup.
 
 ### Code strategies and lab workers
 
@@ -72,6 +73,8 @@ Response fields that gained a value since 1.0.0. Clients show a value they do no
 - Scheduled job `off_reason`: `offsite_off`, `checked_in_app`, `live_prices_off`, `no_intraday_portfolio`, `no_option_strategies`.
 - System setting `group`: `accounts`, `assistant`, `data`, `intraday`, `studio`.
 - Account `role`: `deputy`.
+- Screener metric `group`: `calendar`, `unit`: `days`.
+- Price alert `condition`: `earnings_within`, `ex_dividend_within`.
 - Go-live check `name`: `crisis_window`, `short_borrow_costs`. Go-live report `source`: `sleeve`.
 
 ### Operations

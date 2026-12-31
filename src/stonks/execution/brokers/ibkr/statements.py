@@ -20,6 +20,7 @@ from stonks.execution.brokers.ibkr.client import IbOptionEvent, execution_key
 from stonks.execution.brokers.ibkr.flex import (
     FlexCashTransaction,
     FlexClient,
+    FlexError,
     FlexStatement,
     FlexTrade,
     option_contract,
@@ -41,7 +42,14 @@ _TAXES = frozenset({"withholding tax"})
 #: Flex cash transaction types that move the owner's money in or out.
 _DEPOSITS = frozenset({"deposits/withdrawals", "deposits & withdrawals"})
 
+#: Seconds a failed fetch is remembered. Asking again sooner costs up to a
+#: minute of polls each time and runs into IBKR's own request limit.
+FAILURE_SECONDS = 600.0
+
 _CACHE: dict[str, tuple[float, list[FlexStatement]]] = {}
+_FAILED: dict[str, tuple[float, FlexError]] = {}
+#: One fetch at a time per query: the second caller waits for the first.
+_FETCHING: dict[str, threading.Lock] = {}
 _LOCK = threading.Lock()
 
 
@@ -96,22 +104,37 @@ def _cash(c: FlexCashTransaction) -> StatementCash:
 
 def cached_statements(client: FlexClient) -> list[FlexStatement]:
     """The query's statements, reused for ``refresh_hours``. Raises
-    ``FlexError`` when a fetch fails."""
+    ``FlexError`` when a fetch fails, and the same one again without asking
+    IBKR for :data:`FAILURE_SECONDS`."""
     key = str(client.settings.query_id)
     ttl = client.settings.refresh_hours * 3600.0
     with _LOCK:
-        hit = _CACHE.get(key)
-        if hit is not None and time.monotonic() - hit[0] < ttl:
+        fetching = _FETCHING.setdefault(key, threading.Lock())
+    with fetching:
+        now = time.monotonic()
+        with _LOCK:
+            hit, failed = _CACHE.get(key), _FAILED.get(key)
+        if hit is not None and now - hit[0] < ttl:
             return hit[1]
-    statements = client.fetch()
-    with _LOCK:
-        _CACHE[key] = (time.monotonic(), statements)
-    return statements
+        if failed is not None and now - failed[0] < FAILURE_SECONDS:
+            # a new one: raising the same object again grows its traceback
+            raise type(failed[1])(str(failed[1]))
+        try:
+            statements = client.fetch()
+        except FlexError as exc:
+            with _LOCK:
+                _FAILED[key] = (time.monotonic(), type(exc)(str(exc)))
+            raise
+        with _LOCK:
+            _CACHE[key] = (time.monotonic(), statements)
+            _FAILED.pop(key, None)
+        return statements
 
 
 def clear_statement_cache() -> None:
     with _LOCK:
         _CACHE.clear()
+        _FAILED.clear()
 
 
 def option_event_source(client: FlexClient) -> Callable[[], list[IbOptionEvent]]:

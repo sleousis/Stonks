@@ -15,6 +15,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { trigger } from '../../../testing/alert-trigger-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { latest, showLatestPrices } from '../../../testing/live-prices';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { ETORO_STOP_NOTE, book } from '../../../testing/portfolio-fixtures';
 import { ManualTicketPage, SLOW_CHECK_MS, orderLines } from './manual-ticket.page';
@@ -169,6 +170,48 @@ describe('ManualTicketPage', () => {
     const el = await render();
     const sheet = el.querySelector('.ticket-sheet')!;
     expect(nameOf(el, sheet)).toBe('LIVE, real money Order ticket');
+  });
+
+  it('shows the latest price beside the close a paper order fills at (REQ-LEAD-LIVE-5)', async () => {
+    setup();
+    showLatestPrices(latest({ ticker: 'AAA.US' }));
+    const el = await render();
+    expect(el.querySelector('app-live-price')).toBeNull();
+    setTickers(fixture, 'mo-ticker', ['AAA.US']);
+    fixture.detectChanges();
+    const now = el.querySelector('.now')!.textContent;
+    expect(now).toContain('$105.00');
+    expect(now).toContain('+5.00%');
+    expect(now).toContain('Real time, Cboe only, 3 s ago');
+    expect(now).toContain('Last close $100.00');
+  });
+
+  it('asks for the latest price once a ticker is picked (REQ-LEAD-LIVE-5)', async () => {
+    setup();
+    const el = await render();
+    setTickers(fixture, 'mo-ticker', ['AAA.US']);
+    fixture.detectChanges();
+    const req = await vi.waitFor(() =>
+      http.expectOne((r) => r.urlWithParams === '/api/live-prices?tickers=AAA.US'),
+    );
+    const now = new Date().toISOString();
+    req.flush({
+      server_time: now,
+      available: true,
+      live_seconds: 60,
+      prices: [
+        {
+          ticker: 'AAA.US',
+          currency: 'USD',
+          live: { ticker: 'AAA.US', price: 105, at: now, origin: 'stream', venue: 'Cboe' },
+          close: 100,
+          close_on: '2026-12-10',
+          market_open: true,
+        },
+      ],
+    });
+    await settle();
+    expect(el.querySelector('.now')?.textContent).toContain('$105.00');
   });
 
   it('says what is missing and sends nothing', async () => {
@@ -341,6 +384,54 @@ describe('ManualTicketPage', () => {
     expect(el.querySelector('[aria-label="Checked order"]')).toBeNull();
     await tick(5);
     expect(http.match(() => true)).toHaveLength(0);
+  });
+
+  it('warns that a paper limit would not fill, and places nothing (REQ-EXEC-MAN-21)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    pick(el, 'Order type', 'Limit');
+    type(el, '#mo-limit', '24.5');
+    button(el, 'Review order').click();
+    const req = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    req.flush(result({ order_type: 'limit', limit_price: 24.5, fills_now: false }));
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(el.querySelector('#mo-limit-error')?.textContent).toContain(
+      'Your limit is below the last close, $25.00',
+    );
+    expect(el.textContent).toContain('Nothing was placed.');
+    // Another price clears the warning.
+    type(el, '#mo-limit', '25');
+    fixture.detectChanges();
+    expect(el.querySelector('#mo-limit-error')).toBeNull();
+    expect(el.textContent).not.toContain('Nothing was placed.');
+    expect(http.match((r) => r.url === '/api/orders/manual')).toHaveLength(0);
+  });
+
+  it('names a limit that really fills when the close has more decimals than the page shows', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    pick(el, 'Order type', 'Limit');
+    type(el, '#mo-limit', '24.5');
+    button(el, 'Review order').click();
+    const req = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    req.flush(
+      result({ order_type: 'limit', limit_price: 24.5, fills_now: false, reference_price: 25.004 }),
+    );
+    await settle();
+    expect(el.querySelector('#mo-limit-error')?.textContent).toContain(
+      'Set it to $25.01 or higher',
+    );
+  });
+
+  it('marks the reason as needed, with its rule, before anything is typed', async () => {
+    setup();
+    const el = await render();
+    expect(el.querySelector('label[for="mo-reason"]')?.textContent).toContain('(needed)');
+    expect(el.querySelector('#mo-reason')?.getAttribute('aria-required')).toBe('true');
+    expect(el.querySelector('#mo-reason-hint')?.textContent).toContain('3 letters or more');
   });
 
   it('asks for a reason of 3 letters or more before anything is sent (PO-03)', async () => {

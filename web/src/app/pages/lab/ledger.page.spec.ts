@@ -279,6 +279,16 @@ describe('LedgerRunPage', () => {
       ...run(1, { universe_id: 'sp500', tickers: 500 }),
       n_trials_class: 140,
       tuned: ['lookback_days'],
+      timing: {
+        reading: 12,
+        scoring: 71,
+        orders: 2,
+        filling: 1,
+        reporting: 3,
+        other: 0,
+        total: 89,
+        slowest: 'scoring',
+      },
       trials: [
         {
           trial_index: 0,
@@ -314,6 +324,8 @@ describe('LedgerRunPage', () => {
     expect(ran).toEqual(['Done', 'Error']);
     expect(el.textContent).not.toMatch(/\btrials?\b/i);
     expect(el.textContent).toContain('Random search, up to 20 settings');
+    // a slow run names its slowest part (REQ-LEAD-SPEED-6)
+    expect(el.textContent).toContain('Most time went to scoring: 71 s of 89 s of work.');
     expect(el.textContent).not.toContain('seed');
     expect([...el.querySelectorAll('thead th')].map((t) => t.textContent!.trim())).toContain('Ran');
     expect(el.textContent).toContain('It stops working when trends vanish.');

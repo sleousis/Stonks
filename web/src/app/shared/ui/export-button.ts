@@ -79,6 +79,9 @@ export class ExportButton {
   /** For `strategy-history`: which strategy, and CSV or JSON. */
   readonly strategyId = input<string | null>(null);
   readonly format = input<ExportFormat>('csv');
+  /** For the universe files: which universe, and the day of the members. */
+  readonly universeId = input<string | null>(null);
+  readonly asOf = input<string | null>(null);
   readonly ghost = input(false);
 
   private readonly exports = inject(ExportsService);
@@ -94,6 +97,8 @@ export class ExportButton {
         period: this.period() ?? undefined,
         strategyId: this.strategyId() ?? undefined,
         format: this.format(),
+        universeId: this.universeId() ?? undefined,
+        asOf: this.asOf() ?? undefined,
       });
       saveFile(this.doc, file);
       if (file.cut) {

@@ -20,9 +20,11 @@ import { formatDateTime, formatMoney, formatNumber } from '../../core/format/for
 import { type ThemeMode, ThemeService } from '../../core/theme/theme.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { brokerKindName } from '../../shared/governance';
 import { DisplayPrefs } from '../../shared/ui/display-prefs';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PublishingGateCard } from '../going-live/publishing-gate-card';
+import { LivePriceAccess } from './live-price-access';
 import { SystemSettings } from './system-settings';
 import { AdminDetail } from '../../shared/ui/admin-detail';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -74,6 +76,7 @@ const THEME_WORDS: Record<ThemeMode, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AdminDetail,
+    LivePriceAccess,
     GuardedSection,
     SystemSettings,
     PublishingGateCard,
@@ -223,7 +226,7 @@ export class SettingsPage {
     if (!this.broker.hasValue()) return [];
     const b = this.broker.value();
     return [
-      { label: msg('Kind'), value: BROKER_KINDS[b.kind] ?? t('Simulated') },
+      { label: msg('Kind'), value: brokerKindName(b.kind) },
       { label: msg('Account'), value: b.paper ? t('Paper') : t('Live') },
       // These are Alpaca's keys. An IBKR gateway signs in by itself.
       ...(b.kind === 'ibkr'
@@ -328,12 +331,6 @@ const ASSET_CLASS_WORDS: Record<string, string> = {
   crypto: msg('Crypto'),
   commodity: msg('Commodity'),
   bond: msg('Bond'),
-};
-
-/** The system broker's company name. The simulated broker has none. */
-const BROKER_KINDS: Readonly<Record<string, string>> = {
-  alpaca: 'Alpaca',
-  ibkr: 'Interactive Brokers',
 };
 
 /** Display names for the data sources the server knows. */

@@ -30,7 +30,7 @@ describe('ExportButton', () => {
     vi.restoreAllMocks();
   });
 
-  function render(kind: 'orders' | 'lab-trials', runId: string | null = null) {
+  function render(kind: 'orders' | 'lab-trials' | 'universe-members', runId: string | null = null) {
     const fixture = TestBed.createComponent(ExportButton);
     fixture.componentRef.setInput('kind', kind);
     fixture.componentRef.setInput('runId', runId);
@@ -52,6 +52,20 @@ describe('ExportButton', () => {
     req.flush(new Blob(['client_id\r\n'], { type: 'text/csv' }));
     await tick(5);
     expect(clicked).toEqual([csvName('orders', 'pf_1')]);
+  });
+
+  it('downloads the members of a universe on a day (REQ-UNIV-SET-21)', async () => {
+    const fixture = render('universe-members');
+    fixture.componentRef.setInput('universeId', 'sp500');
+    fixture.componentRef.setInput('asOf', '2025-06-30');
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button').click();
+    const req = await nextRequest(http, '/api/exports/universe-members');
+    expect(req.request.urlWithParams).toContain('universe_id=sp500');
+    expect(req.request.urlWithParams).toContain('as_of=2025-06-30');
+    req.flush(new Blob(['as_of,ticker\r\n'], { type: 'text/csv' }));
+    await tick(5);
+    expect(clicked).toEqual([csvName('universe-members', 'sp500')]);
   });
 
   it('names and announces a file the row cap cut (REQ-BOOKS-X-14)', async () => {

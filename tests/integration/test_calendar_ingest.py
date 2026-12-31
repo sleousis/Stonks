@@ -8,7 +8,7 @@ from datetime import date
 from stonks.calendars.store import CalendarStore
 from stonks.ingest.pipeline import IngestPipeline
 from stonks.ingest.sources.base import DataSource
-from tests.fixtures.calendars import FakeCalendarSource
+from tests.fixtures.calendars import DEFAULT_EARNINGS, FakeCalendarSource
 
 
 def test_run_calendars_fills_three_tables_once(lake):
@@ -72,3 +72,24 @@ def test_run_calendars_on_a_source_without_calendars_is_an_error_run(lake):
     )
     assert result.status == "error"
     assert result.tickers_failed == 3
+
+
+def test_a_whole_market_answer_withdraws_what_it_no_longer_lists(lake):
+    """REQ-NOTIF-EVENT-5: a cancelled report leaves the calendar, and comes
+    back when it is listed again. A refresh of a few names says nothing about
+    the others."""
+    store = CalendarStore(lake)
+    later = DEFAULT_EARNINGS[0].model_copy(update={"report_date": date(2099, 10, 29)})
+    other = later.model_copy(update={"ticker": "MSFT.US"})
+    window = (date(2099, 10, 1), date(2099, 10, 31))
+
+    def refresh(rows, **kw):
+        IngestPipeline(source=FakeCalendarSource(earnings=rows), lake=lake).run_calendars(
+            *window, **kw
+        )
+        return [e.ticker for e in store.earnings(*window)]
+
+    assert refresh([later, other]) == ["AAPL.US", "MSFT.US"]
+    assert refresh([other], tickers=["MSFT.US"]) == ["AAPL.US", "MSFT.US"]
+    assert refresh([other]) == ["MSFT.US"]
+    assert refresh([later, other]) == ["AAPL.US", "MSFT.US"]

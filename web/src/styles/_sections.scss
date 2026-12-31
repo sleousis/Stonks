@@ -353,6 +353,12 @@
       min-width: 0;
     }
 
+    // A long figure (a deadline with the exchange's time) wraps on a phone.
+    // On one line it would run off the ticket, unread.
+    dd.num {
+      white-space: normal;
+    }
+
     // Free text someone typed (a reason) wraps inside the ticket.
     dd.ticket-text {
       font-family: inherit;

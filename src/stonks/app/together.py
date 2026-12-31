@@ -540,7 +540,7 @@ class TogetherService:
             shared_days=days,
             limited_by=list(shared.limited_by),
             stale_day=shared.last_day
-            if shared.last_day and as_of == today and stale_as_of(shared.last_day, today)
+            if shared.last_day and as_of == today and stale_as_of(shared.last_day, today, held)
             else None,
             names_left=money.names_left,
             whole=split.whole,

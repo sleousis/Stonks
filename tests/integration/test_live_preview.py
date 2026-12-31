@@ -256,7 +256,7 @@ def test_a_linked_broker_reads_the_state_database_on_its_own_thread(world, monke
     connection made on another thread, so the preview's broker thread gets
     one of its own."""
 
-    def traders(state):
+    def traders(state, lake_path):
         def open_trader(account):
             service = ConnectionService(state, world.connections.config, box=world.connections._box)
             return service.open_trader(modes.SCHEDULER, account.id)
@@ -267,6 +267,7 @@ def test_a_linked_broker_reads_the_state_database_on_its_own_thread(world, monke
     context = SimpleNamespace(
         settings=SimpleNamespace(
             state=SimpleNamespace(path=world.state.path),
+            lake=SimpleNamespace(path="lake.duckdb"),
             api=SimpleNamespace(upstream_timeout_seconds=5),
         )
     )
