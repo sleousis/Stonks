@@ -182,6 +182,7 @@ describe('FirstScreenService (REQ-API-MOB-1)', () => {
   });
 
   it('opens no stream on another page or for someone signed out', () => {
+    document.cookie = 'stonks_csrf=; Max-Age=0; path=/';
     setUp(null);
     screen.start();
     TestBed.inject(AuthTokenService).setToken('tok');

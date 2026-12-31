@@ -32,9 +32,11 @@ describe('a failure before the list of error codes is here', () => {
 
   it('asks for the list, so the next failure has its own words', async () => {
     expect(codeCopy('lake_busy')).toBeNull();
-    problem(503, { code: 'lake_busy' });
+    problem(503, { code: 'lake_busy', detail: 'lake_busy' });
     await vi.waitFor(() => expect(errorCode('lake_busy')).toBeDefined());
-    expect(problem(503, { code: 'lake_busy' }).message).toBe(codeCopy('lake_busy'));
+    expect(problem(503, { code: 'lake_busy', detail: 'lake_busy' }).message).toBe(
+      codeCopy('lake_busy'),
+    );
   });
 });
 
