@@ -5,8 +5,9 @@ from __future__ import annotations
 import copy
 
 from stonks.app.version_words import what_changed
+from stonks.strategies.examples.momentum import Momentum
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH as RULES
-from tests.unit.flow.kit import DIP
+from tests.integration.app.test_studio import TREND
 
 MOMENTUM = "stonks.strategies.examples.momentum:Momentum"
 HOLD = "stonks.strategies.examples.buy_and_hold:BuyAndHold"
@@ -21,11 +22,11 @@ def said(*args) -> list[str]:
 
 
 def test_rules_are_compared_block_by_block():
-    newer = copy.deepcopy(DIP)
+    newer = copy.deepcopy(TREND)
     newer["indicators"][0]["period"] = 77
-    [line] = said(RULES, {"spec": DIP}, RULES, {"spec": newer})
+    [line] = said(RULES, {"spec": TREND}, RULES, {"spec": newer})
     assert line.endswith("to 77.")
-    assert said(RULES, {"spec": DIP}, RULES, {"spec": DIP}) == []
+    assert said(RULES, {"spec": TREND}, RULES, {"spec": TREND}) == []
 
 
 def test_settings_say_what_they_went_from_and_to():
@@ -37,11 +38,8 @@ def test_settings_say_what_they_went_from_and_to():
 
 
 def test_a_missing_setting_counts_as_its_default():
-    default = next(
-        s.default for s in __import__("stonks.strategies.examples.momentum", fromlist=["x"])
-        .Momentum.parameter_spec() if s.name == "lookback_days"
-    )  # fmt: skip
-    assert said(MOMENTUM, {}, MOMENTUM, {"lookback_days": default}) == []
+    defaults = {s.name: s.default for s in Momentum.parameter_spec()}
+    assert defaults and said(MOMENTUM, {}, MOMENTUM, defaults) == []
 
 
 def test_another_kind_of_strategy_names_both():

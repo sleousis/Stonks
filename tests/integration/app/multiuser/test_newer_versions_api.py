@@ -123,7 +123,7 @@ def test_a_copied_draft_suggests_the_strategy_it_came_from(client, app, people):
 
     def trial(**asked) -> tuple[str, str]:
         draft = studio.create_draft(DraftCreate(**asked), owner_id=alice["id"])
-        sid = studio.register_draft(draft.id).registered_strategy_id
+        sid = studio.register_draft(draft.id, actor=f"user:{alice['id']}").registered_strategy_id
         assert sid is not None
         return draft.id, sid
 
@@ -202,7 +202,7 @@ def test_a_follow_changes_over_in_its_place(client, settings, people, line, mode
     write(
         settings,
         "UPDATE subscriptions SET risk_overrides_json = ? WHERE id = ?",
-        '{"max_position_weight": 0.1}',
+        '{"max_weight_per_ticker": 0.1}',
         sub["id"],
     )
     link(client, people["alice"], "v2", "v1")
@@ -214,7 +214,7 @@ def test_a_follow_changes_over_in_its_place(client, settings, people, line, mode
     assert (left["id"], left["enabled"], left["newer_version"]) == (sub["id"], False, None)
     [row] = run(settings, "SELECT risk_overrides_json AS r FROM subscriptions WHERE id = ?",
                 now["id"])  # fmt: skip
-    assert row["r"] == '{"max_position_weight": 0.1}'
+    assert row["r"] == '{"max_weight_per_ticker": 0.1}'
     # twice is once
     assert move(client, bob, sub["id"], "v2").status_code in (200, 409)
     assert sum(s["enabled"] for s in mine(client, bob).values()) == 1
