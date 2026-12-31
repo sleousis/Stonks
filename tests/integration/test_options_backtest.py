@@ -452,6 +452,60 @@ def test_short_option_guard_blocks_spreads_below_level_three(data):
     assert all("level 3" in a.reason for a in result.risk_adjustments)
 
 
+class _CountedCloses(dict[date, float]):
+    """Closes that count how often they are read from end to end."""
+
+    reads = 0
+
+    def items(self):
+        self.reads += 1
+        return super().items()
+
+    def __iter__(self):
+        self.reads += 1
+        return super().__iter__()
+
+
+def test_the_price_history_is_built_once_for_the_whole_run(data):
+    """Each day's history is every close so far, oldest first, without
+    going through all the closes again every day."""
+    first = START - timedelta(days=30)
+    warmup = dict.fromkeys(business_days(20, first), 90.0)
+    # stored newest first, so the order comes from the engine
+    series = _CountedCloses(sorted({**warmup, **data.closes["X.US"]}.items(), reverse=True))
+    seen: dict[date, list[tuple[date, float]]] = {}
+
+    class Watch(OptionStrategy):
+        id = "watch"
+
+        @classmethod
+        def parameter_spec(cls):
+            return []
+
+        def decide(self, ctx):
+            seen[ctx.as_of] = list(ctx.history["X.US"])
+            return []
+
+    result = OptionsBacktester(Watch(), replace(data, closes={"X.US": series}), config()).run()
+    assert result.report.n_bars == 160 and len(seen) == 159
+    assert series.reads <= 5
+    want = sorted(dict(series).items())
+    for day, history in seen.items():
+        assert history == [(d, c) for d, c in want if d <= day]
+
+
+def test_a_contract_quoted_on_many_days_is_kept_once(lake):
+    days = business_days(10)
+    src = SyntheticOptionSource(
+        {"X.US": path(days)}, SyntheticChainSpec(horizon_days=40), fixed_strikes={"X.US": STRIKES}
+    )
+    ingest_option_quotes(src, lake, ["X.US"])
+    quotes = OptionStore(lake).quotes("X.US", days[0], days[-1])
+    assert len(quotes) > 5 * len({q.contract_id for q in quotes})
+    assert len({id(q.contract) for q in quotes}) == len({q.contract for q in quotes})
+    assert not hasattr(quotes[0], "__dict__")
+
+
 def test_from_lake_reads_what_the_ingest_wrote(lake):
     days = business_days(25)
     closes = path(days)
