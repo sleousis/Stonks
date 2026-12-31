@@ -27,6 +27,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
+from stonks.app.price_currency import BOOK_CURRENCY, book_currency
 from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.app.stream import ENGINE_OFF
 from stonks.auth.policy import Permission, require
@@ -64,9 +65,6 @@ class EngineBookView(BookStamped):
     #: Null for an admin looking at another person's book: it carries its
     #: PAPER or LIVE stamp, never the name its owner gave it.
     portfolio_name: str | None = None
-    currency: str | None = Field(
-        default=None, description="The portfolio's base currency. Null when it is not known."
-    )
     strategies: list[str]
     broker: str
     #: The tickers the book owns in a portfolio shared with the daily
@@ -80,6 +78,7 @@ class EngineBookView(BookStamped):
     stopped: bool
     #: Today's intraday P&L of the portfolio (null before the first mark).
     pnl: float | None = None
+    currency: str | None = Field(default=None, description=BOOK_CURRENCY)
     day_return: float | None = None
     pnl_at: UtcDatetime | None = None
     #: The working orders, newest first. Empty for an admin looking at
@@ -216,7 +215,7 @@ class EngineBooksService:
 
         today = self._now().date()
         rows = state.sql(
-            "SELECT owner_id, name, base_currency FROM portfolios WHERE id = ?",
+            "SELECT owner_id, name FROM portfolios WHERE id = ?",
             [book.portfolio_id],
         )
         portfolio = dict(rows[0]) if rows else {}
@@ -233,7 +232,6 @@ class EngineBooksService:
             id=book.id,
             portfolio_id=book.portfolio_id,
             portfolio_name=portfolio.get("name") if reads_details else None,
-            currency=str(portfolio["base_currency"]).upper() if portfolio else None,
             **stamps.get(book.portfolio_id).fields(),
             strategies=book.strategy_ids,
             broker=book.broker,
@@ -242,6 +240,9 @@ class EngineBooksService:
             delayed_data=running and delayed,
             stopped=any(h.halt == "all" for h in halts),
             pnl=pnl.get("pnl"),
+            currency=book_currency(self._ctx, state, book.portfolio_id, converted=False)
+            if pnl
+            else None,
             day_return=pnl.get("day_return"),
             pnl_at=pnl.get("at"),
             open_orders=_open_orders(state, book.portfolio_id) if reads_details else [],

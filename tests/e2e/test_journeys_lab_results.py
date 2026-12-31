@@ -146,6 +146,7 @@ LAB_PAGES = (
     "/lab/ledger",
     "/lab/research",
     "/lab/factors",
+    "/lab/factors/bench",
 )
 
 

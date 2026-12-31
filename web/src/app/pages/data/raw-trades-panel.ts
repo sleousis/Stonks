@@ -229,6 +229,7 @@ import { SecondsChart } from './seconds-chart';
         @if (v.contents.length) {
           <h3 class="table-title">{{ 'Stored days' | t }}</h3>
           <app-data-table
+            urlKey="raw-trades"
             [caption]="'Stored days of raw trades, newest first' | t"
             [rows]="v.contents"
             [columns]="columns"

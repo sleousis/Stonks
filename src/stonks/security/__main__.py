@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import UTC, datetime
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.security.crypto import KEYS_ENV, generate_key
 
 
@@ -15,7 +15,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m stonks.security")
     sub = parser.add_subparsers(dest="command", required=True)
     keygen = sub.add_parser("keygen", help="print a new master key entry")
-    keygen.add_argument("--id", default=datetime.now(UTC).strftime("k%Y%m%d"))
+    keygen.add_argument("--id", default=SYSTEM_CLOCK.now().strftime("k%Y%m%d"))
     args = parser.parse_args(argv)
     if args.command == "keygen":
         print(f"{args.id}:{generate_key()}")

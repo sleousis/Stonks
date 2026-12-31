@@ -75,7 +75,9 @@ type TargetKind = 'mix' | 'strategy';
         'Put a set amount into a portfolio every week, month or quarter. Stonks reminds you, asks you first or buys by itself.'
           | t
       "
-    />
+    >
+      <a actions class="btn" routerLink="/plans/new">{{ 'Set up in four steps' | t }}</a>
+    </app-page-header>
 
     <div class="layout">
       <section *appSection class="page-section" aria-labelledby="plans-title">
@@ -196,7 +198,7 @@ type TargetKind = 'mix' | 'strategy';
                 (change)="pickPortfolio($any($event.target).value)"
               >
                 <option value="" [selected]="!portfolio()">{{ 'Pick a portfolio' | t }}</option>
-                @for (p of portfolios.value() ?? []; track p.id) {
+                @for (p of portfolios.hasValue() ? portfolios.value() : []; track p.id) {
                   <option [value]="p.id" [selected]="p.id === portfolio()">{{ p.name }}</option>
                 }
               </select>
@@ -420,7 +422,10 @@ export class PlansPage {
 
   /** The chosen portfolio trades at a broker: a plan there starts on paper. */
   readonly atBroker = computed(
-    () => (this.portfolios.value() ?? []).find((p) => p.id === this.portfolio())?.kind === 'broker',
+    () =>
+      (this.portfolios.hasValue() ? this.portfolios.value() : []).find(
+        (p) => p.id === this.portfolio(),
+      )?.kind === 'broker',
   );
   /** What the preview tries: the form's terms once they are complete. */
   readonly ask = computed<PlanPreviewAsk | null>(() => {
@@ -445,7 +450,9 @@ export class PlansPage {
   pickPortfolio(id: string): void {
     this.portfolio.set(id);
     this.brokerPlan.set(false);
-    const found = (this.portfolios.value() ?? []).find((p) => p.id === id);
+    const found = (this.portfolios.hasValue() ? this.portfolios.value() : []).find(
+      (p) => p.id === id,
+    );
     if (found) this.currency.set(found.base_currency.toUpperCase());
   }
 

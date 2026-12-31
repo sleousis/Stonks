@@ -488,17 +488,16 @@ class AnalystForecastRow(FrozenRow):
 
     ticker: str
     period_end: date
-    period_relative: (
-        Literal[
-            "prior_year",
-            "prior_quarter",
-            "current_quarter",
-            "next_quarter",
-            "current_year",
-            "next_year",
-        ]
-        | None
-    ) = None
+    #: Part of the row's key, so an adapter drops a row whose period it does
+    #: not know.
+    period_relative: Literal[
+        "prior_year",
+        "prior_quarter",
+        "current_quarter",
+        "next_quarter",
+        "current_year",
+        "next_year",
+    ]
     growth: float | None = None
 
     # EPS forecast dispersion
@@ -712,6 +711,8 @@ class TickerProfile(FrozenRow):
 
     id: str  # canonical ticker (e.g. AAPL.US)
     asset_class: AssetClass = "equity"
+    #: The listing venue (``NASDAQ``). A source that does not know it gives
+    #: the ticker's own suffix (``US``), which never replaces a stored venue.
     exchange: str | None = None
     currency: str | None = None
     name: str | None = None
@@ -727,14 +728,16 @@ class TickerProfile(FrozenRow):
 
     # Lifecycle
     ipo_date: date | None = None
-    is_delisted: bool = False
+    #: ``None``: the source does not say, so a stored answer stays.
+    is_delisted: bool | None = None
     delisted_date: date | None = None
     #: Why it delisted, when a source says (REQ-DATA-ADJ-4); adapters map
     #: their vendor words to these.
     delisting_reason: Literal["merger", "bankruptcy", "other"] | None = None
     #: The deal price per share of a cash merger, when known.
     delisting_price: float | None = None
-    is_bank: bool = False
+    #: ``None``: the source does not say, so a stored answer stays.
+    is_bank: bool | None = None
     fiscal_year_end: str | None = None
     security_type: (
         Literal["common_stock", "preferred_stock", "adr", "etf", "fund", "other"] | None

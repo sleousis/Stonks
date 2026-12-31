@@ -24,9 +24,11 @@ from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.serialize import UtcDatetime
+from stonks.app.undo import put_back
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.store.state import SqliteState
+from stonks.store.undo import delete_for_undo
 
 #: Most lists a person may keep, and most tickers in one list. A list
 #: holds a whole index (the S&P 500 has about 503 names, the Russell 2000
@@ -162,13 +164,7 @@ class WatchlistService:
         now = iso_now()
         wid = f"wl_{secrets.token_hex(6)}"
         with self._ctx.state() as state, state.transaction():
-            count = int(
-                state.sql(
-                    "SELECT COUNT(*) FROM watchlists WHERE owner_id = ?", [principal.user_id]
-                )[0][0]
-            )
-            if count >= MAX_WATCHLISTS:
-                raise ValidationError(f"you can keep at most {MAX_WATCHLISTS} watchlists")
+            self._check_room(state, principal)
             self._check_name(state, principal, body.name, None)
             state.execute(
                 "INSERT INTO watchlists (id, owner_id, name, tickers_json, created_at,"
@@ -220,7 +216,22 @@ class WatchlistService:
         require(principal, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state, state.transaction():
             self._owned(state, principal, watchlist_id)
-            state.execute("DELETE FROM watchlists WHERE id = ?", [watchlist_id])
+            delete_for_undo(state, principal.user_id, "watchlist", watchlist_id, table="watchlists")
+
+    def restore(self, principal: Principal, watchlist_id: str) -> WatchlistView:
+        """Put a list you just deleted back, with the alerts that watch it
+        (REQ-UX-SAFE-9)."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state, state.transaction():
+            self._check_room(state, principal)
+            put_back(
+                state,
+                principal,
+                "watchlist",
+                watchlist_id,
+                taken="you have a new watchlist with this name. Rename it, then undo again",
+            )
+            return _view(self._owned(state, principal, watchlist_id))
 
     @staticmethod
     def _owned(state: SqliteState, principal: Principal, watchlist_id: str) -> sqlite3.Row:
@@ -231,6 +242,14 @@ class WatchlistService:
         if not rows:
             raise NotFoundError(f"no watchlist with id {watchlist_id!r}")
         return rows[0]
+
+    @staticmethod
+    def _check_room(state: SqliteState, principal: Principal) -> None:
+        count = state.sql(
+            "SELECT COUNT(*) FROM watchlists WHERE owner_id = ?", [principal.user_id]
+        )[0][0]
+        if int(count) >= MAX_WATCHLISTS:
+            raise ValidationError(f"you can keep at most {MAX_WATCHLISTS} watchlists")
 
     @staticmethod
     def _check_name(

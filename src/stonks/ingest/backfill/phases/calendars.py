@@ -8,21 +8,34 @@ from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
+from stonks.ingest.backfill.base import (
+    BackfillContext,
+    BackfillPhase,
+    Outcome,
+    pipeline_outcome,
+)
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import Unit, UnitSpec
 from stonks.ingest.pipeline import CALENDAR_KINDS, CalendarKind
 
-#: Rough calls per month: dividends page through the whole market, and
-#: economic events are asked a week at a time.
-_COSTS: dict[str, int] = {"earnings": 1, "dividends": 5, "economic": 6}
+#: Rough calls per month: dividends are asked a day at a time (the vendor
+#: takes no window for the whole market), economic events a week at a time.
+_COSTS: dict[str, int] = {"earnings": 1, "dividends": 31, "economic": 6}
 
 
 def month_window(start: date, today: date) -> tuple[date, date]:
     """``start`` to the end of its month, never past ``today``."""
     next_month = (start.replace(day=1) + timedelta(days=32)).replace(day=1)
     return start, min(next_month - timedelta(days=1), today)
+
+
+def month_step(rows: int, end: date, today: date) -> Outcome:
+    """What storing a month that ends on ``end`` came to: the unit is done,
+    or goes on with the month after it."""
+    if end >= today:
+        return Outcome(rows=rows)
+    return Outcome(rows=rows, finished=False, cursor=(end + timedelta(days=1)).isoformat())
 
 
 class CalendarsPhase(BackfillPhase):
@@ -66,11 +79,6 @@ class CalendarsPhase(BackfillPhase):
             kind: CalendarKind = unit.key  # type: ignore[assignment]
             pipeline = ctx.make_pipeline(ReplaySource(ctx.source.source_id, {kind: rows}))
             result = pipeline.run_calendars(start, end, kinds=[kind])
-            if result.tickers_failed:
-                out[unit.key] = Outcome(error=f"ingest run {result.run_id} failed")
-            elif end >= ctx.today:
-                out[unit.key] = Outcome(rows=len(rows))
-            else:
-                nxt = (end + timedelta(days=1)).isoformat()
-                out[unit.key] = Outcome(rows=len(rows), finished=False, cursor=nxt)
+            step = month_step(len(rows), end, ctx.today)
+            out[unit.key] = pipeline_outcome(result, kind, len(rows), stored=step)
         return out

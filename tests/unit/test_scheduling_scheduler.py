@@ -256,12 +256,136 @@ def test_instance_lock_is_exclusive(tmp_path):
     lock.release()
 
 
+def _cut_off(store, spec, at) -> str:
+    """A run its process never finished."""
+    fire = spec.trigger.next_fire(_utc(2026, 9, 25))
+    run_id = store.claim(spec, fire, instance_id="crashed", now=at, catch_up=False)
+    assert run_id is not None
+    return run_id
+
+
+def test_a_run_cut_off_by_a_restart_starts_again_when_it_may_repeat(store):
+    spec = _close_job(repeat_interrupted=True)
+    run_id = _cut_off(store, spec, _utc(2026, 9, 25, 20, 31))
+    notifier = Recorder()
+    s = _sched(store, [spec], FakeClock(_utc(2026, 9, 25, 20, 40)), notifier)
+    s.start()
+    [r] = s.run_pending()
+    assert (r.status, r.run_id) == ("succeeded", run_id)
+    run = store.get("ingest", "2026-09-25")
+    assert run.status == "succeeded" and run.error is None
+    assert calls == [("ingest", date(2026, 9, 25))] and notifier.sent == []
+    assert s.run_pending() == []
+
+
+def test_a_repeat_goes_on_from_what_the_run_had_kept(store):
+    spec = _close_job(repeat_interrupted=True, retries=3)
+    store.keep(_cut_off(store, spec, _utc(2026, 9, 25, 20, 31)), {"job_id": "job_9"})
+    seen = []
+    behaviour["ingest"] = lambda ctx: seen.append(dict(ctx.resume)) or JobOutcome("succeeded")
+    s = _sched(store, [spec], FakeClock(_utc(2026, 9, 25, 20, 40)))
+    s.start()
+    s.run_pending()
+    assert seen == [{"job_id": "job_9"}]
+    assert store.get("ingest", "2026-09-25").detail["attempts"] == 2  # the cut off try counts
+
+
+@pytest.mark.parametrize(("retries", "starts"), [(0, 1), (2, 2)])
+def test_a_run_that_takes_the_process_down_is_given_up_and_reported(store, retries, starts):
+    spec = _close_job(repeat_interrupted=True, retries=retries)
+    _cut_off(store, spec, _utc(2026, 9, 25, 20, 31))
+    clock, notifier = FakeClock(_utc(2026, 9, 25, 20, 40)), Recorder()
+
+    class Crash(BaseException):
+        pass
+
+    def crash(ctx):
+        raise Crash
+
+    behaviour["ingest"] = crash
+    for _ in range(starts):
+        s = _sched(store, [spec], clock, notifier)
+        s.start()
+        assert notifier.sent == []
+        with pytest.raises(Crash):
+            s.run_pending()
+    last = _sched(store, [spec], clock, notifier)
+    last.start()
+    assert last.run_pending() == [] and len(calls) == starts
+    [sent] = notifier.sent
+    assert "did not finish" in sent.message
+
+
+def test_a_cut_off_run_of_long_ago_is_reported_not_repeated(store):
+    spec = _close_job(repeat_interrupted=True)
+    _cut_off(store, spec, _utc(2026, 9, 25, 20, 31))
+    notifier = Recorder()
+    s = _sched(store, [spec], FakeClock(_utc(2026, 10, 1, 9)), notifier)
+    s.start()
+    [r] = s.run_pending()  # the newest missed fire only
+    assert r.fire.key == "2026-09-30"
+    assert [n.fields["run_key"] for n in notifier.sent] == ["2026-09-25"]
+
+
+def test_a_cut_off_run_that_comes_round_soon_is_not_reported(store):
+    spec = JobSpec("ingest", "test_record", IntervalTrigger(timedelta(minutes=5)))
+    fire = spec.trigger.next_fire(_utc(2026, 9, 25, 20, 31))
+    store.claim(spec, fire, instance_id="crashed", now=fire.scheduled_for, catch_up=False)
+    notifier = Recorder()
+    _sched(store, [spec], FakeClock(_utc(2026, 9, 25, 20, 40)), notifier).start()
+    assert notifier.sent == []
+    assert store.get("ingest", fire.key).status == "failed"
+
+
+def test_which_jobs_start_again_after_a_crash():
+    from stonks.scheduling.jobs import build_job_specs
+
+    again = {s.name for s in build_job_specs(SchedulerConfig()) if s.repeat_interrupted}
+    assert {"ingest_prices", "tick", "price_alerts", "screen_alerts", "price_check"} <= again
+    never = {"live_submit", "live_stops", "algo_slices", "options_live", "engine_start", "plans"}
+    assert not again & never
+
+
+@pytest.mark.parametrize(("minutes", "status"), [(10, "succeeded"), (200, "skipped")])
+def test_a_run_the_pc_slept_through_is_skipped_when_it_comes_too_late(store, minutes, status):
+    """A PC that sleeps over the open must not start the engine at midday."""
+    spec = JobSpec(
+        "ingest",
+        "test_record",
+        SessionTrigger("XNYS", "open", timedelta(minutes=-15)),
+        catch_up="none",
+        late_grace=timedelta(minutes=15),
+    )
+    clock = FakeClock(_utc(2026, 9, 25, 13, 10))  # the open is at 13:30
+    s = _sched(store, [spec], clock)
+    s.start()
+    clock.advance(minutes=5 + minutes)
+    [r] = s.run_pending()
+    assert r.status == status and len(calls) == (status == "succeeded")
+    if status == "skipped":
+        run = store.get("ingest", "2026-09-25")
+        assert run.detail == {"reason": "missed_window", "late_minutes": 200}
+    assert s.run_pending() == []
+
+
+def test_the_engine_never_starts_late_and_a_late_stop_order_run_still_counts():
+    from stonks.scheduling.jobs import build_job_specs
+
+    specs = {s.name: s for s in build_job_specs(SchedulerConfig())}
+    for name in ("engine_start", "briefing_pre_open"):
+        assert specs[name].late_grace == -specs[name].trigger.offset  # until the open
+    assert specs["live_stops"].late_grace is None
+
+
 def test_start_marks_interrupted_runs_failed(store):
+    notifier = Recorder()
     spec = _close_job()
     fire = spec.trigger.next_fire(_utc(2026, 9, 25))
     store.claim(spec, fire, instance_id="crashed", now=_utc(2026, 9, 25, 21), catch_up=False)
-    s = _sched(store, [spec], FakeClock(_utc(2026, 9, 25, 22)))
+    s = _sched(store, [spec], FakeClock(_utc(2026, 9, 25, 22)), notifier)
     s.start()
+    [sent] = notifier.sent
+    assert sent.title == "scheduled job ingest failed" and "did not finish" in sent.message
     run = store.get("ingest", fire.key)
     assert run.status == "failed" and "interrupted" in run.error
     # the interrupted fire has a row, so catch-up doesn't blindly rerun it

@@ -48,6 +48,7 @@ export function dataJobOutcome(status: string | null): string {
         />
       } @else if (rows(); as jobs) {
         <app-data-table
+          urlKey="jobs"
           [caption]="'Each scheduled data job and when it last worked' | t"
           [rows]="jobs"
           [columns]="columns"

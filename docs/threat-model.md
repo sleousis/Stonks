@@ -110,7 +110,7 @@ The thief has an open Stonks session, and often the mailbox, the Telegram chat a
 
 **Could reach:** order, secret, data
 
-The disk holds the databases, the local backups and `.env` with the master key, so stored broker keys can be opened. Nothing in Stonks helps once the disk can be read (G2). What helps is outside: the Windows password, disk encryption, and changing every key quickly.
+The disk holds the databases, the local backups and `.env` with the master key, so stored broker keys can be opened. Nothing in Stonks helps once the disk can be read (G2). The Health page tells the admins whether the disks that hold the data are encrypted (`disk_encryption`, `tests/unit/test_disk_encryption.py`). It informs and stops nothing, so it does not count as a control here. What helps is outside: the Windows password, disk encryption, and changing every key quickly.
 
 **Risk left:** Everything on the disk counts as known to the thief unless the disk is encrypted. The encrypted copies in the bucket bring the service back on another machine.
 
@@ -261,6 +261,8 @@ A wrong or planted price makes a strategy buy or sell the wrong thing, or the wr
 
 The European filings index (`stonks ingest europe`) is one more outside source of company figures. Its text is read as numbers only, a report it garbles is skipped (`tests/unit/test_european_filings.py::test_a_malformed_report_is_skipped_like_a_broken_one`), and no factor, screen or order uses the figures yet. A compared paid source adds only a record file, and none is in use.
 
+The shared reader for paged vendor lists (`ingest/sources/paging.py`) adds no outside source and changes no threat. A list that repeats a page or never ends stops with an error (`tests/unit/test_vendor_paging.py::test_a_list_that_repeats_its_page_is_an_error_not_an_endless_read`).
+
 A crypto exchange is one more place an order can go. Stonks calls only the endpoints on its own list, and none of them moves money out or borrows (`tests/unit/test_crypto_library.py::test_an_endpoint_outside_the_list_is_never_called`, `tests/unit/test_crypto_profiles.py::test_no_exchange_lists_an_endpoint_that_moves_money_or_borrows`). A key that gains the right to withdraw later stops every new order (`tests/integration/connections/test_kraken_service.py::test_a_key_that_gained_withdrawal_stops_every_new_order`). The public register of crypto firms can only stop buys, never allow more (`tests/integration/connections/test_kraken_service.py::test_an_exchange_that_left_the_register_takes_no_buys`).
 
 When Interactive Brokers shows no exchange rate, the stored rate sizes the currency conversion before a buy. It must be at most one trading day old, and with no such rate the buy is refused (`tests/unit/test_ibkr_factory.py::test_an_old_stored_rate_or_no_lake_refuses_the_buy`). A wrong stored rate can make a conversion too large or too small, and the money stays in the account. The eToro trading rules (`execution/brokers/etoro/rules.py`) are only read there, so they add no way to place an order.
@@ -307,7 +309,7 @@ Only the owner accepts a risk. None is accepted yet. An accepted row says `accep
 | Gap | Threats | Harm | What is missing | What would close it | State |
 |---|---|---|---|---|---|
 | G1 | T1 | order, limit, secret | The code app often sits on the same phone as the console. Stonks cannot tell, and a passkey prompt asks for a fingerprint or face but does not insist on it | Lock the code app with a fingerprint, and make Stonks insist on it for passkeys | open |
-| G2 | T2 | order, secret, data | Nothing checks that the PC's disk is encrypted, and the master key sits on the same disk as what it seals | Turn on disk encryption and show its state on the Health page | open |
+| G2 | T2 | order, secret, data | The master key sits on the same disk as what it seals, so both rest on the disk's own encryption. Stonks shows its state to the admins and cannot turn it on | Disk encryption on, with the `disk_encryption` check on the Health page in order | open |
 | G3 | T3 | order, limit, secret, data | A program running as the app's Windows user can do all the app can | Set order limits at the broker itself, and run the app as its own Windows user or in its container with secret files | open |
 | G4 | T8 | data | Backups on the PC are not encrypted | Encrypt the backup folder's disk, or seal local backups as the bucket copies are | open |
 | G5 | T9 | order, limit, secret, data | A hostile version nobody reported yet is not caught | Wait some days before taking a new version, unless it fixes a security hole | open |

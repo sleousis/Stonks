@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.ops.config import WakeConfig
 from stonks.scheduling.calendar import MarketCalendar
@@ -135,7 +136,7 @@ class WakeKeeper:
         self._calendars = list(calendars)
         self._config = config
         self._lock_factory = lock_factory
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
         self._lock: WakeLock | None = None
         self._stop = threading.Event()
         self._checked = threading.Event()

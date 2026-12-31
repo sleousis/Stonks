@@ -64,6 +64,12 @@ def _real_money(settings, pid: str) -> None:
                 gate_report={"target": to, "passed": True},
             )  # fmt: skip
         state.execute("UPDATE portfolios SET base_currency = 'EUR' WHERE id = ?", [pid])
+        now = datetime.now(UTC)
+        state.execute(
+            "INSERT INTO intraday_snapshots (portfolio_id, day, at, start_value, value, pnl)"
+            " VALUES (?, ?, ?, 1000, 1010, 10)",
+            [pid, now.date().isoformat(), now.isoformat()],
+        )
 
 
 def test_a_real_money_book_says_so_to_its_owner_and_to_an_admin(books, client, people, settings):
@@ -78,7 +84,7 @@ def test_a_real_money_book_says_so_to_its_owner_and_to_an_admin(books, client, p
     seen = client.get(url, headers=people["ada"]["headers"]).json()["items"]
     views = {b["id"]: b for b in seen}
     assert (views["bob_bars"]["live"], views["bob_bars"]["currency"]) == (True, "EUR")
-    assert (views["alice_bars"]["live"], views["alice_bars"]["currency"]) == (False, "USD")
+    assert views["alice_bars"]["live"] is False
     # Another person's portfolio is stamped, never named (REQ-UX-ROLE-8).
     assert views["bob_bars"]["portfolio_name"] is None
     assert "Bob intraday" not in client.get(url, headers=people["ada"]["headers"]).text

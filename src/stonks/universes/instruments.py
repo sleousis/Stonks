@@ -15,11 +15,12 @@ reads the id.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.store.instrument_ids import KeyChange
 from stonks.universes.member_keys import (
@@ -59,7 +60,7 @@ class InstrumentIndex:
         changes: SymbolChangeSource | None = None,
     ) -> None:
         self._lake = lake
-        self._as_of = as_of or datetime.now(UTC).date()
+        self._as_of = as_of or SYSTEM_CLOCK.now().date()
         self._resolver = LakeMemberKeyResolver(changes)
 
     def ids_at(self, pairs: Sequence[tuple[str, date]]) -> list[str | None]:

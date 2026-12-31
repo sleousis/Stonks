@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from stonks.core.clock import SYSTEM_CLOCK
+
 REPLAYS_DIR = "engine_replays"
 
 
@@ -58,7 +60,7 @@ def prepare_replay_state(
     target = (
         Path(path)
         if path is not None
-        else default_replay_path(live, session, now=now or datetime.now(UTC))
+        else default_replay_path(live, session, now=now or SYSTEM_CLOCK.now())
     )
     if _same_file(target, live):
         raise ReplayStateError(

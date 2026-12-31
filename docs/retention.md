@@ -20,6 +20,7 @@ flowchart LR
   state --> signin[sign-in records: 90 days]
   state --> engine[engine telemetry: 365 days]
   state --> runs[scheduler runs: 120 days, idle ones 7]
+  state --> daily[feed and alerts: 180 days, use counters: 90]
 ```
 
 ## The table
@@ -41,10 +42,18 @@ flowchart LR
 | `option_quotes` | end-of-day `option_quotes` rows (lake) | no | every day by default. Set `option_quote_days` to keep only that many days. | the retention job, once `option_quote_days` is set. `stonks db info` shows the rows and size per underlying. |
 | `slo_samples` | `slo_api_slots` (state): whether the API answered, per five minutes of market hours | no | 400 days (`slo_sample_days`) | the retention job |
 | `scheduled_runs` | `scheduled_runs` (state): one row for each time the scheduler started a job | no | 120 days (`scheduled_run_days`). 7 days when a job that fires all day had nothing to do (`skipped_run_days`), which is most of the about 2,500 rows a day. Kept whatever their age: every run that could send, change or cancel an order (the trading run, ticket submits, stops, sliced orders, live options, the regular investing plans, the kill switch's cancels, the engine's start and stop), a run that still runs, a run that passed on a retry (a metric counts them), and per job the newest run and the newest success. | the retention job |
+| `deadline_alerts` | `scheduler_deadline_alerts` (state): the note that a missed deadline was told, so it is told once | no | 120 days (`scheduled_run_days`) | the retention job |
+| `usage_counters` | `usage_counters` (state): a person's use per day, such as vendor credits and chat messages | yes | 90 days (`usage_counter_days`) | the retention job. Only today's counter is ever read. |
+| `unpicked_signals` | `signals` (state): the score a strategy gave each ticker each day | no | every day by default. Set `signal_days` to keep the scores of names it did not pick only that long. Always kept: a name the model book held, a day with an entry, an exit or another change, and the newest day of each strategy. | the retention job, once `signal_days` is set. The score history on a ticker's page gets shorter. |
+| `undo_deletes` | `undo_deletes` (state): a copy of a watchlist, price alert, saved screen or screen alert a person just deleted | yes | 15 minutes after the delete, so Undo can put the item back | the next delete, else the retention job. A copy past its time can never be put back, and an account's erasure takes the copies with it. |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
-Four rules live elsewhere:
+Five rules live elsewhere:
 
+- The feed, the alerts for admins and what was sent for them (`alerts`,
+  `notification_outbox`, `notification_deliveries`) are deleted after 180
+  days by the `account_cleanup` job
+  ([operations.md](operations.md#retention-and-clearing-the-feed)).
 - Raw trades and quotes (`data/raw_trades`) keep at most `[raw_trades]
   max_days` (90) and `max_gb` (50). The store drops its oldest days itself
   ([raw-trades.md](raw-trades.md)).
@@ -66,6 +75,13 @@ Four rules live elsewhere:
 - **The old volumes of a volume correction** (`repairs/daily_volume` next to
   the lake). Delete them by hand once you are sure of the correction.
 - Strategies, lab runs and their artifacts.
+- **What the trading runs did and why.** `tick_runs` (with the limits in
+  force), `portfolio_runs`, `risk_snapshots`, `position_attribution`,
+  `signal_events`, `shadow_decisions` and `shadow_portfolio_snapshots` are
+  the record behind the performance figures. `reconcile_reports` is append
+  only.
+- **When your alerts fired** (`price_alert_events`, `screen_alert_events`).
+  The console counts them and shows the last time.
 
 ## Dormant accounts
 
@@ -100,6 +116,8 @@ quarantine_days = 730
 ingest_run_days = 730
 scheduled_run_days = 120     # at least 100: the service levels count a quarter
 skipped_run_days = 7         # a job that fires all day and had nothing to do
+usage_counter_days = 90      # daily use per person
+signal_days = 0              # scores of names not picked, 0 keeps every day
 dormant_months = 24
 dormant_grace_days = 30
 ```

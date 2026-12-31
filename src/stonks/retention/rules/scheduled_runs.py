@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 
 from stonks.retention.base import RetentionContext, RetentionRule, register_rule
 from stonks.retention.settings import RetentionSettings
+from stonks.retention.state_rows import prune_state_rows
 from stonks.scheduling.config import LIVE_ORDER_ACTIONS
 from stonks.scheduling.runs import MANUAL_PREFIX, RECOVERED_SQL
 
@@ -32,10 +33,6 @@ TRADING_HISTORY_ACTIONS = LIVE_ORDER_ACTIONS | {
     "engine_start",
     "engine_stop",
 }
-
-#: Rows removed per statement. Each one is its own short write, so a first
-#: run over a long history never holds the state file.
-BATCH_ROWS = 5_000
 
 #: The run key of a job that fires on an interval is a UTC instant. A job
 #: that fires once a day has the day as its key.
@@ -57,21 +54,8 @@ class ScheduledRunsRule(RetentionRule):
         )
 
     def apply(self, ctx: RetentionContext) -> dict[str, int]:
-        assert ctx.state is not None
         due, params = _due(ctx)
-        if ctx.dry_run:
-            rows = ctx.state.sql(f"SELECT COUNT(*) AS n FROM scheduled_runs WHERE {due}", params)
-            return {"pruned": int(rows[0]["n"])}
-        pruned = 0
-        while True:
-            gone = ctx.state.execute(
-                "DELETE FROM scheduled_runs WHERE rowid IN"
-                f" (SELECT rowid FROM scheduled_runs WHERE {due} LIMIT {BATCH_ROWS})",
-                params,
-            ).rowcount
-            pruned += max(0, gone)
-            if gone < BATCH_ROWS:
-                return {"pruned": pruned}
+        return {"pruned": prune_state_rows(ctx, "scheduled_runs", due, params)}
 
 
 def _due(ctx: RetentionContext) -> tuple[str, list[str]]:

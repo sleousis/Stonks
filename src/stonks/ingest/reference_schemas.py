@@ -142,4 +142,5 @@ class IdentifierPage(FrozenRow):
     rows: tuple[InstrumentIdentifiersRow, ...] = ()
     #: Rows the page held, those with no identifier too (for paging).
     size: int = 0
-    total: int = 0
+    #: ``None``: the source does not say how many rows there are.
+    total: int | None = None

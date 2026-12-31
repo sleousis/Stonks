@@ -4,12 +4,12 @@ import {
   computed,
   inject,
   input,
-  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import { LabService } from '../../api/lab.service';
 import type { LabRunRequest, LedgerRunView } from '../../api/models';
 import { SystemService } from '../../api/system.service';
@@ -258,7 +258,7 @@ export class LedgerPage {
     }
   }
 
-  protected readonly offset = linkedSignal({ source: () => this.strategy(), computation: () => 0 });
+  protected readonly offset = queryPage('page', PAGE_SIZE, () => this.strategy());
   protected readonly runs = resource({
     params: () => ({
       strategy_class: this.strategy() || null,

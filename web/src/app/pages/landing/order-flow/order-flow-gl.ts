@@ -534,7 +534,7 @@ export class GlScene {
   private finish(p: { prog: WebGLProgram; shaders: WebGLShader[] }): Program | null {
     const gl = this.gl;
     if (!gl.getProgramParameter(p.prog, gl.LINK_STATUS)) {
-      // Kept for inspect().why: the still frame needs no alarm.
+      // i18n-ok: kept for inspect().why. The still frame needs no alarm.
       this.failed = `shader link failed: ${gl.getProgramInfoLog(p.prog) ?? ''}`.trim();
       return null;
     }

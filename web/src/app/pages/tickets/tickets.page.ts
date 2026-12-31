@@ -15,6 +15,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { OrderDraftView } from '../../api/models';
@@ -93,6 +94,7 @@ type Group = TicketRun;
   selector: 'app-tickets-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TickerName,
     GuardedSection,
     TranslatePipe,
     PageTabs,
@@ -271,6 +273,7 @@ type Group = TicketRun;
                                 [stage]="group.stage"
                               />
                             </p>
+                            <app-ticker-name class="instrument" [ticker]="t.ticker" />
                             <p class="meta">
                               @if (t.strategy_id) {
                                 <span>{{
@@ -434,6 +437,7 @@ type Group = TicketRun;
             }
             <div>
               <app-data-table
+                urlKey="tickets"
                 [caption]="'Your order tickets, newest first' | t"
                 [rows]="historyRows()"
                 [columns]="columns"

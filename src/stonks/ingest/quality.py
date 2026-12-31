@@ -55,6 +55,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
+import duckdb
 import numpy as np
 import pandas as pd
 
@@ -65,6 +66,7 @@ from stonks.ingest.quality_config import (  # noqa: F401 (the reasons are read f
     DataQualityConfig,
     QuarantineReason,
 )
+from stonks.logging import get_logger
 from stonks.store.duck import registered
 
 if TYPE_CHECKING:
@@ -82,8 +84,11 @@ WarningCode = Literal[
     "stale_bulk_day",
     "schema_drift",
     "volume_drop",
+    "not_served",
 ]
 WARNING_CODES: tuple[str, ...] = WarningCode.__args__  # type: ignore[attr-defined]
+
+_log = get_logger("stonks.ingest.quality")
 
 _PRICE_COLS = ("open", "high", "low", "close")
 _MAD_TO_SIGMA = 1.4826
@@ -486,21 +491,24 @@ def previous_closes(
     lake: DuckDBLake, tickers: Sequence[str], day: date, *, lookback_days: int = 10
 ) -> dict[str, float]:
     """Each ticker's last stored daily close before ``day``, within
-    ``lookback_days`` calendar days (tickers with none are left out)."""
+    ``lookback_days`` calendar days (tickers with none are left out). It opens
+    only the files of the years in that window: a bulk day asks for tens of
+    thousands of tickers."""
     names = list(dict.fromkeys(tickers))
     if not names:
         return {}
-    start = datetime.combine(day - timedelta(days=lookback_days), datetime.min.time())
-    end = datetime.combine(day, datetime.min.time())
-    rows = lake.con.execute(
-        f"""
-        SELECT ticker, arg_max(close, timestamp)
-          FROM {lake.bars_for(names, Interval.DAY_1)}
-         WHERE interval = '1d' AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?
-         GROUP BY ticker
-        """,
-        [names, start, end],
-    ).fetchall()
+    start = day - timedelta(days=lookback_days)
+    sql = (
+        "SELECT ticker, arg_max(close, date) FROM {rel}"
+        " WHERE ticker = ANY(?) AND date >= ? AND date < ? GROUP BY ticker"
+    )
+    params = [names, start, day]
+    window = lake.prices_window(names, start, day - timedelta(days=1))
+    try:
+        rows = lake.con.execute(sql.format(rel=window), params).fetchall()
+    except duckdb.IOException as exc:  # the index names a file the disk lost
+        _log.warning("quality.window_read_failed", error=str(exc))
+        rows = lake.con.execute(sql.format(rel=lake.prices_for(names)), params).fetchall()
     return {str(t): float(c) for t, c in rows if c is not None}
 
 
