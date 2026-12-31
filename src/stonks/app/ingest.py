@@ -14,7 +14,7 @@ from pydantic import BaseModel, field_validator, model_validator
 from stonks.app import ingest_kinds
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
-from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.jobs import Job, JobContext, JobFailedWithResult, JobRunner
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.part_cursor import PartCursor, park_asked
@@ -562,7 +562,10 @@ class IngestService:
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> IngestResultView:
         request = IngestRequest.model_validate(params)
         try:
-            return self.run(request, progress=ctx)
+            view = self.run(request, progress=ctx)
+            if view.tickers_failed and not view.tickers_ok:
+                raise self._all_failed(view)
+            return view
         except Exception as exc:
             if not ctx.cancel_requested:
                 owner = self._runner.store.get(ctx.job_id).owner_id
@@ -574,6 +577,18 @@ class IngestService:
                     error=format_exception(exc),
                 )
             raise
+
+    def _all_failed(self, view: IngestResultView) -> JobFailedWithResult:
+        """Why the job behind ``view`` fails: the sentence its run keeps,
+        with the raw error for admins."""
+        with self._ctx.lake() as lake:
+            row = lake.con.execute(
+                "SELECT error, error_detail FROM ingest_runs WHERE id = ?", [view.run_id]
+            ).fetchone()
+        said, raw = row or (None, None)
+        failed = JobFailedWithResult(said or ALL_FAILED, view)
+        failed.with_detail(raw)
+        return failed
 
     def _audit_cancel(self, job: Job, actor: str) -> None:
         """The runner's cancel hook: one ``ingest.cancel`` row per cancel."""
@@ -613,6 +628,9 @@ class IngestService:
         except Exception as exc:
             _log.error("ingest.audit_failed", action=action, job_id=job_id, error=str(exc))
 
+
+#: Why an update ended with nothing, when its run kept no sentence of its own.
+ALL_FAILED = "Every item of this update failed. An admin can see the details."
 
 _RUN_FIELDS = frozenset(IngestRunView.model_fields) - {"quality"}
 
