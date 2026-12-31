@@ -96,6 +96,9 @@ _log = get_logger("stonks.price_alerts")
 #: Extra calendar days of history loaded beyond the longest window: how long
 #: the app may be off with no close left unchecked.
 HISTORY_PAD_DAYS = 31
+#: A ticker whose newest close is older than this many calendar days, and
+#: known to the rule already, counts as one without a price.
+NO_PRICE_AFTER_DAYS = 10
 #: Percent a price must move back past a crossing's level before the rule
 #: fires again for that ticker (REQ-NOTIF-PRICE-9).
 DEFAULT_REARM_PCT = 0.5
@@ -481,7 +484,7 @@ def run_price_alerts_from(
         outcomes: list[Firing] = []
         for ticker in rule.tickers:
             last = seen.get((rule.id, ticker))
-            observed = _observations(inputs, ticker, last, intraday)
+            observed = _observations(inputs, ticker, last, as_of, intraday)
             if not intraday:
                 closes = inputs.history.get(ticker)
                 if not closes or (as_of - closes[-1][0]).days > STALE_AFTER_DAYS:
@@ -664,7 +667,7 @@ _FLAGGED_SQL = "SELECT id FROM price_alert_rules WHERE no_price_runs > 0"
 
 
 def _observations(
-    inputs: PriceInputs, ticker: str, last: Seen | None, intraday: bool
+    inputs: PriceInputs, ticker: str, last: Seen | None, as_of: date, intraday: bool
 ) -> list[tuple[Observation, list[tuple[date, float]]]] | None:
     """The prices of ``ticker`` a rule has not seen since ``last``, oldest
     first, each with the daily closes up to it. ``None`` when the run has no
@@ -673,6 +676,11 @@ def _observations(
     if not intraday:
         if not bars:
             return None
+        newest = bars[-1][0]
+        if (as_of - newest).days > NO_PRICE_AFTER_DAYS and (
+            last is None or already_seen(last.at, newest.isoformat())
+        ):
+            return None  # the ticker stopped trading, or its prices stopped coming
         first = len(bars) - 1
         while last is not None and first > 0:
             if already_seen(last.at, bars[first - 1][0].isoformat()):

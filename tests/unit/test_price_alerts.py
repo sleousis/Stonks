@@ -335,6 +335,26 @@ def test_a_new_rule_does_not_look_back(state, lake):
     assert out.checked == 1 and out.fired == 0
 
 
+def test_a_ticker_whose_closes_stopped_counts_as_one_without_a_price(state, lake):
+    """Looking back a month must not hide that nothing new comes in."""
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-13", 105.0), ("2026-03-16", 105.0)])
+    _add_rule(state, "pal_s", alice, "crosses_below", ticker="UP.US", level=100.0)
+    run_price_alerts(state, lake, as_of=date(2026, 3, 16), publish=[].append, now=NOW)
+    out = run_price_alerts(state, lake, as_of=date(2026, 3, 30), publish=[].append, now=NOW)
+    assert out.skipped_no_price == 1 and out.no_price_tickers == ("UP.US",)
+
+
+def test_an_old_close_the_rule_never_saw_is_still_checked(state, lake):
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-13", 105.0)])
+    _add_rule(state, "pal_o", alice, "crosses_below", ticker="UP.US", level=100.0)
+    run_price_alerts(state, lake, as_of=date(2026, 3, 13), publish=[].append, now=NOW)
+    _bars(lake, "UP.US", [("2026-03-16", 97.0)])
+    out = run_price_alerts(state, lake, as_of=date(2026, 3, 30), publish=[].append, now=NOW)
+    assert out.fired == 1 and out.skipped_no_price == 0
+
+
 def test_a_ticker_back_on_a_watchlist_starts_from_the_next_close(state, lake):
     alice = _user(state, "alice")
     _bars(lake, "UP.US", [("2026-03-30", 105.0)])
