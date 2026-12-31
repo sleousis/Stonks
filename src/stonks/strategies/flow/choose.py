@@ -15,7 +15,7 @@ from stonks.strategies.flow.words import Words
 
 ASSET_CLASSES = Setting(
     Words("Kinds", "Είδη"),
-    Words("What kinds of names it may trade.", "Τι είδους τίτλους μπορεί να συναλλάσσεται."),
+    Words("What kinds of assets it may trade.", "Τι είδους τίτλους μπορεί να συναλλάσσεται."),
     choices={
         "equity": Words("Stocks", "Μετοχές"),
         "crypto": Words("Crypto", "Κρυπτονομίσματα"),

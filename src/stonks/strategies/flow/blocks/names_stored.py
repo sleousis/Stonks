@@ -18,7 +18,7 @@ class NamesStored(ChooseFrom):
     name = Words("A stored list", "Μια αποθηκευμένη λίστα")
     trade_name = Words("Universe", "Σύμπαν τίτλων")
     sentence = Words(
-        "The members of a universe as they were on each day, names that left later included. The "
+        "The members of a universe as they were on each day, stocks that left later included. The "
         "daily trading run scores the strategy over this list too.",
         "Τα μέλη ενός σύμπαντος όπως ήταν κάθε ημέρα, μαζί με όσα έφυγαν αργότερα. Και ο "
         "καθημερινός κύκλος συναλλαγών βαθμολογεί τη στρατηγική σε αυτή τη λίστα.",

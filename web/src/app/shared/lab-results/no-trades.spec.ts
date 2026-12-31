@@ -11,7 +11,7 @@ describe('noTradesText', () => {
 
   it('names the strategy in words, never by its id', () => {
     expect(noTradesText(view('rule_based'))).toBe(
-      'Rule based gave no buy signal on any of the 420 days for the 3 names it was asked about.',
+      'Rule based gave no buy signal on any of the 420 days for the 3 stocks it was asked about.',
     );
     expect(noTradesText(view('momentum_3fa9c21b'))).toContain('Momentum 3fa9 gave');
   });

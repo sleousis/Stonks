@@ -19,8 +19,8 @@ class Ema(Measure):
     question = RISING
     place = 20
     name = Words(
-        "Average price, newer days count more",
-        "Μέση τιμή με βάρος στις πρόσφατες μέρες",
+        "Weighted average price",
+        "Σταθμισμένη μέση τιμή",
     )
     trade_name = Words(
         "Exponential moving average (EMA)",

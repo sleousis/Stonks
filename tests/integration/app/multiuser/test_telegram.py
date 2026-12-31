@@ -423,6 +423,57 @@ def test_today_is_the_persons_day(client, people, app, books, settings):
     assert f"Today ({(now + offset).date().isoformat()})" in api.replies(1)[-1]
 
 
+def test_today_leaves_a_deposit_out_of_the_change(client, people, app, books, settings):
+    """U-04, by hand: 1,000 yesterday, 500 paid in today, no trade, so 0 was
+    made and never +500. A deposit in money without an exchange rate leaves
+    the change unknown, and the bot says why."""
+    from stonks.accounts import UserRepository
+
+    alice, pid = people["alice"], books["alice"]
+    now = datetime.now(UTC)
+    with SqliteState(settings.state.path) as state:
+        UserRepository(state).set_timezone(alice["id"], "UTC", actor="service:test")
+        state.execute("UPDATE portfolio_snapshots SET positions_json = '{}'")
+        state.execute(
+            "INSERT INTO portfolio_snapshots (tick_id, as_of, taken_at, cash, positions_json,"
+            " total_value, portfolio_id) VALUES (NULL, ?, ?, 1000, '{}', 1000, ?)",
+            [
+                (now - timedelta(days=1)).date().isoformat(),
+                (now - timedelta(days=1)).isoformat(),
+                pid,
+            ],
+        )
+    paid = client.post(
+        f"/api/portfolios/{pid}/cash-flows",
+        json={"kind": "deposit", "amount": 500, "flow_date": now.date().isoformat()},
+        headers=alice["headers"],
+    )
+    assert paid.status_code == 201, paid.text
+    bot, api = _bot(app)
+    api.push(1, f"/link {_code(client, people, 'alice')}")
+    api.push(1, "/today")
+    bot.poll_once(timeout=0)
+    assert "P&L change: +0.00 (+0.00%)" in api.replies(1)[-1]
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, status, created_at,"
+            " updated_at) VALUES ('c1', ?, 'fake', 'active', ?, ?)",
+            [alice["id"], now.isoformat(), now.isoformat()],
+        )
+        state.execute(
+            "INSERT INTO broker_activities (connection_id, portfolio_id, external_account_id,"
+            " provider_activity_id, kind, amount, currency, trade_date, synced_at)"
+            " VALUES ('c1', ?, 'a1', 'x1', 'deposit', 100, 'XAU', ?, ?)",
+            [pid, now.date().isoformat(), now.isoformat()],
+        )
+    api.push(1, "/today")
+    bot.poll_once(timeout=0)
+    assert (
+        "P&L change: not known, a deposit or withdrawal has no exchange rate"
+        in (api.replies(1)[-1])
+    )
+
+
 def test_a_restart_drops_a_pending_kill_and_says_send_kill_again(client, people, app, settings):
     """REQ-NOTIF-TG-12: the confirmation lives in memory, so after a restart
     the typed phrase fails closed with a reason."""

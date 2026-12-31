@@ -1,4 +1,4 @@
-import type { LedgerRunDetail } from '../../api/models';
+import type { LedgerRunDetail, LedgerRunView } from '../../api/models';
 import { formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import {
@@ -22,6 +22,33 @@ export interface NamedRun {
   name: string;
   strategy: string;
   run: LedgerRunDetail;
+}
+
+/**
+ * One name per run. Runs of one strategy that started in the same minute
+ * share strategy and time, so they are numbered, the oldest first (U-24).
+ */
+export function runNames(
+  runs: readonly LedgerRunView[],
+  plain: (r: LedgerRunView) => string,
+): Map<string, string> {
+  const same = new Map<string, LedgerRunView[]>();
+  for (const r of runs) same.set(plain(r), [...(same.get(plain(r)) ?? []), r]);
+  const out = new Map<string, string>();
+  for (const [name, group] of same) {
+    const oldest = [...group].sort(
+      (x, y) => Date.parse(x.started_at) - Date.parse(y.started_at) || x.id.localeCompare(y.id),
+    );
+    oldest.forEach((r, i) =>
+      out.set(
+        r.id,
+        group.length === 1
+          ? name
+          : t('{name}, run {n} of {total}', { name, n: i + 1, total: group.length }),
+      ),
+    );
+  }
+  return out;
 }
 
 export function runSide({ name, run }: NamedRun): CompareSide {

@@ -8,10 +8,13 @@ tear sheet and the factor bench test."""
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from stonks.screener.data import ScreenData
 from stonks.screener.metrics.base import ScreenMetric
+
+if TYPE_CHECKING:  # pragma: no cover
+    from stonks.factors.base import Factor
 
 
 class _SetupMetric(ScreenMetric):
@@ -19,8 +22,14 @@ class _SetupMetric(ScreenMetric):
     group = "price"
     unit = "ratio"
 
+    @property
+    def factor(self) -> Factor:
+        from stonks.factors.registry import get_factor
+
+        return get_factor(self.factor_id)
+
     def compute(self, data: ScreenData) -> dict[str, float]:
-        return data.factor_values(self.factor_id)
+        return data.values_of(self.factor)
 
 
 class Engulfing(_SetupMetric):
