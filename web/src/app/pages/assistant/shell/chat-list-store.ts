@@ -28,6 +28,30 @@ interface TabMessage {
   id: string;
 }
 
+/** The old values of what `change` set, for each field that still shows it. */
+function undoneWhereUnchanged(
+  before: ChatSummary,
+  now: ChatSummary,
+  change: Partial<ChatSummary>,
+): Partial<ChatSummary> {
+  const keys = (Object.keys(change) as (keyof ChatSummary)[]).filter((k) => now[k] === change[k]);
+  return Object.fromEntries(keys.map((k) => [k, before[k]]));
+}
+
+/** `rows` with `c` again, below the nearest row that stood above it in `before`. */
+function putBack(
+  rows: readonly ChatSummary[],
+  c: ChatSummary,
+  before: readonly ChatSummary[],
+): ChatSummary[] {
+  if (rows.some((r) => r.id === c.id)) return [...rows];
+  const at = before.findIndex((r) => r.id === c.id);
+  if (at < 0) return [...rows];
+  const above = new Set(before.slice(0, at).map((r) => r.id));
+  const place = rows.reduce((at, r, i) => (above.has(r.id) ? i + 1 : at), 0);
+  return [...rows.slice(0, place), before[at], ...rows.slice(place)];
+}
+
 /**
  * The conversation list (spec 9.10): pages of 50, title filter on the
  * client over the loaded rows and those the server finds past them, message
@@ -63,6 +87,8 @@ export class ChatListStore {
   readonly hits = signal<readonly SearchHit[] | null>(null);
   readonly searching = signal(false);
   readonly searchError = signal<unknown>(null);
+  /** Counts reads of the first page, so only the newest one's answer is shown. */
+  private listRead = 0;
   /** Counts message searches, so only the newest one's answer is shown. */
   private textSearch = 0;
 
@@ -110,10 +136,12 @@ export class ChatListStore {
 
   /** First page again (and on refresh): marks and titles follow the server. */
   async load(): Promise<void> {
+    const turn = ++this.listRead;
     this.state.set('loading');
     this.error.set(null);
     try {
       const page = await this.api.page(0);
+      if (turn !== this.listRead) return;
       this.rows.set(page.items);
       this.next = page.nextCursor;
       this.hasMore.set(page.nextCursor !== null);
@@ -121,6 +149,7 @@ export class ChatListStore {
       // The first page replaced the rows a running title search had found.
       if (this.titleQuery) this.findTitles(this.titleQuery);
     } catch (err) {
+      if (turn !== this.listRead) return;
       this.error.set(err);
       this.state.set('error');
     }
@@ -129,13 +158,17 @@ export class ChatListStore {
   async loadMore(): Promise<void> {
     if (!this.next || this.loadingMore()) return;
     this.loadingMore.set(true);
+    const turn = this.listRead;
     try {
       const page = await this.api.page(Number(this.next));
+      // The list was read anew meanwhile: this page followed the old one.
+      if (turn !== this.listRead) return;
       const have = new Set(this.rows().map((c) => c.id));
       this.rows.update((rows) => [...rows, ...page.items.filter((c) => !have.has(c.id))]);
       this.next = page.nextCursor;
       this.hasMore.set(page.nextCursor !== null);
     } catch (err) {
+      if (turn !== this.listRead) return;
       this.error.set(err);
       this.state.set('error');
     } finally {
@@ -183,18 +216,21 @@ export class ChatListStore {
     return ok;
   }
 
-  /** A change to one chat, shown at once and undone if the server refuses. */
+  /**
+   * A change to one chat, shown at once. If the server refuses it, only what it
+   * set is undone, and only where nothing newer came after it.
+   */
   async patch(id: string, patch: ChatPatch): Promise<boolean> {
-    const before = this.rows();
-    this.rows.update((rows) =>
-      rows.map((c) => (c.id === id ? { ...c, ...(patch as Partial<ChatSummary>) } : c)),
-    );
+    const before = this.find(id);
+    const change = patch as Partial<ChatSummary>;
+    this.touch(id, change);
     try {
       const saved = await this.api.update(id, patch);
       this.rows.update((rows) => rows.map((c) => (c.id === id ? { ...c, ...saved } : c)));
       return true;
     } catch {
-      this.rows.set(before);
+      const now = this.find(id);
+      if (before && now) this.touch(id, undoneWhereUnchanged(before, now, change));
       return false;
     }
   }
@@ -221,7 +257,7 @@ export class ChatListStore {
     try {
       await sent;
     } catch (err) {
-      this.rows.set(before);
+      this.rows.update((rows) => putBack(rows, c, before));
       this.toasts.error(errorMessage(err), t('Could not delete the chat'));
       return false;
     }

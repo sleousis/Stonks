@@ -323,7 +323,7 @@ Note on CHAT-MEM-13 and 14: built (2026-12-22). The turn context, before the dat
 | ID | Requirement | Priority | Source |
 |---|---|---|---|
 | CHAT-LIST-1 | The conversation list has a search box that filters by title. | must | existing |
-| CHAT-LIST-2 | A conversation can be renamed. | must | existing |
+| CHAT-LIST-2 | A conversation can be renamed. | must | existing; a refused change undoes only what it set: `web/src/app/pages/assistant/shell/chat-list-store.ts`, `web/src/app/pages/assistant/shell/chat-list-store.spec.ts` |
 | CHAT-LIST-3 | Deleting a conversation shows an Undo toast for 10 s that stays while it has focus or pointer hover and is reachable by keyboard, then the chat sits fully restorable in "Recently deleted" for 7 days (admin setting) before the hard purge in CHAT-PRIV-3. | must | existing, critic, VR (WCAG 2.2.1); Owner CHAT3: 7 days (2026-12-06) |
 | CHAT-LIST-4 | A new conversation gets an automatic title from its first exchange, which the user can change. | must | existing |
 | CHAT-LIST-5 | A conversation can pin a skill, the list shows it, and every turn in that chat uses it. | must | existing |
