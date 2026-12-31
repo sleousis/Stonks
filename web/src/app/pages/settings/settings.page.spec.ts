@@ -4,7 +4,13 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import type { BrokerInfo, CostModelPreset, DataSourceInfo, MeView } from '../../api/models';
+import type {
+  BrokerInfo,
+  CostModelPreset,
+  DataSourceInfo,
+  MeView,
+  PublishingView,
+} from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { FeatureFlagsService } from '../../core/features/feature-flags.service';
@@ -48,6 +54,17 @@ const COSTS: CostModelPreset[] = [
   },
 ];
 
+/** Whether this install may publish records: off, as it ships. */
+const PUBLISHING: PublishingView = {
+  open: false,
+  switch_on: false,
+  blockers: [{ code: 'legal_check', text: 'x' }],
+  legal_check: null,
+  data_agreement: null,
+  index_allowed: false,
+  base_url: '',
+};
+
 describe('SettingsPage', () => {
   let fixture: ComponentFixture<SettingsPage>;
   let http: HttpTestingController;
@@ -84,6 +101,7 @@ describe('SettingsPage', () => {
     fixture.detectChanges();
     if (label === 'System') {
       (await nextRequest(http, '/api/settings/system')).flush({ items: [] });
+      (await nextRequest(http, '/api/records/publishing')).flush(PUBLISHING);
     }
     await tick();
     fixture.detectChanges();
@@ -191,6 +209,7 @@ describe('SettingsPage', () => {
     (await nextRequest(http, '/api/sources')).flush(SOURCES);
     (await nextRequest(http, '/api/lab/cost-models')).flush(COSTS);
     (await nextRequest(http, '/api/settings/system')).flush({ items: [] });
+    (await nextRequest(http, '/api/records/publishing')).flush(PUBLISHING);
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('System settings');

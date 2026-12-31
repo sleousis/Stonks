@@ -290,6 +290,11 @@ class IngestPipeline:
         last = {str(t): cast(date, pd.Timestamp(ts).date()) for t, ts in rows}
         return {t: day for t, day in last.items() if day < since}
 
+    @property
+    def lake(self) -> DuckDBLake:
+        """The lake this pipeline writes."""
+        return self._lake
+
     def run_intraday_bars(
         self,
         tickers: Sequence[str],

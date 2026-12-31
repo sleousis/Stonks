@@ -31,6 +31,7 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   price_alerts: msg('Price alerts'),
   notification_digest: msg('Daily alert summaries'),
   model_retrain: msg('Model retraining'),
+  trial_reruns: msg('Weekly rerun of strategies on trial'),
   live_reconcile: msg('Broker check'),
   calendars_refresh: msg('Calendar update'),
   live_submit: msg('Send approved orders'),
@@ -42,6 +43,7 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   live_margin: msg('Margin check'),
   engine_start: msg('Intraday engine start'),
   engine_stop: msg('Intraday engine stop'),
+  stream_final: msg('Final prices of the day'),
   controls_review: msg('Controls review reminder'),
 };
 

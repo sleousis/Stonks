@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [records](#records-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## Conventions
 
@@ -327,6 +327,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 |--------|------|---------|------|---------|----------|
 | GET | `/api/charts/compare` | Compare Charts | sign-in |  | [CompareView](#compareview) |
 | GET | `/api/charts/forecast-models` | List Fan Models | `lab.run` |  | list[[ForecastModelView](#forecastmodelview)] |
+| GET | `/api/charts/returns` | Return Lines | `data.read` |  | [ReturnLinesView](#returnlinesview) |
 | GET | `/api/charts/{ticker}` | Get Chart | sign-in |  | [ChartView](#chartview) |
 | POST | `/api/charts/{ticker}/fetch` | Fetch Chart Data | `lab.run` |  | [Job](#job) |
 | GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | `lab.run` |  | [ForecastFanView](#forecastfanview) |
@@ -518,10 +519,12 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/health/price-check` | Latest Price Check | sign-in |  | [PriceCheckView](#pricecheckview) \| null |
 | POST | `/api/health/price-check/run` | Run Price Check | `operations.run` | [PriceCheckRunBody](#pricecheckrunbody) | [PriceCheckRunView](#pricecheckrunview) |
 | GET | `/api/health/ready` | Readiness probe (state migrated, lake present) | none |  | [ProbeView](#probeview) |
+| POST | `/api/health/real-money-records/run` | Run Real Money Records | `operations.run` | [RerunBody](#rerunbody) | [RealMoneyRecordsView](#realmoneyrecordsview) |
 | GET | `/api/health/report` | Health Report | sign-in |  | [HealthReportView](#healthreportview) |
 | POST | `/api/health/run` | Run Health Checks | `operations.run` | [HealthRunRequest](#healthrunrequest) | [HealthReportView](#healthreportview) |
 | GET | `/api/health/sample-check` | Latest Sample Check | sign-in |  | [SampleCheckView](#samplecheckview) \| null |
 | POST | `/api/health/sample-check/run` | Run Sample Check | `operations.run` | [SampleCheckRunBody](#samplecheckrunbody) | [SampleCheckRunView](#samplecheckrunview) |
+| POST | `/api/health/trial-reruns/run` | Run Trial Reruns | `operations.run` | [RerunBody](#rerunbody) | [TrialRerunsView](#trialrerunsview) |
 
 ## ingest endpoints
 
@@ -848,15 +851,23 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/buyable` | Check Buyable | sign-in |  | [BuyableView](#buyableview) |
 | GET | `/api/plans` | List Plans | sign-in |  | [Page_PlanView_](#page_planview_) |
 | POST | `/api/plans` | Create Plan | `portfolio.manage` | [PlanCreate](#plancreate) | [PlanView](#planview) |
+| POST | `/api/plans/preview` | Preview Plan | `data.read` | [PlanPreviewAsk](#planpreviewask) | [PlanPreviewView](#planpreviewview) |
 | POST | `/api/plans/run` | Run Plans | `operations.run` | [PlanRunRequest](#planrunrequest) \| null | [PlanRunView](#planrunview) |
 | GET | `/api/plans/{plan_id}` | Get Plan | sign-in |  | [PlanView](#planview) |
 | PUT | `/api/plans/{plan_id}` | Change Plan | `portfolio.manage` | [PlanTerms](#planterms) | [PlanView](#planview) |
 | POST | `/api/plans/{plan_id}/actions` | Act On Plan | `portfolio.manage` | [PlanActionRequest](#planactionrequest) | [PlanView](#planview) |
 | GET | `/api/plans/{plan_id}/dates` | List Plan Dates | sign-in |  | [Page_PlanDateView_](#page_plandateview_) |
+| POST | `/api/plans/{plan_id}/dates/{due_date}/answer` | Answer Plan Date | `portfolio.manage` | [PlanAnswer](#plananswer) | [PlanDateView](#plandateview) |
 | POST | `/api/plans/{plan_id}/dates/{due_date}/catch-up` | Catch Up Plan Date | `portfolio.manage` |  | [PlanDateView](#plandateview) |
 | POST | `/api/plans/{plan_id}/dates/{due_date}/lines/{ticker}` | Mark Plan Line | `portfolio.manage` | [PlanLineMark](#planlinemark) | [PlanBuyLineView](#planbuylineview) |
+| POST | `/api/plans/{plan_id}/drafts` | Draft Plan Change | `portfolio.manage` | [PlanDraftCreate](#plandraftcreate) | [PlanDraftView](#plandraftview) |
+| POST | `/api/plans/{plan_id}/drafts/{draft_id}/apply` | Apply Plan Draft | `portfolio.manage` |  | [PlanView](#planview) |
+| POST | `/api/plans/{plan_id}/drafts/{draft_id}/discard` | Discard Plan Draft | `portfolio.manage` |  | [PlanView](#planview) |
+| GET | `/api/plans/{plan_id}/rebalance` | Rebalance Plan | sign-in |  | [PlanRebalanceView](#planrebalanceview) |
+| GET | `/api/plans/{plan_id}/replay` | Replay Plan | sign-in |  | [PlanReplayView](#planreplayview) |
 
 ## platform endpoints
 
@@ -896,6 +907,9 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
+| GET | `/api/portfolios/{portfolio_id}/intraday` | Get Intraday | `data.read` |  | [IntradaySetupView](#intradaysetupview) |
+| PUT | `/api/portfolios/{portfolio_id}/intraday` | Set Intraday | `paper.manage` | [IntradayPlan](#intradayplan) | [IntradaySetupView](#intradaysetupview) |
+| DELETE | `/api/portfolios/{portfolio_id}/intraday` | Turn Off Intraday | `paper.manage` |  |  |
 | GET | `/api/portfolios/{portfolio_id}/risk-limits` | Get Portfolio Risk Limits | `data.read` |  | [PortfolioLimitsView](#portfoliolimitsview) |
 | PUT | `/api/portfolios/{portfolio_id}/risk-limits` | Set Portfolio Risk Limits | `paper.manage` | [PortfolioLimitsUpdate](#portfoliolimitsupdate) | [PortfolioLimitsView](#portfoliolimitsview) |
 | GET | `/api/portfolios/{portfolio_id}/shares` | List Shares | `data.read` |  | [Page_PortfolioShareView_](#page_portfolioshareview_) |
@@ -941,6 +955,21 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 |--------|------|---------|------|---------|----------|
 | GET | `/api/reconcile/reports` | List Reconcile Reports | `data.read` |  | [Page_ReconcileReportView_](#page_reconcilereportview_) |
 | GET | `/api/reconcile/reports/{report_id}` | Get Reconcile Report | `data.read` |  | [ReconcileReportView](#reconcilereportview) |
+
+## records endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#records)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/portfolios/{portfolio_id}/records` | List Records | `data.read` |  | [Page_RecordView_](#page_recordview_) |
+| GET | `/api/records/publishing` | Get Publishing | `data.read` |  | [PublishingView](#publishingview) |
+| POST | `/api/records/publishing/checks` | Add Publish Check | `settings.manage` | [PublishCheckBody](#publishcheckbody) | [PublishingView](#publishingview) |
+| PUT | `/api/records/publishing/switch` | Set Publish Switch | `settings.manage` | [PublishSwitchBody](#publishswitchbody) | [PublishingView](#publishingview) |
+| GET | `/api/records/{record_id}/public-files` | Preview Files | `data.read` |  | [PublicFilesView](#publicfilesview) |
+| POST | `/api/records/{record_id}/publish` | Publish Record | `records.publish` | [PublishBody](#publishbody) | [RecordView](#recordview) |
+| PUT | `/api/records/{record_id}/timestamps` | Set Timestamps | `portfolio.trade` | [RecordTimestampsBody](#recordtimestampsbody) | [RecordView](#recordview) |
+| POST | `/api/records/{record_id}/withdraw` | Withdraw Record | `portfolio.trade` |  | [RecordView](#recordview) |
 
 ## requests endpoints
 
@@ -1384,6 +1413,8 @@ it leaves a `request.refused` row in the audit log.
 | `password_change_required` | 403 | You still use the first password an admin set. | Choose your own password, then try again. Audited. |
 | `password_unchanged` | 422 | The new password is the one you already have. | Choose a different password. |
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
+| `plan_draft_only` | 409 | A change to a real-money plan cannot be made from here. | Send it as a draft. The plan's owner applies it in the web app. Audited. |
+| `plan_split_question` | 409 | The numbers look like shares from before a split. | Say whether they are old or new shares and send them again. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
 | `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
 | `precondition_failed` | 412 | The item changed since you read it. | Read it again, then send your change based on the newer version. |
@@ -1489,6 +1520,8 @@ The last request for trader access.
 | `allow_short` | boolean | no |  |
 | `base_currency` | string | no |  |
 | `client_class` | "retail" \| "professional" | no |  |
+| `day_trading_confirmed_on` | date \| null | no |  |
+| `day_trading_rule` | "pattern_day_trader" \| "intraday_margin" \| "none" \| null | no |  |
 | `fx_policy` | "refuse" \| "convert" | no |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `wash_sale_mode` | "warn" \| "block" | no |  |
@@ -1501,6 +1534,8 @@ The last request for trader access.
 | `allow_short` | boolean | no |  |
 | `base_currency` | string | no |  |
 | `client_class` | "retail" \| "professional" | no |  |
+| `day_trading_confirmed_on` | date \| null | no |  |
+| `day_trading_rule` | "pattern_day_trader" \| "intraday_margin" \| "none" \| null | no |  |
 | `fx_policy` | "refuse" \| "convert" | no |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -2728,6 +2763,21 @@ One item a bulk route could not act on.
 | `id` | string | yes |  |
 | `reason` | string | yes |  |
 
+### BuyableView
+
+Whether your account may buy the instruments with real money.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asked` | integer | no | How many instruments were checked. |
+| `blocked` | integer | no | How many your account may not buy. |
+| `buyable` | boolean \| null | no | True when every instrument is. |
+| `checked` | boolean | yes | False: Stonks does not know enough about your account. |
+| `jurisdiction` | string \| null | no |  |
+| `names` | list[[UnbuyableName](#unbuyablename)] | no | Up to 5 of them, each with its reason. |
+| `not_checked` | string \| null | no | What to fill in, or why not. |
+| `portfolio_id` | string \| null | no | The portfolio that was asked. |
+
 ### CalendarBucketView
 
 | Field | Type | Required | Description |
@@ -3810,7 +3860,7 @@ The open operational halt, when stale or disputed prices opened it.
 | `books` | list[[HoldBook](#holdbook)] | yes |  |
 | `halt_id` | integer | yes |  |
 | `more` | integer | no |  |
-| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "backup_source" \| "source_gone" | yes |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "not_trading" \| "backup_source" \| "source_gone" | yes |  |
 | `since` | string | yes |  |
 | `tickers` | list[string] | yes |  |
 
@@ -5839,6 +5889,27 @@ How a conversion before a buy is sized and costed.
 | `rate_day` | date \| null | no |  |
 | `stale` | boolean | no |  |
 
+### GapMonthView
+
+One calendar month of the gap between the real result and its replayed test, split by cause (REQ-LEAD-GAP-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `explained` | boolean | yes |  |
+| `gap_bps` | number | yes |  |
+| `limit_bps` | number | yes |  |
+| `month` | string | yes |  |
+| `parts` | list[[GapPartView](#gappartview)] | yes |  |
+| `sessions` | integer | yes |  |
+| `verdict` | "Explained" \| "Not explained" | yes |  |
+
+### GapPartView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bps` | number | yes |  |
+| `part` | "costs" \| "price" \| "currency" \| "blocked_or_rounded" \| "not_filled" \| "halts_and_people" \| "revised_data" \| "unexplained" | yes |  |
+
 ### GateCheckView
 
 | Field | Type | Required | Description |
@@ -6183,7 +6254,7 @@ New buys of ``ticker`` our data held back.
 | `as_of` | date \| null | yes |  |
 | `books` | list[[HoldBook](#holdbook)] | yes |  |
 | `detail` | string | yes |  |
-| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "backup_source" \| "source_gone" | yes |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "not_trading" \| "backup_source" \| "source_gone" | yes |  |
 | `ticker` | string | yes |  |
 
 ### HeldTickerView
@@ -6529,7 +6600,7 @@ A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "europe" \| "statement_audit" \| "estimates" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "europe" \| "statement_audit" \| "stream_final" \| "estimates" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `parts` | list["profile" \| "dividends" \| "splits" \| "market_cap" \| "news" \| "sentiment" \| "insiders"] | no |  |
@@ -6660,6 +6731,26 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `is_intraday` | boolean | yes |  |
 | `seconds` | integer | yes |  |
 
+### IntradayCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `measured` | number \| null | yes |  |
+| `name` | "intraday_sessions" \| "intraday_orders" \| "intraday_no_drift" \| "intraday_fill_cost" | yes |  |
+| `passed` | boolean | yes |  |
+| `required` | number \| null | yes |  |
+
+### IntradayDayView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | "waiting" \| "same" \| "differs" \| "not_checked" | yes |  |
+| `day` | date | yes |  |
+| `details` | list[string] | yes |  |
+| `filled_orders` | integer | yes |  |
+| `finished` | boolean | yes |  |
+| `orders` | integer | yes |  |
+
 ### IntradayDrawdownSettings
 
 ``(drawdown from the day's high, size)`` levels; ``None`` is off.
@@ -6684,6 +6775,20 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `max_orders_per_day` | integer \| null | no |  |
 | `max_orders_per_minute` | integer \| null | no |  |
 
+### IntradayPlan
+
+What to trade during the day, and within which limits.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `close_at_limit` | boolean | no |  |
+| `entry_cutoff_minutes` | integer | no |  |
+| `entry_delay_minutes` | integer | no |  |
+| `flatten_at_close` | boolean | no |  |
+| `loss_limit` | number | yes |  |
+| `strategy_id` | string | yes |  |
+| `tickers` | list[string] | yes |  |
+
 ### IntradayPnlView
 
 | Field | Type | Required | Description |
@@ -6691,6 +6796,23 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `available` | boolean | yes |  |
 | `note` | string | yes |  |
 | `snapshot_minutes` | integer | yes |  |
+
+### IntradaySetupView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocked` | string \| null | no |  |
+| `checklist` | list[[IntradayCheckView](#intradaycheckview)] | no |  |
+| `days` | list[[IntradayDayView](#intradaydayview)] | no |  |
+| `largest_loss_limit` | number | yes |  |
+| `max_tickers` | integer | no |  |
+| `next_open` | date-time \| null | no |  |
+| `on` | boolean | no |  |
+| `plan` | [IntradayPlan](#intradayplan) \| null | no |  |
+| `portfolio_id` | string | yes |  |
+| `strategies` | list[[IntradayStrategyView](#intradaystrategyview)] | yes |  |
+| `trading_now` | boolean | no |  |
+| `usual_loss_limit` | number | yes |  |
 
 ### IntradaySnapshotPage
 
@@ -6734,6 +6856,14 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `max_bar_age_seconds` | integer \| null | no |  |
+
+### IntradayStrategyView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `summary` | string | yes |  |
+| `title` | string | yes |  |
 
 ### InviteAcceptRequest
 
@@ -7557,6 +7687,7 @@ One page of the instruments listed on ``as_of``.
 | `events` | list[[RecordEventView](#recordeventview)] | yes |  |
 | `expectation` | [ExpectationView](#expectationview) \| null | yes |  |
 | `first_day` | date \| null | yes |  |
+| `gap_months` | list[[GapMonthView](#gapmonthview)] | no |  |
 | `gap_sentence` | string | yes |  |
 | `phrase` | "on_track" \| "below_test" \| "too_early" | yes |  |
 | `phrase_reason` | string | yes |  |
@@ -8358,6 +8489,16 @@ A scheduled trading run that did not finish within :data:`MISSED_RUN_GRACE` of i
 | `due_at` | date-time | yes |  |
 | `job` | string | yes |  |
 | `reason` | string | yes |  |
+
+### MissingLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `first_day` | date \| null | no |  |
+| `id` | string | yes |  |
+| `kind` | "ticker" \| "strategy" | yes |  |
+| `name` | string | yes |  |
+| `reason` | "unknown" \| "no_values" \| "starts_later" | yes |  |
 
 ### MistakeFlagView
 
@@ -9625,6 +9766,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_RecordView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[RecordView](#recordview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_ResearchSessionView_
 
 | Field | Type | Required | Description |
@@ -10084,7 +10234,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `detail` | string | yes |  |
 | `due` | date \| null | no |  |
 | `key` | string | yes |  |
-| `place` | "follows" \| "strategies" \| "connections" \| "profile" \| "stage" \| "allocation" \| "admin" \| null | yes |  |
+| `place` | "follows" \| "plans" \| "strategies" \| "connections" \| "profile" \| "stage" \| "allocation" \| "admin" \| null | yes |  |
 | `required` | any | no |  |
 | `state` | "done" \| "todo" \| "waiting" \| "later" | yes |  |
 | `title` | string | yes |  |
@@ -10140,9 +10290,11 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `applies` | boolean | yes |  |
+| `confirmed` | boolean | yes |  |
 | `day_trades_remaining` | integer \| null | yes |  |
 | `equity_threshold` | number | yes |  |
 | `max_day_trades` | integer | yes |  |
+| `rule` | "pattern_day_trader" \| "intraday_margin" \| "none" \| null | yes |  |
 | `window_days` | integer | yes |  |
 
 ### PeriodBenchmarkView
@@ -10297,6 +10449,25 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 |-------|------|----------|-------------|
 | `action` | "pause" \| "resume" \| "skip" \| "end" | yes |  |
 
+### PlanAnswer
+
+Your answer to a list that asked first.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `yes` | boolean | yes |  |
+
+### PlanBrokerPath
+
+What a plan still needs before it may buy at your broker.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `live` | boolean | no | The portfolio's live stage trades real money. False: an order would go to your broker's paper account. |
+| `missing` | list[string] | yes | Every open point, in plain words. Empty when ready. |
+| `paper_days` | integer | yes |  |
+| `paper_days_needed` | integer | yes |  |
+
 ### PlanBuyLineView
 
 | Field | Type | Required | Description |
@@ -10307,17 +10478,23 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `entered_fee` | number \| null | no |  |
 | `entered_price` | number \| null | no |  |
 | `entered_shares` | number \| null | no |  |
+| `fill_fee` | number \| null | no |  |
 | `fill_price` | number \| null | no |  |
 | `filled_shares` | number \| null | no |  |
+| `held_back` | number | no | Money of this date kept for the ticker, which cannot be bought. |
+| `listed_price` | number \| null | no |  |
+| `listed_shares` | number \| null | no | What an open list said before a split changed it. |
 | `money` | number | yes | The money of the line, in the plan's currency. |
 | `note` | string \| null | no |  |
-| `order_client_id` | string \| null | no | The order of a simulated portfolio for the line. |
+| `order_client_id` | string \| null | no | The order for the line. |
 | `price` | number \| null | yes | The price the shares were worked out at. |
 | `price_date` | date \| null | yes | The date of that price. |
 | `reason` | string \| null | no | Why the line buys nothing. |
-| `shares` | number | yes | About how many whole shares to buy. |
+| `shares` | number | yes | About how many shares to buy. |
+| `split_factor` | number | no | Today's shares per share of the line, after later splits. |
 | `status` | "open" \| "done" \| "changed" \| "skipped" \| "ordered" \| "refused" | yes |  |
 | `ticker` | string | yes |  |
+| `ticket_id` | string \| null | no | Its order ticket at a broker. |
 | `trade_date` | date | yes | The open day of the ticker's exchange for the date. |
 
 ### PlanConfirm
@@ -10349,13 +10526,15 @@ A new plan: its terms and the portfolio it puts money into.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `acts` | "remind" \| "ask" \| "auto" | no | remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself. |
 | `amount` | number | yes | The money of each due date. |
+| `book` | "paper" \| "broker" | no | Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks. |
 | `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  |
 | `currency` | string | yes | The currency of amount. |
+| `drift_band` | number | no | How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself. |
 | `first_date` | date | yes | The first due date. Later dates keep its day. |
 | `name` | string \| null | no |  |
 | `portfolio_id` | string | yes |  |
-| `runs_as` | "simulated" \| "remind" | no | simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker. |
 | `target` | [MixTarget](#mixtarget) \| [StrategyTarget](#strategytarget) | yes |  |
 
 ### PlanDateView
@@ -10363,6 +10542,8 @@ A new plan: its terms and the portfolio it puts money into.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `amount` | number | yes | The plan's amount put in on this date. |
+| `answer` | "waiting" \| "approved" \| "declined" \| null | no | Ask me first on paper: waiting for your yes, or what you said. |
+| `book` | "own" \| "paper" \| "broker_paper" \| "real" | no | Whose money the date used: own (you bought at your own broker), paper, broker_paper (your broker's paper account) or real. |
 | `carried_in` | number | yes | What earlier dates carried into this one. |
 | `carried_out` | number \| null | no | What the plan carries after it. |
 | `currency` | string | yes | The currency of every money figure here, the plan's. |
@@ -10374,12 +10555,55 @@ A new plan: its terms and the portfolio it puts money into.
 | `version` | integer | yes |  |
 | `work_date` | date \| null | no |  |
 
+### PlanDraftCreate
+
+A change to a plan for the person to look at first.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "change" \| "pause" \| "resume" \| "skip" \| "end" | yes |  |
+| `terms` | [PlanTerms](#planterms) \| null | no | The new terms, for change. |
+
+### PlanDraftView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "change" \| "pause" \| "resume" \| "skip" \| "end" | yes |  |
+| `created_at` | date-time | yes |  |
+| `created_by` | string | yes | you, the assistant or an API token. |
+| `id` | string | yes |  |
+| `plan_id` | string | yes |  |
+| `status` | "open" \| "applied" \| "discarded" | yes |  |
+| `terms` | [PlanTerms](#planterms) \| null | no |  |
+
+### PlanDriftView
+
+How far what the plan holds is from its mix (REQ-LEAD-BUY-6).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `band` | number | yes | The distance you allow before a rebalance is suggested. |
+| `largest` | number | yes | The largest distance of one ticker, as a fraction. |
+| `suggest` | boolean | yes | A ticker is outside the band. |
+| `weights` | list[[PlanWeightView](#planweightview)] | no |  |
+
+### PlanLimitCutView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `allowed` | number | yes |  |
+| `asked` | number | yes |  |
+| `reason` | string | yes |  |
+| `rule` | string | yes |  |
+| `ticker` | string | yes |  |
+
 ### PlanLineMark
 
 What you did with one line of a list.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `counted` | "old" \| "new" \| null | no | After a split: whether your numbers count shares from before it (old) or after it (new). Asked for with a 409 when they look like old shares. |
 | `currency` | string \| null | no | The currency of price and fee. It must be the plan's, which is the default. |
 | `fee` | number \| null | no | The fee you paid. |
 | `mark` | "done" \| "changed" \| "skipped" | yes |  |
@@ -10423,6 +10647,87 @@ What the next date will do, worked out with today's prices.
 | `skipped` | boolean | yes | You chose to skip this date. |
 | `trade_date` | date | yes | The day it is worked: the next open day of the tickers. |
 
+### PlanOutcomeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes | The plan's currency. |
+| `deposited` | number | yes |  |
+| `money_return` | number \| null | yes | Return on the money put in. |
+| `name` | string | yes |  |
+| `return_is_yearly` | boolean \| null | yes | False: a range shorter than a year. |
+| `value` | number | yes |  |
+| `worst_fall` | number \| null | yes |  |
+
+### PlanPreviewAsk
+
+Terms to try before they are saved.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `acts` | "remind" \| "ask" \| "auto" | no | remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself. |
+| `amount` | number | yes | The money of each due date. |
+| `book` | "paper" \| "broker" | no | Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks. |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  |
+| `currency` | string | yes | The currency of amount. |
+| `drift_band` | number | no | How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself. |
+| `first_date` | date | yes | The first due date. Later dates keep its day. |
+| `name` | string \| null | no |  |
+| `plan_id` | string \| null | no | They would change this plan. |
+| `portfolio_id` | string | yes |  |
+| `target` | [MixTarget](#mixtarget) \| [StrategyTarget](#strategytarget) | yes |  |
+
+### PlanPreviewView
+
+What a plan would do, before it is saved.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `buyable` | [BuyableView](#buyableview) \| null | no |  |
+| `limits` | list[[PlanLimitCutView](#planlimitcutview)] | no | Limits of the portfolio that would cut a buy. |
+| `next` | [PlanNextView](#plannextview) \| null | no |  |
+| `problems` | list[string] | no | Why these terms cannot be saved. Empty when they can. |
+| `saving` | list[[PlanSavingView](#plansavingview)] | no |  |
+
+### PlanRebalanceView
+
+The trades of a full rebalance of what the plan holds. Nothing is ordered: a plan never sells by itself.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `drift` | [PlanDriftView](#plandriftview) | yes |  |
+| `targets` | dict[str, number] | no | Weights of the whole portfolio, for the rebalancing planner. Empty when you trade by hand at your own broker. |
+| `tax_known` | boolean | yes | False: the plan has no tax lots for what you bought. |
+| `trades` | [RebalancePlanView](#rebalanceplanview) | yes |  |
+
+### PlanReplayPoint
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes | The plan's currency. |
+| `day` | date | yes |  |
+| `deposited` | number | yes |  |
+| `value` | number | yes |  |
+
+### PlanReplayView
+
+The plan's own terms over past prices, beside cash and a benchmark.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | [PlanOutcomeView](#planoutcomeview) \| null | no |  |
+| `carried` | number | yes |  |
+| `cash` | [PlanOutcomeView](#planoutcomeview) | yes |  |
+| `currency` | string | yes | The plan's currency. |
+| `curve` | list[[PlanReplayPoint](#planreplaypoint)] | no |  |
+| `dates` | integer | yes | Due dates worked. |
+| `end` | date | yes |  |
+| `fees` | number | yes |  |
+| `invested` | number | yes |  |
+| `notes` | list[string] | no |  |
+| `plan` | [PlanOutcomeView](#planoutcomeview) | yes |  |
+| `start` | date | yes |  |
+
 ### PlanRequest
 
 | Field | Type | Required | Description |
@@ -10453,6 +10758,30 @@ What the next date will do, worked out with today's prices.
 | `waiting` | integer | yes |  |
 | `worked` | integer | yes |  |
 
+### PlanSavingView
+
+A ticker whose one share costs more than the plan's amount.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `dates` | integer | yes | About how many dates of saving until the first share. |
+| `far` | boolean | no | Longer than can be worked out: decades. |
+| `months` | integer | yes | The same as months. |
+| `price` | number | yes |  |
+| `ticker` | string | yes |  |
+
+### PlanStopView
+
+A ticker the plan does not buy now. Its share of the money is kept.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kept` | number | no | The money kept for it so far. |
+| `kind` | "delisted" \| "merged" \| "suspended" \| "not_buyable" | yes |  |
+| `reason` | string | yes |  |
+| `since` | date \| null | no |  |
+| `ticker` | string | yes |  |
+
 ### PlanTarget
 
 | Field | Type | Required | Description |
@@ -10476,31 +10805,47 @@ Everything a plan does on a due date.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `acts` | "remind" \| "ask" \| "auto" | no | remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself. |
 | `amount` | number | yes | The money of each due date. |
+| `book` | "paper" \| "broker" | no | Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks. |
 | `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  |
 | `currency` | string | yes | The currency of amount. |
+| `drift_band` | number | no | How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself. |
 | `first_date` | date | yes | The first due date. Later dates keep its day. |
 | `name` | string \| null | no |  |
-| `runs_as` | "simulated" \| "remind" | no | simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker. |
 | `target` | [MixTarget](#mixtarget) \| [StrategyTarget](#strategytarget) | yes |  |
 
 ### PlanView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `broker` | [PlanBrokerPath](#planbrokerpath) \| null | no | A fixed mix plan on a portfolio at a broker. |
 | `carried` | number | yes | What the plan carries into its next date. |
 | `created_at` | date-time | yes |  |
+| `drafts` | list[[PlanDraftView](#plandraftview)] | no | Changes that wait for you to apply or discard them. |
+| `drift` | [PlanDriftView](#plandriftview) \| null | no |  |
+| `halts` | list[string] | no | Halts in force. The plan buys nothing while one stands. |
 | `holdings` | dict[str, number] | no | Shares the plan bought so far, per ticker. |
 | `id` | string | yes |  |
-| `money` | "paper" \| "real" | yes | paper: a simulated portfolio, no real money moves. real: you buy at your own broker with your own money. |
+| `money` | "paper" \| "real" | yes | paper: a simulated portfolio or a broker's paper account, no real money moves. real: your own money, by hand or through your broker. |
 | `next` | [PlanNextView](#plannextview) \| null | no |  |
+| `next_book` | "own" \| "paper" \| "broker_paper" \| "real" | yes | Whose money the next date uses. |
 | `portfolio_id` | string | yes |  |
 | `portfolio_name` | string \| null | no |  |
 | `skip_date` | date \| null | no |  |
 | `status` | "active" \| "paused" \| "ended" | yes |  |
+| `stops` | list[[PlanStopView](#planstopview)] | no |  |
 | `terms` | [PlanTerms](#planterms) | yes |  |
 | `updated_at` | date-time | yes |  |
 | `version` | integer | yes |  |
+
+### PlanWeightView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `now` | number | yes |  |
+| `target` | number | yes |  |
+| `ticker` | string | yes |  |
 
 ### PlateauOverlayView
 
@@ -10983,6 +11328,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `market_value` | number \| null | yes |  |
 | `market_value_base` | number \| null | no | market_value in the portfolio's base currency, at the FX rate of the price date; null when unpriced or no FX rate is stored. |
 | `multiplier` | number | no | Units per contract: 1 for a stock, 100 for a standard option. price and avg_cost are per unit; market_value, cost_basis and unrealized_pnl count it. |
+| `not_trading` | "delisted" \| "taken_over" \| "suspended" \| null | no | Set when the name no longer trades (delisted, taken over or suspended): it is valued at its last price, from price_date. |
 | `price` | number \| null | yes |  |
 | `price_date` | date \| null | yes |  |
 | `quantity` | number | yes |  |
@@ -11236,6 +11582,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check_minutes_after_close` | integer \| null | no |  |
+| `checked_during_day` | boolean | no |  |
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
 | `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |
@@ -11536,6 +11883,89 @@ The paper a published factor comes from (roadmap 23.13).
 | `has_paper` | boolean | yes |  |
 | `name` | string | yes |  |
 | `needs_gateway` | boolean | yes |  |
+| `read_only_reason` | string \| null | no |  |
+
+### PublicFileView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content` | string | yes |  |
+| `name` | string | yes |  |
+| `sha256` | string | yes |  |
+| `size` | integer | yes |  |
+
+### PublicFilesView
+
+The exact files that would be public. Nothing is public yet.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `address` | string | yes |  |
+| `files` | list[[PublicFileView](#publicfileview)] | yes |  |
+| `files_hash` | string | yes |  |
+| `index_shown` | boolean | yes |  |
+| `label` | string | yes |  |
+
+### PublicationView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `address` | string | yes |  |
+| `changed_at` | string | yes |  |
+| `label` | string | yes |  |
+| `public` | boolean | yes |  |
+
+### PublishBlockerView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | "legal_check" \| "outside_timestamps" \| "host" \| "address" | yes |  |
+| `text` | string | yes |  |
+
+### PublishBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `files_hash` | string | yes |  |
+| `label` | string | yes |  |
+
+### PublishCheckBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `done_on` | date | yes |  |
+| `kind` | "legal_check" \| "data_agreement" | yes |  |
+| `note` | string | yes |  |
+| `passed` | boolean | yes |  |
+
+### PublishCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `done_on` | date | yes |  |
+| `note` | string \| null | yes |  |
+| `passed` | boolean | yes |  |
+| `recorded_at` | string | yes |  |
+
+### PublishSwitchBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `on` | boolean | yes |  |
+
+### PublishingView
+
+Whether this install may publish records (REQ-LEAD-PUB-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `base_url` | string | yes |  |
+| `blockers` | list[[PublishBlockerView](#publishblockerview)] | yes |  |
+| `data_agreement` | [PublishCheckView](#publishcheckview) \| null | yes |  |
+| `index_allowed` | boolean | yes |  |
+| `legal_check` | [PublishCheckView](#publishcheckview) \| null | yes |  |
+| `open` | boolean | yes |  |
+| `switch_on` | boolean | yes |  |
 
 ### PurgeResult
 
@@ -12068,6 +12498,12 @@ Every gate left between paper and live for one portfolio, in order.
 | `ready` | boolean | yes |  |
 | `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
+### RealMoneyRecordsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `recorded` | integer | yes |  |
+
 ### RealMoneyView
 
 Where one person stands on the way to real money.
@@ -12162,6 +12598,75 @@ Where one person stands on the way to real money.
 | `replay_missing` | string \| null | no |  |
 | `test_high` | number \| null | no |  |
 | `test_low` | number \| null | no |  |
+
+### RecordProgressView
+
+How far the record is from a full year (REQ-LEAD-PROOF-1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `full` | boolean | yes |  |
+| `gaps` | list[string] | yes |  |
+| `months` | integer | yes |  |
+| `months_checked` | integer | yes |  |
+| `reconciled` | integer | yes |  |
+| `reconciled_needed_pct` | number | yes |  |
+| `reconciled_pct` | number \| null | yes |  |
+| `sessions` | integer | yes |  |
+| `sessions_needed` | integer | yes |  |
+
+### RecordReportView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after_sessions` | integer | yes |  |
+| `created_at` | string | yes |  |
+| `decision` | "keep" \| "watch" \| "stop" | yes |  |
+| `expected_high` | number \| null | yes |  |
+| `expected_low` | number \| null | yes |  |
+| `expected_worst_drop` | number \| null | yes |  |
+| `missing` | integer | yes |  |
+| `proof_needed` | integer \| null | yes |  |
+| `proof_sessions` | integer | yes |  |
+| `reason` | string | yes |  |
+| `result` | number \| null | yes |  |
+| `session` | date | yes |  |
+| `stop_at_drop` | number \| null | yes |  |
+| `worst_drop` | number \| null | yes |  |
+
+### RecordTimestampsBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `on` | boolean | yes |  |
+
+### RecordTimestampsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `last_error` | string \| null | yes |  |
+| `newest_seq` | integer \| null | yes |  |
+| `on` | boolean | yes |  |
+| `overdue` | boolean | yes |  |
+| `stamped_at` | string \| null | yes |  |
+| `stamped_seq` | integer \| null | yes |  |
+
+### RecordView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `declared_on` | date | yes |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `portfolio_id` | string | yes |  |
+| `progress` | [RecordProgressView](#recordprogressview) | yes |  |
+| `publication` | [PublicationView](#publicationview) \| null | yes |  |
+| `reports` | list[[RecordReportView](#recordreportview)] | yes |  |
+| `reports_after_sessions` | list[integer] | yes |  |
+| `sessions` | integer | yes |  |
+| `start_date` | date | yes |  |
+| `stop_at_drop` | number \| null | yes |  |
+| `timestamps` | [RecordTimestampsView](#recordtimestampsview) | yes |  |
 
 ### RecoveryCodesView
 
@@ -12270,6 +12775,30 @@ What became of one POST, looked up by its ``Idempotency-Key``.
 | `body` | any \| null | no |  |
 | `state` | "done" \| "running" \| "unknown" | yes |  |
 | `status` | integer \| null | no |  |
+
+### RerunBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+
+### RerunMoveView
+
+A past value that revised data moved.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `found_at` | string | yes |  |
+| `new` | number | yes |  |
+| `old` | number | yes |  |
+
+### RerunPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `growth` | number | yes |  |
 
 ### ResearchProposalView
 
@@ -12570,6 +13099,32 @@ One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
 | `method` | "TWR" \| "MWR" | yes | TWR (time weighted, deposits and withdrawals taken out) or MWR (money weighted, their timing included). |
 | `start_day` | date | yes | The first date it covers. |
 | `value` | number | yes | The return, 0.05 = +5%. |
+
+### ReturnLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `kind` | "ticker" \| "strategy" | yes |  |
+| `name` | string | yes |  |
+| `points` | list[[ReturnPointView](#returnpointview)] | yes |  |
+| `total_return` | number | yes |  |
+
+### ReturnLinesView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end` | date | yes |  |
+| `lines` | list[[ReturnLineView](#returnlineview)] | yes |  |
+| `missing` | list[[MissingLineView](#missinglineview)] | yes |  |
+| `start` | date | yes |  |
+
+### ReturnPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `growth` | number | yes |  |
 
 ### ReviewFigure
 
@@ -13019,7 +13574,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `name` | string | yes |  |
 | `next_as_of` | date \| null | yes |  |
 | `next_run_at` | date-time \| null | yes |  |
-| `off_reason` | "engine_off" \| "streaming_off" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
+| `off_reason` | "engine_off" \| "live_prices_off" \| "no_intraday_portfolio" \| "checked_in_app" \| "options_off" \| "no_gateway" \| "no_live_portfolio" \| "no_connections" \| "no_learning_strategies" \| "offsite_off" \| null | no |  |
 | `trigger` | string | yes |  |
 | `trigger_text` | string | no |  |
 
@@ -15216,6 +15771,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | yes |  |
 | `paper` | [PaperFigures](#paperfigures) | yes |  |
 | `recent_trades` | list[[ShadowDecisionView](#shadowdecisionview)] | yes |  |
+| `rerun` | [TrialRerunView](#trialrerunview) \| null | no |  |
 | `status_history` | list[[StatusChangeView](#statuschangeview)] | yes |  |
 | `strategy` | [StrategyDetail](#strategydetail) | yes |  |
 
@@ -15894,6 +16450,28 @@ Which of a draft's names the daily trading run trades (REQ-FLOW-TEST-10).
 | `slower` | [Text](#text) \| null | no | Said when the rules decide more than once a day: the daily trading run decides once, so it would not trade them as tested. |
 | `untraded` | list[string] | yes | Up to 5 of those. |
 
+### TrialRerunView
+
+The exact version on trial, rerun over its days on trial with today's data (REQ-LEAD-GAP-9). It counts no look.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `missing` | string \| null | yes |  |
+| `moves` | list[[RerunMoveView](#rerunmoveview)] | yes |  |
+| `points` | list[[RerunPointView](#rerunpointview)] | yes |  |
+| `ran_at` | string | yes |  |
+| `since` | date | yes |  |
+| `through` | date \| null | yes |  |
+
+### TrialRerunsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `failed` | list[string] | yes |  |
+| `moved` | dict[str, integer] | yes |  |
+| `ran` | integer | yes |  |
+| `reason` | string \| null | no |  |
+
 ### TripLineView
 
 | Field | Type | Required | Description |
@@ -16008,6 +16586,13 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | `thinking` | boolean | no | The turn ran with thinking on. |
 | `thought_while_off` | boolean | no | The model thought although thinking was off. |
 | `trace` | list[object] | yes |  |
+
+### UnbuyableName
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why your account may not buy it. |
+| `ticker` | string | yes |  |
 
 ### UnderlyingGreeksView
 

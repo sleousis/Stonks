@@ -16,6 +16,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { liveReads } from '../../shared/live-reads';
 import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -30,6 +31,7 @@ import { LivePathCard } from './live-path-card';
 import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { lastPreview } from './preview-memory';
+import { SealedRecordsCard } from './sealed-records-card';
 
 /**
  * Going live: one page per portfolio for the whole road from paper to real
@@ -60,6 +62,7 @@ import { lastPreview } from './preview-memory';
     LivePathCard,
     LiveRecordCard,
     LiveSettings,
+    SealedRecordsCard,
     RiskLimitsPanel,
     TranslatePipe,
   ],
@@ -242,6 +245,9 @@ import { lastPreview } from './preview-memory';
 
         <!-- The real-money record next to its test (Gap 1, REQ-LEAD-GAP-2). -->
         <app-live-record-card id="record" [portfolioId]="p.id" />
+
+        <!-- Declared, sealed records and publishing one (REQ-LEAD-PUB-1). -->
+        <app-sealed-records-card id="sealed-records" [portfolioId]="p.id" />
 
         <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
         @if (brokerId(); as id) {
@@ -646,6 +652,7 @@ export class GoingLivePage {
 
   constructor() {
     void this.ctx.load();
+    liveReads('follows', () => [this.follows]);
   }
 
   protected pick(id: string): void {

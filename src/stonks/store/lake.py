@@ -31,6 +31,7 @@ from stonks.processes import this_owner
 from stonks.store import bar_series, restore_marks
 from stonks.store import bar_writes as _writes
 from stonks.store import instrument_ids as _ids
+from stonks.store import stream_bars as _stream_bars
 from stonks.store.bar_revisions import REVISED_COLUMNS
 from stonks.store.bars import (
     BAR_COLUMNS,
@@ -1240,13 +1241,26 @@ class DuckDBLake:
     def _record_bar_write(self, frame: pd.DataFrame, tag: _writes.WriteTag) -> None:
         if self.read_only or not self._has_table(_writes.TABLE):
             return
+        own = self.bar_backend == "parquet"
         _writes.record(
             self.con,
             frame,
             tag,
-            own_transaction=self.bar_backend == "parquet",
+            own_transaction=own,
             stored_span=lambda ticker, interval: self.bar_spans([ticker], interval).get(ticker),
         )
+        if not frame.empty and self._has_table(_stream_bars.TABLE):
+            _stream_bars.record(self.con, frame, tag, own_transaction=own)
+
+    def stream_coverage(
+        self, ticker: str, interval: Interval, start: Any, end: Any
+    ) -> dict[datetime, str]:
+        """The streamed bars of a series inside ``[start, end]`` (naive UTC)
+        that the vendor's final bars have not replaced yet, with what their
+        volume covers: ``full``, ``venue`` or ``none`` (REQ-LEAD-LIVE-11)."""
+        if not self._has_table(_stream_bars.TABLE):
+            return {}
+        return _stream_bars.coverage(self.con, ticker, interval.code, start, end)
 
     def bar_spans(
         self, tickers: list[str], interval: Interval | str

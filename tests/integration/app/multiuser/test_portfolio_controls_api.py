@@ -164,8 +164,8 @@ def test_pf5_pausing_a_broker_portfolio_pauses_its_live_follows(client, settings
     with SqliteState(settings.state.path) as state:
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
-            " risk_overrides_json, enabled, paper_days_completed, created_at, updated_at)"
-            " VALUES ('sub_pf5', ?, 's_pf5', ?, 'auto', 1.0, '{}', 1, 0, '2026-01-02',"
+            " risk_overrides_json, enabled, created_at, updated_at)"
+            " VALUES ('sub_pf5', ?, 's_pf5', ?, 'auto', 1.0, '{}', 1, '2026-01-02',"
             " '2026-01-02')",
             [alice["id"], pid],
         )

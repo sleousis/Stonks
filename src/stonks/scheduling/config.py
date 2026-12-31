@@ -102,7 +102,7 @@ class JobConfig(BaseModel):
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``estimates_refresh``,
     #: ``slo_report``, ``notification_digest``, ``sample_check``, ``record_timestamps``,
-    #: ``data_plan_reminders``, ``plans``).
+    #: ``stream_final``, ``data_plan_reminders``, ``trial_reruns``, ``plans``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -199,6 +199,9 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
+    ``stream_final`` (04:15 UTC) fetches the vendor's final minutes for the
+    days the live stream wrote and skips while live prices are off or have
+    no data key.
     ``ingest_fx`` (02:30 UTC) loads the exchange rates every portfolio's
     base currency and holdings need. It does nothing while no holding is in
     another currency.
@@ -331,6 +334,13 @@ def default_jobs() -> list[JobConfig]:
             name="sample_check",
             action="sample_check",
             trigger=DailyTriggerConfig(at=time(7, 30), weekdays=[6]),
+        ),
+        # REQ-LEAD-GAP-9: each strategy on trial rerun over its days on
+        # trial, once a week while no market is open.
+        JobConfig(
+            name="trial_reruns",
+            action="trial_reruns",
+            trigger=DailyTriggerConfig(at=time(9, 0), weekdays=[5]),
         ),
         JobConfig(
             name="restore_drill",
@@ -672,6 +682,16 @@ def default_jobs() -> list[JobConfig]:
             action="ingest_funds",
             trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
             params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-LEAD-LIVE-11: the vendor's minutes are final 2 to 3 hours
+        # after the US after-hours session, which ends at 01:00 UTC at the
+        # latest. A streamed bar saw a part of the market only.
+        JobConfig(
+            name="stream_final",
+            action="stream_final",
+            trigger=DailyTriggerConfig(at=time(4, 15)),
+            catch_up="latest",
             retries=3,
         ),
         # REQ-BOOKS-FX-6: the exchange rates the portfolios need, after the

@@ -114,6 +114,9 @@ class StreamHealth:
     #: (a full disk), with the reason (REQ-ADV-STREAM-18).
     recording: RecordingState = "off"
     recording_error: str | None = None
+    #: Tickers that miss minutes of the running session, with what is
+    #: missing (``streaming/gaps.py``). Nothing opens on them.
+    marked: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
 
     def note_error(self, problem: StreamProblem, text: str) -> None:
         """Keep the last error: its kind and its raw text."""
@@ -191,6 +194,7 @@ class StreamHealth:
             "symbols_refused": list(self.symbols_refused),
             "future_ticks": self.future_ticks,
             "recording": {"state": self.recording, "error": self.recording_error},
+            "marked": list(self.marked),
         }
 
     @classmethod
@@ -236,6 +240,7 @@ class StreamHealth:
             future_ticks=int(data.get("future_ticks") or 0),
             recording=rec_state if rec_state in RECORDING_STATES else "off",
             recording_error=recording.get("error"),
+            marked=[dict(m) for m in data.get("marked") or []],
         )
         health.events.update({str(k): int(v) for k, v in (data.get("events") or {}).items()})
         health.gaps_total.update(
@@ -357,6 +362,12 @@ def stream_metric_families(health: StreamHealth) -> list[MetricFamily]:
             "Symbols refused because the limit was reached.",
             "gauge",
             len(health.symbols_refused),
+        ),
+        one(
+            "stonks_stream_marked_symbols",
+            "Symbols with missing minutes in the running session. Nothing opens on them.",
+            "gauge",
+            len(health.marked),
         ),
         one(
             "stonks_stream_recording_stopped",

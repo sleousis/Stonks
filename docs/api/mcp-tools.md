@@ -20,6 +20,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`cancel_job`](#cancel_job) | job | no |
 | [`cancel_order`](#cancel_order) | guarded | yes |
 | [`change_order`](#change_order) | guarded | yes |
+| [`change_plan`](#change_plan) | guarded | yes |
 | [`check_factor_expression`](#check_factor_expression) | read | no |
 | [`check_flow`](#check_flow) | read | no |
 | [`check_model_swap`](#check_model_swap) | read | no |
@@ -27,6 +28,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`compare_tickers`](#compare_tickers) | read | no |
 | [`confirm_rebalance`](#confirm_rebalance) | guarded | yes |
 | [`create_draft`](#create_draft) | job | no |
+| [`create_plan`](#create_plan) | guarded | yes |
 | [`create_price_alert`](#create_price_alert) | job | no |
 | [`create_ranking_model`](#create_ranking_model) | job | no |
 | [`create_ranking_system`](#create_ranking_system) | job | no |
@@ -111,6 +113,8 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`get_options_live`](#get_options_live) | read | no |
 | [`get_order_tca`](#get_order_tca) | read | no |
 | [`get_period_report`](#get_period_report) | read | no |
+| [`get_plan`](#get_plan) | read | no |
+| [`get_plan_rebalance`](#get_plan_rebalance) | read | no |
 | [`get_pnl`](#get_pnl) | read | no |
 | [`get_pnl_calendar`](#get_pnl_calendar) | read | no |
 | [`get_portfolio`](#get_portfolio) | read | no |
@@ -179,6 +183,8 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`list_option_underlyings`](#list_option_underlyings) | read | no |
 | [`list_order_drafts`](#list_order_drafts) | read | no |
 | [`list_orders`](#list_orders) | read | no |
+| [`list_plan_dates`](#list_plan_dates) | read | no |
+| [`list_plans`](#list_plans) | read | no |
 | [`list_playbooks`](#list_playbooks) | read | no |
 | [`list_portfolio_snapshots`](#list_portfolio_snapshots) | read | no |
 | [`list_portfolios`](#list_portfolios) | read | no |
@@ -227,6 +233,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`refresh_universe`](#refresh_universe) | guarded | yes |
 | [`register_draft`](#register_draft) | guarded | yes |
 | [`reject_model_version`](#reject_model_version) | guarded | yes |
+| [`replay_plan`](#replay_plan) | read | no |
 | [`retire_strategy`](#retire_strategy) | guarded | yes |
 | [`retrain_models`](#retrain_models) | guarded | yes |
 | [`risk_snapshots`](#risk_snapshots) | read | no |
@@ -247,6 +254,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`search_instruments`](#search_instruments) | read | no |
 | [`set_event_alerts`](#set_event_alerts) | guarded | yes |
 | [`set_execution_algo`](#set_execution_algo) | guarded | yes |
+| [`set_plan_state`](#set_plan_state) | guarded | yes |
 | [`set_screen_alert`](#set_screen_alert) | job | no |
 | [`shadow_strategy`](#shadow_strategy) | guarded | yes |
 | [`start_research`](#start_research) | job | no |
@@ -1418,6 +1426,32 @@ Adds: `preview`, `book`, `outside_text`, `truncated`.
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
 | `benchmark` | string \| null | no | `null` | ticker beta is measured against; default SPY.US |
 
+### `get_plan`
+
+One plan: its terms, what the next date would buy and why, the
+tickers it stopped buying, its drift and its open drafts.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+
+### `get_plan_rebalance`
+
+The trades of a full rebalance of what a plan holds, with their
+cost and tax. Nothing is ordered: a plan never sells by itself.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+
 ### `get_pnl`
 
 Daily P&L of one of your portfolios (last snapshot per UTC day). Returns
@@ -2418,6 +2452,30 @@ Adds: `items`, `preview`, `book`, `outside_text`, `truncated`.
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 
+### `list_plan_dates`
+
+Every past due date of a plan, newest first: bought, carried,
+skipped or missed, with the reason and each line.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+
+### `list_plans`
+
+Your regular investing plans: amount, schedule, mix or strategy,
+how each acts and whether it uses paper or real money.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+No inputs.
+
 ### `list_playbooks`
 
 Your playbooks: the setups you trade, with their rules.
@@ -3050,6 +3108,23 @@ Adds: `preview`, `book`, `truncated`.
 | `price` | number \| null | no | `null` | Default: latest close |
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
 
+### `replay_plan`
+
+The plan's own terms over past prices, beside the same deposits
+kept in cash and put into a benchmark. The past does not say what
+comes next.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+| `start` | string \| null | no | `null` | YYYY-MM-DD, default 5 years ago |
+| `end` | string \| null | no | `null` | YYYY-MM-DD, default today |
+| `benchmark` | string \| null | no | `null` | one ticker to compare with |
+
 ### `risk_snapshots`
 
 Deprecated alias of list_risk_snapshots. Daily risk snapshots of one of your portfolios, newest first:
@@ -3586,7 +3661,7 @@ Adds: `preview`, `truncated`.
 ### `run_ingest`
 
 Queue a market-data update into the lake from the configured vendor,
-or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. ``estimates`` refreshes the analyst estimates of ``tickers``, or of the index stocks due this week. Returns
+or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. ``stream_final`` puts the vendor's final minute bars in place of the streamed ones. ``estimates`` refreshes the analyst estimates of ``tickers``, or of the index stocks due this week. Returns
 the job; use wait_for_job for the outcome.
 
 Safety: writes, non-destructive, not idempotent, open world. Needs confirm: no.
@@ -3595,7 +3670,7 @@ Adds: `preview`, `truncated`.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "europe" \| "statement_audit" \| "estimates" | yes |  | what to update (see above); prices are daily bars, metadata is profiles, splits, dividends and news |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "europe" \| "statement_audit" \| "stream_final" \| "estimates" | yes |  | what to update (see above); prices are daily bars, metadata is profiles, splits, dividends and news |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` | data source; the default one when left out (see list_sources) |
 | `tickers` | list[string] \| null | no | `null` | instrument ids; or use exchange |
 | `exchange` | string \| null | no | `null` | update a whole exchange |
@@ -3977,6 +4052,29 @@ Adds: `preview`, `applied`, `warnings`, `next_step`, `book`, `outside_text`, `tr
 | `allow_reduce` | boolean | no | `false` | accept a smaller order when a risk rule shrinks it. Off: the change is refused |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
+### `change_plan`
+
+Change a plan from its next date. What you leave out stays. A plan
+about real money (its own orders, or a list you buy by hand) gets a
+draft instead, which you apply in the web app. Without confirm=true
+returns what the new terms would do.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+Adds: `preview`, `applied`, `warnings`, `next_step`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+| `amount` | number \| null | no | `null` | the new money of each due date |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" \| null | no | `null` | how often the plan buys |
+| `first_date` | string \| null | no | `null` | YYYY-MM-DD |
+| `mix` | object \| null | no | `null` | ticker to its share, 0.6 is 60%, adding up to 1 |
+| `acts` | "remind" \| "ask" \| "auto" \| null | no | `null` | remind: a list on the due date, you buy yourself; ask: waits for your yes, on paper; auto: does it by itself, on paper |
+| `name` | string \| null | no | `null` | your name for the plan |
+| `drift_band` | number \| null | no | `null` | drift before a rebalance is suggested (0.05 is 5 points) |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
 ### `confirm_rebalance`
 
 Write one order ticket per trade of the plan. Each waits for the
@@ -3995,6 +4093,31 @@ Adds: `preview`, `applied`, `warnings`, `next_step`, `book`, `truncated`.
 | `strategy_id` | string \| null | no | `null` | the strategy to follow, required with source strategy |
 | `targets` | object \| null | no | `null` | your own targets, ticker to weight, e.g. {"AAPL.US": 0.3} |
 | `min_trade_value` | number | no | `0.0` | leave out trades worth less than this, in the portfolio's base currency |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
+### `create_plan`
+
+Create a regular investing plan. It starts as reminders or on
+paper, never with real orders. Without confirm=true returns what the
+first date would buy, how long to save for an expensive share, and
+any problem, and saves nothing.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+Adds: `preview`, `applied`, `warnings`, `next_step`, `book`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string | yes |  | one of your portfolios |
+| `amount` | number | yes |  | the money of each due date |
+| `currency` | string | yes |  | like EUR |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  | how often the plan buys |
+| `first_date` | string | yes |  | YYYY-MM-DD, later dates keep its day |
+| `mix` | object \| null | no | `null` | ticker to its share, 0.6 is 60%, adding up to 1 |
+| `strategy_id` | string \| null | no | `null` | or a strategy the portfolio follows |
+| `acts` | "remind" \| "ask" \| "auto" | no | `"remind"` | remind: a list on the due date, you buy yourself; ask: waits for your yes, on paper; auto: does it by itself, on paper |
+| `name` | string \| null | no | `null` | your name for the plan |
+| `drift_band` | number \| null | no | `null` | drift before a rebalance is suggested (0.05 is 5 points) |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `create_universe`
@@ -4608,6 +4731,21 @@ Adds: `preview`, `applied`, `warnings`, `next_step`, `book`, `truncated`.
 | `algo` | "adaptive" \| "twap" \| "vwap" | yes |  | adaptive (IBKR works it), twap (even over time) or vwap (with the volume) |
 | `params` | object \| null | no | `null` | the algo's parameters |
 | `strategy_id` | string \| null | no | `null` | only this strategy's orders |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
+### `set_plan_state`
+
+Pause, resume or end a plan, or skip its next date. A plan about
+real money gets a draft instead, which you apply in the web app. Without confirm=true returns the plan and changes nothing.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+Adds: `preview`, `applied`, `warnings`, `next_step`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+| `action` | "pause" \| "resume" \| "skip" \| "end" | yes |  | skip leaves out only the next date; end is for good |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `shadow_strategy`

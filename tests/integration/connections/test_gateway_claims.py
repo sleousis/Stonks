@@ -132,7 +132,7 @@ def test_a_sync_stops_when_the_gateway_is_no_longer_theirs(state, config, connec
     (account,) = connections().accounts(alice, rec.id)
     state.execute("UPDATE gateway_claims SET user_id = ?", [bob.user_id])
     result = connections().sync(alice, rec.id)
-    assert result.status == "error" and "no IB Gateway" in (result.error or "")
+    assert result.status == "error" and "no gateway with this name" in (result.error or "")
     with pytest.raises(ProviderError):
         connections().open_trader(alice, account.portfolio_id)
 

@@ -25,6 +25,9 @@ from typing import ClassVar, Literal
 from stonks.core.interval import Interval
 
 EventKind = Literal["trade", "quote", "bar", "heartbeat"]
+#: What a bar's volume covers: the whole market, one venue, or nothing (a
+#: bar built from quotes has no volume).
+VolumeCoverage = Literal["full", "venue", "none"]
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -113,7 +116,11 @@ class StreamBar:
 
     ``delayed`` marks a bar built from delayed quotes (or delivered as
     delayed by its feed). Such a bar is never written to the lake and never
-    counts as a fresh price."""
+    counts as a fresh price.
+
+    ``coverage`` says what ``volume`` covers. Anything less than ``full``
+    means a reader should use the ticker's usual full-market volume
+    (``features/usual_volume.py``)."""
 
     ticker: str
     timestamp: datetime
@@ -125,6 +132,7 @@ class StreamBar:
     volume: int = 0
     source: str = ""
     delayed: bool = False
+    coverage: VolumeCoverage = "full"
 
     kind: ClassVar[EventKind] = "bar"
 

@@ -13,6 +13,7 @@ import pytest
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.store.state import SqliteState
 from tests.integration.app.stepup import allow_step_up
+from tests.paper_seed import seed_paper_days
 
 
 def _portfolio(settings, person: dict, name: str) -> str:
@@ -87,6 +88,9 @@ def test_account_profile_round_trip(app, client, settings, people):
         "fx_policy": "refuse",
         "wash_sale_mode": "warn",
         "allow_short": False,
+        # nobody asked the broker which day trading rule it applies yet
+        "day_trading_rule": None,
+        "day_trading_confirmed_on": None,
     }
     assert client.get(url, headers=alice).json()["jurisdiction"] == "uk"
 
@@ -273,11 +277,12 @@ def _ready_for_broker_paper(settings, pid: str) -> None:
     with SqliteState(settings.state.path) as state:
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
-            " paper_days_completed, created_at, updated_at)"
-            " SELECT 'sub_live', owner_id, 'bah_active', id, 'paper', 20, 'x', 'x'"
+            " created_at, updated_at)"
+            " SELECT 'sub_live', owner_id, 'bah_active', id, 'paper', 'x', 'x'"
             " FROM portfolios WHERE id = ?",
             [pid],
         )
+        seed_paper_days(state, "sub_live", 20, pid)
 
 
 def test_stage_starts_in_sim_paper_and_promotion_needs_a_step_up(app, client, settings, people):

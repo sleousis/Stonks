@@ -79,6 +79,9 @@ def test_a_timed_out_order_blocks_the_submit_until_reconciled(state):
 
 
 class StateBroker:
+    #: its lookup searches open and ended orders and fills (REQ-LEAD-BRK-4)
+    order_lookup_covers = frozenset({"open", "closed", "fills"})
+
     def __init__(self, book):
         self.book = book
 

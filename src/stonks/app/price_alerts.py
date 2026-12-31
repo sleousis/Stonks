@@ -95,9 +95,12 @@ class PriceAlertView(BaseModel):
     last_fired_at: UtcDatetime | None = None
     #: How many times the rule has fired.
     times_fired: int = 0
-    #: Alerts read daily closes, not live prices: the check runs this many
-    #: minutes after the session close, or ``None`` when no such job is on.
+    #: The check of the day's close runs this many minutes after the session
+    #: close, or ``None`` when no such job is on.
     check_minutes_after_close: int | None = None
+    #: Also checked on real-time prices while the market is open: they come
+    #: in now, and you may use them (REQ-LEAD-LIVE-1).
+    checked_during_day: bool = False
     #: Percent the price must move back past the level before a crossing
     #: fires again (REQ-NOTIF-PRICE-9).
     rearm_pct: float = DEFAULT_REARM_PCT
@@ -294,12 +297,18 @@ def _view(
 
 #: Why an intraday check did nothing.
 STREAMING_OFF = "[streaming] enabled = false"
+CHECKED_IN_APP = "the app checks these alerts itself while prices come in"
 
 
-def streaming_on(settings: Any) -> bool:
-    """Intraday price alerts run only while streaming is on (owner NOTIF6)."""
+def intraday_check_off(settings: Any) -> str | None:
+    """Why the job that checks alerts on 1m bars has nothing to do, ``None``
+    when it runs. It needs the stream (owner NOTIF6). A stream inside the
+    app is checked there within seconds (``price_alerts/live.py``), so the
+    job serves a stream in its own process."""
     streaming = getattr(settings, "streaming", None)
-    return bool(getattr(streaming, "enabled", False))
+    if not getattr(streaming, "enabled", False):
+        return STREAMING_OFF
+    return CHECKED_IN_APP if getattr(streaming, "run_in_app", False) else None
 
 
 def _last_close(lake: Any, ticker: str) -> tuple[date, float] | None:
@@ -318,8 +327,18 @@ def _last_close(lake: Any, ticker: str) -> tuple[date, float] | None:
     return (day.date() if hasattr(day, "date") else day), float(row["close"])
 
 
-def _priced(context: AppContext, views: list[PriceAlertView]) -> list[PriceAlertView]:
-    """Each alert on one ticker with the currency of its level."""
+def _finish(
+    context: AppContext, views: list[PriceAlertView], user_id: str, live_prices: str
+) -> list[PriceAlertView]:
+    """Each alert on one ticker with the currency of its level, and every
+    alert with whether real-time prices check it too."""
+    if live_prices in ("live", "no_symbols"):
+        from stonks.streaming.access import may_use_live
+
+        with context.state() as state:
+            during_day = may_use_live(state, user_id)
+        for view in views:
+            view.checked_during_day = during_day
     units = quoted_currencies(context, [v.ticker for v in views if v.ticker])
     for view in views:
         view.currency = units.get(view.ticker) if view.ticker else None
@@ -338,6 +357,8 @@ class PriceAlertService:
         self._ctx = context
         self._publisher = publisher
         self._clock = clock or (lambda: datetime.now(UTC))
+        #: What the app's real-time prices do now (``StreamHostService.state``).
+        self.live_prices: Callable[[], str] = lambda: "off"
         self._runner = runner
         if runner is not None:
             # A person's data fetch on the lake writer lane, like a universe
@@ -365,12 +386,14 @@ class PriceAlertService:
             seen = self._seen(state, ids)
             fired = self._fired(state, ids)
         after = self.check_after()
-        return _priced(
+        return _finish(
             self._ctx,
             [
                 _view(r, seen.get(r["id"], {}), fired.get(r["id"], (None, 0)), check_after=after)
                 for r in rows
             ],
+            principal.user_id,
+            self.live_prices(),
         )
 
     def get(self, principal: Principal, alert_id: str) -> PriceAlertView:
@@ -380,7 +403,7 @@ class PriceAlertService:
             seen = self._seen(state, [alert_id]).get(alert_id, {})
             fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
             view = _view(row, seen, fired, check_after=self.check_after())
-        return _priced(self._ctx, [view])[0]
+        return _finish(self._ctx, [view], principal.user_id, self.live_prices())[0]
 
     def create(self, principal: Principal, body: PriceAlertCreate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -438,7 +461,7 @@ class PriceAlertService:
             view = _view(self._owned(state, principal, rid), {}, check_after=after)
         if fetch and body.ticker is not None:
             view.fetch_job_id = self._submit_fetch(principal, body.ticker).id
-        return _priced(self._ctx, [view])[0]
+        return _finish(self._ctx, [view], principal.user_id, self.live_prices())[0]
 
     def update(self, principal: Principal, alert_id: str, body: PriceAlertUpdate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -488,7 +511,7 @@ class PriceAlertService:
             fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
             row = self._owned(state, principal, alert_id)
             view = _view(row, seen, fired, check_after=after)
-        return _priced(self._ctx, [view])[0]
+        return _finish(self._ctx, [view], principal.user_id, self.live_prices())[0]
 
     def delete(self, principal: Principal, alert_id: str) -> None:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -563,7 +586,7 @@ class PriceAlertService:
     ) -> PriceAlertRunView:
         require(principal, Permission.OPERATIONS_RUN)
         day = as_of or self._clock().date()
-        if intraday and not streaming_on(self._ctx.settings):
+        if intraday and (off := intraday_check_off(self._ctx.settings)):
             return PriceAlertRunView(
                 as_of=day,
                 rules=0,
@@ -572,7 +595,7 @@ class PriceAlertService:
                 published=0,
                 skipped_no_price=0,
                 intraday=True,
-                skipped=STREAMING_OFF,
+                skipped=off,
             )
         out = self.evaluate(principal, day, intraday=intraday)
         return PriceAlertRunView(as_of=day, intraday=intraday, **out.as_dict())
