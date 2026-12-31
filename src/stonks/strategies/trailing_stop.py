@@ -34,6 +34,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
 from stonks.features.indicators import atr
@@ -100,6 +101,12 @@ class TrailingStopWrapper(SignalReplayWrapper):
                 description="Bar interval to read from the lake.",
             ),
         ]
+
+    def own_history_bars(self) -> int:
+        """The bars of the stop distance. The replay takes what there is."""
+        return Interval.parse(self.params["interval"]).daily_bars(
+            int(self.params["atr_period"]) + 1
+        )
 
     def clause_words(self) -> str:
         k = float(self.params["k_atr"])
