@@ -59,7 +59,7 @@ class _Day:
 
 
 def has_restatements(state: SqliteState) -> bool:
-    """Whether migration 183 was applied."""
+    """Whether migration 184 was applied."""
     return bool(state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE]))
 
 
