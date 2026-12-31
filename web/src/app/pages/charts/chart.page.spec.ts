@@ -353,7 +353,7 @@ describe('ChartPage', () => {
     const rows = [...el.querySelectorAll('.figures-table tbody tr')].map((r) =>
       [...r.children].map((c) => c.textContent?.trim()),
     );
-    expect(rows[0]).toEqual(['UP.US', '+39.00%', '0.0%', '1.5']);
+    expect(rows[0]).toEqual(['UP.US', '+39.00%', '0.00%', '1.5']);
     expect(rows[1][0]).toBe('MSFT.US');
     expect(tickerChips(el, 'compare-ticker')).toEqual(['MSFT.US']);
     expect(el.querySelector('[aria-label="Remove MSFT.US"]')).not.toBeNull();

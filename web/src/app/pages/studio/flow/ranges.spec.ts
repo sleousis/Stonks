@@ -62,14 +62,14 @@ describe('values the lab may try (REQ-STRAT-STUDIO-20)', () => {
   it('every view says what the lab tries, after what the block does', () => {
     const { doc, block } = flow({}, { 'all[0]': [20, 35] });
     expect(triesOf(block, doc, CATALOGUE)).toEqual([
-      'The lab tries 20 to 35 for: “How hard it fell or rose” is under 30.',
+      'The lab tries 20 to 35 for: “RSI (0 to 100)” is under 30.',
     ]);
     expect(sentenceOf(block, doc, CATALOGUE)).toMatch(/^“How hard .*\. The lab tries 20 to 35/);
     expect(allTries(doc, CATALOGUE)).toEqual([
       {
         id: 'buy',
         name: 'Buy when',
-        what: '“How hard it fell or rose” is under 30',
+        what: '“RSI (0 to 100)” is under 30',
         range: '20 to 35',
       },
     ]);
