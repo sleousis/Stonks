@@ -116,6 +116,8 @@ CANCEL_WORDS: Mapping[str, str] = {
 NO_ANSWER_YET = "another order for it has no answer from the broker yet"
 #: Why a position gets no stop while the splits cannot be read.
 SPLITS_UNREAD = "a split may have changed it and the data was not readable"
+#: Why it gets none in a run that lost the broker after its orders.
+ACCOUNT_UNREAD = "the account could not be read after its orders were sent"
 
 #: The settings of one strategy (``None``: the whole book).
 SettingsFor = Callable[[str | None], ProtectiveStopSettings]
@@ -668,12 +670,13 @@ def plan_book(
     actions: CorporateActions | None,
     tick_id: str | None = None,
     unsure: AbstractSet[str] = frozenset(),
+    unsure_why: str = SPLITS_UNREAD,
     bars: StopBars | None = None,
 ) -> StopPlan:
     """The stop plan of one book: its own ``positions`` in the shares of
     ``as_of``, its recorded fills and its working stops, both carried over
     the splits of ``actions``. A position in ``unsure`` keeps the stop it has
-    and gets no new one. ``bars``: read before (:class:`StopBars`), and the
+    and gets no new one (``unsure_why``). ``bars``: read before (:class:`StopBars`), and the
     lake is then left alone."""
     working = load_working_stops(state, portfolio_id, actions, on=as_of)
     fills = load_ledger_fills(state, portfolio_id, actions, on=as_of)
@@ -698,7 +701,7 @@ def plan_book(
     return replace(
         plan,
         keep=(*plan.keep, *kept),
-        unprotected=(*plan.unprotected, *((t, SPLITS_UNREAD) for t in sorted(bare))),
+        unprotected=(*plan.unprotected, *((t, unsure_why) for t in sorted(bare))),
     )
 
 
