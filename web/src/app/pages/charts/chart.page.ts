@@ -174,17 +174,28 @@ export class ChartPage {
   private readonly analysis = viewChild<ElementRef<HTMLElement>>('analysis');
   private readonly analysisNear = signal(false);
 
+  /**
+   * The first and the last day the candles show. Compare asks for these very
+   * days, so this ticker's change there is the one under the title (U-23).
+   * Compared by value: a drawing toggle rebuilds the candles, not the request.
+   */
+  private readonly shownDays = computed(
+    () => {
+      const candles = this.data()?.candles ?? [];
+      const day = (c: Candle | undefined) => (c ? dayOf(String(c.time)) : undefined);
+      return { start: day(candles[0]), end: day(candles.at(-1)) };
+    },
+    { equal: (a, b) => a.start === b.start && a.end === b.end },
+  );
+
   protected readonly comparison = resource({
     params: () => {
-      // The very days the candles show, so this ticker's change here is the
-      // one under the title (U-23).
-      const candles = this.data()?.candles ?? [];
-      const [first, last] = [candles[0], candles.at(-1)];
+      const { start, end } = this.shownDays();
       return this.symbol() && this.analysisNear() && this.chart.hasValue()
         ? {
             tickers: [this.symbol(), ...this.compared()],
-            start: first ? dayOf(String(first.time)) : undefined,
-            end: last ? dayOf(String(last.time)) : undefined,
+            start,
+            end,
             limit: this.span().bars,
             window: this.sharpeWindow(),
           }
@@ -273,11 +284,11 @@ export class ChartPage {
       cents,
       whole: range?.whole ?? false,
       start,
-      day: prev ? shareReturn(view, String(prev.time)) : null,
+      day: prev ? shareReturn(view, prev.time, last.time) : null,
       dayLabel: since
         ? t('since {time}', { time: `${formatWeekday(since)} ${formatTime(since)}` })
         : t('last session'),
-      range: candles.length > 1 && range ? shareReturn(view, range.start) : null,
+      range: candles.length > 1 && range ? shareReturn(view, range.start, last.time) : null,
       rangeLabel: range?.whole
         ? t('over {range}, dividends in', { range: t(this.span().label) })
         : t('since {date}, dividends in', { date: start }),

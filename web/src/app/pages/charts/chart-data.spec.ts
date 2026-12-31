@@ -235,14 +235,14 @@ describe('chart data', () => {
       ...VIEW,
       bars: [{ ...bar('2026-03-02', 10), adj_close: 9.5 }, bar('2026-03-03', 9.6)],
     };
-    expect(shareReturn(dividend, '2026-03-02')).toBeCloseTo(0.010526, 6);
+    expect(shareReturn(dividend, '2026-03-02', '2026-03-03')).toBeCloseTo(0.010526, 6);
     // 2 for 1: 100.00 becomes 53.00 a share, so two shares are 106.00: +6%, not -47%.
     const split: ChartView = {
       ...VIEW,
       bars: [{ ...bar('2026-03-02', 100), adj_close: 50 }, bar('2026-03-03', 53)],
     };
-    expect(shareReturn(split, '2026-03-02')).toBeCloseTo(0.06, 10);
-    expect(shareReturn(split, '2025-01-01')).toBeNull();
+    expect(shareReturn(split, '2026-03-02', '2026-03-03')).toBeCloseTo(0.06, 10);
+    expect(shareReturn(split, '2025-01-01', '2026-03-03')).toBeNull();
     // The screen reader's sentence says the same figure.
     const all = { months: null, averages: [], fills: true, signals: true, volume: true };
     expect(chartSummary('UP.US', split, chartData(split, all))).toContain('+6.00%');

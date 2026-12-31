@@ -314,6 +314,8 @@ describe('ChartPage', () => {
     const again = await nextRequest(http, '/api/charts/NEW.US');
     expect(track).toHaveBeenCalledWith('job_1', expect.anything());
     again.flush(view(300));
+    // The days to compare are known only now.
+    (await nextRequest(http, '/api/charts/compare')).flush(comparison(['UP.US']));
     await settle(fixture);
     expect(engine.lastPrice!.candles.length).toBe(300);
   });

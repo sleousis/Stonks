@@ -66,15 +66,15 @@ function firstShown(candles: readonly Candle[], months: number | null): number {
 }
 
 /**
- * What one share made from the close of `from` to the last close, splits and
+ * What one share made from the close of `from` to the close of `to`, splits and
  * dividends counted (the adjusted closes), the same rule as Compare. The
  * candles stay the prices as traded: a 2 for 1 split halves them and is no
  * loss. Null when either close is missing.
  */
-export function shareReturn(view: ChartView, from: string | null | undefined): number | null {
-  const closes = view.bars.filter((b) => b.close !== null && b.close !== undefined);
-  const first = closes.find((b) => dayOf(b.timestamp) === dayOf(from ?? ''));
-  const last = closes.at(-1);
+export function shareReturn(view: ChartView, from: Candle['time'], to: Candle['time']) {
+  const bar = (time: Candle['time']) =>
+    view.bars.find((b) => dayOf(b.timestamp) === dayOf(String(time)));
+  const [first, last] = [bar(from), bar(to)];
   const start = first?.adj_close ?? first?.close;
   const end = last?.adj_close ?? last?.close;
   return start && start > 0 && end != null ? end / start - 1 : null;
@@ -199,7 +199,7 @@ export function chartSummary(ticker: string, view: ChartView, data: PriceChartDa
   const first = data.candles[0];
   const last = data.candles.at(-1);
   if (!first || !last) return t('No prices for {ticker} in this range.', { ticker });
-  const change = shareReturn(view, String(first.time));
+  const change = shareReturn(view, first.time, last.time);
   const fills = data.markers.filter((m) => m.kind === 'buy' || m.kind === 'sell').length;
   const signals = data.markers.length - fills;
   const marks: string[] = [];

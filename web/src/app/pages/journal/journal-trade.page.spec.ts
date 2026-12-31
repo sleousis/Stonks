@@ -178,7 +178,7 @@ describe('JournalTradePage', () => {
     const text = el.textContent ?? '';
     expect(text).toContain('No closing price fell inside this trade, so the moves are not shown.');
     expect(text).toContain('No closing price has come in since this trade opened');
-    expect(text).not.toContain('No daily prices are stored');
+    expect(text).not.toContain('stored for this ticker');
   });
 
   it('saves the review with parsed labels and the plan flag', async () => {

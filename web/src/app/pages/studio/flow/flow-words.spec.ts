@@ -97,7 +97,7 @@ describe('In words (REQ-FLOW-STEP-3)', () => {
       editor.flow.set(flow);
       fixture.detectChanges();
       const hold = (fixture.nativeElement as HTMLElement).querySelector('[data-block="hold"]')!;
-      expect(hold.textContent).toContain('Holds 3 names at most');
+      expect(hold.textContent).toContain('Holds 3 stocks at most');
     });
   });
 });

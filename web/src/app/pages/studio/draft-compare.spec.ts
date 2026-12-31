@@ -117,8 +117,8 @@ describe('DraftCompare', () => {
     (await nextRequest(http, '/api/jobs/job_3')).flush(job(3, 25));
     await settle();
     expect([...el.querySelectorAll('thead th')].map((t) => t.textContent!.trim())).toEqual([
-      'Backtest 2',
-      'Backtest 3',
+      'A: Backtest 2',
+      'B: Backtest 3',
     ]);
     const sharpe = [...el.querySelectorAll('tbody tr')].find((t) =>
       t.querySelector('th')?.textContent?.includes('Sharpe'),

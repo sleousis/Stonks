@@ -242,7 +242,7 @@ describe('FlowBuild, the map', () => {
     addIn('choose_from').click();
     await settle();
     expect(el.querySelector('aside.panel app-add-block')).not.toBeNull();
-    choice('Names traded daily').click();
+    choice('Stocks traded daily').click();
     edits.push(...(await sent()));
     // The new block's settings open beside the map.
     expect(el.querySelector('aside.panel app-block-form')).not.toBeNull();
@@ -361,7 +361,7 @@ describe('FlowBuild, the map', () => {
 
   it('moves between blocks with the arrow keys, and Escape goes back to the block', async () => {
     await setup();
-    const names = block('Names traded daily');
+    const names = block('Stocks traded daily');
     names.focus();
     names.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await settle();

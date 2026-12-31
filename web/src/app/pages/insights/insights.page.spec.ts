@@ -146,9 +146,9 @@ describe('InsightsPage', () => {
     expect(text).toContain('Since the start');
     // Money changes carry their sign (UX-58).
     // One day-change format on Today, Dashboard and Insights (M2).
-    expect(text).toMatch(/\+\$1,000\.00 \(\+[\d.]+%\) (today|on \w+|last session)/);
-    expect(el.querySelector('.figures dd.gain')?.textContent).toContain('+$1,000.00');
-    expect(text).toContain('Not available');
+    expect(text).toMatch(/\+\$420\.00 \(\+[\d.]+%\) (today|on \w+|last session)/);
+    expect(el.querySelector('.figures dd.gain')?.textContent).toContain('+$420.00');
+    expect(text).toContain('No saved value to start from');
     expect(text).not.toContain('n/a');
     expect(text).toContain('Beta covers 90% of the holdings.');
     expect(el.querySelector('.tile-value .live, .tile-value.live')).toBeNull();
