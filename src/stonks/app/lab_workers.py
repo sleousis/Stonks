@@ -162,6 +162,11 @@ def _model_file_classes() -> list[str]:
     ]
 
 
+#: A look for lost jobs that comes this many leases after the last one means
+#: that this app itself stood still, so an old heartbeat says nothing.
+_FROZEN_TIMES = 1.5
+
+
 class LabWorkerService:
     def __init__(self, context: AppContext, runner: JobRunner) -> None:
         self._ctx = context
@@ -200,7 +205,14 @@ class LabWorkerService:
             watch.join(timeout=5)
 
     def _look(self) -> None:
-        while not self._stop.wait(self._offload.lease_seconds):
+        looked = time.time()
+        while not self._stop.wait(lease := self._offload.lease_seconds):
+            slept = time.time() - looked > lease * _FROZEN_TIMES
+            looked = time.time()
+            if slept:  # the PC slept or the clock jumped: nobody could beat, so begin again
+                self._up_since = time.monotonic()
+                _log.info("lab_worker.look_skipped", reason="this app was not running for a while")
+                continue
             try:
                 self.reap_lost()
             except Exception as exc:  # a locked database: the next look tries again

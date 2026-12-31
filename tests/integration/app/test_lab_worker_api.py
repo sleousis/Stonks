@@ -389,6 +389,42 @@ def test_the_app_ends_the_job_of_a_worker_that_is_gone(offload_settings, seeded,
         svc.shutdown()
 
 
+def test_a_pc_that_slept_does_not_end_the_jobs_that_slept_with_it(api, monkeypatch):
+    """Every heartbeat is old when the PC wakes up, also those of live jobs."""
+    from types import SimpleNamespace
+
+    from stonks.app import lab_workers
+
+    queue = LabQueue(api.context.settings.state.path)
+    job = api.lab.submit_lab_run(_request())
+    assert queue.claim_next("w1", ["lab_run"]) == job.id
+    with api.context.state() as state:
+        state.execute("UPDATE jobs SET heartbeat_at = '2020-01-01T00:00:00+00:00'")
+    lease = api.context.settings.lab.offload.lease_seconds
+    service = api.lab_workers
+    clock = SimpleNamespace(wall=1_000_000.0, up=lease * 10)
+    monkeypatch.setattr(
+        lab_workers, "time", SimpleNamespace(time=lambda: clock.wall, monotonic=lambda: clock.up)
+    )
+    service._up_since = 0.0
+    passed = iter([lease * 100, lease, None])  # the night, one more lease, the stop
+    status: list[str] = []
+
+    def wait(_seconds: float) -> bool:
+        status.append(api.jobs.get(job.id).status)
+        step = next(passed)
+        if step is None:
+            return True
+        clock.wall += step
+        clock.up += lease
+        return False
+
+    monkeypatch.setattr(service, "_stop", SimpleNamespace(wait=wait, set=lambda: None))
+    service._look()
+    # kept at the wake up, ended a lease later when still nobody beats
+    assert status == ["running", "running", "failed"]
+
+
 def test_a_claim_right_after_a_start_keeps_the_jobs_of_other_workers(api, http, worker_token):
     """While the app was down nobody could beat, and the worker may hold a result."""
     queue = LabQueue(api.context.settings.state.path)

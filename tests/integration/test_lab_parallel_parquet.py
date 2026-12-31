@@ -164,3 +164,21 @@ def test_a_worker_whose_snapshot_is_gone_fails_instead_of_reading_nothing(parque
         pytest.raises(RuntimeError, match="snapshot was deleted"),
     ):
         run_tasks(_lose_the_bars, ["A.US", "B.US"], setup=_open, payload=spec, max_workers=2)
+
+
+def _bars_read(lake, ticker):
+    return int(lake.sql("SELECT COUNT(*) AS n FROM bars WHERE ticker = ?", [ticker])["n"].iloc[0])
+
+
+def test_tickers_without_any_bar_read_as_empty_and_not_as_lost(parquet_lake):
+    from stonks.lab.parallel import open_snapshot
+
+    with LakeSnapshot.build(parquet_lake, ["NEW1.US", "NEW2.US"]) as snapshot:
+        out = run_tasks(
+            _bars_read,
+            ["NEW1.US", "NEW2.US"],
+            setup=open_snapshot,
+            payload=snapshot.path,
+            max_workers=2,
+        )
+    assert out == [0, 0]

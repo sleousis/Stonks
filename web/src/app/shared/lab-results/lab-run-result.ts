@@ -39,7 +39,8 @@ export { testLabel } from './survival-tests';
 
 /**
  * "It passed all 7 robustness tests..." or "It failed 2 of 7 robustness
- * tests (Higher costs, Nearby settings)...". The bold lead before it says
+ * tests (Higher costs, Nearby settings)...". Tests that could not run are no
+ * failure: the sentence names them when nothing else failed. The bold lead before it says
  * Held up or Did not hold up, so the sentence does not say it again.
  */
 export function verdictSentence(
@@ -57,7 +58,16 @@ export function verdictSentence(
           { total },
         );
   }
-  const failed = needed.filter((s) => !s.passed).map((s) => testLabel(s.test_id));
+  const named = (status: 'fail' | 'no_answer') =>
+    needed.filter((s) => testStatus(s) === status).map((s) => testLabel(s.test_id));
+  const failed = named('fail');
+  const open = named('no_answer');
+  if (!failed.length && open.length) {
+    return t(
+      'The computer ran short of memory, so some robustness tests have no answer ({names}). Run the lab again when less is running.',
+      { names: open.join(', ') },
+    );
+  }
   if (!failed.length) {
     return t('The run stopped before its robustness tests could pass.');
   }
