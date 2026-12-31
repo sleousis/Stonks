@@ -97,6 +97,8 @@ describe('AssistantPage', () => {
       remove: { imports: [ChatView] },
       add: { imports: [ChatViewSlot] },
     });
+    // The sheets load with @defer, so the overridden page is compiled first.
+    await TestBed.compileComponents();
     await TestBed.inject(Router).navigateByUrl(url);
     fixture = TestBed.createComponent(AssistantPage);
     el = fixture.nativeElement;
