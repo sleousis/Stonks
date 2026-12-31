@@ -26,7 +26,7 @@ RUN npm run build
 # ---- 2. Python package with uv ---------------------------------------------
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
-FROM python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 AS build
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017 AS build
 COPY --from=uv /uv /uvx /bin/
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -48,7 +48,7 @@ RUN --mount=type=bind,source=tools/licence_check.py,target=/tmp/licence_check.py
     /app/.venv/bin/python /tmp/licence_check.py --installed --notices /app/THIRD_PARTY_LICENSES.txt
 
 # ---- 3. Runtime --------------------------------------------------------------
-FROM python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 AS runtime
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017 AS runtime
 
 LABEL org.opencontainers.image.title="stonks" \
       org.opencontainers.image.description="Stonks research and trading system: API, console and scheduler" \
