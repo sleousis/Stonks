@@ -40,6 +40,23 @@ Where to see it: `stonks health` (`vendor_prices` and `price_fallback`), the hal
    Admins get an alert for each run that used it, and each bar series keeps the name of its source. It is off by default.
 4. Gone for good: choose a new source, compare it with the stored bars, and only then add it to `[production.live] price_sources`. This is the owner's decision. It lets real money open on that source.
 
+## Moving one ticker to another source
+
+The fallback fills a gap for a day. A move is for good: from then on the ticker's daily prices come from the new source, and EODHD is not asked for them, the backfill included (REQ-DATA-LOSS-6).
+
+```bash
+uv run stonks data source move AAPL.US --to yahoo --reason "EODHD dropped it"
+uv run stonks data source list
+uv run stonks data source decide 3 approve --reason "checked by hand"   # or refuse, or end
+```
+
+- The last 60 sessions both sources have are compared first, adjusted for splits and dividends. Every close within 0.5% makes the move active at once.
+- A larger difference or too few shared sessions holds the move. An admin approves or refuses it with a reason. Until then nothing changes.
+- When the new source gives no answer, the command says so and nothing is recorded.
+- The jobs that fetch daily prices ask the new source. The backfill skips the ticker, so keep it in one of those jobs.
+- `end` sends the ticker back to its first source.
+- It covers daily prices only. A real-money portfolio still opens positions only on a source in `[production.live] price_sources`.
+
 ## What comes from EODHD
 
 "Stops" means no new rows. What is stored stays and can be read.

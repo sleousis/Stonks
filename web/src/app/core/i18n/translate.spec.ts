@@ -6,9 +6,10 @@ import {
   wordsLocale,
 } from '../format/format';
 import { sessionLabel, sessionPhrase } from '../format/day-change';
-import { activeLanguage, browserLanguage } from './language';
-import { msg, t } from './translate';
 import EL from './el.json';
+import { LANGUAGES, activeLanguage, browserLanguage } from './language';
+import languages from './languages.json';
+import { addCatalogue, loadLanguage, msg, t } from './translate';
 
 describe('console language (REQ-QUAL-I18N-9)', () => {
   afterEach(() => {
@@ -94,5 +95,25 @@ describe('date words follow the console language, never the browser', () => {
     activeFormat.set({ locale: 'en-GB', timeZone: 'UTC', dateStyle: 'iso' });
     activeLanguage.set('en');
     expect(wordsLocale()).toBe('en-GB');
+  });
+});
+
+describe('Another language (REQ-QUAL-I18N-6)', () => {
+  afterEach(() => activeLanguage.set('en'));
+
+  it('comes from the list and its catalogue, not from code', () => {
+    expect(LANGUAGES).toEqual(languages);
+    addCatalogue('de', { Today: 'Heute', '{count} approved': '{count} genehmigt' });
+    activeLanguage.set('de');
+    expect(t('Today')).toBe('Heute');
+    expect(t('{count} approved', { count: 4 })).toBe('4 genehmigt');
+    expect(t('Orders')).toBe('Orders');
+  });
+
+  it('loads the catalogue of a listed language, and none for English', async () => {
+    await expect(loadLanguage('en')).resolves.toBeUndefined();
+    await loadLanguage('el');
+    activeLanguage.set('el');
+    expect(t('Today')).toBe('Σήμερα');
   });
 });

@@ -27,6 +27,7 @@ from typing import Any
 
 from stonks.app.assistant_views import AwayItemView, WhileAwayView
 from stonks.assistant.chat_store import MessageRow
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -65,7 +66,7 @@ def while_away(
     since = parse_time(seen_at)
     if since is None:
         return None
-    moment = now or datetime.now(UTC)
+    moment = now or SYSTEM_CLOCK.now()
     items: list[AwayItemView] = []
     for source in (
         lambda s: _turns(s, conversation_id, since),

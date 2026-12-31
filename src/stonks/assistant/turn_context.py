@@ -10,9 +10,10 @@ The person's instructions and the chat's skill follow it in the service.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.scheduling.calendar import (
     CalendarRangeError,
     UnknownCalendarError,
@@ -116,7 +117,7 @@ def build(
 
 
 def utc_now() -> datetime:
-    return datetime.now(UTC)
+    return SYSTEM_CLOCK.now()
 
 
 __all__ = [

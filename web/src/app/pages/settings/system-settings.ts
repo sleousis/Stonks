@@ -75,8 +75,10 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
   },
   {
     id: 'intraday',
-    label: 'Intraday and options',
-    help: 'Price streams, the intraday engine and real-money options. All start off. Each change asks for a reason and is logged. A restart applies the first two.',
+    label: msg('Intraday and options'),
+    help: msg(
+      'Price streams, the intraday engine and real-money options. All start off. Each change asks for a reason and is logged. A restart applies the first two.',
+    ),
   },
   {
     id: 'data',
@@ -87,8 +89,10 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
   },
   {
     id: 'studio',
-    label: 'Strategy Studio',
-    help: 'Python strategies for traders and the assistant. Off by default. The code runs in a locked-down sandbox. Each change asks for a reason and is logged, and applies at once.',
+    label: msg('Strategy Studio'),
+    help: msg(
+      'Python strategies for traders and the assistant. Off by default. The code runs in a locked-down sandbox. Each change asks for a reason and is logged, and applies at once.',
+    ),
   },
 ];
 

@@ -15,7 +15,9 @@ from stonks.backtest.market_taxes import TaxGap
 
 class EquityPoint(BaseModel):
     timestamp: UtcDatetime
-    value: float
+    value: float = Field(
+        description="An amount in the `currency` of the result, or a fraction in a drawdown curve."
+    )
 
 
 class BenchmarkStatsView(BaseModel):

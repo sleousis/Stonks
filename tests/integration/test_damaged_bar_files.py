@@ -189,6 +189,26 @@ def test_the_next_update_fetches_the_series_again(lake):
     assert load_prices(lake, NAMES, NAMES, LAST, max_staleness_days=5).prices["BAD.US"] == 100.0
 
 
+def test_a_ticker_that_moved_is_repaired_from_its_new_source_only(lake):
+    """REQ-DATA-LOSS-6: the source it left is not asked again."""
+    before = _stored(lake)
+    _zero(_part(lake.bars_root, 2025))
+    old, new = _Vendor(), _Vendor()
+    new.source_id = "fake_new"
+    pipeline = IngestPipeline(
+        source=old,
+        lake=lake,
+        clock=lambda: datetime(2026, 3, 21, 12, tzinfo=UTC),
+        moved=lambda _source_id: {"BAD.US": new},
+    )
+    result = pipeline.run_prices(NAMES, since=LAST - timedelta(days=5))
+
+    assert result.status == "ok"
+    assert _stored(lake)["timestamp"].tolist() == before["timestamp"].tolist()
+    assert {ticker for ticker, _ in old.asked} == {"GOOD.US"}
+    assert new.asked[-1] == ("BAD.US", FIRST)
+
+
 def test_a_vendor_that_no_longer_has_the_year_never_leaves_a_short_one(lake):
     bad = _part(lake.bars_root, 2025)
     _zero(bad)

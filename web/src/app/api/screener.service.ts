@@ -14,6 +14,8 @@ import {
   listScreenMetrics,
   listScreenPresets,
   listScreens,
+  restoreScreen,
+  restoreScreenAlert,
   runScreen,
   saveScreenAsUniverse,
   setScreenAlert,
@@ -90,6 +92,11 @@ export class ScreenerService {
     return unwrap(deleteScreen({ path: { screen_id: id } }));
   }
 
+  /** Undo a delete: the screen comes back with its alert. */
+  restore(id: string) {
+    return unwrap(restoreScreen({ path: { screen_id: id } }));
+  }
+
   /**
    * Store a screen as a universe for the lab (queues its refresh). Silent:
    * the dialog shows a failure where the trader is looking.
@@ -111,6 +118,11 @@ export class ScreenerService {
   /** Remove the alert (the screen stays). */
   deleteAlert(screenId: string) {
     return unwrap(deleteScreenAlert({ path: { screen_id: screenId } }));
+  }
+
+  /** Undo a removed alert: it still knows the names it found. */
+  restoreAlert(screenId: string) {
+    return unwrap(restoreScreenAlert({ path: { screen_id: screenId } }));
   }
 
   /** When your screens found new names, or lost some, newest first. */

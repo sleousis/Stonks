@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { markedTexts, needsWords, problems, unmarkedTexts } from './check-i18n.mjs';
+import { markedTexts, unmarkedInCode, needsWords, problems, unmarkedTexts } from './check-i18n.mjs';
 
 test('finds unmarked template text and read attributes, with line numbers', () => {
   const src = [
@@ -99,4 +99,43 @@ test('fails a marked text with no Greek and an empty Greek text', () => {
 test('fails Greek that names other values than the English', () => {
   const found = problems(new Map(), { '{n}d ago': 'πριν από {days} ημ.' });
   assert.match(found.join(), /names other values/);
+});
+
+test('finds English built in TypeScript (REQ-QUAL-I18N-6)', () => {
+  const src = [
+    "this.toasts.success('Saved the list.');",
+    "const cols = [{ key: 'qty', label: 'Quantity' }, { key: 'x', label: msg('Price') }];",
+    "this.error.set(bad ? 'Pick a date first.' : null);",
+    "function words(n) { return n ? `Every ${n} of the days` : t('Never'); }",
+    'const line = `Quiet from ${a} until ${b} every day.`;',
+  ].join('\n');
+  assert.deepEqual(
+    unmarkedInCode(src).map((u) => [u.line, u.text]),
+    [
+      [1, 'Saved the list.'],
+      [2, 'Quantity'],
+      [3, 'Pick a date first.'],
+      [4, 'Every … of the days'],
+      [5, 'Quiet from … until … every day.'],
+    ],
+  );
+});
+
+test('leaves codes, addresses, logs and explained English alone', () => {
+  const src = [
+    "const a = { label: 'AAPL.US', group: 'main', error: code };",
+    'const url = `/api/account/exports/${id}/download`;',
+    "console.warn('Could not read the store', err);",
+    "throw new Error('No such column here');",
+    '// i18n-ok: the audit log keeps English.',
+    "send({ reason: 'cancelled in the console' });",
+    "const kind: 'not yet' | 'done' = next();",
+  ].join('\n');
+  assert.deepEqual(unmarkedInCode(src), []);
+  assert.deepEqual(unmarkedInCode("const a = { label: 'Two words' };", 'x.fixtures.ts'), []);
+});
+
+test('names the language and file of a third catalogue', () => {
+  const found = problems(new Map([['Today', 'a.ts']]), {}, 'Deutsch', 'i18n/de.json');
+  assert.deepEqual(found, ['a.ts: no Deutsch text for "Today"']);
 });

@@ -135,6 +135,25 @@ describe('AssistantTasksPage', () => {
     expect(el.querySelector('.last a')!.getAttribute('href')).toBe('/assistant/cnv_1');
   });
 
+  it('still lists the tasks when the portfolios cannot be read', async () => {
+    fixture = TestBed.createComponent(AssistantTasksPage);
+    fixture.detectChanges();
+    (await nextRequest(http, API)).flush(view({ items: [{ ...TASK, portfolioId: 'pf_1' }] }));
+    (await nextRequest(http, '/api/portfolios')).flush(
+      { title: 'Error', status: 500, detail: 'It broke.' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    await settle();
+    (await nextRequest(http, '/api/assistant/briefings/prefs')).flush({
+      available: true,
+      pre_open: false,
+      post_close: false,
+    });
+    await settle();
+    el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.task')!.textContent).toContain('Any halts on my names?');
+  });
+
   it('keeps a task off that was turned off while its form was open', async () => {
     await render(view());
     button('Change').click();

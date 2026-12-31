@@ -220,6 +220,7 @@
         <app-loading-state [label]="'Loading past halts' | t" [rows]="3" />
       } @else {
         <app-data-table
+          urlKey="past"
           [caption]="'Past halts' | t"
           [rows]="past()"
           [columns]="pastColumns"
