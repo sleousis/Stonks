@@ -1,5 +1,7 @@
 import { DestroyRef, Injectable, computed, signal } from '@angular/core';
 
+import { fold } from '../i18n/fold';
+
 export type CommandGroup = 'Actions' | 'Pages';
 
 /** Something the command palette can run: open a page or do an action. */
@@ -60,17 +62,22 @@ export class CommandRegistry {
 
 /**
  * How well `query` matches `text`: 0 is no match; higher is better.
- * Prefix beats word start beats substring beats letters in order.
+ * Prefix beats word start beats substring beats the words in any order beats
+ * letters in order. Case and accents never matter ("ημερολογιο").
  */
 export function matchScore(query: string, text: string): number {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return 1;
-  const t = text.toLowerCase();
+  const t = fold(text);
   if (t === q) return 100;
   if (t.startsWith(q)) return 80;
   const index = t.indexOf(q);
   if (index > 0 && /[\s\-_./:]/.test(t[index - 1])) return 60;
   if (index > 0) return 40;
+  // Each word starts a word of the text, in any order ("alert price").
+  const typed = q.split(/\s+/);
+  const words = t.split(/[\s\-_./:]+/);
+  if (typed.length > 1 && typed.every((w) => words.some((have) => have.startsWith(w)))) return 30;
   // Letters in order, starting at a word start ("mv3" finds "momentum-v3",
   // but "sha" does not find "Dashboard").
   const starts = [...t].flatMap((ch, i) =>
