@@ -27,12 +27,13 @@ _BPS = 10_000.0
 
 
 class OrderCostEstimate(BaseModel):
-    """What one order should cost, in the portfolio's currency."""
+    """What one order should cost, in the currency the order is priced in: the
+    instrument's, next to it as ``currency``."""
 
     spread_and_impact: float = Field(
         description="Money lost to the bid-ask spread and market impact (slippage)."
     )
-    fees: float = Field(description="Commissions and fees.")
+    fees: float = Field(description="Commissions and fees, in the currency of the order.")
     taxes: float = Field(
         default=0.0, description="Taxes the market takes on the trade, such as UK stamp duty."
     )

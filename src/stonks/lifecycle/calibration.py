@@ -16,11 +16,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 import numpy as np
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.forecasts import ProbabilityForecaster
 from stonks.logging import get_logger
 from stonks.stats.calibration import (
@@ -62,7 +63,7 @@ def record_forecasts(
     """Store today's forecast for each ticker; an event already stored is
     kept as first seen. Returns the new rows."""
     added = 0
-    now = datetime.now(UTC).isoformat(timespec="seconds")
+    now = SYSTEM_CLOCK.now().isoformat(timespec="seconds")
     for ticker in tickers:
         forecast = model.forecast_probability(ticker, as_of, lake)
         if forecast is None:

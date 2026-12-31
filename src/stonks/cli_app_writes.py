@@ -716,6 +716,14 @@ def retention_run(app: RunningApp, *, dry_run: bool, reason: str | None = None) 
         raise typer.Exit(1)
 
 
+def source_move(
+    app: RunningApp, *, ticker: str, to_source: str, from_source: str, reason: str
+) -> None:
+    body = {"ticker": ticker, "to_source": to_source, "from_source": from_source, "reason": reason}
+    view = app.post("/api/source-moves", body, what="source move")
+    app.done(f"{ticker} to {to_source}: {view['status']}. {view['detail']}")
+
+
 def quarantine_release(app: RunningApp, *, bar_id: int, reason: str) -> None:
     path = f"/api/data/quarantine/{bar_id}/release"
     view = app.post(path, {"reason": reason.strip()}, what="release")

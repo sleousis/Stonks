@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
 import type { ProblemDetails } from '../../api/generated/types.gen';
-import { activeLanguage } from '../i18n/language';
+import { SOURCE, activeLanguage } from '../i18n/language';
 import { msg, t } from '../i18n/translate';
 import { ERROR_CODES } from './error-codes.gen';
 import { codeAction, nextStep, speaksApi, translatedWithNextStep } from './next-step';
@@ -137,7 +137,7 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
   // The title comes from the status, whatever the server sent (docs/design/ux-ease.md, Copy rules).
   const title = statusTitle(status, code);
   // A refusal the server wrote in both languages needs no catalogue.
-  const said = activeLanguage() === 'el' ? problem?.said?.['el'] : null;
+  const said = activeLanguage() === SOURCE ? null : problem?.said?.[activeLanguage()];
   let message =
     said ||
     plainMessage(

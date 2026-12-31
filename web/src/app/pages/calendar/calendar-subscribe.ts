@@ -18,6 +18,7 @@ import { CopyButton } from '../../shared/ui/copy-button';
 import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-subscribe-view';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ErrorState } from '../../shared/ui/states';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
 /**
@@ -28,7 +29,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 @Component({
   selector: 'app-calendar-subscribe',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, TranslatePipe, CopyButton],
+  imports: [ErrorState, PermissionNote, TranslatePipe, CopyButton],
   template: `
     <details class="subscribe" [open]="!!outcome() || !!created()">
       <summary>
@@ -74,9 +75,9 @@ import { PermissionNote } from '../../shared/ui/permission-note';
         @if (canManage()) {
           <div class="actions">
             <button type="button" class="btn" (click)="makeFeed()" [disabled]="busy()">
-              {{ feed.value()?.active ? ('Make a new URL' | t) : ('Make a feed URL' | t) }}
+              {{ shown()?.active ? ('Make a new URL' | t) : ('Make a feed URL' | t) }}
             </button>
-            @if (feed.value()?.active) {
+            @if (shown()?.active) {
               <button
                 type="button"
                 class="btn btn-tertiary"
@@ -87,7 +88,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
               </button>
             }
           </div>
-          @if (feed.value(); as f) {
+          @if (shown(); as f) {
             @if (f.active) {
               <p class="muted small">
                 {{
@@ -109,7 +110,14 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 
       <section aria-labelledby="push-title">
         <h3 id="push-title">{{ 'Push to Google Calendar' | t }}</h3>
-        @for (p of push.value() ?? []; track p.provider) {
+        @if (push.error(); as err) {
+          <app-error-state
+            [title]="'Could not load the calendar push' | t"
+            [error]="err"
+            (retry)="push.reload()"
+          />
+        }
+        @for (p of push.hasValue() ? push.value() : []; track p.provider) {
           @if (!p.available) {
             <p class="muted">{{ p.unavailable_reason }}</p>
           } @else if (!p.connected) {
@@ -262,6 +270,7 @@ export class CalendarSubscribe {
   protected readonly connectAction = msg('Connect a calendar');
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
   protected readonly feed = resource({ loader: () => this.api.feed() });
+  protected readonly shown = computed(() => (this.feed.hasValue() ? this.feed.value() : null));
   protected readonly push = resource({ loader: () => this.api.pushStatus() });
   protected readonly created = signal<CalendarFeedCreated | null>(null);
   protected readonly calendars = signal<PushCalendarView[]>([]);

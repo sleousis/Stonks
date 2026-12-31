@@ -153,6 +153,7 @@
         <p class="section-body muted">{{ 'No test book trades yet.' | t }}</p>
       } @else {
         <app-data-table
+          urlKey="trades"
           [caption]="'Recent test book trades of this strategy' | t"
           [rows]="s.recent_trades"
           [columns]="tradeColumns"

@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 
+import { queryPage } from '../../core/router/url-state';
 import type { InstrumentView, ListInstrumentsData } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -146,7 +147,7 @@ export class InstrumentSearch {
   protected readonly pageSize = PAGE_SIZE;
   protected readonly q = signal('');
   protected readonly assetClass = signal<AssetClass | ''>('');
-  protected readonly offset = signal(0);
+  protected readonly offset = queryPage('search-page', PAGE_SIZE);
 
   protected readonly list = resource({
     params: () => ({

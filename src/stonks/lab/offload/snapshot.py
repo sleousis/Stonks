@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.lake import DuckDBLake
 
@@ -103,7 +104,7 @@ class LakeSnapshots:
     ) -> None:
         self.root = Path(root)
         self._keep = max(1, keep)
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
         self._lock = threading.Lock()
 
     # ---- reads ---------------------------------------------------------------

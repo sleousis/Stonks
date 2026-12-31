@@ -90,6 +90,7 @@ const FIGURES: readonly {
             }
             @if (g.by_underlying.length) {
               <app-data-table
+                urlKey="greeks"
                 [caption]="'Option risk per underlying' | t"
                 [rows]="g.by_underlying"
                 [columns]="columns"
