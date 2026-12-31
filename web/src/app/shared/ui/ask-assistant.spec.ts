@@ -24,6 +24,13 @@ function setup(on = true) {
 }
 
 describe('AskAssistant', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('CHAT-PHONE-16: is no expanding button where it goes to the assistant page', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    expect(setup().button()!.hasAttribute('aria-expanded')).toBe(false);
+  });
+
   it('CHAT-CONV-13: opens the assistant about the page and says whether it is open', () => {
     const { f, panel, button } = setup();
     expect(button()!.getAttribute('aria-expanded')).toBe('false');

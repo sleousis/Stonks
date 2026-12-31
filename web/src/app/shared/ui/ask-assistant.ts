@@ -16,7 +16,8 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
  * Ask the assistant about this page (CHAT-CONV-13). It opens the assistant
  * beside the page with the item as a removable reference, and sends nothing.
  * While it is on screen the open panel knows what the page is about. Hidden
- * when the server has no model to talk to.
+ * when the server has no model to talk to. On a phone it goes to the
+ * assistant's own page, so it does not call itself a button that expands.
  *
  *   <app-ask-assistant actions kind="ticker" [itemId]="symbol()" />
  */
@@ -30,7 +31,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
         #button
         type="button"
         class="btn btn-ghost"
-        [attr.aria-expanded]="here()"
+        [attr.aria-expanded]="panel.wide() ? here() : null"
         [attr.aria-controls]="here() ? 'assistant-beside' : null"
         (click)="here() ? panel.close() : panel.ask(item(), button)"
       >

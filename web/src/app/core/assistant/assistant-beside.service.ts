@@ -28,7 +28,9 @@ const same = (a: PageItem | null, b: PageItem | null) => a?.kind === b?.kind && 
 @Injectable({ providedIn: 'root' })
 export class AssistantBeside {
   private readonly router = inject(Router);
-  private readonly wide = signal(true);
+  private readonly room = signal(true);
+  /** There is room beside the page. Without it the assistant opens as its own page. */
+  readonly wide = this.room.asReadonly();
   private readonly wanted = signal(false);
   private readonly items = signal<readonly PageItem[]>([]);
   private readonly url = toSignal(
@@ -56,8 +58,8 @@ export class AssistantBeside {
   constructor() {
     const media = globalThis.matchMedia?.(BESIDE_QUERY);
     if (!media) return;
-    this.wide.set(media.matches);
-    const onChange = () => this.wide.set(media.matches);
+    this.room.set(media.matches);
+    const onChange = () => this.room.set(media.matches);
     media.addEventListener?.('change', onChange);
     inject(DestroyRef).onDestroy(() => media.removeEventListener?.('change', onChange));
   }
