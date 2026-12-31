@@ -5,7 +5,8 @@ position ledger, reconciliation and the approval queue work as for any
 order. Each leg order carries what rebuilds its combo at submit time in
 its ``decision_context``: the combo id, the structure, the net limit, the
 number of combo units, the leg's ratio and position, and how many legs
-the combo has. A leg's own ``limit_price`` is its limit at the mid, shown
+the combo has. An order of an options strategy also names its run (the
+combo's ``tags``). A leg's own ``limit_price`` is its limit at the mid, shown
 on the ticket. A one-leg combo is sent as that leg's order.
 """
 
@@ -45,6 +46,7 @@ def to_leg_orders(
                 "legs": len(combo.legs),
                 "multiplier": leg.contract.multiplier if leg.contract is not None else 1.0,
                 "reason": combo.reason,
+                **combo.tags,
             }
         )
         out.append(

@@ -27,6 +27,7 @@ from stonks.plans.guard import mix_plan_on
 from stonks.plans.runner import (
     PAUSED,
     PlanRow,
+    close_date,
     load_plan,
     next_date,
     scheduled_dates,
@@ -103,20 +104,16 @@ def change_plan(
     applies from the day after the last worked date, not from its own first
     due date: a plan moved from the 1st to the 15th is not worked on the 1st
     once more, and a first date still ahead can be brought forward.
-    A plan keeps its currency: the money its dates carry is in it.
-    It keeps how it runs too: what a reminder plan carries and holds is at
-    the person's own broker, never on a simulated portfolio."""
+    A plan keeps its currency: the money its dates carry is in it. How it
+    acts and where it buys may change: each date keeps its book, so what a
+    list was bought with by hand is never counted as what the plan holds on
+    paper or at a broker (:mod:`stonks.plans.books`)."""
     plan = load_plan(state, plan_id)
     if plan.status == "ended":
         raise ValueError("an ended plan cannot change")
     if terms.currency != plan.terms.currency:
         raise ValueError(
             f"a plan keeps its currency ({plan.terms.currency}): end this one and make a new plan"
-        )
-    if terms.runs_as != plan.terms.runs_as:
-        raise ValueError(
-            "a plan keeps how it runs, on a simulated portfolio or as reminders: end this one"
-            " and make a new plan"
         )
     worked = state.sql(
         "SELECT MAX(due_date) AS d FROM invest_plan_dates WHERE plan_id = ?", [plan_id]
@@ -170,7 +167,7 @@ def set_status(
     now = _now()
     with state.transaction():
         if action == "resume":
-            _close_paused(state, plan, today, now)
+            _close_paused(state, plan, today)
         state.execute(
             "UPDATE invest_plans SET status = ?, updated_at = ?, ended_at = ? WHERE id = ?",
             [target, now, now if action == "end" else None, plan_id],
@@ -186,26 +183,14 @@ def set_status(
     return load_plan(state, plan_id)
 
 
-def _close_paused(state: SqliteState, plan: PlanRow, today: date, now: str) -> None:
+def _close_paused(state: SqliteState, plan: PlanRow, today: date) -> None:
     """Dates before today with no row passed while the plan was paused."""
     yesterday = date.fromordinal(today.toordinal() - 1)
+    rows = state.sql("SELECT due_date FROM invest_plan_dates WHERE plan_id = ?", [plan.id])
+    known = {r["due_date"] for r in rows}
     for due, version in scheduled_dates(versions(state, plan.id), yesterday):
-        state.execute(
-            "INSERT INTO invest_plan_dates (plan_id, due_date, owner_id, version, state, reason,"
-            " work_date, amount, carried_in, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, 'skipped', ?, ?, 0, 0, ?, ?)"
-            " ON CONFLICT (plan_id, due_date) DO NOTHING",
-            [
-                plan.id,
-                due.isoformat(),
-                plan.owner_id,
-                version.version,
-                PAUSED,
-                today.isoformat(),
-                now,
-                now,
-            ],
-        )
+        if due.isoformat() not in known:
+            close_date(state, plan, version, due, today, "skipped", PAUSED)
 
 
 def skip_next(state: SqliteState, plan_id: str, *, actor: str, today: date) -> PlanRow:

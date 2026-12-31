@@ -88,7 +88,7 @@ def test_the_whole_engine_in_one_state(enabled, stages, want):
 def test_the_note_says_what_to_do():
     assert "turned off" in engine_note("off", books=0)
     assert "System settings" in engine_note("off", books=0)
-    assert "no intraday portfolio" in engine_note("not_started", books=0)
+    assert "Set one up on the page of a paper portfolio" in engine_note("not_started", books=0)
     assert "15 minutes before" in engine_note("not_started", books=1)
     assert engine_note("not_started", books=1, problem="Raise the account.") == (
         "The engine will not start. Raise the account."

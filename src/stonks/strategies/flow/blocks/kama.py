@@ -38,6 +38,7 @@ class Kama(Measure):
             Words("Fastest length", "Ταχύτερη διάρκεια"),
             Words("Its length in a clear trend.", "Η διάρκειά της σε καθαρή τάση."),
             unit="candles",
+            can_try=True,
         ),
         "slow": Setting(
             Words("Slowest length", "Βραδύτερη διάρκεια"),
@@ -46,6 +47,7 @@ class Kama(Measure):
                 "Η διάρκειά της όταν η τιμή πηγαινοέρχεται.",
             ),
             unit="candles",
+            can_try=True,
         ),
     }
 

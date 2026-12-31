@@ -28,7 +28,15 @@ from tests.e2e.test_journeys_ux_shell import _tickets
 pytestmark = pytest.mark.e2e
 
 #: Pages a viewer has no right to, so the navigation never offers them.
-HIDDEN_NAV = ("Build", "Lab", "Universes", "Stop and resume", "Dashboard", "People", "Data")
+HIDDEN_NAV = (
+    "Strategy Studio",
+    "Lab",
+    "Universes",
+    "Stop and resume",
+    "Dashboard",
+    "People",
+    "Data",
+)
 
 
 def viewer(stack: Stack, tag: str) -> Person:

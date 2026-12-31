@@ -1,13 +1,56 @@
 import type { HaltView } from '../../api/models';
 import type { TicketView } from '../../api/tickets.service';
 import { activeFormat, browserFormat } from '../../core/format/format';
-import { deciderWords, holdWords, ticketStatusDetail, ticketStatusLook } from './ticket-words';
+import { activeLanguage } from '../../core/i18n/language';
+import { loadGreek } from '../../core/i18n/translate';
+import {
+  deciderWords,
+  fromPlan,
+  holdWords,
+  planCostText,
+  ticketStatusDetail,
+  ticketStatusLook,
+  ticketSourceWords,
+} from './ticket-words';
 
 describe('holdWords', () => {
   it('says why a ticket waits, live option orders included', () => {
     expect(holdWords('options')).toContain('every option order waits for your approval');
     expect(holdWords('hard_to_borrow')).toContain('hard to borrow');
     expect(holdWords(null)).toBeNull();
+  });
+});
+
+describe('a ticket a plan made', () => {
+  const plan = { reason: { plan_id: 'pln_1' } } as unknown as TicketView;
+  const strategy = { reason: {} } as unknown as TicketView;
+
+  it('names the plan, never a strategy', () => {
+    expect(fromPlan(plan)).toBe(true);
+    expect(holdWords('approve_mode', true)).toBe('You approve each buy of this plan.');
+    expect(holdWords('approve_mode')).toBe('You approve each trade of this strategy.');
+  });
+
+  it('says where the tickets come from', () => {
+    expect(ticketSourceWords([strategy])).toBe('From strategies you follow');
+    expect(ticketSourceWords([plan])).toBe('From your plans');
+    expect(ticketSourceWords([plan, strategy])).toBe('From your strategies and plans');
+  });
+});
+
+describe('what a plan ticket costs (REQ-LEAD-COST-1)', () => {
+  const cost = { currency: 'EUR', commission: 1.25, conversion: 0, share: 0.005, warn: false };
+
+  it('gives the money and the share of the buy, and the part for changing money', () => {
+    expect(planCostText({ plan_cost: null })).toBeNull();
+    expect(planCostText({ plan_cost: cost })).toMatch(
+      /^Costs about .*1\.25, 0\.50% of this buy\.$/,
+    );
+    const both = planCostText({
+      plan_cost: { ...cost, conversion: 1.75, share: 0.012, warn: true },
+    })!;
+    expect(both).toMatch(/3\.00, 1\.20% of this buy\. .*1\.75 of it is for changing money\./);
+    expect(both).toContain('That is above 1%.');
   });
 });
 
@@ -120,5 +163,15 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
     expect(
       ticketStatusDetail(ticket({ status: 'failed', status_reason: 'Insufficient margin' })),
     ).toBe('Refused by the broker: Insufficient margin');
+  });
+
+  it('gives the broker reason in the console language (REQ-LEAD-BRK-9)', async () => {
+    await loadGreek();
+    activeLanguage.set('el');
+    const status_reason = 'The broker does not offer this.';
+    expect(ticketStatusDetail(ticket({ status: 'failed', status_reason }))).toBe(
+      'Ο χρηματιστής την αρνήθηκε: Ο χρηματιστής δεν το προσφέρει.',
+    );
+    activeLanguage.set('en');
   });
 });

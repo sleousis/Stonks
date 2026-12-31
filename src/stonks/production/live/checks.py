@@ -106,6 +106,8 @@ from stonks.production.auto_pause import (
     pause_portfolio_auto,
 )
 from stonks.production.halts import active_halts, halts_enabled, notify_trip, trip_halt
+from stonks.production.live.holdings_watch import explain_gone_holdings
+from stonks.production.live.practice import own_fills, practice_stay
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
 from stonks.production.live.unfinished import (
     DefaultTif,
@@ -465,6 +467,9 @@ def _inspect(
         again = reconcile_orders(broker, state, now=clock.now(), portfolio_id=portfolio_id)
         summary["recheck"] = _summary_dict(again)
         items, external = _diff(state, broker, portfolio_id, allow_manual, actions, day, siblings)
+    # REQ-LEAD-BRK-14: shares of a name that no longer trades, taken away by
+    # the broker itself, are explained and halt nothing
+    items, gone = explain_gone_holdings(state, portfolio_id, items)
     items += _reconcile_findings(state, start.summary)
     if kind == "eod":
         items += eod_items(
@@ -481,7 +486,7 @@ def _inspect(
     items = _dedupe(items)
     if items:
         items = with_causes(items, _evidence(state, broker, portfolio_id, items, actions, day))
-    return _Inspection(items, [], external, summary)
+    return _Inspection(items, list(gone), external, summary)
 
 
 # ---- the account rules' numbers (REQ-EXEC-REC-9) --------------------------------------------
@@ -779,6 +784,7 @@ def _cash_items(
         "taken_at": now.isoformat(timespec="seconds"),
         "as_of": day.isoformat(),
         "compared": False,
+        "practice_book": practice_stay(state, portfolio_id),
     }
     before = _cash_baseline(state, portfolio_id, day)
     if before is None:
@@ -786,6 +792,9 @@ def _cash_items(
         return [], note
     if before.get("currency") != live.currency:
         note["reason"] = "the account's base currency changed: this one is the new baseline"
+        return [], note
+    if before.get("practice_book") != note["practice_book"]:
+        note["reason"] = "the practice account came or went: this one is the new baseline"
         return [], note
     since = _utc(datetime.fromisoformat(str(before["taken_at"])))
     start_day = date.fromisoformat(str(before["as_of"]))
@@ -870,14 +879,18 @@ def _fill_cash(
 ) -> tuple[float, float]:
     """``(trade cash, fees)`` of the portfolios' fills after ``since`` up to
     ``until``. A buy pays, a sale receives, a fee costs."""
-    marks = ",".join("?" for _ in portfolio_ids)
     trades = fees = 0.0
-    for r in state.sql(
-        "SELECT f.quantity, f.price, f.fee, f.filled_at, o.side FROM fills f"
-        " JOIN orders o ON o.client_id = f.order_client_id"
-        f" WHERE f.portfolio_id IN ({marks}) AND substr(f.filled_at, 1, 10) >= ?",
-        [*portfolio_ids, since.date().isoformat()],
-    ):
+    rows = [
+        r
+        for pid in portfolio_ids
+        for r in state.sql(
+            "SELECT f.quantity, f.price, f.fee, f.filled_at, o.side FROM fills f"
+            " JOIN orders o ON o.client_id = f.order_client_id"
+            f" WHERE f.portfolio_id = ? AND substr(f.filled_at, 1, 10) >= ?{own_fills(state, pid)}",
+            [pid, since.date().isoformat()],
+        )
+    ]
+    for r in rows:
         at = _utc(datetime.fromisoformat(str(r["filled_at"])))
         if not since < at <= until:
             continue

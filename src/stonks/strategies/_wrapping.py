@@ -5,7 +5,8 @@ trade filter) builds on :class:`InnerStrategyWrapper`: the wrapper's params
 carry ``inner_class_path`` + ``inner_params`` (fully resolved after
 construction), the wrapper adopts the inner strategy's
 ``applicable_asset_classes``, ``label_horizon_bars`` and
-``required_history_bars`` (each at least the wrapper's own class value) and
+``required_history_bars`` (each at least the wrapper's own class value, the
+history also at least what the wrapper's own logic reads) and
 forwards its ``data_tickers``, and ``save`` writes the inner strategy into
 an ``inner/`` sub-directory so its fitted state survives a registry
 round-trip.
@@ -223,7 +224,15 @@ class InnerStrategyWrapper(BaseStrategy):
         cls = type(self)
         for attr in ("label_horizon_bars", "required_history_bars"):
             own = int(getattr(cls, attr, 0) or 0)
+            if attr == "required_history_bars":
+                own = max(own, self.own_history_bars())
             setattr(self, attr, max(own, int(getattr(inner, attr, 0) or 0)))
+
+    def own_history_bars(self) -> int:
+        """Bars the wrapper's own logic needs before it can judge a day, in
+        daily bars when it reads longer ones. Subclasses with a window say
+        it, from ``params`` alone."""
+        return 0
 
     def data_tickers(self) -> tuple[str, ...]:
         """The inner strategy's data tickers (subclasses add their own)."""

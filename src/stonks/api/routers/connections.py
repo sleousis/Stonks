@@ -20,6 +20,7 @@ from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.connections import (
     BrokerAccountView,
     ClaimGatewayRequest,
+    ConfirmWithdrawalOffRequest,
     ConnectionView,
     ConnectWithKeysRequest,
     DisconnectView,
@@ -210,6 +211,42 @@ def sync_connection(connection_id: str, services: ServicesDep, scope: ScopeDep) 
     """Sync now (read-only at the provider). A provider failure is a 200
     with ``status = "error"``; the connection records it and backs off."""
     return services.connections.sync(scope, connection_id)
+
+
+@router.post(
+    "/{connection_id}/key-check",
+    response_model=ConnectionView,
+    operation_id="checkConnectionKey",
+    dependencies=needs(Permission.CONNECTION_MANAGE),
+)
+def check_connection_key(
+    connection_id: str, services: ServicesDep, scope: ScopeDep
+) -> ConnectionView:
+    """Ask a crypto exchange again what the key may do, and read the EU
+    register of crypto firms again when the last reading is more than a day
+    old. A key that can move money out stops every new order. An exchange
+    that does not answer is a 200 with ``exchange.key_outcome =
+    "unanswered"``, which never clears a stop. 422 for a connection whose
+    keys are not checked."""
+    return services.connections.check_key(scope, connection_id)
+
+
+@router.post(
+    "/{connection_id}/withdrawal-off",
+    response_model=ConnectionView,
+    operation_id="confirmWithdrawalOff",
+    dependencies=needs(Permission.CONNECTION_MANAGE),
+)
+def confirm_withdrawal_off(
+    connection_id: str,
+    body: ConfirmWithdrawalOffRequest,
+    services: ServicesDep,
+    scope: ScopeDep,
+) -> ConnectionView:
+    """The trader's written word that withdrawal is off for their key. Only
+    for an exchange that documents no way to ask, and needed there before
+    the first order. ``statement`` is ``WITHDRAWAL IS OFF``."""
+    return services.connections.confirm_withdrawal_off(scope, connection_id, body)
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).

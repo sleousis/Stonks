@@ -88,7 +88,7 @@ describe('navigation', () => {
       ]);
       expect(group(el, 'Strategies')).toEqual([
         'Strategies',
-        'Build',
+        'Strategy Studio',
         'Lab',
         'Universes',
         'Assistant',
@@ -148,7 +148,7 @@ describe('navigation', () => {
 
     it('a viewer does not see Schedule, nor the build tools or Universes', () => {
       const labels = all(render(VIEWER));
-      for (const hidden of ['Schedule', 'People', 'Build', 'Lab', 'Universes']) {
+      for (const hidden of ['Schedule', 'People', 'Strategy Studio', 'Lab', 'Universes']) {
         expect(labels).not.toContain(hidden);
       }
       expect(labels).toContain('Strategies');

@@ -26,7 +26,10 @@ two momentum strategies read split- and dividend-adjusted daily bars, and
   the look-ahead-safe `BarCache` on the adjusted basis. Calendar timing
   (the last session of a month, the Wednesday session of a week) comes from
   the US exchange holiday rules in `features/sessions.py`, never from the
-  next bar.
+  next bar. When the book decided nothing on that session (its own exchange
+  is closed, as Frankfurt is on 31 December, or the run failed), the strategy
+  trades on the next day the book decides, once (`is_due` in
+  `features/rhythm.py`).
 - **Survivorship.** A ticker ranks only with the full lookback of history
   (a name listed mid-window waits) and a last bar no more than 10 calendar
   days old (a delisted or halted name drops out instead of ranking on frozen
@@ -35,7 +38,7 @@ two momentum strategies read split- and dividend-adjusted daily bars, and
   and buys are scaled down so they never spend more than cash plus sale
   proceeds.
 - Run both on daily bars with `rebalance_every_bars = 1`: they hold on days
-  that aren't their trading day, and a coarser engine cadence could skip it.
+  that aren't their trading day, and a coarser engine cadence trades late.
 
 ## `quant_momentum` (Gray & Vogel, *Quantitative Momentum*)
 

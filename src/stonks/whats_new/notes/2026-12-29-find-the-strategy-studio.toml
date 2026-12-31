@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "The Strategy Studio is easy to find"
+el = "Το Στούντιο στρατηγικών βρίσκεται εύκολα"
+
+[body]
+en = "The menu item Build is now called Strategy Studio. It is the place where you make your own strategy, test it and put it on trial."
+el = "Η επιλογή «Δημιουργία» στο μενού λέγεται πλέον «Στούντιο στρατηγικών». Εκεί φτιάχνετε τη δική σας στρατηγική, τη δοκιμάζετε και τη βάζετε σε δοκιμή."

@@ -88,8 +88,10 @@ class PriceCollar:
             effect = order.position_effect or ("open" if order.side == "buy" else "close")
             if effect == "close":
                 return order
-            raise OrderRejectedError(f"{PRICE_BAND_PREFIX}could not be checked: {exc}") from exc
+            raise OrderRejectedError(
+                f"{PRICE_BAND_PREFIX}could not be checked: {exc}", reason="price_band"
+            ) from exc
         if not kept:
             why = adjustments[0].reason if adjustments else "refused"
-            raise OrderRejectedError(f"{PRICE_BAND_PREFIX}{why}")
+            raise OrderRejectedError(f"{PRICE_BAND_PREFIX}{why}", reason="price_band")
         return kept[0]

@@ -96,11 +96,17 @@ def submit(state, gw):
 # ---- off by default ------------------------------------------------------------------------
 
 
-def test_the_job_does_nothing_while_options_live_is_off(live_book, gw):
+def test_an_admins_off_switch_stops_opens_and_never_a_close(live_book, gw):
+    """REQ-LEAD-OPT-5 and P28: a held option is not left alone at expiry."""
     gw.set_position(P190, -1)
-    result = run(live_book, gw, settings=OptionsLiveSettings())
-    assert not result.enabled and result.portfolios == ()
-    assert list_tickets(live_book) == []
+    off = OptionsLiveSettings(live=False)
+    result = run(live_book, gw, settings=off)
+    assert not result.enabled and result.portfolios[0].tickets == 1
+    [ticket] = list_tickets(live_book)
+    assert (ticket.side, ticket.order.position_effect) == ("buy", "close")
+    roll = off.model_copy(update={"expiry": off.expiry.model_copy(update={"action": "roll"})})
+    [pf] = run(live_book, gw, settings=roll).portfolios
+    assert any("turned off for the whole install" in why for why in pf.dropped.values())
 
 
 def test_live_portfolios_are_found_by_stage_or_approval(state):
@@ -399,26 +405,18 @@ def _settings(tmp_path, **production):
 
 
 @pytest.mark.parametrize("phase", ["plan", "watch"])
-def test_the_job_skips_on_every_backend_while_options_live_is_off(tmp_path, phase):
+def test_the_job_skips_on_every_backend_when_no_portfolio_trades_options(tmp_path, phase):
     from stonks.scheduling.api_backend import API_ACTIONS
     from stonks.scheduling.in_process import IN_PROCESS_ACTIONS
     from stonks.scheduling.local import LOCAL_ACTIONS
-
-    settings = _settings(tmp_path)
-    for registry in (LOCAL_ACTIONS, API_ACTIONS, IN_PROCESS_ACTIONS):
-        out = registry.get("options_live")(_job_ctx(settings, phase))
-        assert out.status == "skipped" and out.detail["reason"] == "options_live_off"
-
-
-def test_the_job_skips_when_no_portfolio_trades_options(tmp_path):
-    from stonks.scheduling.local import LOCAL_ACTIONS
     from stonks.store.state import SqliteState
 
-    settings = _settings(tmp_path, options={"live": True})
+    settings = _settings(tmp_path)
     with SqliteState(settings.state.path) as st:
         st.migrate()
-    out = LOCAL_ACTIONS.get("options_live")(_job_ctx(settings, "plan"))
-    assert out.status == "skipped" and out.detail["reason"] == "no_option_portfolios"
+    for registry in (LOCAL_ACTIONS, API_ACTIONS, IN_PROCESS_ACTIONS):
+        out = registry.get("options_live")(_job_ctx(settings, phase))
+        assert out.status == "skipped" and out.detail["reason"] == "no_option_portfolios"
 
 
 def test_an_event_whose_fills_failed_to_book_is_booked_on_the_next_run(state, monkeypatch):

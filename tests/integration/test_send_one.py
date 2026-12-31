@@ -178,11 +178,15 @@ def _ticket(request) -> Flow:
 
 
 def _combo(request) -> Flow:
+    from stonks.accounts.rules import AccountProfile
+    from stonks.accounts.rules.profiles import set_profile
     from stonks.execution.brokers.ibkr.broker import IbkrBroker
     from tests.integration.test_options_live_flow import PID, submit
     from tests.integration.test_options_live_unknown import approved, spread
 
     state, gateway = request.getfixturevalue("live_book"), request.getfixturevalue("gw")
+    # a US account needs no key information document to buy an option
+    set_profile(state, AccountProfile(PID, "us"), actor="user:usr_owner")
     approved(state, spread("a1", "AAPL.US", 185, 180))
     hooks = _patched(request.getfixturevalue("monkeypatch"), IbkrBroker, "place_combo")
     return Flow(state, PID, lambda: submit(state, gateway), hooks)
@@ -449,8 +453,30 @@ def test_which_earlier_end_may_be_sent_again(state, resend, reason, outcome):
     broker = Broker()
     broker.answer = OrderRejectedError(reason)
     send_one(state, broker, _order(), portfolio_id=PF)
+    if reason == NOT_FOUND_REASON:  # as a reconcile writes it, never a broker's words
+        state.execute("UPDATE orders SET status_reason = ?", [reason])
     broker.answer = None
     assert send_one(state, broker, _order(), portfolio_id=PF, resend=resend).outcome == outcome
+
+
+def test_a_brokers_words_never_pass_for_an_order_that_never_arrived(state):
+    broker = Broker()
+    broker.answer = OrderRejectedError(NOT_FOUND_REASON)
+    send_one(state, broker, _order(), portfolio_id=PF)
+    broker.answer = None
+    again = send_one(state, broker, _order(), portfolio_id=PF, resend="never_arrived")
+    assert again.outcome == "known" and broker.orders == {}
+
+
+@pytest.mark.parametrize("raw", ["IBKR 201 during submit of c1: no deal for DU1234567", "boom"])
+def test_a_refusal_is_one_plain_sentence_in_every_flow(flow, raw):
+    """REQ-LEAD-BRK-9: no broker code and no account number."""
+    flow.broker.answer = OrderRejectedError(raw)
+    flow.run()
+    row = flow.row()
+    assert row["status"] == "rejected"
+    assert row["status_reason"].startswith("The reason given was: ")
+    assert "201" not in row["status_reason"] and "DU1234567" not in row["status_reason"]
 
 
 def test_what_a_reconcile_already_saw_at_the_broker_is_kept(state):

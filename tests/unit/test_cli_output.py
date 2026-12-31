@@ -39,6 +39,7 @@ NOT_A_LIST = {
     "lab importance": "writes JSON to a file with --json FILE",
     "factors tearsheet": "writes JSON to a file with --json FILE",
     "factors dataset": "writes a data file",
+    "record preview": "writes the public files into a folder",
     "tax pack": "writes a ZIP",
     "backup check-restore": "a check with an exit code",
     "audit filed-facts": "a check with an exit code, misses go to --misses-csv",

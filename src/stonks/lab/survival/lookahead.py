@@ -100,6 +100,7 @@ _UNCUT_TABLES = frozenset(
         "bar_series_writes",
         "bar_partitions",
         "bar_fetch_ranges",
+        "stream_bars",
         "lake_settings",
         "lake_restores",
         "instruments",

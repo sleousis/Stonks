@@ -128,11 +128,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     path: '/studio',
-    label: msg('Build'),
+    label: msg('Strategy Studio'),
     key: 'u',
     workspace: 'Strategies',
     permission: 'lab.run',
-    keywords: ['studio', 'build a strategy', 'rules', 'new strategy'],
+    keywords: ['studio', 'build', 'build a strategy', 'rules', 'new strategy'],
   },
   {
     path: '/lab',

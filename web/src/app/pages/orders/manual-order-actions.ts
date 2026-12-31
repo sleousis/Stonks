@@ -13,6 +13,7 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { formatQuantity } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
+import { brokerClause } from '../../shared/broker-words';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
 import { OrderChangeSheet } from './order-change-sheet';
 
@@ -83,7 +84,7 @@ export class ManualOrderActions {
       this.toasts.error(
         t('The new order for {ticker} was rejected: {reason}.', {
           ticker: order.ticker,
-          reason: result.reason ?? t('no reason given'),
+          reason: brokerClause(result.reason) ?? t('no reason given'),
         }),
         t('Order rejected'),
       );

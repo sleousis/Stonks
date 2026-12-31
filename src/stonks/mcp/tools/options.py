@@ -61,6 +61,20 @@ def register(t: ToolContext) -> None:
         return items(await t.get("/api/options/strategies"))
 
     @server.tool(annotations=READ)
+    async def list_option_runs(
+        portfolio_id: Annotated[
+            str | None, Field(description="only this portfolio's runs; all of yours otherwise")
+        ] = None,
+    ) -> dict[str, Any]:
+        """Your options strategies that run each day, on paper or with real
+        money: the last days, their orders with the worst loss of each, and
+        what is still missing before real money. Read only: starting and
+        stopping one is done in the web app."""
+        return items(
+            await t.get("/api/options/runs", params=drop_none({"portfolio_id": portfolio_id}))
+        )
+
+    @server.tool(annotations=READ)
     async def list_option_structures() -> dict[str, Any]:
         """Structures a payoff can be drawn for, with the parameters each
         reads (dte, delta, long_delta, short_delta, wing_delta)."""

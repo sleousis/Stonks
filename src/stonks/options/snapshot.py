@@ -25,7 +25,10 @@ OPTION_MARKETS: tuple[str, ...] = (".US",)
 
 
 def snapshot_underlyings(state: SqliteState) -> list[str]:
-    """Held and watched underlyings, sorted, each once."""
+    """Held and watched underlyings and those of the running options
+    strategies (REQ-LEAD-OPT-1), sorted, each once."""
+    from stonks.options.live.strategies import running_underlyings
+
     rows = state.sql(
         "SELECT p.id FROM portfolios p LEFT JOIN users u ON u.id = p.owner_id"
         " WHERE p.status = 'active' AND (u.status IS NULL OR u.status = 'active')"
@@ -38,7 +41,7 @@ def snapshot_underlyings(state: SqliteState) -> list[str]:
     )
     for r in watch:
         found += json.loads(r["tickers_json"] or "[]")
-    out: set[str] = set()
+    out: set[str] = running_underlyings(state)
     for ticker in found:
         if not ticker:
             continue
