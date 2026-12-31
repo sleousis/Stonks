@@ -77,6 +77,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.frames import rows as masked
 from stonks.logging import get_logger
 from stonks.store.bar_revisions import RevisionSink, changed_rows_sql
 from stonks.store.bar_series import stored_series
@@ -1205,7 +1206,7 @@ def _rows_in(frame: pd.DataFrame, partitions: Iterable[_Partition]) -> pd.DataFr
     years = pd.to_datetime(frame["timestamp"], utc=True).dt.year
     keys = zip(frame["interval"].astype(str), frame["ticker"].astype(str), years, strict=True)
     wanted = set(partitions)
-    return frame[[key in wanted for key in keys]]
+    return masked(frame, np.array([key in wanted for key in keys], dtype=bool))
 
 
 def _has_files(series: Path) -> bool:

@@ -1005,8 +1005,9 @@ class IngestPipeline:
                 first = self._first_bar_on_record(ticker, interval)
                 if refetch is None or first is None:
                     raise
+                since, again = first, refetch
                 rows, supplier = self._fetch_with_fallback(
-                    lambda src, t: refetch(src, t, first), ticker
+                    lambda src, t: again(src, t, since), ticker
                 )
                 if not replace_damaged(ticker, rows, supplier):
                     raise

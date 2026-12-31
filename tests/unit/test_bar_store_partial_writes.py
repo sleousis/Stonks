@@ -53,7 +53,7 @@ def _index(lake: DuckDBLake, year: int) -> tuple[datetime, int]:
 
 
 def _seed(lake: DuckDBLake) -> None:
-    days = ["2022-05-02", "2023-05-01", "2024-05-01"]
+    days = ["2022-05-02", "2023-05-01", "2024-05-01", "2024-05-02"]
     lake.upsert_bars(_bars(days, 10.0), DAY, run_id=1, source="first")
     _break(lake, 2024)
 

@@ -24,7 +24,8 @@ from stonks.ingest.ensure_settings import EnsureSettings
 from stonks.ingest.pipeline import IngestPipeline
 from stonks.ingest.schemas import FinancialStatementsBundle, RawPriceBar
 from stonks.ingest.sources.base import DataSource
-from stonks.ops.backup import DataPaths, create_backup, restore_backup, verify_backup
+from stonks.ops.backup import DataPaths, create_backup, verify_backup
+from stonks.ops.restore import restore_backup
 from stonks.production.health import DAMAGED_BARS, check_health
 from stonks.production.prices import load_history, load_prices
 from stonks.production.tick import TickSettings, run_tick

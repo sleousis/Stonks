@@ -39,7 +39,8 @@ def upsert_versioned(
 ) -> int:
     """Upsert ``df`` into ``table`` (``DuckDBLake._upsert``, which explains
     ``nulls_overwrite``) and record each row that changed in
-    ``<table>_versions``, stamped ``known_at``.
+    ``<table>_versions``, stamped ``known_at``. Returns how many rows it
+    took, a key given twice counted once.
 
     ``unversioned`` columns of ``cols`` are not part of a version. ``extra``
     maps further columns of the versions table to SQL over the row ``t``."""
@@ -62,7 +63,7 @@ def upsert_versioned(
                 lake, before, versions=versions, cols=said, pk=pk,
                 known_at=known_at, nulls_overwrite=nulls_overwrite, extra=extra,
             )  # fmt: skip
-    return len(df)
+    return len(batch)
 
 
 def is_late(
