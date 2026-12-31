@@ -102,7 +102,7 @@ def test_playbook_and_review(runner, workdir):
     _, trade = workdir
     added = runner.invoke(app, ["journal", "playbook-add", "Breakout", "--rules", "buy highs"])
     assert added.exit_code == 0, added.output
-    pid = added.output.split()[1]
+    pid = added.stdout.split()[1]
     listed = runner.invoke(app, ["journal", "playbooks"])
     assert "Breakout" in listed.output
     reviewed = runner.invoke(
