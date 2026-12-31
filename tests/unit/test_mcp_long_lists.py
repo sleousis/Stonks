@@ -38,12 +38,14 @@ def _server(sent: list[tuple[str, Any]]):
     ("tool", "who"),
     [("get_universe_members", {"universe_id": "big"}), ("get_index_members", {"index_id": "big"})],
 )
-async def test_every_member_of_a_long_list_can_be_read(tool, who):
+@pytest.mark.parametrize("limit", [50, 200])
+async def test_every_member_of_a_long_list_can_be_read(tool, who, limit):
+    """Also when a page is asked larger than one answer may be."""
     async with Client(_server([])) as client:
         seen: list[str] = []
         offset: int | None = 0
         while offset is not None:
-            asked = {**who, "offset": offset}
+            asked = {**who, "limit": limit, "offset": offset}
             page = (await client.call_tool(tool, asked)).structured_content
             assert page["count"] == len(MEMBERS)
             seen += page["tickers"]

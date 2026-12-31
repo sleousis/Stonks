@@ -18,6 +18,7 @@ from pydantic import Field
 
 from stonks.mcp.client import ApiClient, ApiError, segment
 from stonks.mcp.guards import applied, lab_registration_preview
+from stonks.mcp.result_cap import MAX_ROWS
 
 # --- annotations --------------------------------------------------------------
 
@@ -295,9 +296,10 @@ def items(data: Any) -> Any:
 
 def page_of_list(answer: dict[str, Any], key: str, limit: int, offset: int) -> dict[str, Any]:
     """One page of the long list ``answer[key]``, for a route that gives it
-    whole: ``count`` is its full length, ``next_offset`` where to go on."""
+    whole: ``count`` is its full length, ``next_offset`` where to go on. A
+    page is never longer than a result may be, so no row is passed over."""
     rows = answer[key]
-    end = offset + limit
+    end = offset + min(limit, MAX_ROWS)
     more = {"next_offset": end} if end < len(rows) else {}
     return {**answer, key: rows[offset:end], "count": len(rows), **more}
 
