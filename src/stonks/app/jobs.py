@@ -882,6 +882,16 @@ def prune_finished_jobs(
     return len(ids)
 
 
+class JobFailedWithResult(AppError):
+    """Raised by a handler whose work ended but found nothing it was asked
+    for: the job ends ``failed`` with this sentence and keeps ``result``, so
+    a caller can still read the counts."""
+
+    def __init__(self, message: str, result: Any) -> None:
+        super().__init__(message)
+        self.result = result
+
+
 class JobParked(BaseException):  # a signal, not an error
     """Raised by a handler at a safe point once the app asked it to park for
     a restart (:attr:`JobContext.park_requested`). ``resume`` is the cursor
@@ -1476,6 +1486,12 @@ class JobRunner:
     def holding(self) -> bool:
         return self._holding.is_set()
 
+    @property
+    def pausing(self) -> bool:
+        """True while the app drains or stops: a queued job starts only
+        after the restart, or once the drain is lifted."""
+        return self._holding.is_set() or self._stopping.is_set()
+
     def hold(self) -> None:
         """New jobs are stored ``held`` and not started (REQ-OPS-CD-43)."""
         self._holding.set()
@@ -1854,9 +1870,12 @@ class JobRunner:
         except Exception:
             return False
 
-    def wait(self, job_id: str, timeout: float | None = None) -> Job:
+    def wait(self, job_id: str, timeout: float | None = None, *, until_paused: bool = False) -> Job:
         """Block until the job is terminal (or ``timeout`` elapses). Returns
-        early, non-terminal, when this runner no longer tracks the job."""
+        early, non-terminal, when this runner no longer tracks the job.
+        ``until_paused``: also return a queued job that a drain or a stop
+        holds back (:attr:`pausing`), for a caller the drain waits for: it
+        would wait for a job that waits for it."""
         deadline = None if timeout is None else time.monotonic() + timeout
         while True:
             with self._guard:
@@ -1887,6 +1906,8 @@ class JobRunner:
                 return self._store.get(job_id)
         job = self._store.get(job_id)
         while not job.is_terminal:
+            if until_paused and job.status == "queued" and self.pausing:
+                break
             if deadline is None:
                 # Only an offloaded job can still finish: a worker runs it.
                 if not self._lab_executor.tracks(job_id):
@@ -2183,6 +2204,7 @@ class JobRunner:
             self._finish_safely(
                 job_id,
                 "failed",
+                result=exc.result if isinstance(exc, JobFailedWithResult) else None,
                 error=message,
                 error_detail=None if detail is None else redact_secrets(detail, self.secrets()),
                 progress_json=self._frozen(ctx, "failed"),
