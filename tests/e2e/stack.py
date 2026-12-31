@@ -235,6 +235,14 @@ months = {lockbox_months}
 [brokers]
 kind = "simulated"
 
+# Real-time prices need a vendor key. Without one the admin would get the notice
+# that prices are end of day in every journey.
+[streaming]
+enabled = false
+
+[engine]
+enabled = false
+
 [backup]
 dir = "{p(data_dir.parent / "backups")}"
 
@@ -459,7 +467,8 @@ def build_stack(
         # the journeys at a real lake.
         "STONKS_DATA_DIR": str(data_dir),
         "STONKS_AUTH_COOKIE_SECURE": "false",
-        "STONKS_CONNECTIONS_ENABLED_PROVIDERS": "fake",
+        # `fake_trading` is the one a journey connects as a broker that takes orders.
+        "STONKS_CONNECTIONS_ENABLED_PROVIDERS": "fake,fake_trading",
         "STONKS_E2E_MARKET_END": market_end.isoformat(),
         "STONKS_LOG_LEVEL": "WARNING",
         # A second factor counts as fresh for 15 s only, so the kill switch

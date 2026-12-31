@@ -30,6 +30,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -40,6 +41,7 @@ from stonks.core.stream import (
     StreamBar,
     StreamEvent,
     TradeTick,
+    VolumeCoverage,
     bucket_start,
     event_time,
 )
@@ -58,6 +60,8 @@ class _OpenBar:
     last_at: datetime
     source: str
     delayed: bool = False
+    #: Built from at least one trade. A bar of quotes alone has no volume.
+    traded: bool = True
 
     def add(self, at: datetime, price: float, size: float) -> None:
         self.high = max(self.high, price)
@@ -84,6 +88,7 @@ class BarBuilder:
         mode: BarMode = "auto",
         grace: timedelta = timedelta(seconds=2),
         accept_delayed: bool = False,
+        coverage: Callable[[str], VolumeCoverage] | None = None,
     ) -> None:
         if not interval.is_intraday:
             raise ValueError(f"bars are built at an intraday interval, got {interval.code}")
@@ -91,6 +96,9 @@ class BarBuilder:
         self.mode: BarMode = mode
         self.grace = grace
         self.accept_delayed = accept_delayed
+        #: What the source's trade volume covers for a ticker (default one
+        #: venue: a feed that did not say never reads as the whole market).
+        self._coverage: Callable[[str], VolumeCoverage] = coverage or (lambda _ticker: "venue")
         self._step = interval.to_timedelta()
         self._open: dict[str, _OpenBar] = {}
         #: Per ticker, the start of the newest bar already closed.
@@ -131,7 +139,9 @@ class BarBuilder:
         price = q.reference
         if price is None:
             return []
-        return self._add(q.ticker, q.timestamp, price, 0.0, q.source, delayed=q.delayed)
+        return self._add(
+            q.ticker, q.timestamp, price, 0.0, q.source, delayed=q.delayed, traded=False
+        )
 
     def _pass_through(self, bar: StreamBar) -> list[StreamBar]:
         if bar.interval != self.interval:
@@ -168,6 +178,7 @@ class BarBuilder:
         source: str,
         *,
         delayed: bool = False,
+        traded: bool = True,
     ) -> list[StreamBar]:
         start = bucket_start(at, self.interval)
         if self._is_late(ticker, start):
@@ -181,11 +192,12 @@ class BarBuilder:
             current = None
         if current is None:
             self._open[ticker] = _OpenBar(
-                start, price, price, price, price, size, at, at, source or "stream", delayed
+                start, price, price, price, price, size, at, at, source or "stream", delayed, traded
             )
         else:
             current.add(at, price, size)
             current.delayed = current.delayed or delayed
+            current.traded = current.traded or traded
         return out
 
     # ---- closing --------------------------------------------------------------------
@@ -204,6 +216,7 @@ class BarBuilder:
             volume=round(bar.volume),
             source=bar.source,
             delayed=bar.delayed,
+            coverage=self._coverage(ticker) if bar.traded else "none",
         )
 
     def close_due(self, now: datetime, *, grace: timedelta | None = None) -> list[StreamBar]:

@@ -64,7 +64,7 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
     <app-page-header
       [title]="'Price alerts' | t"
       [description]="
-        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, and prices during the day only while the price stream is on.'
+        'Get told when a price crosses a level or moves fast. Alerts read each closing price, and with real-time prices also the price during the day.'
           | t
       "
     />

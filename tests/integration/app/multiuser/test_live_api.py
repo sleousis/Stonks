@@ -88,6 +88,9 @@ def test_account_profile_round_trip(app, client, settings, people):
         "fx_policy": "refuse",
         "wash_sale_mode": "warn",
         "allow_short": False,
+        # nobody asked the broker which day trading rule it applies yet
+        "day_trading_rule": None,
+        "day_trading_confirmed_on": None,
     }
     assert client.get(url, headers=alice).json()["jurisdiction"] == "uk"
 

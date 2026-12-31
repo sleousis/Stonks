@@ -84,11 +84,13 @@ def ensure_stage_allows(
         if closes or not real_money:
             return
         raise StageRefusedError(
-            f"the portfolio's live stage could not be read ({exc}): refusing to open"
+            f"the portfolio's live stage could not be read ({exc}): refusing to open",
+            reason="stage_unknown",
         ) from exc
     reason = stage_refusal(order, stage) if real_money else read_only_refusal(stage)
     if reason is not None:
-        raise StageRefusedError(reason)
+        read_only = read_only_refusal(stage) is not None
+        raise StageRefusedError(reason, reason="read_only" if read_only else "not_live_yet")
 
 
 def trades_real_money(broker: object) -> bool:
