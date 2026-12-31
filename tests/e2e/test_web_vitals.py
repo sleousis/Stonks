@@ -138,6 +138,32 @@ def test_a_page_that_waits_for_its_data_never_moves(
     visit.guard.assert_clean()
 
 
+@pytest.mark.parametrize("viewport", ["phone", "desktop"], indirect=True)
+def test_today_waits_for_the_orders_that_need_an_ok(
+    browse: Callable[..., Visit], stack: Stack, viewport: str
+) -> None:
+    """Behind a proxy that does not stream, Today asks for each answer on its
+    own, and the orders that wait can come last. Their block opens the page, so
+    nothing may stand below its place before."""
+    visit = browse(stack.trader)
+    held: list[Route] = []
+    visit.context.route("**/api/console/first-screen*", lambda route: route.fulfill(status=204))
+    visit.context.route(re.compile(r"/api/tickets(\?|$)"), lambda route: held.append(route))
+    visit.page.close()
+    page = _open(visit, "/", link=None)
+    expect(page.locator("main h1").first).to_be_visible()
+    page.wait_for_timeout(2000)
+    assert held, "Today did not ask for the orders that wait"
+    for route in held:
+        route.continue_()
+    expect(page.get_by_role("heading", name="Waiting for you")).to_be_visible()
+    page.wait_for_timeout(1500)
+    shifts = vitals(page)["shifts"]
+    score = layout_shift(shifts)
+    assert score < STEADY_CLS, f"Today shifts by {score:.3f} ({viewport}):\n{moved(shifts)}"
+    visit.guard.assert_clean()
+
+
 def test_the_lab_form_does_not_push_the_page_when_strategies_come_late(
     browse: Callable[..., Visit], stack
 ) -> None:
