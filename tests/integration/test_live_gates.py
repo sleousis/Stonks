@@ -363,8 +363,31 @@ def test_gate_two_counts_clean_sessions_in_broker_paper(state):
     assert report.as_dict()["metrics"]["sessions"] == 5
 
 
+@pytest.mark.parametrize("stage", ["broker_paper", "live_small"])
+@pytest.mark.parametrize(("known", "passed"), [(0, False), (2, False), (3, True)])
+def test_real_money_needs_every_session_reconciled(state, stage, known, passed):
+    """Sessions with no report at all are no better than one missed day."""
+    _promote(state, *(["broker_paper"] if stage == "broker_paper" else ["broker_paper", stage]))
+    _clean_days(state, 3, stage)
+    state.execute(
+        "UPDATE live_gate_days SET drift_items = NULL WHERE session_date <= ?",
+        [(DAY - timedelta(days=known)).isoformat()],
+    )
+    settings = StageGateSettings(min_broker_paper_sessions=3, broker_paper_clean_sessions=3,
+                                 min_live_small_sessions=3, live_small_clean_sessions=3,
+                                 min_live_fills=0)  # fmt: skip
+    _passing_drill(state)
+    facts = GateFacts(broker_linked=True, allocation_set=True, profile_set=True, stops_on=True,
+                      stop_support=HOLDS)  # fmt: skip
+    report = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
+    [check] = [c for c in report.checks if c.name == "reconciliation"]
+    assert (check.passed, check.value, check.required) == (passed, known, 3)
+    assert report.passed is passed
+
+
 def test_gate_two_needs_the_allocation_and_profile(state):
     _promote(state, "broker_paper")
+    _clean_days(state, 1, "broker_paper")
     settings = StageGateSettings(min_broker_paper_sessions=0, broker_paper_clean_sessions=0)
     _passing_drill(state, datetime.now(UTC).date())
     report = gate_report(state, PF, facts=GateFacts(broker_linked=True), settings=settings)
