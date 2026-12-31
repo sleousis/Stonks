@@ -95,7 +95,8 @@ export function causeLines(
     hint: hints[key] ?? t(hint),
     value,
     left: span ? ((Math.min(from, to) - low) / span) * 100 : 0,
-    width: span ? (Math.abs(value) / span) * 100 : 0,
+    // a rounding rest of less than half a cent reads $0.00 and draws nothing
+    width: span && some(value) ? (Math.abs(value) / span) * 100 : 0,
   }));
 }
 

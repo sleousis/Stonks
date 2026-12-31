@@ -14,6 +14,17 @@ import { HelpTip } from '../ui/help-tip';
 import { ValueText } from '../ui/value-text';
 
 /**
+ * The days a test really covers. A stored history can begin after the day a
+ * test asked for, and one page must not show two ranges (U-17).
+ */
+export function coveredDays(r: BacktestResult): { start: string; end: string } {
+  return {
+    start: r.equity[0]?.timestamp.slice(0, 10) ?? r.start,
+    end: r.equity.at(-1)?.timestamp.slice(0, 10) ?? r.end,
+  };
+}
+
+/**
  * Figures for backtest and lab-run results, kept pure so the null handling
  * is easy to test. The API sends non-finite values as `null`: they read as
  * the one empty mark, read out as "Not available", never as 0.

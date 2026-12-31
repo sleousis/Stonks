@@ -272,6 +272,13 @@
   font-size: var(--text-xs);
 }
 
+// Words in place of a figure: never the mono of a number.
+.no-history {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
 .returns .twr {
   display: block;
   color: var(--muted);

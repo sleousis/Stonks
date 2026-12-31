@@ -17,6 +17,7 @@ import {
   FigureGrid,
   benchmarkFigures,
   benchmarkName,
+  coveredDays,
   figureNote,
   headlineFigures,
   numOrNa,
@@ -296,17 +297,7 @@ export class BacktestResultView {
   readonly why = output<FlowTrade>();
   protected readonly strategyName = (id: string) => strategyDisplayName(id);
 
-  /**
-   * The days the test really covers. A stored history can begin after the
-   * day a test asked for, and one page must not show two ranges (U-17).
-   */
-  protected readonly covered = computed(() => {
-    const r = this.result();
-    return {
-      start: r.equity[0]?.timestamp.slice(0, 10) ?? r.start,
-      end: r.equity.at(-1)?.timestamp.slice(0, 10) ?? r.end,
-    };
-  });
+  protected readonly covered = computed(() => coveredDays(this.result()));
 
   /** The API's trade count (older results carry none). */
   protected readonly trades = computed(() => {
