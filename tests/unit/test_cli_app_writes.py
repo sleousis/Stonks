@@ -264,6 +264,8 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         ],
     ),
     ("tick --dry-run --tickers AAPL.US", [("POST", "/api/ticks", {"dry_run": True})]),
+    ("tick --tickers AAPL.US --reason checked", [("POST", "/api/ticks", {"reason": "checked"})]),
+    ("tick --tickers AAPL.US", [("POST", "/api/ticks", {"reason": cli_common.NO_REASON})]),
     (
         "lab run momentum --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US --seed 3",
         [("POST", "/api/lab/runs", {"universe": ["AAPL.US"], "seed": 3})],

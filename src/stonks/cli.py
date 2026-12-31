@@ -1365,6 +1365,11 @@ def tick(
         "trade the whole book (--full); default: scoped when --tickers or --asset-class "
         "narrow the universe",
     ),
+    reason: str | None = typer.Option(
+        None,
+        "--reason",
+        help="why you start it by hand; kept in the audit log with who started it",
+    ),
 ) -> None:
     """One trading run. Score every active strategy on the
     universe, build each portfolio's orders with its constructor (the
@@ -1373,7 +1378,7 @@ def tick(
     Designed to be invoked by cron or systemd. Runs the same code path as
     the API's job."""
     from stonks.app.errors import ConflictError, ValidationError
-    from stonks.app.ticks import TickRequest, execute_tick
+    from stonks.app.ticks import TickRequest, execute_tick, start_details
 
     _require_config()
     settings = _settings()
@@ -1391,12 +1396,15 @@ def tick(
         asset_class=asset_class,  # type: ignore[arg-type]
         scoped=scoped,
     )
+    cli_common.set_shell_reason(reason)
+    if cli_common.said_reason() or not dry_run:
+        # a script never stops on a missing reason: the row says nobody gave one
+        request = request.model_copy(update={"reason": cli_common.shell_reason()})
     try:
         lake_cm = _open_lake(settings.lake.path)
     except LakeLocked:
         # The app holds the lake: it runs the tick as its own job (REQ-API-CLI-10).
         body = request.model_dump(mode="json", exclude_none=True)
-        body.setdefault("reason", "started from the shell")
         with RunningApp(settings) as running:
             running.job("/api/ticks", body, what="trading run")
         return
@@ -1404,6 +1412,10 @@ def tick(
     try:
         with lake_cm as lake:
             try:
+                # before it trades, as the app writes it when it queues the run
+                cli_common.audit_shell(
+                    settings.state.path, "tick.start", "tick", None, start_details(request)
+                )
                 result = execute_tick(settings, state, lake, registry, request)
             except ValidationError as exc:
                 hint = "--asset-class" if asset_class is not None else "--tickers"

@@ -6,6 +6,8 @@ strategy, then runs the CLI tick end-to-end.
 
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 import pytest
 from typer.testing import CliRunner
@@ -120,6 +122,32 @@ def test_tick_full_run_smoke(runner, seeded):
         assert state.count_rows("portfolio_snapshots") == 1
     finally:
         state.close()
+
+
+def _started(tmp_path) -> list[dict]:
+    with SqliteState(tmp_path / "data" / "state.sqlite") as state:
+        rows = state.sql("SELECT * FROM audit_log WHERE action = 'tick.start' ORDER BY id")
+    return [{"actor": r["actor"], **json.loads(r["details_json"])} for r in rows]
+
+
+def test_a_run_from_the_shell_says_who_started_it_and_why(runner, seeded):
+    tmp_path, _ = seeded
+    run = ["tick", "--as-of", "2026-03-20"]
+    assert runner.invoke(app, [*run, "--dry-run"]).exit_code == 0
+    assert runner.invoke(app, [*run, "--reason", "the nightly run failed"]).exit_code == 0
+    dry, real = _started(tmp_path)
+    assert dry["dry_run"] is True and "none given" in dry["reason"]
+    assert (real["dry_run"], real["as_of"]) == (False, "2026-03-20")
+    assert real["reason"] == "the nightly run failed"
+    assert real["actor"].startswith("cli")
+
+
+def test_a_scheduled_shell_run_without_a_reason_still_trades_and_says_so(runner, seeded):
+    from stonks.cli_common import NO_REASON
+
+    tmp_path, _ = seeded
+    assert runner.invoke(app, ["tick", "--as-of", "2026-03-20"]).exit_code == 0
+    assert [row["reason"] for row in _started(tmp_path)] == [NO_REASON]
 
 
 def test_tick_without_as_of_uses_utc_date(runner, seeded, monkeypatch):
