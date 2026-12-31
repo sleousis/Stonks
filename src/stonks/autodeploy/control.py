@@ -128,6 +128,8 @@ class LockHolder:
     started_at: datetime
     step: str = ""
     pid_started: float | None = None
+    #: The work may go on, or be half done, without its deployer.
+    keep_if_dead: bool = False
 
 
 class LockBusy(RuntimeError):
@@ -173,13 +175,16 @@ def _create_exclusive(path: Path, data: dict) -> bool:
 
 class DeployLock:
     """``deploy.lock``: one deploy, restart or rollback at a time. A lock
-    whose pid is dead is taken over after ``stale`` (or at once by the
-    deployer that resumes that very deploy from its journal)."""
+    whose pid is dead is taken over at once, except while the journal shows
+    a deploy to resume or the holder asked to be left alone (a restore).
+    Then only the deployer that resumes that very deploy gets it at once,
+    and anybody else after ``stale``."""
 
     def __init__(
         self, home: Path, probe: SystemProbe, stale: timedelta = timedelta(hours=2)
     ) -> None:
         self.path = home / DEPLOY_LOCK
+        self.journal = Journal(home)
         self.probe = probe
         self.stale = stale
 
@@ -194,36 +199,53 @@ class DeployLock:
                 started_at=datetime.fromisoformat(str(data["started_at"])),
                 step=str(data.get("step", "")),
                 pid_started=data.get("pid_started"),
+                keep_if_dead=bool(data.get("keep_if_dead")),
             )
         except (KeyError, ValueError, TypeError):
             return None
 
-    def acquire(self, deploy_id: str, now: datetime, *, resume_id: str | None = None) -> str | None:
+    def blocking(self, now: datetime, *, resume_id: str | None = None) -> LockHolder | None:
+        """The holder that keeps others out now, if any."""
+        holder = self.holder()
+        if holder is None or holder.pid == os.getpid():
+            return None
+        if _alive(self.probe, holder.pid, holder.pid_started):
+            return holder
+        if resume_id is not None and holder.deploy_id == resume_id:
+            return None
+        if now - holder.started_at >= self.stale:
+            return None
+        if holder.keep_if_dead or self.journal.open_deploy() is not None:
+            return holder
+        return None
+
+    def acquire(
+        self,
+        deploy_id: str,
+        now: datetime,
+        *,
+        resume_id: str | None = None,
+        keep_if_dead: bool = False,
+    ) -> str | None:
         """Take the lock. Returns a takeover note when an old lock was taken
-        over. Raises :class:`LockBusy` while another deploy holds it."""
+        over. Raises :class:`LockBusy` while another deploy holds it.
+        ``keep_if_dead``: nobody takes it over at once when this process dies."""
         data = {
             "pid": os.getpid(),
             "pid_started": _started(self.probe, os.getpid()),
             "deploy_id": deploy_id,
             "started_at": now.isoformat(),
             "step": "",
+            "keep_if_dead": keep_if_dead,
         }
         if _create_exclusive(self.path, data):
             return None
         holder = self.holder()
         if holder is not None and holder.pid == os.getpid() and holder.deploy_id == deploy_id:
             return None
-        if (
-            holder is not None
-            and holder.pid != os.getpid()
-            and _alive(self.probe, holder.pid, holder.pid_started)
-        ):
-            raise LockBusy(holder)
-        if holder is not None:
-            old_enough = now - holder.started_at >= self.stale
-            own_resume = resume_id is not None and holder.deploy_id == resume_id
-            if not (old_enough or own_resume or holder.pid == os.getpid()):
-                raise LockBusy(holder)
+        blocking = self.blocking(now, resume_id=resume_id)
+        if blocking is not None:
+            raise LockBusy(blocking)
         write_json(self.path, data)
         if holder is None:
             return "took over an unreadable deploy lock"
