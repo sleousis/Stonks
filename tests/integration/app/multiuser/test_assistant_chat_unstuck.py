@@ -81,9 +81,8 @@ def test_a_start_that_fails_leaves_nothing_behind(
     cid = _chat(client, alice["headers"])
     target = {"add_message": chat.store, "append": chat.events, "launch": chat.runtime}[step]
     failed = _once(monkeypatch, target, step)
-    with pytest.raises(sqlite3.OperationalError):
-        _send(client, alice["headers"], cid, "hello", "c-00000001")
-    assert failed
+    refused = _send(client, alice["headers"], cid, "hello", "c-00000001")
+    assert failed and refused.status_code == 503, refused.text
     assert chat.store.running_turn(alice["id"]) is None
     assert _messages(client, alice["headers"], cid) == []
     # the same send again, as the composer repeats it, is an ordinary message
@@ -107,8 +106,8 @@ def test_a_retry_that_fails_to_start_does_not_hold_the_other_chats(
     first = _send(client, alice["headers"], cid, "hello", "c-00000001").json()["turn"]["id"]
     _wait(app, first)
     _once(monkeypatch, chat.runtime, "launch")
-    with pytest.raises(sqlite3.OperationalError):
-        client.post(f"/api/assistant/turns/{first}/retry", headers=alice["headers"])
+    refused = client.post(f"/api/assistant/turns/{first}/retry", headers=alice["headers"])
+    assert refused.status_code == 503, refused.text
     assert chat.store.running_turn(alice["id"]) is None
     other = _chat(client, alice["headers"])
     sent = _send(client, alice["headers"], other, "next", "c-00000002").json()
@@ -161,7 +160,7 @@ def test_stop_on_a_turn_nobody_works_on_starts_the_next_message(
     tid = _left_running(chat, alice["id"], lost)
     _send(client, alice["headers"], cid, "hello", "c-00000001")
     stopped = client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"])
-    assert stopped.status_code == 200, stopped.text
+    assert stopped.status_code == 202, stopped.text
     assert chat.store.turn(tid).status == "stopped"
     _idle(app, alice["id"])
     assert _messages(client, alice["headers"], cid) == ["hello", "answer"]

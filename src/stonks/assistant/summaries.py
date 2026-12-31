@@ -13,13 +13,13 @@ on top of the one before, so the start of a long chat is never left out.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, cast
 
 import anyio
 
 from stonks.assistant.chat_store import ChatStore, MessageRow
 from stonks.assistant.context import CHARS_PER_TOKEN, message_tokens
-from stonks.assistant.model import ChatMessage, ChatModel, ModelTurn
+from stonks.assistant.model import ChatMessage, ChatModel, ModelTurn, Role
 
 PROMPT = (
     "Summarise this earlier part of a conversation between a person and a research assistant "
@@ -83,7 +83,10 @@ def _older_half(
     much, else one would run after every answer. The newest question and its
     answer always stay."""
     ids = [m.id for m in path]
-    weight = [message_tokens(ChatMessage(m.role, m.content, tool_calls=m.tool_calls)) for m in path]
+    weight = [
+        message_tokens(ChatMessage(cast(Role, m.role), m.content, tool_calls=m.tool_calls))
+        for m in path
+    ]
     covered = 0
     if known is not None:
         first, last, _text = known

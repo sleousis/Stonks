@@ -90,7 +90,7 @@ def test_a_long_chat_is_summarised_past_70_percent_of_the_budget(app, client, pe
     services.assistant.bridge_factory = lambda app, principal: FakeBridge()
     stream = StreamModel(
         calls=[
-            ["one " * 3000, ModelTurn("one", prompt_tokens=3000)],
+            [" ".join(f"word{i}" for i in range(1500)), ModelTurn("one", prompt_tokens=3000)],
             ["two", ModelTurn("two", prompt_tokens=3100)],
             ["three", ModelTurn("three", prompt_tokens=25_000)],
             ["They asked three things."],
