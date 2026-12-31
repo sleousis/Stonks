@@ -46,6 +46,7 @@ from stonks.core.timeutil import day_start
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
+from stonks.production.prices import held_tickers, load_prices
 from stonks.production.share_basis import order_in_new_shares
 from stonks.store.bars import bars_relation
 
@@ -110,6 +111,7 @@ def fill_at_next_open(
     actions: CorporateActions | None = None,
     hold: Callable[[Order], str | None] | None = None,
     before_day: Callable[[date], None] | None = None,
+    marks: Callable[[date], Mapping[str, float]] | None = None,
 ) -> list[OpenFill]:
     """Fill each order decided before ``as_of`` in the first bar of its
     ticker after its decision day (see the module doc). ``bars`` are keyed
@@ -119,7 +121,9 @@ def fill_at_next_open(
     why an order may not fill (a halt in force): it is cancelled unfilled,
     as the kill switch cancels working orders at a broker.
     ``before_day(day)`` is called before the orders of each fill day, so the
-    splits and dividends up to that day reach the shares held before it."""
+    splits and dividends up to that day reach the shares held before it.
+    ``marks(day)`` gives what the holdings were last worth before ``day``, for
+    a book on margin: what it may borrow depends on all it holds."""
     due = [w for w in working if w.decided_on < as_of]
     results: dict[str, OpenFill] = {}
     by_day: dict[date, list[WorkingOrder]] = {}
@@ -145,6 +149,7 @@ def fill_at_next_open(
             highs={t: b.high for t, b in row.items() if b.high is not None},
             lows={t: b.low for t, b in row.items() if b.low is not None},
             stats={t: b.stats for t, b in row.items() if b.stats is not None},
+            marks=marks(day) if marks is not None else None,
         )
         for w in by_day[day]:
             order = _split_adjusted(w.order, actions, w.decided_on, day)
@@ -403,15 +408,18 @@ def sweep_orders(
     """Fill ``working`` orders decided before ``as_of`` from the lake's
     daily bars (:func:`fill_at_next_open`), on a broker around
     ``portfolio``, which changes in place. Paper books and model books
-    both sweep through it."""
+    both sweep through it. On a margin account the holdings without an
+    order are priced too, since they decide what the book may borrow."""
     due = [w for w in working if w.decided_on < as_of]
     if not due:
         return []
     from stonks.core.interval import Interval
     from stonks.production.tick import _asset_classes
 
-    tickers = sorted({w.order.ticker for w in due})
     broker = make_broker(portfolio)
+    on_margin = broker.margin is not None
+    held = held_tickers(portfolio.positions) if on_margin else []
+    tickers = sorted({w.order.ticker for w in due} | set(held))
     broker.set_interval(Interval.DAY_1)
     classes = _asset_classes(lake, tickers)
     broker.set_asset_classes(classes)  # type: ignore[arg-type]
@@ -425,9 +433,32 @@ def sweep_orders(
         stats_spec=spec,
     )
     outcomes = fill_at_next_open(
-        broker, due, bars, as_of=as_of, actions=actions, hold=hold, before_day=before_day
+        broker,
+        due,
+        bars,
+        as_of=as_of,
+        actions=actions,
+        hold=hold,
+        before_day=before_day,
+        marks=(lambda day: _last_prices(lake, broker, day, actions)) if on_margin else None,
     )
     return [_at_session_time(o, classes) for o in outcomes]
+
+
+def _last_prices(
+    lake: DuckDBLake, broker: SimulatedBroker, day: date, actions: CorporateActions | None
+) -> dict[str, float]:
+    """What each holding of ``broker`` last closed at before ``day``, at any
+    age, in the shares of ``day``: a split since then divides it."""
+    held = held_tickers(broker.fetch_portfolio().positions)
+    before = day - timedelta(days=1)
+    book = load_prices(lake, [], held, before, max_staleness_days=0)
+    if actions is None:
+        return book.prices
+    return {
+        t: price / actions.split_factor(t, after=book.bar_dates[t], through=day)
+        for t, price in book.prices.items()
+    }
 
 
 def _at_session_time(outcome: OpenFill, classes: Mapping[str, str]) -> OpenFill:

@@ -422,6 +422,7 @@ class IntradayBacktester:
             volumes={t: float(b.volume) for t, b in bars.items()},
             highs={t: b.high for t, b in bars.items()},
             lows={t: b.low for t, b in bars.items()},
+            marks=self._marks if self._config.allow_short else None,
         )
         waiting: list[Order] = []
         for order in self._legs(self._pending):

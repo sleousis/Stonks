@@ -214,3 +214,53 @@ def test_be13_two_long_only_strategies_selling_one_holding_end_flat(tmp_path) ->
     config = BacktestConfig(start=DAYS[0], end=DAYS[-1], universe=["X.US"], allow_short=True)
     Backtester([a, b], broker, lake, config).run()
     assert broker.fetch_portfolio().positions == {}
+
+
+class TwoNames(Scripted):
+    """``{decision day: (ticker, side, quantity)}`` over two names."""
+
+    def __init__(self, script: dict[date, tuple[str, str, float]]) -> None:
+        self.orders = script
+
+    def decide(self, my_picks, portfolio, prices, as_of):
+        step = self.orders.get(as_of.date())
+        if step is None:
+            return []
+        ticker, side, qty = step
+        return [Order(f"{as_of.date()}:{ticker}:{side}", ticker, side, qty)]  # type: ignore[arg-type]
+
+
+def test_a_held_short_with_no_bar_that_day_still_ties_up_margin(tmp_path) -> None:
+    # Short 100 X at 100 (Tue): cash 30,000, equity 20,000, 5,000 tied up.
+    # Y is bought on Thu, when X has no bar: the room is 15,000 at 50 a
+    # share, so 300 of the 400 fill, and nothing is called.
+    lake = _lake(tmp_path, closes=[100.0] * 8)
+    lake.con.execute("DELETE FROM bars WHERE ticker = 'X.US' AND timestamp = ?", [DAYS[3]])
+    lake.upsert_prices(
+        pd.DataFrame(
+            {
+                "ticker": "Y.US",
+                "date": DAYS,
+                "open": 100.0,
+                "high": 100.0,
+                "low": 100.0,
+                "close": 100.0,
+                "adj_close": 100.0,
+                "volume": 1_000_000.0,
+            }
+        )
+    )
+    free = FlatBorrow(overrides={t: BorrowQuote("easy", 0.0) for t in ("X.US", "Y.US")})
+    broker = SimulatedBroker(
+        Portfolio(cash=20_000.0), margin=RegTMargin(), borrow=free, allow_short=True
+    )
+    strategy = TwoNames({DAYS[0]: ("X.US", "sell", 100.0), DAYS[2]: ("Y.US", "buy", 400.0)})
+    config = BacktestConfig(
+        start=DAYS[0], end=DAYS[-1], universe=["X.US", "Y.US"], allow_short=True
+    )
+    engine = Backtester([strategy], broker, lake, config)
+    engine.run()
+    [bought] = [f for f in broker.fills if f.ticker == "Y.US"]
+    assert bought.filled_at.date() == DAYS[3]
+    assert bought.quantity == pytest.approx(300.0)
+    assert engine.forced_orders == []

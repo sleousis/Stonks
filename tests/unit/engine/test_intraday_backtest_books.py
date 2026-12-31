@@ -14,10 +14,17 @@ from stonks.backtest.intraday import IntradayBacktestConfig, IntradayBacktester
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.corporate_actions import CorporateActions, Dividend, Split
 from stonks.core.interval import Interval
-from stonks.core.types import Portfolio
+from stonks.core.types import Order, Portfolio
 from stonks.execution.borrow import BorrowSettings, FlatBorrow
 from stonks.execution.margin import MarginSettings
-from tests.unit.engine.minute_lake import DAYS, TICKERS, MinuteMomentum, minute_lake
+from tests.unit.engine.minute_lake import (
+    DAYS,
+    TICKERS,
+    MinuteMomentum,
+    minute_frame,
+    minute_lake,
+    session_minutes,
+)
 
 AAA, BBB = TICKERS
 
@@ -162,3 +169,48 @@ def test_the_book_and_the_broker_must_agree_on_shorts(lake) -> None:
     bt = IntradayBacktester([SignedMomentum({"lookback": 10})], _broker(True), lake, config)
     with pytest.raises(ValueError, match="allow_short"):
         bt.run()
+
+
+class ShortThenBuy(MinuteMomentum):
+    """Shorts 400 AAA at the first bar and buys 4,000 BBB after the tenth."""
+
+    id = "short_then_buy"
+    supports_short = True
+
+    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        return 1.0
+
+    def decide(self, my_picks: Any, portfolio: Any, prices: Any, as_of: Any) -> list[Order]:
+        self.bar = getattr(self, "bar", 0) + 1
+        if self.bar == 1:
+            return [Order("s1", AAA, "sell", 400.0)]
+        if self.bar == 10:
+            return [Order("b1", BBB, "buy", 4_000.0)]
+        return []
+
+
+def test_a_held_short_with_no_bar_that_minute_still_ties_up_margin() -> None:
+    """The buy gets the same shares whether or not the short it is held
+    beside has a bar in the minute it fills."""
+    frame = minute_frame(days=DAYS[:1])
+    for col, value in {"open": 100.0, "high": 100.0, "low": 100.0, "close": 100.0}.items():
+        frame[col] = value
+    frame["adj_close"], frame["volume"] = 100.0, 1_000_000.0
+    fills = session_minutes(DAYS[0])[10]
+    gap = frame[~((frame["ticker"] == AAA) & (frame["timestamp"] == fills))]
+    bought = []
+    for bars in (frame, gap):
+        lk = minute_lake(bars)
+        broker = _broker(True)
+        IntradayBacktester(
+            [ShortThenBuy({"lookback": 10})],
+            broker,
+            lk,
+            IntradayBacktestConfig(start=DAYS[0], end=DAYS[0], universe=TICKERS, allow_short=True),
+        ).run()
+        [fill] = [f for f in broker.fills if f.ticker == BBB]
+        assert fill.filled_at.replace(tzinfo=None) == fills
+        bought.append(fill.quantity)
+        lk.close()
+    assert bought[0] == pytest.approx(bought[1])
+    assert 0 < bought[1] < 4_000.0

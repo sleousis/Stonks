@@ -1602,7 +1602,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             portfolio_id=scope,
             as_of=as_of,
             make_broker=lambda held_now: _paper_broker(held_now, settings, book),
-            actions=actions,
+            actions=splits,
             hold=_halt_hold(state, as_of, book),
             before_day=events.through if events is not None else None,
         )
