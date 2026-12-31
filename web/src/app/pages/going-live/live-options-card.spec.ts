@@ -35,9 +35,9 @@ describe('the server sentences in Greek', () => {
     for (const sentence of OPTIONS_SENTENCES) {
       expect(optionsReason(sentence), sentence).toMatch(/[\u0370-\u03ff]/);
     }
-    const stage = optionsReason('the portfolio is at stage paper_broker, not live_small or higher');
+    const stage = optionsReason('the portfolio is at stage broker_paper, not live_small or higher');
     expect(stage).toMatch(/^το χαρτοφυλάκιο/);
-    expect(stage).not.toContain('paper_broker');
+    expect(stage).not.toContain('broker_paper');
   });
 });
 

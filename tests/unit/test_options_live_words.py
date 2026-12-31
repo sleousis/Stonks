@@ -12,11 +12,11 @@ from stonks.options.live.gate import US_ONLY, options_live_state, region_note
 
 CATALOGUE = Path(__file__).parents[2] / "web/src/app/core/i18n/el.json"
 #: The one sentence with a stage id. The card rewrites it in its own words.
-STAGE = "the portfolio is at stage paper_broker, not live_small or higher"
+STAGE = "the portfolio is at stage broker_paper, not live_small or higher"
 
 
 def _sentences() -> list[str]:
-    closed = options_live_state(False, "paper_broker", "none", quotes=False).reasons
+    closed = options_live_state(False, "broker_paper", "none", quotes=False).reasons
     assert STAGE in closed
     notes = [note for note in (region_note("eu"), region_note("uk")) if note]
     assert len(notes) == 2
