@@ -109,6 +109,10 @@
   --header-h: calc(var(--chrome-h) + var(--rail-h));
   --bottom-nav-h: 64px;
   --content-max: 1440px;
+  // Running text: at most 80 letters a line (WCAG 1.4.8). `ch` is the width of
+  // a zero, and Archivo's letters are narrower: 49 of them hold up to 79. At
+  // 57ch the longest line on the console held 92.
+  --measure: 49ch;
 
   // Motion: short and purposeful. Everything stops under reduced motion.
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
