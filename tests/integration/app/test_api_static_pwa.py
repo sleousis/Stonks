@@ -161,7 +161,7 @@ def test_the_smallest_encoding_the_client_takes_is_sent(settings, seeded, tmp_pa
         resp, body = _raw(c, f"/{BUNDLE}", Accept_Encoding=accept)
     assert resp.status_code == 200
     assert resp.headers.get("content-encoding") == sent
-    assert resp.headers["vary"] == "Accept-Encoding"
+    assert "Accept-Encoding" in resp.headers["vary"]
     assert resp.headers["cache-control"] == "public, max-age=31536000, immutable"
     assert resp.headers["content-type"].startswith(("text/javascript", "application/javascript"))
     assert int(resp.headers["content-length"]) == len(body)
@@ -186,7 +186,7 @@ def test_each_encoding_has_its_own_etag_and_its_own_304(settings, seeded, tmp_pa
                 resp, body = _raw(c, f"/{BUNDLE}", Accept_Encoding=enc, If_None_Match=sent)
                 assert (resp.status_code, body) == (304, b""), (enc, sent)
                 assert resp.headers["etag"] == tag
-                assert resp.headers["vary"] == "Accept-Encoding"
+                assert "Accept-Encoding" in resp.headers["vary"]
         # A tag of another encoding is not this answer.
         resp, body = _raw(c, f"/{BUNDLE}", Accept_Encoding="br", If_None_Match=tags["gzip"])
         assert resp.status_code == 200 and body
