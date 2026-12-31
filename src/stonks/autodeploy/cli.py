@@ -234,7 +234,8 @@ def _restore(parts, args, actor: str) -> int:
     started = _now()
     deploy_id = f"rst-{started:%Y%m%d-%H%M%S}-{previous.sha[:7]}"
     try:
-        parts.lock.acquire(deploy_id, started)
+        # Killed half way, its restore may still copy files.
+        parts.lock.acquire(deploy_id, started, keep_if_dead=True)
     except LockBusy as exc:
         print(str(exc), file=sys.stderr)
         return 1

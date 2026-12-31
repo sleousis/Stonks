@@ -1,0 +1,11 @@
+kind = "better"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Backup copies only go to the disk you chose"
+el = "Τα αντίγραφα πηγαίνουν μόνο στον δίσκο που επιλέξατε"
+
+[body]
+en = "If you keep extra backup copies on another disk, connect it and run 'stonks backup offsite setup' once, because no new copies go there until you do. After that, a disk that is not connected shows up as a failed copy. Before, the copy could land on the same PC without a word."
+el = "Αν κρατάτε επιπλέον αντίγραφα σε άλλον δίσκο, συνδέστε τον και τρέξτε μία φορά 'stonks backup offsite setup', γιατί μέχρι τότε δεν πηγαίνουν εκεί νέα αντίγραφα. Μετά, αν ο δίσκος λείπει, βλέπετε ότι το αντίγραφο απέτυχε. Ως τώρα μπορούσε να γραφτεί στον ίδιο υπολογιστή."
