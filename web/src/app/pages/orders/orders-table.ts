@@ -84,8 +84,8 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
       <ng-template appCell="limit_price" [appCellOf]="rows()" let-o>
         @if (o.stop_price !== null && o.stop_price !== undefined) {
           <span class="num-text">{{ 'Stop {price}' | t: { price: money(o.stop_price, o) } }}</span>
-        } @else if (o.limit_price !== null && o.limit_price !== undefined) {
-          <span class="num">{{ money(o.limit_price, o) }}</span>
+        } @else if (o.asked_limit_price !== null && o.asked_limit_price !== undefined) {
+          <span class="num">{{ money(o.asked_limit_price, o) }}</span>
         } @else {
           <span class="muted">{{ 'Market' | t }}</span>
         }
@@ -182,7 +182,13 @@ export class OrdersTable {
       hoist: 'never',
       facet: true,
     },
-    { key: 'limit_price', label: msg('Limit or stop'), mobile: 'hide', help: false },
+    {
+      key: 'limit_price',
+      label: msg('Limit or stop'),
+      value: askedPrice,
+      mobile: 'hide',
+      help: false,
+    },
     {
       key: 'strategy_id',
       label: msg('Strategy'),
@@ -197,7 +203,7 @@ export class OrdersTable {
     // whenever any order here has one (market rows say "Market"), else it
     // waits in the row detail.
     let cols = this.baseColumns.map((c) =>
-      c.key === 'limit_price' && !rows.some((o) => (o.stop_price ?? o.limit_price) != null)
+      c.key === 'limit_price' && !rows.some((o) => askedPrice(o) != null)
         ? { ...c, priority: 3 as const }
         : c,
     );
@@ -245,6 +251,11 @@ export class OrdersTable {
     return halt ? haltBlockedText(halt, book.name) : null;
   }
   protected readonly changeable = (o: OrderView) => this.canTrade() && canChange(o);
+}
+
+/** The stop or limit the order asked for, never the price band's own limit. */
+function askedPrice(o: OrderView): number | null {
+  return o.stop_price ?? o.asked_limit_price ?? null;
 }
 
 /** The order filled, in part or in full. */
