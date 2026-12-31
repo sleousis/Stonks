@@ -219,22 +219,30 @@ def _attribution(state: SqliteState, strategy_id: str, as_of: date) -> list[Attr
     ]
 
 
-def followed_with_real_money(state: SqliteState, strategy_id: str) -> bool:
-    """Someone follows ``strategy_id`` in auto at an active broker portfolio."""
+def followed_with_real_money(state: SqliteState, strategy_id: str, system: Any) -> bool:
+    """Someone follows ``strategy_id`` in auto at an active portfolio that
+    trades real money. ``system`` holds the system broker (the app's
+    settings or the tick's), which decides for the default portfolio.
+    An approve follow does not count (owner decision STRAT8): there a
+    person decides on each trade."""
+    from stonks.production.live.real_money import any_real_money
+
     rows = state.sql(
-        "SELECT 1 FROM subscriptions s JOIN portfolios p ON p.id = s.portfolio_id"
+        "SELECT DISTINCT p.id FROM subscriptions s JOIN portfolios p ON p.id = s.portfolio_id"
         " WHERE s.strategy_id = ? AND s.enabled = 1 AND s.mode = 'auto'"
-        " AND p.kind = 'broker' AND p.status = 'active' LIMIT 1",
+        " AND p.status = 'active'",
         [strategy_id],
     )
-    return bool(rows)
+    return any_real_money(state, system, (str(r["id"]) for r in rows))
 
 
-def auto_demotes(state: SqliteState, strategy_id: str, settings: QuitRuleSettings) -> bool:
+def auto_demotes(
+    state: SqliteState, strategy_id: str, settings: QuitRuleSettings, system: Any
+) -> bool:
     """Whether a breach moves ``strategy_id`` to shadow (REQ-STRAT-MON-7)."""
     if settings.auto_demote is not None:
         return settings.auto_demote
-    return followed_with_real_money(state, strategy_id)
+    return followed_with_real_money(state, strategy_id, system)
 
 
 def evaluate_quit_rule(
@@ -280,16 +288,19 @@ def apply_quit_rule(
     as_of: date,
     settings: QuitRuleSettings,
     *,
+    system: Any = None,
     registry: Any = None,
     publish: Callable[[Any], Any] | None = None,
 ) -> list[QuitCheck]:
-    """:func:`evaluate_quit_rule`, then alert (and demote) each breach."""
+    """:func:`evaluate_quit_rule`, then alert (and demote) each breach.
+    ``system`` names the system broker (:func:`followed_with_real_money`).
+    Without it the default portfolio counts as real money, the safe side."""
     out: list[QuitCheck] = []
     for check in evaluate_quit_rule(state, closes, as_of, settings):
         if check.breached:
             _log.error("quit_rule.breached", **check.as_dict())
             _alert(state, check, publish)
-            if auto_demotes(state, check.strategy_id, settings):
+            if auto_demotes(state, check.strategy_id, settings, system):
                 check = _demote(state, check, registry, publish)
         out.append(check)
     return out

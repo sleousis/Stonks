@@ -5,18 +5,21 @@ demoted to shadow with an audit row."""
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
 from stonks.core.protocols import SurvivalReport
 from stonks.production.hooks import TickHookContext, registered_hooks
+from stonks.production.live.stages import STAGES, change_stage
 from stonks.production.quit_rule import (
     QuitRuleSettings,
     apply_quit_rule,
     attributed_drawdown,
     quit_limit,
 )
+from stonks.production.tick import TickSettings
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
@@ -201,12 +204,16 @@ def test_be24_a_failed_demotion_reports_not_demoted_and_changes_nothing(env, reg
 # ---- REQ-STRAT-MON-7: auto-demote follows real money by default ------------------
 
 
-def _follow(state, *, kind: str, mode: str, pf: str = "pf_live") -> None:
-    state.execute(
-        "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, created_at)"
-        " VALUES (?, 'usr_owner', ?, ?, 'EUR', 'x')",
-        [pf, pf, kind],
-    )
+def _follow(state, *, mode: str, stage: str = "sim_paper", pf: str = "pf_live") -> None:
+    if pf != "pf_default":
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, created_at)"
+            " VALUES (?, 'usr_owner', ?, 'broker', 'EUR', 'x')",
+            [pf, pf],
+        )
+    for step in STAGES[1 : STAGES.index(stage) + 1]:
+        change_stage(state, pf, step, actor="t", reason="setup",
+                     gate_report={"target": step, "passed": True})  # fmt: skip
     state.execute(
         "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
         " risk_overrides_json, created_at, updated_at)"
@@ -217,10 +224,10 @@ def _follow(state, *, kind: str, mode: str, pf: str = "pf_live") -> None:
 
 def test_mon7_by_default_a_strategy_followed_in_auto_with_real_money_is_demoted(env):
     """REQ-STRAT-MON-7: auto_demote is on by default for a strategy followed
-    in auto at a real-money (broker) portfolio."""
+    in auto at a real-money portfolio."""
     state, registry = env
     assert QuitRuleSettings().auto_demote is None
-    _follow(state, kind="broker", mode="auto")
+    _follow(state, stage="live_small", mode="auto")
     [check] = apply_quit_rule(
         state,
         _loader([100.0, 80.0]),
@@ -232,10 +239,19 @@ def test_mon7_by_default_a_strategy_followed_in_auto_with_real_money_is_demoted(
     assert state.sql("SELECT status FROM strategies WHERE id = 'bh'")[0][0] == "shadow"
 
 
-@pytest.mark.parametrize(("kind", "mode"), [("simulated", "auto"), ("broker", "paper")])
-def test_mon7_paper_only_strategies_only_alert_by_default(env, kind, mode):
+@pytest.mark.parametrize(
+    ("stage", "mode"),
+    [
+        ("sim_paper", "auto"),
+        ("gateway_readonly", "auto"),
+        ("broker_paper", "auto"),  # a broker's paper account is not real money
+        ("live_small", "paper"),
+        ("live_small", "approve"),  # STRAT8 names automatic follows only
+    ],
+)
+def test_mon7_other_follows_only_alert_by_default(env, stage, mode):
     state, registry = env
-    _follow(state, kind=kind, mode=mode)
+    _follow(state, stage=stage, mode=mode)
     [check] = apply_quit_rule(
         state,
         _loader([100.0, 80.0]),
@@ -248,7 +264,7 @@ def test_mon7_paper_only_strategies_only_alert_by_default(env, kind, mode):
 
 def test_mon7_an_explicit_false_never_demotes(env):
     state, registry = env
-    _follow(state, kind="broker", mode="auto")
+    _follow(state, stage="live_small", mode="auto")
     [check] = apply_quit_rule(
         state,
         _loader([100.0, 80.0]),
@@ -257,3 +273,33 @@ def test_mon7_an_explicit_false_never_demotes(env):
         registry=registry,
     )
     assert not check.demoted
+
+
+@pytest.mark.parametrize(("mode", "demoted"), [("live", True), ("paper", False)])
+def test_mon7_the_default_portfolio_counts_when_the_system_broker_is_live(env, mode, demoted):
+    """The hook reads the system broker from the tick's own settings."""
+    state, registry = env
+    _follow(state, mode="auto", pf="pf_default")
+    lake = SimpleNamespace()
+    [hook] = [h for h in registered_hooks("tick") if h.name == "quit_rule"]
+    ctx = TickHookContext(
+        state=state,
+        lake=lake,  # type: ignore[arg-type]
+        tick_id="t",
+        as_of=START + timedelta(days=1),
+        dry_run=False,
+        signals=None,
+        portfolios={},
+        settings=TickSettings(universe=["X"], broker_kind="ibkr", broker_mode=mode),
+        registry=registry,
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            "stonks.production.hooks.quit_rule.load_history",
+            lambda lake, tickers, as_of, bars: _loader([100.0, 80.0])(tickers, as_of, bars),
+        )
+        out = hook.run(ctx)
+    assert out is not None and out["quit_rule"][0]["demoted"] is demoted
+    assert state.sql("SELECT status FROM strategies WHERE id = 'bh'")[0][0] == (
+        "shadow" if demoted else "active"
+    )
