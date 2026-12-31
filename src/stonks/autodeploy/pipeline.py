@@ -40,7 +40,7 @@ from stonks.autodeploy.control import DeployLock, LockBusy
 from stonks.autodeploy.files import links_in_home, write_json
 from stonks.autodeploy.gate import GateResult, HealthGate, new_migrations
 from stonks.autodeploy.guards import HeavyLockTimeout, resource_blockers
-from stonks.autodeploy.history import History
+from stonks.autodeploy.history import History, left_by_rollback, left_by_rollback_reason
 from stonks.autodeploy.holds import held_backups
 from stonks.autodeploy.journal import Journal, Step
 from stonks.autodeploy.notices import Notifier, notice_text
@@ -1373,6 +1373,9 @@ class Pipeline:
                 "needs a restore on the PC: stonks-deploy rollback --restore <backup-id>."
             )
             return Deferred([Blocker(kind="config", label=label, hard=True)], label)
+        if left_by_rollback(current, previous, self.history.recent()):
+            label = left_by_rollback_reason(previous)
+            return Deferred([Blocker(kind="config", label=label, hard=True)], label)
         run = self._new_run(
             "rollback",
             CommitRef(sha=previous.sha, pr=previous.pr, title=previous.title),
@@ -1486,11 +1489,12 @@ class Pipeline:
                 )
                 return self._gate_failed(run, release, gate)
             launcher = self.swapper.launcher()
-            baseline = (
-                launcher.start_count - 1
-                if launcher and launcher.sha == release.sha
-                else data.get("baseline")
-            )
+            baseline = data.get("baseline")
+            # A restart keeps its release, so there the launcher may still
+            # show the exit of the old process.
+            new_one = kind != "restart" or baseline is None
+            if new_one and launcher and launcher.sha == release.sha:
+                baseline = launcher.start_count - 1
             return self._after_swap(
                 run, release, _Switch(run.backup_id, run.exit_at or self.clock.now(), baseline)
             )

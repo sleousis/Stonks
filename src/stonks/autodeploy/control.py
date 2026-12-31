@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.autodeploy.contract import (
+    CLAIM_FILE,
     DEPLOY_LOCK,
     DONE_DIR,
     INBOX_DIR,
@@ -24,17 +25,20 @@ from stonks.autodeploy.contract import (
     ControlOutcome,
     PauseInfo,
 )
-from stonks.autodeploy.files import read_json, read_model, write_json
+from stonks.autodeploy.files import append_line, read_json, read_model, write_json
+from stonks.autodeploy.journal import Journal
 from stonks.autodeploy.system import SystemProbe
 
 
 class Inbox:
     """``control/inbox/*.json``: run in arrival order, each outcome kept in
-    ``control/done``."""
+    ``control/done``. A command that takes minutes is claimed before it
+    starts, so one cut off by a crash is answered, never run again."""
 
     def __init__(self, home: Path) -> None:
         self.inbox = home / INBOX_DIR
         self.done = home / DONE_DIR
+        self._claim = home / CLAIM_FILE
 
     def submit(self, command: ControlCommand) -> Path:
         path = self.inbox / f"{command.id}.json"
@@ -60,7 +64,22 @@ class Inbox:
         done = ControlDone(**command.model_dump(), outcome=outcome, detail=detail, done_at=now)
         write_json(self.done / f"{command.id}.json", done)
         (self.inbox / f"{command.id}.json").unlink(missing_ok=True)
+        if self.claimed() == command.id:
+            self.unclaim()
         return done
+
+    def claim(self, command: ControlCommand) -> None:
+        """``command`` starts now (on the disk before this returns)."""
+        self.unclaim()
+        append_line(self._claim, {"id": command.id})
+
+    def claimed(self) -> str | None:
+        """The command that was started and has no answer yet."""
+        data = read_json(self._claim)
+        return str(data["id"]) if data and data.get("id") else None
+
+    def unclaim(self) -> None:
+        self._claim.unlink(missing_ok=True)
 
     def outcome(self, command_id: str) -> ControlDone | None:
         return read_model(self.done / f"{command_id}.json", ControlDone)
