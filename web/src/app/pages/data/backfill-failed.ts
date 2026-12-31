@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 
+import { queryPage } from '../../core/router/url-state';
 import { IngestService } from '../../api/ingest.service';
 import type { BackfillFailedUnitView, BackfillPhaseView } from '../../api/models';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -157,7 +158,7 @@ export class BackfillFailed {
     source: () => this.failing().map((p) => p.phase),
     computation: (ids, before) => ids.find((id) => id === before?.value) ?? null,
   });
-  protected readonly offset = linkedSignal({ source: this.phase, computation: () => 0 });
+  protected readonly offset = queryPage('failed-page', PAGE_SIZE, this.phase);
 
   protected readonly list = resource({
     // The count is in the key, so a new failure or a retry reads the list again.

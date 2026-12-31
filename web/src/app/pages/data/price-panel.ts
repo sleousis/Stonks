@@ -192,6 +192,7 @@ export function pointTime(bar: BarView, interval: string): string {
           </summary>
           @if (tableOpen()) {
             <app-data-table
+              urlKey="prices"
               [caption]="'Prices of {ticker}, newest first' | t: { ticker: ticker() ?? '' }"
               [rows]="newestFirst()"
               [columns]="barColumns"

@@ -3,8 +3,8 @@
 - Field names are snake_case domain terms, never vendor names
   (REQ-API-CORE-10, CLAUDE.md vendor-agnostic schemas).
 - A read that takes ``as_of`` says which ``as_of`` it used (REQ-API-LIST-6).
-- A schema with money in it names its currency; the known gaps may only
-  shrink (REQ-API-CORE-14).
+- A money field sits next to a currency field, or its description says which
+  currency it is in (REQ-API-CORE-14).
 - A delete answers 204 with no body; the few that answer what they did
   are listed with the reason (REQ-API-WRITE-8).
 - A route that acts on many items answers ``ok`` and ``failed`` lists, each
@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import re
 from functools import cache
-from pathlib import Path
 from typing import Any
 
 from stonks.api.openapi import render_openapi
@@ -65,11 +64,52 @@ DELETES_WITH_A_BODY: dict[str, str] = {
     "deleteIndexHistoryDay": "answers what the index history still holds, the CLI prints it",
 }
 
-BASELINE = Path(__file__).with_name("money_without_currency.json")
+#: Fields that match ``_MONEY`` by name only, and what they hold instead of an
+#: amount. A field that holds money never goes here: it names its currency.
+NOT_MONEY: dict[tuple[str, str], str] = {
+    ("AlgoInfo", "cost_assumption"): "spread and impact factors",
+    ("AssetClassCosts", "fee_min_share"): "a share of the trade",
+    ("AssetClassCosts", "us_sell_fees"): "a switch",
+    ("BacktestRequest", "cost_model"): "a preset name or cost settings",
+    ("BorrowCheckSettings", "max_borrow_fee"): "a yearly rate",
+    ("BorrowSettings", "fee_rate_annual"): "a yearly rate per asset class",
+    ("BorrowSettings", "hard_fee_rate_annual"): "a yearly rate",
+    ("ChoiceOption", "value"): "the text of a choice",
+    ("ComparePoint", "value"): "an index of 100, a drawdown or a Sharpe ratio",
+    ("ConstructionKnobView", "value"): "a constructor setting",
+    ("DraftBacktestRequest", "cost_model"): "a preset name or cost settings",
+    ("DraftLabRunRequest", "cost_model"): "a preset name or cost settings",
+    ("FactorValue", "value"): "a factor's score",
+    ("FailingCheck", "value"): "the measured figure of a check, a ratio or a count",
+    ("GateCheckView", "value"): "the measured figure of a check, worded in detail",
+    ("GoLiveCheckView", "value"): "the measured figure of a check, a ratio or a count",
+    ("InstrumentOverview", "next_dividend"): "an event object with its own currency",
+    ("LabRunRequest", "cost_model"): "a preset name or cost settings",
+    ("LimitLineView", "value"): "a setting of any kind, worded in label",
+    ("McptOptions", "max_p_value"): "a probability",
+    ("MonthlyReturn", "value"): "a return",
+    ("OptionMarginSettings", "cash_buffer"): "a share of the book",
+    ("PathItemView", "value"): "the measured figure of a step, worded in detail",
+    ("PeriodBenchmarkView", "value"): "a return",
+    ("ReturnFigure", "value"): "a return",
+    ("RiskPolicy", "cash_buffer_fraction"): "a share of the book",
+    ("RuleSettings", "live_notional_caps"): "a settings object",
+    ("ShortOptionGuardSettings", "cash_secured"): "a switch",
+    ("SqueezeGuardSettings", "max_borrow_fee"): "a yearly rate",
+    ("StreamStatusView", "intraday_pnl"): "a status object",
+    ("SwapCheckView", "value"): "the measured figure of a check, a ratio or a count",
+    ("SweepRequest", "cost_model"): "a preset name or cost settings",
+    ("SystemSettingChange", "value"): "a setting of any kind",
+    ("SystemSettingView", "value"): "a setting of any kind, worded in help",
+    ("TradeStatsView", "cost_drag_annual"): "a share of the book per year",
+}
+
 _MONEY = re.compile(
     r"(^|_)(cash|equity|pnl|nav|notional|market_value|value|cost|proceeds|fee|fees|gain|gains"
     r"|dividend|amount|balance)($|_)"
 )
+#: Endings that make a money word a ratio, a time or a count.
+_NEVER_MONEY = ("_bps", "_pct", "_at", "_weight_after")
 
 
 @cache
@@ -189,28 +229,44 @@ def test_the_file_exceptions_take_as_of():
     assert reads >= AS_OF_IN_FILE_NAME
 
 
-def _money_without_currency() -> set[str]:
-    out = set()
-    for name, schema in _schemas().items():
-        props = schema.get("properties") or {}
-        if any(_MONEY.search(p) for p in props) and not any("currency" in p for p in props):
-            out.add(name)
-    return out
+def _money_fields() -> set[tuple[str, str]]:
+    return {
+        (_base_name(name), prop)
+        for name, schema in _schemas().items()
+        for prop in (schema.get("properties") or {})
+        if _MONEY.search(prop) and not prop.endswith(_NEVER_MONEY)
+    }
 
 
-def test_new_money_schemas_name_their_currency():
-    known = set(json.loads(BASELINE.read_text(encoding="utf-8")))
-    new = sorted(_money_without_currency() - known)
-    assert new == [], (
-        "a schema with money fields needs a currency field (or base_currency): "
-        "add one, do not grow the baseline"
+def _names_its_currency(schema: dict[str, Any], prop: str) -> bool:
+    """A currency field in the schema, or the field's own description says
+    which currency the amount is in."""
+    props = schema["properties"]
+    if any("currency" in p for p in props):
+        return True
+    said = str(props[prop].get("description", "")).lower()
+    return "currency" in said or "dollars" in said
+
+
+def test_every_money_field_names_its_currency():
+    fields = _money_fields()
+    silent = sorted(
+        (_base_name(name), prop)
+        for name, schema in _schemas().items()
+        for prop in (schema.get("properties") or {})
+        if (_base_name(name), prop) in fields
+        and (_base_name(name), prop) not in NOT_MONEY
+        and not _names_its_currency(schema, prop)
+    )
+    assert silent == [], (
+        "add a currency field, or say in the field's description which currency it is in "
+        "(for example the base_currency of the answer)"
     )
 
 
-def test_the_money_baseline_only_shrinks():
-    known = set(json.loads(BASELINE.read_text(encoding="utf-8")))
-    fixed = sorted(known - _money_without_currency())
-    assert fixed == [], f"remove these from {BASELINE.name}: they name a currency now or are gone"
+def test_the_fields_that_are_not_money_are_real():
+    stale = sorted(set(NOT_MONEY) - _money_fields())
+    assert stale == [], "remove these from NOT_MONEY: they are gone"
 
 
 def _deletes() -> dict[str, list[str]]:

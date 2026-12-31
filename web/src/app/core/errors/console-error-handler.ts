@@ -45,6 +45,7 @@ export class ConsoleErrorHandler extends ErrorHandler {
 
   override onViewError(error: Error, details: ErrorDetails): void {
     const where = details.declarationType?.name ?? 'unknown';
+    // i18n-ok: the browser console, for developers.
     this.log(`Error while showing ${where}`, error);
   }
 

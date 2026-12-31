@@ -110,7 +110,7 @@ The thief has an open Stonks session, and often the mailbox, the Telegram chat a
 
 **Could reach:** order, secret, data
 
-The disk holds the databases, the local backups and `.env` with the master key, so stored broker keys can be opened. Nothing in Stonks helps once the disk can be read (G2). What helps is outside: the Windows password, disk encryption, and changing every key quickly.
+The disk holds the databases, the local backups and `.env` with the master key, so stored broker keys can be opened. Nothing in Stonks helps once the disk can be read (G2). The Health page tells the admins whether the disks that hold the data are encrypted (`disk_encryption`, `tests/unit/test_disk_encryption.py`). It informs and stops nothing, so it does not count as a control here. What helps is outside: the Windows password, disk encryption, and changing every key quickly.
 
 **Risk left:** Everything on the disk counts as known to the thief unless the disk is encrypted. The encrypted copies in the bucket bring the service back on another machine.
 
@@ -309,7 +309,7 @@ Only the owner accepts a risk. None is accepted yet. An accepted row says `accep
 | Gap | Threats | Harm | What is missing | What would close it | State |
 |---|---|---|---|---|---|
 | G1 | T1 | order, limit, secret | The code app often sits on the same phone as the console. Stonks cannot tell, and a passkey prompt asks for a fingerprint or face but does not insist on it | Lock the code app with a fingerprint, and make Stonks insist on it for passkeys | open |
-| G2 | T2 | order, secret, data | Nothing checks that the PC's disk is encrypted, and the master key sits on the same disk as what it seals | Turn on disk encryption and show its state on the Health page | open |
+| G2 | T2 | order, secret, data | The master key sits on the same disk as what it seals, so both rest on the disk's own encryption. Stonks shows its state to the admins and cannot turn it on | Disk encryption on, with the `disk_encryption` check on the Health page in order | open |
 | G3 | T3 | order, limit, secret, data | A program running as the app's Windows user can do all the app can | Set order limits at the broker itself, and run the app as its own Windows user or in its container with secret files | open |
 | G4 | T8 | data | Backups on the PC are not encrypted | Encrypt the backup folder's disk, or seal local backups as the bucket copies are | open |
 | G5 | T9 | order, limit, secret, data | A hostile version nobody reported yet is not caught | Wait some days before taking a new version, unless it fixes a security hole | open |

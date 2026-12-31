@@ -207,9 +207,25 @@
                   [class.wrap]="p.col.wrap"
                   [class]="tone(row, p.col)"
                 >
-                  <ng-container
-                    *ngTemplateOutlet="cellTpl; context: { $implicit: row, col: p.col }"
-                  />
+                  @if (tickerHelp && tickerOf(row, p.col); as ticker) {
+                    <span class="ticker-cell">
+                      <span class="ticker-main">
+                        <ng-container
+                          *ngTemplateOutlet="cellTpl; context: { $implicit: row, col: p.col }"
+                        />
+                        @if (namesTickers()) {
+                          <app-ticker-name [ticker]="ticker" />
+                        }
+                      </span>
+                      @if (watch()) {
+                        <app-watch-button [ticker]="ticker" icon />
+                      }
+                    </span>
+                  } @else {
+                    <ng-container
+                      *ngTemplateOutlet="cellTpl; context: { $implicit: row, col: p.col }"
+                    />
+                  }
                 </td>
               }
               @if (hasToggle()) {

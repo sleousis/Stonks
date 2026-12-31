@@ -7,8 +7,12 @@ The pull deployer resolves that tag and pulls by digest.
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).parents[2]
@@ -54,14 +58,63 @@ def test_images_follow_a_green_ci_run_on_main_only():
 
 def test_images_build_the_ci_commit_for_amd64_with_a_full_sha_tag():
     job = _publish_job()
-    checkout = next(s for s in _steps(job) if s.get("uses", "").startswith("actions/checkout"))
-    assert checkout["with"]["ref"].startswith("${{ github.event.workflow_run.head_sha")
+    assert job["env"]["SHA"].startswith("${{ github.event.workflow_run.head_sha")
+    move = next(s for s in _steps(job) if "git checkout" in s.get("run", ""))
+    assert 'git checkout --detach "$SHA"' in move["run"]
     build = next(s for s in _steps(job) if "docker/build-push-action" in s.get("uses", ""))
     assert build["with"]["platforms"] == "linux/amd64"
     assert build["with"]["load"] is True
     assert build["with"]["push"] is False
     assert "STONKS_GIT_SHA=" in build["with"]["build-args"]
     assert "sha-${SHA}" in _run_text(job) or "sha-${{" in _run_text(job)
+
+
+def test_only_a_commit_on_main_is_built():
+    """The job checks out main, and git confirms that the CI commit is part
+    of it before one file of that commit is used."""
+    steps = _steps(_publish_job())
+    checkout = steps[0]
+    assert checkout["uses"].startswith("actions/checkout")
+    assert checkout["with"]["ref"] == "refs/heads/main"
+    assert checkout["with"]["fetch-depth"] == 0
+    guard = steps[1]["run"]
+    assert guard.index("merge-base --is-ancestor") < guard.index("exit 1")
+    assert guard.index("exit 1") < guard.index("git checkout")
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize(
+    ("branch", "lands"), [("main", True), ("other", False)], ids=["on-main", "elsewhere"]
+)
+def test_the_guard_moves_to_a_commit_on_main_and_refuses_another(tmp_path, branch, lands):
+    def git(*args: str) -> str:
+        done = subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return done.stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "one")
+    git("checkout", "-q", "-b", "other")
+    git("commit", "-q", "--allow-empty", "-m", "two")
+    wanted = {"other": git("rev-parse", "HEAD"), "main": git("rev-parse", "main")}[branch]
+    git("checkout", "-q", "main")
+    git("commit", "-q", "--allow-empty", "-m", "three")
+    head = git("rev-parse", "HEAD")
+    guard = _steps(_publish_job())[1]["run"]
+    done = subprocess.run(
+        ["bash", "-e", "-c", guard],
+        cwd=tmp_path,
+        env={**os.environ, "SHA": wanted},
+        capture_output=True,
+        text=True,
+    )
+    assert (done.returncode == 0) is lands
+    assert git("rev-parse", "HEAD") == (wanted if lands else head)
 
 
 def test_the_pushed_image_is_the_one_the_smoke_test_ran():

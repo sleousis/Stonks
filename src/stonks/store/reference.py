@@ -11,11 +11,12 @@ newest version seen by then.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.ingest.reference_schemas import (
     ExchangeDetailsRow,
     InstrumentIdentifiersRow,
@@ -77,7 +78,7 @@ _IDENTIFIER_COLS = ("isin", "cusip", "cik", "open_figi", "lei")
 
 
 def _now() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+    return SYSTEM_CLOCK.now().replace(tzinfo=None)
 
 
 def _time_text(value: Any) -> str | None:

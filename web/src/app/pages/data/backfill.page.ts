@@ -208,6 +208,7 @@ const LIVE_MS = 3_000;
           </h2>
         </div>
         <app-data-table
+          urlKey="phases"
           [caption]="'Each phase of the backfill: parts done, failed, to retry and left' | t"
           [rows]="v.phases"
           [columns]="columns()"

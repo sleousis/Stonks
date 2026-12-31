@@ -26,6 +26,7 @@ from stonks.app.errors import (
 from stonks.app.ownership import sees_all
 from stonks.app.strategies import FailingCheck
 from stonks.app.universes import UniverseUser
+from stonks.i18n import said_in_every_language
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
 from stonks.store.busy import LOCK_ERROR_TYPES, is_lock_busy, is_state_lock, lock_statement
@@ -138,6 +139,9 @@ def problem(
         code=code,
         **extra,
     )
+    if body.said is None and detail:
+        # The console shows the sentence in its own language (REQ-QUAL-I18N-9).
+        body.said = said_in_every_language(detail)
     return SafeJSONResponse(
         body.model_dump(exclude_none=True),
         status_code=status,

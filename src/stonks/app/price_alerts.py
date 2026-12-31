@@ -40,6 +40,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.app.price_currency import quoted_currencies
 from stonks.app.serialize import UtcDatetime, UtcText
+from stonks.app.undo import put_back
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.ingest.ensure import EnsureReport
@@ -49,6 +50,7 @@ from stonks.price_alerts import RunSummary, run_price_alerts_from
 from stonks.price_alerts.evaluate import DEFAULT_REARM_PCT, NO_PRICE_FLAG_RUNS
 from stonks.price_alerts.model import EVENT_KINDS, MAX_DAYS_AHEAD, Condition, TriggerMode
 from stonks.store.state import SqliteState
+from stonks.store.undo import delete_for_undo
 
 _log = get_logger("app.price_alerts")
 
@@ -444,14 +446,7 @@ class PriceAlertService:
         rid = f"pal_{secrets.token_hex(6)}"
         after = self.check_after()  # may read a settings file: not inside the write
         with self._ctx.state() as state, state.transaction():
-            count = int(
-                state.sql(
-                    "SELECT COUNT(*) FROM price_alert_rules WHERE owner_id = ?",
-                    [principal.user_id],
-                )[0][0]
-            )
-            if count >= MAX_RULES:
-                raise ValidationError(f"you can keep at most {MAX_RULES} price alerts")
+            self._check_room(state, principal)
             if body.watchlist_id is not None:
                 owned = state.sql(
                     "SELECT 1 FROM watchlists WHERE id = ? AND owner_id = ?",
@@ -546,7 +541,24 @@ class PriceAlertService:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
         with self._ctx.state() as state, state.transaction():
             self._owned(state, principal, alert_id)
-            state.execute("DELETE FROM price_alert_rules WHERE id = ?", [alert_id])
+            delete_for_undo(
+                state, principal.user_id, "price_alert", alert_id, table="price_alert_rules"
+            )
+
+    def restore(self, principal: Principal, alert_id: str) -> PriceAlertView:
+        """Put an alert you just deleted back, with what it fired
+        (REQ-UX-SAFE-9)."""
+        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        with self._ctx.state() as state, state.transaction():
+            self._check_room(state, principal)
+            put_back(
+                state,
+                principal,
+                "price_alert",
+                alert_id,
+                taken="the watchlist this alert watched is gone",
+            )
+        return self.get(principal, alert_id)
 
     def events(
         self, principal: Principal, *, rule_id: str | None, limit: int, offset: int
@@ -744,6 +756,14 @@ class PriceAlertService:
     def _check_end(self, ends: date | None) -> None:
         if ends is not None and ends < self._clock().date():
             raise ValidationError("the end date is in the past")
+
+    @staticmethod
+    def _check_room(state: SqliteState, principal: Principal) -> None:
+        count = state.sql(
+            "SELECT COUNT(*) FROM price_alert_rules WHERE owner_id = ?", [principal.user_id]
+        )[0][0]
+        if int(count) >= MAX_RULES:
+            raise ValidationError(f"you can keep at most {MAX_RULES} price alerts")
 
     @staticmethod
     def _owned(state: SqliteState, principal: Principal, alert_id: str) -> sqlite3.Row:

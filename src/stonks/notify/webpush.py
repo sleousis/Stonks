@@ -50,6 +50,8 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from py_vapid import Vapid02
 from pywebpush import WebPushException, webpush
 
+from stonks.i18n import translated
+from stonks.i18n.reader import reader_language
 from stonks.ingest.redact import REDACTED
 from stonks.logging import get_logger
 from stonks.notify.base import redact_url
@@ -59,6 +61,12 @@ from stonks.notify.settings import NotifySettings, WebPushSettings
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.notify.webpush")
+
+_STOPPED_TITLE = "Push notifications stopped on a device"
+_STOPPED_BODY = (
+    "The browser's push service kept refusing this device, so it was turned off."
+    " Turn notifications on again in Settings."
+)
 
 #: Plaintext cap; the aes128gcm record adds ~100 bytes of overhead and push
 #: services refuse records over 4096 bytes.
@@ -317,13 +325,13 @@ class WebPushChannel(Channel):
         ).rowcount
         if disabled:
             _log.warning("notify.webpush.disabled", user_id=user_id, subscription_id=target_id)
+            language = reader_language(state, user_id)
             state.execute(
                 "INSERT INTO alerts (level, title, message, context_json, created_at, user_id,"
                 " category) VALUES ('warning', ?, ?, '{}', ?, ?, 'system')",
                 [
-                    "Push notifications stopped on a device",
-                    "The browser's push service kept refusing this device, so it was turned"
-                    " off. Turn notifications on again in Settings.",
+                    translated("notifications", _STOPPED_TITLE, language),
+                    translated("notifications", _STOPPED_BODY, language),
                     ts,
                     user_id,
                 ],

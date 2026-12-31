@@ -470,6 +470,7 @@
           </app-empty-state>
         } @else {
           <app-data-table
+            urlKey="runs"
             [caption]="'Your recent runs, newest first' | t"
             [rows]="history.value()"
             [columns]="shownHistoryColumns()"

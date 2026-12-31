@@ -255,6 +255,7 @@
       <details class="bars-table">
         <summary>{{ 'Prices as a table' | t }}</summary>
         <app-data-table
+          urlKey="prices"
           [caption]="'Daily prices of {ticker}, newest first' | t: { ticker: symbol() }"
           [rows]="barTable()"
           [columns]="barColumns"
@@ -420,6 +421,7 @@
             </p>
           } @else {
             <app-data-table
+              urlKey="fills"
               [caption]="'Your fills of {ticker}' | t: { ticker: symbol() }"
               [rows]="fills()"
               [columns]="fillColumns"
@@ -445,6 +447,7 @@
             </p>
           } @else {
             <app-data-table
+              urlKey="signals"
               [caption]="'Strategy signals for {ticker}' | t: { ticker: symbol() }"
               [rows]="signals()"
               [columns]="signalColumns"

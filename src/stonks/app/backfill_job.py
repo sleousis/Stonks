@@ -985,6 +985,7 @@ class BackfillJobService:
                         settings.ingest.quality,
                         settings.ensure.adjustment_tolerance,
                         clock=self._clock,
+                        state_path=settings.state.path,
                     ),
                     phases=phases,
                     exchanges=request.exchanges or None,
