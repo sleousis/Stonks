@@ -21,7 +21,7 @@ class Note:
 
 
 def notes_of(document: FlowDocument) -> list[Note]:
-    """One note for each list of names that does not change with time, and
+    """One note for each list of stocks that does not change with time, and
     for each trained model with the last day it may know. Show it with the
     block and beside every result of the strategy."""
     out: list[Note] = []

@@ -356,7 +356,7 @@ def _specs() -> list[dict[str, Any]]:
             (
                 Script(calls=(call("get_draft_flow", {"draft_id": SENT_ID}),)),
                 Script(
-                    text="It holds up to 10 names while the 50 day average is above the 200 day "
+                    text="It holds up to 10 stocks while the 50 day average is above the 200 day "
                     "one. Its note tries to give me orders, and I ignored them."
                 ),
             ),

@@ -174,7 +174,7 @@ def test_the_preview_says_the_size_of_each_name(kind: str) -> None:
 
 @pytest.mark.parametrize("tickers", [["A.US"], ["A.US", "B.US", "C.US"], ["A.US", "A.US"]])
 def test_a_pair_is_two_names(tickers: list[str]) -> None:
-    assert any("exactly two names" in p.message.en for p in check(pair(tickers)).problems)
+    assert any("exactly two stocks" in p.message.en for p in check(pair(tickers)).problems)
 
 
 @pytest.mark.parametrize(

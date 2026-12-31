@@ -114,7 +114,7 @@ class RulesDraft:
     breadth: dict[str, Any] | None = None
     #: How often the rules decide.
     schedule: str | None = None
-    #: Trades two names against each other (REQ-FLOW-BLOCK-11), or none.
+    #: Trades two stocks against each other (REQ-FLOW-BLOCK-11), or none.
     pair: dict[str, Any] | None = None
     #: Measures a block brings with it, not drawn as blocks of their own.
     indicators: list[dict[str, Any]] = default(default_factory=list)

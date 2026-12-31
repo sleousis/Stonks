@@ -15,7 +15,7 @@ import pandas as pd
 from stonks.core.options import OptionContract
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.options.chain import ChainSnapshot, OptionQuote
-from stonks.store.duck import registered
+from stonks.store.duck import finish_pending, registered
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -56,6 +56,9 @@ def _day(value: Any) -> date:
         return value if type(value) is date else date(value.year, value.month, value.day)
     return date.fromisoformat(str(value)[:10])
 
+
+#: Quote rows read from the lake at a time.
+_READ_ROWS = 10_000
 
 #: Bytes of one quote row's fixed-width columns: a date and 12 doubles.
 FIXED_ROW_BYTES = 4 + 12 * 8
@@ -201,7 +204,9 @@ class OptionStore:
     ) -> list[OptionQuote]:
         """Every quote of ``underlying`` dated in ``[start, end]``. With
         several sources for one contract and day, the first source by name
-        wins unless ``source`` picks one."""
+        wins unless ``source`` picks one. The rows are read in parts and a
+        contract is one object on all its days, so a window of several years
+        takes little more memory than its figures."""
         sql = f"""
             SELECT q.contract_id, q.as_of, q.bid, q.ask, q."last", q.volume, q.open_interest,
                    q.underlying_price, q.vendor_iv, q.vendor_delta, q.vendor_gamma,
@@ -218,36 +223,47 @@ class OptionStore:
         params: list[Any] = [underlying, start, end]
         if source:
             params.append(source)
+        con = self._lake.con
         out: list[OptionQuote] = []
-        for row in self._lake.con.execute(sql, params).fetchall():
-            contract = OptionContract(
-                underlying=row[14],
-                expiry=_day(row[15]),
-                strike=float(row[16]),
-                right=row[17],
-                multiplier=float(row[19]),
-                style=row[18],
-                settlement=row[20],
-                currency=row[21] or "USD",
-            )
-            out.append(
-                OptionQuote(
-                    contract=contract,
-                    as_of=_day(row[1]),
-                    bid=_opt(row[2]),
-                    ask=_opt(row[3]),
-                    last=_opt(row[4]),
-                    volume=_opt(row[5]),
-                    open_interest=_opt(row[6]),
-                    underlying_price=_opt(row[7]),
-                    iv=_opt(row[8]),
-                    delta=_opt(row[9]),
-                    gamma=_opt(row[10]),
-                    theta=_opt(row[11]),
-                    vega=_opt(row[12]),
-                    rho=_opt(row[13]),
-                )
-            )
+        contracts: dict[str, OptionContract] = {}
+        days: dict[date, date] = {}  # one date object per day, not per row
+        con.execute(sql, params)
+        try:
+            while rows := con.fetchmany(_READ_ROWS):
+                for row in rows:
+                    contract = contracts.get(row[0])
+                    if contract is None:
+                        contract = contracts[row[0]] = OptionContract(
+                            underlying=row[14],
+                            expiry=_day(row[15]),
+                            strike=float(row[16]),
+                            right=row[17],
+                            multiplier=float(row[19]),
+                            style=row[18],
+                            settlement=row[20],
+                            currency=row[21] or "USD",
+                        )
+                    as_of = _day(row[1])
+                    out.append(
+                        OptionQuote(
+                            contract=contract,
+                            as_of=days.setdefault(as_of, as_of),
+                            bid=_opt(row[2]),
+                            ask=_opt(row[3]),
+                            last=_opt(row[4]),
+                            volume=_opt(row[5]),
+                            open_interest=_opt(row[6]),
+                            underlying_price=_opt(row[7]),
+                            iv=_opt(row[8]),
+                            delta=_opt(row[9]),
+                            gamma=_opt(row[10]),
+                            theta=_opt(row[11]),
+                            vega=_opt(row[12]),
+                            rho=_opt(row[13]),
+                        )
+                    )
+        finally:
+            finish_pending(con)
         return out
 
     def chain(self, underlying: str, as_of: date, *, source: str | None = None) -> ChainSnapshot:

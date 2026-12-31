@@ -214,7 +214,7 @@ describe('FlowBuild, the step list', () => {
     expect(edits[2]).toMatchObject({ to: 'out', input: 'weights', from: 'size' });
   });
 
-  it('shows what each held name takes, the biggest first (REQ-FLOW-BLOCK-8)', async () => {
+  it('shows what each held stock takes, the biggest first (REQ-FLOW-BLOCK-8)', async () => {
     await setup();
     const flow = fixture.componentInstance.editor.flow()!;
     await tick(SETTLE_MS + 5);
@@ -336,7 +336,7 @@ describe('FlowBuild, the step list', () => {
     );
     await settle();
     // A later edit brings an answer with a reason: the person is elsewhere by now.
-    const form = await open('How hard it fell or rose');
+    const form = await open('RSI (0 to 100)');
     const period = form.querySelector<HTMLInputElement>('#set-period')!;
     period.focus();
     change(period, '10');
@@ -354,7 +354,7 @@ describe('FlowBuild, the step list', () => {
     const revision = fixture.componentInstance.editor.flow()!.revision;
     (await nextRequest(controller, VALUES_URL, 'POST')).flush(notBought(revision));
     await settle();
-    const form = await open('How hard it fell or rose');
+    const form = await open('RSI (0 to 100)');
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
     await sent();
     await tick(SETTLE_MS + 5);
@@ -378,7 +378,7 @@ describe('FlowBuild, the step list', () => {
     const strip = el.querySelector<HTMLElement>('app-values-strip')!;
     const rows = () => strip.querySelectorAll('.line, .now').length;
     const settled = rows();
-    const form = await open('How hard it fell or rose');
+    const form = await open('RSI (0 to 100)');
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
     await sent();
     // "Updating" takes the place of the old answer, which is never shown as current.
@@ -409,11 +409,11 @@ describe('FlowBuild, the step list', () => {
     );
     expect(lanes).toEqual(['Choose from', 'Measure', 'Decide', 'How much', 'Holdings']);
     const buy = row('Buy when');
-    expect(buy.textContent).toContain('“How hard it fell or rose” is under 30');
+    expect(buy.textContent).toContain('“RSI (0 to 100)” is under 30');
     expect(buy.textContent).toContain('Ready');
     // A screen reader hears what it reads, too.
     expect(buy.querySelector('.visually-hidden')!.textContent).toContain(
-      'Reads Price, How hard it fell or rose, Average price.',
+      'Reads Price, RSI (0 to 100), Average price.',
     );
     expect(el.querySelector('.sells')!.textContent).toContain('Sells when the sell rule says yes');
   });
@@ -433,7 +433,7 @@ describe('FlowBuild, the step list', () => {
     note(await sent());
 
     // set_fields: a setting.
-    let form = await open('How hard it fell or rose');
+    let form = await open('RSI (0 to 100)');
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
     const fields = await sent();
     expect(fields).toEqual([{ op: 'set_fields', id: 'rsi14', set: { period: 10 } }]);
@@ -451,7 +451,7 @@ describe('FlowBuild, the step list', () => {
     note(await sent());
 
     // set_text and set_interval: the head of the list.
-    button('Describe it in your words').click();
+    button('Add a note about it').click();
     await settle();
     change(el.querySelector<HTMLTextAreaElement>('#flow-description')!, 'Buys a dip.');
     note(await sent());
@@ -578,7 +578,7 @@ describe('FlowBuild, the step list', () => {
 
   it('undoes and redoes from the keyboard, but leaves a text field its own undo (REQ-FLOW-A11Y-1)', async () => {
     await setup();
-    const form = await open('How hard it fell or rose');
+    const form = await open('RSI (0 to 100)');
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
     await sent();
     const host = el.querySelector('app-flow-build')!;
@@ -626,7 +626,7 @@ describe('FlowBuild, the step list', () => {
           weight: 'unfinished',
           message: { en: 'Hold needs a measure to pick the best by.', el: 'x' },
           fix: {
-            text: { en: 'Use How hard it fell or rose.', el: 'y' },
+            text: { en: 'Use RSI (0 to 100).', el: 'y' },
             edits: [{ op: 'connect', to: 'hold', input: 'rank', from: 'rsi14' }],
           },
         },
@@ -636,7 +636,7 @@ describe('FlowBuild, the step list', () => {
     await settle();
     expect(row('Hold').textContent).toContain('Needs setup');
     const form = await open('Hold');
-    button('Use How hard it fell or rose.', form).click();
+    button('Use RSI (0 to 100).', form).click();
     expect(await sent()).toEqual([{ op: 'connect', to: 'hold', input: 'rank', from: 'rsi14' }]);
   });
 
@@ -708,7 +708,7 @@ describe('FlowBuild, the step list', () => {
   it('switches between Map, Steps and In words and keeps the block, the edits and undo (REQ-FLOW-STEP-4)', async () => {
     await setup();
     const editor = fixture.componentInstance.editor;
-    const form = await open('How hard it fell or rose');
+    const form = await open('RSI (0 to 100)');
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
     await sent();
     expect(editor.undoDepth()).toBe(1);
@@ -724,7 +724,7 @@ describe('FlowBuild, the step list', () => {
 
     button('Steps').click();
     await settle();
-    expect(row('How hard it fell or rose').getAttribute('aria-current')).toBe('true');
+    expect(row('RSI (0 to 100)').getAttribute('aria-current')).toBe('true');
     expect(editor.undoDepth()).toBe(1);
     expect(localStorage.getItem(VIEW_KEY)).toBe('steps');
     expect(localStorage.getItem(`${VIEW_KEY}.narrow`)).toBeNull();
@@ -772,7 +772,7 @@ describe('FlowBuild, the step list', () => {
 
   it('moves focus to the reason when a change is refused (REQ-FLOW-A11Y-4)', async () => {
     await setup();
-    const form = await open('How hard it fell or rose');
+    const form = await open('RSI (0 to 100)');
     change(form.querySelector<HTMLInputElement>('#set-period')!, '0');
     const req = await nextRequest(controller, EDIT_URL, 'POST');
     req.flush(

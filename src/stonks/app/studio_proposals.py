@@ -67,7 +67,7 @@ _NO_BLOCK = Words(
     "του.",
 )
 _BOTH = Words(
-    "A suggestion that names something missing holds no edits.",
+    "A suggestion with something missing holds no edits.",
     "Μια πρόταση που λέει τι λείπει δεν έχει αλλαγές.",
 )
 _NOTHING = Words("This suggestion changes nothing.", "Αυτή η πρόταση δεν αλλάζει κάτι.")

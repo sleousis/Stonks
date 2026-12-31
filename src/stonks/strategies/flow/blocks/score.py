@@ -19,7 +19,7 @@ class Score(Block):
     name = Words("Score", "Βαθμολογία")
     trade_name = Words("Cross-sectional rank or z-score", "Διαστρωματική κατάταξη ή z-score")
     sentence = Words(
-        "Compares all names of one day with each other. A name with no value that day is skipped.",
+        "Compares all stocks of one day with each other. A stock with no value that day is skipped.",
         "Συγκρίνει όλους τους τίτλους μιας ημέρας μεταξύ τους. Ένας τίτλος χωρίς τιμή εκείνη την "
         "ημέρα παραλείπεται.",
     )
@@ -44,8 +44,8 @@ class Score(Block):
         "how": Setting(
             Words("Scale", "Κλίμακα"),
             Words(
-                "The place runs from 0 for the lowest name to 1 for the highest. The distance is "
-                "0 for the average name, and 2 is far above the others.",
+                "The place runs from 0 for the lowest stock to 1 for the highest. The distance is "
+                "0 for the average stock, and 2 is far above the others.",
                 "Η θέση πάει από 0 για τον χαμηλότερο τίτλο έως 1 για τον υψηλότερο. Η απόσταση "
                 "είναι 0 για τον μέσο τίτλο, και το 2 είναι πολύ πάνω από τους άλλους.",
             ),

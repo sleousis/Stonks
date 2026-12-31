@@ -105,7 +105,7 @@ export function fileName(name: string): string {
               <li>{{ 'Earlier versions' | t }}</li>
               <li>{{ 'Results of tests and trials' | t }}</li>
               <li>{{ 'Your account, portfolios and orders' | t }}</li>
-              <li>{{ 'The names in a private list' | t }}</li>
+              <li>{{ 'The stocks in a private list' | t }}</li>
             </ul>
           </div>
         </div>

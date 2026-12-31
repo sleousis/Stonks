@@ -1,7 +1,7 @@
 """A forecasting model as a measure of the rules (REQ-FLOW-BLOCK-10).
 
 The number is the change the model expects over the next bars, as a log
-return: 0.02 is about 2% up. A name with fewer bars than the model reads, or
+return: 0.02 is about 2% up. A stock with fewer bars than the model reads, or
 with a missing price among them, has no value. A model that is not installed
 here raises, so the strategy says it could not be worked out instead of
 saying "no".

@@ -40,7 +40,7 @@ describe('the step list model', () => {
     const block = (id: string) => d.blocks!.find((b) => b.id === id)!;
     expect(sentenceOf(block('rsi14'), d, CATALOGUE)).toBe('Over the last 14 days.');
     expect(sentenceOf(block('buy'), d, CATALOGUE)).toBe(
-      '“How hard it fell or rose” is under 30 and “Price” is over “Average price”.',
+      '“RSI (0 to 100)” is under 30 and “Price” is over “Average price”.',
     );
     expect(sentenceOf(block('hold'), d, CATALOGUE)).toContain('at most');
     expect(sentenceOf(block('size'), d, CATALOGUE)).toContain('100%');
@@ -52,7 +52,7 @@ describe('the step list model', () => {
     size.kind = 'size.volatility';
     size.set = { most_in_one: 0.3 };
     expect(sentenceOf(size, d, CATALOGUE)).toBe(
-      'Less money in names that move more, at most 30% in one.',
+      'Less money in stocks that move more, at most 30% in one.',
     );
     size.kind = 'size.stop';
     size.set = { risk: 0.02 };

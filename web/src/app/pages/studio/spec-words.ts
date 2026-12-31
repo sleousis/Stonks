@@ -93,7 +93,7 @@ export function specLines(raw: unknown, nameOf: MeasureName): SpecLine[] {
   const sizing = [
     t('at most {n}', { n: formatNumber(max_positions, { digits: 0 }) }),
     top_k ? t('{n} new at a time', { n: formatNumber(top_k, { digits: 0 }) }) : '',
-    doc.sizing.own ? t('a size worked out for each name') : '',
+    doc.sizing.own ? t('a size worked out for each stock') : '',
     t('{pct} of the money', { pct: formatPercent(allocation, { digits: 0 }) }),
   ].filter(Boolean);
   const pair = pairWords(doc);

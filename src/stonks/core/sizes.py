@@ -44,7 +44,7 @@ class SizesRefused(ValueError):
 class SizeAsk:
     """One portfolio on one decision."""
 
-    #: ``(score, ticker)`` of every name that says buy, the best first.
+    #: ``(score, ticker)`` of every stock that says buy, the best first.
     picks: Sequence[tuple[float, str]]
     portfolio: Portfolio
     prices: Mapping[str, float]

@@ -178,6 +178,10 @@ def test_pnl_is_a_pnl_card_from_the_tool_figures_only():
     assert items["Value"] == 10250.0 and items["Day change"] == 250.0
     assert items["Change over the range"] == 250.0 and items["Fees"] == -10.0
     assert w["openInStonks"] == {"path": "/insights", "query": {}, "portfolio": "pf_core"}
+    # the headline leaves a deposit out, the row counts it
+    headline = {"day": "2026-12-04", "change": -50.0, "change_pct": -0.005, "net_flows": 300.0}
+    moved = widgets.shape("get_pnl", {}, {**series, "day_change": headline}, tool_call_id="q")
+    assert {i["label"]: i["value"] for i in moved["data"]["items"]}["Day change"] == -50.0
     # a shadow book has no stamp: it is never money
     shadow = widgets.shape("get_pnl", {}, {**series, "live": None}, tool_call_id="q")
     assert "mode" not in shadow

@@ -41,7 +41,7 @@ from stonks.execution.drift import fractions_below_one
 from stonks.fx.units import MoneyUnits, instrument_currencies, latest_marks, money_units
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_label
-from stonks.insights.returns import twr, unconfirmed
+from stonks.insights.returns import Flow, twr, unconfirmed
 from stonks.logging import get_logger
 from stonks.options.live.events import settled_fills
 from stonks.production.ledger import ledger_filter
@@ -202,8 +202,17 @@ class DayChangeView(BaseModel):
         "across a gap longer than a long weekend)."
     )
     value: float = Field(description="The book's value at the latest snapshot.")
-    change: float | None
-    change_pct: float | None = Field(description="change / the previous value (0.01 = +1%).")
+    change: float | None = Field(
+        description="What the book made since previous_day, deposits and withdrawals taken out: "
+        "new money is never a gain. Null also when one of them has no exchange rate."
+    )
+    change_pct: float | None = Field(
+        description="The time-weighted return behind change (0.01 = +1%)."
+    )
+    net_flows: float = Field(
+        default=0.0,
+        description="Deposits less withdrawals since previous_day. In value, not in change.",
+    )
     currency: str | None = Field(default=None, description=BOOK_CURRENCY)
     stale: bool = Field(
         default=False,
@@ -220,18 +229,21 @@ class DayChangeView(BaseModel):
     def of(
         cls,
         rows: Sequence[Any],
+        flows: Sequence[Flow] | None,
         *,
         tickers: Iterable[str],
         today: date | None = None,
         old_prices: date | None = None,
         currency: str | None = None,
     ) -> DayChangeView | None:
-        """From ``load_pnl`` rows (``None`` without rows). ``tickers``: what
-        the book holds, whose exchanges say which days traded. ``today``: the
+        """From ``load_pnl`` rows (``None`` without rows) and the book's
+        deposits and withdrawals (``None`` when one has no exchange rate).
+        ``tickers``: what the book holds, whose exchanges say which days
+        traded. ``today``: the
         day staleness is judged on (default: today in UTC). ``old_prices``:
         :func:`stonks.production.pnl.old_price_day` of the book.
         ``currency``: :func:`stonks.app.price_currency.book_currency`."""
-        found = day_change(rows)
+        found = day_change(rows, flows)
         if found is None:
             return None
         return cls(
@@ -240,6 +252,7 @@ class DayChangeView(BaseModel):
             value=float(found.value),
             change=finite(found.change),
             change_pct=finite(found.change_pct),
+            net_flows=found.net_flows,
             currency=currency,
             stale=old_prices is not None
             or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date(), tickers),
@@ -643,13 +656,14 @@ class PortfolioService:
         latest = rows[0]
         held = json.loads(latest["positions_json"] or "{}")
         daily = load_pnl(state, portfolio_id=portfolio_id)
-        headline = DayChangeView.of(
-            daily,
-            tickers=[t for t, q in held.items() if q],
-            old_prices=old_price_day(state, portfolio_id, SYSTEM_CLOCK.now()),
-        )
         flows, missing = flows_or_missing(
             state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
+        )
+        headline = DayChangeView.of(
+            daily,
+            None if missing else flows or [],
+            tickers=[t for t, q in held.items() if q],
+            old_prices=old_price_day(state, portfolio_id, SYSTEM_CLOCK.now()),
         )
         points = [(r.day, r.total_value) for r in daily]
         total = None if missing else finite(twr(points, flows or []))

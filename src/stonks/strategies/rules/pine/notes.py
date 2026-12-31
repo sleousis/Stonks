@@ -85,7 +85,7 @@ def own_sizes() -> PineNote:
     return _said(
         "own_sizes",
         "refused",
-        "The strategy gives each name a size of its own. Stonks has no TradingView form for that "
+        "The strategy gives each stock a size of its own. Stonks has no TradingView form for that "
         "yet.",
         "Η στρατηγική δίνει σε κάθε τίτλο δικό του μέγεθος. Το Stonks δεν έχει ακόμη μορφή "
         "TradingView γι' αυτό.",
@@ -96,7 +96,7 @@ def a_pair() -> PineNote:
     return _said(
         "a_pair",
         "refused",
-        "The strategy trades two names against each other, and a TradingView script trades one "
+        "The strategy trades two stocks against each other, and a TradingView script trades one "
         "chart.",
         "Η στρατηγική συναλλάσσεται σε δύο τίτλους τον έναν απέναντι στον άλλον, ενώ ένα σενάριο "
         "TradingView σε ένα γράφημα.",

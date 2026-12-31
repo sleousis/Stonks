@@ -104,7 +104,7 @@ REFUSED: dict[str, Mapping[str, SizeAnswer]] = {
     "nothing": {"A.US": Enter(0.0)},
     "text": {"A.US": Enter("0.5")},  # type: ignore[arg-type]
     "yes": {"A.US": Enter(True)},
-    "one name over 100%": {"A.US": Enter(1.01)},
+    "one stock over 100%": {"A.US": Enter(1.01)},
     "all names over 100%": {"A.US": Enter(0.6), "B.US": Enter(0.5)},
     "short without permission": {"A.US": Enter(-0.1)},
     "one bad among good": {"A.US": Enter(0.1), "B.US": Enter(math.nan)},

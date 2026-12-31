@@ -5,7 +5,7 @@ the day, on a scale a person can read: ``place`` runs from just above 0 (the
 lowest) to 1 (the highest), ``distance`` says how many usual spreads a name
 sits from the average of the day, below 0 or above it. ``gap`` is how far a
 name is from the average of the others, in the number's own unit: what a pair
-of two names trades (REQ-FLOW-BLOCK-11). A name with no value
+of two stocks trades (REQ-FLOW-BLOCK-11). A name with no value
 that day is skipped: it gets no score and moves nobody else's.
 """
 

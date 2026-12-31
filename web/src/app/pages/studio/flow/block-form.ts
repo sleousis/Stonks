@@ -193,7 +193,7 @@ export class BlockForm {
   protected readonly yesCount = computed(() => countText(this.value()));
   /** Every way to size the money, on the block that does it. */
   protected readonly sizeKinds = computed(() => sizeChoices(this.block(), this.catalogue()));
-  /** What each held name takes on the day, the biggest first. */
+  /** What each held stock takes on the day, the biggest first. */
   protected readonly sizes = computed(() => {
     const lane = this.kind()?.lane;
     if (lane !== 'how_much' && lane !== 'holdings') return [];

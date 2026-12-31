@@ -207,7 +207,7 @@ class HoldingsValue(BaseModel):
     weight: float = Field(description="The equal part of each place.")
     weights: dict[str, float] | None = Field(
         default=None,
-        description="The part each held name took as it was bought, when the strategy works out "
+        description="The part each held stock took as it was bought, when the strategy works out "
         "its own sizes.",
     )
     places: int
@@ -414,7 +414,7 @@ class StudioValues:
         own = list(dict.fromkeys(t.strip() for t in request.own if t.strip()))
         if len(own) > settings.own_names:
             raise ValidationError(
-                f"Add at most {settings.own_names} names of your own, you added {len(own)}."
+                f"Add at most {settings.own_names} stocks of your own, you added {len(own)}."
             )
         paused = self._paused()
         if paused is not None:
@@ -551,7 +551,7 @@ class StudioValues:
         if request.test is None:
             return None
         if self._tests is None:
-            raise ValidationError("This server cannot read a test's names here.")
+            raise ValidationError("This server cannot read a test's stocks here.")
         return self._tests(draft_id, request.test, principal)
 
     # ---- names and bars ------------------------------------------------------------------

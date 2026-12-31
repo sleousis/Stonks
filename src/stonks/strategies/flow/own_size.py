@@ -31,7 +31,7 @@ from stonks.strategies.flow.words import Words
 PICKS = Input(
     "picks",
     "picks",
-    Words("Names to hold", "Τίτλοι προς κατοχή"),
+    Words("Stocks to hold", "Τίτλοι προς κατοχή"),
     Words("This split", "Αυτή η μοιρασιά"),
 )
 
@@ -43,7 +43,7 @@ class OwnSizeSettings(BlockSettings):
 
 OWN_SIZE_SETTINGS: Mapping[str, Setting] = {
     "most_in_one": Setting(
-        Words("At most in one name", "Το πολύ σε έναν τίτλο"),
+        Words("At most in one stock", "Το πολύ σε έναν τίτλο"),
         Words(
             "No buy is larger than this part of the portfolio.",
             "Καμία αγορά δεν ξεπερνά αυτό το μέρος του χαρτοφυλακίου.",

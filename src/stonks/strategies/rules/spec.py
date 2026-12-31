@@ -340,7 +340,7 @@ class _OwnSizing(_Strict):
     """Sizes the rules work out themselves (REQ-FLOW-BLOCK-8). They hold only
     in a portfolio that follows this one strategy."""
 
-    #: The most one name may take of the portfolio as it is bought.
+    #: The most one stock may take of the portfolio as it is bought.
     cap: float = Field(default=0.25, gt=0.0, le=1.0)
 
 
@@ -383,7 +383,7 @@ class Sizing(_Strict):
 
 
 class PairRule(_Strict):
-    """The two names of the rules trade as a pair, half the money each
+    """The two stocks of the rules trade as a pair, half the money each
     (REQ-FLOW-BLOCK-11)."""
 
     #: Sell the expensive one short, where the portfolio allows it too.
@@ -504,7 +504,7 @@ class RuleSpec(_Strict):
     breadth: BreadthGate | None = Field(default=None, exclude_if=lambda v: v is None)
     #: How often the rules decide. Stops act on every bar (REQ-FLOW-BLOCK-6).
     schedule: Rhythm | None = Field(default=None, exclude_if=lambda v: v is None)
-    #: The rules trade two names against each other.
+    #: The rules trade two stocks against each other.
     pair: PairRule | None = Field(default=None, exclude_if=lambda v: v is None)
     #: The version of each kind of block these rules were made from, for the
     #: record: a strategy on trial keeps them (REQ-FLOW-TEST-5).
@@ -667,11 +667,11 @@ def _sizing_issues(spec: RuleSpec, kinds: Mapping[str, Any]) -> Iterator[SpecIss
     if spec.pair is None:
         return
     if len(set(spec.universe.tickers or ())) != 2:
-        yield SpecIssue("universe.tickers", "a pair needs exactly two names")
+        yield SpecIssue("universe.tickers", "a pair needs exactly two stocks")
     if own is not None:
         yield SpecIssue("sizing.own", "a pair is bought in halves and takes no other sizes")
     if spec.sizing.max_positions != 1:
-        yield SpecIssue("sizing.max_positions", "a pair holds one bought name at a time")
+        yield SpecIssue("sizing.max_positions", "a pair holds one bought stock at a time")
 
 
 def _longer_issues(spec: RuleSpec, ind: _PriceIndicator, where: str) -> Iterator[SpecIssue]:

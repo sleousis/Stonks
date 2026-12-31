@@ -119,7 +119,7 @@ import { say } from './flow/flow-model';
             <dt>{{ 'Does not come along' | t }}</dt>
             <dd>
               {{ say(l.text) }}.
-              {{ 'You pick your own names before the first test.' | t }}
+              {{ 'You pick your own stocks before the first test.' | t }}
             </dd>
           </div>
         }

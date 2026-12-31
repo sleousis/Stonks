@@ -1,0 +1,109 @@
+// Forced colours (Windows contrast themes). The browser drops every
+// background, shadow and author colour, and a mark made of colour alone is
+// lost: the current tab, the chosen option and the switch then look like
+// their neighbours (WCAG 1.4.1, 1.4.11, REQ-UX-A11Y-16).
+//
+// One rule for the whole console: what is current or chosen is filled with
+// the person's own Highlight, everything else keeps Canvas. It reads the
+// ARIA state, so a new tab or option needs no style of its own.
+//
+// `!important` because component styles are more specific than these, and
+// nothing in a component may undo them.
+@mixin chosen {
+  // The fill is a system colour the person picked, never one of ours. With
+  // `auto` the browser paints a Canvas plate behind the words, over the fill.
+  forced-color-adjust: none;
+  border-color: Highlight !important;
+  background: Highlight !important;
+  color: HighlightText !important;
+
+  // Badges, marks and hints inside: their own colours mean nothing here.
+  *,
+  &::before,
+  &::after,
+  *::before,
+  *::after {
+    border-color: currentcolor !important;
+    background-color: transparent !important;
+    color: HighlightText !important;
+  }
+
+  // Highlight on Highlight cannot be seen: the ring moves inside, in the ink of the fill.
+  &:focus-visible {
+    outline: 2px solid HighlightText !important;
+    outline-offset: -5px !important;
+  }
+}
+
+@media (forced-colors: active) {
+  a[aria-current]:not([aria-current='false']),
+  button[aria-current]:not([aria-current='false']),
+  button[aria-pressed='true'],
+  [role='tab'][aria-selected='true'],
+  [role='option'][aria-selected='true'],
+  [role='radio'][aria-checked='true'],
+  [role='menuitemradio'][aria-checked='true'],
+  [aria-current='step']:not(:has(a, button)) {
+    @include chosen;
+  }
+
+  // A tab's transparent underline is drawn in full here: only the current tab has one.
+  [role='tab']:not([aria-selected='true']),
+  .tabs a:not([aria-current]) {
+    border-bottom-color: Canvas !important;
+  }
+
+  // A current row or step with links in it: a frame, so they keep their own colours and ring.
+  [aria-current='true']:not(a, button),
+  [aria-current='step']:has(a, button) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  // A native radio or checkbox drawn as a chip: its label carries the state.
+  label:has(> input[type='radio']:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  // Switches: a framed track, the knob at the other end, and the fill when on.
+  [role='switch'] {
+    .track {
+      border: 1px solid ButtonText;
+      background: Canvas !important;
+      forced-color-adjust: none;
+    }
+
+    .thumb,
+    .knob {
+      // The frame of the track moves its inside by 1px.
+      margin: -1px;
+      background: ButtonText !important;
+      forced-color-adjust: none;
+    }
+
+    &[aria-checked='true'] .track {
+      border-color: Highlight;
+      background: Highlight !important;
+    }
+
+    &[aria-checked='true'] .thumb,
+    &[aria-checked='true'] .knob {
+      background: HighlightText !important;
+    }
+
+    &:disabled .track,
+    &[aria-disabled='true'] .track {
+      border-color: GrayText;
+    }
+  }
+
+  // The brand is drawn with SVG fills, which the browser leaves as they are:
+  // the chrome's pale wordmark would vanish on a white Canvas.
+  app-brand-mark,
+  app-brand-lockup {
+    --mark: CanvasText !important;
+    --lockup-mark: CanvasText !important;
+    --lockup-word: CanvasText !important;
+  }
+}

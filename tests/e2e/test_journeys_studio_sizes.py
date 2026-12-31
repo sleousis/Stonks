@@ -87,7 +87,7 @@ def test_a_person_picks_how_the_money_is_split(browse, stack, viewport):
     form = page.locator("app-block-form")
     form.get_by_label("How to split the money").select_option("size.volatility")
     expect(form.locator(".form-title")).to_have_text("By how much it swings")
-    # The settings stay open on the same block, with what each name takes.
+    # The settings stay open on the same block, with what each stock takes.
     expect(form.locator(".sizes .size").first).to_be_visible(timeout=30_000)
     expect(form.locator(".problem")).to_have_count(0)
     v.check_page("studio-sizes")

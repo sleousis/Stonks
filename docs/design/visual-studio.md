@@ -264,8 +264,8 @@ This is the strategy of the sketches:
 | Measure | Formula and library factor. Every price measure can read weekly or monthly candles | 3 |
 | Measure | Forecast | 4 |
 | Decide | Buy when, Sell when, Hold (most names, ranking, stops) | 1 |
-| Measure | Score: each name's place among all names of the day | 3 |
-| Decide | Market is calm, Enough names say yes, Decide on set days (once a week or month) | 3 |
+| Measure | Score: each stock's place among all stocks of the day | 3 |
+| Decide | Market is calm, Enough stocks say yes, Decide on set days (once a week or month) | 3 |
 | Decide | Pairs, shorts | 4 |
 | How much | Equal parts as in version 1 | 1 |
 | How much | Own sizes: by volatility, by score, by risk | 4 |
@@ -288,18 +288,18 @@ Nine types. Seven are for single names, and two stand for one answer for everybo
 | Type | Example | Goes into |
 |---|---|---|
 | Names | The stocks to choose from on that day | Measure, Hold |
-| Prices | Daily bars of each name | Measure |
+| Prices | Daily bars of each stock | Measure |
 | Number | RSI is 41 | Conditions, Score, Formula |
 | Yes or no | RSI is under 30: yes, no or unknown | Hold, gates |
 | Score | Place among all names, on one scale | Hold, How much |
 | For the market | The market is above its average: one yes or no | Hold's "Buy only while" |
 | Days | The last trading day of the month | Hold's "Decide on" |
-| Picks | The names to hold, with entry price and stops | How much |
+| Picks | The stocks to hold, with entry price and stops | How much |
 | Targets | 20% of the money in each | Holdings |
 
 A connection that does not fit is refused at once, in words: "The average price is a number. Buy needs a yes or no. Add a comparison?" The last part is a button.
 
-A whole-market value may feed a per-name block. The other way needs a block that combines names: "Enough names say yes" asks every name and gives one answer, and a refused connection offers to put it in between.
+A whole-market value may feed a per-name block. The other way needs a block that combines stocks: "Enough stocks say yes" asks every stock and gives one answer, and a refused connection offers to put it in between.
 
 **Why it ends in holdings.** Limits, risk rules, halts, the paper period and the go-live check belong to the portfolio and the platform. A strategy says what it would like to hold. It cannot order, and it cannot loosen a limit.
 
@@ -317,8 +317,8 @@ Stage 4 adds own sizing, and one set of weights per strategy per day is not enou
 
 - **One seam.** `core/sizes.py` holds the question (`SizeAsk`) and the three answers. `decide_for_book` asks a strategy for one portfolio and tells it two facts: whether that portfolio follows it alone, and whether it may short. The trading run, the backtest, the model books and the intraday engine all ask through it.
 - **A bad answer trades nothing.** The whole answer is refused when one size is not a number, goes short without permission, or all of them pass 100%. In the trading run only that portfolio fails, and the others go on. Risk rules, halts and lot sizes run on what is left.
-- **Three ways to size.** "By how much it swings" gives less to a name that moves more. "By the stop" divides by how far the stop is, so each name can lose the same. "By score" divides by a score. All of them have a most in one name. The settings of the block switch between them, and the block keeps its place and its connections.
-- **A pair is rules, not an engine.** The gap is how far each name moved from its own average, compared with the other. It compiles to a formula, a score and one condition, so it is tested and traded like every other strategy. The short half needs a yes in the block and in the portfolio, and it is dropped when its bought half cannot trade.
+- **Three ways to size.** "By how much it swings" gives less to a stock that moves more. "By the stop" divides by how far the stop is, so each stock can lose the same. "By score" divides by a score. All of them have a most in one stock. The settings of the block switch between them, and the block keeps its place and its connections.
+- **A pair is rules, not an engine.** The gap is how far each stock moved from its own average, compared with the other. It compiles to a formula, a score and one condition, so it is tested and traded like every other strategy. The short half needs a yes in the block and in the portfolio, and it is dropped when its bought half cannot trade.
 - **A forecast is a measure.** Only models installed on the machine are offered. The simple ones learn from the last bars alone. A trained one shows the last day it learned from, and a test that starts before then says "This model may already know these years."
 
 ## 9. Time and missing data

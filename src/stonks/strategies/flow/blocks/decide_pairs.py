@@ -1,4 +1,4 @@
-"""Two names traded against each other (REQ-FLOW-BLOCK-11)."""
+"""Two stocks traded against each other (REQ-FLOW-BLOCK-11)."""
 
 from __future__ import annotations
 
@@ -34,8 +34,8 @@ def _than(gap: str, op: str, value: float) -> dict[str, Any]:
 
 
 class DecidePairs(Block):
-    """The gap of a pair is how far one name moved from its own average less
-    how far the other did. It is a measure of each name and a score of the two
+    """The gap of a pair is how far one stock moved from its own average less
+    how far the other did. It is a measure of each stock and a score of the two
     (``gap``), so the rules run on the one engine every strategy uses."""
 
     kind = "decide.pairs"
@@ -45,7 +45,7 @@ class DecidePairs(Block):
     name = Words("Pairs", "Ζευγάρια")
     trade_name = Words("Pairs trading", "Συναλλαγές ζευγαριών")
     sentence = Words(
-        "Buys the cheaper of two names that usually move together, and sells once they are close "
+        "Buys the cheaper of two stocks that usually move together, and sells once they are close "
         "again.",
         "Αγοράζει τον φθηνότερο από δύο τίτλους που συνήθως κινούνται μαζί, και πουλά όταν "
         "έρθουν πάλι κοντά.",
@@ -56,7 +56,7 @@ class DecidePairs(Block):
         Input(
             "names",
             "names",
-            Words("The two names", "Οι δύο τίτλοι"),
+            Words("The two stocks", "Οι δύο τίτλοι"),
             Words("The pair", "Το ζευγάρι"),
         ),
     )
@@ -73,7 +73,7 @@ class DecidePairs(Block):
         "length": Setting(
             Words("Compare with the average of", "Σύγκριση με τον μέσο όρο των"),
             Words(
-                "How many candles of both names it looks back over.",
+                "How many candles of both stocks it looks back over.",
                 "Πόσα κεριά πίσω κοιτάζει και στους δύο τίτλους.",
             ),
             unit="candles",
@@ -81,7 +81,7 @@ class DecidePairs(Block):
         "open_at": Setting(
             Words("Buy when one falls behind by", "Αγορά όταν ο ένας μείνει πίσω κατά"),
             Words(
-                "How much further one name fell from its average than the other.",
+                "How much further one stock fell from its average than the other.",
                 "Πόσο περισσότερο έπεσε ο ένας τίτλος από τον μέσο όρο του σε σχέση με τον άλλον.",
             ),
             unit="share",
@@ -93,7 +93,7 @@ class DecidePairs(Block):
         "give_up_at": Setting(
             Words("Give up when the gap grows to", "Εγκατάλειψη όταν η διαφορά φτάσει"),
             Words(
-                "Two names can part for good. Leave it empty to wait.",
+                "Two stocks can part for good. Leave it empty to wait.",
                 "Δύο τίτλοι μπορεί να χωρίσουν για πάντα. Αφήστε το κενό για αναμονή.",
             ),
             unit="share",
@@ -146,11 +146,11 @@ class DecidePairs(Block):
             yield SettingProblem(
                 "in.names",
                 Words(
-                    "A pair needs a list of exactly two names.",
+                    "A pair needs a list of exactly two stocks.",
                     "Ένα ζευγάρι χρειάζεται μια λίστα με ακριβώς δύο τίτλους.",
                 ),
                 Words(
-                    "Connect “Names you type” with two names.",
+                    "Connect “Stocks you type” with two stocks.",
                     "Συνδέστε το «Τίτλοι που γράφετε» με δύο τίτλους.",
                 ),
             )

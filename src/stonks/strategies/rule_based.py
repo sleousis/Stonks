@@ -686,7 +686,7 @@ class RuleStrategy(BaseStrategy):
         return self.spec.sizing.own is not None or self.spec.pair is not None
 
     def sizes(self, ask: SizeAsk) -> dict[str, SizeAnswer]:
-        """What to do with each name in one portfolio (REQ-FLOW-BLOCK-8). A
+        """What to do with each stock in one portfolio (REQ-FLOW-BLOCK-8). A
         name whose size is not known is not bought and takes no place."""
         portfolio, prices = ask.portfolio, ask.prices
         exits = self._due_exits(ask.picks, portfolio, prices, ask.as_of)

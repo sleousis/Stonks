@@ -7,8 +7,8 @@ type LockboxDoubt = NonNullable<TestCheck['lockbox_doubts']>[number];
 
 /** Why a check of the months kept back proves less. */
 export const DOUBTS: Readonly<Record<LockboxDoubt, string>> = {
-  list_made_later: msg('Its list of names was made after the practice window ended.'),
-  list_undated: msg('Nobody knows on which day its list of names was made.'),
+  list_made_later: msg('Its list of stocks was made after the practice window ended.'),
+  list_undated: msg('Nobody knows on which day its list of stocks was made.'),
   months_seen: msg('An earlier test already looked at those months.'),
 };
 
@@ -49,10 +49,12 @@ export function windowSentences(c: TestCheck): string[] {
   if (c.names_chosen)
     out.push(
       c.names_chosen_on
-        ? t('Its names were chosen knowing what happened later. List made on {date}.', {
+        ? t('Its stocks were chosen knowing what happened later. List made on {date}.', {
             date: c.names_chosen_on,
           })
-        : t('Its names were chosen knowing what happened later. The day of the list is not known.'),
+        : t(
+            'Its stocks were chosen knowing what happened later. The day of the list is not known.',
+          ),
     );
   if (c.lockbox_opened) out.push(...lockboxSentences(c.lockbox_doubts ?? []));
   if (c.data_changed)

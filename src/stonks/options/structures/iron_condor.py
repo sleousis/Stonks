@@ -13,7 +13,7 @@ from stonks.options.structures import BuildRequest, register_structure
 from stonks.options.structures._common import chain_of, combo, param, pick
 
 
-@register_structure("iron_condor")
+@register_structure("iron_condor", params=("dte", "short_delta", "wing_delta"), holds_shares=False)
 def iron_condor(req: BuildRequest) -> ComboOrder | None:
     chain = chain_of(req)
     if chain is None:

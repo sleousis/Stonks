@@ -139,7 +139,7 @@ _NOT = re.compile(
     # "drop the news", but not "when prices drop on news"
     r"|\bdrop\s+(?:the|any|all)\s+$"
 )
-#: The Pairs block sells one of its two names short.
+#: The Pairs block sells one of its two stocks short.
 _PAIR = re.compile(r"\bpairs?\b|\bζευγ\w*")
 
 

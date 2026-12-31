@@ -316,7 +316,7 @@ These examples can be drawn in the Studio and hold the same names on the same da
 | `market_structure_break` | swing highs and lows |
 | `market_switch` | two sets of names, picked by one answer about the market |
 | `momentum` | Rebuilt |
-| `pairs_reversion` | a hedge ratio fitted to the two names (the pair block compares averages) |
+| `pairs_reversion` | a hedge ratio fitted to the two stocks (the pair block compares averages) |
 | `pip_miner` | a model trained on your own data |
 | `quality_value` | figures clipped to a range before they are added up |
 | `quant_momentum` | a second ranking among the names the first one kept |

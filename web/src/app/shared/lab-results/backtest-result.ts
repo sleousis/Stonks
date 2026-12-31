@@ -17,6 +17,7 @@ import {
   FigureGrid,
   benchmarkFigures,
   benchmarkName,
+  coveredDays,
   figureNote,
   headlineFigures,
   numOrNa,
@@ -102,7 +103,7 @@ export function chartTime(timestamp: string, interval: string): string {
     @if (r.summary; as s) {
       <p class="meta muted">
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
-        <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
+        <span class="num-text">{{ '{start} to {end}' | t: covered() }}</span>
         @if (r.data_as_of; as day) {
           ·
           <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
@@ -147,7 +148,7 @@ export function chartTime(timestamp: string, interval: string): string {
       <app-research-only kind="hypothetical" />
       <p class="meta muted">
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
-        <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
+        <span class="num-text">{{ '{start} to {end}' | t: covered() }}</span>
         @if (r.data_as_of; as day) {
           ·
           <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
@@ -321,6 +322,8 @@ export class BacktestResultView {
   readonly why = output<FlowTrade>();
   protected readonly strategyName = (id: string) => strategyDisplayName(id);
 
+  protected readonly covered = computed(() => coveredDays(this.result()));
+
   /** The API's trade count (older results carry none). */
   protected readonly trades = computed(() => {
     const r = this.result();
@@ -450,8 +453,7 @@ export class BacktestResultView {
     let text = t(
       'Equity from {start} to {end}: {values}, total return {total}. Worst drawdown {worst}.',
       {
-        start: r.start,
-        end: r.end,
+        ...this.covered(),
         values: this.endValue() ?? '',
         total: formatPercent(r.final_return, { signed: true }),
         worst: formatPercent(worst),

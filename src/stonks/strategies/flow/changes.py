@@ -46,7 +46,7 @@ _TRIES_NOT = Words(
 _CONDITION = Words("a condition", "μια συνθήκη")
 _ROWS = Words("The conditions of “{b}” changed.", "Άλλαξαν οι συνθήκες στο «{b}».")
 _NAMES = Words(
-    "“{b}”: {x} names became {y}, {n} of them new.",
+    "“{b}”: {x} stocks became {y}, {n} of them new.",
     "«{b}»: από {x} τίτλους σε {y}, από τους οποίους {n} νέοι.",
 )
 _READS = Words("“{b}”: {i} now reads “{x}”.", "«{b}»: {i} διαβάζει πλέον «{x}».")

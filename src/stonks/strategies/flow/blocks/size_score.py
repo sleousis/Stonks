@@ -1,4 +1,4 @@
-"""More money in the names with the better score."""
+"""More money in the stocks with the better score."""
 
 from __future__ import annotations
 

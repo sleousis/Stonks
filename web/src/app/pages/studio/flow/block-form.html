@@ -39,8 +39,8 @@
         <p class="callout corrections" data-tone="warn" role="note">{{ say(c) }}</p>
       }
       @if (sizes().length) {
-        <!-- What each held name took of the money, where the strategy sizes its own. -->
-        <dl class="sizes" [attr.aria-label]="'Money in each name' | t">
+        <!-- What each held stock took of the money, where the strategy sizes its own. -->
+        <dl class="sizes" [attr.aria-label]="'Money in each stock' | t">
           @for (s of sizes(); track s.name) {
             <div class="size">
               <dt>{{ s.name }}</dt>

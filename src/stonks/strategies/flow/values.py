@@ -935,7 +935,7 @@ def _replay(
 ) -> dict[str, Any]:
     """The places as ``RuleStrategy.decide`` fills them, decided on the
     closes and bought at the next open. Rules with sizes of their own get
-    ``weights``: the part each held name took as it was bought.
+    ``weights``: the part each held stock took as it was bought.
     With ``tested`` the last day is a day a test bought ``ticker``: it starts
     from what the test held, and the buy is a fact. A name that is not among
     ``members`` counts among the ones that say buy and is never bought, so it
@@ -1269,7 +1269,7 @@ def _size_measures(
     series: Mapping[str, Any],
     widths: Mapping[str, np.ndarray | None],
 ) -> dict[str, np.ndarray | None] | None:
-    """What the rules' own size of each name rests on at every bar shown, as
+    """What the rules' own size of each stock rests on at every bar shown, as
     ``RuleStrategy`` measures it (an estimate). ``None``: equal parts."""
     own = rules.sizing.own
     if own is None:

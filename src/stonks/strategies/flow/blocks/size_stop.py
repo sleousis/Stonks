@@ -1,4 +1,4 @@
-"""The same loss from each name if its stop sells it."""
+"""The same loss from each stock if its stop sells it."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ class SizeStop(OwnSize):
         "risk": Setting(
             Words("Lose about this much at the stop", "Περίπου τόση ζημιά στο stop"),
             Words(
-                "With 1% and a stop 8% below the price, a name gets 12.5% of the money.",
+                "With 1% and a stop 8% below the price, a stock gets 12.5% of the money.",
                 "Με 1% και stop 8% κάτω από την τιμή, ένας τίτλος παίρνει το 12,5% των χρημάτων.",
             ),
             unit="share",

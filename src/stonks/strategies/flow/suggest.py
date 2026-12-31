@@ -40,7 +40,7 @@ def suggested(into: Input, of: str | None = None) -> list[str]:
 
     def suits(b: Block) -> bool:
         """The block that asks has nothing against it, as a pair has against
-        a list that is not two names."""
+        a list that is not two stocks."""
         if asking is None or into.name == "~":
             return True
         source = {into.name: FlowBlock(id="new", kind=b.kind, v=b.version, set=dict(b.start))}

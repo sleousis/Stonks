@@ -115,7 +115,7 @@ def test_block_bounds_are_the_version_1_bounds():
         if kind == "forecast":  # the models come from their own registry
             theirs.pop("model")
             assert set(ours["model"]["enum"]) == set(forecaster_names())
-        if kind == "score":  # only a pair makes the gap between two names
+        if kind == "score":  # only a pair makes the gap between two stocks
             theirs["how"] = {**theirs["how"], "enum": ["place", "distance"]}
         for name, prop in theirs.items():
             if name != "expression":  # empty while a person writes it

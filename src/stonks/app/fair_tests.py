@@ -196,7 +196,7 @@ class FlowChecksView(BaseModel):
         description="With seen_until: from this day on there are enough new months for a final check."
     )
     names_chosen: bool = Field(
-        default=False, description="Its names were chosen knowing what happened later."
+        default=False, description="Its stocks were chosen knowing what happened later."
     )
     names_chosen_on: date | None = Field(
         default=None, description="With names_chosen: the day of the list, when it is known."
