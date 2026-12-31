@@ -8,7 +8,7 @@ import inspect
 import json
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import fields, is_dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from stonks.core.discovery import discover_classes
 from stonks.core.interval import Interval
+from stonks.ingest.filing_schemas import CorporateFilingRow
 from stonks.ingest.metadata_bundle import METADATA_PARTS
 from stonks.ingest.sources.base import DataSource, UnsupportedCapabilityError
 
@@ -60,6 +61,15 @@ DEFAULTS: dict[str, Any] = {
     "tickers": None,
     "countries": None,
     "forms": None,
+    "filing": CorporateFilingRow(
+        accession_number="0000320193-26-000001",
+        ticker="AAPL.US",
+        issuer_cik="0000320193",
+        form="10-K",
+        filing_date=date(2026, 1, 30),
+        known_at=datetime(2026, 1, 30, 21),
+        url="https://www.sec.gov/Archives/edgar/data/320193/000032019326000001/a10-k.htm",
+    ),
 }
 
 
@@ -123,7 +133,7 @@ def serves(source_id: str, method: str) -> bool:
 
 
 def _is_single(answer: Any) -> bool:
-    return answer is None or isinstance(answer, BaseModel) or is_dataclass(answer)
+    return answer is None or isinstance(answer, BaseModel | str) or is_dataclass(answer)
 
 
 def rows_of(answer: Any) -> Iterator[Any]:

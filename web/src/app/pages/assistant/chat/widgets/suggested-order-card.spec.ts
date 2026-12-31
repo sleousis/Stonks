@@ -77,6 +77,14 @@ describe('SuggestedOrderCard', () => {
     expect(spy).toHaveBeenCalledWith('call_p');
   });
 
+  it('says before the review that a large order asks for its amount (REQ-PORT-PRE-14)', () => {
+    const risk = { ...order().risk, largeOrder: { notional: 2500, currency: 'USD' } };
+    const { el } = mount(order({ risk }));
+    expect(el.querySelector('[data-large-order]')?.textContent).toContain('type its amount');
+    TestBed.resetTestingModule();
+    expect(mount(order()).el.querySelector('[data-large-order]')).toBeNull();
+  });
+
   it('CHAT-A11Y-17: a failed check has a mark and an edge as well as colour, so forced colours keep it', () => {
     const { el } = mount(
       order({

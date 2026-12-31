@@ -188,3 +188,77 @@ def test_a_rejected_order_leaves_the_draft_rejected_not_placed(app, client, peop
     assert out["order"]["status"] == "rejected"
     assert out["draft"]["status"] == "rejected"
     assert out["draft"]["client_id"] == out["order"]["client_id"]
+
+
+def test_a_large_draft_asks_for_its_amount_and_keeps_waiting(app, client, people, settings):
+    """REQ-PORT-PRE-14: the approval names the amount to type. Nothing is
+    placed and the draft is still there to approve once it is typed."""
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    draft = client.post(
+        "/api/orders/drafts", json=_body(pid, quantity=20), headers=alice["headers"]
+    ).json()  # about 4,000 of a 10,000 book
+    allow_step_up(app)
+    url = f"/api/orders/drafts/{draft['id']}/approve"
+
+    def shown():
+        [d] = client.get("/api/orders/drafts", headers=alice["headers"]).json()["items"]
+        return d["status"], d["decided_at"], d["decision_note"]
+
+    asked = client.post(url, headers=alice["headers"])
+    assert asked.status_code == 409, asked.text
+    problem = asked.json()
+    assert problem["code"] == "large_order_unconfirmed"
+    amount = problem["large_order"]["notional"]
+    assert amount == pytest.approx(draft["notional"])
+    assert shown() == ("pending", None, None)
+
+    wrong = client.post(url, json={"confirm_amount": amount / 10}, headers=alice["headers"])
+    assert wrong.status_code == 409 and wrong.json()["code"] == "large_order_unconfirmed"
+    assert shown()[0] == "pending"
+    with SqliteState(settings.state.path) as state:
+        assert not state.sql("SELECT 1 FROM orders WHERE portfolio_id = ?", [pid])
+
+    currency = problem["large_order"]["currency"]
+    other = {"confirm_amount": amount, "currency": "JPY"}
+    foreign = client.post(url, json=other, headers=alice["headers"])
+    assert foreign.status_code == 409 and foreign.json()["code"] == "large_order_unconfirmed"
+    assert shown()[0] == "pending"
+
+    typed = {"confirm_amount": amount, "currency": currency}
+    ok = client.post(url, json=typed, headers=alice["headers"])
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["draft"]["status"] == "placed" and ok.json()["order"]["status"] == "filled"
+
+
+def test_a_draft_waits_when_another_send_is_running(app, client, people, settings, monkeypatch):
+    from stonks.app.manual_orders import OrderBusyError
+
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    draft = client.post("/api/orders/drafts", json=_body(pid), headers=alice["headers"]).json()
+    allow_step_up(app)
+
+    def busy(*_a, **_kw):
+        raise OrderBusyError("another order is being sent")
+
+    monkeypatch.setattr(app.state.services.manual_orders, "place", busy)
+    r = client.post(f"/api/orders/drafts/{draft['id']}/approve", headers=alice["headers"])
+    assert r.status_code == 409 and "another order is being sent" in r.json()["detail"]
+    [shown] = client.get("/api/orders/drafts", headers=alice["headers"]).json()["items"]
+    assert shown["status"] == "pending"
+
+
+def test_the_drafts_checks_say_that_the_order_is_large(app, client, people, settings):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    headers = alice["headers"]
+    big = client.post("/api/orders/drafts", json=_body(pid, quantity=20), headers=headers).json()
+    small = client.post(
+        "/api/orders/drafts", json=_body(pid, quantity=1, retry_key="r2"), headers=headers
+    ).json()
+    who = _assistant(alice)
+    drafts = app.state.services.order_drafts
+    checked = drafts.risk_check(who, big["id"])
+    assert checked["largeOrder"]["notional"] == pytest.approx(big["notional"])
+    assert "largeOrder" not in drafts.risk_check(who, small["id"])
