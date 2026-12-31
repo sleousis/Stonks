@@ -228,4 +228,62 @@ describe('ModelSlotStore', () => {
     expect(service.warm).toHaveBeenCalledTimes(1);
     expect(service.warm).toHaveBeenCalledWith('qwen');
   });
+
+  describe('a switch that ended while its event stream was down', () => {
+    async function dropDuringLoading(api: Partial<Record<string, unknown>>) {
+      vi.useFakeTimers();
+      const made = setup(api);
+      await made.store.start();
+      made.events.handlers!.event({ kind: 'switch', switch: switchView({ status: 'loading' }) });
+      made.events.handlers!.ended();
+      return made;
+    }
+    afterEach(() => vi.useRealTimers());
+
+    it('CHAT-MODEL-23: reads how it ended, so the chat stops waiting', async () => {
+      const { store } = await dropDuringLoading({
+        since: vi.fn(async () => [
+          switchView({
+            status: 'failed',
+            error_code: 'low_memory',
+            error: 'Not enough free memory',
+            finished_at: '2026-12-07T10:00:09Z',
+          }),
+        ]),
+      });
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(store.current()).toMatchObject({ id: 'msw_1', status: 'failed' });
+      expect(store.current()?.error).toBe('Not enough free memory');
+    });
+
+    it('CHAT-MODEL-23: a switch the server cannot tell about is ready once its model is loaded', async () => {
+      const slot = vi.fn(async () => slotView());
+      const { store } = await dropDuringLoading({
+        slot,
+        since: vi.fn(async () => {
+          throw new ApiError(503, 'Unavailable', 'busy', [], null);
+        }),
+      });
+      slot.mockResolvedValue(slotView({ loaded: 'qwen', loaded_label: 'Qwen3.5 9B' }));
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(store.current()?.status).toBe('ready');
+    });
+
+    it('CHAT-MODEL-23: and has failed when another model is loaded', async () => {
+      const { store } = await dropDuringLoading({});
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(store.current()?.status).toBe('failed');
+      expect(store.current()?.finishedAt).not.toBeNull();
+    });
+
+    it('a slot read from before a pick never ends that pick', async () => {
+      const { store } = setup({
+        since: vi.fn(async () => [switchView({ status: 'waiting' })]),
+      });
+      await store.start();
+      await store.pick('qwen');
+      await store.refresh();
+      expect(store.current()?.status).toBe('waiting');
+    });
+  });
 });
