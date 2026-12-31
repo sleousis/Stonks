@@ -249,6 +249,7 @@ from stonks.production.prices_job import prices_job_note
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.ranker import Ranker, SignalSet, StrategyPool
 from stonks.production.risk import RiskPolicy, build_risk_context, needs_risk_context
+from stonks.production.risk_limit_sets import limits_entry
 from stonks.production.rules import RiskAdjustment, RiskContext
 from stonks.production.shadow import (
     evaluate_books,
@@ -1166,7 +1167,8 @@ def _run_tick_body(
                 )
         outcome = _pause_inactive_auto(run, book, outcome)
         outcome = replace(
-            outcome, summary={**outcome.summary, "risk_limits": applied_limits(book.spec)}
+            outcome,
+            summary={**outcome.summary, **limits_entry(state, applied_limits(book.spec))},
         )
         results.append(outcome)
         _record_portfolio_run(run, book, outcome, started_at)

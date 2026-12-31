@@ -1869,7 +1869,7 @@ Risk rules run between construction and the broker, configured under `[productio
 | `cash_buffer_fraction` | Buys are clipped so this fraction stays in cash, net of costs. |
 | `min_order_notional` | Smaller buys are dropped. |
 
-Weights use portfolio value before the tick's orders. Sells are never blocked, only clipped to the held quantity, and go before buys. Every clip or drop is stored with the rule, the limit and the value the rule saw, and the tick detail shows them (REQ-EXEC-SAFE-15). Each book run also keeps the limits it applied in its summary (`risk_limits`), so a past decision shows the limits in force then.
+Weights use portfolio value before the tick's orders. Sells are never blocked, only clipped to the held quantity, and go before buys. Every clip or drop is stored with the rule, the limit and the value the rule saw, and the tick detail shows them (REQ-EXEC-SAFE-15). Each book run also keeps the limits it applied, so a past decision shows the limits in force then. Each set of limits is stored once in `risk_limit_sets`, which only grows, and the run's summary names it (`risk_limits_hash`). `GET /api/ticks/{id}` shows the set in full as `risk_limits`.
 
 The risk layer fails closed. A rule that raises drops every opening order of its book, and each drop names the rule and the error. The book's closing orders still go through the other rules (REQ-PORT-RULE-18). A constructor that raises, or gives weights that are not finite, or negative weights in a long-only book, fails only its own book. That book keeps its holdings, places nothing and its error names the constructor (REQ-PORT-CON-17).
 
