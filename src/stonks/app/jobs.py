@@ -8,12 +8,14 @@ row is the source of truth, the runner only holds futures for waiting.
 Concurrency model
 -----------------
 - **Lanes.** Unlocked jobs (backtests, lab runs) share a general
-  :class:`~concurrent.futures.ThreadPoolExecutor` of ``max_workers``.
+  :class:`~stonks.app.job_lanes.GeneralPool` of ``max_workers``. A job that
+  only waits for another one lends its worker out meanwhile
+  (:meth:`JobRunner.without_worker`), so it never keeps others waiting.
   Every lock name (``"lake_write"`` for ingests, ``"tick"`` for ticks) gets
   its own single-worker executor, so jobs sharing a lock run one at a time
   *without* occupying a general worker while they wait, and a tick never
-  waits behind ingests or long lab runs. Total threads are
-  ``max_workers + number of lock names``. A lock lane is a
+  waits behind ingests or long lab runs. Work goes on in at most
+  ``max_workers + number of lock names`` threads at once. A lock lane is a
   :class:`~stonks.app.job_lanes.PriorityLane`: work submitted with
   ``priority=True`` (the scheduled price ingest) starts before older
   waiting work on the same lane (REQ-OPS-SCHED-20).
@@ -82,7 +84,7 @@ import time
 import traceback
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -93,7 +95,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from stonks.app.errors import AppError, BusyError, ConflictError, NotFoundError, ValidationError
-from stonks.app.job_lanes import PRIORITY_NORMAL, PRIORITY_TRADING, PriorityLane
+from stonks.app.job_lanes import PRIORITY_NORMAL, PRIORITY_TRADING, GeneralPool, PriorityLane
 from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.serialize import UtcDatetime, to_jsonable
 from stonks.core.cancel import Cancelled, cancellation
@@ -106,6 +108,7 @@ from stonks.core.progress import (
     step,
     tracking,
 )
+from stonks.core.resources import WORKERS_LOST_MESSAGE, WorkersLost
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.lab.offload.executor import InProcessLabExecutor, LabExecutor
 from stonks.lab.offload.queue import WORKER_EXECUTOR
@@ -1316,9 +1319,7 @@ class JobRunner:
         self._lab_executor: LabExecutor = lab_executor or InProcessLabExecutor()
         self.secrets = secrets
         self._retry_delays = tuple(retry_delays)
-        self._executor = ThreadPoolExecutor(
-            max_workers=max_workers, thread_name_prefix="stonks-job"
-        )
+        self._executor = GeneralPool(max_workers)
         self._lanes: dict[str, PriorityLane] = {}
         #: Jobs dispatched and not started yet: ``job id -> (lane,
         #: priority, order)``, for :meth:`queue_position`.
@@ -1697,6 +1698,26 @@ class JobRunner:
             return future.result()  # it started just now: let it finish
 
     @contextmanager
+    def without_worker(
+        self, ctx: JobContext, *, on_wait: Callable[[], None] | None = None
+    ) -> Iterator[None]:
+        """Lend this job's general worker to other jobs for the block, in
+        which it only waits for another job, and take one back after it.
+        ``on_wait`` is called when none is free then. The job stays
+        ``running`` and a cancel stops both waits. Nothing changes for a job
+        that holds no general worker (a lane's job, or a lab worker's)."""
+        if not self._executor.give_back():
+            yield
+            return
+        yield  # a job that ends in there needs no worker any more
+        if self._executor.take(0):
+            return
+        if on_wait is not None:
+            on_wait()
+        while not self._executor.take(1.0):
+            ctx.check_cancelled()
+
+    @contextmanager
     def hold_lane(self, lane: str, *, timeout: float) -> Iterator[None]:
         """Keep ``lane`` to the block: nothing else on it runs until the
         block ends (a tick holds ``lake_write`` so its reads see one lake,
@@ -1839,7 +1860,8 @@ class JobRunner:
                 _log.info("job.cancel_requested", job_id=job_id, kind=job.kind)
                 return self._store.get(job_id)
             if reg is not None and reg.cancellable and self._lab_executor.request_cancel(job_id):
-                self._store.set_progress(job_id, job.progress, CANCEL_REQUESTED_MESSAGE)
+                if self._store.get(job_id).status == "running":  # else its worker was gone
+                    self._store.set_progress(job_id, job.progress, CANCEL_REQUESTED_MESSAGE)
                 _log.info("job.cancel_requested", job_id=job_id, kind=job.kind, lane="worker")
                 return self._store.get(job_id)
             raise ConflictError(f"job {job_id} is running and cannot be cancelled")
@@ -2214,11 +2236,13 @@ class JobRunner:
         trace = redact_secrets("".join(traceback.format_exception(exc)), self.secrets())
         log.error("job.crashed", error=message, error_type=type(exc).__name__, traceback=trace)
         # a full disk, a held lock or a lost database has its own sentence
-        # (REQ-QUAL-RES-10); anything else is a crash on our side
+        # (REQ-QUAL-RES-10), and so has a pool the system ended for memory.
+        # Anything else is a crash on our side
         self._finish_safely(
             job_id,
             "failed",
-            error=storage_failure(exc) or JOB_CRASH_MESSAGE,
+            error=storage_failure(exc)
+            or (WORKERS_LOST_MESSAGE if isinstance(exc, WorkersLost) else JOB_CRASH_MESSAGE),
             error_detail=message,
             progress_json=self._frozen(ctx, "failed"),
         )
