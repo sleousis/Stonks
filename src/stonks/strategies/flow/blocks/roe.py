@@ -11,7 +11,7 @@ class Roe(CompanyFigure):
     place = 30
     name = Words(
         "Profit on the owners' money",
-        "Κέρδη στα χρήματα των μετόχων",
+        "Κέρδος στα χρήματα των μετόχων",
     )
     trade_name = Words(
         "Return on equity (ROE)",
@@ -22,7 +22,7 @@ class Roe(CompanyFigure):
         "Κέρδη των τελευταίων 12 μηνών ανά μονάδα χρημάτων των μετόχων. Το 0.15 σημαίνει 15%.",
     )
     subject = Words(
-        "Return on equity",
-        "Η απόδοση ιδίων κεφαλαίων",
+        "The profit on the owners' money",
+        "Το κέρδος στα χρήματα των μετόχων",
     )
     usual_limit = (">", 0.15)

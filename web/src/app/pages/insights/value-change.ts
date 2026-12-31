@@ -88,14 +88,16 @@ export function causeLines(
     return { ...c, value: parts[c.key], from, to: level };
   });
   const low = Math.min(0, ...steps.map((s) => s.to));
-  const span = Math.max(0, ...steps.map((s) => s.to)) - low;
+  const range = Math.max(0, ...steps.map((s) => s.to)) - low;
+  const span = some(range) ? range : 0;
   return steps.map(({ key, label, hint, value, from, to }) => ({
     key,
     label,
     hint: hints[key] ?? t(hint),
     value,
     left: span ? ((Math.min(from, to) - low) / span) * 100 : 0,
-    width: span ? (Math.abs(value) / span) * 100 : 0,
+    // a rounding rest of less than half a cent reads $0.00 and draws nothing
+    width: span && some(value) ? (Math.abs(value) / span) * 100 : 0,
   }));
 }
 

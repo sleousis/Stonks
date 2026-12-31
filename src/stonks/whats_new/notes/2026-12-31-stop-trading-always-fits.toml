@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/"
+
+[title]
+en = "The bar at the top fits every screen"
+el = "Η μπάρα στην κορυφή χωράει σε κάθε οθόνη"
+
+[body]
+en = "On tablets and small laptops, Stop trading could slide off the edge of the screen, most of all in Greek. It now always shows in full. A screen reader now says when a new order waits for you, and with a Windows contrast theme you can see which page and which tab you are on."
+el = "Σε τάμπλετ και μικρούς φορητούς υπολογιστές, το κουμπί που σταματά τις συναλλαγές μπορούσε να βγει έξω από την οθόνη, κυρίως στα ελληνικά. Τώρα φαίνεται πάντα ολόκληρο. Ο αναγνώστης οθόνης λέει πλέον πότε σε περιμένει μια νέα εντολή, και με θέμα αντίθεσης των Windows βλέπεις σε ποια σελίδα και ποια καρτέλα είσαι."

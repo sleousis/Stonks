@@ -101,7 +101,7 @@ def test_a_trade_of_a_quick_test_says_why_also_after_a_change(browse, stack, vie
     day = _ask_why(page)
     said = day.locator(".sentence").inner_text()
     expect(day.locator("polyline.after")).to_have_count(1)
-    expect(day.locator(".from-test")).to_contain_text("The values read the names of the test.")
+    expect(day.locator(".from-test")).to_contain_text("The values read the stocks of the test.")
     expect(day.locator(".note")).to_have_count(0)
 
     _drop_the_average(v, draft_id)

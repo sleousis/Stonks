@@ -54,7 +54,7 @@ def test_edits_save_on_their_own_and_a_failed_save_keeps_them(browse, stack, vie
     page = v.page
     draft_id = _draft(v, f"Autosave {viewport}")
     url = re.compile(rf"/api/studio/drafts/{draft_id}/flow/edits$")
-    page.get_by_role("button", name="Describe it in your words").click()
+    page.get_by_role("button", name="Add a note about it").click()
     words = page.locator("#flow-description")
 
     with page.expect_response(lambda r: url.search(r.url) is not None and r.ok):
@@ -339,7 +339,7 @@ def test_a_template_is_tested_and_put_on_trial_on_the_map_and_in_the_steps(brows
         most.fill("4")
         with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
             most.press("Tab")
-        expect(step(page, "Hold")).to_contain_text("Holds 4 names at most")
+        expect(step(page, "Hold")).to_contain_text("Holds 4 stocks at most")
         if v.phone:
             form.get_by_role("button", name="Close").click()
         expect(page.locator(".save-state")).to_have_text("Saved")
