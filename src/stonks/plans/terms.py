@@ -135,6 +135,13 @@ class PlanTerms(BaseModel):
         "sells by itself.",
     )
 
+    broker_plan: bool = Field(
+        default=False,
+        description="The broker's own recurring plan does the buying, set up there by hand. "
+        "Stonks lists what it should buy, matches the synced buys to the list and never sends an "
+        "order. Only for remind and a fixed mix.",
+    )
+
     @field_validator("name")
     @classmethod
     def _name(cls, value: str | None) -> str | None:
@@ -144,6 +151,10 @@ class PlanTerms(BaseModel):
     def _finite(self) -> PlanTerms:
         if not math.isfinite(self.amount):
             raise ValueError("the amount must be a number")
+        if self.broker_plan and (self.acts != "remind" or self.target.kind != "mix"):
+            raise ValueError(
+                "your broker's own plan does the buying, so this plan can only list a fixed mix"
+            )
         if self.book == "broker":
             if self.acts == "remind":
                 raise ValueError("a plan that only reminds you sends no orders to a broker")

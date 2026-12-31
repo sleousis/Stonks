@@ -109,8 +109,13 @@ def run_case(state, h: Harness, case: str) -> tuple[float, float | None]:
         assert h.sent(cid) == 0
     elif case == "rate_limit":
         h.rate_limit_next()
-        assert send(state, h, cid) == "sent"
-        filled = h.fill(cid)
+        if case in h.differs:
+            # the broker took no order, and the adapter sent none again
+            assert send(state, h, cid) in ("rejected", "unknown")
+            assert h.held() == 0
+        else:
+            assert send(state, h, cid) == "sent"
+            filled = h.fill(cid)
     elif case == "restart_with_open_orders":
         assert send(state, h, cid) == "sent"
         sync(state, h)

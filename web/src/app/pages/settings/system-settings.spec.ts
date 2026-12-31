@@ -651,9 +651,9 @@ describe('SystemSettings', () => {
     const LIVE = item({
       key: 'production.options.live',
       group: 'intraday' as SystemSettingView['group'],
-      label: 'Real-money options on',
-      value: false,
-      default: false,
+      label: 'Real-money options allowed',
+      value: true,
+      default: true,
     });
     TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
@@ -664,7 +664,7 @@ describe('SystemSettings', () => {
     await settle();
     const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
     expect(titles).toEqual(['Intraday and options']);
-    expect(el.textContent).toContain('Real-money options on');
+    expect(el.textContent).toContain('Real-money options allowed');
     expect(el.textContent).toContain('is logged');
   });
 

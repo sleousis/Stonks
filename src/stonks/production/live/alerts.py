@@ -43,6 +43,7 @@ STAGE_WORDS: dict[str, str] = {
     "sim_paper": "simulated paper",
     "gateway_readonly": "read-only gateway",
     "broker_paper": "broker paper",
+    "exchange_practice": "practice",
     "live_small": "small live",
     "live_scale": "full live",
 }

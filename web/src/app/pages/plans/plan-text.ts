@@ -1,5 +1,5 @@
 import type { PlanDateView, PlanDraftView, PlanTerms, PlanView } from '../../api/models';
-import { formatDate, formatMoney, formatQuantity } from '../../core/format/format';
+import { formatDate, formatMoney, formatPercent, formatQuantity } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 
 /** How often a plan is due, in words. */
@@ -90,31 +90,6 @@ export function stampStage(plan: Pick<PlanView, 'next_book'>): string | null {
   return plan.next_book === 'broker_paper' ? 'broker_paper' : null;
 }
 
-/**
- * The fixed sentences the server says about a line or a date, marked for the
- * catalogue, so `t(reason)` finds their Greek. One with a name or a number in
- * it is shown as the server wrote it.
- */
-export const SERVER_REASONS: readonly string[] = [
-  msg("there is no price for it in the plan's currency"),
-  msg('the plan stopped buying it, and its money is kept'),
-  msg('one share costs more than the money for it'),
-  msg('it is already at or above its share of the mix'),
-  msg('buying it too would cost more than the cost limit'),
-  msg('the plan was paused'),
-  msg('you skipped this date'),
-  msg('a later date was worked, and two dates are never bought at once'),
-  msg('you said no to this date'),
-  msg('you did not answer before the next date, so nothing was bought'),
-  msg('the money is not at your broker yet'),
-  msg('the money was not at your broker within 5 trading days, so nothing was bought'),
-  msg("your broker did not say how much money is free in the plan's currency"),
-  msg(
-    "your broker did not say within 5 trading days how much money is free in the plan's currency, so nothing was bought",
-  ),
-  msg('Past prices, with splits and dividends counted in. The past does not say what comes next.'),
-];
-
 /** "1 share" or "2.5 shares". */
 export function sharesText(n: number): string {
   return n === 1 ? t('1 share') : t('{n} shares', { n: formatQuantity(n) });
@@ -160,6 +135,7 @@ export function draftBy(draft: PlanDraftView): string {
 
 /** Where a plan that acts buys, in words. */
 export function whereLabel(terms: PlanTerms): string {
+  if (terms.broker_plan) return t("Your broker's own plan buys it");
   if ((terms.acts ?? 'remind') === 'remind') return t('By hand, at your own broker');
   return terms.book === 'broker' ? t('At your broker') : t('On paper');
 }
@@ -209,6 +185,9 @@ const REASONS: ReadonlySet<string> = new Set([
   msg(
     "your broker did not say within 5 trading days how much money is free in the plan's currency, so nothing was bought",
   ),
+  msg('your broker login has lapsed, so the date waits for you to approve it'),
+  msg('the broker login was not approved within 5 trading days, so nothing was bought'),
+  msg('Past prices, with splits and dividends counted in. The past does not say what comes next.'),
   msg('it merged into another company'),
   msg('it was taken off its exchange'),
   msg('the order was refused'),
@@ -261,4 +240,32 @@ export function reasonText(reason: string): string {
 function carriedLine(line: string): string {
   const at = line.indexOf(': ');
   return at < 0 ? line : `${line.slice(0, at)}: ${reasonText(line.slice(at + 2))}`;
+}
+
+const FUND_OLD = /^its list of holdings is from (\S+), too old$/;
+const FUND_FEW = /^it holds (\d+) names that Stonks can see, fewer than (\d+)$/;
+const FUND_LARGE =
+  /^its largest part is ([\d.]+)% of the fund, above your limit of (\d+)% for one name$/;
+const FUND_WORDS: ReadonlySet<string> = new Set([
+  msg('Stonks cannot see what it holds'),
+  msg('its list of holdings cannot be read'),
+]);
+
+/** Why a fund is not broad enough (`stonks.plans.whole_fund`), in the console language. */
+export function fundProblem(problem: string): string {
+  if (FUND_WORDS.has(problem)) return t(problem);
+  let m: RegExpExecArray | null;
+  if ((m = FUND_OLD.exec(problem))) {
+    return t('its list of holdings is from {date}, too old', { date: formatDate(m[1]) });
+  }
+  if ((m = FUND_FEW.exec(problem))) {
+    return t('it holds {n} names that Stonks can see, fewer than {need}', { n: m[1], need: m[2] });
+  }
+  if ((m = FUND_LARGE.exec(problem))) {
+    return t('its largest part is {share} of the fund, above your limit of {cap} for one name', {
+      share: formatPercent(Number(m[1]) / 100, { digits: 1 }),
+      cap: formatPercent(Number(m[2]) / 100, { digits: 0 }),
+    });
+  }
+  return problem;
 }

@@ -7,6 +7,7 @@ import {
   getLeaderboard,
   getStrategy,
   getStrategyHistory,
+  getStrategyLibrary,
   getStrategySummary,
   getTearSheet,
   listStrategies,
@@ -52,7 +53,12 @@ export class StrategiesService {
     );
   }
 
-  /** Every strategy ranked by its risk-adjusted paper result. */
+  /** Every strategy put on trial here and the built-in ideas, by evidence level. */
+  library() {
+    return unwrap(getStrategyLibrary());
+  }
+
+  /** Every strategy ranked by its verdict. */
   leaderboard(query?: GetLeaderboardData['query']) {
     return unwrap(getLeaderboard({ query }));
   }

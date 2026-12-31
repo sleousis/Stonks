@@ -131,3 +131,11 @@ def test_a_paper_broker_still_sends_at_every_other_stage():
         paper = guard_live_stage(_Broker(real_money=False), lambda s=stage: s)
         paper.place_order(_order("open", "buy"))
         assert paper.sent == ["open"]
+
+
+def test_the_practice_stage_sends_nothing_not_even_a_close():
+    """REQ-LEAD-COIN-18: practice orders fill inside Stonks, so a real
+    broker that is still open refuses them all."""
+    for order in (_order("a", "sell"), _order("b", "buy"), _order("c", "buy", "close")):
+        said = stage_refusal(order, "exchange_practice")
+        assert said is not None and "practice stage" in said
