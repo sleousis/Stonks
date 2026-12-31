@@ -117,3 +117,14 @@
 .more-quotes {
   margin: var(--space-3) 0 0;
 }
+
+// "since Mon 22:00" under a day change that is still running.
+.day {
+  display: inline-grid;
+  justify-items: end;
+}
+
+.since {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}

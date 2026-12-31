@@ -22,10 +22,11 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.ops.config import CrashWatchConfig
@@ -37,7 +38,7 @@ CRASHES_FILE = "app-crashes.json"
 
 
 def _utcnow() -> datetime:
-    return datetime.now(UTC)
+    return SYSTEM_CLOCK.now()
 
 
 class CrashWatch:

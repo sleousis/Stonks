@@ -1,12 +1,6 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  resource,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 
+import { queryPage } from '../../core/router/url-state';
 import { AuditService } from '../../api/audit.service';
 import type { SecurityEventView } from '../../api/models';
 import { formatDateTime } from '../../core/format/format';
@@ -110,7 +104,7 @@ export class ProfileSecurityHistory {
   protected readonly formatDateTime = formatDateTime;
   protected readonly label = securityActionLabel;
   protected readonly meta = securityEventMeta;
-  protected readonly offset = signal(0);
+  protected readonly offset = queryPage('history-page', HISTORY_PAGE);
   protected readonly history = resource({
     params: () => ({ offset: this.offset() }),
     loader: ({ params }) => this.api.mine(HISTORY_PAGE, params.offset),

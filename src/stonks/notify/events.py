@@ -13,10 +13,11 @@ import base64
 import hashlib
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, get_args
 
 from stonks.core.text import capped
+from stonks.i18n import translated
 from stonks.notify.base import NotificationLevel
 
 #: ``price_alert``: a price rule fired (roadmap 20.2). ``event_alert``: an
@@ -48,6 +49,7 @@ LEVELS: tuple[str, ...] = get_args(NotificationLevel)
 
 TITLE_MAX = 80
 BODY_MAX = 240
+_UNCUT_MAX = 2000
 DEEP_LINK_MAX = 512
 DEDUPE_KEY_MAX = 200
 
@@ -201,6 +203,9 @@ class Event:
     #: another way (a security notice already queued as a security email,
     #: REQ-ACCT-REG-18). The in-app feed always gets its row.
     skip_channels: tuple[str, ...] = ()
+    #: The title and body before they were cut to their limits, for a reader
+    #: in another language: a cut sentence is in no catalogue.
+    uncut: tuple[str, str] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.category not in CATEGORIES:
@@ -209,6 +214,9 @@ class Event:
             raise ValueError(f"unknown level {self.level!r}")
         if self.urgency is not None and self.urgency not in URGENCIES:
             raise ValueError(f"unknown urgency {self.urgency!r}")
+        if self.uncut is None:
+            uncut = (clean_text(self.title, _UNCUT_MAX), clean_text(self.body, _UNCUT_MAX))
+            object.__setattr__(self, "uncut", uncut)
         title = clean_text(self.title, TITLE_MAX)
         if not title:
             raise ValueError("a notification needs a title")
@@ -252,6 +260,12 @@ class Message:
     strategy_id: str | None = None
     #: The categories a quiet-hours digest holds. Empty: just ``category``.
     covers: tuple[str, ...] = ()
+    #: The console language of the person it goes to, for the words a channel
+    #: adds itself (a button, a footer). ``None``: English.
+    language: str | None = None
+
+    def words(self, text: str) -> str:
+        return translated("notifications", text, self.language)
 
     @property
     def categories(self) -> tuple[str, ...]:

@@ -38,6 +38,20 @@
     min-width: 0;
   }
 
+  // Holds the place of the prices until they load, so nothing below jumps:
+  // the height of the empty panel, whose fields stack on narrow screens.
+  .waiting {
+    min-height: 23rem;
+
+    @include bp.phone {
+      min-height: 35rem;
+    }
+
+    @include bp.from-desktop {
+      min-height: 18rem;
+    }
+  }
+
   @include bp.from-desktop {
     grid-template-columns: minmax(0, 1fr) 380px;
     grid-template-areas:

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from stonks.app.charts import chart_freshness
+from stonks.app.chart_freshness import chart_freshness
 
 # Tuesday 15 December 2026, 12:00 UTC: New York has not opened yet.
 MORNING = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)

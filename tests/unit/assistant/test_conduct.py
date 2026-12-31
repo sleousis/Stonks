@@ -138,3 +138,48 @@ def test_problems_skip_the_nudge_when_the_person_asked():
     assert conduct.problems(text, asked=False) == ["nudge", "hype"]
     assert conduct.problems(text, asked=True) == ["hype"]
     assert conduct.problems("Your book is up 1%.", asked=False) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I think AAPL.US will rise next month.",
+        "I believe these returns will keep growing.",
+        "In my opinion this strategy is ready.",
+        "Personally, I'm quite bullish on it.",
+        "I would avoid the stock for now.",
+        "I like MSFT.US more than the others.",
+        "My favourite is the first one.",
+        "I expect it to go up after earnings.",
+        "Κατά τη γνώμη μου, η μετοχή είναι φθηνή.",
+        "Πιστεύω ότι θα ανέβει.",
+        "Είμαι αισιόδοξος για την απόδοση.",
+    ],
+)
+def test_the_assistant_has_no_view_on_returns(text):
+    assert conduct.own_view(text) == text
+    assert conduct.problems(text, asked=True) == ["opinion"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I think you mean AAPL.US, listed in New York.",
+        "I am not sure the figures are complete.",
+        "I expect the lab run to take a few minutes.",
+        "The backtest shows a return of 4.2% from 2 January to 30 June.",
+        "Analysts expect earnings to grow 5%, says the news item.",
+        "I could not check the price of MSFT.US.",
+        "> In my opinion this is a note the chat added.",
+        "Νομίζω ότι εννοείτε την AAPL.US.",
+    ],
+)
+def test_facts_and_doubt_are_not_a_view(text):
+    assert conduct.own_view(text) is None
+
+
+def test_both_prompts_carry_the_rule():
+    from stonks.assistant.prompt import chat_system_prompt, system_prompt
+
+    for text in (system_prompt(), chat_system_prompt()):
+        assert "You are a program, not a person." in text

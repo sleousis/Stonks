@@ -185,10 +185,15 @@ describe('DataPage', () => {
     const coverage = await nextRequest(http, '/api/market/coverage');
     expect(coverage.request.urlWithParams).toContain('limit=25');
     coverage.flush(COVERAGE);
+    // Below the first view nothing loads until it is in (REQ-DATA-PERF-1).
+    await settle();
+    expect(el.querySelector('app-price-panel, app-ingest-panel, app-data-jobs-panel')).toBeNull();
+    http.expectNone((r) => r.url.startsWith('/api/data/jobs'));
+    (await nextRequest(http, '/api/ingest/runs')).flush(RUNS);
+    await settle();
     (await nextRequest(http, '/api/sources')).flush([
       { id: 'eodhd', configured: true, default: true, detail: null },
     ]);
-    (await nextRequest(http, '/api/ingest/runs')).flush(RUNS);
     (await nextRequest(http, '/api/data/jobs')).flush(JOBS);
     await settle();
   });

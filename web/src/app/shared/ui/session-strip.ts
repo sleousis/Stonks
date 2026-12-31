@@ -650,6 +650,24 @@ function runTime(iso: string, now: number): string {
         display: none;
       }
     }
+    @include bp.from-tablet {
+      @include bp.below-desktop {
+        /* Greek words are longer: the run chip gives way first, never the
+           portfolio, the market or Stop, and the page never scrolls sideways. */
+        .pick {
+          flex: 0 0 auto;
+          max-width: 40%;
+        }
+        .next {
+          flex: 0 1 auto;
+          min-width: 0;
+        }
+        .next .job {
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+      }
+    }
     @include bp.coarse {
       .stop {
         min-height: var(--touch-min);

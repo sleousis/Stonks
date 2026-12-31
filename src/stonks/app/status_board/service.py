@@ -22,7 +22,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from stonks.accounts import PortfolioRepository, Role, Scope
@@ -38,6 +38,7 @@ from stonks.app.status_board.models import (
 )
 from stonks.app.status_board.registry import Probe, ProbeEnv, ProbeResult, registered_probes
 from stonks.config import Settings
+from stonks.core.clock import SYSTEM_CLOCK
 
 __all__ = ["StatusBoardService", "overall_state"]
 
@@ -68,7 +69,7 @@ class StatusBoardService:
         self._services = services
         self._settings = settings
         self._probes = list(probes) if probes is not None else registered_probes()
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
         # start() never waits: components() does the waiting, once for
         # every probe together.
         self._readers: dict[str, LastKnown[ProbeResult]] = {

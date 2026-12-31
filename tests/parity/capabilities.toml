@@ -177,7 +177,7 @@ mcp = "list_sources"
 id = "market.instruments"
 domain = "data"
 title = "Search instruments"
-routes = ["GET /api/market/instruments"]
+routes = ["GET /api/market/instruments", "GET /api/market/instrument-names"]
 console = "listInstruments"
 cli = { limited = "research reads live in the console and MCP" }
 mcp = "search_instruments"
@@ -519,6 +519,15 @@ title = "List, add and remove symbol change rows with a reason (admins)"
 routes = ["GET /api/symbol-changes", "POST /api/symbol-changes", "DELETE /api/symbol-changes"]
 console = "addSymbolChange"
 cli = { limited = "admin data repair, done in the console or the API" }
+mcp = { limited = "admin data repair, never from the assistant" }
+
+[[capability]]
+id = "data.source_moves"
+domain = "data"
+title = "Move a ticker's daily prices to another source after its closes are compared (admins)"
+routes = ["GET /api/source-moves", "POST /api/source-moves", "POST /api/source-moves/{move_id}/decide"]
+console = { limited = "rare admin data repair, done in the CLI or the API" }
+cli = ["stonks data source move", "stonks data source list", "stonks data source decide"]
 mcp = { limited = "admin data repair, never from the assistant" }
 
 # ---- lab and research --------------------------------------------------------------
@@ -2225,6 +2234,23 @@ cli = "stonks backup verify"
 mcp = { limited = "admin operation kept to people" }
 
 [[capability]]
+id = "deputy.practice"
+domain = "operations"
+title = "The yearly practice: the deputy stops one paper portfolio, timed and with what was unclear"
+routes = [
+  "GET /api/deputy-practice",
+  "GET /api/deputy-practice/history",
+  "POST /api/deputy-practice/arrange",
+  "POST /api/deputy-practice/call-off",
+  "POST /api/deputy-practice/start",
+  "POST /api/deputy-practice/stop",
+  "POST /api/deputy-practice/finish",
+]
+console = ["getDeputyPractice", "arrangeDeputyPractice", "callOffDeputyPractice", "startDeputyPractice", "stopDeputyPractice", "finishDeputyPractice"]
+cli = { limited = "the practice proves the deputy's own page and account" }
+mcp = { limited = "a person practises, the assistant never stops trading" }
+
+[[capability]]
 id = "backups.restore"
 domain = "backups"
 title = "Staged restore"
@@ -3197,6 +3223,21 @@ routes = ["DELETE /api/watchlists/{watchlist_id}"]
 console = "deleteWatchlist"
 cli = { limited = "personal lists live in the console and MCP" }
 mcp = { limited = "deleting a list stays with a person" }
+
+[[capability]]
+id = "undo.deletes"
+domain = "data"
+title = "Undo a delete: a watchlist, price alert, saved screen, screen alert or push device comes back"
+routes = [
+  "POST /api/watchlists/{watchlist_id}/restore",
+  "POST /api/price-alerts/{alert_id}/restore",
+  "POST /api/screener/screens/{screen_id}/restore",
+  "POST /api/screener/screens/{screen_id}/alert/restore",
+  "POST /api/push/subscriptions/{device_id}/restore",
+]
+console = ["restoreWatchlist", "restorePriceAlert", "restoreScreen", "restoreScreenAlert", "restorePushDevice"]
+cli = { limited = "Undo is the button on the console's own message after a delete" }
+mcp = { limited = "Undo is the button on the console's own message after a delete" }
 
 [[capability]]
 id = "charts"

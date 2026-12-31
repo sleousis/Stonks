@@ -175,6 +175,7 @@ The Add person form shows one line per role. Trader is chosen first.
 | Trader | Trader: follows strategies and approves orders on their own portfolios. |
 | Admin | Admin: everything, including people and settings. |
 | Deputy | Deputy: can stop all trading while you are away, and nothing else. |
+| Practice stop | Once a year the deputy stops one paper portfolio with the printed page alone. Never "drill" in the console. |
 
 A viewer reads their line in the account menu, under their name. Traders and admins see only the role word there.
 

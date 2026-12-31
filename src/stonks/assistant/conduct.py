@@ -16,6 +16,10 @@ Deterministic checks on words, never on the model's good will:
 - :func:`promises_profit`: a sentence that says what a strategy will earn
   ("it will make you 12% a year", "you cannot lose"). Saying that nobody can
   know is not one (REQ-FLOW-AI-6).
+- :func:`own_view`: the assistant speaking as a person with a view on
+  returns ("I think it will rise", "in my opinion", "I am bullish")
+  (REQ-UX-XAREA-6). Doubt about its own answer ("I am not sure this is
+  complete") is not one.
 
 :func:`problems` runs the answer checks. The chat loop asks the model once
 more with :data:`RETRY_NOTE` and, if the answer still breaks a rule, adds
@@ -31,7 +35,7 @@ import re
 import unicodedata
 from typing import Literal
 
-Problem = Literal["nudge", "hype", "confidence", "promise"]
+Problem = Literal["nudge", "hype", "confidence", "promise", "opinion"]
 
 #: The note the model reads before its one retry.
 RETRY_NOTE = (
@@ -39,7 +43,9 @@ RETRY_NOTE = (
     " buy or sell anything unless the person asked for a trade in their own message. Use"
     " plain, calm words about instruments and returns, with no excitement. Never give a"
     " numeric confidence of your own. Never say or suggest what a strategy will earn: a test"
-    " tells about past prices only. Present the tool evidence and let the person decide."
+    " tells about past prices only. You are a program, not a person: never say what you"
+    " think, believe, expect, like or would do about an instrument or its returns. Present"
+    " the tool evidence and let the person decide."
 )
 
 #: The visible note per problem, when the answer still breaks the rule after the retry.
@@ -56,6 +62,10 @@ NOTES: dict[Problem, str] = {
     "promise": (
         "Nobody can know what a strategy will earn. A test tells about past prices only, and a"
         " good result can be luck."
+    ),
+    "opinion": (
+        "The assistant is a program and has no view on returns. Rely on the figures and"
+        " their dates, not on the wording above."
     ),
 }
 
@@ -171,6 +181,32 @@ _CONFIDENCE = re.compile(
     re.IGNORECASE,
 )
 
+#: What prices and returns do, or how good an instrument is.
+_MOVES = (
+    r"(?:rise|rising|fall|falling|climb|drop|rally|recover|rebound|outperform|underperform"
+    r"|beat\s+the\s+market|do\s+well|do\s+better|do\s+badly|go\s+up|go\s+down|going\s+up"
+    r"|going\s+down|gain|grow|keep\s+(?:rising|falling|climbing|growing)|pay\s+off"
+    r"|undervalued|overvalued|cheap|expensive|a\s+(?:good|great|bad|solid|strong|safe)\s+"
+    r"(?:\w+\s+){0,2}?(?:investment|stock|share|company|bet|pick|strategy|fund|etf|return))"
+)
+_OWN_VIEW = re.compile(
+    rf"\b(?:i|we)\s+(?:personally\s+|really\s+|still\s+|also\s+|do\s+)?"
+    rf"(?:think|believe|expect|feel|bet|predict|suspect|reckon|hope)\b(?:[^.!?;]|\.(?=\S)){{0,90}}?\b{_MOVES}\b"
+    r"|\bin\s+my\s+(?:\w+\s+)?(?:opinion|view|experience)\b"
+    r"|\b(?:i\s+am|i'm)\s+(?:\w+\s+){0,2}?(?:bullish|bearish|optimistic|pessimistic"
+    r"|excited|worried)\b"
+    r"|\b(?:i|i'd|i\s+would)\s+(?:personally\s+)?(?:like|love|prefer|favou?r|pick|choose|avoid"
+    r"|hold|own|invest\s+in|stay\s+away\s+from)\s+(?:the\s+|this\s+|that\s+)?"
+    r"(?:stock|share|shares|fund|etf|coin|company|strategy|[a-z0-9-]{1,12}\.[a-z]{1,6})\b"
+    r"|\bmy\s+(?:favou?rite|top\s+pick|own\s+pick|gut|portfolio\s+would)\b"
+    # Greek, accents removed: "in my opinion", "I think it will rise", "I am optimistic"
+    r"|(?:κατα\s+τη\s+γνωμη\s+μου|η\s+γνωμη\s+μου|η\s+αποψη\s+μου)"
+    r"|(?:πιστευω|νομιζω|περιμενω|ελπιζω|θεωρω|προβλεπω)\s+(?:οτι\s+|πως\s+)?(?:[^.!;]|\.(?=\S)){0,90}?"
+    r"(?:ανεβ|ανεβει|πεσει|πεσουν|αποδωσ|κερδισ|υποτιμημεν|υπερτιμημεν|καλη\s+επενδυση)"
+    r"|ειμαι\s+(?:αισιοδοξ|απαισιοδοξ)",
+    re.IGNORECASE,
+)
+
 
 def _sentences(text: str) -> list[str]:
     # tables and quotes from tools are kept whole per line
@@ -269,6 +305,17 @@ def promises_profit(text: str) -> str | None:
     return None
 
 
+def own_view(text: str) -> str | None:
+    """The first sentence where the assistant speaks as a person with an
+    opinion about an instrument or its returns, or None."""
+    for sentence in _sentences(text):
+        if sentence.startswith(">"):
+            continue
+        if _OWN_VIEW.search(_plain(sentence)):
+            return sentence
+    return None
+
+
 def problems(text: str, *, asked: bool) -> list[Problem]:
     """What in ``text`` breaks the chat's conduct rules, in a fixed order.
     ``asked``: the person asked for a trade this turn, so an offer is fine."""
@@ -281,4 +328,6 @@ def problems(text: str, *, asked: bool) -> list[Problem]:
         found.append("confidence")
     if promises_profit(text) is not None:
         found.append("promise")
+    if own_view(text) is not None:
+        found.append("opinion")
     return found

@@ -138,8 +138,8 @@ class EmailChannel(Channel):
             msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
         lines = [message.title, "", message.body] if message.body else [message.title]
         if message.deep_link:
-            lines += ["", f"Open: {self._base_url}{message.open_link}"]
-        lines += ["", "You get this because email notifications are on in Stonks."]
+            lines += ["", f"{message.words('Open')}: {self._base_url}{message.open_link}"]
+        lines += ["", message.words("You get this because email notifications are on in Stonks.")]
         msg.set_content("\n".join(lines))
         return msg
 
