@@ -99,6 +99,8 @@ class AppContext:
         self._base = settings
         self._effective: Settings | None = None
         self._read_at = 0.0
+        #: The console overrides as last read (kept while a read fails).
+        self._override_values: dict[str, object] = {}
         self._override_problems: dict[str, str] = {}
         #: The console's intraday portfolios as last read.
         self._books: list[EngineBookSettings] = []
@@ -154,15 +156,19 @@ class AppContext:
 
         values: dict[str, object] = {}
         path = Path(self._base.state.path)
+        base = self._base
         try:
             if path.exists():  # reading never creates it
                 with SqliteState(path) as state:  # one connection: this runs every 2 s
                     values = OverrideStore(state).values()
                     self._read_books(state)
+            self._override_values = values
             base = with_stored_gateways(self._base)
         except Exception:  # a locked or broken state file never takes the app down
             _log.warning("app.context.overrides_unreadable", exc_info=True)
-            return self._effective or self._base
+            if self._effective is not None:
+                return self._effective
+            values = self._override_values  # asked anew after a change: the last ones hold
         if not values:
             self._override_problems = {}
             return merge_books(base, self._books)
