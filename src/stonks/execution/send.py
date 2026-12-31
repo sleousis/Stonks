@@ -12,7 +12,8 @@ manual orders, algo slices, protective stops and the intraday engine) calls
 3. claims the client id with a committed ``pending`` row, so a crash never
    leaves an order nobody knows of and two senders never send it twice,
 4. hands the order to the broker, and
-5. writes what came of it: ``submitted``, ``rejected``, or ``unknown`` when
+5. writes what came of it: ``submitted``, ``rejected`` with one plain
+   sentence (:mod:`stonks.execution.refusals`), or ``unknown`` when
    nobody answered (reconciliation settles it, it is never sent twice). A
    reconcile that called the order never arrived meanwhile was wrong and is
    taken back first. One that already saw it at the broker is kept. Then
@@ -40,6 +41,7 @@ from stonks.execution.order_state import (
     write_state,
 )
 from stonks.execution.reconcile import never_arrived, reconcile_order, revive_never_arrived
+from stonks.execution.refusals import rejection_words
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -60,7 +62,8 @@ BUSY_WORDS = "another send for this portfolio is running"
 @dataclass(frozen=True)
 class SendResult:
     outcome: SendOutcome
-    #: The broker's words, the halt, or why it waits.
+    #: Why it was refused in one plain sentence (REQ-LEAD-BRK-9), what the
+    #: broker call raised when nobody answered, the halt, or why it waits.
     reason: str | None = None
     #: The sync right after the send booked a fill.
     fill_inserted: bool = False
@@ -85,7 +88,6 @@ def send_one(
     without_lock: bool = False,
     on_claim: Callable[[], object] | None = None,
     on_outcome: Callable[[SendResult], object] | None = None,
-    reject_words: Callable[[OrderRejectedError], str] = str,
     unknown_words: Callable[[Exception], str] | None = None,
 ) -> SendResult:
     """Send ``order`` (or the legs of one combo) for ``portfolio_id``. See
@@ -127,8 +129,9 @@ def send_one(
             send()
         except OrderRejectedError as exc:
             log.warning("send.rejected", ticker=first.ticker, error=str(exc))
-            result = SendResult("rejected", str(exc))
-            _settle(state, orders, "rejected", reject_words(exc), clock, result, on_outcome)
+            why = rejection_words(exc)
+            result = SendResult("rejected", why)
+            _settle(state, orders, "rejected", why, clock, result, on_outcome)
             return result
         except Exception as exc:
             log.warning("send.no_answer", ticker=first.ticker, error=str(exc))

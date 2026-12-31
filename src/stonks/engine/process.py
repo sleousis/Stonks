@@ -56,17 +56,17 @@ from __future__ import annotations
 import os
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.corporate_actions import CorporateActions
 from stonks.core.entries import PositionEntry
 from stonks.core.interval import Interval
 from stonks.core.protocols import Broker, Strategy
-from stonks.core.stream import StreamEvent
+from stonks.core.stream import StreamBar, StreamEvent
 from stonks.core.types import Order, Portfolio
 from stonks.engine.control import EngineControl
 from stonks.engine.crash_guard import CrashLimit, check_crash_limit
@@ -96,7 +96,7 @@ from stonks.engine.sessions import (
     SessionRulebook,
     flatten_orders,
 )
-from stonks.engine.settings import StopOrdersPolicy
+from stonks.engine.settings import StopOrdersPolicy, strategy_base
 from stonks.engine.sim_broker import IntradaySimBroker, SessionKey, calendar_session_key
 from stonks.engine.step import DecisionStep, StepBook, StepDecision
 from stonks.execution.reconcile import reconcile_orders
@@ -119,7 +119,6 @@ if TYPE_CHECKING:
     from stonks.production.intraday_pnl import IntradayPnlTracker
     from stonks.production.rules._intraday import IntradayContext
     from stonks.store.bars import BarStore
-    from stonks.streaming.runner import StreamRunner
 
 _log = get_logger("stonks.engine.process")
 
@@ -199,6 +198,9 @@ class EngineStats:
     route_errors: int = 0
     #: Orders the halts in force stopped at the event (21.3.2).
     orders_halted: int = 0
+    #: Opening orders held back because their ticker misses minutes of the
+    #: session (REQ-LEAD-LIVE-10).
+    orders_gap_held: int = 0
     #: Halts the engine opened: intraday loss and order bursts.
     halts_tripped: int = 0
     #: Working orders a stop-all kill switch cancelled.
@@ -211,6 +213,19 @@ class EngineStats:
         out = dict(self.__dict__)
         out["last_close_at"] = self.last_close_at.isoformat() if self.last_close_at else None
         return out
+
+
+class LiveRunner(Protocol):
+    """What the engine needs of a live stream: the
+    :class:`~stonks.streaming.runner.StreamRunner` of its own process, or the
+    app's one stream (:class:`~stonks.streaming.feed.EngineFeed`)."""
+
+    source: StreamingSource
+    subscribers: list[Callable[[StreamEvent], object]]
+
+    def run(self) -> object: ...
+
+    def stop(self) -> None: ...
 
 
 class EngineProcess:
@@ -229,7 +244,7 @@ class EngineProcess:
         universe: Sequence[str],
         session: date,
         source: StreamingSource | None = None,
-        runner: StreamRunner | None = None,
+        runner: LiveRunner | None = None,
         clock: Clock = SYSTEM_CLOCK,
         interval: Interval = Interval.MIN_1,
         control: EngineControl | None = None,
@@ -254,6 +269,9 @@ class EngineProcess:
         perf: Callable[[], float] = time.perf_counter,
         session_window: tuple[datetime, datetime] | None = None,
         on_stop_orders: StopOrdersPolicy = "cancel_openings",
+        usual_volume: Callable[[str, datetime], float | None] | None = None,
+        marked: Callable[[], Collection[str]] | None = None,
+        expected_costs: CostModel | None = None,
         listed: Sequence[str] | None = None,
     ) -> None:
         if (source is None) == (runner is None):
@@ -274,6 +292,16 @@ class EngineProcess:
         #: work, and one decided before the open belongs to an earlier session.
         self.session_window = session_window
         self.on_stop_orders: StopOrdersPolicy = on_stop_orders
+        #: Usual full-market minute volumes for the simulated fills (LIVE-11).
+        self._usual_volume = usual_volume
+        #: The backtest's cost model: each order keeps what it expects, to
+        #: compare with what the fills cost (INTRA-4).
+        self._expected_costs = expected_costs
+        #: The tickers that miss minutes of the session: nothing opens on
+        #: them (LIVE-10). The live runner knows them.
+        self._marked: Callable[[], Collection[str]] = marked or getattr(
+            runner, "marked_tickers", frozenset[str]
+        )
         self.halts = halts
         #: Exchange halts from the broker (ADV8). ``None``: the stale-data
         #: gate is the only guard.
@@ -294,7 +322,10 @@ class EngineProcess:
         self.resume_after: datetime | None = None
         self._source = source
         self._runner = runner
-        self._on_decision = on_decision
+        #: Hear every routed decision (the session log, tests).
+        self.decision_subscribers: list[Callable[[RoutedDecision], object]] = (
+            [on_decision] if on_decision is not None else []
+        )
         self._stop = threading.Event()
         self._stop_reason: str | None = None
         #: Who asked for the stop (a person, a job, the engine itself).
@@ -323,7 +354,9 @@ class EngineProcess:
         stream = source if source is not None else runner.source  # type: ignore[union-attr]
         # delayed quotes build bars only when ``[streaming]
         # accept_delayed_quotes`` allows it, and those bars are marked
-        builder = BarBuilder(interval=interval, accept_delayed=accept_delayed)
+        builder = BarBuilder(
+            interval=interval, accept_delayed=accept_delayed, coverage=stream.volume_coverage
+        )
         self.driver = EventDriver(stream, clock=clock, builder=builder, settle=settle)
         self.monitor = EngineMonitor(
             self.driver,
@@ -360,6 +393,8 @@ class EngineProcess:
             intraday=lambda book_id, _at: self._intraday.get(book_id),
             listed=listed,
         )
+        #: The names a strategy that ranks sees (the replay reads the same).
+        self.listed = list(self.universe if listed is None else listed)
         self.driver.register(self, name=self.name, priority=ROUTER_PRIORITY)
 
     # ---- lifecycle --------------------------------------------------------------------
@@ -495,6 +530,7 @@ class EngineProcess:
                     session_key=book.session_key,
                     clock=self.clock,
                     order_prefix=f"sim-{book.id}-{stamp}",
+                    usual_volume=self._usual_volume,
                 )
             else:
                 broker = book.broker
@@ -512,7 +548,9 @@ class EngineProcess:
                 collar=self._collar(book),
             )
             for fill in ledger_fills(self.state, book.portfolio_id, self._splits, on=self.session):
-                self.step.record_fill(book.id, fill.ticker, fill.strategy_id)
+                self.step.record_fill(
+                    book.id, fill.ticker, self._entry(fill.strategy_id, fill.ticker)
+                )
                 self._last_fill[book.id] = fill.id
         for book in self.books:
             startup = self._routers[book.id].start()
@@ -664,10 +702,15 @@ class EngineProcess:
         runner = self._runner
         assert runner is not None
         runner.subscribers.append(self.on_event)
+        filled: list[Any] | None = getattr(runner, "gap_subscribers", None)
+        if filled is not None:
+            filled.append(self._store_filled)
         try:
             runner.run()
         finally:
             runner.subscribers.remove(self.on_event)
+            if filled is not None:
+                filled.remove(self._store_filled)
         # dispatch what has closed, keep the bar in progress
         self._stop.clear()
         self.driver.finish(drain=False)
@@ -709,6 +752,11 @@ class EngineProcess:
             return False
         return True
 
+    def _entry(self, owner: str | None, ticker: str) -> str | None:
+        """The strategy entry behind a ledger owner, which names no ticker."""
+        entry = f"{owner}@{ticker}"
+        return entry if entry in self.step.strategies else owner
+
     def _learn_fills(self, book: EngineBook) -> None:
         for fill in ledger_fills(
             self.state,
@@ -718,7 +766,7 @@ class EngineProcess:
             after_id=self._last_fill[book.id],
         ):
             owner = self._owner.get(fill.client_id, fill.strategy_id)
-            self.step.record_fill(book.id, fill.ticker, owner)
+            self.step.record_fill(book.id, fill.ticker, self._entry(owner, fill.ticker))
             self._last_fill[book.id] = fill.id
 
     # ---- intraday risk (21.3.2) and P&L (21.3.3) ---------------------------------------
@@ -834,7 +882,14 @@ class EngineProcess:
                 self._record_halt(book, halt)
                 verdict = event_verdict(self.state, book.portfolio_id, now=at)
                 self._verdicts[book.id] = verdict
-        orders = list(decision.orders)
+        # the ledger, the stops and the P&L know the strategy, not its ticker
+        orders = [
+            replace(o, strategy_id=strategy_base(o.strategy_id))
+            if o.strategy_id is not None and "@" in o.strategy_id
+            else o
+            for o in decision.orders
+        ]
+        orders = self._gate_gaps(book, orders, at)
         stopped = stopped_strategies(self.state, (book.portfolio_id,))
         # REQ-EXEC-X-11: nor does one moved back to On trial, in a paper book
         stopped |= demoted_in_portfolio(self.state, book.portfolio_id)
@@ -862,6 +917,37 @@ class EngineProcess:
                 reasons=list(verdict.reasons),
             )
         return kept
+
+    def _gate_gaps(self, book: EngineBook, orders: list[Order], at: datetime) -> list[Order]:
+        """Without the opening orders on tickers that miss minutes of the
+        running session (REQ-LEAD-LIVE-10). Closes always go on."""
+        from stonks.streaming.gaps import split_gap_orders
+
+        marked = self._marked()
+        if not marked or not orders:
+            return orders
+        kept, held = split_gap_orders(orders, marked, self.book_portfolio(book.id).positions)
+        if held:
+            self.stats.orders_gap_held += len(held)
+            _log.warning(
+                "engine.orders_wait_for_missing_minutes",
+                book=book.id,
+                close=at.isoformat(),
+                tickers=sorted({o.ticker for o in held}),
+            )
+        return kept
+
+    def _store_filled(self, bars: list[StreamBar]) -> None:
+        """Bars that filled a gap, into the lake the step reads."""
+        if self.bar_store is None:
+            return
+        from stonks.store.bar_writes import stream_tag
+        from stonks.streaming.writer import bars_frame
+
+        same = [b for b in bars if b.interval == self.interval]
+        if same:
+            with stream_tag(self.bar_store):
+                self.bar_store.upsert(bars_frame(same, self.interval))
 
     def _flatten_only(self, event: BarClose) -> list[StepDecision]:
         """The flatten orders of every book in its flatten window, for a bar
@@ -912,7 +998,7 @@ class EngineProcess:
                 # its owner goes to orders.strategy_owner (REQ-ADV-PROC-8)
                 owners[order.client_id] = order.strategy_id
                 order = replace(order, strategy_id=None)
-            orders.append(order)
+            orders.append(self._with_expected_cost(order, event))
         acks = router.route(orders, owners=owners)
         if decision.flattened:
             self._record_flatten(decision, sent=[a.client_id for a in acks if a.status == "sent"])
@@ -933,9 +1019,39 @@ class EngineProcess:
             else:
                 s.orders_rejected += 1
         routed = RoutedDecision(decision, acks)
-        if self._on_decision is not None:
-            self._on_decision(routed)
+        for subscriber in self.decision_subscribers:
+            subscriber(routed)
         return routed
+
+    def _with_expected_cost(self, order: Order, event: BarClose | None) -> Order:
+        """``order`` with what a backtest expects it to cost."""
+        price = order.decision_price
+        if self._expected_costs is None or order.expected_cost_bps is not None or not price:
+            return order
+        from stonks.backtest.costs import Trade
+        from stonks.production.tca import expected_cost_bps
+
+        bar = event.bar(order.ticker) if event is not None else None
+        volume = float(bar.volume) if bar is not None and bar.coverage == "full" else None
+        if volume is None and self._usual_volume is not None and bar is not None:
+            volume = self._usual_volume(order.ticker, bar.timestamp)
+        trade = Trade(
+            ticker=order.ticker,
+            side=order.side,
+            quantity=order.quantity,
+            price=price,
+            asset_class=self.step.asset_classes.get(order.ticker, "equity"),  # type: ignore[arg-type]
+            bar_volume=volume,
+        )
+        return replace(order, expected_cost_bps=expected_cost_bps(self._expected_costs, trade))
+
+    def intraday_context(self, book_id: str) -> IntradayContext | None:
+        """The intraday risk state ``book_id`` decided on last."""
+        return self._intraday.get(book_id)
+
+    def marked_tickers(self) -> frozenset[str]:
+        """The tickers that miss minutes of the session now."""
+        return frozenset(self._marked())
 
     # ---- history (REQ-ADV-IMON-12) -------------------------------------------------
 
@@ -1134,11 +1250,28 @@ def session_window(calendar: str, session: date) -> tuple[datetime, datetime] | 
     return None if s is None else (s.open, s.close)
 
 
+def engine_universe(settings: Settings) -> list[str]:
+    """The tickers the engine decides on: each book's own, plus
+    ``[engine] universe`` (else ``[streaming] tickers``) when it is set or a
+    book names none."""
+    cfg = settings.engine
+    shared = list(cfg.universe)
+    if not shared and any(not b.tickers for b in cfg.books):
+        shared = list(settings.streaming.tickers)
+    return list(dict.fromkeys([*shared, *(t for b in cfg.books for t in b.tickers)]))
+
+
+def engine_strategies(settings: Settings) -> list[str]:
+    """The strategy names of every book, each once."""
+    return list(dict.fromkeys(n for b in settings.engine.books for n in b.strategies))
+
+
 def resolve_strategies(
     names: Sequence[str], state: SqliteState, settings: Settings
 ) -> dict[str, Strategy]:
     """Registry ids load the registered strategy (its params and fitted
-    state). Any other name is a catalog strategy with default params."""
+    state). Any other name is a catalog strategy with default params.
+    ``name@TICKER`` is that strategy trading ``TICKER``."""
     from stonks.lab.catalog import resolve_strategy
     from stonks.registry.store import StrategyRegistry
 
@@ -1146,10 +1279,15 @@ def resolve_strategies(
     known = {r["id"] for r in state.sql("SELECT id FROM strategies")}
     out: dict[str, Strategy] = {}
     for name in names:
-        if name in known:
-            out[name] = registry.load(name)
+        base, _, ticker = name.partition("@")
+        if base not in known:
+            out[name] = resolve_strategy(base)({"ticker": ticker} if ticker else {})  # type: ignore[call-arg]
+        elif ticker:
+            stored = registry.load(base)
+            params = dict(stored.params)  # type: ignore[attr-defined]
+            out[name] = type(stored)({**params, "ticker": ticker})  # type: ignore[call-arg]
         else:
-            out[name] = resolve_strategy(name)({})  # type: ignore[call-arg]
+            out[name] = registry.load(base)
     return out
 
 
@@ -1180,40 +1318,45 @@ def build_engine(
     state: SqliteState,
     session: date,
     source: StreamingSource | None = None,
-    runner: StreamRunner | None = None,
+    runner: LiveRunner | None = None,
     clock: Clock = SYSTEM_CLOCK,
     control: EngineControl | None = None,
     brokers: Mapping[str, BrokerFactory] | None = None,
     strategies: Mapping[str, Strategy] | None = None,
     write_bars: bool | None = None,
-    bar_sink: Any = None,
 ) -> EngineProcess:
     """An :class:`EngineProcess` from ``[engine]``. One strategy set is
-    shared by every book (each book trades its own listed strategies).
-    ``bar_sink`` takes the decision bars instead of ``lake``'s bar store
-    (the app's write lane when the engine runs inside ``stonks serve``)."""
+    shared by every book (each book trades its own listed strategies)."""
+    from stonks.backtest.tax_facts import with_tax_facts
     from stonks.engine.book_checks import (
         book_risk,
         check_day_trading,
         check_delayed_quotes,
+        check_real_money_gate,
         check_sleeves,
-        reported_equity,
+        reported_account,
     )
+    from stonks.engine.book_defaults import tightened
+    from stonks.features.usual_volume import UsualVolume
 
     cfg = settings.engine
     if not cfg.books:
-        raise ValueError("[engine] has no books: add [[engine.books]]")
+        raise ValueError("the engine has no intraday portfolio")
     # every ticker has one owner when a portfolio is shared (ADV10)
     sleeves = check_sleeves(state, cfg.books)
+    # real money only after the paper checklist (REQ-LEAD-INTRA-4)
+    check_real_money_gate(state, cfg.books)
     interval = Interval.parse(cfg.interval)
-    universe = cfg.universe or settings.streaming.tickers
+    universe = engine_universe(settings)
     if not universe:
         raise ValueError("[engine] has no universe and [streaming] no tickers")
+    # the market taxes a daily paper fill and a backtest charge too (P21)
+    costs = with_tax_facts(settings.backtest.costs, lake, universe, end=session).build()
     splits = load_corporate_actions(
         lake, traded_tickers(state, [b.portfolio_id for b in cfg.books])
     )
     factories: dict[str, BrokerFactory] = {"ibkr": ibkr_intraday_broker, **(brokers or {})}
-    names = list(dict.fromkeys(n for b in cfg.books for n in b.strategies))
+    names = engine_strategies(settings)
     pool = (
         dict(strategies) if strategies is not None else resolve_strategies(names, state, settings)
     )
@@ -1223,9 +1366,13 @@ def build_engine(
         # ``[production.risk]`` (the caps and the intraday rules,
         # ``[production.risk.rules.intraday_*]``, 21.3.2) tightened by the
         # owner's, the portfolio's and each follow's limits, as the daily run
-        risk, risk_overrides = book_risk(
-            state, b.portfolio_id, b.strategies, settings.production.risk
-        )
+        risk, follows = book_risk(state, b.portfolio_id, b.strategy_ids, settings.production.risk)
+        risk = tightened(risk, b.loss_limit, b.close_at_limit)
+        risk_overrides = {
+            n: tightened(follows[strategy_base(n)], b.loss_limit, b.close_at_limit)
+            for n in b.strategies
+            if strategy_base(n) in follows
+        }
         spec = StepBook(
             id=b.id,
             portfolio_id=b.portfolio_id,
@@ -1237,15 +1384,25 @@ def build_engine(
             tickers=sleeves.get(b.portfolio_id) or (frozenset(b.tickers) if b.tickers else None),
         )
         broker = None if b.broker == "simulated" else factories[b.broker](settings, b.portfolio_id)
-        books.append(EngineBook(spec=spec, broker=broker, initial_cash=b.initial_cash))
-    # a margin account under the pattern day trader threshold (ENGINE-12)
+        books.append(
+            EngineBook(
+                spec=spec,
+                broker=broker,
+                initial_cash=b.initial_cash,
+                # a paper book pays what a backtest pays
+                cost_model=costs if broker is None else None,
+            )
+        )
+    # the day trading rule each book's broker applies (ENGINE-12, INTRA-6)
+    reported = {b.id: reported_account(b.broker) for b in books if b.broker is not None}
     check_day_trading(
         state,
         cfg.books,
         settings.production.risk.rules.account_rules,
         splits,
         on=session,
-        equity={b.id: reported_equity(b.broker) for b in books if b.broker is not None},
+        equity={k: v[0] for k, v in reported.items()},
+        spare={k: v[1] for k, v in reported.items()},
     )
     # delayed quotes never reach a real-money book (ADV5)
     delayed = check_delayed_quotes(
@@ -1261,7 +1418,7 @@ def build_engine(
     live = runner is not None
     bar_store = None
     if write_bars if write_bars is not None else live:
-        bar_store = bar_sink if bar_sink is not None else getattr(lake, "bar_store", None)
+        bar_store = getattr(lake, "bar_store", None)
     from stonks.engine.status import EngineStatusStore
 
     pnl = None
@@ -1308,6 +1465,8 @@ def build_engine(
         decision_budget=cfg.decision_budget_seconds,
         session_window=window,
         on_stop_orders=cfg.on_stop_orders,
+        usual_volume=UsualVolume(lake, interval=interval).at,
+        expected_costs=costs,
         listed=listed_tickers(universe, settings.lab.benchmark),
     )
 

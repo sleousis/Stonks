@@ -56,6 +56,32 @@ def make(cash: float = 1_000_000.0, clock_at: datetime | None = None, **kw):
     return broker, clock
 
 
+def test_a_part_of_the_markets_volume_is_capped_on_the_usual_volume():
+    """REQ-LEAD-LIVE-11: one venue's 100 shares do not cap a fill of a
+    ticker that usually trades 10,000 in that minute."""
+    from dataclasses import replace
+
+    asked = []
+
+    def usual(ticker, at):
+        asked.append((ticker, at))
+        return 10_000.0
+
+    one_venue = replace(sbar(1, volume=100), coverage="venue")
+    broker, _ = make(usual_volume=usual)
+    broker.place_order(buy(500.0, decided_at=M0 + ONE))
+    assert [e.quantity for e in broker.on_bar_close(close_of(one_venue))] == [500.0]
+    assert asked == [("A.US", one_venue.timestamp)]
+    # with no usual volume known, the feed's own volume caps it
+    broker, _ = make(usual_volume=lambda _t, _at: None)
+    broker.place_order(buy(500.0, decided_at=M0 + ONE))
+    assert [e.quantity for e in broker.on_bar_close(close_of(one_venue))] == [10.0]
+    # a bar of the whole market keeps its own volume
+    broker, _ = make(usual_volume=usual)
+    broker.place_order(buy(500.0, decided_at=M0 + ONE))
+    assert [e.quantity for e in broker.on_bar_close(close_of(sbar(1, volume=100)))] == [10.0]
+
+
 def test_has_the_capabilities_reconciliation_reads():
     broker, _ = make()
     assert isinstance(broker, ExecutionSource)

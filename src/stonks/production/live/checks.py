@@ -106,6 +106,7 @@ from stonks.production.auto_pause import (
     pause_portfolio_auto,
 )
 from stonks.production.halts import active_halts, halts_enabled, notify_trip, trip_halt
+from stonks.production.live.holdings_watch import explain_gone_holdings
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
 from stonks.production.live.unfinished import (
     DefaultTif,
@@ -465,6 +466,9 @@ def _inspect(
         again = reconcile_orders(broker, state, now=clock.now(), portfolio_id=portfolio_id)
         summary["recheck"] = _summary_dict(again)
         items, external = _diff(state, broker, portfolio_id, allow_manual, actions, day, siblings)
+    # REQ-LEAD-BRK-14: shares of a name that no longer trades, taken away by
+    # the broker itself, are explained and halt nothing
+    items, gone = explain_gone_holdings(state, portfolio_id, items)
     items += _reconcile_findings(state, start.summary)
     if kind == "eod":
         items += eod_items(
@@ -481,7 +485,7 @@ def _inspect(
     items = _dedupe(items)
     if items:
         items = with_causes(items, _evidence(state, broker, portfolio_id, items, actions, day))
-    return _Inspection(items, [], external, summary)
+    return _Inspection(items, list(gone), external, summary)
 
 
 # ---- the account rules' numbers (REQ-EXEC-REC-9) --------------------------------------------

@@ -38,6 +38,7 @@ from stonks.features.sessions import (
     previous_regular_session,
     regular_session,
 )
+from stonks.features.usual_volume import LakeUsualVolumes, full_volume
 from stonks.strategies._common import LakeBarCaches, as_datetime, long_only_decide, visible_cutoff
 from stonks.strategies.base import BaseStrategy
 
@@ -105,6 +106,7 @@ class IntradayStrategy(BaseStrategy):
     def __init__(self, params: Any) -> None:
         super().__init__(params)
         self._bar_caches = LakeBarCaches()
+        self._usual = LakeUsualVolumes()
 
     @classmethod
     def rule_spec(cls) -> list[ParameterSpec]:
@@ -244,6 +246,9 @@ class IntradayStrategy(BaseStrategy):
         if not today.any():
             return None
         bars = frame.loc[today].reset_index(drop=True)
+        # a streamed minute may hold one venue's volume only (REQ-LEAD-LIVE-11)
+        usual = self._usual.for_lake(lake, interval)
+        bars = full_volume(lake, ticker, bars, interval, usual)
         bar_minutes = interval.seconds / 60
         elapsed = (ts[today] - session.open).dt.total_seconds().to_numpy(
             dtype=float

@@ -41,6 +41,8 @@ The actions call the same services as the CLI:
   passed (REQ-NOTIF-PREF-12, state DB only);
 - ``model_retrain``: refits strategies that learn from data into
   candidate versions (roadmap 22.6);
+- ``trial_reruns``: the weekly rerun of each strategy on trial over its
+  days on trial (REQ-LEAD-GAP-9);
 - ``live_reconcile``: the reconciliation check (``params.kind``: ``sod``
   or ``eod``) of every portfolio listed on an IB Gateway (roadmap 19.5);
 - ``live_stops``: protective stops for the entries the opening auction
@@ -59,7 +61,9 @@ universe trades on the fire's date (asset classes read from the lake).
 from __future__ import annotations
 
 import contextlib
-from datetime import UTC, timedelta
+from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
+from datetime import UTC, date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +96,8 @@ from stonks.scheduling.jobs import (
     retention_outcome,
     retrain_body,
     retrain_outcome,
+    stream_final_body,
+    stream_off,
     universes_outcome,
 )
 
@@ -330,6 +336,27 @@ def ingest_borrow_action(ctx: RunContext) -> JobOutcome:
         "tickers_failed": result.tickers_failed,
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("stream_final")
+def stream_final_action(ctx: RunContext) -> JobOutcome:
+    """The vendor's final minutes for the days the stream wrote
+    (REQ-LEAD-LIVE-11), in this process."""
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.streaming.final_bars import finalize
+
+    body = stream_final_body(ctx)
+    if body is None:
+        return stream_off()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        source = build_source(body["source"], ctx.settings.sources)
+        results = finalize(build_ingest_pipeline(ctx.settings, source, lake), lake, ctx.now)
+    ok = sum(r.tickers_ok for r in results)
+    failed = sum(r.tickers_failed for r in results)
+    detail = {"tickers_ok": ok, "tickers_failed": failed}
+    return JobOutcome("failed" if failed and not ok else "succeeded", detail)
 
 
 @register_action("options_chain_snapshot")
@@ -642,14 +669,14 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
     the latest 1m bars instead, and skips while streaming is off. The lake
     is opened read only and closed before the run writes
     (REQ-NOTIF-PRICE-16)."""
-    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+    from stonks.app.price_alerts import intraday_check_off
     from stonks.notify.router import configured_router
     from stonks.price_alerts import run_price_alerts_from
     from stonks.store.state import SqliteState
 
     intraday = bool(ctx.params.get("intraday"))
-    if intraday and not streaming_on(ctx.settings):
-        return JobOutcome("skipped", {"reason": STREAMING_OFF})
+    if intraday and (off := intraday_check_off(ctx.settings)):
+        return JobOutcome("skipped", {"reason": off})
     state = SqliteState(ctx.settings.state.path)
     try:
         out = run_price_alerts_from(
@@ -667,16 +694,10 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
 @register_action("plans")
 def plans_action(ctx: RunContext) -> JobOutcome:
     """Every due plan date of every person, in this process (REQ-LEAD-PLAN-2)."""
-    from types import SimpleNamespace
-
     from stonks.app.context import AppContext
-    from stonks.app.manual_orders import ManualOrdersService
     from stonks.app.plans import PlanService
 
-    context = AppContext(ctx.settings)
-    # Only the service a plan's buys use. Deposits build their own.
-    services = SimpleNamespace(manual_orders=ManualOrdersService(context))
-    out = PlanService(context, services=services).run(as_of=ctx.fire.as_of)
+    out = PlanService.standalone(AppContext(ctx.settings)).run(as_of=ctx.fire.as_of)
     return JobOutcome("succeeded", out.as_dict())
 
 
@@ -1125,8 +1146,10 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
     real time, not the fire time, so a late run never sends late: tickets
     past their deadline expire instead. Skips while no ticket is open."""
     from stonks.production.live.gap import lake_quote_reader
+    from stonks.production.not_trading import not_trading_reader
     from stonks.production.settings_builder import submit_broker_opener
     from stonks.production.submit import submit_tickets
+    from stonks.production.ticket_splits import lake_split_reader, rescale_waiting_tickets
     from stonks.production.tickets import open_ticket_count, tickets_recorded
     from stonks.store.state import SqliteState
 
@@ -1134,6 +1157,12 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
     try:
         if not tickets_recorded(state) or not open_ticket_count(state):
             return JobOutcome("skipped", {"reason": "no_open_tickets"})
+        # a split since the decision: the ticket goes out in new shares
+        rescale_waiting_tickets(
+            state,
+            lake_split_reader(lambda: _open_lake_for_reading(ctx)),
+            ctx.now.astimezone(UTC).date(),
+        )
         result = submit_tickets(
             state,
             submit_broker_opener(ctx.settings, state),
@@ -1142,6 +1171,9 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
             actions_for=_lake_actions(ctx),
             # read only for a broker with no pre-open quotes (eToro, Alpaca)
             lake_quotes=lake_quote_reader(lambda: _open_lake_for_reading(ctx)),
+            not_trading=not_trading_reader(
+                lambda: _open_lake_for_reading(ctx), ctx.settings.production.universe
+            ),
         )
     finally:
         state.close()
@@ -1576,11 +1608,25 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
     ``broker_paper`` or higher (roadmap 19.9) and alert the owner of a week
     that was not clean. It never changes a stage or an allocation. Skips
     while no portfolio is past ``sim_paper``."""
+    from stonks.store.lake import DuckDBLake
+
+    return live_gate_days_outcome(ctx, lambda: DuckDBLake(ctx.settings.lake.path, read_only=True))
+
+
+def live_gate_days_outcome(
+    ctx: RunContext,
+    open_lake: Callable[[], AbstractContextManager[Any]],
+    record: Callable[[date], int] | None = None,
+) -> JobOutcome:
+    """The ``live_gate_days`` job. ``open_lake`` is the caller's own way to
+    read the lake: one process holds it, and inside the server only the
+    server's own connection opens. ``record`` stores the real-money records
+    of the session (default: here, through ``open_lake``)."""
+    from stonks.app.reruns import record_real_money
     from stonks.core.clock import FixedClock
     from stonks.insights.flows import lake_fx_loader
     from stonks.production.live.gates import live_portfolios, owner_alert, record_gate_days
     from stonks.production.order_kinds import order_routes
-    from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
     state = SqliteState(ctx.settings.state.path)
@@ -1594,13 +1640,18 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             alert=owner_alert(state),
             clock=FixedClock(ctx.now),
             # a deposit in another currency is converted for the book return
-            fx_loader=lake_fx_loader(lambda: DuckDBLake(ctx.settings.lake.path, read_only=True)),
+            fx_loader=lake_fx_loader(open_lake),
             routes=order_routes(
                 state, ctx.settings.brokers.kind, ibkr=ctx.settings.brokers.ibkr.orders
             ),
         )
-        # REQ-LEAD-GAP-1: the three returns of each real-money portfolio
-        records = _record_real_money(ctx, state, run.day)
+        # REQ-LEAD-GAP-1, -10: the three returns of each real-money
+        # portfolio, and why they differ
+        records = (
+            record(run.day)
+            if record is not None
+            else record_real_money(ctx.settings, state, run.day, now=ctx.now, open_lake=open_lake)
+        )
     finally:
         state.close()
     return JobOutcome(
@@ -1615,47 +1666,33 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
     )
 
 
-def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
-    """Store the session of every real-money portfolio's record: its own,
-    its model book's and the replayed backtest's return (REQ-LEAD-GAP-1).
-    No lake is opened while no portfolio trades real money."""
-    from pathlib import Path
+def trial_reruns_outcome(view: Mapping[str, Any]) -> JobOutcome:
+    """A ``TrialRerunsView`` as JSON onto the run's outcome."""
+    if view.get("reason"):
+        return JobOutcome("skipped", {"reason": view["reason"]})
+    return JobOutcome("succeeded", {k: view.get(k) for k in ("ran", "failed", "moved")})
 
-    from stonks.core.clock import FixedClock
-    from stonks.production.live.record import (
-        BacktestReplay,
-        lake_backtest_runner,
-        real_money_portfolios,
-        record_days,
-    )
-    from stonks.production.own_lists import names_of, own_lists
-    from stonks.production.universe import EmptyUniverseError, production_tickers
-    from stonks.registry.store import StrategyRegistry
-    from stonks.registry.versions import ModelVersionRegistry
+
+@register_action("trial_reruns")
+def trial_reruns_action(ctx: RunContext) -> JobOutcome:
+    """The weekly rerun of each strategy on trial over its days on trial
+    (REQ-LEAD-GAP-9). It counts no look."""
+    from stonks.app.reruns import rerun_on_trial
     from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
 
-    if not real_money_portfolios(state):
-        return 0
-    registry = StrategyRegistry(
-        state=state, artifacts_dir=Path(ctx.settings.registry.artifacts_dir)
-    )
-
-    def load(s: Any) -> Any:
-        if s.version is not None:
-            return ModelVersionRegistry.on(registry).load(s.strategy_id, s.version)
-        return registry.load(s.strategy_id)
-
-    lake = DuckDBLake(ctx.settings.lake.path, read_only=True)
+    state = SqliteState(ctx.settings.state.path)
     try:
-        try:
-            universe = production_tickers(lake, ctx.settings.production.universe, day)
-        except EmptyUniverseError:
-            universe = []
-        universe = list(dict.fromkeys([*universe, *names_of(own_lists(registry, lake, day))]))
-        replay = BacktestReplay(load, lake_backtest_runner(lake, universe))
-        return len(record_days(state, day, replay=replay, clock=FixedClock(ctx.now)))
+        view = rerun_on_trial(
+            ctx.settings,
+            state,
+            ctx.fire.as_of,
+            now=ctx.now,
+            open_lake=lambda: DuckDBLake(ctx.settings.lake.path, read_only=True),
+        )
     finally:
-        lake.close()
+        state.close()
+    return trial_reruns_outcome(view.model_dump(mode="json"))
 
 
 @register_action("engine_start")

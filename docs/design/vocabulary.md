@@ -349,6 +349,12 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |
 | Auto-demote | Passing the stop point moves the strategy back to On trial by itself. |
 | A strategy you follow stopped | The question a retired strategy leaves its followers. The answers are "Sell at the next run" and "Keep them". Nothing is sold before an answer. |
+| Regular investing, Plan | A set amount into one of your portfolios every week, month or quarter. |
+| Remind me, Ask me first, Automatic (a plan) | What happens on a plan's date: you get a list and buy yourself, Stonks waits for your yes, or it buys by itself. |
+| Carried | Money of a plan's date that bought nothing and waits for the next date. |
+| Not bought for now | Tickers a plan stopped buying, with the reason. Their money is kept, and nothing replaces them. |
+| The mix has drifted | A ticker is further from its share of the plan than the band you set. Stonks suggests a full rebalance and never does it for you. |
+| A change waits for you | A change to a plan that the assistant, MCP or an API token drafted. It does nothing until you make it. |
 | What moves together | The Insights page on which holdings rise and fall alike. Never "correlation matrix". |
 | Share of the risk | A holding's part of the portfolio's ups and downs, always beside its Share of the money. Never "risk contribution". |
 | Independent bets | How many equal, unrelated holdings would spread risk as well. |
@@ -428,8 +434,11 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Stop this engine book | The Stop trading button on an engine book. It stops the whole portfolio, the daily trading run included, until someone resumes trading. |
 | The engine's tickers | The tickers an engine book owns when it shares a portfolio with the daily trading run. The daily run never trades them. |
 | Paused by the exchange | A ticker the exchange halted (a limit up limit down pause or a regulatory halt). It gets no orders until it trades again. |
-| Price streams on | The admin switch for live price streams. |
-| Intraday engine on | The admin switch for the intraday engine. |
+| Real-time prices on | The admin switch for real-time prices. Off, intraday trading stops too. |
+| Intraday trading on | The admin switch for everyone's intraday portfolios. |
+| Trade during the day | Put an intraday strategy on one of your own paper portfolios. |
+| The replay | After the close the day's prices go through the same strategy again. It says whether the engine decided the same. |
+| Day trading rule | What the broker applies to day trades on a margin account: the old 25,000 USD rule, the new intraday margin rule or none. |
 | Real-money options on | The admin switch for option orders with real money. Changing it needs a fresh second factor and a reason. |
 | Option chain snapshot | The job that keeps each day's option prices for what people hold or watch. |
 | GPU, CPU | Where a forecasting model runs. The assistant has the GPU first. |
