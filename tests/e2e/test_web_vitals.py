@@ -21,7 +21,15 @@ from tests.e2e.conftest import CONSOLE_EVENTS, Visit, serve_stack
 from tests.e2e.perf_check import MAIN_PAGES
 from tests.e2e.serve import MODEL_UP_ENV
 from tests.e2e.stack import Stack, scheduler_alive
-from tests.e2e.web_vitals import FAST_4G, OBSERVER, layout_shift, moved, throttle, vitals
+from tests.e2e.web_vitals import (
+    FAST_4G,
+    OBSERVER,
+    Link,
+    layout_shift,
+    moved,
+    throttle,
+    vitals,
+)
 
 pytestmark = pytest.mark.e2e
 
@@ -73,11 +81,11 @@ def viewport(request: pytest.FixtureRequest) -> str:
     return getattr(request, "param", "phone")
 
 
-def _open(visit: Visit, path: str) -> Page:
+def _open(visit: Visit, path: str, link: Link | None = FAST_4G) -> Page:
     """A cold, throttled load of ``path`` in a new tab of the same person."""
     page = visit.context.new_page()
     page.add_init_script(OBSERVER)
-    cdp = throttle(page, FAST_4G)
+    cdp = throttle(page, link)
     cdp.send("Network.clearBrowserCache")
     page.goto(path)
     return page
@@ -107,10 +115,17 @@ def test_a_page_that_waits_for_its_data_never_moves(
 ) -> None:
     path, role = STEADY_PAGES[name]
     visit = browse(None if role is None else getattr(stack, role))
-    page = _open(visit, path)
+    # As a person has it: the event stream is open, and the server is near, so
+    # the page draws first and its data comes after. On a slow line the first
+    # screen's data overtakes the code, and a page that jumps looks steady.
+    visit.context.unroute(CONSOLE_EVENTS)
+    visit.page.close()
+    page = _open(visit, path, link=None)
     expect(page.locator("main h1").first).to_be_visible()
-    page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(1000)
+    # The stream stays open, so "networkidle" never comes. A first view waits
+    # five seconds at most, and what it builds then reads once more.
+    page.wait_for_timeout(6000)
+    expect(page.locator("main app-loading-state")).to_have_count(0)
     expect(page.locator("[data-notice='outage']")).to_have_count(0)
     shifts = vitals(page)["shifts"]
     score = layout_shift(shifts)

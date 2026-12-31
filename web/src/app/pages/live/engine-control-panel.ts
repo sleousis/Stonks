@@ -6,6 +6,7 @@ import { formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { FirstView } from '../../shared/first-view';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 
@@ -234,6 +235,8 @@ export class EngineControlPanel {
   );
 
   constructor() {
+    // The page above holds its first screen until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait({ status: this.state });
     void this.load();
   }
 

@@ -12,6 +12,7 @@ import { formatDate, isoDay } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
+import { FirstView } from '../../shared/first-view';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
 /**
@@ -80,6 +81,11 @@ export class JournalDayNoteView {
     params: () => ({ portfolio: this.ctx.selectedId(), day: this.day() }),
     loader: ({ params }) => this.journal.dayNotes(params.day, params.day),
   });
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.note);
+  }
+
   protected readonly current = computed(() =>
     this.note.hasValue() ? (this.note.value()[0] ?? null) : null,
   );

@@ -18,6 +18,7 @@ import { t } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 import { BusyButton } from '../../shared/ui/busy-button';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -166,6 +167,11 @@ export class JournalDayNote {
     params: () => ({ portfolio: this.ctx.selectedId(), day: this.day() }),
     loader: ({ params }) => this.journal.dayNotes(params.day, params.day),
   });
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.note);
+  }
+
   private readonly stored = computed<DayNoteText>(() => {
     const note = this.note.hasValue() ? this.note.value()[0] : undefined;
     return { plan: note?.plan ?? '', review: note?.review ?? '' };

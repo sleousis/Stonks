@@ -75,6 +75,11 @@ export class LegalPage {
   );
   protected readonly subtitle = computed(() => {
     const d = this.doc.hasValue() ? this.doc.value() : null;
-    return d ? t('Version {version}', { version: d.version }) : '';
+    // An empty line holds the place, so the text does not move down when it comes.
+    return d
+      ? t('Version {version}', { version: d.version })
+      : this.doc.isLoading()
+        ? '\u00a0'
+        : '';
   });
 }

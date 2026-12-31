@@ -3,11 +3,14 @@ import {
   Component,
   DestroyRef,
   type Signal,
+  afterNextRender,
   computed,
+  effect,
+  Injector,
   inject,
   input,
-  linkedSignal,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { LoadingState } from './ui/states';
@@ -77,15 +80,29 @@ export class FirstView {
   private readonly answered = computed(
     () => this.late() || (!this.pending() && ![...this.reads(), ...this.joined()].some(waiting)),
   );
+  private readonly shown = signal(false);
   /** The first view stands. It never goes back to the skeleton. */
-  readonly ready = linkedSignal<boolean, boolean>({
-    source: this.answered,
-    computation: (answered, before) => answered || !!before?.value,
-  }).asReadonly();
+  readonly ready = this.shown.asReadonly();
 
   constructor() {
     const timer = setTimeout(() => this.late.set(true), FIRST_VIEW_MS);
     inject(DestroyRef).onDestroy(() => clearTimeout(timer));
+
+    // Open after the render that follows the last answer, and only if nothing
+    // waits by then. `answered()` alone is true too early twice: when a header
+    // above asks before the inputs are set, and when an answer is about to
+    // build a section that has a read of its own.
+    const injector = inject(Injector);
+    effect((onCleanup) => {
+      if (this.shown() || !this.answered()) return;
+      const open = afterNextRender(
+        () => {
+          if (untracked(this.answered)) this.shown.set(true);
+        },
+        { injector },
+      );
+      onCleanup(() => open.destroy());
+    });
   }
 
   /** Hold the first view for these reads too. Call from a section's constructor. */

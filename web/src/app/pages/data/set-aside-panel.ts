@@ -14,6 +14,7 @@ import { OperationsService } from '../../api/operations.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { FirstView } from '../../shared/first-view';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { humanize } from '../../shared/ui/param-form/param-spec';
@@ -232,6 +233,11 @@ export class SetAsidePanel {
   );
   protected readonly readAt = loadedAt(this.bars);
   protected readonly auto = autoRefresh(() => [this.bars]);
+
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.bars);
+  }
 
   protected readonly key = (b: QuarantinedBarView) => String(b.id);
   protected readonly columns: TableColumn<QuarantinedBarView>[] = [

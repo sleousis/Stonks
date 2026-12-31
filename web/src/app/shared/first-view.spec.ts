@@ -37,6 +37,33 @@ class Page {
   readonly read = resource({ loader: () => own.promise });
 }
 
+/** Most pages: a header above that asks first, and no section that joins in. */
+@Component({
+  imports: [FirstView],
+  template: `
+    <h1>{{ first.ready() ? 'ready' : 'waiting' }}</h1>
+    <app-first-view #first label="Loading the page" [reads]="[read]"><p>text</p></app-first-view>
+  `,
+})
+class HeaderFirst {
+  readonly read = resource({ loader: () => own.promise });
+}
+
+/** A section that is only built once the page's own read has answered. */
+@Component({
+  imports: [FirstView, Section],
+  template: `
+    <app-first-view #first label="Loading the page" [reads]="[read]">
+      @if (read.hasValue()) {
+        <app-test-section />
+      }
+    </app-first-view>
+  `,
+})
+class LateSection {
+  readonly read = resource({ loader: () => own.promise });
+}
+
 async function settle(fixture: ReturnType<typeof TestBed.createComponent>) {
   for (let i = 0; i < 4; i++) {
     await vi.advanceTimersByTimeAsync(0);
@@ -79,6 +106,31 @@ describe('FirstView', () => {
     expect(page.shown()).toBe(true);
     expect(page.skeleton()).toBeNull();
     expect(page.root.querySelector('h1')!.textContent).toBe('ready');
+  });
+
+  it('holds when the header above asks before the reads are known', async () => {
+    const fixture = TestBed.createComponent(HeaderFirst);
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('h1')!.textContent).toBe('waiting');
+    expect(root.querySelector('app-loading-state')).not.toBeNull();
+    own.resolve('mine');
+    await settle(fixture);
+    expect(root.querySelector('h1')!.textContent).toBe('ready');
+    expect(root.querySelector('app-loading-state')).toBeNull();
+  });
+
+  it('waits for a section that the first answer builds', async () => {
+    const fixture = TestBed.createComponent(LateSection);
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    own.resolve('mine');
+    await settle(fixture);
+    expect(root.querySelector('app-test-section')).not.toBeNull();
+    expect(root.querySelector('app-loading-state')).not.toBeNull();
+    section.resolve('its own');
+    await settle(fixture);
+    expect(root.querySelector('app-loading-state')).toBeNull();
   });
 
   it('counts a failed read as answered, so its section can say so', async () => {
