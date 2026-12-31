@@ -228,7 +228,7 @@ from stonks.production.paper_fills import (
     record_open_fills,
     sweep_paper_orders,
 )
-from stonks.production.portfolio_runs import PortfolioRun, record_run, runs_recorded
+from stonks.production.portfolio_runs import PortfolioRun, last_decided, record_run, runs_recorded
 from stonks.production.price_loss import (
     PriceEvidence,
     VendorWatch,
@@ -1948,6 +1948,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         actions=actions,
     )
     portfolio.price_units = price_scales(lake, list(prices))
+    portfolio.last_decided = last_decided(state, portfolio_id, as_of) if run.scoped else None
     no_entry = unknown_entries(portfolio.entries)
     owners: dict[str, dict[str, float]] = {}
     if run.scoped:

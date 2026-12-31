@@ -220,7 +220,11 @@ class SandboxedStrategy(BaseStrategy):
             {
                 "picks": [(float(s), str(t)) for s, t in my_picks],
                 "portfolio": Portfolio(
-                    portfolio.cash, dict(portfolio.positions), entries=entries, price_units=units
+                    portfolio.cash,
+                    dict(portfolio.positions),
+                    entries=entries,
+                    price_units=units,
+                    last_decided=portfolio.last_decided,
                 ),
                 "prices": {str(k): float(v) for k, v in prices.items()},
                 "as_of": as_of,
@@ -290,10 +294,6 @@ class SandboxedStrategy(BaseStrategy):
         instance._fitted = True
         return instance
 
-    def __reduce__(self) -> tuple[Any, ...]:
-        return (type(self), (dict(self.params),))
-
-
     def __deepcopy__(self, memo: dict[int, Any]) -> SandboxedStrategy:
         """A copy of the strategy where it lives, in the worker, with what it
         fitted and what it remembers. Raises :class:`SandboxError` when a
@@ -304,6 +304,10 @@ class SandboxedStrategy(BaseStrategy):
         twin.__dict__.update({k: copy.deepcopy(v, memo) for k, v in self.__dict__.items()})
         twin._adopt(state)
         return twin
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (type(self), (dict(self.params),))
+
 
 def _inside(root: Path, rel: Any) -> Path:
     """``root / rel`` for a plain relative path, else ``SandboxError``."""

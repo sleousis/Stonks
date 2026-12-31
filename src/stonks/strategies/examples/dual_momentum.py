@@ -159,7 +159,7 @@ class DualMomentum(BaseStrategy):
         as_of: Any,
     ) -> list[Order]:
         day, _ = session_cutoff(as_of)
-        if not is_quarter_rebalance_day(day, _MONTHLY):
+        if not is_quarter_rebalance_day(day, _MONTHLY, portfolio.last_decided):
             return []
         signals = {t: 1.0 for r, t in my_picks if r > 0}
         inp = ConstructionInput(
