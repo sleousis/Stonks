@@ -3,9 +3,10 @@
 Each fill's cash settles a number of business days after the trade, set by
 the security's market, not the account's jurisdiction
 (``AccountRulesSettings.settlement_days``: US T+1, EU and UK T+2 today).
-Weekends are skipped. Exchange holidays are not, so our date can be a day
-early: the broker's settled cash is the source of truth and the stricter
-figure wins.
+The exchange's own sessions count, so weekends and its holidays are
+skipped. A day when the exchange trades and the banks are closed can still
+make our date a day early: the broker's settled cash is the source of truth
+and the stricter figure wins.
 
 :func:`record_settlements` writes the ``settlement_ledger`` rows of fills
 that have none yet (idempotent, one row per fill). :func:`load_settlements`
@@ -26,12 +27,11 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
-import numpy as np
-
 from stonks.accounts.rules import SettlementEntry, market_of
 from stonks.fx import FxRates, normalize_currency
 from stonks.logging import get_logger
 from stonks.production.rules._account_settings import AccountRulesSettings
+from stonks.scheduling.calendar import business_day_offset
 from stonks.store.state import SqliteState
 
 TABLE = "settlement_ledger"
@@ -48,8 +48,7 @@ def settle_date(trade_date: date, market: str, settings: AccountRulesSettings) -
     days = settings.cycle(market)
     if days == 0:
         return trade_date
-    rolled = np.busday_offset(np.datetime64(trade_date), days, roll="forward")
-    return date.fromisoformat(str(rolled))
+    return business_day_offset(market, trade_date, days)
 
 
 def settlements_enabled(state: SqliteState) -> bool:

@@ -446,7 +446,7 @@ class InsightsService:
                 "deposit or withdrawal is loaded."
             )
         pnl_rows = period_pnl(points, flows, max_gap_days=DEFAULT_MAX_GAP_DAYS)
-        headline = DayChangeView.of(daily, old_prices=old_prices)
+        headline = DayChangeView.of(daily, tickers=tickers, old_prices=old_prices)
         if headline is not None:
             # the 1d row is the headline, to the last digit
             pnl_rows = [
@@ -498,6 +498,7 @@ class InsightsService:
             fx_stale_day=loaded.fx_stale_day,
             stale_day=_stale_day(
                 today,
+                tickers,
                 _day(loaded.taken_at),
                 headline.day if headline is not None else None,
                 returns_as_of if tickers else None,
@@ -1153,9 +1154,11 @@ def _utc_time(value: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def _stale_day(today: date, *days: date | None) -> date | None:
-    """The oldest of ``days`` older than one trading day on ``today``."""
-    return min((d for d in days if d is not None and stale_as_of(d, today)), default=None)
+def _stale_day(today: date, tickers: Sequence[str], *days: date | None) -> date | None:
+    """The oldest of ``days`` older than one trading day of ``tickers`` on
+    ``today``."""
+    old = (d for d in days if d is not None and stale_as_of(d, today, tickers))
+    return min(old, default=None)
 
 
 def _day(value: Any) -> date | None:

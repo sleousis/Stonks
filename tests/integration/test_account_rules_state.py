@@ -28,6 +28,10 @@ def test_settlement_follows_the_market_and_skips_weekends():
     assert settle_date(FRIDAY, "US", SETTINGS) == date(2026, 9, 28)
     assert settle_date(FRIDAY, "LSE", SETTINGS) == date(2026, 9, 29)
     assert settle_date(FRIDAY, "XX", SETTINGS) == date(2026, 9, 29)  # the default T+2
+    # Labor Day closes New York on the Monday, not Frankfurt
+    before = date(2026, 9, 4)
+    assert settle_date(before, "US", SETTINGS) == date(2026, 9, 8)
+    assert settle_date(before, "XETRA", SETTINGS) == date(2026, 9, 8)
     t1 = AccountRulesSettings(settlement_days={"LSE": 1})
     assert settle_date(FRIDAY, "LSE", t1) == date(2026, 9, 28)
 
@@ -180,6 +184,10 @@ def test_day_trades_and_loss_sales_from_fills():
     ]
     assert day_trades(fills, date(2026, 9, 28), 5) == [date(2026, 9, 22)]
     assert day_trades(fills, date(2026, 9, 30), 5) == []  # out of the window
+    # five sessions, not five weekdays: Labor Day is none of them
+    early = [("A", side, 5.0, 10.0, date(2026, 9, 2)) for side in ("buy", "sell")]
+    assert day_trades(early, date(2026, 9, 9), 5) == [date(2026, 9, 2)]
+    assert day_trades(early, date(2026, 9, 10), 5) == []
     assert loss_sales(fills, date(2026, 9, 28), 30) == {"AAPL.US": date(2026, 9, 22)}
 
 

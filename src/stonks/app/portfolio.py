@@ -9,7 +9,7 @@ portfolio that isn't yours, admins included). Admins get
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
@@ -194,9 +194,15 @@ class DayChangeView(BaseModel):
 
     @classmethod
     def of(
-        cls, rows: Sequence[Any], *, today: date | None = None, old_prices: date | None = None
+        cls,
+        rows: Sequence[Any],
+        *,
+        tickers: Iterable[str],
+        today: date | None = None,
+        old_prices: date | None = None,
     ) -> DayChangeView | None:
-        """From ``load_pnl`` rows (``None`` without rows). ``today``: the
+        """From ``load_pnl`` rows (``None`` without rows). ``tickers``: what
+        the book holds, whose exchanges say which days traded. ``today``: the
         day staleness is judged on (default: today in UTC). ``old_prices``:
         :func:`stonks.production.pnl.old_price_day` of the book."""
         found = day_change(rows)
@@ -209,7 +215,7 @@ class DayChangeView(BaseModel):
             change=finite(found.change),
             change_pct=finite(found.change_pct),
             stale=old_prices is not None
-            or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date()),
+            or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date(), tickers),
             prices_from=min(found.day, old_prices) if old_prices else found.day,
         )
 
@@ -594,7 +600,9 @@ class PortfolioService:
         held = json.loads(latest["positions_json"] or "{}")
         daily = load_pnl(state, portfolio_id=portfolio_id)
         headline = DayChangeView.of(
-            daily, old_prices=old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
+            daily,
+            tickers=[t for t, q in held.items() if q],
+            old_prices=old_price_day(state, portfolio_id, SYSTEM_CLOCK.now()),
         )
         flows, missing = flows_or_missing(
             state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
