@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "Test short-term strategies at real trades"
+el = "Δοκιμάστε βραχυπρόθεσμες στρατηγικές σε πραγματικές συναλλαγές"
+
+[body]
+en = "When an admin has stored every trade of a ticker, a test on minute prices can buy and sell at those real trades. The result says how often it did and shows the same test on minute prices alone next to it, so you see whether the simple test was too kind."
+el = "Όταν ένας διαχειριστής έχει αποθηκεύσει κάθε συναλλαγή ενός συμβόλου, μια δοκιμή σε τιμές λεπτού μπορεί να αγοράζει και να πουλά σε αυτές τις πραγματικές συναλλαγές. Το αποτέλεσμα λέει πόσο συχνά το έκανε και δείχνει δίπλα την ίδια δοκιμή μόνο με τιμές λεπτού, ώστε να βλέπετε αν η απλή δοκιμή ήταν υπερβολικά ευνοϊκή."

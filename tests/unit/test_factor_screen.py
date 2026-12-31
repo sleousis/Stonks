@@ -34,10 +34,13 @@ def lake():
 def test_every_metric_with_a_reason_is_a_factor():
     ids = factor_sets()["screen"]
     assert {"pe_ratio", "roe", "from_high_52w", "return_12m"} <= set(ids)
-    # a share price says nothing by itself, and setups are factors already
-    assert {m.id for m in all_metrics()} - set(ids) == {"price"} | {
-        m.id for m in all_metrics() if m.id.startswith("setup_")
-    }
+    # a share price and the days to an event say nothing by themselves, and
+    # setups are factors already
+    assert {m.id for m in all_metrics()} - set(ids) == {
+        "price",
+        "days_to_earnings",
+        "days_to_ex_dividend",
+    } | {m.id for m in all_metrics() if m.id.startswith("setup_")}
     assert get_factor("pe_ratio").direction == -1 and get_factor("roe").direction == 1
 
 

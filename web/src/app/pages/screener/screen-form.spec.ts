@@ -3,6 +3,7 @@ import {
   emptyForm,
   filterRow,
   formatMetric,
+  rangeText,
   fromSpec,
   toSpec,
   UNIVERSE_ID,
@@ -131,6 +132,15 @@ describe('screen form', () => {
     expect(formatMetric(62.5, 'money', 'EUR')).toBe('€62.50');
     expect(formatMetric(14.567, 'ratio')).toBe('14.57');
     expect(formatMetric(null, 'ratio')).toBe('–');
+    expect(formatMetric(7, 'days')).toBe('7');
+  });
+
+  it('says a range in the unit of the metric', () => {
+    const range = { metric: 'price', min: 1.5, max: 2_500_000, count: 1, currency: 'USD' };
+    expect(rangeText(range, 'money')).toBe('Lowest $1.50, highest $2.5M, in 1 name.');
+    expect(rangeText({ metric: 'pe_ratio', min: null, max: null, count: 0 }, 'ratio')).toBe(
+      'No name here has a value for it.',
+    );
   });
 
   it('makes a valid universe id from a name', () => {

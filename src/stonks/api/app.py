@@ -49,6 +49,7 @@ from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.startup import StartupGate, StartupGateMiddleware
 from stonks.api.static import mount_spa
 from stonks.app import stream_host
+from stonks.app.console_events import SharedVersions
 from stonks.app.context import AppContext, SourceFactory
 from stonks.app.drain import exit_hook_set
 from stonks.app.error_codes import catalog as error_catalog
@@ -219,6 +220,7 @@ def create_app(
     app.state.access_watch = access_watch
     svc.asgi_app = app
     app.state.sse_poll_seconds = sse_poll_seconds
+    app.state.console_versions = SharedVersions()
     app.state.metrics_access = MetricsAccessConfig()
     # The one safety ceiling per credential (stonks.api.limits) and the kept
     # answers of POSTs with an Idempotency-Key (stonks.app.idempotency).

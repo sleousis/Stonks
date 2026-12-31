@@ -1,6 +1,12 @@
 import type { ManualOrderResult } from '../../api/models';
 import type { TicketLine } from '../../core/confirm/confirm.service';
-import { formatDateTime, formatMoney, formatPrice } from '../../core/format/format';
+import {
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatPrice,
+  formatQuantity,
+} from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 
 /** The server's reasons for a missing cost or margin, so they can be translated. */
@@ -33,6 +39,55 @@ export function brokerQuoteLine(r: ManualOrderResult): TicketLine[] {
     },
     { label: t('Quote time'), value: formatDateTime(q.as_of) },
   ];
+}
+
+/**
+ * The order against the broker's order book of this moment (REQ-LEAD-TICK-5):
+ * the spread, and what filling it through the book costs over the middle
+ * price. Without a fresh book the normal cost line stands alone.
+ */
+export function bookLines(r: ManualOrderResult): TicketLine[] {
+  const d = r.broker?.depth;
+  if (!d) return [];
+  const currency = d.currency ?? r.currency;
+  const bps = (v: number): string => formatNumber(v, { digits: 1 });
+  const lines: TicketLine[] = [
+    {
+      label: t('Spread'),
+      value: t('{spread}, {bps} bps', {
+        spread: formatPrice(d.spread, currency),
+        bps: bps(d.spread_bps),
+      }),
+    },
+    {
+      label: t('Cost to fill now'),
+      value: t('about {amount}, {bps} bps', {
+        amount: formatMoney(d.cost, { currency }),
+        bps: bps(d.cost_bps),
+      }),
+    },
+    {
+      label: t('Average fill price'),
+      value:
+        d.levels === 1
+          ? t('{price}, at the best price', { price: formatPrice(d.average_price, currency) })
+          : t('{price}, the last part at {worst}', {
+              price: formatPrice(d.average_price, currency),
+              worst: formatPrice(d.worst_price, currency),
+            }),
+    },
+  ];
+  if (d.beyond > 0) {
+    lines.push({
+      label: t('Not covered'),
+      value: t(
+        'The market shows {filled} of {total} at these prices. The rest waits, or fills at a worse price.',
+        { filled: formatQuantity(d.quantity), total: formatQuantity(r.quantity) },
+      ),
+      text: true,
+    });
+  }
+  return lines;
 }
 
 /**

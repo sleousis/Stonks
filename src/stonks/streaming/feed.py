@@ -22,7 +22,7 @@ from __future__ import annotations
 import queue
 import threading
 from collections import deque
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Self
@@ -58,16 +58,28 @@ class LivePrice:
     source: str
     #: What the feed sees of the market (``core.stream.VolumeCoverage``).
     coverage: VolumeCoverage
+    #: The one venue the price comes from (``Cboe``), when it is only one.
+    venue: str | None = None
 
 
 class LivePriceBoard:
     """The latest price per ticker, in memory only: a restart starts empty
     and nothing here ever reaches the lake. Trades count first. A ticker
-    that never traded on the stream (currencies) shows the middle of its
-    last quote. Delayed prices are not live and are left out."""
+    that never traded on the stream shows the middle of its last quote
+    (currencies), or the last trade a broker's snapshot names. Delayed
+    prices are not live and are left out."""
 
-    def __init__(self, coverage: Callable[[str], VolumeCoverage] = lambda _t: "venue") -> None:
+    def __init__(
+        self,
+        coverage: Callable[[str], VolumeCoverage] = lambda _t: "venue",
+        venue: Callable[[str], str | None] = lambda _t: None,
+    ) -> None:
         self.coverage = coverage
+        self.venue = venue
+        #: Counts every price, so a reader asks for what came after its last
+        #: look (:meth:`since`).
+        self._seq = 0
+        self._seqs: dict[str, int] = {}
         self._latest: dict[str, LivePrice] = {}
         self._traded: set[str] = set()
         self._changed: set[str] = set()
@@ -80,9 +92,9 @@ class LivePriceBoard:
         if isinstance(event, TradeTick):
             price = event.price
         elif isinstance(event, QuoteTick):
-            if event.ticker in self._traded or not event.bid or not event.ask:
+            if event.ticker in self._traded:
                 return
-            price = (event.bid + event.ask) / 2.0
+            price = event.reference
         if price is None or price <= 0:
             return
         with self._lock:
@@ -92,8 +104,15 @@ class LivePriceBoard:
             if isinstance(event, TradeTick):
                 self._traded.add(event.ticker)
             self._latest[event.ticker] = LivePrice(
-                event.ticker, price, event.timestamp, event.source, self.coverage(event.ticker)
+                event.ticker,
+                price,
+                event.timestamp,
+                event.source,
+                self.coverage(event.ticker),
+                self.venue(event.ticker),
             )
+            self._seq += 1
+            self._seqs[event.ticker] = self._seq
             self._changed.add(event.ticker)
 
     def get(self, ticker: str) -> LivePrice | None:
@@ -110,11 +129,20 @@ class LivePriceBoard:
             self._changed.clear()
         return out
 
+    def since(self, seq: int, tickers: Collection[str]) -> tuple[int, list[LivePrice]]:
+        """The prices of ``tickers`` that came after ``seq``, and the number
+        to ask with next time. Any number of readers may ask."""
+        with self._lock:
+            return self._seq, [
+                self._latest[t] for t in tickers if self._seqs.get(t, 0) > seq and t in self._latest
+            ]
+
     def clear(self) -> None:
         """Forget everything (the stream was turned off)."""
         with self._lock:
             self._latest.clear()
             self._traded.clear()
+            self._seqs.clear()
             self._changed.clear()
 
 
@@ -139,7 +167,7 @@ class LiveFeed:
         self._runner: StreamRunner | None = None
         self._listeners: list[Callable[[_Item], None]] = []
         self._bars: dict[str, deque[StreamBar]] = {}
-        self.board = LivePriceBoard(self.volume_coverage)
+        self.board = LivePriceBoard(self.volume_coverage, self.venue)
 
     def attach(self, runner: StreamRunner) -> None:
         """Listen to ``runner``, in place of any earlier one."""
@@ -160,6 +188,10 @@ class LiveFeed:
     def volume_coverage(self, ticker: str) -> VolumeCoverage:
         runner = self._runner
         return runner.source.volume_coverage(ticker) if runner is not None else "venue"
+
+    def venue(self, ticker: str) -> str | None:
+        runner = self._runner
+        return runner.source.venue(ticker) if runner is not None else None
 
     def health(self) -> StreamHealth | None:
         runner = self._runner

@@ -59,6 +59,8 @@ class Strategy(Protocol):
 - A strategy that reads a ticker it does not trade (a reference market, an index filter, a regime condition) names it in `data_tickers()`. Wrappers add their inner strategy's data tickers, label horizon and required history to their own.
 - A strategy that ranks many names reads them with `lake.bar_tickers(...)`. It gets the names of its run: the universe, its data tickers and the benchmark, in the lab and in production alike (REQ-PORT-TICK-25). It never gets the whole lake.
 
+Every backtest and lab run also records where its time went (`timing` on the result, `core/timing.py`): reading, scoring, building orders, filling, reporting and everything else. The console and the CLI name the slowest part first. Seconds of worker processes add up, so the total is work, not how long you waited (REQ-LEAD-SPEED-6).
+
 ## Tuners and objectives
 
 - Tuners: `grid`, `random`, `optuna` and `prescreen` (`--tuner`). A tuner reads only the `ParamSpace`.

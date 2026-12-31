@@ -10,13 +10,15 @@ counts as 0, like the tick's own valuation of an unpriced holding."""
 from __future__ import annotations
 
 import bisect
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 import pandas as pd
 
 from stonks.fx.rates import FxRates
+from stonks.fx.units import MoneyUnits, latest_marks
 from stonks.fx.used import is_stale
 
 
@@ -41,6 +43,30 @@ class CloseSeries:
             return None
         i = bisect.bisect_right(days, day) - 1
         return self._values[ticker][i] if i >= 0 else None
+
+
+def load_closes(lake: Any, tickers: Iterable[str], start: date, end: date) -> CloseSeries:
+    """The closes that value ``tickers`` on every day from ``start`` to
+    ``end``, as the lake quotes them: the days themselves, and per ticker
+    the last close before them however old it is. Older history is never
+    read."""
+    from stonks.store.bars import prices_relation
+
+    names = sorted(set(tickers))
+    if not names:
+        return CloseSeries({})
+    # no units: a pence quote stays in pence, its currency says so
+    before = latest_marks(lake, names, start, units=MoneyUnits())
+    closes = {t: [(m.day, m.price)] for t, m in before.items()}
+    df = lake.sql(
+        f"SELECT ticker, date, close FROM {prices_relation(lake, names)}"
+        " WHERE ticker = ANY(?) AND date > ? AND date <= ? AND close IS NOT NULL",
+        [names, start, end],
+    )
+    days = df["date"].to_numpy(dtype="datetime64[D]").tolist()
+    for ticker, day, close in zip(df["ticker"].tolist(), days, df["close"].tolist(), strict=True):
+        closes.setdefault(str(ticker), []).append((day, float(close)))
+    return CloseSeries(closes)
 
 
 def values_in_base(

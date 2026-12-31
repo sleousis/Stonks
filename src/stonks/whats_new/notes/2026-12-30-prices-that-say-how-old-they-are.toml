@@ -1,0 +1,10 @@
+kind = "new"
+link = "/watchlists"
+
+[title]
+en = "See the latest price, and how old it is"
+el = "Δείτε την τελευταία τιμή και πόσο παλιά είναι"
+
+[body]
+en = "Holdings, lists, charts and the order ticket show the latest price, its source and its age. For now, real-time prices are only for the person whose data plan gives them to this Stonks, or from your own Interactive Brokers login. Everyone else sees the last close with its date."
+el = "Θέσεις, λίστες, γραφήματα και δελτίο εντολής δείχνουν πλέον την τελευταία τιμή, την πηγή της και πόσο παλιά είναι. Προς το παρόν, τιμές σε πραγματικό χρόνο βλέπει μόνο όποιος έχει το πρόγραμμα δεδομένων που τις δίνει σε αυτό το Stonks, ή όποιος έχει τη δική του σύνδεση στην Interactive Brokers. Όλοι οι άλλοι βλέπουν το τελευταίο κλείσιμο με την ημερομηνία του."
