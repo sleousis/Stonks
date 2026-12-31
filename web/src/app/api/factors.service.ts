@@ -5,15 +5,18 @@ import { unwrap } from './api-call';
 import {
   checkFactorExpression,
   getFactor,
+  getFactorBenchResult,
   getFactorTearsheetResult,
   getFactorValueSources,
   getFactorValues,
   getFactorValuesResult,
   listFactors,
+  startFactorBench,
   startFactorTearsheet,
   startFactorValues,
 } from './generated/sdk.gen';
 import type {
+  FactorBenchRequest,
   FactorSourcesRequest,
   FactorTearSheetRequest,
   FactorValuesRequest,
@@ -71,5 +74,14 @@ export class FactorsService {
 
   tearsheetResult(jobId: string) {
     return unwrap(getFactorTearsheetResult({ path: { job_id: jobId } }));
+  }
+
+  /** Many factors on the same names. Each one counts as a try. */
+  startBench(body: FactorBenchRequest) {
+    return unwrap(startFactorBench({ body }));
+  }
+
+  benchResult(jobId: string) {
+    return unwrap(getFactorBenchResult({ path: { job_id: jobId } }));
   }
 }

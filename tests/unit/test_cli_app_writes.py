@@ -194,6 +194,10 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         [("POST", "/api/factors/rank-tests", {"factor": "rks_1", "universe": ["AAPL.US"]})],
     ),
     (
+        "factors bench classic --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US",
+        [("POST", "/api/factors/bench", {"factors": "classic", "universe": ["AAPL.US"]})],
+    ),
+    (
         "factors ranking-model save ml --recipe recipe.json",
         [("POST", "/api/factors/ranking-models", {"name": "ml"})],
     ),

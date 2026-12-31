@@ -458,6 +458,8 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/factors` | List Factors | sign-in |  | [FactorCatalogView](#factorcatalogview) |
+| POST | `/api/factors/bench` | Start Factor Bench | `lab.run` | [FactorBenchRequest](#factorbenchrequest) | [Job](#job) |
+| GET | `/api/factors/bench/{job_id}/result` | Get Factor Bench Result | sign-in |  | [FactorBenchView](#factorbenchview) |
 | POST | `/api/factors/check` | Check Expression | `data.read` | [ExpressionCheckRequest](#expressioncheckrequest) | [ExpressionCheckView](#expressioncheckview) |
 | POST | `/api/factors/rank-tests` | Start Rank Test | `lab.run` | [RankTestRequest](#ranktestrequest) | [Job](#job) |
 | GET | `/api/factors/rank-tests/{job_id}/result` | Get Rank Test Result | sign-in |  | [RankTestView](#ranktestview) |
@@ -472,6 +474,8 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | PATCH | `/api/factors/rankings/{ranking_id}` | Update Ranking | `lab.run` | [RankingSystemUpdate](#rankingsystemupdate) | [RankingSystemView](#rankingsystemview) |
 | DELETE | `/api/factors/rankings/{ranking_id}` | Delete Ranking | `lab.run` |  |  |
 | POST | `/api/factors/rankings/{ranking_id}/explain` | Explain Ranking Score | `data.read` | [RankingExplainRequest](#rankingexplainrequest) | [RankingExplainView](#rankingexplainview) |
+| POST | `/api/factors/rankings/{ranking_id}/explain/jobs` | Start Ranking Explain | `data.read` | [RankingExplainRequest](#rankingexplainrequest) | [Job](#job) |
+| GET | `/api/factors/rankings/{ranking_id}/explain/jobs/{job_id}/result` | Get Ranking Explain Result | `data.read` |  | [RankingExplainView](#rankingexplainview) |
 | POST | `/api/factors/rankings/{ranking_id}/scores` | Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [RankingScoresView](#rankingscoresview) |
 | POST | `/api/factors/rankings/{ranking_id}/scores/jobs` | Start Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [Job](#job) |
 | GET | `/api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result` | Get Ranking Scores Result | `data.read` |  | [RankingScoresView](#rankingscoresview) |
@@ -2404,6 +2408,83 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `unmatched_trades` | integer | no | Broker trades left out: Stonks knows no ticker for them, so they pair with nothing. |
 | `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the signals of the strategies that were active on the entry day. |
 | `win_rate` | number \| null | yes | Null for fewer than min_rate_trades closed trades, as in every group. |
+
+### BenchCostsView
+
+The best less the worst fifth of the names, as yearly returns.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `costs_annual` | number \| null | no |  |
+| `gross_annual` | number \| null | no |  |
+| `net_annual` | number \| null | no |  |
+| `net_t` | number \| null | no |  |
+| `one_way_bps` | number \| null | no |  |
+
+### BenchCountsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alive` | integer | no |  |
+| `dead` | integer | no |  |
+| `no_score` | integer | no |  |
+| `reversed` | integer | no |  |
+
+### BenchGroupView
+
+Factors that make the same bet, under the best of them.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `lead` | string | yes |  |
+| `members` | list[[BenchNearView](#benchnearview)] | yes |  |
+
+### BenchHorizonView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `horizon` | integer | yes |  |
+| `n_dates` | integer | yes |  |
+| `score` | number \| null | no |  |
+| `t_stat` | number \| null | no |  |
+
+### BenchNearView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `factor_id` | string | yes |  |
+| `likeness` | number | yes |  |
+
+### BenchRowView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `costs` | [BenchCostsView](#benchcostsview) \| null | no |  |
+| `delisted_gap_years` | list[integer] | no |  |
+| `description` | string | no |  |
+| `direction` | integer | yes |  |
+| `factor_id` | string | yes |  |
+| `family` | string | yes |  |
+| `horizons` | list[[BenchHorizonView](#benchhorizonview)] | no |  |
+| `kind` | string | no |  |
+| `label` | "alive" \| "reversed" \| "dead" \| "n/a" | yes |  |
+| `mean_ic` | number \| null | no |  |
+| `n_dates` | integer | yes |  |
+| `nearest` | list[[BenchNearView](#benchnearview)] | no |  |
+| `note` | string | no |  |
+| `p_value` | number \| null | no |  |
+| `post_publication_ic` | number \| null | no |  |
+| `score` | number \| null | no |  |
+| `t_stat_hac` | number \| null | no |  |
+| `years` | list[[BenchYearView](#benchyearview)] | no |  |
+
+### BenchYearView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `n_dates` | integer | yes |  |
+| `score` | number \| null | no |  |
+| `year` | integer | yes |  |
 
 ### BenchmarkStatsView
 
@@ -5257,6 +5338,50 @@ The owner's own holdings and hand-placed orders: never drift.
 | `fractions` | dict[str, number] | no | The part below one share of each holding at a broker that takes whole shares only (REQ-LEAD-BUY-10). It was bought outside Stonks, is never drift, and only the broker can sell it, so it is to be marked Sell this part at your broker. |
 | `orders` | list[[ExternalOrderView](#externalorderview)] | yes |  |
 | `positions` | dict[str, number] | yes |  |
+
+### FactorBenchRequest
+
+Score many factors at once (roadmap 23.13). ``factors`` takes set names, ids and formulas, or ``all`` for the whole library.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end` | date | yes |  |
+| `every_bars` | integer | no |  |
+| `factors` | string | no |  |
+| `horizon` | integer | no |  |
+| `horizons` | list[integer] | no |  |
+| `interval` | string | no |  |
+| `min_names` | integer | no |  |
+| `q` | number | no |  |
+| `record` | boolean | no |  |
+| `start` | date | yes |  |
+| `universe` | list[string] \| null | no |  |
+| `universe_id` | string \| null | no |  |
+
+### FactorBenchView
+
+:class:`stonks.factors.bench.BenchResult`; NaN is null.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `counts` | [BenchCountsView](#benchcountsview) | yes |  |
+| `every_bars` | integer | yes |  |
+| `evidence` | [EvidenceView](#evidenceview) | no |  |
+| `groups` | list[[BenchGroupView](#benchgroupview)] | no |  |
+| `horizon` | integer | yes |  |
+| `horizons` | list[integer] | no |  |
+| `interval` | string | yes |  |
+| `likeness_dates` | integer | no |  |
+| `lockbox_start` | string \| null | no |  |
+| `n_tickers` | integer | yes |  |
+| `n_trials_family` | integer | no |  |
+| `note` | string | no |  |
+| `q` | number | yes |  |
+| `rows` | list[[BenchRowView](#benchrowview)] | no |  |
+| `run_id` | string \| null | no |  |
+| `status` | "ok" \| "n/a" | yes |  |
+| `universe_id` | string \| null | no |  |
+| `window` | list[any] | yes |  |
 
 ### FactorCatalogView
 
