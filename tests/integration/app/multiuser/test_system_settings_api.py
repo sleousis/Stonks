@@ -190,29 +190,17 @@ def test_the_engine_stays_off_for_a_day_trading_margin_book(app, client, setting
     assert client.get("/api/stream/status", headers=ada).json()["engine_state"] == "not_started"
 
 
-def test_settings_warn_on_open_signup_with_a_personal_data_plan(app, client, settings, people):
-    """REQ-DATA-GOV-4: a personal plan serves the family install only (Owner S4)."""
-    from datetime import UTC, datetime, timedelta
-
+def test_the_kind_of_data_plan_is_a_record_and_warns_about_nothing(app, client, people):
+    """REQ-DATA-SRC-11: other people have an account on a personal plan, and
+    Settings say nothing about it (LEAD37)."""
     allow_step_up(app)
     ada = people["ada"]["headers"]
-    assert client.get(URL, headers=ada).json()["licence_warning"] == []  # nobody from outside
-    now = datetime.now(UTC)
-    with SqliteState(settings.state.path) as state:
-        user = state.sql("SELECT id FROM users WHERE role = 'admin' LIMIT 1")[0]["id"]
-        state.execute(
-            "INSERT INTO sessions (id_hash, user_id, csrf_hash, created_at, last_seen_at,"
-            " expires_at, ip) VALUES ('h-out', ?, 'c', ?, ?, ?, '9.9.9.9')",
-            [user, now.isoformat(), now.isoformat(), (now + timedelta(days=1)).isoformat()],
-        )
-    body = {"value": "open", "reason": "let friends in"}
-    assert client.put(f"{URL}/accounts.signup.mode", json=body, headers=ada).status_code == 200
-    assert client.get(URL, headers=ada).json()["licence_warning"] == ["EODHD"]
-    items = {s["key"]: s for s in client.get(URL, headers=ada).json()["items"]}
+    view = client.get(URL, headers=ada).json()
+    assert set(view) == {"items"}
+    items = {s["key"]: s for s in view["items"]}
     assert items["sources.eodhd.licence"]["choices"] == ["personal", "commercial"]
     body = {"value": "commercial", "reason": "bought the commercial plan"}
     assert client.put(f"{URL}/sources.eodhd.licence", json=body, headers=ada).status_code == 200
-    assert client.get(URL, headers=ada).json()["licence_warning"] == []
     # one record: the data sources list says the same
     sources = {s["id"]: s for s in client.get("/api/sources", headers=ada).json()}
     assert sources["eodhd"]["licence"] == "commercial"

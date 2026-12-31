@@ -11,7 +11,7 @@ closed and the same contract value opens on the next contract. With no
 next contract it is only closed. A roll that does not finish (no price to
 close at, a fill that fails, or nothing opened after the close) raises a
 :class:`RollAlert` the same day, passed to ``alert``; so does a contract
-still held on or after its deadline. :func:`roll_alert_event` turns one
+that leaves later than ``roll_sessions`` sessions before its deadline. :func:`roll_alert_event` turns one
 into a high urgency notice for the portfolio's owner.
 
 Fills are paper fills: at the session's price, less ``slippage_ticks``
@@ -100,6 +100,9 @@ class FuturesPaperBook:
     roll_cost: float = 0.0
     fills: list[FuturesFill] = field(default_factory=list)
     alerts: list[RollAlert] = field(default_factory=list)
+    #: False while a halt stops new positions: a due contract is closed and
+    #: nothing opens in its place.
+    may_open: bool = True
 
     # ---- valuation ---------------------------------------------------------------
 
@@ -169,7 +172,10 @@ class FuturesPaperBook:
             contract = self.contracts[symbol]
             if not qty or not is_due(contract, day, cfg.roll_sessions, self.sessions_left):
                 continue
-            late = contract.priceable and day >= contract.deadline
+            late = (
+                contract.priceable
+                and self.sessions_left(day, contract.deadline) < cfg.roll_sessions
+            )
             price = prices.get(symbol)
             if price is None or price != price:
                 text = f"{symbol} is due to roll but has no price today, so it is still held"
@@ -185,6 +191,8 @@ class FuturesPaperBook:
                 sessions_left=self.sessions_left,
                 after=contract.deadline if contract.priceable else None,
             )
+            if not self.may_open:
+                target = None
             value = qty * price * contract.notional_per_point
             if not self._fill(day, symbol, -qty, price, "roll"):
                 text = f"closing {symbol} failed, so it is still held"
@@ -192,11 +200,11 @@ class FuturesPaperBook:
                 outcomes.append(RollOutcome(day, symbol, "failed", text=text))
                 continue
             if late:
-                self._raise(day, symbol, f"{symbol} was still held on its last safe day")
+                text = f"{symbol} left later than {cfg.roll_sessions} sessions before its last day"
+                self._raise(day, symbol, text)
             if target is None:
-                outcomes.append(
-                    RollOutcome(day, symbol, "closed", text=f"{symbol} closed: no next contract")
-                )
+                why = "no next contract" if self.may_open else "new positions are stopped"
+                outcomes.append(RollOutcome(day, symbol, "closed", text=f"{symbol} closed: {why}"))
                 continue
             new_price = prices[target.symbol]
             sized = size_book(
@@ -252,9 +260,12 @@ def roll_alert_event(alert: RollAlert) -> Any:
         level="error",
         urgency="high",
         title="A futures roll did not finish",
-        body="A paper future could not be rolled today. Open the portfolio to see what is held.",
+        body=(
+            "A paper future could not be rolled or closed on time. No real money is involved. "
+            "Stonks tries again after the next session."
+        ),
         audience=Audience.owner_of(alert.portfolio_id),
         dedupe_key=f"futures:roll:{alert.portfolio_id}:{alert.symbol}:{alert.day.isoformat()}",
-        deep_link="/portfolios",
+        deep_link="/notifications",
         portfolio_id=alert.portfolio_id,
     )

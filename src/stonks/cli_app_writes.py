@@ -728,3 +728,35 @@ def quarantine_release(app: RunningApp, *, bar_id: int, reason: str) -> None:
     path = f"/api/data/quarantine/{bar_id}/release"
     view = app.post(path, {"reason": reason.strip()}, what="release")
     app.done(f"released {view['ticker']} {view['timestamp']} ({view['interval']})")
+
+
+# ---- paper futures ---------------------------------------------------------------------
+
+
+def futures_import_contracts(app: RunningApp, *, file: Path) -> None:
+    from stonks.cli_futures import read_rows
+
+    out = app.post("/api/futures/contracts", {"contracts": read_rows(file)}, what="contracts")
+    app.done(f"stored contracts: {out['stored']}")
+
+
+def futures_import_prices(app: RunningApp, *, file: Path) -> None:
+    from stonks.cli_futures import read_rows
+
+    out = app.post("/api/futures/prices", {"prices": read_rows(file)}, what="prices")
+    app.done(f"stored prices: {out['stored']}")
+
+
+def futures_hold(app: RunningApp, *, symbol: str, weight: float, portfolio: str) -> None:
+    path = f"/api/futures/books/{_seg(portfolio)}/position"
+    view = app.put(path, {"symbol": symbol, "weight": weight}, what="futures position")
+    held = ", ".join(f"{p['quantity']} {p['symbol']}" for p in view["positions"]) or "nothing"
+    app.done(f"{portfolio} holds {held}")
+
+
+def futures_run(app: RunningApp, *, as_of: str | None) -> None:
+    out = app.post("/api/futures/run", _given(as_of=as_of), what="futures run")
+    app.done(
+        f"{out['as_of']}: books {out['books']}, rolled {out['rolled']}, "
+        f"closed {out['closed']}, failed {out['failed'] + out['broken']}"
+    )

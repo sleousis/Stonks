@@ -74,7 +74,7 @@ Before any real order exists, each adapter also runs 1,000 generated fault runs.
 | Portfolio123 | USD 300 to 2,400 a year | Included, one region | USD 25 to 200 |
 | Stonks | No fee | EODHD All-in-one at 99.99, about 1,200 a year. Daily prices from a free source also work, with less data | About 100, or near zero with daily prices only |
 
-Broker fees come on top everywhere. One Stonks data plan serves one install, not one person. Live prices are the exception: only the holder of the data key sees them until the vendor agrees in writing (LEAD7).
+Broker fees come on top everywhere. One Stonks data plan serves one person, the holder of the data key (LEAD25, LEAD37).
 
 **Where we will not compete:** the number of routes, years of futures and tick data, cloud size, always-on hosting. Several of its routes are for US clients or institutions.
 
@@ -157,7 +157,7 @@ Its own benchmark file (baseline of 2026-08-10, on a 64-core Threadripper 9980X)
 **What we will do**
 
 - One adapter family on the free CCXT library, the same library Freqtrade uses, with each exchange as one small profile (REQ-LEAD-COIN-5 and -6).
-- Only exchanges in the EU register of authorised crypto firms. Kraken first, then Bitvavo if it agrees in writing (REQ-LEAD-COIN-7, -19 and -20). Coins at Interactive Brokers come after them (LEAD6).
+- Only exchanges in the EU register of authorised crypto firms. Kraken first (REQ-LEAD-COIN-7 and -19), then coins at Interactive Brokers (LEAD6). Bitvavo is not built (LEAD26).
 - Refuse a key that can withdraw money. Kraken's API reports what a key may do, so there it is automatic and has no way round it (REQ-LEAD-COIN-8 and -9).
 - A stop at the exchange within 60 seconds, or a written acceptance (REQ-LEAD-COIN-14 and -16).
 - Honest costs. Our crypto tests charged a 0.10% fee until REQ-LEAD-COIN-1 was built, while the first taker tier is 0.80% at Kraken, 0.25% on Bitvavo's euro markets and 0.18% at Interactive Brokers with a minimum of USD 1.75, capped at 1% of the trade. With no exchange chosen we use the highest, 0.80% (REQ-LEAD-COIN-1).
@@ -200,7 +200,7 @@ So the fair edge is small and clear: Stonks shows a grade on each value. How muc
 | US as-filed values | Not stated | 148 of 150 figures match when a person reads 30 filings, and the share the data vendor has changed is published. A 99% match with the SEC's data sets on 200 companies only proves the loading |
 | Price | USD 300 to 2,400 a year, one region, data included | About 1,200 a year for the data plan, which also serves everything else. Not cheaper than its small plans |
 
-**Where we will not compete:** statement history before about 2009, estimates from before we start storing them, deep European and Canadian statements, and 4,300 ready factors. A paid source could fill part of the first. Sharadar lists USD 399 a year, and its personal licence is for one person. Do not buy it before the free data is measured (REQ-LEAD-HIST-15).
+**Where we will not compete:** statement history before about 2009, estimates from before we start storing them, deep European and Canadian statements, and 4,300 ready factors. A paid source could fill part of the first. Sharadar lists USD 399 a year. Do not buy it before the free data is measured (REQ-LEAD-HIST-15).
 
 ## 8. The delivery plan
 
@@ -214,11 +214,11 @@ Effort uses one rate for every stage: one lane finishes 3 to 4 rows a week, with
 | 2b A monthly plan, the rest | A replay over past years, drift and delisting handled, tax lots proved, the API, the CLI and MCP | 14 rows, 4 to 5 weeks | Stage 2a | None | Nothing |
 | 3 Easy building and a library | Switch and Fixed mix, ideas with their results, the library, AI with a pass mark | 24 rows, 6 to 8 weeks | FLOW stages 0 to 4, part by part | None. One night of computing for the first results | Nothing |
 | 4 More brokers | Every route through one suite, plans on real accounts, maybe Saxo | 22 rows, 6 to 8 weeks, Saxo may need more | Stages 1 and 2b for real plans | None known. Saxo's fees are not confirmed | Saxo's fees, custody cost and terms, for Saxo only |
-| 5 Live prices and intraday | Prices with age and source, European feeds, an intraday paper portfolio from the phone | 14 rows, 4 to 5 weeks, then 20 trading days | Stage 0 stream fixes | None on the current data plan | The vendor's written agreement, only for showing its live prices to others than the key holder |
-| 6 Live crypto and options | Kraken, then Bitvavo if allowed, coins at Interactive Brokers, options strategies with a known worst loss | 31 rows, 8 to 11 weeks, then 30 days on one exchange and one options expiry | Stage 4 suite | Trading fees. Options quotes USD 1.50 a month, waived at USD 20 of commissions | An account at Kraken, and Bitvavo's written answer for Bitvavo |
+| 5 Live prices and intraday | Prices with age and source, European feeds, an intraday paper portfolio from the phone | 14 rows, 4 to 5 weeks, then 20 trading days | Stage 0 stream fixes | None on the current data plan | Nothing |
+| 6 Live crypto and options | Kraken, coins at Interactive Brokers, options strategies with a known worst loss | 31 rows, 8 to 11 weeks, then 30 days on one exchange and one options expiry | Stage 4 suite | Trading fees. Options quotes USD 1.50 a month, waived at USD 20 of commissions | An account at Kraken |
 | 7 Deep stock data and ranking | As-filed US figures, ranking trees, rank tests, a trained model as one factor | 29 rows, 8 to 10 weeks | Stage 0 grades | None | Nothing |
 | 8 Speed, fine data and futures | The public benchmark, faster tests, ticks for fills, futures on paper | 21 rows, 6 to 7 weeks | Stage 5 for ticks | Optional, see below | Nothing. Live futures stay out of scope (LEAD6) |
-| 9 The proof, in public | The gap by cause, months checked against the broker, a public page, outside testers | 19 rows, 5 to 7 weeks of work and 252 sessions of waiting | The first real order | None on a free static host. A legal opinion, price not known | A legal check before anything is published, the vendor's written agreement for an index line, a licence before outside testers |
+| 9 The proof, in public | The gap by cause, months checked against the broker, a public page | 19 rows, 5 to 7 weeks of work and 252 sessions of waiting | The first real order | None on a free static host. A legal opinion, price not known | A legal check before anything is published |
 
 **What can run at once**
 
@@ -250,10 +250,8 @@ How long the paper period lasts depends on how good the strategy looks in its te
 - Open, fund and get approval for the broker account, and answer the retail or professional question truthfully.
 - Set up the second username and phone approval, and approve the login each week.
 - Choose the amount and the first strategy, and promote each stage. The first portfolio trades single US stocks (LEAD1). Stonks advises a separate account and a yearly cost under 1% of the amount.
-- Ask the data vendor in writing who may see live prices, and whether an index line may be public.
-- Open an exchange account if crypto is wanted, and ask Bitvavo about its terms.
+- Open an exchange account if crypto is wanted.
 - Get legal and tax advice before anything is published, and record that the check was done.
-- Decide on a licence before anyone outside the family tries Stonks. The LICENSE stays all rights reserved until then (LEAD3).
 
 ### Running cost in one place
 
@@ -291,7 +289,7 @@ These limits are real for a retail user, and the rows follow them. This is a lay
 - **Public results.** A leaflet of the EU regulator (published in a January 2026 folder, the file itself is marked 2025) says that promoting a strategy in public can count as an investment recommendation, and that a line saying "not advice" does not protect you.
 - **Crypto.** The change-over period for crypto firms ended on 2026-07-01. Only firms in the EU register are on our list.
 - **Fractions.** A derivative on part of a share is not a fractional share and must not be called one.
-- **Data.** The vendor's terms for a personal plan bar sharing access and showing the data to others. They do not mention family.
+- **Data.** The data plan is for personal use, so only the holder of the data key sees the vendor's data (LEAD25, LEAD37).
 
 ## 11. What was checked and what was not
 
@@ -317,5 +315,5 @@ These limits are real for a retail user, and the rows follow them. This is a lay
 2. **A first year that loses money.** It may happen. The record must show it, or the whole idea of an honest record is worth nothing.
 3. **One year proves little.** At a yearly Sharpe ratio of 1 it takes about 2.7 years to be 95% sure that a result is above zero. So 252 sessions are a year of record, not a year of proof, and the page says Not proof yet (REQ-LEAD-GAP-4).
 4. **Upkeep per route.** Each exchange changes its API. Add one only when the last one has run clean.
-5. **The vendor's answer.** Until the vendor agrees in writing, only the holder of the data key sees its live prices, and everyone else needs their own broker's prices.
+5. **Live prices for one person.** Only the holder of the data key sees the vendor's live prices, and everyone else needs their own broker's prices.
 6. **Memory.** The PC has 31 GB. Ranking runs and data loads wait in the queue and never push out a trading run.

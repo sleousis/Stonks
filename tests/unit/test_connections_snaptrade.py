@@ -445,3 +445,21 @@ def test_a_degiro_account_is_never_synced(context, server):
     assert refused_route("snaptrade", "flatexDEGIRO Bank") is not None
     assert refused_route("snaptrade", "Interactive Brokers") is None
     assert refused_route("alpaca", "DEGIRO") is None
+
+
+def test_a_bitvavo_account_is_never_synced(context, server):
+    """LEAD26: Bitvavo's terms bar an app that supports other exchanges too."""
+    from stonks.connections.route_policy import refused_route
+
+    bitvavo = {**ACCOUNTS[0], "id": "acc-8", "institution_name": "Bitvavo", "name": "Coins"}
+    server.override["GET /accounts"] = httpx2.Response(200, json=[bitvavo, ACCOUNTS[0]])
+    conn = SnapTradeConnection.open(_creds(), context)
+    assert [a.id for a in conn.accounts()] == ["acc-1"]
+    refused = refused_route("snaptrade", "BITVAVO B.V.")
+    assert refused is not None and refused.broker == "Bitvavo"
+
+
+def test_no_provider_connects_to_bitvavo_directly():
+    from stonks.connections.registry import provider_classes
+
+    assert not [n for n in provider_classes() if "bitvavo" in n.lower()]

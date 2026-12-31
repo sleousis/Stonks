@@ -122,9 +122,8 @@ class ConfigFileMissing(FileNotFoundError):
 UNIVERSE_ID_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
 
 
-#: What a source's licence allows (REQ-DATA-SRC-11). ``personal``: the
-#: person who holds it, here the people of this one install. ``commercial``:
-#: also other people and paid services.
+#: The kind of plan a source is on (REQ-DATA-SRC-11): a note for the admins
+#: that changes nothing.
 SourceLicence = Literal["personal", "commercial"]
 
 

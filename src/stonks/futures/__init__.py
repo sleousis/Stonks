@@ -6,7 +6,9 @@
 - :mod:`.backtest` takes signals from a continuous series and trades the
   dated contracts.
 - :mod:`.paper` is a paper book that rolls on time and alerts on a failed roll.
+- :mod:`.ledger` keeps a portfolio's paper book in the state DB.
+- :mod:`.daily` marks and rolls every stored book after the close.
 
-Live futures are an open owner question (LEAD6) and nothing here sends an
-order to a broker.
+Live futures are out of scope (LEAD6) and nothing here sends an order to a
+broker.
 """

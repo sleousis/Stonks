@@ -29,6 +29,7 @@ from stonks.scheduling.runs import MANUAL_PREFIX, RECOVERED_SQL
 TRADING_HISTORY_ACTIONS = LIVE_ORDER_ACTIONS | {
     "halt_cancels",
     "plans",
+    "futures_roll",
     "engine_start",
     "engine_stop",
 }

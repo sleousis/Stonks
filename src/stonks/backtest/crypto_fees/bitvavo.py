@@ -1,4 +1,5 @@
-"""Bitvavo, the planned low-fee euro route (BV-FEE in the requirements).
+"""Bitvavo's published fees (BV-FEE in the requirements), to compare costs in
+a backtest. Stonks does not connect to Bitvavo (LEAD26).
 
 Its euro and USDC markets have separate fee schedules, so each is a route.
 """

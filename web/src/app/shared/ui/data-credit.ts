@@ -7,10 +7,9 @@ import { sourceLabel } from '../../pages/data/data-labels';
 
 /**
  * Names the provider the market data comes from, "Market data: EODHD", in
- * small muted type under every page of the shell (REQ-QUAL-COMP-4: the
- * vendor's licence, owner decision S4). The provider is the server's default
- * source when it is set up. Read once per page load; a failed read shows
- * nothing (the footer is never an error).
+ * small muted type under every page of the shell (REQ-QUAL-COMP-4). The
+ * provider is the server's default source when it is set up. Read once per
+ * page load; a failed read shows nothing (the footer is never an error).
  */
 @Component({
   selector: 'app-data-credit',

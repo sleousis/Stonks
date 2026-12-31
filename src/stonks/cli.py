@@ -4019,6 +4019,12 @@ from stonks.cli_plans import app as plans_app  # noqa: E402
 
 app.add_typer(plans_app, name="plans")
 
+# ---- paper futures (REQ-LEAD-FUT-4) ----------------------------------------------
+
+from stonks.cli_futures import app as futures_app  # noqa: E402
+
+app.add_typer(futures_app, name="futures")
+
 # ---- CSV statement imports (roadmap 23.17) --------------------------------------
 
 from stonks.cli_statement_imports import app as statement_imports_app  # noqa: E402

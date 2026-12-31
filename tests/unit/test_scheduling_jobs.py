@@ -90,6 +90,7 @@ def test_default_jobs_build():
         "assistant_purge",
         "controls_review",
         "data_plan_reminders",
+        "futures_roll",
         "account_cleanup",
         "retention",
         "lab_stalls",

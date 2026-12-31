@@ -257,8 +257,8 @@ class DataSourceInfo(BaseModel):
     detail: str | None = None
     #: The raw error of a source that failed to load. ``null`` for anyone but admins.
     error_detail: str | None = None
-    #: What the source's licence allows, as ``[sources.<id>] licence`` records
-    #: it (REQ-DATA-SRC-11). ``null`` for anyone but admins.
+    #: The kind of plan, as ``[sources.<id>] licence`` records it
+    #: (REQ-DATA-SRC-11). ``null`` for anyone but admins.
     licence: SourceLicence | None = None
 
 

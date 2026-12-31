@@ -43,6 +43,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#execution">execution</a></li>
     <li><a href="#exports">exports</a></li>
     <li><a href="#factors">factors</a></li>
+    <li><a href="#futures">futures</a></li>
     <li><a href="#fx">fx</a></li>
     <li><a href="#halts">halts</a></li>
     <li><a href="#health">health</a></li>
@@ -201,6 +202,11 @@ export TOKEN=stk_...</code></pre>
   <h3>List Factors</h3>
   <p><code>GET /api/factors</code>. Any signed-in user may call it.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/factors" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="futures">futures</h2>
+  <h3>List Contracts</h3>
+  <p><code>GET /api/futures/contracts</code>. Any signed-in user may call it.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/futures/contracts" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="fx">fx</h2>
   <h3>Get Fx Rate</h3>

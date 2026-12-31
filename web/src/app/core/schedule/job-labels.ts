@@ -36,6 +36,7 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   calendars_refresh: msg('Calendar update'),
   live_submit: msg('Send approved orders'),
   plans: msg('Regular investing plans'),
+  futures_roll: msg('Paper futures rolls'),
   live_stops: msg('Protective stops'),
   stop_watch: msg('Positions without a stop'),
   options_live: msg('Options expiries and rolls'),

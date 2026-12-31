@@ -29,7 +29,7 @@ export const READ_ONLY_REASONS: readonly string[] = [
     'This route changed since it last passed the broker checks, so it only reads until it passes them again.',
   ),
   msg(
-    "Trading 212's API terms (sections 4.2(a), 6.2 and 6.3) forbid automated trading, so Stonks never places orders there on its own until Trading 212 agrees in writing.",
+    "Trading 212's API terms (sections 4.2(a), 6.2 and 6.3) forbid automated trading, so Stonks never places orders there on its own.",
   ),
 ];
 
