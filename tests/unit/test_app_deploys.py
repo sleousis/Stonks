@@ -191,6 +191,20 @@ def test_rollback_only_without_a_migration_since_the_previous_release(tmp_path):
     assert not refused.available
     assert "restore" in refused.reason.lower() and "68" in refused.reason
 
+    # after a rollback the previous release is the one it left (CD-27)
+    back = HistoryRecord(
+        id="rbk-1",
+        sha="1111111aaa",
+        from_sha="2222222bbb",
+        started_at=NOW,
+        ended_at=NOW,
+        result="rolled_back",
+        kind="rollback",
+    )
+    home = _home(tmp_path, **{"previous.json": same, "current.json": previous})
+    left = rollback_option(home.current(), home.previous(), [back])
+    assert not left.available and "last rollback" in left.reason
+
     nothing = rollback_option(home.current(), None)
     assert not nothing.available and "no previous" in nothing.reason.lower()
 

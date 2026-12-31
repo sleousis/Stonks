@@ -14,7 +14,9 @@ A restic snapshot holds one of two layouts:
 - **a stopped-volume copy**: ``lake.duckdb``, ``state.sqlite``,
   ``artifacts/`` and ``bars/`` straight in one folder.
 
-Either way the state DB, the artifacts and the lake come back together. A
+Both go through the same body as every restore
+(:func:`stonks.ops.restore.put_in_place`), with its checks and its safety
+steps. Either way the state DB, the artifacts and the lake come back together. A
 snapshot that lacks the state DB or the lake (or the artifacts while the
 state lists strategies) is refused before anything is touched. Data already
 in the target is moved aside to ``<name>.pre-restore-<stamp>``, never
@@ -29,24 +31,23 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.logging import get_logger
-from stonks.ops.after_restore import AfterRestore, secure_restored_state
+from stonks.ops.after_restore import AfterRestore
 from stonks.ops.backup import _ID_RE, MANIFEST, DataPaths, backup_id_order, read_manifest
 from stonks.ops.restore import (
-    _aside_name,
-    _deletions_source,
-    _place_file,
-    _place_tree,
-    _roll_back,
-    occupied_paths,
+    RestoreError,
+    RestoreResult,
+    RestoreSource,
+    place_file,
+    place_tree,
+    put_in_place,
+    refuse_while_engine_runs,
     restore_backup,
 )
 from stonks.store.lake import DuckDBLake
-from stonks.store.state import SqliteState
 
 #: State tables whose row counts prove a restore kept the accounts, the
 #: strategies and the ledger.
@@ -72,6 +73,8 @@ class DisasterRestoreResult:
     moved_aside: list[Path] = field(default_factory=list)
     #: Sessions ended, deletions replayed and books halted.
     secured: AfterRestore = field(default_factory=AfterRestore)
+    #: Things the person restoring should check.
+    warnings: list[str] = field(default_factory=list)
 
 
 def find_snapshot(root: str | Path) -> Snapshot:
@@ -116,24 +119,44 @@ def expected_counts(snapshot: Snapshot) -> dict[str, int]:
 
 
 def restore_snapshot(
-    root: str | Path, data_dir: str | Path, *, now: datetime | None = None
+    root: str | Path,
+    data_dir: str | Path,
+    *,
+    now: datetime | None = None,
+    settings: Any | None = None,
 ) -> DisasterRestoreResult:
     """Restore the state DB, the artifacts and the lake from ``root`` into
-    ``data_dir``, run migrations, and check the row counts came back."""
+    ``data_dir``, run migrations, and check the row counts came back.
+    ``settings``: those of the install the data is for. A restore into another
+    folder than theirs (the monthly test) runs beside a live engine."""
     snapshot = find_snapshot(root)
     expected = expected_counts(snapshot)
     _check_complete(snapshot, expected)
     target = DataPaths.under(data_dir)
-    if snapshot.kind == "app_backup":
-        try:
-            restored = restore_backup(snapshot.path, target, force=True, now=now)
-        except Exception as exc:
-            raise DisasterRestoreError(str(exc)) from exc
-        moved, secured = restored.moved_aside, restored.secured
-    else:
-        moved, secured = _restore_volume(DataPaths.under(snapshot.path), target, now)
+    live = Path(settings.state.path) if settings is not None else None
+    beside = live is not None and live.resolve() != target.state.resolve()
+    try:
+        if snapshot.kind == "app_backup":
+            restored = restore_backup(
+                snapshot.path,
+                target,
+                force=True,
+                now=now,
+                deletions_from=live,
+                settings=settings,
+                beside_live=beside,
+            )
+        else:
+            restored = _restore_volume(snapshot.path, target, now, live, settings, beside)
+    except RestoreError as exc:
+        raise DisasterRestoreError(str(exc)) from exc
+    moved = restored.moved_aside
     result = DisasterRestoreResult(
-        snapshot=snapshot, expected=expected, moved_aside=moved, secured=secured
+        snapshot=snapshot,
+        expected=expected,
+        moved_aside=moved,
+        secured=restored.secured,
+        warnings=restored.warnings,
     )
     problems = check_restored(data_dir, expected)
     if problems:
@@ -199,46 +222,70 @@ def _check_complete(snapshot: Snapshot, expected: Mapping[str, int]) -> None:
 
 
 def _restore_volume(
-    source: DataPaths, target: DataPaths, now: datetime | None
-) -> tuple[list[Path], AfterRestore]:
-    stamp = (now or SYSTEM_CLOCK.now()).strftime("%Y%m%dT%H%M%SZ")
-    occupied = occupied_paths(target)
-    moved: list[tuple[Path, Path]] = []
-    try:
-        for path in occupied:
-            aside = _aside_name(path, target, stamp)
-            path.rename(aside)
-            moved.append((path, aside))
-        for db, dst, suffixes in (
-            (source.state, target.state, ("-wal", "-shm")),
-            (source.lake, target.lake, (".wal",)),
-        ):
-            for suffix in suffixes:
-                companion = db.with_name(db.name + suffix)
-                if companion.is_file():
-                    _place_file(companion, dst.with_name(dst.name + suffix))
-            _place_file(db, dst)
+    folder: Path,
+    target: DataPaths,
+    now: datetime | None,
+    live: Path | None,
+    settings: Any | None,
+    beside_live: bool,
+) -> RestoreResult:
+    refuse_while_engine_runs(None if beside_live else settings, target)
+    source = DataPaths.under(folder)
+
+    def place_data(into: DataPaths) -> None:
+        _place_db(source.lake, into.lake, (".wal",))
         if source.bars_root.is_dir():
-            _place_tree(source.bars_root, target.bars_root)
+            place_tree(source.bars_root, into.bars_root)
         if source.artifacts.is_dir():
-            _place_tree(source.artifacts, target.artifacts)
-        with DuckDBLake(target.lake) as lake:
-            lake.migrate()
-            lake.record_restore(source.state.parent.name, restored_at=now or SYSTEM_CLOCK.now())
-        with SqliteState(target.state) as state:
-            state.migrate()
-            secured = secure_restored_state(
-                state,
-                backup_id=source.state.parent.name,
-                deletions_from=_deletions_source(target, moved, None),
-                data_dir=target.lake.parent,
-                now=now,
-            )
+            place_tree(source.artifacts, into.artifacts)
+
+    return put_in_place(
+        RestoreSource(
+            path=folder,
+            backup_id=folder.name,
+            lake=_lake_schema(source.lake),
+            state=_state_schema(source.state),
+            place_data=place_data,
+            place_state=lambda dst: _place_db(source.state, dst, ("-wal", "-shm")),
+        ),
+        target,
+        force=True,
+        now=now,
+        deletions_from=live,
+        settings=settings,
+    )
+
+
+def _place_db(db: Path, dst: Path, suffixes: tuple[str, ...]) -> None:
+    """A stopped database with the files that hold its last writes."""
+    for suffix in suffixes:
+        companion = db.with_name(db.name + suffix)
+        if companion.is_file():
+            place_file(companion, dst.with_name(dst.name + suffix))
+    place_file(db, dst)
+
+
+def _lake_schema(path: Path) -> dict[str, Any]:
+    """The migrations the copy holds. It has no manifest to say so."""
+    try:
+        with DuckDBLake(path, read_only=True) as lake:
+            known = "schema_migrations" in lake.tables()
+            return {"schema_versions": lake.applied_migrations() if known else []}
     except Exception as exc:
-        untouched = set(occupied) - {original for original, _ in moved}
-        _roll_back(target, moved, untouched)
-        raise DisasterRestoreError(f"restore failed and was rolled back: {exc}") from exc
-    return [aside for _, aside in moved], secured
+        raise DisasterRestoreError(f"the lake {path} cannot be read: {exc}") from exc
+
+
+def _state_schema(path: Path) -> dict[str, Any]:
+    con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        rows = con.execute("SELECT version FROM schema_migrations").fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table" not in str(exc):
+            raise DisasterRestoreError(f"the state DB {path} cannot be read: {exc}") from exc
+        rows = []
+    finally:
+        con.close()
+    return {"schema_versions": [int(r[0]) for r in rows]}
 
 
 def _state_file_problem(path: Path) -> str | None:
