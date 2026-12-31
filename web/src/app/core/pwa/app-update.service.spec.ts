@@ -61,6 +61,15 @@ describe('AppUpdateService', () => {
     expect(sw.checkForUpdate).toHaveBeenCalledTimes(3);
   });
 
+  it('stops asking once the console is gone', () => {
+    start();
+    TestBed.resetTestingModule();
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(UPDATE_CHECK_MS);
+    expect(sw.checkForUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing without a service worker', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: SwUpdate, useValue: { isEnabled: false } }],

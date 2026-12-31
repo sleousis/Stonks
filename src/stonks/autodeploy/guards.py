@@ -11,7 +11,6 @@ from pathlib import Path
 
 from stonks.autodeploy.contract import Blocker
 from stonks.autodeploy.system import Clock, SystemProbe
-from stonks.core.clock import SYSTEM_CLOCK
 
 GB = 1024**3
 
@@ -140,4 +139,4 @@ def _age(path: Path) -> timedelta | None:
         mtime = path.stat().st_mtime
     except OSError:
         return None
-    return SYSTEM_CLOCK.now() - datetime.fromtimestamp(mtime, UTC)
+    return datetime.now(UTC) - datetime.fromtimestamp(mtime, UTC)

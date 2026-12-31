@@ -308,7 +308,8 @@ def test_a_real_money_portfolio_is_never_practised_on(admin, deputy, settings, m
 def test_an_admin_calls_a_practice_off_and_nobody_else_takes_part(admin, deputy, settings):
     admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": admin.book})
     assert deputy.get(f"{PRACTICE}/history").status_code == 403
-    assert admin.post(f"{PRACTICE}/start").status_code == 409
+    assert admin.get(PRACTICE).status_code == 403
+    assert admin.post(f"{PRACTICE}/start").status_code == 403
     assert admin.post(f"{PRACTICE}/call-off").json()["items"][0]["status"] == "called_off"
     assert deputy.post(f"{PRACTICE}/start").status_code == 409
     assert admin.post(f"{PRACTICE}/arrange", json={"portfolio_id": "nope"}).status_code == 404

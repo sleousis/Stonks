@@ -17,7 +17,7 @@ import importlib
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from stonks.autodeploy.contract import (
@@ -27,7 +27,6 @@ from stonks.autodeploy.contract import (
 )
 from stonks.autodeploy.files import read_model
 from stonks.autodeploy.settings import SettingsError, default_home, load_settings, read_env_file
-from stonks.core.clock import SYSTEM_CLOCK
 
 _MODULES = (
     "contract",
@@ -63,7 +62,7 @@ INSTANCE_BUSY_EXIT_CODE = 4
 
 
 def _now() -> datetime:
-    return SYSTEM_CLOCK.now()
+    return datetime.now(UTC)
 
 
 def _parser() -> argparse.ArgumentParser:

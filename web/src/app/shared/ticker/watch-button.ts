@@ -76,7 +76,6 @@ import { PermissionNote } from '../ui/permission-note';
     // A row's own action: the 24px check or plus after the ticker, a full
     // 44px press area on touch without making the row taller.
     .icon-only {
-      position: relative;
       display: inline-grid;
       place-items: center;
       width: 24px;
@@ -103,11 +102,9 @@ import { PermissionNote } from '../ui/permission-note';
       }
 
       @include bp.coarse {
-        &::after {
-          content: '';
-          position: absolute;
-          inset: -10px;
-        }
+        width: var(--touch-min);
+        height: var(--touch-min);
+        margin: calc((24px - var(--touch-min)) / 2);
       }
     }
     .failed {

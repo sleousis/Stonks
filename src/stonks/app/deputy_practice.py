@@ -20,6 +20,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.halts import HaltService
 from stonks.app.serialize import UtcText
+from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
@@ -155,7 +156,7 @@ class DeputyPracticeService:
     def _deputy(who: Principal, permission: Permission) -> None:
         require(who, permission)
         if who.role is not Role.DEPUTY:
-            raise ConflictError("the practice is for the deputy")
+            raise PermissionDenied("the practice is for the deputy")
 
     @staticmethod
     def _do(step: Callable[[], Practice]) -> Practice:
