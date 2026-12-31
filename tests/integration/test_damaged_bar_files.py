@@ -126,7 +126,7 @@ def test_a_held_ticker_without_readable_prices_is_never_left_out_of_the_book(lak
 
 
 def test_a_damaged_old_year_costs_a_holding_nothing_but_its_history(lake):
-    """The last close is in another file. The health report still names it."""
+    """The last close is in another file."""
     _zero(_part(lake.bars_root, 2024))
     book = load_prices(lake, NAMES, ["BAD.US"], LAST, max_staleness_days=5)
     assert book.prices["BAD.US"] == 100.0
