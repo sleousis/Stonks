@@ -345,6 +345,8 @@
       font-size: var(--mono-scale);
       font-variant-numeric: tabular-nums slashed-zero;
       text-align: right;
+      // A long value (Greek, a name) wraps instead of running off a phone.
+      white-space: normal;
       overflow-wrap: anywhere;
       min-width: 0;
     }

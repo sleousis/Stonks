@@ -12,7 +12,7 @@ import pytest
 
 from stonks.core.protocols import SurvivalReport
 from stonks.production.hooks import TickHookContext, registered_hooks
-from stonks.production.live.stages import STAGES, change_stage
+from stonks.production.live.stages import change_stage, stage_path
 from stonks.production.quit_rule import (
     QuitRuleSettings,
     apply_quit_rule,
@@ -211,7 +211,8 @@ def _follow(state, *, mode: str, stage: str = "sim_paper", pf: str = "pf_live") 
             " VALUES (?, 'usr_owner', ?, 'broker', 'EUR', 'x')",
             [pf, pf],
         )
-    for step in STAGES[1 : STAGES.index(stage) + 1]:
+    path = stage_path()
+    for step in path[1 : path.index(stage) + 1]:
         change_stage(state, pf, step, actor="t", reason="setup",
                      gate_report={"target": step, "passed": True})  # fmt: skip
     state.execute(
