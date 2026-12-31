@@ -2649,7 +2649,7 @@ def _alert_account_unread(run: _TickRun, portfolio_id: str, orders: int) -> None
     _alert_owner(
         run,
         portfolio_id,
-        category="system",
+        category="order",
         title="The broker stopped answering",
         body=(
             f"{then} account could not be read. Today's value is the one from the start of the"

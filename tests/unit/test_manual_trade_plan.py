@@ -420,7 +420,7 @@ def test_a_worked_out_size_is_one_the_book_takes(
 ):
     """The size follows the lot rule the order is then checked with."""
     book = _book(portfolio_id, owner, broker=WorkingBroker() if at_broker else None)
-    settings = replace(tick, broker_kind="ibkr") if at_broker else tick
+    settings = replace(tick, broker_kind="ibkr", broker_mode="paper") if at_broker else tick
     plan = plan_manual_order(
         state,
         lake,
