@@ -462,11 +462,11 @@ def latest_values_each(
     )
     if prepared.empty:
         return [{} for _ in nodes]
-    oldest = pd.Timestamp(at) - pd.Timedelta(days=max_age_days + 1)
+    oldest = at - timedelta(days=max_age_days + 1)
     return [_newest(long, oldest) for long in evaluate_each(nodes, prepared, starts=starts)]
 
 
-def _newest(long: pd.DataFrame, oldest: pd.Timestamp) -> dict[str, float]:
+def _newest(long: pd.DataFrame, oldest: datetime) -> dict[str, float]:
     """Each ticker's value on its last row, when that is not before ``oldest``."""
     last = long.sort_values("timestamp").groupby("ticker", sort=False).tail(1)
     out: dict[str, float] = {}
