@@ -243,3 +243,9 @@ details.advanced:not([open]) > summary {
 .data-updates {
   margin: var(--space-4) 0 0;
 }
+
+// A whole screen while the universe loads, so the footer is not pushed away.
+app-loading-state.first {
+  display: block;
+  min-height: 100dvh;
+}

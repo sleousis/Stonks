@@ -162,10 +162,8 @@
     </form>
   }
 
-  @defer (when exporting() && isRule(); prefetch on idle) {
-    @if (exporting() && isRule()) {
-      <app-draft-export [draftId]="d.id" [ensureSaved]="ensureSaved" (closed)="closeExport()" />
-    }
+  @if (exporting() && isRule()) {
+    <app-draft-export [draftId]="d.id" [ensureSaved]="ensureSaved" (closed)="closeExport()" />
   }
 
   @if (first() && isRule()) {
@@ -277,12 +275,11 @@
                 spellcheck="false"
                 autocapitalize="off"
                 [attr.aria-invalid]="!!paramsError()"
-                [attr.aria-describedby]="paramsError() ? 'code-params-error' : null"
                 [value]="paramsText()"
                 (input)="paramsText.set($any($event.target).value)"
               ></textarea>
               @if (paramsError(); as e) {
-                <p class="error" id="code-params-error">{{ e }}</p>
+                <p class="error">{{ e }}</p>
               }
             </div>
           </div>
@@ -450,46 +447,37 @@
           }}
         </p>
       }
-      <!-- Test and ship load when their tab opens: Build is what people come for. -->
-      @defer (when activeTab() === 'test'; prefetch on idle) {
-        <app-draft-test
-          [draft]="d"
-          [spec]="isCode() ? null : spec()"
-          (goTo)="goTo($event)"
-          [specInterval]="spec()?.interval ?? '1d'"
-          [specTickers]="spec()?.universe?.tickers ?? null"
-          [ownList]="spec()?.universe?.universe_id ?? null"
-          [assetClass]="spec()?.universe?.asset_classes?.[0] ?? 'equity'"
-          [hypothesis]="hypothesis()"
-          (hypothesisChange)="setHypothesis($event)"
-          [ensureSaved]="ensureSaved"
-        />
-      } @placeholder {
-        <app-loading-state class="tab-wait" [label]="'Loading' | t" [rows]="8" />
-      }
+      <app-draft-test
+        [draft]="d"
+        [spec]="isCode() ? null : spec()"
+        (goTo)="goTo($event)"
+        [specInterval]="spec()?.interval ?? '1d'"
+        [specTickers]="spec()?.universe?.tickers ?? null"
+        [ownList]="spec()?.universe?.universe_id ?? null"
+        [assetClass]="spec()?.universe?.asset_classes?.[0] ?? 'equity'"
+        [hypothesis]="hypothesis()"
+        (hypothesisChange)="setHypothesis($event)"
+        [ensureSaved]="ensureSaved"
+      />
     }
   </div>
 
   <!-- Ship ------------------------------------------------------------------->
   <div role="tabpanel" id="panel-ship" aria-labelledby="tab-ship" [hidden]="activeTab() !== 'ship'">
-    @defer (when activeTab() === 'ship'; prefetch on idle) {
-      <app-draft-ship
-        [draft]="d"
-        [shown]="activeTab() === 'ship'"
-        [ensureSaved]="ensureSaved"
-        (changed)="onDraftChanged($event)"
+    <app-draft-ship
+      [draft]="d"
+      [shown]="activeTab() === 'ship'"
+      [ensureSaved]="ensureSaved"
+      (changed)="onDraftChanged($event)"
+    />
+    @if (d.kind === 'rule') {
+      <app-tradingview-script
+        class="after-ship"
+        from="draft"
+        [itemId]="d.id"
+        [version]="d.revision ?? null"
+        [ready]="ensureSaved"
       />
-      @if (d.kind === 'rule') {
-        <app-tradingview-script
-          class="after-ship"
-          from="draft"
-          [itemId]="d.id"
-          [version]="d.revision ?? null"
-          [ready]="ensureSaved"
-        />
-      }
-    } @placeholder {
-      <app-loading-state class="tab-wait" [label]="'Loading' | t" [rows]="8" />
     }
   </div>
 

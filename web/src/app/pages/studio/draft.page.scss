@@ -303,7 +303,7 @@
 }
 
 .hint {
-  max-width: var(--measure);
+  max-width: 68ch;
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -430,13 +430,6 @@
   color: var(--muted);
   font-size: var(--text-sm);
   white-space: nowrap;
-}
-
-// The test or ship tab while its part of the app arrives: a full screen, so
-// what lies under it never jumps.
-.tab-wait {
-  display: block;
-  min-height: 100svh;
 }
 
 .try {

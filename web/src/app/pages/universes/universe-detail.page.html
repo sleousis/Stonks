@@ -77,7 +77,7 @@
     (retry)="universe.reload()"
   />
 } @else if (!u) {
-  <app-loading-state [label]="'Loading the universe' | t" [rows]="2" />
+  <app-loading-state class="first" [label]="'Loading the universe' | t" [rows]="2" />
 } @else {
   <dl class="summary-strip facts" [attr.aria-label]="'Universe facts' | t">
     <div class="fact">
