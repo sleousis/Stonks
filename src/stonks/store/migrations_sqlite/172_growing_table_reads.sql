@@ -15,3 +15,8 @@ CREATE INDEX IF NOT EXISTS idx_tool_results_conversation
 -- kilobytes. The newest runs were found by sorting all of them.
 CREATE INDEX IF NOT EXISTS idx_tick_runs_started ON tick_runs(started_at);
 CREATE INDEX IF NOT EXISTS idx_tick_runs_finished ON tick_runs(finished_at);
+
+-- The audit log is never pruned and is searched by what was done and by
+-- what it was done to. The id comes last, so the newest row needs no sort.
+CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action, id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_target ON audit_log(target_kind, target_id, id);

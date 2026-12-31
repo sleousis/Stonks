@@ -16,15 +16,19 @@ from typing import Any
 
 import pytest
 
+from stonks.accounts.default_book import _system_ended
 from stonks.accounts.scope import Scope
 from stonks.app.context import AppContext
 from stonks.app.data_holds import _dropped_buys
+from stonks.app.halts import _sources
 from stonks.app.schedule import outside_trading_runs
 from stonks.app.strategy_figures import FigureReader
 from stonks.app.ticks import TickService
+from stonks.auth.service import AuthService
 from stonks.config import Settings
 from stonks.notify.retention import prune_notifications
 from stonks.notify.settings import OutboxSettings
+from stonks.ops.backup_health import _last_failure
 from stonks.store.state import SqliteState
 
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
@@ -198,3 +202,37 @@ def test_the_newest_trading_runs_are_read_without_sorting_every_run(db, ctx, mon
     for plan in found:
         assert "FOR ORDER BY" not in plan, plan
         assert "idx_tick_runs_started" in plan, plan
+
+
+# ---- the audit log ---------------------------------------------------------------------
+
+AUDIT_READERS: dict[str, Callable[[SqliteState], Any]] = {
+    "a refused token": lambda s: AuthService._audit_expiry(
+        s, {"id": "tok_1", "user_id": "u1", "name": "n", "expires_at": "2026-01-01"}
+    ),
+    "who ended a subscription": lambda s: _system_ended(s, "sub_1"),
+    "who set a halt": lambda s: _sources(s, SimpleNamespace(id=1)),  # type: ignore[arg-type]
+    "the last failed backup": _last_failure,
+}
+
+
+@pytest.mark.parametrize("name", AUDIT_READERS)
+def test_the_audit_log_is_searched_by_an_index(db, monkeypatch, name):
+    """It is never pruned, so a search through all of it only gets slower."""
+    assert_quick(db, monkeypatch, {"audit_log"}, AUDIT_READERS[name])
+
+
+def test_every_search_of_the_audit_log_by_action_or_target_has_an_index(db):
+    """The shapes its readers use."""
+    with SqliteState(db) as state:
+        for where in (
+            "action = 'x' AND target_id = 'y'",
+            "action = 'x' ORDER BY id DESC LIMIT 1",
+            "action IN ('x', 'y') AND target_kind = 'k' AND target_id = 'z' ORDER BY id",
+            "target_kind = 'k' AND target_id = 'z' ORDER BY id",
+            "action = 'x' AND target_kind = 'k' AND target_id IS NOT NULL ORDER BY id",
+        ):
+            plan = state.sql(f"EXPLAIN QUERY PLAN SELECT actor FROM audit_log WHERE {where}")
+            steps = [r["detail"] for r in plan]
+            assert steps[0].startswith("SEARCH audit_log USING"), (where, steps)
+            assert not any("FOR ORDER BY" in s for s in steps), (where, steps)
