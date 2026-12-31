@@ -285,6 +285,24 @@ def test_error_event_tracks_the_link(pair):
     assert not c.status().competing
 
 
+def test_an_answered_time_read_ends_a_competing_session_notice(pair):
+    c, ib = pair
+    c.connect()
+    ib.errorEvent.emit(5, 10197, "no market data during competing session", None)
+    c.server_time()
+    assert not c.status().competing
+    # a notice that comes while the read is out stays
+    read = ib.reqCurrentTimeAsync
+
+    async def told_meanwhile():
+        ib.errorEvent.emit(6, 10197, "no market data during competing session", None)
+        return await read()
+
+    ib.reqCurrentTimeAsync = told_meanwhile
+    c.server_time()
+    assert c.status().competing
+
+
 def test_reads_map_to_our_types(pair):
     c, ib = pair
     c.connect()

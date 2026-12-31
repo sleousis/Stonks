@@ -567,6 +567,7 @@ class FakeIbGateway:
 
     def server_time(self) -> datetime:
         self._need_connection()
+        self.competing = False  # as the real client: an answer ends the notice
         return self.now
 
     def contract_details(self, query: IbContractQuery) -> Sequence[IbContractDetails]:

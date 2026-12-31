@@ -302,7 +302,8 @@ class IbLinkStatus:
 
     ``link_ok`` is false between a 1100 (the gateway lost IBKR) and a 1101
     or 1102. ``competing`` is set by a 10197 (the same username logged in
-    somewhere else)."""
+    somewhere else, so quotes stop) until the server time is read or the
+    session connects anew."""
 
     connected: bool
     link_ok: bool = True

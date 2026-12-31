@@ -327,9 +327,9 @@ def test_gateway_faults_map_to_provider_errors(gw):
         opened(wrong).accounts()
     provider.reset_sessions()
     competing = FakeIbGateway([ACCOUNT])
-    competing.competing = True
-    with pytest.raises(ProviderUnavailable, match="competing"):
-        opened(competing).balances(ACCOUNT)
+    competing.set_values(NetLiquidation="100000", TotalCashValue="40000", BuyingPower="40000")
+    competing.competing = True  # a fault of quotes: the account still reads
+    assert opened(competing).balances(ACCOUNT).cash == 40000.0
 
 
 def test_sessions_are_shared_and_never_closed_by_a_connection(gw):

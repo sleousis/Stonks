@@ -112,6 +112,8 @@ class IbAsyncClient:
         self._connecting = threading.Lock()
         self._link_ok = True
         self._competing = False
+        #: 10197 notices so far: one that comes during a read outlives it.
+        self._competing_notices = 0
         self._last_error: tuple[int, str] | None = None
         self._connects = 0
         self._req_errors: dict[int, tuple[int, str]] = {}
@@ -149,6 +151,7 @@ class IbAsyncClient:
                 self._link_ok = True
             elif code == 10197:
                 self._competing = True
+                self._competing_notices += 1
             if not is_info(code):
                 self._last_error = (code, message)
                 if req_id >= 0:
@@ -250,7 +253,15 @@ class IbAsyncClient:
         return [str(a) for a in self._call(self.ib.managedAccounts)]
 
     def server_time(self) -> datetime:
-        return _utc(self._run(self.ib.reqCurrentTimeAsync))
+        """IBKR's time. An answer also ends a competing session notice
+        (10197), which IBKR sends with a quote and never takes back."""
+        with self._lock:
+            notices = self._competing_notices
+        now = _utc(self._run(self.ib.reqCurrentTimeAsync))
+        with self._lock:
+            if notices == self._competing_notices:
+                self._competing = False
+        return now
 
     def contract_details(self, query: IbContractQuery) -> Sequence[IbContractDetails]:
         found = self._run(lambda: self.ib.reqContractDetailsAsync(query_contract(query)))

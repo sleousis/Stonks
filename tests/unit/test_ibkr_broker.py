@@ -194,12 +194,40 @@ def test_account_is_checked_again_after_a_reconnect():
         broker.ensure_ready()
 
 
-def test_competing_session_and_lost_link_refuse():
+def test_a_market_data_notice_never_holds_a_cancel():
+    """10197 is a fault of quotes, and nothing takes it back while the socket
+    stays up: the kill switch must still reach IBKR."""
     broker, gw = make()
+    gw.set_values(NetLiquidation="100000", TotalCashValue="50000")
+    broker.place_order(buy())
+    broker.place_order(buy("t1-s1-MSFT.US-buy", ticker="MSFT.US"))
     gw.competing = True
-    with pytest.raises(BrokerUnavailableError, match="competing"):
-        broker.ensure_ready()
-    gw.competing = False
+    assert broker.cancel_order("t1-s1-AAPL.US-buy") is True
+    assert broker.cancel_all() == 1
+    assert gw.global_cancels == 1
+    assert broker.fetch_portfolio().positions == {}
+    assert gw.connects == 1
+
+
+def test_a_new_order_after_a_market_data_notice_waits_for_an_answer(monkeypatch):
+    broker, gw = make()
+    broker.ensure_ready()
+    gw.competing = True
+
+    def silent():
+        raise TimeoutError("no answer")
+
+    with monkeypatch.context() as m:
+        m.setattr(gw, "server_time", silent)
+        with pytest.raises(BrokerUnavailableError, match="competing"):
+            broker.place_order(buy())
+    assert gw.sent == []
+    broker.place_order(buy())  # IBKR answers: the session works
+    assert len(gw.sent) == 1 and not gw.competing
+
+
+def test_a_lost_link_refuses():
+    broker, gw = make()
     gw.link_ok = False
     with pytest.raises(BrokerUnavailableError, match="1100"):
         broker.place_order(buy())

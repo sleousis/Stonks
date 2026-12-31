@@ -14,8 +14,10 @@ orders).
 Safety, in the order every call meets it (:meth:`IbkrBroker.ensure_ready`):
 
 1. connect (the client retries with backoff up to its deadline);
-2. refuse while the gateway reports a competing session (10197) or a lost
-   link to IBKR (1100);
+2. refuse while the gateway reports a lost link to IBKR (1100). A
+   competing session (10197) is a fault of market data only: reads and
+   cancels go on, and a new order goes out once IBKR answers a server time
+   read;
 3. after every (re)connect, the **account check**: the gateway's managed
    accounts must hold the expected account (or exactly one account when
    none is set), a paper gateway a ``DU`` account and a live gateway a
@@ -155,6 +157,11 @@ class _AuctionRefusedError(Exception):
 #: When an execution known only by its trade day counts as done.
 _END_OF_DAY = day_time(23, 0)
 
+_COMPETING = (
+    "IBKR reports a competing session (10197): someone logged in with the gateway's username "
+    "elsewhere. Use a separate username for the API"
+)
+
 
 class IbkrBroker:
     #: The execution algos IBKR runs itself (roadmap 23.16,
@@ -288,11 +295,6 @@ class IbkrBroker:
     def ensure_ready(self) -> None:
         self._guard("connect", self.client.connect)
         status = self.client.status()
-        if status.competing:
-            raise BrokerUnavailableError(
-                "IBKR reports a competing session (10197): someone logged in with the gateway's "
-                "username elsewhere. Use a separate username for the API."
-            )
         if not status.link_ok:
             raise BrokerUnavailableError(
                 "IB Gateway lost its link to IBKR (1100); waiting for it to come back"
@@ -339,6 +341,19 @@ class IbkrBroker:
             )
         return account
 
+    def _ensure_may_order(self) -> str:
+        """:meth:`_ensure_may_trade` for a new order. After a competing
+        session (10197) IBKR must answer once more first: the notice comes
+        with a quote and nothing takes it back, so an answer is what says
+        the session still works. A cancel never waits for it."""
+        account = self._ensure_may_trade()
+        if self.client.status().competing:
+            try:
+                self._guard("server time", self.client.server_time)
+            except BrokerError as exc:
+                raise BrokerUnavailableError(f"{_COMPETING}. IBKR does not answer: {exc}") from exc
+        return account
+
     @property
     def real_money(self) -> bool:
         """A live gateway trades real money (the stage guard reads it)."""
@@ -372,16 +387,19 @@ class IbkrBroker:
         probe's view; it never raises."""
         try:
             self.ensure_ready()
+            competing = self.client.status().competing
             server_time = self._guard("server time", self.client.server_time)
         except LiveTradingRefusedError as exc:
             fault = "login_refused" if "no managed account" in str(exc) else "wrong_account"
             return LoginCheck(connected=False, detail=str(exc), fault=fault)
         except BrokerUnavailableError as exc:
-            # down, or up without a usable link to IBKR (1100, 10197)
+            # down, or up without a usable link to IBKR (1100)
             fault = "competing_session" if self.client.status().competing else None
             return LoginCheck(connected=False, detail=str(exc), fault=fault)
         except BrokerError as exc:
             return LoginCheck(connected=False, detail=str(exc))
+        if competing:
+            return LoginCheck(connected=False, detail=_COMPETING, fault="competing_session")
         return LoginCheck(
             connected=True,
             detail="logged in",
@@ -409,7 +427,7 @@ class IbkrBroker:
         go out (a plan date, REQ-LEAD-COST-3). Nothing happens without the
         portfolio's ``convert`` policy. The same stage and account guards as
         an order come first, so a refused buy never converts."""
-        account = self._ensure_may_trade()
+        account = self._ensure_may_order()
         self._ensure_not_read_only()
         buys = [o for o in orders if o.side == "buy" and not is_option_id(o.ticker)]
         if self.fx_funding is None or not buys:
@@ -435,7 +453,7 @@ class IbkrBroker:
             self._place(order)
 
     def _place(self, order: Order) -> None:
-        account = self._ensure_may_trade()
+        account = self._ensure_may_order()
         self._ensure_not_read_only()
         if is_option_id(order.ticker):
             # options pass their own gate, which knows a close from an open
@@ -807,9 +825,9 @@ class IbkrBroker:
     def ticker_of(self, contract: IbContract) -> str:
         return self._ticker_of(contract)
 
-    def ensure_may_trade(self) -> str:
-        """The checked account, when this broker may change orders."""
-        return self._ensure_may_trade()
+    def ensure_may_order(self) -> str:
+        """The checked account, when this broker may send a new order."""
+        return self._ensure_may_order()
 
     def find_trade(self, ref: str) -> IbTrade | None:
         return self._find_trade(ref)

@@ -168,7 +168,7 @@ def _leg_contracts(broker: IbkrBroker, combo: ComboOrder) -> list[ResolvedContra
 def place_combo(broker: IbkrBroker, combo: ComboOrder) -> None:
     """A combo as one ``BAG`` order at its net limit. A one-leg combo goes
     out as a plain option order under its leg's client id."""
-    account = broker.ensure_may_trade()
+    account = broker.ensure_may_order()
     ensure_options_allowed(broker, combo.signed_quantities(), combo.effect == "close")
     if len(combo.legs) == 1:
         leg_order = combo.leg_orders()[0]
