@@ -22,6 +22,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { liveReads } from '../../shared/live-reads';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { ErrorState } from '../../shared/ui/states';
 
 /** Every portfolio of yours that follows the strategy. */
 export const EVERY_PORTFOLIO = '';
@@ -53,7 +54,7 @@ export function stoppableStrategies(
 @Component({
   selector: 'app-strategy-stops-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, PermissionNote, TranslatePipe],
+  imports: [ErrorState, ModeStamp, PermissionNote, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="stops-title">
       <div class="section-head">
@@ -70,7 +71,14 @@ export function stoppableStrategies(
             | t
         }}
       </p>
-      @if (active().length) {
+      <!-- A read that failed never looks like "nothing is stopped". -->
+      @if (stops.error(); as err) {
+        <app-error-state
+          [title]="'Could not load the stopped strategies' | t"
+          [error]="err"
+          (retry)="stops.reload()"
+        />
+      } @else if (active().length) {
         <ul class="stop-list" [attr.aria-label]="'Stopped strategies' | t">
           @for (s of active(); track s.id) {
             <li class="stop">
@@ -96,8 +104,21 @@ export function stoppableStrategies(
             </li>
           }
         </ul>
+      } @else {
+        <!-- One line for both, so the answer takes the place of the wait. -->
+        <p class="quiet-line">
+          {{
+            (stops.hasValue() ? 'No strategy is stopped.' : 'Loading the stopped strategies') | t
+          }}
+        </p>
       }
-      @if (strategies().length) {
+      @if (subs.error(); as err) {
+        <app-error-state
+          [title]="'Could not load the strategies you follow' | t"
+          [error]="err"
+          (retry)="subs.reload()"
+        />
+      } @else if (strategies().length) {
         <form class="stop-form" novalidate (submit)="$event.preventDefault(); stop()">
           <div class="field">
             <label for="stop-strategy">{{ 'Strategy' | t }}</label>
@@ -148,7 +169,7 @@ export function stoppableStrategies(
             <app-permission-note permission="killswitch.user" />
           </div>
         </form>
-      } @else if (!active().length) {
+      } @else if (subs.hasValue() && stops.hasValue() && !active().length) {
         <p class="quiet-line">{{ 'You follow no strategy that places orders.' | t }}</p>
       }
     </section>
@@ -157,6 +178,11 @@ export function stoppableStrategies(
     .intro {
       max-width: 68ch;
       color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .quiet-line {
+      margin: var(--space-3) 0 0;
+      color: var(--muted);
       font-size: var(--text-sm);
     }
     .stop-list {
@@ -224,7 +250,7 @@ export class StrategyStopsPanel {
 
   protected readonly every = EVERY_PORTFOLIO;
   protected readonly stops = resource({ loader: () => this.api.strategyStops(false, true) });
-  private readonly subs = resource({ loader: () => this.follows.list() });
+  protected readonly subs = resource({ loader: () => this.follows.list() });
   protected readonly active = computed(() => (this.stops.hasValue() ? this.stops.value() : []));
   protected readonly strategies = computed(() =>
     stoppableStrategies(this.subs.hasValue() ? this.subs.value() : []),

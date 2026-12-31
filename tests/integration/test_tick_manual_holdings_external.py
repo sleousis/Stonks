@@ -91,3 +91,20 @@ def test_the_same_holding_bought_by_a_strategy_is_sold_at_an_external_broker(env
     _record_manual_buy(state, "strategy")
     run_tick(state, lake, registry, SETTINGS, as_of=AS_OF, broker_factory=factory)
     assert "FLAT" in _sold(client)
+
+
+def test_an_option_in_the_account_never_stops_an_exit_and_is_never_traded(env):
+    """The account holds what Stonks does not cover: the run still reads the
+    rest and closes what it owns. It opens nothing while that holding has no
+    price, and says which one (REQ-DATA-LOSS-2)."""
+    lake, state, registry, client, factory = env
+    _record_manual_buy(state, "strategy")
+    client.positions += [
+        {"symbol": "AAPL270115C00100000", "qty": "1", "side": "long", "asset_class": "us_option"},
+        {"symbol": "BAC.PRL", "qty": "2", "side": "long", "asset_class": "us_equity"},
+    ]
+    run_tick(state, lake, registry, SETTINGS, as_of=AS_OF, broker_factory=factory)
+    assert [str(o.symbol) for o in client.submitted] == ["FLAT"]
+    assert _sold(client) == ["FLAT"]
+    [row] = state.sql("SELECT summary_json FROM tick_runs ORDER BY rowid DESC LIMIT 1")
+    assert "AAPL270115C00100000" in row["summary_json"]

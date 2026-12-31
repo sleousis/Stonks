@@ -80,7 +80,7 @@ flowchart LR
 | `[brokers].kind` | Behaviour |
 |------------------|-----------|
 | `simulated` (default) | Fills in memory with the `[backtest.costs]` model; needs no keys. |
-| `alpaca` | Paper by default. Reconciles open orders first, writes each order `pending` before submitting, and books fills only through `execution/reconcile.py`. Live money needs `paper = false` and `allow_live = true`. Keys from `ALPACA_API_KEY` / `ALPACA_SECRET_KEY`. Applies to the default portfolio only. |
+| `alpaca` | Paper by default. A holding Stonks does not cover (an option, a preferred share) keeps the symbol Alpaca gives it, never hides the rest of the account and is never traded. In the default portfolio it has no price, so the run opens nothing new and still closes. Reconciles open orders first, writes each order `pending` before submitting, and books fills only through `execution/reconcile.py`. Live money needs `paper = false` and `allow_live = true`. Keys from `ALPACA_API_KEY` / `ALPACA_SECRET_KEY`. Applies to the default portfolio only. |
 
 Broker connections (`connections/`) sync other brokers' holdings read-only; they do not trade yet.
 

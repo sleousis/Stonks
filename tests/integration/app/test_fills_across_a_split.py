@@ -20,7 +20,7 @@ from stonks.production.live.broker_month import load_ledger as load_month_ledger
 from stonks.production.live.checks import _booked_fills
 from stonks.production.live.downtime import changes_while_off
 from stonks.production.ownership import manual_positions, owned_positions
-from stonks.records.ledger import _fills as recorded_fills
+from stonks.records.ledger import _fills_by_day as recorded_fills
 
 PF = "pf_default"
 #: Nothing else in the seeded book trades it.
@@ -142,7 +142,7 @@ def test_the_time_off_list_shows_the_trade_as_it_was_made(crossed):
 
 
 def test_a_sealed_day_keeps_the_trade_as_it_was_made(crossed):
-    [fill] = [f for f in recorded_fills(crossed, PF, date(2026, 3, 17)) if f["ticker"] == TICKER]
+    [fill] = [f for f in recorded_fills(crossed, PF)["2026-03-17"] if f["ticker"] == TICKER]
     assert (fill["quantity"], fill["price"]) == (4.0, 100.0)
 
 
