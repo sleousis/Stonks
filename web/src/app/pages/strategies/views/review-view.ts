@@ -11,15 +11,21 @@ import { RouterLink } from '@angular/router';
 
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import type { LeaderboardRow } from '../../../api/models';
+import type { BrokerInfo, LeaderboardRow } from '../../../api/models';
 import { StrategiesService } from '../../../api/strategies.service';
 import { SystemService } from '../../../api/system.service';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
-import { brokerName, isRealMoneyBroker } from '../../../shared/governance';
+import {
+  approvalUnreadLine,
+  brokerName,
+  isRealMoneyBroker,
+  tradesRealMoney,
+} from '../../../shared/governance';
 import { keepLoaded } from '../../../shared/ui/data-table/keep-latest';
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
 import { RefreshNote } from '../../../shared/ui/refresh-note';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
+import { realMoneyBooksLine } from '../../orders/tick-confirm';
 import { DECISION_ORDER } from '../decision';
 import { rowDecision } from './ranked-view';
 import { type ReviewRow, ReviewTable } from './review-table';
@@ -97,8 +103,18 @@ export class ReviewView {
     () => this.approved().filter((r) => r.review_due).length,
   );
 
-  protected readonly realMoney = isRealMoneyBroker;
-  protected readonly brokerName = brokerName;
+  /** The stamp beside the money line: LIVE whenever real money can move. */
+  protected readonly realMoney = tradesRealMoney;
+
+  /** What approving does with money, in one sentence. */
+  protected moneyLine(b: BrokerInfo): string {
+    const broker = brokerName(b);
+    if (isRealMoneyBroker(b))
+      return t('Approving lets portfolios at {broker} send real orders for it.', { broker });
+    if (!tradesRealMoney(b))
+      return t('Approving moves no real money: {broker} trades paper money.', { broker });
+    return b.real_money_books === null ? approvalUnreadLine() : realMoneyBooksLine(b);
+  }
 
   constructor() {
     effect(() => {
