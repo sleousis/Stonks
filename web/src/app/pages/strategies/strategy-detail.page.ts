@@ -76,6 +76,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { AskAssistant } from '../../shared/ui/ask-assistant';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
@@ -333,6 +334,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TradingViewScriptPanel,
+    AskAssistant,
     GuardedSection,
     DataUpdates,
     TranslatePipe,

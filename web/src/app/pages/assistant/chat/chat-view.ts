@@ -18,6 +18,7 @@ import { RouterLink } from '@angular/router';
 import { OrderDraftsService } from '../../../api/order-drafts.service';
 import { ANNOUNCER, SHEET_STACK, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
+import { CHAT_PLACE } from '../shell/chat-place';
 import { Composer } from './composer';
 import { composerKeyAction } from './composer-keys';
 import { COPY } from './copy';
@@ -55,6 +56,9 @@ export function rememberScroll(key: string, top: number): void {
   // Storage blocked: positions are not kept.
   writeStored(SCROLL_KEY, { ...all, [key]: Math.round(top) }, SCROLLS, 'session');
 }
+
+/** While the reader scrolls, how often the reading place is noted (CHAT-PHONE-15). */
+const ANCHOR_EVERY_MS = 150;
 
 export function recallScroll(key: string): number | null {
   const v = readStored(SCROLL_KEY, SCROLLS, {}, 'session')[key];
@@ -339,6 +343,10 @@ export function recallScroll(key: string): number | null {
         padding: 0 var(--space-3);
       }
     }
+    /* Beside another page the panel already keeps the margins (CHAT-PHONE-16). */
+    :host-context(.beside) .column {
+      padding: 0;
+    }
   `,
 })
 export class ChatView {
@@ -360,6 +368,7 @@ export class ChatView {
   /** The context share the running or last watched turn reported (CHAT-MEM-5). */
   readonly liveContextPct = computed(() => this.session.contextPct());
   private readonly status = inject(STATUS_PORT);
+  private readonly place = inject(CHAT_PLACE);
   private readonly sheets = inject(SHEET_STACK);
   private readonly announcer = inject(ANNOUNCER);
   private readonly drafts = inject(OrderDraftsService, { optional: true });
@@ -610,6 +619,7 @@ export class ChatView {
     });
     destroyRef.onDestroy(() => {
       clearInterval(tick);
+      if (this.anchorTimer) clearTimeout(this.anchorTimer);
       this.clock.setLive(false);
       this.tabSignal.dispose();
       this.away.dispose();
@@ -689,7 +699,22 @@ export class ChatView {
     // The Ask about this button follows its selection.
     if (this.askAbout()) this.readSelection();
     this.follow.onScroll(this.session.isRunning());
+    this.noteAnchor();
+  }
+
+  private anchorTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * The first message on screen, noted at once and then at most every
+   * ANCHOR_EVERY_MS while the reader scrolls: finding it asks the browser for
+   * every message of a long chat (CHAT-PERF-10).
+   */
+  private noteAnchor(): void {
+    if (this.anchorTimer) return;
     this.anchor.note();
+    this.anchorTimer = setTimeout(() => {
+      this.anchorTimer = null;
+      this.anchor.note();
+    }, ANCHOR_EVERY_MS);
   }
 
   protected onSent(): void {
@@ -791,7 +816,8 @@ export class ChatView {
     const t = e.target instanceof Element ? e.target : null;
     const inChat = !!t && this.host.nativeElement.contains(t);
     const onBody = !t || t === document.body || t === document.documentElement;
-    if (!inChat && !onBody) return;
+    // Beside another page an Escape on the page itself is not for the chat.
+    if (!inChat && (!onBody || this.place.beside)) return;
     if (t?.closest('[role="dialog"], [role="alertdialog"], dialog, [role="menu"]')) return;
     const action = composerKeyAction({
       key: 'Escape',

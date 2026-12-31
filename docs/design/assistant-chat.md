@@ -314,6 +314,7 @@ Page keys (thinking, show all steps, plan, model, mode) are in
 | Ctrl+R | Alt+R | Ctrl+R | Search what you asked |
 | Ctrl+S | Alt+S | Ctrl+S | Stash the box, or bring it back |
 | Ctrl+G | Alt+G | Ctrl+G | Expand the box |
+| Tab | Tab (empty box) | Tab (empty box) | Write the first follow-up question in the box, unsent. The next Tab moves on. |
 | Shift+Tab | Shift+Tab (empty box), Alt+M | Shift+Tab (empty box), Ctrl+M | Change the mode |
 | Alt+T | Alt+T | Ctrl+Shift+T | Thinking on or off |
 | Ctrl+O | Alt+O | Ctrl+O | Show all steps |

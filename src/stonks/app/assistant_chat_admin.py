@@ -35,6 +35,7 @@ from stonks.assistant import chat_retention
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.chat_store import now_iso
 from stonks.assistant.eval_gate import baseline_allows, eval_candidates, load_baseline
+from stonks.assistant.first_words import first_words
 from stonks.assistant.guard import FREEZE_AUDIT_ACTION
 from stonks.assistant.privacy import scrub
 from stonks.auth.policy import Permission, require
@@ -281,8 +282,18 @@ class ChatAdminMixin:
                     [since],
                 )
             }
+            times: dict[tuple[Any, Any], list[tuple[Any, Any]]] = {}
+            for r in state.sql(
+                "SELECT model, prompt_version, ttft_ms, load_ms FROM assistant_turns"
+                " WHERE ttft_ms IS NOT NULL AND started_at >= ?",
+                [since],
+            ):
+                key = (r["model"], r["prompt_version"])
+                times.setdefault(key, []).append((r["ttft_ms"], r["load_ms"]))
+            warm = {key: first_words(turns) for key, turns in times.items()}
             people = self._usage_by_person(state, since)
             AuditLog(state).record_admin_read(principal.actor, "assistant_usage")
+        none = first_words([])
         return AssistantMetricsView(
             people=people,
             rows=[
@@ -293,6 +304,10 @@ class ChatAdminMixin:
                     thumbs_down_rate=(r["downs"] / r["rated"]) if r["rated"] else None,
                     unverified_share=r["unverified"],
                     ttft_p50_ms=ttft.get((r["model"], r["prompt_version"])),
+                    warm_answers=(w := warm.get((r["model"], r["prompt_version"]), none)).answers,
+                    warm_ttft_p50_ms=w.p50_ms,
+                    warm_ttft_p95_ms=w.p95_ms,
+                    warm_on_goal=w.on_goal,
                     tokens_per_second=r["tps"],
                     failed_share=r["failed"],
                 )

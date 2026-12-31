@@ -471,8 +471,17 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
       padding: var(--space-5) 0 0;
     }
     @include bp.from-tablet {
+      /* Side by side while there is room: the assistant can stand beside the
+         page and take a part of it (CHAT-PHONE-16). */
       .new {
-        grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+        display: flex;
+        flex-wrap: wrap;
+      }
+      .new-text {
+        flex: 0 1 15rem;
+      }
+      .new-fields {
+        flex: 1 1 20rem;
       }
     }
     .new-text h3 {

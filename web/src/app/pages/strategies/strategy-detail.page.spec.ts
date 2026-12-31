@@ -745,7 +745,7 @@ describe('StrategyDetailPage', () => {
     const labels = [...el.querySelectorAll('app-page-header button')].map((b) =>
       b.textContent?.trim(),
     );
-    expect(labels).toEqual([LIFECYCLE.paper.label]);
+    expect(labels).toEqual([LIFECYCLE.paper.label, 'Ask the assistant']);
   });
 
   it('shows the LIVE stamp by the title of an approved strategy on a real broker', async () => {

@@ -26,10 +26,12 @@ from email.utils import formatdate
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
 #: Files the browser must revalidate on every fetch.
-NO_CACHE_FILES = frozenset({"index.html", "ngsw-worker.js", "ngsw.json", "safety-worker.js"})
+NO_CACHE_FILES = frozenset(
+    {"index.html", "ngsw-worker.js", "ngsw.json", "safety-worker.js", "stonks-worker.js"}
+)
 #: Media types by suffix that platform MIME tables often lack.
 MEDIA_TYPES = {".webmanifest": "application/manifest+json"}
 
@@ -104,6 +106,15 @@ def _file_response(path: Path, request: Request) -> Response:
 def mount_spa(app: FastAPI, dist: Path) -> None:
     root = dist.resolve()
     index = root / "index.html"
+
+    @app.post("/share-target", include_in_schema=False)
+    def share_target() -> Response:
+        """A share from another app that no service worker took (CHAT-PHONE-12).
+
+        The worker answers this path itself. A phone whose worker is gone lands
+        here: the body is never read, and the assistant says to share it again.
+        """
+        return RedirectResponse("/assistant?share_id=lost", status_code=303)
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def spa(full_path: str, request: Request) -> Response:

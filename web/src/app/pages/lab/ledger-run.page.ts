@@ -21,6 +21,7 @@ import { timeSplitText } from '../../shared/lab-results/time-split-line';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ExportButton } from '../../shared/ui/export-button';
+import { AskAssistant } from '../../shared/ui/ask-assistant';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ResearchOnly } from '../../shared/ui/research-only';
 import { StatTile } from '../../shared/ui/stat-tile';
@@ -71,6 +72,7 @@ export function searchName(tuner: string): string {
   selector: 'app-ledger-run-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AskAssistant,
     GuardedSection,
     TranslatePipe,
     RouterLink,
@@ -116,6 +118,9 @@ export function searchName(tuner: string): string {
           [ghost]="true"
           [runId]="runId()"
         />
+      }
+      @if (run.hasValue()) {
+        <app-ask-assistant actions kind="run" [itemId]="runId()" />
       }
     </app-page-header>
     <app-lab-nav />

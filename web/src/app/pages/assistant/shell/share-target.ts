@@ -1,12 +1,16 @@
 /**
  * The installed app's share target (CHAT-PHONE-12). The manifest's
- * `share_target` opens `/assistant` with these query params when someone
- * shares text or a link from another app. The page turns them into the new
- * chat's draft, so nothing is sent until the person presses Send.
+ * `share_target` posts what someone shares from another app to the service
+ * worker (`public/stonks-worker.js`), which keeps it and opens `/assistant`
+ * with `share_id`. The page puts the text in the new chat's draft and
+ * attaches the files, so nothing is sent until the person presses Send.
  *
- * Shared files (a screenshot) need a POST that only a custom service worker
- * can take, so this target takes text and links only.
+ * An app installed before files were taken still opens `/assistant` with the
+ * text itself in the three older params until the phone reads the new manifest.
  */
+/** The id of a share the service worker kept; any other value means it was lost. */
+export const SHARE_ID = 'share_id';
+
 export const SHARE_PARAMS = {
   title: 'share_title',
   text: 'share_text',
@@ -36,7 +40,7 @@ export function sharedText(params: Params): string | null {
 
 /** Whether the URL carries any share param (to strip them after reading). */
 export function hasShareParams(params: Params): boolean {
-  return Object.values(SHARE_PARAMS).some((k) => k in params);
+  return SHARE_ID in params || Object.values(SHARE_PARAMS).some((k) => k in params);
 }
 
 /** A share goes under any unsent text, never over it. */

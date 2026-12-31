@@ -23,7 +23,7 @@ import { ChatSession } from './chat-session';
 import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
 import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
-import { FollowUpChips } from './follow-up-chips';
+import { FollowUpChips, chipsAnswer } from './follow-up-chips';
 import type { FeedbackChoice, MessageAction, OtherModel } from './message-actions';
 import { MessageAnswer } from './message-answer';
 import { ReturnLines } from './return-lines';
@@ -314,13 +314,9 @@ export class Transcript {
     () => [...this.messages()].reverse().find((m) => m.role === 'user')?.key ?? null,
   );
   /** The newest answer, once it finished and nothing was sent after it: its chips show. */
-  protected readonly followUpKey = computed(() => {
-    if (this.running()) return null;
-    const last = this.messages().at(-1);
-    return last?.role === 'assistant' && !last.streaming && last.ending === 'answered'
-      ? last.key
-      : null;
-  });
+  protected readonly followUpKey = computed(
+    () => chipsAnswer(this.messages(), this.running())?.key ?? null,
+  );
   private readonly lastUser = computed(
     () => [...this.messages()].reverse().find((m) => m.role === 'user' && m.id !== null) ?? null,
   );

@@ -73,7 +73,8 @@ export const appConfig: ApplicationConfig = {
     // Registered after load and idle, so its install never delays a page.
     // Keeps an open console on the deployed version (checks, then reloads at a safe moment).
     provideAppInitializer(() => inject(AppUpdateService).start()),
-    provideServiceWorker('ngsw-worker.js', {
+    // stonks-worker.js is Angular's worker plus the share target for files (CHAT-PHONE-12).
+    provideServiceWorker('stonks-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: () => afterLoadAndIdle(),
     }),

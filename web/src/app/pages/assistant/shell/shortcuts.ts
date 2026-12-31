@@ -190,7 +190,11 @@ export function SHORTCUT_SHEET(mac: boolean): readonly ShortcutRow[] {
     { keys: '/', action: t('Commands and skills, at the start or after a space') },
     { keys: '@', action: t('Add an instrument, portfolio, strategy or other item') },
     { keys: '?', action: t('This list, in an empty message box'), single: true },
-    { keys: t('Tab or Right'), action: t('Accept the highlighted row') },
+    {
+      keys: t('Tab or Right'),
+      action: t('Accept the highlighted row'),
+      note: t('In an empty message box it writes the first follow-up question.'),
+    },
     {
       keys: '/',
       action: t('Go to the message box, outside a text field'),

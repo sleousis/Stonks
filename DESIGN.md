@@ -468,6 +468,9 @@ The values strip (`<app-values-strip>`) stands between the control row and the s
 ### Script File
 `<app-tradingview-script>` hands a strategy over as a file. It stands under Ship and on the strategy's page as a plain section with one secondary button, Make the script, because the cobalt primary of the view belongs to Put on trial. Once made, the file is one line, its name in Martian Mono and which rules it holds beside it in ink-2, with Download and Copy under it. What the script leaves out and what differs follow at once as two hairline lists, side by side from 768px and never folded away, so nobody takes the file without passing them. The script itself is folded under Read the script: mono on the sunk ground, the comments in muted ink so the rules stand out, scrolling inside its own box. A strategy that cannot become a script gets one warning callout with the reasons and no buttons. TradingView is a word here, never a logo.
 
+### Assistant Beside a Page
+Ask the assistant is a ghost button in the page header, after the page's own actions. From 768px it opens a column at the right edge, 320 to 440px wide, under the pinned header: the page colour, one hairline on its left, no shadow and no scrim, because the page beside it stays in use and gives up the width. Its head row is the name in Archivo bold with Open full page and Close as compact ghost buttons. Inside is the chat page in its one-column form. What the page is about stands in the message box as a removable reference and changes with the page. On a phone the button opens the chat page itself. The panel slides in 12px over 160ms, and not at all under reduced motion.
+
 ### Toasts
 `success`, `info` and `error` take one optional action (a label plus a link or a function, such as "View halts", "Undo", "Reload"). A toast with an action stays at least 10 seconds. A small leading icon marks the tone, never a bar down one side.
 

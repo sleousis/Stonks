@@ -121,6 +121,22 @@ describe('AssistantMetricsPage', () => {
     expect(pct(null)).toBe('–');
   });
 
+  it('CHAT-PERF-14: a loaded model is held to the 3 s and 8 s goal, once there are enough answers', async () => {
+    const row = (onGoal: boolean | null, answers = 64) => ({
+      metrics: vi.fn(async () => ({
+        rows: [{ ...ROWS[0], warm: { answers, p50S: 2.1, p95S: 9.4, onGoal } }],
+      })),
+    });
+    const { el } = await render(api(row(false)));
+    const line = el.querySelector('[data-testid="speed-goal"]')!.textContent!;
+    expect(line).toContain('Slower than the goal');
+    expect(line).toContain('half the answers start within 2.1 s and 19 in 20 within 9.4 s');
+    TestBed.resetTestingModule();
+    const few = (await render(api(row(null, 4)))).el.querySelector('[data-testid="speed-goal"]')!;
+    expect(few.querySelector('app-status-pill')).toBeNull();
+    expect(few.textContent).toContain('Too few answers to judge yet: 4 so far.');
+  });
+
   it('CHAT-OBS-12: shows whether the model answers, is loaded, its GPU share and real context', async () => {
     const { el } = await render();
     const facts = el.querySelector('[data-testid="model-facts"]')!.textContent!;

@@ -20391,6 +20391,22 @@ export type MetricsRowView = {
      * Unverifiedshare
      */
     unverifiedShare?: number | null;
+    /**
+     * Warmanswers
+     */
+    warmAnswers?: number;
+    /**
+     * Warmongoal
+     */
+    warmOnGoal?: boolean | null;
+    /**
+     * Warmttftp50Ms
+     */
+    warmTtftP50Ms?: number | null;
+    /**
+     * Warmttftp95Ms
+     */
+    warmTtftP95Ms?: number | null;
 };
 
 /**

@@ -273,6 +273,7 @@ class OpenAICompatibleModel(ChatModel):
         *,
         api_key: str | None = None,
         timeout: float = 120.0,
+        connect_timeout: float = 3.0,
         transport: httpx2.AsyncBaseTransport | None = None,
         thinking: bool = False,
         supports_thinking: bool = False,
@@ -284,6 +285,7 @@ class OpenAICompatibleModel(ChatModel):
         self.supports_thinking = supports_thinking
         self._api_key = api_key or None
         self._timeout = timeout
+        self._connect = connect_timeout
         self._transport = transport
         #: Ollama's extension to the OpenAI API: how long the model stays
         #: loaded after this request. None sends nothing (other servers).
@@ -347,7 +349,12 @@ class OpenAICompatibleModel(ChatModel):
         acc = _Accumulator()
         try:
             async with (
-                httpx2.AsyncClient(timeout=self._timeout, transport=self._transport) as http,
+                httpx2.AsyncClient(
+                    # its own short bound: a server that is off is said at once,
+                    # not after the wait for a first word (CHAT-FAIL-15)
+                    timeout=httpx2.Timeout(self._timeout, connect=self._connect),
+                    transport=self._transport,
+                ) as http,
                 http.stream(
                     "POST", f"{self.base_url}/chat/completions", json=body, headers=headers
                 ) as resp,
@@ -377,6 +384,10 @@ class OpenAICompatibleModel(ChatModel):
                             yield delta
         except ModelError:
             raise
+        except httpx2.ConnectTimeout:
+            from stonks.assistant.errors import ModelTimeout  # errors imports this module
+
+            raise ModelTimeout("model_connect_timeout", self._connect) from None
         except (httpx2.TransportError, httpx2.TimeoutException) as exc:
             raise ModelError(
                 self.redact(
