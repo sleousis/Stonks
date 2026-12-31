@@ -260,6 +260,7 @@
   "Weight": "Βάρος",
   "My portfolio": "Το χαρτοφυλάκιό μου",
   "Could not load your portfolio": "Δεν φορτώθηκε το χαρτοφυλάκιό σας",
+  "Could not load your portfolios": "Δεν φορτώθηκαν τα χαρτοφυλάκιά σας",
   "No portfolio": "Χωρίς χαρτοφυλάκιο",
   "No change yet": "Καμία μεταβολή ακόμη",
   "The value curve starts once the portfolio has two days of history.": "Η καμπύλη αξίας ξεκινά όταν το χαρτοφυλάκιο έχει ιστορικό δύο ημερών.",

@@ -69,10 +69,13 @@ export class PortfolioContextService {
   private generation = 0;
   private failures = 0;
   private readonly askedBeforeSignal = signal(false);
+  private readonly errorSignal = signal<unknown>(null);
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly options = this.optionsSignal.asReadonly();
   readonly state = this.stateSignal.asReadonly();
+  /** Why the list could not be read, while there is none to show. */
+  readonly error = this.errorSignal.asReadonly();
   /**
    * A read of the list has failed, so a running one is a repeat. Pages stay
    * up during it: taking them away would lose a half-written order.
@@ -195,6 +198,7 @@ export class PortfolioContextService {
       if (generation !== this.generation) return;
       this.failures = 0;
       this.optionsSignal.set(list);
+      this.errorSignal.set(null);
       this.stateSignal.set('ready');
       const id = this.chosen();
       if (id && !list.some((p) => p.id === id)) this.select(null);
@@ -207,6 +211,7 @@ export class PortfolioContextService {
         return;
       }
       this.optionsSignal.set([]);
+      this.errorSignal.set(err);
       this.askedBeforeSignal.set(true);
       this.stateSignal.set(missing ? 'missing' : 'failed');
       if (!missing) this.scheduleRetry();
