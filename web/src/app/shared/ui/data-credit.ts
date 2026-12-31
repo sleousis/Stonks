@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 import { IngestService } from '../../api/ingest.service';
 import { SessionService } from '../../core/auth/session.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { sourceLabel } from '../../pages/data/data-labels';
+import { sourceLabel } from '../source-label';
 
 /**
  * Names the provider the market data comes from, "Market data: EODHD", in

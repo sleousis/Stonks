@@ -1,7 +1,11 @@
 import { Injectable } from '@angular/core';
 
 import { allItems, unwrap } from './api-call';
-import { declineAccessRequest, listAccessRequests, requestTraderAccess } from './generated/sdk.gen';
+import {
+  declineAccessRequest,
+  listAccessRequests,
+  requestTraderAccess,
+} from './generated/sdk/people.gen';
 
 /**
  * Asking for trader access, and answering those who asked (REQ-UX-ROLE-10).

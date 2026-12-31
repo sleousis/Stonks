@@ -12,10 +12,10 @@ Steps:
    debugging port, so Lighthouse measures the signed-in pages.
 2. Reflow: each page at 320 x 640 CSS px. A page wider than its viewport
    scrolls sideways (WCAG 1.4.10) and gets a warning.
-3. Lighthouse (``npx lighthouse``, performance only, phone form factor,
-   Fast 4G with a 4x slower CPU) on Today, Portfolio and Strategies,
-   ``--runs`` times each. The median of each metric is checked against
-   :data:`BUDGETS`.
+3. Lighthouse (``npx lighthouse``, phone form factor, Fast 4G with a 4x
+   slower CPU) on Today, Portfolio and Strategies, ``--runs`` times each. The
+   median of each metric is checked against :data:`BUDGETS`, and every audit
+   of :data:`CATEGORIES` that fails is named.
 4. Web vitals (:mod:`tests.e2e.web_vitals`): cold loads with the CPU and the
    link really slowed, :data:`LOADS` times each, read at the 75th percentile
    (:data:`VITALS`). Today's largest paint is also read at the median
@@ -182,6 +182,10 @@ BUDGETS: dict[str, tuple[str, float, str]] = {
     "total-blocking-time": ("TBT", 200.0, "ms"),
 }
 
+#: Lighthouse categories every page passes in full, by the name in the report.
+#: Accessibility has its own gate that fails the build (test_accessibility.py).
+CATEGORIES: dict[str, str] = {"best-practices": "Best practices", "seo": "SEO"}
+
 #: The narrowest phone the console supports (WCAG 1.4.10 reflow).
 REFLOW_WIDTH = 320
 
@@ -215,6 +219,25 @@ def metrics_of(report: Mapping[str, object]) -> dict[str, float]:
         if isinstance(value, int | float):
             out[audit_id] = float(value)
     return out
+
+
+def category_findings(page: str, report: Mapping[str, Any]) -> list[Finding]:
+    """A finding for each category under 100, with the audits that failed."""
+    found: list[Finding] = []
+    categories, audits = report.get("categories") or {}, report.get("audits") or {}
+    for key, label in CATEGORIES.items():
+        category = categories.get(key) or {}
+        score = category.get("score")
+        if score is None:
+            found.append(Finding(page, f"{label} was not measured"))
+        elif score < 1:
+            failed = [
+                ref["id"]
+                for ref in category.get("auditRefs", [])
+                if ref.get("weight") and (audits.get(ref["id"]) or {}).get("score") not in (None, 1)
+            ]
+            found.append(Finding(page, f"{label} is {score * 100:.0f} of 100: {', '.join(failed)}"))
+    return found
 
 
 def median_metrics(runs: Sequence[Mapping[str, float]]) -> dict[str, float]:
@@ -361,7 +384,7 @@ def vitals_tables(
 # ---- the run (needs the e2e stack, Chromium and Node) ----------------------------
 
 
-def _lighthouse(url: str, port: int, out: Path) -> dict[str, float]:
+def _lighthouse(url: str, port: int, out: Path) -> dict[str, Any]:
     npx = shutil.which("npx")
     if npx is None:
         raise RuntimeError("npx is not on PATH; Lighthouse needs Node")
@@ -371,7 +394,7 @@ def _lighthouse(url: str, port: int, out: Path) -> dict[str, float]:
         LIGHTHOUSE,
         url,
         f"--port={port}",
-        "--only-categories=performance",
+        f"--only-categories={','.join(('performance', *CATEGORIES))}",
         "--form-factor=mobile",
         "--disable-storage-reset",
         "--output=json",
@@ -380,7 +403,7 @@ def _lighthouse(url: str, port: int, out: Path) -> dict[str, float]:
         *THROTTLING,
     ]
     subprocess.run(cmd, check=True, timeout=300)
-    return metrics_of(json.loads(out.read_text(encoding="utf-8")))
+    return json.loads(out.read_text(encoding="utf-8"))
 
 
 def run(out_dir: Path, runs: int) -> int:
@@ -419,14 +442,16 @@ def run(out_dir: Path, runs: int) -> int:
                     widths[name] = width
                     if f := reflow_finding(name, width, REFLOW_WIDTH):
                         findings.append(f)
-                    reports: list[dict[str, float]] = []
+                    reports: list[dict[str, Any]] = []
                     for i in range(runs):
                         target = out_dir / f"{name.lower()}-{i + 1}.json"
                         try:
                             reports.append(_lighthouse(stack.base_url + path, port, target))
                         except (subprocess.SubprocessError, OSError, ValueError) as exc:
                             findings.append(Finding(name, f"Lighthouse run {i + 1} failed: {exc}"))
-                    medians[name] = median_metrics(reports)
+                    medians[name] = median_metrics([metrics_of(r) for r in reports])
+                    if reports:
+                        findings.extend(category_findings(name, reports[-1]))
                     findings.extend(budget_findings(name, medians[name]))
                 context.close()
                 browser = pw.chromium.launch(headless=True)

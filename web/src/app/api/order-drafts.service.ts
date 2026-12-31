@@ -8,7 +8,7 @@ import {
   listOrderDrafts,
   recheckOrderDraft,
   rejectOrderDraft,
-} from './generated/sdk.gen';
+} from './generated/sdk/orders.gen';
 import type { OrderDraftCreate } from './generated/types.gen';
 
 /**

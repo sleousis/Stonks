@@ -1027,7 +1027,7 @@ class ConnectionService:
 
         portfolio = owned_portfolio(self._state, scope, portfolio_id)
         if not portfolio.broker_connection_id or not portfolio.external_account_id:
-            raise ConnectionsError(f"portfolio {portfolio_id!r} is not linked to a broker account")
+            raise ConnectionsError("this portfolio is not linked to a broker account")
         record = owned_connection(self._state, scope, portfolio.broker_connection_id)
         cls = enabled_provider(self.config, record.provider)
         gate = trading_gate(cls, self.config)

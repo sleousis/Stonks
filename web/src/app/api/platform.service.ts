@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { getPlatform, getPlatformHistory, getPlatformLogs } from './generated/sdk.gen';
+import { getPlatform, getPlatformHistory, getPlatformLogs } from './generated/sdk/platform.gen';
 
 /** Which lines of a native log file: all, or errors or warnings only. */
 export type PlatformLogLevel = 'error' | 'warning' | null;

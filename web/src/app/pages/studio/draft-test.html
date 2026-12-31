@@ -7,7 +7,7 @@
         id="t-run-quick"
         type="button"
         class="btn"
-        [class.btn-primary]="!quick.result.value() && !backtest.result.value()"
+        [class.btn-primary]="!quick.result.value()"
         [disabled]="quick.busy() || !canLab()"
         [attr.aria-busy]="quick.busy()"
         (click)="runQuick()"
@@ -70,416 +70,446 @@
   </section>
 }
 
-<!-- Setup --------------------------------------------------------------------->
-<section *appSection class="panel" aria-labelledby="test-setup-title">
-  <div class="panel-head">
-    <h2 id="test-setup-title">{{ 'Test setup' | t }}</h2>
-    <span class="muted">{{ 'Shared by the backtest and the lab run' | t }}</span>
-  </div>
-  <div class="panel-body">
-    <div class="form-grid form-grid-2 wide">
-      @if (ownList(); as list) {
-        <!-- It chooses from a stored list, so every test reads its members of the day. -->
-        <p class="span-all own-list">
-          {{
-            'Tests this strategy on the members of {list}, as they were on each day.' | t: { list }
-          }}
-        </p>
-      } @else {
-        <app-ticker-input
-          class="span-all"
-          idPrefix="t-tickers"
-          [label]="'Tickers' | t"
-          [tickers]="tickers()"
-          [error]="submitted() ? tickersError() : null"
-          [hint]="tickersHint()"
-          (tickersChange)="tickersText.set($event.join(', '))"
-          (unresolvedChange)="unresolved.set($event)"
-        />
-      }
-      <div class="field">
-        <label for="t-start">{{ 'From' | t }}</label>
-        <input
-          id="t-start"
-          class="input"
-          type="date"
-          [attr.aria-invalid]="submitted() && !!windowError()"
-          [value]="start()"
-          (change)="start.set($any($event.target).value)"
-        />
-      </div>
-      <div class="field">
-        <label for="t-end">{{ 'To' | t }}</label>
-        <input
-          id="t-end"
-          class="input"
-          type="date"
-          [attr.aria-invalid]="submitted() && !!windowError()"
-          [value]="end()"
-          (change)="end.set($any($event.target).value)"
-        />
-        @if (submitted() && windowError(); as e) {
-          <p class="error">{{ e }}</p>
-        }
-      </div>
-      <div class="field">
-        <label for="t-cash">{{ 'Starting cash' | t }}</label>
-        <input
-          id="t-cash"
-          class="input"
-          type="number"
-          min="1"
-          step="any"
-          inputmode="decimal"
-          [value]="initialCash()"
-          (change)="initialCash.set(numberValue($any($event.target).value, 10000))"
-        />
-      </div>
-      <app-account-currency-field
-        idPrefix="t"
-        [value]="accountCurrency()"
-        (picked)="accountCurrency.set($event)"
-      />
-      @if (checks(); as c) {
-        <app-practice-note
-          class="span-all"
-          [draftId]="draft().id"
-          [checks]="c"
-          (moved)="checks.set($event)"
-        />
-      }
-      @if (lockboxShown()) {
-        <app-lockbox-note
-          class="span-all"
-          idPrefix="t"
-          [end]="lockboxCapped() ? end() : labEnd()"
-          [capped]="lockboxCapped()"
-          [practiceEnd]="practiceEnd()"
-          [reason]="lockboxReason()"
-          [canOpen]="!isRule()"
-          (fix)="end.set($event)"
-          (reasonChange)="lockboxReason.set($event)"
-        />
-      }
-      @if (labWindowError(); as e) {
-        <div class="span-all lab-window-error">
-          <p class="error">{{ e }}</p>
-          <button type="button" class="btn" id="t-lockbox-fix" (click)="useLabWindow()">
-            {{
-              practiceEnd()
-                ? ('Use the two years before it' | t)
-                : ('Use two years before the lockbox' | t)
-            }}
-          </button>
-        </div>
-      }
+<!-- One main test (U-18): a rule draft's own dates, comparison and lab run fold under it. -->
+@if (isRule()) {
+  <details class="others" [open]="moreOpen()" (toggle)="moreOpen.set($any($event.target).open)">
+    <summary>
+      <span class="disclosure-chev" aria-hidden="true"></span>
+      <span>
+        <span class="others-title">{{ 'More ways to test' | t }}</span>
+        <span class="hint">{{
+          'Your own stocks and dates, two backtests side by side, the lab run that checks for luck, and the final check.'
+            | t
+        }}</span>
+      </span>
+    </summary>
+    <div class="others-body">
+      <ng-container [ngTemplateOutlet]="fullTests" />
     </div>
-    <!-- Costs, candle size and how often it decides: sensible defaults, tucked away (NB-07). -->
-    <details class="more">
-      <summary>
-        <span class="disclosure-chev" aria-hidden="true"></span>{{ 'More options' | t }}
-      </summary>
+  </details>
+} @else {
+  <ng-container [ngTemplateOutlet]="fullTests" />
+}
+
+<ng-template #fullTests>
+  <!-- Setup --------------------------------------------------------------------->
+  <section *appSection class="panel" aria-labelledby="test-setup-title">
+    <div class="panel-head">
+      <h2 id="test-setup-title">{{ 'Test setup' | t }}</h2>
+      <span class="muted">{{ 'Shared by the backtest and the lab run' | t }}</span>
+    </div>
+    <div class="panel-body">
       <div class="form-grid form-grid-2 wide">
-        <app-cost-field
-          idPrefix="t"
-          [value]="costForm()"
-          [costModels]="presets()"
-          [errors]="costErrors()"
-          [note]="costNote()"
-          (patch)="patchCost($event)"
-        />
+        @if (ownList(); as list) {
+          <!-- It chooses from a stored list, so every test reads its members of the day. -->
+          <p class="span-all own-list">
+            {{
+              'Tests this strategy on the members of {list}, as they were on each day.'
+                | t: { list }
+            }}
+          </p>
+        } @else {
+          <app-ticker-input
+            class="span-all"
+            idPrefix="t-tickers"
+            [label]="'Tickers' | t"
+            [tickers]="tickers()"
+            [error]="submitted() ? tickersError() : null"
+            [hint]="tickersHint()"
+            (tickersChange)="tickersText.set($event.join(', '))"
+            (unresolvedChange)="unresolved.set($event)"
+          />
+        }
         <div class="field">
-          <label for="t-interval">{{ 'Each candle is' | t }}</label>
-          <select id="t-interval" class="input" (change)="interval.set($any($event.target).value)">
-            @for (iv of intervals; track iv) {
-              <option [selected]="iv === interval()" [value]="iv">{{ intervalWord(iv) }}</option>
-            }
-          </select>
+          <label for="t-start">{{ 'From' | t }}</label>
+          <input
+            id="t-start"
+            class="input"
+            type="date"
+            [attr.aria-invalid]="submitted() && !!windowError()"
+            [value]="start()"
+            (change)="start.set($any($event.target).value)"
+          />
         </div>
         <div class="field">
-          <label for="t-rebalance">{{ 'Decide every (candles)' | t }}</label>
+          <label for="t-end">{{ 'To' | t }}</label>
           <input
-            id="t-rebalance"
+            id="t-end"
+            class="input"
+            type="date"
+            [attr.aria-invalid]="submitted() && !!windowError()"
+            [value]="end()"
+            (change)="end.set($any($event.target).value)"
+          />
+          @if (submitted() && windowError(); as e) {
+            <p class="error">{{ e }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="t-cash">{{ 'Starting cash' | t }}</label>
+          <input
+            id="t-cash"
             class="input"
             type="number"
             min="1"
-            step="1"
-            inputmode="numeric"
-            [value]="rebalanceEvery()"
-            (change)="rebalanceEvery.set(numberValue($any($event.target).value, 1))"
+            step="any"
+            inputmode="decimal"
+            [value]="initialCash()"
+            (change)="initialCash.set(numberValue($any($event.target).value, 10000))"
           />
         </div>
-      </div>
-    </details>
-  </div>
-</section>
-
-<!-- Backtest ------------------------------------------------------------------>
-<section *appSection class="panel" aria-labelledby="bt-title">
-  <div class="panel-head">
-    <h2 id="bt-title">{{ 'Backtest' | t }}</h2>
-    <button
-      id="t-run-backtest"
-      type="button"
-      class="btn"
-      [class.btn-primary]="!backtest.result.value()"
-      [disabled]="backtest.busy() || !canLab()"
-      [attr.aria-busy]="backtest.busy()"
-      (click)="runBacktest()"
-    >
-      {{ backtest.busy() ? ('Running…' | t) : ('Run backtest' | t) }}
-    </button>
-  </div>
-  @if (!canLab()) {
-    <div class="lock-note"><app-permission-note permission="lab.run" /></div>
-  }
-  @if (backtest.handle(); as h) {
-    <div class="job">
-      <app-job-progress [label]="'Backtest' | t" [handle]="h" [result]="backtest.result">
-        <button jobActions type="button" class="btn btn-tertiary" (click)="cancel(h)">
-          {{ 'Cancel' | t }}
-        </button>
-        @if (backtest.canRetry()) {
-          <div class="job-retry">
-            <button type="button" class="btn" [disabled]="!canLab()" (click)="retryBacktest()">
-              {{ 'Try again' | t }}
+        <app-account-currency-field
+          idPrefix="t"
+          [value]="accountCurrency()"
+          (picked)="accountCurrency.set($event)"
+        />
+        @if (checks(); as c) {
+          <app-practice-note
+            class="span-all"
+            [draftId]="draft().id"
+            [checks]="c"
+            (moved)="checks.set($event)"
+          />
+        }
+        @if (lockboxShown()) {
+          <app-lockbox-note
+            class="span-all"
+            idPrefix="t"
+            [end]="lockboxCapped() ? end() : labEnd()"
+            [capped]="lockboxCapped()"
+            [practiceEnd]="practiceEnd()"
+            [reason]="lockboxReason()"
+            [canOpen]="!isRule()"
+            (fix)="end.set($event)"
+            (reasonChange)="lockboxReason.set($event)"
+          />
+        }
+        @if (labWindowError(); as e) {
+          <div class="span-all lab-window-error">
+            <p class="error">{{ e }}</p>
+            <button type="button" class="btn" id="t-lockbox-fix" (click)="useLabWindow()">
+              {{
+                practiceEnd()
+                  ? ('Use the two years before it' | t)
+                  : ('Use two years before the lockbox' | t)
+              }}
             </button>
-            <span class="hint">{{
-              'Same tickers, dates and tests, on the rules as they are now.' | t
-            }}</span>
           </div>
         }
-      </app-job-progress>
-      @if (backtest.startedAt(); as at) {
-        <p class="hint">{{ 'Started {ago}' | t: { ago: (at | ago) } }}</p>
-      }
+      </div>
+      <!-- Costs, candle size and how often it decides: sensible defaults, tucked away (NB-07). -->
+      <details class="more">
+        <summary>
+          <span class="disclosure-chev" aria-hidden="true"></span>{{ 'More options' | t }}
+        </summary>
+        <div class="form-grid form-grid-2 wide">
+          <app-cost-field
+            idPrefix="t"
+            [value]="costForm()"
+            [costModels]="presets()"
+            [errors]="costErrors()"
+            [note]="costNote()"
+            (patch)="patchCost($event)"
+          />
+          <div class="field">
+            <label for="t-interval">{{ 'Each candle is' | t }}</label>
+            <select
+              id="t-interval"
+              class="input"
+              (change)="interval.set($any($event.target).value)"
+            >
+              @for (iv of intervals; track iv) {
+                <option [selected]="iv === interval()" [value]="iv">{{ intervalWord(iv) }}</option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label for="t-rebalance">{{ 'Decide every (candles)' | t }}</label>
+            <input
+              id="t-rebalance"
+              class="input"
+              type="number"
+              min="1"
+              step="1"
+              inputmode="numeric"
+              [value]="rebalanceEvery()"
+              (change)="rebalanceEvery.set(numberValue($any($event.target).value, 1))"
+            />
+          </div>
+        </div>
+      </details>
     </div>
-  }
-  @if (backtest.shortHistory(); as s) {
-    <app-short-history-note class="panel-body" [short]="s" />
-  }
-  @if (backtest.result.value(); as r) {
-    <div class="panel-body">
-      @if (backtestOld()) {
-        <p class="old callout" data-tone="warn" role="status">
-          {{
-            'This result is about the rules before your last change. Test again to see the rules as they are now.'
-              | t
-          }}
-        </p>
-      }
-      @if (noTrades(r) && !r.summary) {
-        <p class="no-trades" role="status">
-          {{
-            'No trades: the buy rule was never true on these tickers and dates. Try more tickers, a longer window or a looser rule.'
-              | t
-          }}
-        </p>
-        @if (r.checks; as c) {
-          <app-test-check-note [check]="c" />
-        }
-      } @else {
-        <app-backtest-result
-          [result]="r"
-          [actions]="actions"
-          (act)="act($event)"
-          [explains]="isRule()"
-          (why)="explain($event, backtest)"
-        />
-      }
+  </section>
+
+  <!-- Backtest ------------------------------------------------------------------>
+  <section *appSection class="panel" aria-labelledby="bt-title">
+    <div class="panel-head">
+      <h2 id="bt-title">{{ 'Backtest' | t }}</h2>
+      <button
+        id="t-run-backtest"
+        type="button"
+        class="btn"
+        [class.btn-primary]="!isRule() && !backtest.result.value()"
+        [disabled]="backtest.busy() || !canLab()"
+        [attr.aria-busy]="backtest.busy()"
+        (click)="runBacktest()"
+      >
+        {{ backtest.busy() ? ('Running…' | t) : ('Run backtest' | t) }}
+      </button>
     </div>
-  } @else if (!backtest.handle()) {
-    <p class="panel-body muted">
-      {{
-        'Replays the saved rules over the tickers and dates above, one decision per day (or bar), with orders filling at the next open. A first look, not proof.'
-          | t
-      }}
-    </p>
-  }
-</section>
-
-<!-- Two backtests of this draft side by side (REQ-STRAT-STUDIO-25) ------------>
-@if (canLab()) {
-  <app-draft-compare [draftId]="draft().id" [refresh]="btDone()" />
-}
-
-<!-- Lab run ------------------------------------------------------------------->
-<section *appSection class="panel" aria-labelledby="lab-title">
-  <div class="panel-head">
-    <h2 id="lab-title">{{ 'Lab run' | t }}</h2>
-    <button
-      id="t-run-lab"
-      type="button"
-      class="btn"
-      [class.btn-primary]="!!backtest.result.value()"
-      [disabled]="labRun.busy() || !runTests().length || !canLab()"
-      [attr.aria-busy]="labRun.busy()"
-      (click)="runLab()"
-    >
-      {{ labRun.busy() ? ('Running…' | t) : ('Run lab' | t) }}
-    </button>
-  </div>
-  @if (!canLab()) {
-    <div class="lock-note"><app-permission-note permission="lab.run" /></div>
-  }
-  <div class="panel-body lab-options">
-    <app-shared-history-note />
-    @if (isRule()) {
-      <app-tries-note />
+    @if (!canLab()) {
+      <div class="lock-note"><app-permission-note permission="lab.run" /></div>
     }
-    @if (draft().kind === 'rule') {
-      <div class="field">
-        <label for="t-hypothesis">
-          {{ 'Why should it work?' | t }} <app-help-tip term="hypothesis" />
-        </label>
-        <textarea
-          id="t-hypothesis"
-          class="input"
-          rows="3"
-          maxlength="4000"
-          aria-required="true"
-          aria-describedby="t-hypothesis-hint"
-          [readOnly]="!canLab()"
-          [attr.aria-invalid]="labTried() && !!hypothesisError()"
-          [placeholder]="'Who loses money to this strategy, and why will they keep doing it?' | t"
-          [value]="hypothesis()"
-          (input)="hypothesisChange.emit($any($event.target).value)"
-        ></textarea>
-        @if (labTried() && hypothesisError(); as e) {
-          <p class="error" id="t-hypothesis-hint" role="alert">{{ e }}</p>
-        } @else {
-          <p class="hint" id="t-hypothesis-hint">
+    @if (backtest.handle(); as h) {
+      <div class="job">
+        <app-job-progress [label]="'Backtest' | t" [handle]="h" [result]="backtest.result">
+          <button jobActions type="button" class="btn btn-tertiary" (click)="cancel(h)">
+            {{ 'Cancel' | t }}
+          </button>
+          @if (backtest.canRetry()) {
+            <div class="job-retry">
+              <button type="button" class="btn" [disabled]="!canLab()" (click)="retryBacktest()">
+                {{ 'Try again' | t }}
+              </button>
+              <span class="hint">{{
+                'Same tickers, dates and tests, on the rules as they are now.' | t
+              }}</span>
+            </div>
+          }
+        </app-job-progress>
+        @if (backtest.startedAt(); as at) {
+          <p class="hint">{{ 'Started {ago}' | t: { ago: (at | ago) } }}</p>
+        }
+      </div>
+    }
+    @if (backtest.shortHistory(); as s) {
+      <app-short-history-note class="panel-body" [short]="s" />
+    }
+    @if (backtest.result.value(); as r) {
+      <div class="panel-body">
+        @if (backtestOld()) {
+          <p class="old callout" data-tone="warn" role="status">
             {{
-              'Your hypothesis, in a sentence or two. A lab run needs it first. The strategy shows it on its page once it is on trial.'
+              'This result is about the rules before your last change. Test again to see the rules as they are now.'
                 | t
             }}
           </p>
         }
-      </div>
-    } @else {
-      <p class="hint">
-        {{ 'A lab run needs the class to say why it should work, in at least 20 characters:' | t }}
-        <code>hypothesis = "…"</code>
-      </p>
-    }
-    <fieldset class="plain">
-      <legend>{{ 'Robustness tests' | t }} <app-help-tip term="robustness_tests" /></legend>
-      <div class="suites" role="radiogroup" [attr.aria-label]="'Test suite' | t">
-        @for (s of suites(); track s.id) {
-          <label class="check suite" [class.chosen]="suite() === s.id">
-            <input
-              type="radio"
-              name="t-suite"
-              [value]="s.id"
-              [checked]="suite() === s.id"
-              [attr.aria-describedby]="'t-suite-' + s.id + '-hint'"
-              (change)="setSuite(s.id)"
-            />
-            <span>
-              <span class="suite-name">{{ s.label | t }}</span>
-              <span class="hint" [id]="'t-suite-' + s.id + '-hint'">{{ s.description | t }}</span>
-            </span>
-          </label>
+        @if (noTrades(r) && !r.summary) {
+          <p class="no-trades" role="status">
+            {{
+              'No trades: the buy rule was never true on these tickers and dates. Try more tickers, a longer window or a looser rule.'
+                | t
+            }}
+          </p>
+          @if (r.checks; as c) {
+            <app-test-check-note [check]="c" />
+          }
+        } @else {
+          <app-backtest-result
+            [result]="r"
+            [actions]="actions"
+            (act)="act($event)"
+            [explains]="isRule()"
+            (why)="explain($event, backtest)"
+          />
         }
       </div>
-      @if (suite() === 'custom') {
-        <div class="test-options">
-          @for (t of pickable; track t.id) {
-            <label class="check test-option">
+    } @else if (!backtest.handle()) {
+      <p class="panel-body muted">
+        {{
+          'Replays the saved rules over the tickers and dates above, one decision per day (or bar), with orders filling at the next open. A first look, not proof.'
+            | t
+        }}
+      </p>
+    }
+  </section>
+
+  <!-- Two backtests of this draft side by side (REQ-STRAT-STUDIO-25) ------------>
+  @if (canLab()) {
+    <app-draft-compare [draftId]="draft().id" [refresh]="btDone()" />
+  }
+
+  <!-- Lab run ------------------------------------------------------------------->
+  <section *appSection class="panel" aria-labelledby="lab-title">
+    <div class="panel-head">
+      <h2 id="lab-title">{{ 'Lab run' | t }}</h2>
+      <button
+        id="t-run-lab"
+        type="button"
+        class="btn"
+        [class.btn-primary]="!isRule() && !!backtest.result.value()"
+        [disabled]="labRun.busy() || !runTests().length || !canLab()"
+        [attr.aria-busy]="labRun.busy()"
+        (click)="runLab()"
+      >
+        {{ labRun.busy() ? ('Running…' | t) : ('Run lab' | t) }}
+      </button>
+    </div>
+    @if (!canLab()) {
+      <div class="lock-note"><app-permission-note permission="lab.run" /></div>
+    }
+    <div class="panel-body lab-options">
+      <app-shared-history-note />
+      @if (isRule()) {
+        <app-tries-note />
+      }
+      @if (draft().kind === 'rule') {
+        <div class="field">
+          <label for="t-hypothesis">
+            {{ 'Why should it work?' | t }} <app-help-tip term="hypothesis" />
+          </label>
+          <textarea
+            id="t-hypothesis"
+            class="input"
+            rows="3"
+            maxlength="4000"
+            aria-required="true"
+            aria-describedby="t-hypothesis-hint"
+            [readOnly]="!canLab()"
+            [attr.aria-invalid]="labTried() && !!hypothesisError()"
+            [placeholder]="'Who loses money to this strategy, and why will they keep doing it?' | t"
+            [value]="hypothesis()"
+            (input)="hypothesisChange.emit($any($event.target).value)"
+          ></textarea>
+          @if (labTried() && hypothesisError(); as e) {
+            <p class="error" id="t-hypothesis-hint" role="alert">{{ e }}</p>
+          } @else {
+            <p class="hint" id="t-hypothesis-hint">
+              {{
+                'Your hypothesis, in a sentence or two. A lab run needs it first. The strategy shows it on its page once it is on trial.'
+                  | t
+              }}
+            </p>
+          }
+        </div>
+      } @else {
+        <p class="hint">
+          {{
+            'A lab run needs the class to say why it should work, in at least 20 characters:' | t
+          }}
+          <code>hypothesis = "…"</code>
+        </p>
+      }
+      <fieldset class="plain">
+        <legend>{{ 'Robustness tests' | t }} <app-help-tip term="robustness_tests" /></legend>
+        <div class="suites" role="radiogroup" [attr.aria-label]="'Test suite' | t">
+          @for (s of suites(); track s.id) {
+            <label class="check suite" [class.chosen]="suite() === s.id">
               <input
-                type="checkbox"
-                [checked]="tests().includes(t.id)"
-                (change)="toggleTest(t.id, $any($event.target).checked)"
+                type="radio"
+                name="t-suite"
+                [value]="s.id"
+                [checked]="suite() === s.id"
+                [attr.aria-describedby]="'t-suite-' + s.id + '-hint'"
+                (change)="setSuite(s.id)"
               />
               <span>
-                <span class="test-name">{{ t.label | t }}</span>
-                <span class="hint">{{ t.hint | t }}</span>
+                <span class="suite-name">{{ s.label | t }}</span>
+                <span class="hint" [id]="'t-suite-' + s.id + '-hint'">{{ s.description | t }}</span>
               </span>
             </label>
           }
         </div>
-      } @else {
-        <p class="suite-list">
-          <span class="muted">{{ 'Runs:' | t }}</span>
-          @for (t of runTests(); track t.id) {
-            <span class="chip">{{ t.label | t }}</span>
-          }
-        </p>
-      }
-      @if (!runTests().length) {
-        <p class="error">{{ 'Pick at least one robustness test.' | t }}</p>
-      }
-    </fieldset>
-    <details class="more">
-      <summary>
-        <span class="disclosure-chev" aria-hidden="true"></span>{{ 'More options' | t }}
-      </summary>
-      <div class="field objective">
-        <label for="t-objective">{{ 'Pick the best settings by' | t }}</label>
-        <select
-          id="t-objective"
-          class="input"
-          [value]="objective()"
-          (change)="objective.set($any($event.target).value)"
-        >
-          <option value="sharpe">{{ 'Steadiest return (Sharpe ratio)' | t }}</option>
-          <option value="cagr">{{ 'Growth per year' | t }}</option>
-          <option value="final_return">{{ 'Total return' | t }}</option>
-        </select>
-      </div>
-    </details>
-  </div>
-  @if (labRun.handle(); as h) {
-    <div class="job">
-      <app-job-progress [label]="'Lab run' | t" [handle]="h" [result]="labRun.result">
-        <button jobActions type="button" class="btn btn-tertiary" (click)="cancel(h)">
-          {{ 'Cancel' | t }}
-        </button>
-        @if (labRun.canRetry()) {
-          <div class="job-retry">
-            <button type="button" class="btn" [disabled]="!canLab()" (click)="retryLab()">
-              {{ 'Try again' | t }}
-            </button>
-            <span class="hint">{{
-              'Same tickers, dates and tests, on the rules as they are now.' | t
-            }}</span>
+        @if (suite() === 'custom') {
+          <div class="test-options">
+            @for (t of pickable; track t.id) {
+              <label class="check test-option">
+                <input
+                  type="checkbox"
+                  [checked]="tests().includes(t.id)"
+                  (change)="toggleTest(t.id, $any($event.target).checked)"
+                />
+                <span>
+                  <span class="test-name">{{ t.label | t }}</span>
+                  <span class="hint">{{ t.hint | t }}</span>
+                </span>
+              </label>
+            }
           </div>
+        } @else {
+          <p class="suite-list">
+            <span class="muted">{{ 'Runs:' | t }}</span>
+            @for (t of runTests(); track t.id) {
+              <span class="chip">{{ t.label | t }}</span>
+            }
+          </p>
         }
-      </app-job-progress>
-      @if (labRun.startedAt(); as at) {
-        <p class="hint">{{ 'Started {ago}' | t: { ago: (at | ago) } }}</p>
-      }
+        @if (!runTests().length) {
+          <p class="error">{{ 'Pick at least one robustness test.' | t }}</p>
+        }
+      </fieldset>
+      <details class="more">
+        <summary>
+          <span class="disclosure-chev" aria-hidden="true"></span>{{ 'More options' | t }}
+        </summary>
+        <div class="field objective">
+          <label for="t-objective">{{ 'Pick the best settings by' | t }}</label>
+          <select
+            id="t-objective"
+            class="input"
+            [value]="objective()"
+            (change)="objective.set($any($event.target).value)"
+          >
+            <option value="sharpe">{{ 'Steadiest return (Sharpe ratio)' | t }}</option>
+            <option value="cagr">{{ 'Growth per year' | t }}</option>
+            <option value="final_return">{{ 'Total return' | t }}</option>
+          </select>
+        </div>
+      </details>
     </div>
-  }
-  @if (labRun.result.value(); as v) {
-    <div class="panel-body">
-      @if (labRunOld()) {
-        <p class="old callout" data-tone="warn" role="status">
-          {{
-            'This result is about the rules before your last change. Test again to see the rules as they are now.'
-              | t
-          }}
-        </p>
-      }
-      <app-lab-run-result [result]="v" [actions]="actions" (act)="act($event)" />
-    </div>
-  } @else if (!labRun.handle()) {
-    <p class="panel-body muted">
-      {{
-        'Tries a few settings, then runs the robustness tests on the best one to see whether the result holds up or is luck. You get a plain verdict.'
-          | t
-      }}
-    </p>
-  }
-</section>
+    @if (labRun.handle(); as h) {
+      <div class="job">
+        <app-job-progress [label]="'Lab run' | t" [handle]="h" [result]="labRun.result">
+          <button jobActions type="button" class="btn btn-tertiary" (click)="cancel(h)">
+            {{ 'Cancel' | t }}
+          </button>
+          @if (labRun.canRetry()) {
+            <div class="job-retry">
+              <button type="button" class="btn" [disabled]="!canLab()" (click)="retryLab()">
+                {{ 'Try again' | t }}
+              </button>
+              <span class="hint">{{
+                'Same tickers, dates and tests, on the rules as they are now.' | t
+              }}</span>
+            </div>
+          }
+        </app-job-progress>
+        @if (labRun.startedAt(); as at) {
+          <p class="hint">{{ 'Started {ago}' | t: { ago: (at | ago) } }}</p>
+        }
+      </div>
+    }
+    @if (labRun.result.value(); as v) {
+      <div class="panel-body">
+        @if (labRunOld()) {
+          <p class="old callout" data-tone="warn" role="status">
+            {{
+              'This result is about the rules before your last change. Test again to see the rules as they are now.'
+                | t
+            }}
+          </p>
+        }
+        <app-lab-run-result [result]="v" [actions]="actions" (act)="act($event)" />
+      </div>
+    } @else if (!labRun.handle()) {
+      <p class="panel-body muted">
+        {{
+          'Tries a few settings, then runs the robustness tests on the best one to see whether the result holds up or is luck. You get a plain verdict.'
+            | t
+        }}
+      </p>
+    }
+  </section>
 
-<!-- The final check on the months kept back (REQ-FLOW-HONEST-8, -9) ---------->
-@if (isRule() && canLab()) {
-  <app-final-check
-    [draftId]="draft().id"
-    [stamp]="finalStamp()"
-    [ensureSaved]="ensureSaved()"
-    (goTo)="towards($event)"
-    (answered)="ended.update(plusOne)"
-  />
-}
+  <!-- The final check on the months kept back (REQ-FLOW-HONEST-8, -9) ---------->
+  @if (isRule() && canLab()) {
+    <app-final-check
+      [draftId]="draft().id"
+      [stamp]="finalStamp()"
+      [ensureSaved]="ensureSaved()"
+      (goTo)="towards($event)"
+      (answered)="ended.update(plusOne)"
+    />
+  }
+</ng-template>

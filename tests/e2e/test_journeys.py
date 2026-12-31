@@ -160,7 +160,6 @@ def test_old_addresses_land_on_their_new_pages(browse, stack, viewport):
     from tests.e2e.stack import ACTIVE_IDS
 
     admin = browse(stack.admin)
-    admin.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     for old, lands, title in MOVED_FOR_ADMINS:
         page = admin.go(old)
         expect(page, f"{old} for an admin").to_have_url(re.compile(lands))

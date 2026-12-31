@@ -9,7 +9,7 @@ import {
   getMyQuotas,
   listDataExports,
   requestDataExport,
-} from './generated/sdk.gen';
+} from './generated/sdk/account.gen';
 import type {
   ConsentView,
   DeletionCheckView,

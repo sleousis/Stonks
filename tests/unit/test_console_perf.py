@@ -18,6 +18,7 @@ from tests.e2e.perf_check import (
     VITALS,
     Finding,
     budget_findings,
+    category_findings,
     interaction_findings,
     load_summary,
     median_metrics,
@@ -71,6 +72,22 @@ def test_only_metrics_over_budget_warn():
         "LCP 3100 ms is over the budget of 2500 ms",
         "CLS 0.250 is over the budget of 0.100",
         "TBT 450 ms is over the budget of 200 ms",
+    ]
+
+
+def test_a_page_under_100_in_seo_or_best_practices_names_the_failed_audit():
+    refs = [{"id": "robots-txt", "weight": 1}, {"id": "note", "weight": 0}]
+    report = {
+        "categories": {
+            "seo": {"score": 0.91, "auditRefs": refs},
+            "best-practices": {"score": 1, "auditRefs": []},
+        },
+        "audits": {"robots-txt": {"score": 0}, "note": {"score": 0}},
+    }
+    assert category_findings("Today", report) == [Finding("Today", "SEO is 91 of 100: robots-txt")]
+    assert [f.text for f in category_findings("Today", {})] == [
+        "Best practices was not measured",
+        "SEO was not measured",
     ]
 
 

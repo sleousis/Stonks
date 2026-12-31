@@ -3,7 +3,8 @@
 // 11 px (REQ-UX-DS-5, DESIGN.md The Eleven Pixel Floor Rule), or when a number
 // other than the headline figure is set in the condensed face. Reads the
 // styles in .scss files and in components, the SVG in templates and the
-// canvas options in .ts files. Run by `npm run lint`.
+// canvas options in .ts files. Also when a button takes a variant of `.btn`
+// without `.btn` itself: the browser then draws its own grey box. Run by `npm run lint`.
 //
 //   node scripts/check-tokens.mjs                   every file
 //   node scripts/check-tokens.mjs src/app/pages/lab only files under these paths
@@ -49,6 +50,7 @@ const SAY = {
   floor: `text must stay at ${FLOOR} px or more: use var(--text-2xs), or max(var(--text-2xs), ...)`,
   condensed: 'the condensed face is for the headline figure: use var(--font-mono) for a number',
   'z-index': 'use a layer token, such as var(--z-menu)',
+  button: 'write the base class too, such as class="btn btn-link"',
   shadow: 'use var(--shadow-overlay), or a ring with no blur in a token colour',
 };
 
@@ -147,6 +149,12 @@ export function styleProblems(file, source) {
     if (/\d(px|rem)\b/.test(d.value)) add(sizeRule(d.value), d.at, `font: ${d.value}`);
   for (const m of text.matchAll(/\bfont-?size\s*(?:=\s*["']|:\s*)([\d.]+)\s*(?=["',}\n])/gi))
     if (+m[1] < FLOOR) add('floor', m.index, m[0]);
+
+  // A variant lives inside `.btn` in _controls.scss, so it does nothing alone.
+  for (const m of text.matchAll(/<(?:button|a)\b[^<]*?\sclass="([^"]*)"/g)) {
+    const names = m[1].split(/\s+/);
+    if (names.some((n) => /^btn-/.test(n)) && !names.includes('btn')) add('button', m.index, m[1]);
+  }
 
   for (const d of declarations(text, 'font-family'))
     if (d.value.includes('var(--font-figure)')) add('condensed', d.at, `font-family: ${d.value}`);

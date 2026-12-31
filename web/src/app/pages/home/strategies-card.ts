@@ -158,7 +158,7 @@ interface Row {
           } @else {
             <p class="rule">{{ 'Paper trades your paper portfolio. No real money moves.' | t }}</p>
           }
-          <app-permission-note permission="portfolio.manage" />
+          <app-permission-note permission="paper.manage" />
         </div>
       }
     </section>
@@ -310,7 +310,6 @@ export class StrategiesCard {
   protected readonly store = inject(HomeStore);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
-  /** Viewers see everything and change nothing: nothing to follow (flow 1). */
   /** Read only: cannot follow (a credential without the paper scope). */
   protected readonly viewer = computed(
     () => this.session.role() !== null && !this.session.can('paper.manage'),

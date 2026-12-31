@@ -14,6 +14,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
 import { atBroker } from '../../shared/live-stages';
+import { OPEN_PAPER_PORTFOLIO, changePortfolioPermission } from '../../core/auth/paper-access';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDate, formatMoney } from '../../core/format/format';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
@@ -139,7 +140,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
             <button
               type="button"
               class="btn btn-primary"
-              [disabled]="!canManage()"
+              [disabled]="!canOpen()"
               (click)="startNew()"
             >
               {{ 'Open a paper portfolio' | t }}
@@ -209,7 +210,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
-                  [disabled]="!canManage() || p.status === 'archived'"
+                  [disabled]="!canChange(p) || p.status === 'archived'"
                   [attr.aria-label]="'Rename {name}' | t: { name: p.name }"
                   (click)="openRename(p)"
                 >
@@ -219,7 +220,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                   <button
                     type="button"
                     class="btn btn-ghost btn-compact"
-                    [disabled]="!canManage()"
+                    [disabled]="!canChange(p)"
                     [attr.aria-label]="statusAction(to).label | t: { name: p.name }"
                     (click)="openStatus(p, to)"
                   >
@@ -229,7 +230,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
-                  [disabled]="!canManage() || p.status === 'archived'"
+                  [disabled]="!canChange(p) || p.status === 'archived'"
                   [attr.aria-label]="'What it may trade: {name}' | t: { name: p.name }"
                   (click)="scopeSheet.open(p)"
                 >
@@ -239,7 +240,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                   <button
                     type="button"
                     class="btn btn-ghost btn-compact"
-                    [disabled]="!canPractise()"
+                    [disabled]="!canOpen()"
                     [attr.aria-label]="'Trade during the day: {name}' | t: { name: p.name }"
                     (click)="intradaySheet.open(p)"
                   >
@@ -249,7 +250,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
-                  [disabled]="!canManage() || p.status === 'archived'"
+                  [disabled]="!canChange(p) || p.status === 'archived'"
                   [attr.aria-label]="'Limits of {name}' | t: { name: p.name }"
                   (click)="limitsSheet.open(p)"
                 >
@@ -258,13 +259,14 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
-                  [disabled]="!canManage()"
+                  [disabled]="!canChange(p)"
                   [attr.aria-label]="'Share approvals of {name}' | t: { name: p.name }"
                   (click)="shareSheet.open(p)"
                 >
                   {{ 'Share approvals' | t }}
                 </button>
               </div>
+              <app-permission-note [permission]="changePermission(p)" />
             </ng-template>
           </app-data-table>
         }
@@ -290,7 +292,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 class="input"
                 autocomplete="off"
                 [attr.maxlength]="nameMax"
-                [disabled]="!canManage()"
+                [disabled]="!canOpen()"
                 [attr.aria-invalid]="nameError() ? true : null"
                 [attr.aria-describedby]="nameError() ? 'new-portfolio-name-error' : null"
                 [value]="newName()"
@@ -312,7 +314,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 [attr.aria-describedby]="
                   cashError() ? 'new-portfolio-cash-error' : 'new-portfolio-cash-hint'
                 "
-                [disabled]="!canManage()"
+                [disabled]="!canOpen()"
                 [value]="newCash()"
                 (input)="newCash.set($any($event.target).value)"
               />
@@ -328,12 +330,12 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
               <button
                 type="submit"
                 class="btn btn-primary"
-                [disabled]="!canManage() || busy()"
+                [disabled]="!canOpen() || busy()"
                 [attr.aria-busy]="busy()"
               >
                 {{ busy() ? ('Opening…' | t) : ('Open portfolio' | t) }}
               </button>
-              <app-permission-note permission="portfolio.manage" />
+              <app-permission-note permission="paper.manage" />
             </div>
           </div>
         </form>
@@ -534,11 +536,14 @@ export class PortfoliosPanel {
   protected readonly loadError = computed(
     () => new Error(t('Check your connection and try again. It also tries again on its own.')),
   );
+  /** Open a paper portfolio: everyone who signed up may (U-02). */
+  protected readonly canOpen = computed(() => this.session.can(OPEN_PAPER_PORTFOLIO));
+  /** A paper portfolio is its owner's to change; a broker's needs the Trader role. */
+  protected readonly changePermission = changePortfolioPermission;
+  protected readonly canChange = (p: PortfolioRef) =>
+    this.session.can(changePortfolioPermission(p));
   /** Trading during the day was set up, changed or turned off. */
   readonly intradayChanged = output<void>();
-
-  protected readonly canManage = computed(() => this.session.can('portfolio.manage'));
-  protected readonly canPractise = computed(() => this.session.can('paper.manage'));
 
   protected readonly newName = signal('');
   protected readonly newCash = signal('');

@@ -222,6 +222,20 @@ describe('PortfoliosPanel', () => {
     expect(el.textContent).toContain('Traders and admins only.');
   });
 
+  it('lets a viewer open and rename paper portfolios, never one at a broker (U-02)', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockImplementation((p) => p === 'paper.manage');
+    const el = await render();
+    expect(button(el, 'Open portfolio').disabled).toBe(false);
+    openDetail(el, 'Main');
+    expect(button(el, 'Rename').disabled).toBe(false);
+    openDetail(el, LIVE.name);
+    expect(
+      [...el.querySelectorAll('button')]
+        .filter((b) => b.textContent?.trim() === 'Rename')
+        .map((b) => b.disabled),
+    ).toContain(true);
+  });
+
   it('shows the same list as the portfolio picker (UX-69)', async () => {
     await render();
     const ctx = TestBed.inject(PortfolioContextService);

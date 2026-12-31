@@ -9,14 +9,14 @@ import {
   getFilingReview,
   getIngestResult,
   listBackfillFailedUnits,
-  listDataSources,
   listIngestRuns,
   pauseBackfill,
   readFilingFigure,
   resumeBackfill,
   retryBackfill,
   startIngest,
-} from './generated/sdk.gen';
+} from './generated/sdk/ingest.gen';
+import { listDataSources } from './generated/sdk/sources.gen';
 import type { IngestStart, ListBackfillFailedUnitsData, ListIngestRunsData } from './models';
 
 /**

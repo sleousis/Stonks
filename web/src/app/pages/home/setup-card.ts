@@ -205,8 +205,8 @@ export class SetupCard {
   private readonly store = inject(HomeStore);
   /** `top`: the full card while setup has just begun. `line`: the folded line. */
   readonly place = input<'top' | 'line'>('top');
-  /** Setup is for people who can open a portfolio and follow: never a viewer. */
-  private readonly forMe = computed(() => this.session.can('portfolio.manage'));
+  /** Setup is for everyone who may follow on Paper: only the deputy may not (U-02). */
+  private readonly forMe = computed(() => this.session.can('paper.manage'));
   private readonly guide = this.store.guide;
   protected readonly hiding = signal(false);
   /** The full card showed last time on this device (per person), so hold its place. */

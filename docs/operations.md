@@ -1721,16 +1721,17 @@ uv run stonks record progress ID [--json] | reports ID   # the way to a full yea
 
 The Going live page (`/going-live`, linked from Real-money settings and Broker connections) walks one portfolio through every step to real money, in order, and says for each whether it is done and who acts:
 
-1. **Broker connected**: the portfolio is linked to a connection that can trade. A CSV portfolio such as DEGIRO stays read only.
-2. **Server linked to Interactive Brokers** (admin, IBKR only): an IB Gateway under `[brokers.ibkr.gateways]` lists the portfolio and is connected. A broker reached over its own web API, such as eToro, has no such step.
-3. **Portfolio stage**: done at Real money, small or full. Otherwise it lists the checks the next stage still needs.
-4. **Allocation**: set on Real-money settings with a fresh code.
-5. **Account profile**: saved on the same page, with a fresh code.
+1. **Paper days**, **Recent sessions replay cleanly** and **Followed strategies approved**: what the portfolio shows on paper. With nothing to replay yet, the replay step is not done and says why. It still blocks no stage.
+2. **Broker connected**: the portfolio is linked to a connection that can trade and, for Interactive Brokers, an IB Gateway under `[brokers.ibkr.gateways]` lists the portfolio and is connected (admin). A CSV portfolio such as DEGIRO stays read only.
+3. **Your account checks**: what the person still has to accept or set up.
+4. **Broker read-only stage**, **Broker paper stage**, **Broker paper sessions**, **Stop trading tested** and **Rehearsals**: one stage at a time. The last two are run by the admin.
+5. **Allocation** and **Account profile**: set on the same page, with a fresh code.
 6. **Safeguards** (admin): every safeguard on.
 7. **Preview the next orders**: a dry run through the broker's what-if ran on this device.
-8. **Switch a follow to Approve each trade or Automatic**: in the follow control on Today or the strategy page.
+8. **Real money stage (small)**: once its checks pass.
+9. **Switch a follow to Approve each trade or Automatic**: in the follow control on Today or the strategy page.
 
-Before a broker is linked, the steps that need one fold into one line.
+The page counts these steps once, folds the finished ones and marks one next step. Before a broker is linked, the steps that need one say so.
 
 The page only reads; each change happens on the linked page with its own ticket and code.
 

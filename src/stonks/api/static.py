@@ -10,10 +10,13 @@ the platform's MIME table says.
 
 Speed: the build's hashed bundles (``main-<hash>.js``, ``chunk-<hash>.js``,
 ``styles-<hash>.css``) never change under their name, so they go out with
-a one-year ``immutable`` cache. Text files are gzipped once per file version
-and kept in memory, for a client that accepts gzip: the JavaScript of the
-landing page shrinks from about 1.25 MB to about 0.3 MB. A compressing proxy
-in front (Caddy's ``encode``) leaves an encoded response alone.
+a one-year ``immutable`` cache, and so do the fonts: a font that changes gets
+a new file name (``tests/unit/test_console_public_files.py`` holds each one to its
+content). Text files go out packed, each encoding with its own ETag: Brotli
+from the ``.br`` file the build writes next to them
+(``web/scripts/pack-brotli.mjs``), else gzip, packed once per file version and
+kept in memory. main.js is about a sixth smaller with Brotli than with gzip. A
+compressing proxy in front (Caddy's ``encode``) leaves a packed response alone.
 """
 
 from __future__ import annotations
@@ -39,29 +42,46 @@ MEDIA_TYPES = {".webmanifest": "application/manifest+json"}
 #: Build outputs whose name carries a content hash (Angular's esbuild names).
 HASHED_FILE = re.compile(r"^(?:chunk|main|polyfills|styles|worker)-[A-Za-z0-9_-]{8}\.(?:js|css)$")
 IMMUTABLE = "public, max-age=31536000, immutable"
-#: Suffixes worth gzipping (fonts and images are compressed already).
+#: Suffixes worth packing (fonts and images are compressed already).
 COMPRESSIBLE = frozenset({".js", ".css", ".html", ".json", ".svg", ".webmanifest", ".txt", ".map"})
-#: Smaller files go out as they are: gzip would barely help.
+#: Smaller files go out as they are: packing would barely help.
 MIN_GZIP_BYTES = 1024
+#: The encodings served, smallest first.
+ENCODINGS = ("br", "gzip")
 _GZIP_CACHE: dict[Path, tuple[tuple[int, int], bytes, str]] = {}
 _GZIP_LOCK = threading.Lock()
 
 
 def cache_control(path: Path) -> str | None:
-    """``no-cache`` for index.html and the service worker files, one year for hashed bundles."""
+    """``no-cache`` for index.html and the service worker files, one year for
+    hashed bundles and fonts."""
     if path.name in NO_CACHE_FILES:
         return "no-cache"
-    if HASHED_FILE.match(path.name):
+    if HASHED_FILE.match(path.name) or (path.parent.name == "fonts" and path.suffix == ".woff2"):
         return IMMUTABLE
     return None
 
 
-def accepts_gzip(request: Request) -> bool:
-    encodings = request.headers.get("accept-encoding", "").lower()
-    return any(
-        part.split(";")[0].strip() == "gzip" and "q=0" not in part.replace(" ", "")
-        for part in encodings.split(",")
-    )
+def accepted_encodings(header: str) -> list[str]:
+    """The encodings of :data:`ENCODINGS` the client takes, its favourite
+    first and the smallest first among equals. ``q=0`` refuses one, and ``*``
+    speaks for every encoding the header does not name."""
+    weights: dict[str, float] = {}
+    for part in header.lower().split(","):
+        name, *params = (p.strip() for p in part.split(";"))
+        weight = 1.0
+        for param in params:
+            key, _, value = param.partition("=")
+            if key.strip() == "q":
+                try:
+                    weight = float(value)
+                except ValueError:
+                    weight = 0.0
+        if name:
+            weights[name] = weight
+    rest = weights.get("*", 0.0)
+    ranked = [(weights.get(e, rest), e) for e in ENCODINGS]
+    return [e for w, e in sorted(ranked, key=lambda r: -r[0]) if w > 0]
 
 
 def gzipped(path: Path) -> tuple[bytes, str] | None:
@@ -83,24 +103,48 @@ def gzipped(path: Path) -> tuple[bytes, str] | None:
     return body, etag
 
 
+def _etag_matches(header: str | None, etag: str) -> bool:
+    """``If-None-Match``: any, or one of a list. A proxy may have weakened the tag."""
+    if not header:
+        return False
+    tags = [t.strip() for t in header.split(",")]
+    return "*" in tags or etag in (t.removeprefix("W/") for t in tags)
+
+
 def _file_response(path: Path, request: Request) -> Response:
-    headers = {"Vary": "Accept-Encoding"} if path.suffix in COMPRESSIBLE else {}
+    headers: dict[str, str] = {}
     if control := cache_control(path):
         headers["Cache-Control"] = control
-    media_type = MEDIA_TYPES.get(path.suffix)
-    packed = gzipped(path) if accepts_gzip(request) else None
-    if packed is None:
-        return FileResponse(path, media_type=media_type, headers=headers or None)
-    body, etag = packed
-    headers |= {
-        "ETag": etag,
-        "Last-Modified": formatdate(path.stat().st_mtime, usegmt=True),
-        "Content-Encoding": "gzip",
-    }
-    if request.headers.get("if-none-match") == etag:
+    media_type = (
+        MEDIA_TYPES.get(path.suffix)
+        or mimetypes.guess_type(path.name)[0]
+        or "application/octet-stream"
+    )
+    source, body = path, None
+    st = path.stat()
+    etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+    if path.suffix in COMPRESSIBLE:
+        headers["Vary"] = "Accept-Encoding"
+        for encoding in accepted_encodings(request.headers.get("accept-encoding", "")):
+            if encoding == "br":
+                packed = path.with_name(f"{path.name}.br")
+                if not packed.is_file():
+                    continue
+                source, br = packed, packed.stat()
+                etag = f'"{br.st_mtime_ns:x}-{br.st_size:x}-br"'
+            else:
+                hit = gzipped(path)
+                if hit is None:
+                    continue
+                body, etag = hit
+            headers["Content-Encoding"] = encoding
+            break
+    headers |= {"ETag": etag, "Last-Modified": formatdate(st.st_mtime, usegmt=True)}
+    if _etag_matches(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers=headers)
-    media_type = media_type or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    return Response(body, media_type=media_type, headers=headers)
+    if body is not None:
+        return Response(body, media_type=media_type, headers=headers)
+    return FileResponse(source, media_type=media_type, headers=headers)
 
 
 def mount_spa(app: FastAPI, dist: Path) -> None:

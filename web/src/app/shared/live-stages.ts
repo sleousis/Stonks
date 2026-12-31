@@ -97,22 +97,6 @@ export function atBroker(p: { kind: string; trading: string }): boolean {
   return p.kind === 'broker' || p.trading === 'live';
 }
 
-/**
- * The paper stamp's word for a portfolio stage: "BROKER PAPER" at the
- * broker's paper account, else "PAPER" (Practice too: Stonks fills it).
- * Real money is always "LIVE".
- */
-export function paperStampLabel(stage: string | null | undefined): string {
-  return stage === 'broker_paper' ? t('BROKER PAPER') : t('PAPER');
-}
-
-/** How a portfolio reads next to its name in a list: "live", "broker paper" or nothing. */
-export function portfolioModeNote(p: { trading: string; live_stage?: string | null }): string {
-  if (p.trading === 'live') return ` (${t('live')})`;
-  if (p.live_stage === 'exchange_practice') return ` (${t('practice')})`;
-  return p.live_stage === 'broker_paper' ? ` (${t('broker paper')})` : '';
-}
-
 export function stageWords(stage: string): StageWords {
   return STAGE_WORDS[stage as LiveStage] ?? { label: stage, means: '', live: false };
 }
@@ -166,6 +150,46 @@ const CHECK_LABELS: Record<string, string> = {
 export function checkLabel(name: string): string {
   const known = CHECK_LABELS[name];
   return known ? t(known) : name.replaceAll('_', ' ');
+}
+
+/** Checks that count towards a number: the name says what, the text how far. */
+const COUNTED_CHECKS: ReadonlySet<string> = new Set([
+  'sessions',
+  'clean_sessions',
+  'paper_days',
+  'filled_orders',
+]);
+
+/** A clean replay of recent sessions, as the server says it. */
+const REPLAYED = /replayed without a problem over (\d+) sessions?$/;
+
+/** Sentences of the gate report shown as they are, listed for the translation. */
+export const GATE_SENTENCES: readonly string[] = [
+  msg('no submit window checked by the broker health job yet'),
+];
+
+/**
+ * Where a gate check stands, in the console's words (U-15). The server's own
+ * sentence can carry a stage id or a command to type. A command is only of
+ * use to an admin, so only an admin reads it.
+ */
+export function checkText(
+  c: { name: string; detail: string; passed?: boolean | null; value?: unknown; required?: unknown },
+  admin: boolean,
+): string {
+  if (COUNTED_CHECKS.has(c.name) && typeof c.value === 'number' && typeof c.required === 'number') {
+    return t('{passed} of {total}', { passed: c.value, total: c.required });
+  }
+  const run = c.name === 'kill_switch_drill' || c.name.startsWith('rehearsal_');
+  if (run && !admin && c.passed !== true) {
+    if (c.value == null) return t('Not done yet. Your admin runs it.');
+    return t(c.detail.split(': ')[0]);
+  }
+  const replayed = REPLAYED.exec(c.detail);
+  if (replayed) {
+    return t('The last {n} sessions replay without a problem.', { n: Number(replayed[1]) });
+  }
+  return stageText(t(c.detail));
 }
 
 export type CheckState = 'pass' | 'fail' | 'warn' | 'none';

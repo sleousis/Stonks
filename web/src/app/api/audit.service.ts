@@ -8,7 +8,7 @@ import {
   listAuditLog,
   listMySecurityHistory,
   listPortfolioAudit,
-} from './generated/sdk.gen';
+} from './generated/sdk/audit.gen';
 
 /** The audit log filters (REQ-UX-AUDIT-2); empty means any. */
 export interface AuditFilters {

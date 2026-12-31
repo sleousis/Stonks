@@ -93,7 +93,7 @@ type SaveMode = 'new' | 'existing';
           }
           @if (hiddenCount() > 0) {
             <li class="ti-more">
-              <button type="button" class="btn-link" (click)="showAll.set(true)">
+              <button type="button" class="btn btn-link" (click)="showAll.set(true)">
                 <span class="num">+{{ hiddenCount() }}</span> {{ 'more. Show all' | t }}
               </button>
             </li>
@@ -250,7 +250,7 @@ type SaveMode = 'new' | 'existing';
             </button>
           }
           @if (showAll() && value().length > chipLimit) {
-            <button type="button" class="btn-link" (click)="showAll.set(false)">
+            <button type="button" class="btn btn-link" (click)="showAll.set(false)">
               {{ 'Show fewer' | t }}
             </button>
           }
@@ -343,7 +343,7 @@ type SaveMode = 'new' | 'existing';
         } @else if (notice(); as n) {
           {{ n }}
           @if (undoable()) {
-            <button type="button" class="btn-link" (click)="undo()">{{ 'Undo' | t }}</button>
+            <button type="button" class="btn btn-link" (click)="undo()">{{ 'Undo' | t }}</button>
           }
         }
       </p>

@@ -14,6 +14,7 @@ import {
   untracked,
 } from '@angular/core';
 
+import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 
 import { JobsApiService } from '../../api/jobs-api.service';
@@ -187,6 +188,7 @@ class DraftRun<T, B> {
   selector: 'app-draft-test',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     GuardedSection,
     BacktestResultView,
     LabRunResultView,
@@ -448,6 +450,14 @@ export class DraftTest {
   protected readonly quickSays = quickTestWords;
   /** A rule draft has a quick test and "Why did it buy this?". */
   protected readonly isRule = computed(() => this.draft().kind === 'rule');
+  /**
+   * The quick test is the main one for rules. The rest folds under it and
+   * opens by itself once one of them ran, or when a next step leads there.
+   */
+  protected readonly moreOpen = linkedSignal<boolean, boolean>({
+    source: () => !!this.backtest.handle() || !!this.labRun.handle(),
+    computation: (ran, previous) => ran || (previous?.value ?? false),
+  });
   /** Counts finished backtests, so the compare section loads the new one. */
   protected readonly btDone = signal(0);
 
@@ -721,6 +731,10 @@ export class DraftTest {
 
   private focus(id: string): void {
     const el = this.host.nativeElement.querySelector<HTMLElement>(`#${id}, #${id}-input`);
+    // A closed fold cannot take the focus: open it in the page first.
+    const fold = el?.closest('details.others');
+    if (fold instanceof HTMLDetailsElement) fold.open = true;
+    this.moreOpen.update((open) => open || !!fold);
     el?.scrollIntoView?.({ block: 'center' });
     el?.focus({ preventScroll: true });
   }

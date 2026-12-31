@@ -36,9 +36,9 @@ import {
   STAGES,
   checkLabel,
   checkState,
+  checkText,
   dirtyReasons,
   lowerStages,
-  stageStep,
   stageWords,
 } from '../../shared/live-stages';
 import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
@@ -111,8 +111,8 @@ export function keptPreviewText(kept: PromotionPreviewView): string {
 }
 
 /**
- * A live portfolio's stage (roadmap 19.9): the ladder from simulated paper
- * to real money, what moving up needs (the gate report, checked now), the
+ * A live portfolio's stage (roadmap 19.9; the ladder itself is at the top of
+ * Going live, U-15): what moving up needs (the gate report, checked now), the
  * last sessions' gate metrics, moving down, and the stage changes.
  *
  * Moving up needs every check met, a reason, the next stage's name typed
@@ -152,6 +152,10 @@ export class LiveStageCard {
   protected readonly reasonMax = REASON_MAX;
   protected readonly words = stageWords;
   protected readonly checkLabel = checkLabel;
+  /** Where a check stands, in plain words (U-15). */
+  protected readonly checkDetail = (c: Parameters<typeof checkText>[0]) =>
+    checkText(c, this.session.isAdmin());
+  protected readonly noFigure = () => t('None yet');
   protected readonly checkState = checkState;
   protected readonly checkWords = CHECK_STATE_WORDS;
   protected readonly checkPill = CHECK_STATE_PILL;
@@ -187,14 +191,9 @@ export class LiveStageCard {
   });
   /** The stages this portfolio walks: Practice in place of Broker paper at an
    * exchange with no paper account. */
-  protected readonly stages = computed<readonly LiveStage[]>(() =>
+  private readonly walked = computed<readonly LiveStage[]>(() =>
     this.stage.hasValue() ? ((this.stage.value().path as LiveStage[]) ?? STAGES) : STAGES,
   );
-  protected readonly currentIndex = computed(() => {
-    const s = this.current();
-    return s ? stageStep(s, this.stages()) : -1;
-  });
-  protected readonly isNone = (value: string): boolean => value === t('None yet');
   protected readonly figures = computed(() =>
     this.report.hasValue() ? gateFigures(this.report.value()) : [],
   );
@@ -329,7 +328,7 @@ export class LiveStageCard {
 
   protected readonly lower = computed(() => {
     const s = this.current();
-    return s ? lowerStages(s, this.stages()) : [];
+    return s ? lowerStages(s, this.walked()) : [];
   });
   protected readonly downTo = linkedSignal<LiveStage | null>(() => {
     const options = this.lower();

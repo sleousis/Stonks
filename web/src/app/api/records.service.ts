@@ -11,7 +11,7 @@ import {
   setRecordPublishSwitch,
   setRecordTimestamps,
   withdrawRecord,
-} from './generated/sdk.gen';
+} from './generated/sdk/records.gen';
 import type { PublishBody, PublishCheckBody } from './models';
 
 /**
