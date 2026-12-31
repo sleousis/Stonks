@@ -393,6 +393,7 @@ def test_a_dead_stream_is_named_only_while_streaming_is_on(tmp_path):
     service, assistant = _service()
     settings = assistant._settings
     settings.state.path = path
+    settings.streaming.enabled = False
     assert service.blocks() == []
     settings.streaming.enabled = True
     [block] = service.blocks()

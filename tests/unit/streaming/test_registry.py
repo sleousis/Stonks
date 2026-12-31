@@ -62,4 +62,4 @@ def test_settings_refuse_keys_in_toml():
         StreamingSettings.model_validate({"api_key": "x"})
     with pytest.raises(ValueError, match="environment"):
         StreamingSettings.model_validate({"eodhd": {"api_token": "x"}})
-    assert StreamingSettings().enabled is False
+    assert StreamingSettings().enabled is True  # on by default since LEAD7

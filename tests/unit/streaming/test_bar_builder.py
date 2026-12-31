@@ -28,7 +28,9 @@ def test_trades_make_one_bar_per_minute():
     assert b.on_event(trade("A.US", 40, 9.0, 1)) == []
     assert b.on_event(trade("A.US", 59.9, 11.0, 4)) == []
     (bar,) = b.on_event(trade("A.US", 61, 11.5))
-    assert bar == StreamBar("A.US", M0, Interval.MIN_1, 10.0, 12.0, 9.0, 11.0, 20, source="test")
+    assert bar == StreamBar(
+        "A.US", M0, Interval.MIN_1, 10.0, 12.0, 9.0, 11.0, 20, source="test", coverage="venue"
+    )
 
 
 def test_out_of_order_ticks_inside_a_minute_keep_time_order():

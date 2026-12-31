@@ -183,6 +183,16 @@ def _statement_audit(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) 
     return _lake_run(lake, "statement_audit", len(request.tickers), 0)
 
 
+def _stream_final(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    """The vendor's final minutes for the days the stream wrote
+    (REQ-LEAD-LIVE-11), one closing row that adds up the runs it made."""
+    from stonks.streaming.final_bars import finalize
+
+    results = finalize(_source_pipeline(ctx, request, lake), lake, SYSTEM_CLOCK.now())
+    ok = sum(r.tickers_ok for r in results)
+    return _lake_run(lake, "stream_final", ok, sum(r.tickers_failed for r in results))
+
+
 def _estimates(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
     """Analyst estimates of ``tickers``, or of the index stocks due this
     week within the day's calls (REQ-LEAD-HIST-6)."""
@@ -212,6 +222,7 @@ RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResul
     "aggregate": _aggregate,
     "all_intervals": _all_intervals,
     "statement_audit": _statement_audit,
+    "stream_final": _stream_final,
     "estimates": _estimates,
 }
 
@@ -228,7 +239,7 @@ NEEDS: dict[str, str] = {
 }
 
 #: Kinds that fetch from ``request.source``. The rest read EDGAR or the lake.
-USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals", "estimates"})
+USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals", "stream_final", "estimates"})
 
 
 def check(request: IngestRequest) -> None:

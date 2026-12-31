@@ -147,6 +147,16 @@ def test_a_stopped_run_is_continued(store, tmp_path, monkeypatch):
 
     monkeypatch.setattr(bars_mirror, "_CHUNK", 1)
     target = tmp_path / "copy"
+    # The worker reads ahead, so on a busy machine it could finish every series
+    # before the stop is heard. It may do two, then waits for it.
+    ahead = threading.Semaphore(2)
+    real = bars_mirror._mirror_series
+
+    def held(*args):
+        ahead.acquire(timeout=2)
+        return real(*args)
+
+    monkeypatch.setattr(bars_mirror, "_mirror_series", held)
 
     def stop(done: int, total: int) -> None:
         if done >= 2:
@@ -154,6 +164,7 @@ def test_a_stopped_run_is_continued(store, tmp_path, monkeypatch):
 
     with pytest.raises(Stop):
         mirror_partitions(store, target, on_progress=stop)
+    monkeypatch.setattr(bars_mirror, "_mirror_series", real)
     made = _count_links(monkeypatch)
     mirror_partitions(store, target)
     assert 0 < len(made) < 7

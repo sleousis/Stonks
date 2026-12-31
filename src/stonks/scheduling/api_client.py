@@ -28,9 +28,11 @@ _MAX_DETAIL = 300
 
 
 class SchedulerApiError(Exception):
-    def __init__(self, message: str, *, status: int | None = None) -> None:
+    def __init__(self, message: str, *, status: int | None = None, code: str | None = None) -> None:
         super().__init__(message)
         self.status = status
+        #: The API's own error code (``timeout``, ``conflict``), when it gave one.
+        self.code = code
 
 
 class SchedulerApiUnavailableError(SchedulerApiError):
@@ -103,13 +105,24 @@ class SchedulerApiClient:
             if not page["items"] or len(items) >= page["total"]:
                 return items
 
-    def post(self, path: str, body: dict[str, Any]) -> Any:
+    def post(
+        self,
+        path: str,
+        body: dict[str, Any],
+        *,
+        key: str | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """``key`` is the ``Idempotency-Key``: the same key again gets the
+        first answer instead of running twice. ``timeout`` in seconds
+        (default: the client's own)."""
         if self._token is None:
             raise SchedulerApiError(
                 "STONKS_API_TOKEN is not set: the scheduler starts jobs through the API "
                 "and needs the token `stonks serve` was started with"
             )
-        return self._request("POST", path, json=body)
+        extra: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
+        return self._request("POST", path, key=key, json=body, **extra)
 
     def put(self, path: str, body: dict[str, Any]) -> Any:
         return self._request("PUT", path, json=body)
@@ -117,10 +130,12 @@ class SchedulerApiClient:
     def delete(self, path: str) -> Any:
         return self._request("DELETE", path)
 
-    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+    def _request(self, method: str, path: str, *, key: str | None = None, **kwargs: Any) -> Any:
         # The API logs its line under this id, so both logs tie together.
         request_id = new_run_id("sched")
         headers = {REQUEST_ID_HEADER: request_id}
+        if key is not None:
+            headers["Idempotency-Key"] = key
         try:
             resp = self._http.request(method, path, headers=headers, **kwargs)
         except (httpx2.TransportError, httpx2.TimeoutException) as exc:
@@ -135,8 +150,18 @@ class SchedulerApiClient:
                 path=path,
                 status=resp.status_code,
             )
-            raise SchedulerApiError(self._error_message(resp), status=resp.status_code)
+            raise SchedulerApiError(
+                self._error_message(resp), status=resp.status_code, code=self._error_code(resp)
+            )
         return resp.json() if resp.content else None
+
+    @staticmethod
+    def _error_code(resp: httpx2.Response) -> str | None:
+        try:
+            code = resp.json().get("code")
+        except (ValueError, AttributeError):
+            return None
+        return code if isinstance(code, str) else None
 
     def _error_message(self, resp: httpx2.Response) -> str:
         try:

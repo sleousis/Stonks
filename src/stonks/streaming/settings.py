@@ -1,4 +1,5 @@
-"""``[streaming]`` settings (roadmap 21.1). Off by default.
+"""``[streaming]`` settings (roadmap 21.1). On by default (owner decision
+LEAD7), inside ``stonks serve``, where the app picks the symbols itself.
 
 Example::
 
@@ -77,6 +78,10 @@ class EodhdStreamSettings(BaseModel):
     #: Also subscribe US tickers to the ``us-quote`` feed (bid and ask).
     quotes: bool = False
     open_timeout_seconds: float = Field(default=10.0, gt=0)
+    #: The address beside the stream that serves a symbol's newest closed
+    #: minutes, used to fill a gap in the same session (US and European
+    #: stocks only).
+    history_url: str = "https://ws.eodhistoricaldata.com/history"
 
     @model_validator(mode="before")
     @classmethod
@@ -138,9 +143,14 @@ class StreamMonitorSettings(BaseModel):
 class StreamingSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    enabled: bool = False
+    #: The install's one switch for live prices, also in the console
+    #: (System settings). Without a key that includes the live stream the
+    #: app runs on end-of-day prices and says so once.
+    enabled: bool = True
     #: A registered streaming source (``python -m stonks.streaming sources``).
     source: str = "eodhd"
+    #: Streamed besides the ones the app picks itself (orders, holdings,
+    #: intraday portfolios, price alerts, watchlists).
     tickers: list[str] = Field(default_factory=list)
     #: The most symbols one stream subscribes (vendor connection limits: an
     #: EODHD websocket takes 50 by default). Extra tickers are refused with
@@ -156,7 +166,7 @@ class StreamingSettings(BaseModel):
     #: Run the stream inside ``stonks serve``, writing bars through the
     #: app's ``lake_write`` lane, so it works beside the app on the DuckDB
     #: bar table. Off: ``python -m stonks.streaming run`` owns the lake.
-    run_in_app: bool = False
+    run_in_app: bool = True
     #: The exchange calendar of the startup gap, and of a ticker whose own
     #: exchange has no known calendar. A feed is judged silent on the
     #: calendars of its tickers.
@@ -197,6 +207,14 @@ class StreamingSettings(BaseModel):
     #: A gap is backfilled this long after data flows again, so the vendor
     #: has finished the minute the stream came back in.
     backfill_delay_seconds: float = Field(default=120.0, ge=0)
+    #: A gap in a ticker's running session is asked for again after this
+    #: long, doubling up to the longest wait, until the source served it
+    #: (REQ-LEAD-LIVE-10). The ticker opens nothing meanwhile.
+    gap_retry_seconds: float = Field(default=30.0, gt=0)
+    gap_retry_max_seconds: float = Field(default=300.0, gt=0)
+    #: The same through the REST ingest, for tickers whose stream serves no
+    #: recent minutes. It costs vendor calls, so it waits longer.
+    gap_rest_retry_seconds: float = Field(default=900.0, gt=0)
     #: How long a failed backfill waits before the next try. Every gap still
     #: open is asked for in one call, only for the tickers that miss bars.
     refill_retry: StreamBackoffSettings = Field(default_factory=_refill_retry)
