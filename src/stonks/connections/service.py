@@ -853,7 +853,9 @@ class ConnectionService:
             external_account_id=pf.target.account_id,
             snapshot_id=snapshot_id,
             positions=len(merged),
-            unmapped=tuple(sorted(p.raw_symbol for p in merged.values() if p.ticker is None)),
+            unmapped=tuple(
+                sorted(p.raw_symbol for p in merged.values() if p.ticker is None and not p.is_cash)
+            ),
             activities_new=new,
             activities_seen=len(pf.activities),
         )
