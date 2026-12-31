@@ -121,6 +121,7 @@ const COLUMNS: readonly TableColumn<ForecasterInfo>[] = [
             </p>
           }
           <app-data-table
+            urlKey="models"
             [caption]="'Forecasting models' | t"
             [rows]="models.value()"
             [columns]="columns"

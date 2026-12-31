@@ -70,6 +70,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
           />
         } @else {
           <app-data-table
+            urlKey="models"
             [caption]="'Candidate models, one per strategy' | t"
             [rows]="candidates.value()"
             [columns]="columns"

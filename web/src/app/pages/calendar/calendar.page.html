@@ -264,6 +264,7 @@
                 @switch (tab()) {
                   @case ('earnings') {
                     <app-data-table
+                      urlKey="earnings"
                       [caption]="'Earnings reports' | t"
                       [rows]="v.earnings"
                       [columns]="earningsColumns"
@@ -280,6 +281,7 @@
                   }
                   @case ('dividends') {
                     <app-data-table
+                      urlKey="dividends"
                       [caption]="'Ex-dividend dates' | t"
                       [rows]="v.dividends"
                       [columns]="dividendColumns"
@@ -296,6 +298,7 @@
                   }
                   @case ('economic') {
                     <app-data-table
+                      urlKey="economic"
                       [caption]="'Economic releases' | t"
                       [rows]="v.economic"
                       [columns]="economicColumns"
@@ -307,6 +310,7 @@
                   @case ('filings') {
                     @let filings = v.filings ?? [];
                     <app-data-table
+                      urlKey="filings"
                       [caption]="'SEC filings' | t"
                       [rows]="filings"
                       [columns]="filingColumns"
@@ -368,6 +372,7 @@
                                   [routerLink]="['/charts', e.ticker]"
                                   >{{ e.title }}</a
                                 >
+                                <app-ticker-name [ticker]="e.ticker" inline />
                               } @else {
                                 <span>{{ e.title }}</span>
                               }

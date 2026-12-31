@@ -12,6 +12,7 @@ from __future__ import annotations
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -208,6 +209,94 @@ def test_snapshot_with_strategies_but_no_artifacts_is_refused(tmp_path):
     with pytest.raises(DisasterRestoreError, match="artifacts"):
         restore_snapshot(root, tmp_path / "data")
     assert (tmp_path / "data" / "artifacts" / "old").exists()
+
+
+# ---- the same checks as every restore ----------------------------------------
+
+
+def _tree(tmp_path: Path, kind: str) -> tuple[Path, DataPaths]:
+    if kind == "volume":
+        root = _restic_tree_with_volume_copy(tmp_path)
+        return root, DataPaths.under(root / "data")
+    root, newest = _restic_tree_with_app_backups(tmp_path)
+    return root, DataPaths(
+        newest / "lake" / "lake.duckdb", newest / "state" / "state.sqlite", newest / "artifacts"
+    )
+
+
+@pytest.mark.parametrize("store", ["state", "lake"])
+def test_a_volume_copy_from_a_newer_version_is_refused_up_front(tmp_path, store):
+    root = _restic_tree_with_volume_copy(tmp_path)
+    source = DataPaths.under(root / "data")
+    newer = "INSERT INTO schema_migrations (version, name, applied_at) VALUES (9999, 'x', ?)"
+    if store == "state":
+        with SqliteState(source.state) as state:
+            state.execute(newer, [_NOW])
+    else:
+        with DuckDBLake(source.lake) as lake:
+            lake.con.execute(newer, [_NOW])
+    target = _occupied_target(tmp_path / "data")
+
+    with pytest.raises(DisasterRestoreError, match="newer than this code"):
+        restore_snapshot(root, tmp_path / "data")
+
+    assert target.state.read_text() == "old state"
+    assert not list((tmp_path / "data").glob("*.pre-restore-*"))
+
+
+@pytest.mark.parametrize("kind", ["volume", "app_backup"])
+def test_no_disaster_restore_under_a_running_engine(tmp_path, kind):
+    from stonks.engine.control import EngineControl
+
+    root, _ = _tree(tmp_path, kind)
+    target = _occupied_target(tmp_path / "data")
+    lock = EngineControl(tmp_path / "data" / "engine").acquire()
+    try:
+        with pytest.raises(DisasterRestoreError, match="intraday engine runs"):
+            restore_snapshot(root, tmp_path / "data")
+    finally:
+        lock.release()
+    assert target.state.read_text() == "old state"
+
+
+def _live_broker(root: Path) -> SimpleNamespace:
+    from stonks.engine.settings import EngineSettings
+
+    return SimpleNamespace(
+        engine=EngineSettings(), state=SimpleNamespace(path=root / "state.sqlite")
+    )
+
+
+@pytest.mark.parametrize("kind", ["volume", "app_backup"])
+def test_the_default_book_of_a_live_system_broker_is_halted(tmp_path, monkeypatch, kind):
+    """REQ-OPS-BAK-18: like after every other restore."""
+    root, _ = _tree(tmp_path, kind)
+    monkeypatch.setattr("stonks.execution.brokers.broker_mode", lambda settings: "live")
+    result = restore_snapshot(root, tmp_path / "data", settings=_live_broker(tmp_path / "data"))
+    assert [h.portfolio_id for h in result.secured.halted] == ["pf_default"]
+
+
+def test_the_command_restores_with_the_settings_of_the_install(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    root, _ = _tree(tmp_path, "volume")
+    monkeypatch.setattr("stonks.execution.brokers.broker_mode", lambda settings: "live")
+    r = CliRunner().invoke(app, ["restore-snapshot", str(root), "--data-dir", str(tmp_path / "d")])
+    assert r.exit_code == 0, r.output
+    assert "halted pf_default" in r.output
+
+
+def test_a_check_restore_beside_a_running_engine_goes_on(tmp_path):
+    """The monthly test restores into a scratch folder while Stonks runs."""
+    from stonks.engine.control import EngineControl
+    from stonks.engine.settings import control_dir_for
+
+    root, _ = _tree(tmp_path, "app_backup")
+    live = _live_broker(tmp_path / "live")
+    lock = EngineControl(control_dir_for(live.engine, live.state.path)).acquire()
+    try:
+        assert restore_snapshot(root, tmp_path / "check", settings=live).expected["orders"] == 4
+    finally:
+        lock.release()
 
 
 # ---- checking a restore -------------------------------------------------------

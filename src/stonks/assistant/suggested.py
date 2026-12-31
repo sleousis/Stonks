@@ -9,9 +9,11 @@ when the card is made, so Approvals can quote the request and open the chat.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.production.live.stamp import book_stamp
 from stonks.production.order_drafts import expire_drafts
 from stonks.store.state import SqliteState
 
@@ -67,10 +69,6 @@ def _ms(iso: str | None) -> int | None:
     return int(datetime.fromisoformat(iso).timestamp() * 1000) if iso else None
 
 
-def stamp(live_stage: str | None) -> str:
-    return "LIVE" if (live_stage or "").startswith("live") else "PAPER"
-
-
 def link(
     state: SqliteState,
     draft_id: str,
@@ -91,6 +89,7 @@ def card(
     state: SqliteState,
     draft_id: str,
     *,
+    settings: Any,
     tool_call_id: str,
     max_order_notional: float | None,
     max_day_notional: float | None,
@@ -102,11 +101,13 @@ def card(
     """The card of one stored draft. ``risk`` is the pre-trade check result
     (CHAT-GENUI-8): every rule run as a preview, nothing placed. Without it
     the card says the checks have not run, never that they passed.
+    ``settings`` are the app's: the card's PAPER or LIVE is the portfolio's
+    own stamp, which also counts a live system broker.
     ``submit_window`` says when a live book's submit window opens next after
     a moment (CHAT-MKT-9)."""
     rows = state.sql(
-        "SELECT d.*, p.name AS portfolio_name, p.base_currency AS pf_currency,"
-        " p.live_stage AS live_stage FROM order_drafts d"
+        "SELECT d.*, p.name AS portfolio_name, p.base_currency AS pf_currency"
+        " FROM order_drafts d"
         " JOIN portfolios p ON p.id = d.portfolio_id WHERE d.id = ?",
         [draft_id],
     )
@@ -127,15 +128,15 @@ def card(
     )
     running = state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1")
     made = datetime.fromisoformat(d["created_at"])
-    mode = stamp(d["live_stage"])
-    opens_at = submit_window(made) if submit_window is not None and mode == "LIVE" else None
+    stamp = book_stamp(state, settings, d["portfolio_id"])
+    opens_at = submit_window(made) if submit_window is not None and stamp.live else None
     limit = d["limit_price"]
     last = float(d["reference_price"])
     base = d["base_currency"] or d["pf_currency"] or "USD"
     return {
         "draftId": d["id"],
         "toolCallId": tool_call_id,
-        "stamp": mode,
+        "stamp": stamp.label,
         "side": d["side"],
         "quantity": d["quantity"],
         "ticker": d["ticker"],
@@ -206,7 +207,7 @@ def status_event(draft_id: str, status: str, *, reason: str | None = None) -> di
     out: dict[str, Any] = {
         "draftId": draft_id,
         "status": CARD_STATUS.get(status, status),
-        "at": int(datetime.now(UTC).timestamp() * 1000),
+        "at": int(SYSTEM_CLOCK.now().timestamp() * 1000),
     }
     if reason:
         out["reason"] = reason

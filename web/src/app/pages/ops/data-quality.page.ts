@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import type { StatementFlagView } from '../../api/models';
 import { OperationsService } from '../../api/operations.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -278,7 +279,7 @@ export class DataQualityPage {
   /** Also the flags an admin marked as reviewed (REQ-DATA-QUAL-17). */
   protected readonly reviewed = signal(false);
   protected readonly busy = signal(false);
-  protected readonly offset = signal(0);
+  protected readonly offset = queryPage('page', FLAGS_PAGE_SIZE);
   protected readonly filtered = computed(() => !!this.ticker() || !!this.severity());
 
   protected readonly flags = resource({

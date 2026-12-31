@@ -24,7 +24,7 @@ import json
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import anyio
@@ -32,6 +32,7 @@ from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStre
 
 from stonks.assistant.chat_store import StateFactory, now_iso
 from stonks.assistant.events import ChatEvent
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.assistant.eventlog")
@@ -352,4 +353,4 @@ def _plus(iso: str, seconds: float) -> str:
 
 
 def epoch_ms_now() -> int:
-    return int(datetime.now(UTC).timestamp() * 1000)
+    return int(SYSTEM_CLOCK.now().timestamp() * 1000)

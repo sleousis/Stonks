@@ -311,6 +311,7 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
           />
         } @else {
           <app-data-table
+            urlKey="versions"
             [caption]="versionsCaption | t"
             [rows]="versions.value()"
             [columns]="columns"

@@ -14,6 +14,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState } from '../../shared/ui/states';
+import { TickerName } from '../../shared/ticker/ticker-name';
 
 const REASON_MIN = 3;
 const REASON_MAX = 500;
@@ -31,7 +32,16 @@ type LoadState = 'loading' | 'ready' | 'failed';
 @Component({
   selector: 'app-engine-books-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [QtyPipe, TranslatePipe, RouterLink, ModeStamp, PermissionNote, Sheet, ErrorState],
+  imports: [
+    TickerName,
+    QtyPipe,
+    TranslatePipe,
+    RouterLink,
+    ModeStamp,
+    PermissionNote,
+    Sheet,
+    ErrorState,
+  ],
   template: `
     @if (state() === 'failed') {
       <section class="page-section" aria-labelledby="engine-books-title">
@@ -96,7 +106,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
                     <li>
                       <span class="side">{{ o.side }}</span>
                       <span class="num">{{ o.quantity | qty }}</span>
-                      <span>{{ o.ticker }}</span>
+                      <span>{{ o.ticker }}</span> <app-ticker-name inline [ticker]="o.ticker" />
                       <span class="muted">{{ o.status }}</span>
                     </li>
                   }

@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import type { DividendEvent, EarningsEvent, EconomicEvent, FilingEvent } from '../../api/models';
 
 import { CalendarsService, type NewsQuery } from '../../api/calendars.service';
@@ -119,6 +120,7 @@ const wholeDay = (day: string): string => formatDate(day).replaceAll('-', '\u201
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FirstView,
+    TickerName,
     GuardedSection,
     TranslatePipe,
     RouterLink,

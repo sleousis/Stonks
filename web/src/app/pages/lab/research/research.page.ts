@@ -4,12 +4,12 @@ import {
   DestroyRef,
   computed,
   inject,
-  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../../core/router/url-state';
 import type { ResearchSessionView, ResearchStart } from '../../../api/models';
 import { ResearchService } from '../../../api/research.service';
 import { UniversesService } from '../../../api/universes.service';
@@ -462,7 +462,7 @@ export class ResearchPage {
   protected readonly when = (iso: string) => formatDateTime(iso);
   protected readonly canRun = computed(() => this.session.can('lab.run'));
 
-  protected readonly offset = linkedSignal(() => 0);
+  protected readonly offset = queryPage('page', PAGE_SIZE);
   protected readonly sessions = resource({
     params: () => ({ limit: PAGE_SIZE, offset: this.offset() }),
     loader: ({ params }) => this.research.list(params),

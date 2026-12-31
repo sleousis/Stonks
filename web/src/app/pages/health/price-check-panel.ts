@@ -10,6 +10,7 @@ import { autoRefresh } from '../../shared/auto-refresh';
 import { AdminDetail } from '../../shared/ui/admin-detail';
 import { ErrorState } from '../../shared/ui/states';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
+import { TickerName } from '../../shared/ticker/ticker-name';
 
 export interface PriceCheckState {
   status: string;
@@ -49,7 +50,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
 @Component({
   selector: 'app-price-check-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AdminDetail, StatusPill, ErrorState, TranslatePipe],
+  imports: [TickerName, AdminDetail, StatusPill, ErrorState, TranslatePipe],
   template: `
     @if (check.error(); as err) {
       <section class="panel" aria-labelledby="price-check-title">
@@ -105,6 +106,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
               @for (i of items(); track i.ticker) {
                 <li [class.gap]="i.status === 'gap'">
                   <strong class="key ticker">{{ i.ticker }}</strong>
+                  <app-ticker-name inline [ticker]="i.ticker" />
                   <span class="muted">{{ i.detail | t }}</span>
                   <app-admin-detail [text]="i.error_detail" />
                 </li>

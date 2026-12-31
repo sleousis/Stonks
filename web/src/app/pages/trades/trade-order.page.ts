@@ -37,6 +37,7 @@ import { ValueText } from '../../shared/ui/value-text';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
+import { TickerName } from '../../shared/ticker/ticker-name';
 
 const NOTE_MAX = 4000;
 
@@ -58,6 +59,7 @@ interface CostLine {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     BusyButton,
+    TickerName,
     GuardedSection,
     PrivateTextPipe,
     TranslatePipe,

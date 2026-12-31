@@ -119,7 +119,7 @@ import { ErrorState } from '../../shared/ui/states';
         <h3 id="push-title">{{ 'Push to Google Calendar' | t }}</h3>
         @if (push.error(); as err) {
           <app-error-state
-            [title]="'Could not load the Google Calendar push' | t"
+            [title]="'Could not load the calendar push' | t"
             [error]="err"
             (retry)="push.reload()"
           />

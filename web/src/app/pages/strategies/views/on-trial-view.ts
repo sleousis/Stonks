@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../../core/router/url-state';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { PnlRowView, ShadowDecisionView, ShadowPnlSummary } from '../../../api/models';
@@ -397,10 +398,7 @@ export class OnTrialView {
     ticker: this.decisionTicker() || null,
   }));
   protected readonly decisionKey = computed(() => JSON.stringify(this.decisionFilters()));
-  protected readonly decisionOffset = linkedSignal({
-    source: this.decisionKey,
-    computation: () => 0,
-  });
+  protected readonly decisionOffset = queryPage('decisions-page', DECISIONS_PAGE, this.decisionKey);
   protected readonly decisions = resource({
     params: () => ({
       ...this.decisionFilters(),

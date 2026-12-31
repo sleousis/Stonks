@@ -13,13 +13,14 @@ and runs one on demand.
 from __future__ import annotations
 
 import random
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
 from stonks.app.serialize import UtcDatetime
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.production.price_check import DataSourceCloses, SecondSource
 from stonks.production.sample_check import (
     latest_sample_check,
@@ -130,7 +131,7 @@ class SampleCheckService:
     def run(self, *, force: bool = False, now: datetime | None = None) -> SampleCheckRunView:
         """Run the configured check when due (the scheduled job), or now
         with ``force``. Reads the lake only."""
-        at = now or datetime.now(UTC)
+        at = now or SYSTEM_CLOCK.now()
         with self._ctx.state() as state, self._ctx.lake() as lake:
             view, reason = run_configured_sample_check(
                 self._ctx.settings, state, lake, now=at, force=force

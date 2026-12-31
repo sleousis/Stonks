@@ -71,13 +71,13 @@ export const FIRST_NOTES = 40;
                 </p>
                 <div class="text">
                   <h3>
-                    {{ note.title[language()] }}
+                    {{ said(note.title) }}
                     @if (!note.seen) {
                       <span class="unseen-dot" aria-hidden="true"></span>
                       <span class="visually-hidden">{{ '(not seen before)' | t }}</span>
                     }
                   </h3>
-                  <p class="body">{{ note.body[language()] }}</p>
+                  <p class="body">{{ said(note.body) }}</p>
                   @if (pageOf(note); as page) {
                     <a class="text-link" [routerLink]="note.link">{{
                       'Open {page}' | t: { page: page.label | t }
@@ -209,7 +209,10 @@ export class WhatsNewPage {
 
   protected readonly heading = msg("What's new");
   protected readonly kinds = KIND_WORDS;
-  protected readonly language = activeLanguage.asReadonly();
+  /** A note in the console language, in English when it has no such text. */
+  protected said(text: WhatsNewNoteView['title']): string {
+    return (text as Record<string, string>)[activeLanguage()] ?? text.en;
+  }
   protected readonly news = resource({ loader: () => this.api.list() });
   protected readonly showAll = signal(false);
 

@@ -21,6 +21,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate } from '../../core/format/format';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { tradesRealMoney } from '../../shared/governance';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { BusyButton } from '../../shared/ui/busy-button';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
@@ -30,7 +31,6 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusPill } from '../../shared/ui/status-pill';
 import {
   brokerLabel,
-  isLiveBroker,
   realMoneyBooksLine,
   tickConfirmOptions,
   tickRequest,
@@ -354,7 +354,7 @@ export class TickRunner {
     this.broker.hasValue() ? brokerLabel(this.broker.value()) : '',
   );
   protected readonly live = computed(
-    () => this.broker.hasValue() && isLiveBroker(this.broker.value()),
+    () => this.broker.hasValue() && tradesRealMoney(this.broker.value()),
   );
   protected readonly startLabel = computed(() => {
     if (this.dryRun()) return msg('Start dry run');

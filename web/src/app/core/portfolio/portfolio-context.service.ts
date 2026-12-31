@@ -76,6 +76,8 @@ export class PortfolioContextService {
   readonly state = this.stateSignal.asReadonly();
   /** Why the list could not be read, while there is none to show. */
   readonly error = this.errorSignal.asReadonly();
+  /** The first read is over, so `selectedId` is the reader's choice from here on. */
+  readonly settled = computed(() => !['idle', 'loading'].includes(this.stateSignal()));
   /**
    * A read of the list has failed, so a running one is a repeat. Pages stay
    * up during it: taking them away would lose a half-written order.

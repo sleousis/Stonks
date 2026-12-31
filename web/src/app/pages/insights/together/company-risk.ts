@@ -50,6 +50,7 @@ export function companyVia(c: CompanyRisk): string {
       [columns]="columns"
       [rowKey]="key"
       [pageSize]="0"
+      urlKey="companies"
       density="compact"
     />
     @if (view().companies.length > first) {

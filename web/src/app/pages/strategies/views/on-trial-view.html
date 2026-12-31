@@ -115,6 +115,7 @@
         <h2 id="summary-title">{{ 'Strategies and their test books' | t }}</h2>
       </header>
       <app-data-table
+        urlKey="books"
         [caption]="'Test books against your portfolio over the same days' | t"
         [rows]="rows()"
         [columns]="summaryColumns"

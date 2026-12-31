@@ -163,6 +163,7 @@ function rateText(rate: number): string {
               } @else {
                 <app-write-error [message]="reverseFailed()" />
                 <app-data-table
+                  urlKey="flows"
                   [caption]="'Deposits and withdrawals, newest first' | t"
                   [rows]="newestFirst()"
                   [columns]="columns"

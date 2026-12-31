@@ -110,6 +110,7 @@ const READING: Record<RankReading, string> = {
       <section aria-labelledby="rt-table-title">
         <h3 id="rt-table-title">{{ 'Against the whole list, by half' | t }}</h3>
         <app-data-table
+          urlKey="halves"
           [caption]="'Against the whole list, by half' | t"
           [rows]="rows()"
           [columns]="columns"

@@ -1,21 +1,12 @@
 import type { BrokerInfo, TickRequest } from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
-import { isRealMoneyBroker } from '../../shared/governance';
+import { isRealMoneyBroker, tradesRealMoney } from '../../shared/governance';
 
 /** "simulated", "alpaca paper" or "alpaca live": what the trader types to confirm. */
 export function brokerLabel(broker: BrokerInfo): string {
   if (broker.kind === 'simulated') return 'simulated';
   return `${broker.kind} ${broker.paper ? 'paper' : 'live'}`;
-}
-
-/**
- * True when a trading run would send real-money orders. The server answers
- * (`trades_real_money`): its broker is live, or a portfolio trades real money
- * through its own. An answer it could not give counts as real money.
- */
-export function isLiveBroker(broker: BrokerInfo): boolean {
-  return broker.trades_real_money !== false || isRealMoneyBroker(broker);
 }
 
 /** One sentence on the portfolios that trade real money through their own broker, or ''. */
@@ -60,7 +51,7 @@ export function tickConfirmOptions(dryRun: boolean, broker: BrokerInfo | null): 
   }
   if (!broker) throw new Error('Load the broker before a real trading run.');
   const label = brokerLabel(broker);
-  const live = isLiveBroker(broker);
+  const live = tradesRealMoney(broker);
   const systemLive = isRealMoneyBroker(broker);
   const unknown = broker.trades_real_money === null;
   // B2: the words follow the same PAPER or LIVE answer as the stamp.
@@ -107,7 +98,7 @@ export function tickTicket(
     title,
     cancelLabel: t('Keep editing'),
     ticket: {
-      live: isLiveBroker(broker),
+      live: tradesRealMoney(broker),
       lines: [
         { label: t('Broker'), value: brokerLabel(broker) },
         { label: t('As of'), value: request.as_of ?? t('Today') },

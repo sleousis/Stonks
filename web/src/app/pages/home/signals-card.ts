@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import type { FeedItemView, FillView, HaltView, TickRun } from '../../api/models';
 import { HealthService } from '../../api/health.service';
 import { NotificationsService } from '../../api/notifications.service';
@@ -272,6 +273,7 @@ function weekdayOf(at: string | number, now: number): string | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     BusyButton,
+    TickerName,
     TranslatePipe,
     RouterLink,
     SideTag,
@@ -356,6 +358,7 @@ function weekdayOf(at: string | number, now: number): string | null {
                 }
                 @if (r.ticker) {
                   <span class="ticker-tag">{{ r.ticker }}</span>
+                  <app-ticker-name [ticker]="r.ticker" inline />
                 }
               </span>
               <span class="figs">

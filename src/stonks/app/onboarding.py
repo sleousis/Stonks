@@ -30,7 +30,7 @@ what to do, and the console links to the page that does it.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
@@ -41,6 +41,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.auth.policy import Permission, require, role_may
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -286,7 +287,7 @@ class OnboardingService:
         store = RunStore(self._ctx.settings.state.path)
         probe = scheduler_liveness(
             store,
-            now=now or datetime.now(UTC),
+            now=now or SYSTEM_CLOCK.now(),
             max_silence=timedelta(minutes=15),
         )
         return SystemCheckView(

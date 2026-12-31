@@ -10,10 +10,11 @@ Only the names of the current mode are ever read."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from fastapi import Request, Response
+
+from stonks.core.clock import SYSTEM_CLOCK
 
 if TYPE_CHECKING:
     from stonks.auth import NewSession
@@ -44,7 +45,7 @@ def session_cookie(request: Request, *, secure: bool) -> str | None:
 
 def set_session_cookies(response: Response, session: NewSession, *, secure: bool) -> None:
     names = cookie_names(secure)
-    max_age = max(1, int((session.expires_at - datetime.now(UTC)).total_seconds()))
+    max_age = max(1, int((session.expires_at - SYSTEM_CLOCK.now()).total_seconds()))
     for name, value, http_only in (
         (names.session, session.token, True),
         (names.csrf, session.csrf_token, False),

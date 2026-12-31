@@ -38,6 +38,9 @@ _DEST = typer.Option(
 _DATA_DIR = typer.Option(
     None, "--data-dir", help="restore into this folder instead of the configured paths"
 )
+_UNDO_DIR = typer.Option(
+    None, "--data-dir", help="the folder of the unfinished restore instead of the configured paths"
+)
 _FORCE = typer.Option(
     False, "--force", help="move existing data aside (never deleted) and restore over it"
 )
@@ -214,9 +217,9 @@ def verify(
         _audit(settings, "backup.verify", backup, "failed", error=str(exc))
         _fail(str(exc))
     report = verify_backup(path)
-    if not report.ok:
-        _audit(settings, "backup.verify", path.name, "failed", problems=report.problems[:20])
-        _fail("\n".join([f"backup {path} FAILED verification:", *report.problems]))
+    if report.findings:
+        _audit(settings, "backup.verify", path.name, "failed", problems=report.findings[:20])
+        _fail("\n".join([f"backup {path} FAILED verification:", *report.findings]))
     _audit(settings, "backup.verify", path.name, "succeeded")
     typer.echo(f"backup {path} OK")
 
@@ -303,6 +306,38 @@ def restore(
         )
 
 
+@app.command("undo-restore")
+def undo_restore_cmd(
+    data_dir: Path | None = _UNDO_DIR,
+    reason: str | None = _REASON,
+    config: Path | None = _CONFIG,
+) -> None:
+    """Put back the data from before a restore that was cut off.
+
+    Removes what the unfinished restore had copied in and moves the old
+    files back to their names. Stonks starts again after it."""
+    from stonks.ops.restore import undo_restore
+
+    settings = _settings(config)
+    target = DataPaths.under(data_dir) if data_dir else DataPaths.from_settings(settings)
+    try:
+        undone = undo_restore(target, settings=settings)
+    except RestoreError as exc:
+        _fail(f"nothing more was put back: {exc}")
+    _audit(
+        settings,
+        "backup.restore",
+        undone.backup_id,
+        "failed",
+        data_dir=str(target.state.parent),
+        error="the restore was cut off, and the data from before it was put back",
+        reason=(reason or "").strip() or "none given",
+    )
+    typer.echo(f"undid the unfinished restore of {undone.backup_id}")
+    for original, _ in undone.moved:
+        typer.echo(f"back in place: {original}")
+
+
 @app.command("list")
 def list_backups(
     dest: Path | None = _DEST, config: Path | None = _CONFIG, as_json: bool = JSON_FLAG
@@ -359,6 +394,7 @@ def _counts_text(counts: dict[str, int]) -> str:
 def restore_snapshot_cmd(
     root: Path = _SNAPSHOT_ROOT,
     data_dir: Path = _TARGET_DIR,
+    config: Path | None = _CONFIG,
 ) -> None:
     """Restore state, artifacts and lake from a restored restic snapshot.
 
@@ -368,13 +404,15 @@ def restore_snapshot_cmd(
     from stonks.ops.disaster import DisasterRestoreError, restore_snapshot
 
     try:
-        result = restore_snapshot(root, data_dir)
+        result = restore_snapshot(root, data_dir, settings=_settings(config))
     except DisasterRestoreError as exc:
         _fail(f"restore refused: {exc}")
     typer.echo(f"restored {result.snapshot.kind} {result.snapshot.path} into {data_dir}")
     typer.echo(f"rows checked: {_counts_text(result.expected)}")
     for aside in result.moved_aside:
         typer.echo(f"previous data kept at {aside}")
+    for warning in result.warnings:
+        typer.echo(f"warning: {warning}", err=True)
     secured = result.secured
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:
@@ -443,6 +481,23 @@ def offsite_keygen() -> None:
     from stonks.security.crypto import generate_key
 
     typer.echo(f"STONKS_BACKUP_KEYS=b1:{generate_key()}")
+
+
+@offsite_app.command("setup")
+def offsite_setup(config: Path | None = _CONFIG) -> None:
+    """Once per disk, share or server: make the folder for the copies and
+    mark it. A push refuses an unmarked folder, so an unplugged disk never
+    turns into a copy on this one. For a bucket it only checks access."""
+    from stonks.ops.offsite.service import OffsiteError, offsite_target
+    from stonks.ops.offsite.store import ObjectStoreError
+
+    try:
+        target = offsite_target(_settings(config), need_key=False)
+        target.store.setup()
+        held = len(target.list())
+    except (OffsiteError, ObjectStoreError, BackupError) as exc:
+        _fail(f"setup failed: {exc}")
+    typer.echo(f"{target.store.describe()} is ready ({held} backups in it)")
 
 
 @offsite_app.command("push")

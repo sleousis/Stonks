@@ -1,13 +1,7 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  linkedSignal,
-  resource,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import { InsightsService } from '../../api/insights.service';
 import type { RiskSnapshotView } from '../../api/models';
 import { RiskService } from '../../api/risk.service';
@@ -138,10 +132,12 @@ export class RiskPage {
     params: () => this.bookParams(),
     loader: () => this.riskApi.snapshots({ limit: CHART_DAYS }),
   });
-  protected readonly historyOffset = linkedSignal({
-    source: () => this.portfolioCtx.selectedId(),
-    computation: () => 0,
-  });
+  protected readonly historyOffset = queryPage(
+    'history-page',
+    HISTORY_PAGE,
+    this.portfolioCtx.selectedId,
+    () => this.portfolioCtx.settled(),
+  );
   protected readonly history = resource({
     params: () =>
       this.book() === 'ready'
