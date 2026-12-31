@@ -1,5 +1,5 @@
-"""The clients of the Stonks API say why a request was refused in the
-same words, and tie their log to the API's (hermetic, MockTransport)."""
+"""Every client of the Stonks API says why a request was refused in the
+same words, and ties its log to the API's (hermetic, MockTransport)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from stonks.autodeploy.http import HttpResponse
 from stonks.lab.offload.api_client import LabWorkerApiClient, LabWorkerApiError
 from stonks.mcp.client import ApiClient, ApiError
 from stonks.mcp.remote.api import RemoteApiClient
+from stonks.scheduling.api_client import SchedulerApiClient, SchedulerApiError
 
 BASE = "http://127.0.0.1:8000"
 TOKEN = "s3cret-token-value"
@@ -32,6 +33,11 @@ TWO_FIELDS = {
 }
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
+
+
+def _scheduler(handler: Handler) -> None:
+    client = SchedulerApiClient(BASE, token=TOKEN, transport=httpx2.MockTransport(handler))
+    client.post("/api/ticks", {})
 
 
 def _lab_worker(handler: Handler) -> None:
@@ -55,12 +61,12 @@ def _remote_mcp(handler: Handler) -> None:
     asyncio.run(client.post("/api/ticks", {}))
 
 
-APP_CLIENTS = [_lab_worker, _lab_worker_snapshot, _mcp, _remote_mcp]
+APP_CLIENTS = [_scheduler, _lab_worker, _lab_worker_snapshot, _mcp, _remote_mcp]
 
 
 @pytest.mark.parametrize("call", APP_CLIENTS)
 def test_a_refused_request_names_every_field_that_was_wrong(call):
-    with pytest.raises((LabWorkerApiError, ApiError)) as err:
+    with pytest.raises((SchedulerApiError, LabWorkerApiError, ApiError)) as err:
         call(lambda request: httpx2.Response(422, json=TWO_FIELDS))
     text = str(err.value)
     assert "Invalid request (422): validation failed" in text
@@ -88,7 +94,7 @@ def test_every_request_carries_an_id_and_a_failure_logs_it(call, capsys):
         return httpx2.Response(404, json={"title": "Not Found"})
 
     for _ in range(2):
-        with pytest.raises((LabWorkerApiError, ApiError)):
+        with pytest.raises((SchedulerApiError, LabWorkerApiError, ApiError)):
             call(handler)
     assert len(set(sent)) == 2
     out = capsys.readouterr()

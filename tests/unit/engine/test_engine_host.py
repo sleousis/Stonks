@@ -341,7 +341,10 @@ def test_a_session_the_app_fell_out_of_goes_on(day, ctx, portfolio, stopped_by):
     ended, running = rows(ctx, "SELECT * FROM engine_runs ORDER BY rowid")
     assert ended["id"] == first and ended["status"] != "running"
     assert running["status"] == "running" and running["session_date"] == "2026-09-25"
-    [start] = rows(ctx, "SELECT * FROM engine_events WHERE kind = 'start'")
+    # The engine writes its start line just after it counts as started.
+    asked = "SELECT * FROM engine_events WHERE kind = 'start'"
+    until(lambda: rows(ctx, asked))
+    [start] = rows(ctx, asked)
     assert start["actor"] == "service:system"
 
 

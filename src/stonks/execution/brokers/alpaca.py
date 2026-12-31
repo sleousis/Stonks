@@ -63,6 +63,7 @@ from stonks.execution.brokers.base import (
     delta_fill,
 )
 from stonks.execution.brokers.symbols import (
+    alpaca_symbol_to_ticker,
     from_alpaca_symbol,
     is_crypto_ticker,
     to_alpaca_symbol,
@@ -200,7 +201,11 @@ class AlpacaBroker:
         positions_raw = self._call("get_all_positions", self._client.get_all_positions)
         positions: dict[str, float] = {}
         for pos in positions_raw:
-            ticker = from_alpaca_symbol(pos["symbol"], asset_class=pos.get("asset_class"))
+            symbol = pos["symbol"]
+            ticker = alpaca_symbol_to_ticker(symbol, asset_class=pos.get("asset_class"))
+            if ticker is None:  # not covered (an option, a preferred share)
+                _log.info("alpaca.position.not_covered", asset_class=pos.get("asset_class"))
+                ticker = symbol
             qty = float(pos["qty"])
             if pos.get("side") == "short" and qty > 0:
                 qty = -qty

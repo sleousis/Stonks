@@ -531,7 +531,7 @@ export class HomePage {
     const job = nextTradingRun(this.day.jobs(), now);
     const last = this.lastRunProblem() ? null : this.lastRun();
     return standfirst({
-      mode: book ? (this.ctx.current()?.trading ?? 'paper') : null,
+      mode: book ? (book.live ? 'live' : 'paper') : null,
       dayReturn: change?.pct ?? null,
       sessionDay: sessionDayName(change?.day, new Date(now)),
       lastRun: last ? { at: runTime(last.started_at, now), word: runWord(last.status) } : null,

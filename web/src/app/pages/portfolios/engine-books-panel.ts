@@ -9,7 +9,6 @@ import { QtyPipe } from '../../shared/format.pipes';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
-import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Sheet } from '../../shared/ui/sheet';
@@ -71,11 +70,14 @@ type LoadState = 'loading' | 'ready' | 'failed';
         }
         <ul class="list">
           @for (b of books(); track b.id) {
-            <li class="engine-book" [class.live-frame]="isLive(b)">
+            <!-- The server's own stamp: an admin sees books their portfolio list never holds. -->
+            <li class="engine-book" [class.live-frame]="b.live">
               <div class="head">
-                <app-mode-stamp [live]="isLive(b)" size="sm" />
+                <app-mode-stamp [live]="b.live" size="sm" />
                 <span class="name">{{ b.id }}</span>
-                <span class="muted">{{ portfolioName(b) }}</span>
+                <span class="muted">{{
+                  b.portfolio_name ?? ('A portfolio of someone else' | t)
+                }}</span>
                 <span class="state" [class.stopped]="b.stopped">{{ stateText(b) }}</span>
               </div>
               @if (b.delayed_data) {
@@ -97,7 +99,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
               </dl>
               <h3 class="sub">{{ 'Open orders' | t }}</h3>
               @if ((b.open_orders ?? []).length === 0) {
-                <p class="muted">{{ 'No open orders.' | t }}</p>
+                <p class="muted">{{ noOrdersText(b) }}</p>
               } @else {
                 <ul class="rows">
                   @for (o of b.open_orders; track o.client_id) {
@@ -155,7 +157,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
           <p id="stop-engine-book-message" class="sheet-message">
             {{
               'Trading stops on {portfolio}: the engine cancels its working orders and sends nothing new, and the daily run on this portfolio stops too. Resume it from Stop and resume.'
-                | t: { portfolio: portfolioName(b) }
+                | t: { portfolio: b.portfolio_name ?? ('a portfolio of someone else' | t) }
             }}
           </p>
           <div class="field">
@@ -203,6 +205,10 @@ type LoadState = 'loading' | 'ready' | 'failed';
       gap: var(--space-2);
       padding: var(--space-3) 0;
       border-bottom: 1px solid var(--rule);
+    }
+    /* Real money sits inside its brass frame, never under it. */
+    .engine-book.live-frame {
+      padding: var(--space-3);
     }
     .head {
       display: flex;
@@ -264,7 +270,6 @@ type LoadState = 'loading' | 'ready' | 'failed';
 })
 export class EngineBooksPanel {
   private readonly api = inject(StreamService);
-  private readonly ctx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
 
@@ -298,12 +303,13 @@ export class EngineBooksPanel {
     }
   }
 
-  protected isLive(b: EngineBookView): boolean {
-    return this.ctx.options().find((p) => p.id === b.portfolio_id)?.trading === 'live';
-  }
-
-  protected portfolioName(b: EngineBookView): string {
-    return this.ctx.options().find((p) => p.id === b.portfolio_id)?.name ?? b.portfolio_id;
+  /** No order is listed: there is none, or they belong to someone else and only the count shows. */
+  protected noOrdersText(b: EngineBookView): string {
+    const n = b.open_orders_count ?? 0;
+    if (!n) return t('No open orders.');
+    return n === 1
+      ? t('1 open order. Only the owner sees it.')
+      : t('{n} open orders. Only the owner sees them.', { n });
   }
 
   protected stateText(b: EngineBookView): string {
@@ -312,8 +318,7 @@ export class EngineBooksPanel {
   }
 
   protected money(v: number | null | undefined, b: EngineBookView): string {
-    const currency = this.ctx.options().find((p) => p.id === b.portfolio_id)?.base_currency;
-    return formatMoney(v, { currency, signed: true });
+    return formatMoney(v, { currency: b.currency, signed: true });
   }
 
   protected percent(v: number | null | undefined): string {
