@@ -47,7 +47,11 @@ describe('GoingLivePage', () => {
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+      ],
     });
     TestBed.overrideComponent(GoingLivePage, {
       remove: { imports: [LiveSettings, RiskLimitsPanel, LiveRecordCard] },
@@ -192,17 +196,17 @@ describe('GoingLivePage', () => {
       'stage_gateway_readonly',
       'stage_broker_paper',
       'allocation',
+      'safeguards',
       'preview',
     ]);
     expect(el.querySelector<HTMLDetailsElement>('.done-steps')!.open).toBe(false);
-    expect(el.querySelector('.done-steps summary')!.textContent).toContain('8 steps done');
+    expect(el.querySelector('.done-steps summary')!.textContent).toContain('9 steps done');
     expect(keys(el, '.open-steps')).toEqual([
       'broker',
       'broker_paper_sessions',
       'kill_switch_drill',
       'rehearsals',
       'profile',
-      'safeguards',
       'stage_live_small',
       'mode',
     ]);
@@ -212,12 +216,12 @@ describe('GoingLivePage', () => {
     expect(state('allocation')).toBe('Done');
     expect(state('profile')).toBe('Not yet');
     // One count, in the head, the bar and the standfirst.
-    expect(el.querySelector('.progress')!.textContent).toContain('8 of 16');
+    expect(el.querySelector('.progress')!.textContent).toContain('9 of 16');
     const bar = el.querySelector('[role="progressbar"][aria-label="Steps done"]')!;
     expect(bar.getAttribute('aria-valuemax')).toBe('16');
-    expect(bar.getAttribute('aria-valuenow')).toBe('8');
+    expect(bar.getAttribute('aria-valuenow')).toBe('9');
     expect(el.querySelector('app-page-header')!.textContent).toContain(
-      'Sam at IBKR is at Broker paper. 8 of 16 steps done.',
+      'Sam at IBKR is at Broker paper. 9 of 16 steps done.',
     );
     // One next step: the first that is yours, with the one primary button.
     const next = [...el.querySelectorAll('li[aria-current="step"].step')];

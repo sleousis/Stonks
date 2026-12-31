@@ -525,7 +525,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   on_trial: {
     term: msg('On trial'),
     short: msg(
-      'A strategy status: the system trades it on its own test book every run. You can follow it now: Alerts only sends its signals, and Paper starts to trade once it is approved. Also called shadow.',
+      'A strategy status: it trades its own test book each run. You can follow it, but it trades for you only once approved. Also called shadow.',
     ),
     aliases: ['Shadow', 'Trial', 'Put on trial', 'Back on trial'],
   },
@@ -539,7 +539,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   approved_by_override: {
     term: msg('Approved by override'),
     short: msg(
-      'A strategy status: a member approved it with a written reason, although it did not pass the approval check. It trades for the people who follow it, so read the failing checks first.',
+      'A strategy status: a member approved it with a reason although its approval check had not passed. It trades for those who follow it.',
     ),
     aliases: ['Override', 'Approved with an override'],
   },

@@ -787,7 +787,7 @@ describe('StrategyDetailPage', () => {
     await load({ ...DETAIL, status: 'active' }, HISTORY, { broker: REAL });
     const fail = { status: 503, statusText: 'Unavailable' };
     (await nextRequest(controller, '/api/subscriptions')).flush({}, fail);
-    controller.match('/api/portfolios').forEach((r) => r.flush({}, fail));
+    (await nextRequest(controller, '/api/portfolios')).flush({}, fail);
     await settle();
     expect(el.querySelector('app-page-header app-mode-stamp')).toBeNull();
   });

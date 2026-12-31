@@ -1638,7 +1638,7 @@ The Going live page (`/going-live`, linked from Real-money settings and Broker c
 1. **Paper days**, **Recent sessions replay cleanly** and **Followed strategies approved**: what the portfolio shows on paper. With nothing to replay yet, the replay step is not done and says why. It still blocks no stage.
 2. **Broker connected**: the portfolio is linked to a connection that can trade and, for Interactive Brokers, an IB Gateway under `[brokers.ibkr.gateways]` lists the portfolio and is connected (admin). A CSV portfolio such as DEGIRO stays read only.
 3. **Your account checks**: what the person still has to accept or set up.
-4. **Read-only gateway stage**, **Broker paper stage**, **Broker paper sessions**, **Stop trading tested** and **Rehearsals**: one stage at a time. The last two are run by the admin.
+4. **Broker read-only stage**, **Broker paper stage**, **Broker paper sessions**, **Stop trading tested** and **Rehearsals**: one stage at a time. The last two are run by the admin.
 5. **Allocation** and **Account profile**: set on the same page, with a fresh code.
 6. **Safeguards** (admin): every safeguard on.
 7. **Preview the next orders**: a dry run through the broker's what-if ran on this device.

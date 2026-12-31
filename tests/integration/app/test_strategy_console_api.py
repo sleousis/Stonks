@@ -29,10 +29,11 @@ def _fresh_second_factor(app):
 def test_the_list_and_the_history_carry_the_status_words(client, seeded):
     items = client.get("/api/strategies", headers=AUTH).json()["items"]
     words = {s["status"]: s["status_label"] for s in items}
-    assert words == {"active": "Approved", "shadow": "On trial"}
+    # The seeded one was approved without its check, and every page says so (U-14).
+    assert words == {"active": "Approved by override", "shadow": "On trial"}
     detail = client.get(f"/api/strategies/{seeded['active_id']}", headers=AUTH).json()
     change = detail["status_history"][-1]
-    assert (change["from_label"], change["to_label"]) == ("On trial", "Approved")
+    assert (change["from_label"], change["to_label"]) == ("On trial", "Approved by override")
     # A plain read was no status change: nobody was told anything.
     assert detail["notified"] is None
 

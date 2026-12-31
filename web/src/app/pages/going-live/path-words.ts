@@ -9,7 +9,7 @@ const PATH_TITLES: Record<string, string> = {
   go_live: msg('Followed strategies approved'),
   broker: msg('Broker connected'),
   account_checks: msg('Your account checks'),
-  stage_gateway_readonly: msg('Read-only gateway stage'),
+  stage_gateway_readonly: msg('Broker read-only stage'),
   stage_broker_paper: msg('Broker paper stage'),
   broker_paper_sessions: msg('Broker paper sessions'),
   kill_switch_drill: msg('Stop trading tested'),

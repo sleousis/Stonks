@@ -151,7 +151,7 @@ def test_a_reason_nobody_knows_stays_empty(state, registry, settings):
 
 
 def test_a_retired_strategy_keeps_its_record_and_is_never_old(state, registry, settings):
-    _book(state, date(2026, 1, 9), 2)
+    _book(state, date(2026, 1, 9), 6)
     registry.set_status("bah", "retired", actor="user:ann", reason="not needed any more")
     got = _read(state, registry, settings)
     assert not got.stale and not got.too_early and not got.unavailable

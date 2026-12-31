@@ -557,7 +557,13 @@ describe('StrategiesPage', () => {
     const pills = [...el.querySelectorAll('app-status-pill')].map((p) => p.textContent?.trim());
     expect(pills.length).toBeGreaterThan(0);
     for (const pill of pills) {
-      expect(['Approved', 'Needs more data', 'Ready to approve', 'Retired']).toContain(pill);
+      expect([
+        'Approved',
+        'Approved by override',
+        'Needs more data',
+        'Ready to approve',
+        'Retired',
+      ]).toContain(pill);
     }
     expect(el.textContent).not.toMatch(/shadow|promot|regist|\bLive\b/);
   });
