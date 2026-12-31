@@ -13155,7 +13155,7 @@
   "Coins pay the fees of": "Τα κρυπτονομίσματα πληρώνουν χρεώσεις από",
   "The exchange of your portfolio": "Το ανταλλακτήριο του χαρτοφυλακίου σας",
   "Currency for coins": "Νόμισμα για κρυπτονομίσματα",
-  "{taker} for a market order, {maker} for a limit order that waits.": "{taker} για εντολή αγοράς στην τρέχουσα τιμή, {maker} για εντολή με όριο που περιμένει.",
+  "{taker} for a market order, {maker} for a limit order that waits.": "{taker} για εντολή στην τιμή της αγοράς, {maker} για εντολή με όριο που περιμένει.",
   "At least {least}.": "Τουλάχιστον {least}.",
   "At least {least}, but never above {most} of the order.": "Τουλάχιστον {least}, αλλά ποτέ πάνω από {most} της εντολής.",
   "Saved how {name} trades coins.": "Αποθηκεύτηκε πώς συναλλάσσεται κρυπτονομίσματα το {name}.",
