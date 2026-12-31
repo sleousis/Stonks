@@ -12,19 +12,19 @@
   "adapters": {
     "alpaca": {
       "source_hash": "bf1cd1ea08d785009f11d8edbcee5ede121a9dfb7f3a6ebd4e410681b7cf9d54",
-      "passed_on": "2026-12-29"
+      "passed_on": "2026-12-31"
     },
     "etoro": {
       "source_hash": "9e2970fe77189609d0bc26e2d99eef6fcf07e2794ba86c8e1fdd6bb3f26be3f5",
-      "passed_on": "2026-12-29"
+      "passed_on": "2026-12-31"
     },
     "ibkr": {
       "source_hash": "3160797e893c2e8c8bbe10d571d2052313f3d46c399d907070503e7ccd405708",
-      "passed_on": "2026-12-29"
+      "passed_on": "2026-12-31"
     },
     "simulated": {
-      "source_hash": "8f25aee506a0d45faad761b83cb1c9fbdb027f102c52d61b80c5be8370178f82",
-      "passed_on": "2026-12-29"
+      "source_hash": "09f3fc6a4081f127da6bbe6b64b3ed7673e887448dd939cd2d4dbae7ee97896f",
+      "passed_on": "2026-12-31"
     }
   }
 }
