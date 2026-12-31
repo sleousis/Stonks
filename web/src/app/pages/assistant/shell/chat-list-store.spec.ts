@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
+import { PrivateCachesService } from '../../../core/pwa/private-caches.service';
 import { ToastService } from '../../../core/notify/toast.service';
 import { CHAT_TABS, ChatListStore, TITLE_WAIT_MS } from './chat-list-store';
 import { COPY } from './copy';
@@ -12,6 +13,7 @@ async function flush(): Promise<void> {
 }
 
 describe('ChatListStore', () => {
+  let kept: { clear: ReturnType<typeof vi.fn> };
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let toasts: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let confirm: { confirm: ReturnType<typeof vi.fn> };
@@ -47,6 +49,7 @@ describe('ChatListStore', () => {
     };
     toasts = { success: vi.fn(() => 1), error: vi.fn() };
     confirm = { confirm: vi.fn(async () => true) };
+    kept = { clear: vi.fn(async () => undefined) };
     tabs = Object.assign(new EventTarget(), { postMessage: vi.fn() });
     TestBed.configureTestingModule({
       providers: [
@@ -55,6 +58,7 @@ describe('ChatListStore', () => {
         { provide: ToastService, useValue: toasts },
         { provide: ConfirmService, useValue: confirm },
         { provide: CHAT_TABS, useValue: tabs },
+        { provide: PrivateCachesService, useValue: kept },
       ],
     });
     store = TestBed.inject(ChatListStore);
@@ -279,6 +283,8 @@ describe('ChatListStore', () => {
     });
     expect(api['purge']).toHaveBeenCalledWith('y');
     expect(store.deleted().map((c) => c.id)).toEqual(['z']);
+    // No copy kept for reading offline outlives it.
+    expect(kept.clear).toHaveBeenCalledTimes(1);
 
     confirm.confirm.mockResolvedValueOnce(true);
     api['purge'].mockRejectedValueOnce(new Error('x'));

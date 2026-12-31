@@ -7,6 +7,7 @@ import {
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
+import { PrivateCachesService } from '../../../core/pwa/private-caches.service';
 import { COPY } from './copy';
 import type { ChatSummary, SearchHit } from './models';
 import { t } from '../../../core/i18n/translate';
@@ -38,6 +39,7 @@ interface TabMessage {
 export class ChatListStore {
   private readonly api = inject(AssistantConversationsService);
   private readonly toasts = inject(ToastService);
+  private readonly privateCaches = inject(PrivateCachesService);
   private readonly confirm = inject(ConfirmService);
 
   private readonly rows = signal<readonly ChatSummary[]>([]);
@@ -267,6 +269,8 @@ export class ChatListStore {
       return false;
     }
     this.deleted.update((list) => list.filter((d) => d.id !== c.id));
+    // Gone here too: the browser may keep a copy for reading offline.
+    void this.privateCaches.clear();
     return true;
   }
 

@@ -4,18 +4,24 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { ADMIN, TRADER, UNAUTHORIZED } from '../../../testing/auth-fixtures';
-import { nextRequest } from '../../../testing/http';
+import { fakeCacheStorage } from '../../../testing/cache-storage';
+import { nextRequest, tick } from '../../../testing/http';
 import { AuthTokenService } from './auth-token.service';
 import { HARD_NAVIGATE } from './hard-navigate';
 import { SessionService } from './session.service';
 
+const KEPT_CHATS = 'ngsw:/:1:data:assistant-chats:cache';
+
 describe('SessionService', () => {
+  let kept: ReturnType<typeof fakeCacheStorage>;
   let session: SessionService;
   let controller: HttpTestingController;
   let hardNavigate: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     hardNavigate = vi.fn();
+    kept = fakeCacheStorage({ [KEPT_CHATS]: ['/api/assistant/conversations'] });
+    vi.stubGlobal('caches', kept.storage);
     sessionStorage.clear();
     document.cookie = 'stonks_csrf=; Max-Age=0; path=/';
     TestBed.configureTestingModule({
@@ -30,7 +36,10 @@ describe('SessionService', () => {
     controller = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    controller.verify();
+  });
 
   it('is signed in when /me answers', async () => {
     const loading = session.load();
@@ -188,6 +197,43 @@ describe('SessionService', () => {
     expect(hardNavigate).toHaveBeenCalledWith('/login');
   });
 
+  it('empties what the browser kept for this person before the reload', async () => {
+    let leftAtReload: unknown;
+    hardNavigate.mockImplementation(() => (leftAtReload = kept.left()));
+    const out = session.logout();
+    (await nextRequest(controller, '/api/auth/logout', 'POST')).flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
+    await out;
+    expect(leftAtReload).toEqual({ [KEPT_CHATS]: [] });
+  });
+
+  it('empties what the browser kept when the session ended by itself', async () => {
+    session.markSignedOut();
+    await tick();
+    expect(kept.left()).toEqual({ [KEPT_CHATS]: [] });
+  });
+
+  it('empties what the browser kept when the console opens signed out', async () => {
+    const loading = session.load();
+    (await nextRequest(controller, '/api/auth/me')).flush(
+      { title: 'Unauthorized', status: 401, detail: 'sign in' },
+      UNAUTHORIZED,
+    );
+    expect(await loading).toBe('signed-out');
+    await tick();
+    expect(kept.left()).toEqual({ [KEPT_CHATS]: [] });
+  });
+
+  it('keeps it for the person who is signed in', async () => {
+    const loading = session.load();
+    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    await loading;
+    await tick();
+    expect(kept.left()).toEqual({ [KEPT_CHATS]: ['/api/assistant/conversations'] });
+  });
+
   it('reloads when a different user signs in on the same tab (UX-07)', async () => {
     let loading = session.load();
     (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
@@ -201,6 +247,7 @@ describe('SessionService', () => {
     loading = session.load(true);
     (await nextRequest(controller, '/api/auth/me')).flush(ADMIN);
     await loading;
+    await tick();
     expect(hardNavigate).toHaveBeenCalledTimes(1);
   });
 

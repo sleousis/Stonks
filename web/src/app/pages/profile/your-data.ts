@@ -14,6 +14,7 @@ import {
   type DeletionCheck,
   type QuotaUse,
 } from '../../api/account.service';
+import { PrivateCachesService } from '../../core/pwa/private-caches.service';
 import { HARD_NAVIGATE } from '../../core/auth/hard-navigate';
 import { SessionService } from '../../core/auth/session.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
@@ -77,6 +78,7 @@ export class YourData {
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
   private readonly hardNavigate = inject(HARD_NAVIGATE);
+  private readonly privateCaches = inject(PrivateCachesService);
 
   protected readonly copy = COPY;
   protected readonly phrase = DELETE_PHRASE;
@@ -210,6 +212,7 @@ export class YourData {
       await this.api.deleteAccount(this.password());
       this.deleting.set(false);
       // The session is gone on the server: a full load, so nothing of this person stays.
+      await this.privateCaches.clear();
       this.hardNavigate('/landing?deleted=1');
     } catch (err) {
       const code = problemCode(err);

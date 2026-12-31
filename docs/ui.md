@@ -2240,8 +2240,14 @@ which admins also see without a single recipient.
 - `public/manifest.webmanifest` and `public/icons/` make the console
   installable (desktop and phone home screen).
 - Angular's service worker (`ngsw-config.json`, production builds only)
-  caches the **app shell only**: HTML, JS, CSS, fonts and icons. It has no
-  data groups, so API responses are never cached, and `/api/**` is excluded
+  caches the app shell (HTML, JS, CSS, fonts and icons) and, of the API, only
+  the chat list and the chats read (data group `assistant-chats`), for a day,
+  so chats can be read offline. What hangs below a chat, like the status of a
+  suggested order, is never kept. A kept chat answers only when the network
+  fails, never because Stonks is slow, and a read that corrects an open chat
+  (`fresh` in `api/assistant-chat.service.ts`) always asks the server. The kept chats are
+  emptied when a person signs out, when a session ends and when a chat is
+  deleted forever (`core/pwa/private-caches.service.ts`). `/api/**` is excluded
   from navigation handling.
 - Offline, the shell shows `app-offline-page` and keeps the routed page out
   of sight (`KeptPage` in `shared/ui/kept-page.ts`), so nothing stale is shown
