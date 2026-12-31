@@ -39,7 +39,6 @@ writes an ``audit_log`` row.
 from __future__ import annotations
 
 import contextlib
-import json
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -47,7 +46,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from stonks.accounts import NotFound, owned_portfolio, tighter_of
+from stonks.accounts import NotFound, effective_risk, owned_portfolio
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Portfolio
 from stonks.accounts.rules import AccountProfile, registered_account_rules
 from stonks.accounts.rules.day_trading import DayTradingRule, day_trading_rule, rule_confirmed
@@ -61,6 +60,7 @@ from stonks.app.manual_orders import BrokerClosedError, api_broker
 from stonks.app.order_costs import taxed_costs
 from stonks.app.portfolio import PortfolioView
 from stonks.app.price_currency import Priced, price_views
+from stonks.app.replay import KeptReplays
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -670,6 +670,7 @@ class LiveService:
     def __init__(self, context: AppContext, *, brokers: BrokerOpener | None = None) -> None:
         self._ctx = context
         self._brokers = brokers
+        self._replays = KeptReplays()
 
     def get_allocation(self, principal: Principal, portfolio_id: str) -> LiveAllocationView:
         require(principal, Permission.READ)
@@ -804,11 +805,7 @@ class LiveService:
     def _policy(self, state: SqliteState, portfolio: Portfolio) -> Any:
         """The policy the portfolio's book follows: the system's, tightened
         by the owner's limits and the portfolio's own."""
-        owner = state.sql("SELECT risk_policy_json FROM users WHERE id = ?", [portfolio.owner_id])
-        owner_risk = json.loads(owner[0]["risk_policy_json"] or "{}") if owner else {}
-        return tighter_of(
-            self._ctx.settings.production.risk, owner_risk or None, portfolio.risk_policy
-        )
+        return effective_risk(state, portfolio.id, self._ctx.settings.production.risk)
 
     def _read_account(self, portfolio: Portfolio) -> tuple[LiveAccountState | None, str | None]:
         """The broker's account now, or ``(None, why)``. The broker is
@@ -1106,7 +1103,9 @@ class LiveService:
 
     def _stops_required(self, state: SqliteState, portfolio: Portfolio) -> bool:
         """The system or the owner's own limits turn stops on everywhere."""
-        policy = self._policy(state, replace(portfolio, risk_policy={}))
+        policy = effective_risk(
+            state, portfolio.id, self._ctx.settings.production.risk, own_limits=False
+        )
         return bool(policy.rules.protective_stops.enabled)
 
     def choose_stops(
@@ -1255,7 +1254,8 @@ class LiveService:
             raise ValidationError(f"type {body.to_stage} to confirm moving up")
         with self._ctx.state() as state:
             portfolio = self._portfolio(state, principal, portfolio_id)
-            report = self._report(state, portfolio)
+            # what decides is checked now, never taken from a page's reading
+            report = self._report(state, portfolio, fresh=True)
             if report.target != body.to_stage:
                 raise ConflictError(
                     f"the portfolio is in {report.from_stage}: moving up leads to"
@@ -1515,15 +1515,17 @@ class LiveService:
         route = portfolio_route(state, self._ctx.settings, portfolio.id)
         return _stage_view(state, portfolio.id, days, route)
 
-    def _report(self, state: SqliteState, portfolio: Portfolio) -> GateReport:
+    def _report(
+        self, state: SqliteState, portfolio: Portfolio, *, fresh: bool = False
+    ) -> GateReport:
         return gate_report(
             state,
             portfolio.id,
-            facts=self._facts(state, portfolio),
+            facts=self._facts(state, portfolio, fresh=fresh),
             settings=self._ctx.settings.production.live.stages,
         )
 
-    def _facts(self, state: SqliteState, portfolio: Portfolio) -> GateFacts:
+    def _facts(self, state: SqliteState, portfolio: Portfolio, *, fresh: bool = False) -> GateFacts:
         settings = self._ctx.settings
         return GateFacts(
             broker_linked=portfolio.kind == "broker" or is_system_book(settings, portfolio.id),
@@ -1533,7 +1535,7 @@ class LiveService:
             stop_support=portfolio_stop_support(state, settings, portfolio.id),
             route=portfolio_route(state, settings, portfolio.id),
             extra_checks=(
-                self._replay(state, portfolio.id),
+                self._replay(state, portfolio.id, fresh=fresh),
                 *self._buyable(state, portfolio),
                 *self._intraday(state, portfolio.id),
             ),
@@ -1616,17 +1618,23 @@ class LiveService:
         )
         return buyable_check({sid: unbuyable(inputs, tickers) for sid, tickers in choices.items()})
 
-    def _replay(self, state: SqliteState, portfolio_id: str) -> GateCheck:
+    def _replay(self, state: SqliteState, portfolio_id: str, *, fresh: bool) -> GateCheck:
         """Roadmap 23.15: the book's strategies replayed over the last
         sessions. Blocks on no decision or all errors, never on P&L. A
-        fixed mix plan has no strategy whose decisions could be replayed."""
+        fixed mix plan has no strategy whose decisions could be replayed.
+        ``fresh``: replay now, else a page may show the last minute's."""
         from stonks.app.replay import book_strategies, replay_gate_check, run_replay
         from stonks.plans.books import mix_plan_running
 
         if mix_plan_running(state, portfolio_id) is not None:
             return GateCheck("recent_replay", True, "a fixed mix has no strategy to replay")
         try:
-            report = run_replay(self._ctx, state, book_strategies(state, portfolio_id))
+            report = run_replay(
+                self._ctx,
+                state,
+                book_strategies(state, portfolio_id),
+                kept=None if fresh else self._replays,
+            )
         except Exception as exc:  # a replay that cannot run is shown, not hidden
             return GateCheck("recent_replay", False, f"the replay could not run: {exc}")
         return replay_gate_check(report)

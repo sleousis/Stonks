@@ -139,13 +139,29 @@ class EdgarRateLimitedError(EdgarError, RateLimitedError):
     """EDGAR refused requests for going too fast (403 or 429)."""
 
 
+class EdgarPageRefusedError(EdgarError):
+    """EDGAR refuses this one page (403) while it answers others, so asking
+    slower does not help. What the page holds is not known."""
+
+
 class EdgarUnavailableError(EdgarError, SourceUnavailableError):
     """EDGAR is failing (a 5xx, or a page that is not JSON), so what it did
     not send is not known."""
 
 
-#: Statuses the SEC answers when a client goes past its request rate.
+#: Statuses the SEC answers when a client goes past its request rate. It
+#: also answers 403 for a client it does not accept and for a page it does
+#: not give out (:meth:`EdgarDataSource._refusal` tells them apart).
 _RATE_STATUS = frozenset({403, 429})
+#: Pages every accepted client may read, one on each host.
+_KNOWN_PAGE = "/files/company_tickers.json"
+_KNOWN_DATA_PAGE = "/submissions/CIK0000320193.json"
+
+
+def _loses_reports(exc: EdgarError) -> bool:
+    """Whether skipping the report ``exc`` is about would hide one EDGAR
+    has: it is failing, refusing the client or refusing the page."""
+    return is_transient(exc) or isinstance(exc, EdgarPageRefusedError)
 
 
 # ---- parsing ------------------------------------------------------------------------
@@ -565,7 +581,7 @@ class EdgarDataSource(DataSource):
             if status == 404:
                 raise EdgarError(f"EDGAR has no {url}")
             if status in _RATE_STATUS:
-                raise EdgarRateLimitedError(f"EDGAR answered {status} (too fast) for {url}")
+                raise self._refusal(url, status, headers)
             if status >= 500:
                 raise EdgarUnavailableError(f"EDGAR answered {status} for {url}")
             if status >= 400:
@@ -573,6 +589,32 @@ class EdgarDataSource(DataSource):
             check_answer_size(response, self.answer_guard.max_answer_bytes, what=url)
             return response
         raise EdgarError(f"EDGAR kept failing for {url}")  # pragma: no cover
+
+    def _refusal(self, url: str, status: int, headers: dict[str, str]) -> EdgarError:
+        """What a refused ``url`` means. A 429 is about our speed. After a
+        403 a page every client may read is asked for on the same host: when
+        it answers, only ``url`` is refused, else every request is."""
+        if status == 429:
+            return EdgarRateLimitedError(f"EDGAR answered {status} (too fast) for {url}")
+        known = (
+            f"{self._data}{_KNOWN_DATA_PAGE}"
+            if url.startswith(f"{self._data}/")
+            else f"{self._base}{_KNOWN_PAGE}"
+        )
+        if url != known:
+            self._wait()
+            try:
+                answer = self._session.get(known, headers=headers, timeout=self._timeout)
+            except requests.RequestException:
+                return EdgarUnavailableError(f"EDGAR answered {status} for {url}, then nothing")
+            if int(answer.status_code) == 200:
+                return EdgarPageRefusedError(f"EDGAR answered {status} (refused) for {url} only")
+            if int(answer.status_code) not in _RATE_STATUS:
+                return EdgarUnavailableError(f"EDGAR answered {status} for {url} and is failing")
+        return EdgarRateLimitedError(
+            f"EDGAR answered {status} for {url}. It refuses every request: we asked too fast, "
+            "or it does not accept the name in [sources.edgar] user_agent"
+        )
 
     def _json(self, url: str) -> Any:
         try:
@@ -693,8 +735,8 @@ class EdgarDataSource(DataSource):
             try:
                 rows.extend(parse_form4(self._text(raw), ticker=ticker, filing=filing, url=raw))
             except EdgarError as exc:
-                if is_transient(exc):
-                    raise  # EDGAR is failing or refusing: not this report's fault
+                if _loses_reports(exc):
+                    raise  # EDGAR is failing or refusing: a gap, not an unreadable report
                 # one unreadable report never costs the ticker's other trades
                 _log.warning(
                     "edgar.form4_skipped", accession=filing.accession_number, error=str(exc)
@@ -729,7 +771,7 @@ class EdgarDataSource(DataSource):
             try:
                 rows.extend(self._holdings_report(cik, filing, name, tickers))
             except EdgarError as exc:
-                if is_transient(exc):
+                if _loses_reports(exc):
                     raise
                 # one unreadable report never costs the filer's other quarters
                 _log.warning(
@@ -765,7 +807,7 @@ class EdgarDataSource(DataSource):
             page = self._text(_archive(self._base, cik, filing.accession_number, _COVER_PAGE))
             _xml(page)
         except EdgarError as exc:
-            if is_transient(exc):
+            if _loses_reports(exc):
                 raise
             _log.warning(
                 "edgar.cover_page_skipped", accession=filing.accession_number, error=str(exc)

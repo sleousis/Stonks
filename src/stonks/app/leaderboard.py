@@ -57,11 +57,17 @@ from stonks.app.strategy_twins import (
 from stonks.app.track_record import PaperEntry, TrackRecord, track_record
 from stonks.auth.principal import Principal
 from stonks.backtest import metrics
-from stonks.config import GoLivePolicy
-from stonks.core.protocols import needed
+from stonks.config import GoLivePolicy, Settings
+from stonks.core.protocols import SurvivalReport, needed
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
 from stonks.production.evidence_level import LEVELS, EvidenceKey
+from stonks.production.golive import (
+    PaperPeriod,
+    StrategyRecord,
+    gate_passes,
+    load_paper_period,
+)
 from stonks.production.pnl import PnlRow, load_pnl
 from stonks.production.trial_rerun import latest_rerun
 from stonks.registry.reviews import review_states
@@ -306,6 +312,42 @@ def _sort_key(row: LeaderboardRow, key: SortKey) -> tuple[float, float, int, str
     return (verdict, 0.0, *tie)
 
 
+class StrategyReads:
+    """What one answer reads of each strategy, read once: its test book, its
+    reports and its paper period. A read that fails is not kept, so every
+    reader meets the failure itself."""
+
+    def __init__(self, state: SqliteState, registry: StrategyRegistry, settings: Settings) -> None:
+        self._state = state
+        self._registry = registry
+        self._universe = settings.production.universe
+        self._books: dict[str, list[PnlRow]] = {}
+        self._reports: dict[str, list[SurvivalReport]] = {}
+        self._periods: dict[str, PaperPeriod] = {}
+
+    def book(self, strategy_id: str) -> list[PnlRow]:
+        if strategy_id not in self._books:
+            self._books[strategy_id] = load_pnl(self._state, strategy_id=strategy_id)
+        return self._books[strategy_id]
+
+    def reports(self, strategy_id: str) -> list[SurvivalReport]:
+        if strategy_id not in self._reports:
+            self._reports[strategy_id] = self._registry.get_reports(strategy_id)
+        return self._reports[strategy_id]
+
+    def period(self, handle: StrategyHandle) -> PaperPeriod:
+        """The period the go-live gate and the evidence level judge."""
+        if handle.id not in self._periods:
+            self._periods[handle.id] = load_paper_period(
+                self._state,
+                self._registry,
+                handle.id,
+                production_universe=self._universe,
+                record=StrategyRecord(handle, self.reports(handle.id), self.book(handle.id)),
+            )
+        return self._periods[handle.id]
+
+
 class LeaderboardService:
     def __init__(self, context: AppContext, strategies: StrategyService) -> None:
         self._ctx = context
@@ -327,7 +369,8 @@ class LeaderboardService:
             registry = self._ctx.registry_on(state)
             every = registry.list_all()
             handles = [h for h in every if include_retired or h.status != "retired"]
-            record = install_track_record(state, registry, every, self._ctx.settings.golive)
+            reads = StrategyReads(state, registry, self._ctx.settings)
+            record = install_track_record(reads, every, self._ctx.settings.golive)
             reader = FigureReader(state, self._ctx.settings)
             evidence = EvidenceReader(state, registry, self._ctx.settings)
             model_trades = _counts(
@@ -353,16 +396,16 @@ class LeaderboardService:
             overridden = approved_by_override(state, [h.id for h in handles])
             for h in handles:
                 trades = (model_trades.get(h.id, 0), book_trades.get(h.id, 0))
-                row = _row(state, registry, reader, h, trades, due=h.id in due)
+                row = _row(state, registry, reads, reader, h, trades, due=h.id in due)
                 row.approved_by_override = h.id in overridden
                 day = row.paper.latest_day
                 if day and (latest is None or day > latest):
                     latest = day
-                row.level = _level(evidence, h)
+                row.level = _level(evidence, h, reads)
+                if h.status != "retired":
+                    row.golive_passed = self._golive_passed(h, reads)
                 rows.append(row)
         for row in rows:
-            if row.status != "retired":
-                row.golive_passed = self._golive_passed(row.strategy_id)
             if not may_read_details(principal):
                 row.figures.unavailable_detail = None
         rows.sort(key=lambda r: _sort_key(r, sort))
@@ -442,12 +485,13 @@ class LeaderboardService:
             rerun=rerun,
         )
 
-    def _golive_passed(self, strategy_id: str) -> bool | None:
+    def _golive_passed(self, handle: StrategyHandle, reads: StrategyReads) -> bool | None:
+        """The verdict of the strategy's go-live report, without the report."""
         try:
-            return self._golive.check(strategy_id).passed
+            return gate_passes(reads.period(handle), self._ctx.settings.golive)
         except Exception as exc:  # one broken strategy never blanks the board
             _log.warning(
-                "leaderboard.golive_failed", strategy_id=strategy_id, error=type(exc).__name__
+                "leaderboard.golive_failed", strategy_id=handle.id, error=type(exc).__name__
             )
             return None
 
@@ -455,6 +499,7 @@ class LeaderboardService:
 def _row(
     state: SqliteState,
     registry: StrategyRegistry,
+    reads: StrategyReads,
     reader: FigureReader,
     handle: StrategyHandle,
     trades: tuple[int, int],
@@ -468,11 +513,11 @@ def _row(
     live_since = None
     try:
         tried = strategy_trials(state, handle.id, handle.class_path)
-        reports = registry.get_reports(handle.id)
+        reports = reads.reports(handle.id)
         judged = needed(reports)
         passed, total = sum(1 for r in judged if r.passed), len(judged)
         live_since = _live_since(handle.status, registry.status_history(handle.id))
-        pnl = load_pnl(state, strategy_id=handle.id)
+        pnl = reads.book(handle.id)
         figures = reader.read(handle, reports, pnl)
         if not figures.unavailable:
             paper = paper_figures(pnl, trades[0])
@@ -495,9 +540,11 @@ def _row(
     )
 
 
-def _level(reader: EvidenceReader, handle: StrategyHandle) -> EvidenceKey:
+def _level(reader: EvidenceReader, handle: StrategyHandle, reads: StrategyReads) -> EvidenceKey:
     try:
-        return reader.read(handle, built_strategy(handle.class_path, handle.params)).level
+        paper = (reads.period(handle), reads.book(handle.id))
+        strategy = built_strategy(handle.class_path, handle.params)
+        return reader.read(handle, strategy, paper=paper).level
     except Exception as exc:  # one broken strategy never blanks the board
         _log.warning("leaderboard.level_failed", strategy_id=handle.id, error=type(exc).__name__)
         return "idea"
@@ -513,8 +560,7 @@ def twin_candidate(handle: StrategyHandle) -> TwinCandidate:
 
 
 def install_track_record(
-    state: SqliteState,
-    registry: StrategyRegistry,
+    reads: StrategyReads,
     handles: Sequence[StrategyHandle],
     policy: GoLivePolicy,
 ) -> TrackRecord | None:
@@ -525,12 +571,12 @@ def install_track_record(
     entries: list[PaperEntry] = []
     for h in handles:
         try:
-            pnl = load_pnl(state, strategy_id=h.id)
+            pnl = reads.book(h.id)
         except Exception as exc:
             _log.warning("leaderboard.track_record_skipped", strategy_id=h.id, error=str(exc))
             continue
         try:
-            reports = list(registry.get_reports(h.id))
+            reports = reads.reports(h.id)
         except Exception as exc:
             _log.warning("leaderboard.track_record_reports", strategy_id=h.id, error=str(exc))
             reports = []

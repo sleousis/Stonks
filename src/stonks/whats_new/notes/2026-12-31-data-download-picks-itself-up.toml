@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "The big data download picks itself up"
+el = "Η μεγάλη λήψη δεδομένων συνεχίζει μόνη της"
+
+[body]
+en = "When the full data download stops because of an error or a long wait, it now starts again by itself after a short pause. Until then the page says why it stopped and at what time it goes on. One odd value from a data source also no longer costs a company the rest of its details."
+el = "Όταν η πλήρης λήψη δεδομένων σταματά από ένα σφάλμα ή μια μεγάλη αναμονή, τώρα ξεκινά ξανά μόνη της μετά από μια μικρή παύση. Μέχρι τότε η σελίδα λέει γιατί σταμάτησε και τι ώρα συνεχίζει. Επίσης, μία παράξενη τιμή από μια πηγή δεν στερεί πια από μια εταιρεία τα υπόλοιπα στοιχεία της."

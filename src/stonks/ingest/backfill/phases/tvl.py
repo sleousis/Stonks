@@ -8,7 +8,13 @@ from collections.abc import Iterable, Sequence
 from datetime import timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome, passed_day
+from stonks.ingest.backfill.base import (
+    BackfillContext,
+    BackfillPhase,
+    Outcome,
+    passed_day,
+    pipeline_outcome,
+)
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.state import Unit, UnitSpec
 from stonks.ingest.sources.base import DataSourceError
@@ -59,8 +65,5 @@ class TvlPhase(BackfillPhase):
                 continue
             pipeline = ctx.make_pipeline(ReplaySource(SOURCE, {unit.key: rows}))
             result = pipeline.run_defi_tvl([unit.key])
-            if result.tickers_failed:
-                out[unit.key] = Outcome(error=f"ingest run {result.run_id} failed")
-            else:
-                out[unit.key] = Outcome(rows=len(rows))
+            out[unit.key] = pipeline_outcome(result, unit.key, len(rows))
         return out
