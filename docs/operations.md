@@ -411,6 +411,16 @@ Each check waits at most 2 s and then serves its last result. `GET /api/health` 
 
 **Slow reads.** The routes over a slow source (coverage, summaries, the health report, live risk and margin, the IB Gateways) answer within `[api] slow_read_wait_seconds` (3). A read that takes longer goes on in the background, once however many people ask. Meanwhile the route sends the last answer, up to an hour old, with its age in the `X-Stonks-Age-Seconds` header. With no answer yet it sends 503 `still_reading` with `Retry-After`. The console asks again by itself, and says when figures are old. The list is in `src/stonks/api/slow_reads.py`.
 
+### A damaged bar file
+
+A power cut or a failing disk can leave one Parquet bar file that nobody can read. It costs one ticker, not the whole update:
+
+- The other tickers keep their prices, and the daily run goes on for them. A book that holds the ticker fails its run, because it cannot be valued without a price. A strategy that reads the bars of all its tickers in one query has no new signals until the file is back.
+- `freshness:<ticker>` fails and says that a bar file is damaged. Like a ticker with no bars, it opens the operational halt, which stops new buys in every book and clears by itself once the file is back.
+- The next daily price update fetches the whole series of that ticker again and writes the file anew. The damaged file moves to `<lake dir>/bars/_damaged/`, so nothing is lost. You can delete it once the ticker is healthy.
+- When the source no longer has the whole year, the file stays where it is and the ticker keeps failing. Restore that one file from a backup (`lake/bars/interval=1d/ticker=<ticker>/year=<year>/`) while the app is stopped.
+- Intraday updates fetch only the last days, so they do not repair a file by themselves. Run a backfill or a lab run with `--ensure-data` over the whole year, or restore the file from a backup.
+
 ### A lake that does not open
 
 `stonks serve` starts even when DuckDB cannot open `lake.duckdb`. Sign-in, settings, orders already stored and everything else in the state database keep working. Whatever reads market data answers HTTP 503 (`lake_unavailable`) with the file and the reason, the `lake_open` check fails, and `GET /api/health/ready` answers 503.
@@ -638,7 +648,7 @@ uv run stonks backup prune
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. It also keeps the backup a deploy took until the new version has passed one full trading day ([deploy.md](deploy.md#5-upgrade)). A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
-Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. The index is written from the live store, and verify compares the files in the backup with it in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
+Parquet bars are millions of small files, so a backup copies them without opening them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. The index is written from the live store, and verify compares the files in the backup with it in one folder walk. Writers never change a bar file in place, so the size check covers all of them. Verify also decodes about 500 of them, others each time, to find files a disk or a power cut damaged. `stonks backup verify` and the Verify button name such a file and fail. The backup is still kept and can be restored, because the live store holds the same file and everything else in the backup is sound. The Parquet bar row count is not in the manifest, because counting would read every file.
 
 A backup job shows its steps in the console (state, lake, bar files, manifest, verify, prune) with counts. Cancel stops it within seconds, except during the single DuckDB copy of `lake.duckdb`. A cancelled or failed backup is renamed `<id>.deleting` and removed in the background. Pruned backups are removed the same way, so a backup is done as soon as it is checked and stored. The next backup goes on with any `.deleting` folder left behind, also in the background, and clears away the `<id>.partial` folder of a run that a crash or a forced restart cut off. Neither is ever listed. The `stonks backup backup` command waits for the removal, because it ends after it.
 
