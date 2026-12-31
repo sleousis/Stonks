@@ -106,7 +106,10 @@ def test_a_retry_that_fails_to_start_does_not_hold_the_other_chats(
     first = _send(client, alice["headers"], cid, "hello", "c-00000001").json()["turn"]["id"]
     _wait(app, first)
     _once(monkeypatch, chat.runtime, "launch")
-    refused = client.post(f"/api/assistant/turns/{first}/retry", headers=alice["headers"])
+    retry = {"clientMessageId": "c-00000009"}
+    refused = client.post(
+        f"/api/assistant/turns/{first}/retry", json=retry, headers=alice["headers"]
+    )
     assert refused.status_code == 503, refused.text
     assert chat.store.running_turn(alice["id"]) is None
     other = _chat(client, alice["headers"])
