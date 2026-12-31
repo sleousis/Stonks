@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import json
 import math
+import weakref
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time
 from pathlib import Path
@@ -87,7 +88,7 @@ from stonks.features.ranking import (
 from stonks.features.sessions import last_session_of_month
 from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.store.pit import PointInTimeLake
-from stonks.strategies._common import memo_scope, oldest_fresh_stamp, visible_cutoff
+from stonks.strategies._common import DayMemo, memo_scope, oldest_fresh_stamp, visible_cutoff
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     lake_universe,
@@ -139,7 +140,11 @@ class LearningRanker(BaseStrategy):
         ) or ("equity",)
         self._model: Regressor | None = None
         self._state: dict[str, Any] = {}
-        self._memo: dict[Any, dict[date, dict[str, float]]] = {}
+        self._forget_scores()
+
+    def _forget_scores(self) -> None:
+        # per run (weakly, so a finished run's bars are freed): its anchors
+        self._memo: weakref.WeakKeyDictionary[Any, DayMemo] = weakref.WeakKeyDictionary()
 
     def param_metadata(self) -> dict[str, int]:
         try:
@@ -327,7 +332,7 @@ class LearningRanker(BaseStrategy):
         model.fit(x, y)
         diag = self._diagnostic(x, y, dates, ends)
         self._model = model
-        self._memo = {}
+        self._forget_scores()
         self._state = {
             "model": model.kind,
             "hyperparameters": model.hyperparameters(),
@@ -458,16 +463,11 @@ class LearningRanker(BaseStrategy):
         if self._model is None or lake is None:
             return {}
         anchor = self.anchor(as_of, lake)
-        scope = memo_scope(lake)
         try:
-            slot = self._memo.setdefault(scope, {})
-        except TypeError:  # an unhashable lake: no memo
+            anchors = self._memo.setdefault(memo_scope(lake), DayMemo(_ANCHORS_KEPT))
+        except TypeError:  # a lake that cannot be weakly referenced: no memo
             return self._score_at(anchor, lake)
-        if anchor not in slot:
-            if len(slot) >= _ANCHORS_KEPT:
-                slot.pop(min(slot))
-            slot[anchor] = self._score_at(anchor, lake)
-        return slot[anchor]
+        return anchors.get(anchor, lambda: self._score_at(anchor, lake))
 
     def _score_at(self, anchor: date, lake: Any) -> dict[str, float]:
         view = lake
