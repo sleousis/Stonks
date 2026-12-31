@@ -211,8 +211,8 @@ is skipped in `quant_value` mode unless `min_years = 2`.
   Barroso & Santa-Clara volatility scaling from the backlog is not built in;
   use a volatility-targeting constructor or wrapper. Rebalancing on the last
   session of the month is our reading of "before quarter-end".
-  `required_history_bars` is 253 (the 252-bar window plus its first close),
-  not the backlog's 273.
+  `required_history_bars` is 322 (the 252-bar window plus its first close,
+  before a rebalance up to a quarter ago), not the backlog's 273.
 - **Stocks on the Move.** The index filter is built in (the backlog prefers
   composing a regime wrapper; that still works with `index_ticker = ""`).
   Clenow resizes "every second Wednesday"; we use Monday-anchored week
