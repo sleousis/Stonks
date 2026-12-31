@@ -545,13 +545,15 @@ def calendar_of(lake: Any, request: PanelRequest, *, mixed: bool) -> tuple[Asset
     """The universe's most common asset class (``equity`` when unknown), and
     the steps of its shared clock in a year. A ``mixed`` universe keeps the
     calendar of the names that rest."""
-    known = [
+    known: list[AssetClass] = [
         cast(AssetClass, c)
         for c in _classification(lake, request.universe, "asset_class").values()
         if c in get_args(AssetClass)
     ]
     common: AssetClass = max(sorted(set(known)), key=known.count) if known else "equity"
-    names: set[AssetClass] = {common, *known} if mixed else {common}
+    names: list[AssetClass] = [common]
+    if mixed:
+        names.extend(known)
     return common, min(periods_per_year(c, request.interval) for c in names)
 
 
