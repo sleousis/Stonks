@@ -107,7 +107,9 @@ def show(
     if as_json:
         print_json(t)
         return
-    price = f"limit {t.limit_price:g}" if t.limit_price is not None else "at the open"
+    price = f"limit {t.asked_limit_price:g}" if t.asked_limit_price is not None else "at the open"
+    if t.price_limit is not None:
+        price += f", at {'most' if t.side == 'buy' else 'least'} {t.price_limit:g}"
     console.print(f"[bold]{t.id}[/bold] {t.side} {t.quantity:g} {t.ticker} ({price})")
     console.print(f"  portfolio   {t.portfolio_name} ({t.portfolio_id})")
     console.print(f"  decided     {t.as_of.isoformat()} at {_money(t.reference_price)}")
