@@ -559,6 +559,20 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  plan_draft_only: {
+    status: 409,
+    meaning: 'A change to a real-money plan cannot be made from here.',
+    action: "Send it as a draft. The plan's owner applies it in the web app.",
+    refusal: true,
+    generic: false,
+  },
+  plan_split_question: {
+    status: 409,
+    meaning: 'The numbers look like shares from before a split.',
+    action: 'Say whether they are old or new shares and send them again.',
+    refusal: false,
+    generic: false,
+  },
   portfolio_name_mismatch: {
     status: 422,
     meaning: "The name you typed is not this portfolio's name.",

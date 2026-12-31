@@ -31,11 +31,15 @@ def test_each_switch_is_an_editable_intraday_setting(base, key):
     assert apply_override(base, key, True) is not base
 
 
-def test_the_overrides_turn_the_switches_on(base):
+def test_live_prices_and_intraday_trading_are_on_and_an_admin_turns_them_off(base):
+    """LEAD7: nobody needs an admin to start, the admin keeps the switch."""
+    assert base.streaming.enabled and base.streaming.run_in_app and base.engine.enabled
+    assert not base.engine.books and not base.production.options.live
     out = base
-    for key in SWITCHES:
-        out = apply_override(out, key, True)
-    assert out.streaming.enabled and out.engine.enabled and out.production.options.live
+    for key, value in zip(SWITCHES, (False, False, True), strict=True):
+        out = apply_override(out, key, value)
+    assert not out.streaming.enabled and not out.engine.enabled
+    assert out.production.options.live
 
 
 def _principal(role: str, *, fresh: bool) -> Principal:

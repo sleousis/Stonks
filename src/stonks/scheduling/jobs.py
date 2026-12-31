@@ -382,6 +382,23 @@ def no_fund_lists() -> JobOutcome:
     return JobOutcome("skipped", {"reason": "plan_has_no_fund_lists"})
 
 
+def stream_final_body(ctx: RunContext) -> dict[str, Any] | None:
+    """The ``stream_final`` job's ingest request (REQ-LEAD-LIVE-11): the
+    vendor's final minutes for every day the stream wrote. ``None`` while
+    live prices are off or their source has no key, so nothing streamed."""
+    from stonks.ingest.sources.registry import source_ready
+
+    cfg = ctx.settings.streaming
+    source = str(ctx.params.get("source") or cfg.backfill_source)
+    if not cfg.enabled or not source_ready(source, ctx.settings.sources):
+        return None
+    return {"kind": "stream_final", "source": source}
+
+
+def stream_off() -> JobOutcome:
+    return JobOutcome("skipped", {"reason": "stream_off"})
+
+
 def fx_body(ctx: RunContext) -> dict[str, Any]:
     """The ``ingest_fx`` job's ingest request (REQ-BOOKS-FX-6). It names no
     pair: what the portfolios need is found where the ingest runs."""
@@ -583,13 +600,13 @@ def _engine_config_problem(ctx: RunContext) -> str | None:
 
 
 def engine_start_job(ctx: RunContext) -> JobOutcome:
-    """Start the engine process for the fire's session, before the open.
-    Skips while ``[engine]`` is off or has no books, on a closed day, and
-    when an engine already runs. The engine talks to no API, so every
-    backend starts it the same way (a detached ``python -m stonks.engine
-    run``), unless ``[engine] run_in_app``: then only ``stonks serve`` runs
-    it, on a thread of its own (REQ-ADV-STREAM-13), and a scheduler outside
-    the app fails the start plainly rather than open the lake a second time."""
+    """Start the engine for the fire's session, before the open. Skips while
+    ``[engine]`` or live prices are off, without books, on a closed day, and
+    when an engine already runs. With ``[engine] run_in_app`` (the default)
+    only ``stonks serve`` runs it, on a thread of its own
+    (REQ-ADV-STREAM-13), and a scheduler outside the app fails the start
+    plainly rather than open the lake a second time. Off, every backend
+    starts a detached ``python -m stonks.engine run``."""
     from stonks.engine.control import hosted_launcher
     from stonks.engine.process import session_window
 
@@ -599,6 +616,8 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
         return JobOutcome("skipped", {"reason": "engine_off"})
     if not cfg.books:
         return JobOutcome("skipped", {"reason": "no_books"})
+    if not ctx.settings.streaming.enabled:
+        return JobOutcome("skipped", {"reason": "live_prices_off"})
     if session_window(cfg.calendar, session) is None:
         return JobOutcome("skipped", {"reason": "market_closed", "as_of": session.isoformat()})
     control = _engine_control(ctx)

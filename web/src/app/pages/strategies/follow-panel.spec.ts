@@ -8,6 +8,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { MODES } from '../../shared/governance-labels';
 import { RISK_POINTS } from '../../shared/risk-notice';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { sub } from '../../../testing/home-fixtures';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -40,6 +41,7 @@ describe('FollowPanel', () => {
       .match((r) => r.url.split('?')[0] === '/api/notifications/preferences')
       .forEach((r) => r.flush({ muted_strategies: [] }));
     controller.match((r) => r.url.startsWith('/api/subscriptions/notes'));
+    controller.match((r) => r.url.startsWith('/api/buyable'));
     controller.verify();
   });
 
@@ -150,6 +152,26 @@ describe('FollowPanel', () => {
     fixture.detectChanges();
     expect(notes()).toHaveLength(1);
     expect(notes()[0]).toContain('not on the same scale');
+  });
+
+  it('says before a follow what you may not buy with real money (REQ-LEAD-COST-5)', async () => {
+    const el = await render([]);
+    const ask = await nextRequest(controller, '/api/buyable');
+    expect(ask.request.urlWithParams).toContain('strategy_id=mom');
+    ask.flush({
+      checked: true,
+      buyable: false,
+      asked: 3,
+      blocked: 1,
+      names: [{ ticker: 'SPY.US', reason: 'it has no key information document' }],
+    });
+    await tick();
+    fixture.detectChanges();
+    const check = el.querySelector('app-buy-check')!;
+    expect(check.textContent).toContain('SPY.US');
+    expect(check.textContent).toContain('it has no key information document');
+    expect(check.textContent).toContain('You can still try it on paper.');
+    expect(button(el, 'Follow').disabled).toBe(false); // on paper it only informs
   });
 
   it('lists each stop or gate its author switched off (REQ-FLOW-WIRE-6)', async () => {
@@ -320,5 +342,34 @@ describe('FollowPanel', () => {
     await tick();
     fixture.detectChanges();
     expect(mute.checked).toBe(true);
+  });
+
+  it('shows a follow made on another device within seconds (REQ-QUAL-LIFT-5)', async () => {
+    const el = await render([]);
+    expect(button(el, 'Follow')).toBeTruthy();
+    serverSaysMoved('follows');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/subscriptions')).flush(
+      page([sub({ strategy_id: 'mom', mode: 'paper', portfolio_id: 'pf_1' })]),
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.lead')!.textContent).toContain('You follow it in Main, Paper.');
+    expect(button(el, 'Follow')).toBeUndefined();
+  });
+
+  it('a refresh that fails takes nothing off the panel (REQ-STRAT-STATE-6)', async () => {
+    const el = await render([sub({ strategy_id: 'mom', mode: 'paper', portfolio_id: 'pf_1' })]);
+    serverSaysMoved('follows');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/subscriptions')).flush(
+      {},
+      { status: 500, statusText: 'Server Error' },
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('app-refresh-note')).not.toBeNull();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('.lead')!.textContent).toContain('You follow it in Main, Paper.');
   });
 });

@@ -50,6 +50,8 @@ def settings(tmp_path) -> Settings:
     s.engine = EngineSettings.model_validate(
         {
             "enabled": True,
+            # this process starts it, no app serves
+            "run_in_app": False,
             "universe": ["AAA.US"],
             "books": [{"id": "b", "portfolio_id": "pf_default", "strategies": ["momentum"]}],
             "stop_timeout_seconds": 0.2,
@@ -88,6 +90,14 @@ def test_start_skips_while_the_engine_is_off(registry, settings, launcher) -> No
     settings.engine.enabled = False
     out = registry.get("engine_start")(ctx(settings, "engine_start"))
     assert (out.status, out.detail["reason"]) == ("skipped", "engine_off")
+    assert not launcher.calls
+
+
+def test_start_skips_while_live_prices_are_off(settings, launcher) -> None:
+    """One switch turns real-time prices and intraday trading off (LEAD7)."""
+    settings.streaming.enabled = False
+    out = LOCAL_ACTIONS.get("engine_start")(ctx(settings, "engine_start"))
+    assert (out.status, out.detail["reason"]) == ("skipped", "live_prices_off")
     assert not launcher.calls
 
 

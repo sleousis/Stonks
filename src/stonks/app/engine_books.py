@@ -212,7 +212,7 @@ class EngineBooksService:
         return EngineBookView(
             id=book.id,
             portfolio_id=book.portfolio_id,
-            strategies=list(book.strategies),
+            strategies=book.strategy_ids,
             broker=book.broker,
             tickers=sorted(book.tickers) or None,
             running=running,

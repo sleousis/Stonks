@@ -144,9 +144,10 @@ def test_engine_command() -> None:
     assert engine_command(date(2026, 1, 2), python="py")[-2:] == ["--session", "2026-01-02"]
 
 
-def test_settings_are_off_by_default_and_validate_books(tmp_path) -> None:
+def test_settings_are_on_without_a_book_and_validate_books(tmp_path) -> None:
     cfg = EngineSettings()
-    assert cfg.enabled is False and cfg.books == []
+    # on by default (LEAD7), and nothing runs before the first portfolio
+    assert cfg.enabled is True and cfg.books == []
     assert control_dir_for(cfg, tmp_path / "state.sqlite") == tmp_path / "engine"
     assert control_dir_for(EngineSettings(control_dir=tmp_path / "x"), "s") == tmp_path / "x"
     b = {"id": "a", "portfolio_id": "pf_a", "strategies": ["momentum"]}

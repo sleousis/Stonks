@@ -2,6 +2,8 @@ import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 
 import { toApiError } from './api-error';
 import { ERROR_CODES } from './error-codes.gen';
+import { activeLanguage } from '../i18n/language';
+import { loadGreek } from '../i18n/translate';
 import { codeAction, nextStep, saysNextStep, withNextStep } from './next-step';
 
 const STATUSES = [400, 401, 403, 404, 405, 409, 410, 413, 415, 422, 429, 500, 501, 502, 503, 504];
@@ -17,6 +19,27 @@ function failed(status: number, body: Record<string, unknown>, headers = {}) {
     }),
   );
 }
+
+describe("a broker's refusal in Greek (REQ-LEAD-BRK-9)", () => {
+  beforeAll(() => loadGreek());
+  afterEach(() => activeLanguage.set('en'));
+
+  it('reads in the console language and gets no second next step', () => {
+    const detail = 'The broker did not answer. Try again in a few minutes.';
+    expect(failed(502, { detail }).message).toBe(detail);
+    activeLanguage.set('el');
+    expect(failed(502, { detail }).message).toBe(
+      'Ο χρηματιστής δεν απάντησε. Δοκιμάστε ξανά σε λίγα λεπτά.',
+    );
+  });
+
+  it('still says what to do when the sentence does not', () => {
+    activeLanguage.set('el');
+    expect(failed(422, { detail: 'The broker refused this request.' }).message).toBe(
+      'Ο χρηματιστής αρνήθηκε αυτό το αίτημα. Ελέγξτε τη φόρμα και δοκιμάστε ξανά.',
+    );
+  });
+});
 
 describe('every failure says what to do next (REQ-UX-COPY-11)', () => {
   it('for every code the API lists, with a server sentence and without one', () => {

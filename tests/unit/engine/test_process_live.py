@@ -99,7 +99,7 @@ def test_a_close_whose_bars_missed_the_lake_is_not_decided_on(empty_lake, state,
     busy = _BusyLane(empty_lake.bar_store, refuse=lambda n: n > 30)
     process = live_process(empty_lake, state, recording, bar_store=busy)
     decided = []
-    process._on_decision = lambda routed: decided.append(routed.decision)
+    process.decision_subscribers.append(lambda routed: decided.append(routed.decision))
     stats = process.run()
     assert stats.closes_held == stats.bar_closes - 30
     assert stats.step_errors == 0

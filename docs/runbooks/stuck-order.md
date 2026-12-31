@@ -21,7 +21,7 @@ flowchart LR
 - Cancelled at the start of the day: its session was over, so Stonks took it back. Place your own order again if you still want it. A strategy decides again by itself.
 - `PendingCancel`: IBKR accepted the cancel but the exchange has not confirmed it.
 
-While any order of a portfolio is `unknown`, that portfolio neither decides nor sends.
+While any order of a portfolio is `unknown`, that portfolio neither decides nor sends. In the run that lost the answer, no other order goes out for the same share, or for options on the same underlying. Its other shares still trade.
 
 ## Steps
 

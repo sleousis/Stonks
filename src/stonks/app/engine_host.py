@@ -1,43 +1,45 @@
-"""The intraday engine inside ``stonks serve`` (REQ-ADV-STREAM-13).
+"""The intraday engine inside ``stonks serve`` (REQ-LEAD-INTRA-2,
+REQ-ADV-STREAM-13).
 
-DuckDB takes one writing process per lake file. A separate ``python -m
-stonks.engine run`` opens the lake itself, so beside a running app it works
-only on the Parquet bar store. With ``[engine] run_in_app`` the app runs the
-engine instead, on a thread of its own:
+The ``engine_start`` job and an admin's start both ask
+:func:`stonks.scheduling.jobs.engine_launcher` for a launcher. While the app
+serves with ``[engine] run_in_app`` on (the default), that is this host: it
+runs one
+:class:`~stonks.engine.process.EngineProcess` on a thread instead of a
+second process. A second process could not open the lake the app holds, and
+could not share the vendor's one connection.
 
-- it reads the lake through a connection of the app's own process (the
-  decision step opens a fresh point-in-time view on every bar close);
-- every lake write goes through the app's ``lake_write`` lane: the stream's
-  bars, quarantine and gap backfill (:func:`~stonks.app.stream_host.build_lane_runner`)
-  and the decision bars the engine writes before it decides. Each write
-  waits at most :data:`ENGINE_LANE_WAIT_SECONDS`, so a long job on the lane
-  never stalls a bar close: the stream's writer keeps its bars for the next
-  flush, and a close whose decision write was missed is not decided on (only
-  a flatten goes out), so no strategy trades on a lake that misses it;
-- it takes the same engine lock and reads the same control files as the
-  process, so the console's start and stop, the scheduler's
-  ``engine_start`` and ``engine_stop``, the status and the history work
-  unchanged.
+- **Prices** come from the app's own stream
+  (:class:`~stonks.streaming.feed.EngineFeed`), so the engine takes no
+  symbol of its own and starts with the minutes the stream has seen.
+- **Reads** go to an in-memory lake copied for its tickers
+  and those its strategies read (:mod:`stonks.engine.live_lake`), so a backfill never holds up a
+  decision. The app's stream stores the bars in the real lake.
+- **Control** is the same as for the engine process: the same lock, stop
+  request, run rows and history, so every page and command reads it the
+  same way. ``python -m stonks.engine run`` still runs it as a process on an
+  install without ``stonks serve``, with ``run_in_app`` off.
 
-While the app serves with ``run_in_app`` on, :meth:`EngineHostService.start_hosted`
-registers this service as the launcher (``engine.control.set_hosted_launcher``).
-The app's stop ends a running session (its finished bars are written first)
-and removes it. Never raises into the app: a start that fails is logged and
-kept in :attr:`EngineHostService.error`.
+A failure ends the engine's run, never the app. When the app itself went
+down in the session, its next start goes on with the day
+(:meth:`EngineHostService.resume`).
+
+After the close the day is replayed against what the engine decided
+(:mod:`stonks.engine.after_close`, REQ-LEAD-INTRA-5).
 """
 
 from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError
-from stonks.app.stream_host import LAKE_WRITE_LANE, build_lane_runner
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.engine.after_close import BARS_POLL_SECONDS, AfterClose
 from stonks.engine.control import (
     EngineAlreadyRunningError,
     EngineControl,
@@ -46,147 +48,209 @@ from stonks.engine.control import (
     hosted_launcher,
     set_hosted_launcher,
 )
+from stonks.engine.settings import control_dir_for
 from stonks.logging import get_logger
+from stonks.store.filelock import FileLock
+from stonks.store.state import SqliteState
+from stonks.streaming.feed import EngineFeed, LiveFeed
 
 if TYPE_CHECKING:
-    from stonks.core.protocols import Strategy
     from stonks.engine.process import EngineProcess
 
 _log = get_logger("stonks.app.engine_host")
 
-#: Longest wait for the lane before one engine write gives up. Short, so a
-#: bar close is never held behind a long ingest or backup on the lane.
-ENGINE_LANE_WAIT_SECONDS = 2.0
-#: The actor of a stop the app's own shutdown asks for.
-APP_STOP_ACTOR = "service:system"
+STOP_TIMEOUT_SECONDS = 30.0
+#: Who stops the engine when the app stops.
+APP_ACTOR = "service:system"
+
+Built = Callable[["EngineProcess"], object]
 
 
 class EngineHostService(EngineLauncher):
     def __init__(
         self,
         ctx: AppContext,
-        jobs: Any,
+        feed: LiveFeed,
         *,
         clock: Clock = SYSTEM_CLOCK,
-        strategies: Callable[[], Mapping[str, Strategy]] | None = None,
+        on_built: Built | None = None,
+        bars_poll_seconds: float = BARS_POLL_SECONDS,
     ) -> None:
         self._ctx = ctx
-        self._jobs = jobs
+        self._feed = feed
         self._clock = clock
-        #: Tests hand the strategies in; the app resolves them from the registry.
-        self._strategies = strategies
-        self._lock = threading.Lock()
+        #: Sees each engine before it starts (the decision log, tests).
+        self._on_built = on_built
         self._thread: threading.Thread | None = None
         self._process: EngineProcess | None = None
-        #: Set by the app's stop, so a session still being built never starts.
-        self._stopping = threading.Event()
+        self._lock = threading.Lock()
+        self._closing = threading.Event()
+        self._after_close = AfterClose(
+            lambda: ctx.settings,
+            state=ctx.state,
+            lake=ctx.lake,
+            clock=clock,
+            stopping=self._closing,
+            poll_seconds=bars_poll_seconds,
+        )
+        self._checker: threading.Thread | None = None
+        #: Why the last engine did not run, ``None`` when it did.
         self.error: str | None = None
-        #: The last finished session's counters (``EngineStats.snapshot``).
-        self.last_stats: dict[str, Any] | None = None
 
-    # ---- wiring ---------------------------------------------------------------------
-
-    def _lane(self, fn: Callable[[], Any]) -> Any:
-        return self._jobs.run_in_lane(LAKE_WRITE_LANE, fn, timeout=ENGINE_LANE_WAIT_SECONDS)
-
-    # ---- the app's lifecycle --------------------------------------------------------
+    # ---- lifecycle ------------------------------------------------------------------
 
     def start_hosted(self) -> None:
-        """At app start: be the engine launcher while ``[engine]
-        run_in_app`` is on. The scheduler's ``engine_start`` and the console
-        start the session."""
+        """Take over the starts of this process (with ``run_in_app``), and
+        replay a finished day a stop of the app left unchecked."""
+        self._closing.clear()
         if self._ctx.settings.engine.run_in_app:
             set_hosted_launcher(self)
-            _log.info("engine_host.hosted")
+        self._checker = threading.Thread(
+            target=self._after_close.left_over, name="stonks-engine-check", daemon=True
+        )
+        self._checker.start()
 
-    def stop_hosted(self, timeout: float | None = None) -> None:
-        """At app stop: end a running session (finished bars are written
-        first) and stop being the launcher."""
+    def stop_hosted(self, timeout: float = STOP_TIMEOUT_SECONDS) -> None:
+        """At app stop: end the run cleanly, its orders and its row too."""
+        with self._lock:
+            self._closing.set()
+            process = self._process
         if hosted_launcher() is self:
             set_hosted_launcher(None)
-        with self._lock:
-            self._stopping.set()
-            process, thread = self._process, self._thread
-        if thread is None:
-            return
         if process is not None:
-            process.stop("the app is stopping", actor=APP_STOP_ACTOR)
-        wait = self._ctx.settings.engine.stop_timeout_seconds if timeout is None else timeout
-        thread.join(wait)
-        if thread.is_alive():
-            _log.warning("engine_host.stop_timeout", seconds=wait)
+            process.stop("the app stops", actor=APP_ACTOR)
+        for thread in (self._thread, self._checker):
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(timeout)
+                if thread.is_alive():
+                    _log.warning("engine_host.stop_timeout", thread=thread.name, seconds=timeout)
+
+    def resume(self) -> bool:
+        """Start today's engine again when the app went down in the middle of
+        the session, so what a portfolio holds keeps its exits. A run that a
+        person stopped or that ended by itself stays ended, and an app that
+        crashes again and again meets the engine's crash limit."""
+        from stonks.engine.book_checks import config_problem
+        from stonks.engine.history import EngineHistory
+        from stonks.engine.process import session_window
+        from stonks.engine.recovery import EngineRuns
+
+        settings = self._ctx.settings
+        cfg = settings.engine
+        if not (cfg.enabled and cfg.run_in_app and cfg.books and settings.streaming.enabled):
+            return False
+        now = self._clock.now()
+        session = now.date()
+        window = session_window(cfg.calendar, session)
+        if window is None or not window[0] <= now < window[1]:
+            return False
+        control = EngineControl(control_dir_for(cfg, settings.state.path))
+        if control.running():
+            return False
+        reason = "the app went down in the session and is back"
+        with self._ctx.state() as state:
+            last = EngineRuns(state).latest(session)
+            if last is None or not (
+                last.status == "running"
+                or (last.status == "stopped" and last.stopped_by == APP_ACTOR)
+            ):
+                return False
+            if problem := config_problem(settings, state):
+                self.error = problem
+                _log.error("engine_host.not_resumed", problem=problem)
+                return False
+            EngineHistory(state, clock=self._clock).record(
+                "start_request", actor=APP_ACTOR, reason=reason
+            )
+        control.request_start(reason, actor=APP_ACTOR)
+        self.launch(control, session)
+        _log.warning("engine_host.resumed", session=session.isoformat(), after=last.id)
+        return True
 
     def running(self) -> bool:
         thread = self._thread
         return thread is not None and thread.is_alive()
 
-    def wait(self, timeout: float) -> bool:
-        """Wait for the session's thread to end. ``True`` when it has."""
-        thread = self._thread
-        if thread is None:
-            return True
-        thread.join(timeout)
-        return not thread.is_alive()
-
-    # ---- EngineLauncher -------------------------------------------------------------
-
     def launch(self, control: EngineControl, session: date) -> LaunchResult:
         """Start ``session`` on a thread of the app. Takes the engine lock
         here, so a second start is refused at once."""
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():
-                raise ConflictError("the engine already runs in the app")
+            if self._closing.is_set():
+                raise ConflictError("the app is stopping")
             try:
                 lock = control.acquire()
             except EngineAlreadyRunningError:
                 raise ConflictError("the engine already runs") from None
             self.error = None
-            self._process = None
-            self._stopping.clear()
             self._thread = threading.Thread(
-                target=self._run,
-                args=(control, lock, session),
-                name="stonks-engine",
-                daemon=True,
+                target=self._run, args=(control, lock, session), name="stonks-engine", daemon=True
             )
             self._thread.start()
-        _log.info("engine_host.started", session=session.isoformat())
-        return LaunchResult(pid=os.getpid(), command=("stonks serve", "engine"))
+        _log.info("engine_host.launched", session=session.isoformat())
+        return LaunchResult(pid=os.getpid(), command=("stonks", "serve"))
 
-    def _run(self, control: EngineControl, lock: Any, session: date) -> None:
-        from stonks.engine.process import build_engine
-        from stonks.streaming.lane import LaneBarSink
+    # ---- the engine's thread --------------------------------------------------------------
+
+    def _run(self, control: EngineControl, lock: FileLock, session: date) -> None:
+        try:
+            self._trade(control, session)
+        except Exception as exc:  # the engine's run ends, the app goes on
+            self.error = str(exc)
+            _log.error("engine_host.failed", error=str(exc), exc_info=True)
+        finally:
+            with self._lock:
+                self._process = None
+            lock.release()
+        self._after_close.check(session)
+
+    def _trade(self, control: EngineControl, session: date) -> None:
+        from stonks.engine.live_lake import engine_lake, read_tickers, seed_bars
+        from stonks.engine.process import (
+            build_engine,
+            engine_strategies,
+            engine_universe,
+            resolve_strategies,
+        )
+        from stonks.engine.session_log import SessionLog, log_path
+        from stonks.lab.dataset import listed_tickers
 
         settings = self._ctx.settings
-        cfg = settings.engine
+        tickers = engine_universe(settings)
+        feed = EngineFeed(
+            self._feed,
+            tickers,
+            clock=self._clock,
+            heartbeat_seconds=settings.streaming.heartbeat_seconds,
+        )
         try:
-            with self._ctx.lake() as lake, self._ctx.state() as state:
-                runner = build_lane_runner(
-                    self._ctx, self._lane, clock=self._clock, source_id=cfg.source
+            with self._ctx.state() as state:
+                strategies = resolve_strategies(engine_strategies(settings), state, settings)
+            listed = listed_tickers(tickers, settings.lab.benchmark)
+            with self._ctx.lake() as real:
+                lake = engine_lake(
+                    real, read_tickers(tickers, listed, strategies.values()), session
                 )
-                runner.tickers = list(cfg.universe or settings.streaming.tickers)
+            # its own connection: the engine writes from this thread all day
+            with lake, SqliteState(settings.state.path) as state:
+                seed_bars(lake, self._feed.closed_bars(tickers))
                 process = build_engine(
                     settings,
                     lake=lake,
                     state=state,
                     session=session,
-                    runner=runner,
+                    runner=feed,
                     clock=self._clock,
                     control=control,
-                    strategies=self._strategies() if self._strategies is not None else None,
-                    bar_sink=LaneBarSink(self._lane, self._ctx.lake),
+                    strategies=strategies,
                 )
+                SessionLog(log_path(control.dir, session)).attach(process)
+                if self._on_built is not None:
+                    self._on_built(process)
                 with self._lock:
-                    if self._stopping.is_set():
-                        _log.info("engine_host.start_skipped", reason="the app is stopping")
+                    if self._closing.is_set():
                         return
                     self._process = process
                 process.start()
-                stats = process.run()
-                self.last_stats = {"run_id": process.run_id, **stats.snapshot()}
-                _log.info("engine_host.stopped", **self.last_stats)
-        except Exception as exc:  # a refused book, a pending order, the crash limit
-            self.error = f"the engine stopped: {exc}"
-            _log.error("engine_host.failed", error=str(exc))
+                process.run()
         finally:
-            lock.release()
+            feed.stop()

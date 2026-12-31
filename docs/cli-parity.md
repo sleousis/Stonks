@@ -74,10 +74,21 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks orders change` | `POST /api/orders/{client_id}/change` |
 | `stonks orders place` | `POST /api/orders/manual` |
 | `stonks plan confirm` | `POST /api/planner/confirm` |
+| `stonks plans change` | `PUT /api/plans/{plan_id}`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans create` | `POST /api/plans` |
+| `stonks plans end` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans pause` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans resume` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans run` | `POST /api/plans/run` |
+| `stonks plans skip` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
 | `stonks price-alerts create` | `POST /api/price-alerts` |
 | `stonks price-alerts delete` | `DELETE /api/price-alerts/{alert_id}` |
 | `stonks price-alerts run` | `POST /api/price-alerts/evaluate` |
 | `stonks reconcile run` | `POST /api/schedule/{job}/run-now` |
+| `stonks record publishing data-agreement` | `POST /api/records/publishing/checks` |
+| `stonks record publishing legal-check` | `POST /api/records/publishing/checks` |
+| `stonks record publishing switch` | `PUT /api/records/publishing/switch` |
+| `stonks record timestamps` | `PUT /api/records/{record_id}/timestamps` |
 | `stonks registry promote` | `POST /api/strategies/{strategy_id}/promote` |
 | `stonks registry reject` | `POST /api/strategies/{strategy_id}/versions/{version}/reject` |
 | `stonks registry retire` | `POST /api/strategies/{strategy_id}/retire` |
@@ -144,7 +155,6 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks record declare` | The app has no page for declared records yet. The operator declares one. |
 | `stonks record seal` | The app seals every record itself after each session. |
 | `stonks record stamp` | The app sends the due timestamps itself every hour. |
-| `stonks record timestamps` | The operator decides whether a hash leaves the server. |
 | `stonks security rewrap` | It needs the old and the new master key, which only the server has. |
 | `stonks serve` | It is the app. |
 | `stonks telegram poll` | The app runs the bot itself. |
@@ -322,8 +332,10 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/halts/{halt_id}/clear` | `stonks halts clear` |
 | `POST /api/halts/{halt_id}/resume` | `stonks halts resume` |
 | `POST /api/health/price-check/run` | - |
+| `POST /api/health/real-money-records/run` | - |
 | `POST /api/health/run` | `stonks health` |
 | `POST /api/health/sample-check/run` | - |
+| `POST /api/health/trial-reruns/run` | - |
 | `POST /api/ideas/recheck` | - |
 | `POST /api/ingest/backfill/pause` | `stonks ingest backfill pause` |
 | `POST /api/ingest/backfill/resume` | `stonks ingest backfill resume` |
@@ -399,12 +411,17 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/people/{user_id}/unlock` | - |
 | `POST /api/planner/confirm` | `stonks plan confirm` |
 | `POST /api/planner/plan` | - |
-| `POST /api/plans` | - |
-| `POST /api/plans/run` | - |
-| `PUT /api/plans/{plan_id}` | - |
-| `POST /api/plans/{plan_id}/actions` | - |
+| `POST /api/plans` | `stonks plans create` |
+| `POST /api/plans/preview` | - |
+| `POST /api/plans/run` | `stonks plans run` |
+| `PUT /api/plans/{plan_id}` | `stonks plans change` |
+| `POST /api/plans/{plan_id}/actions` | `stonks plans pause`, `stonks plans resume`, `stonks plans skip`, `stonks plans end` |
+| `POST /api/plans/{plan_id}/dates/{due_date}/answer` | - |
 | `POST /api/plans/{plan_id}/dates/{due_date}/catch-up` | - |
 | `POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}` | - |
+| `POST /api/plans/{plan_id}/drafts` | `stonks plans change`, `stonks plans pause`, `stonks plans resume`, `stonks plans skip`, `stonks plans end` |
+| `POST /api/plans/{plan_id}/drafts/{draft_id}/apply` | - |
+| `POST /api/plans/{plan_id}/drafts/{draft_id}/discard` | - |
 | `POST /api/portfolios` | - |
 | `DELETE /api/portfolios/{portfolio_id}` | - |
 | `PATCH /api/portfolios/{portfolio_id}` | - |
@@ -412,6 +429,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | `stonks cash-flows reverse` |
 | `DELETE /api/portfolios/{portfolio_id}/execution-algos` | `stonks algos clear` |
 | `PUT /api/portfolios/{portfolio_id}/execution-algos` | `stonks algos set` |
+| `DELETE /api/portfolios/{portfolio_id}/intraday` | - |
+| `PUT /api/portfolios/{portfolio_id}/intraday` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/account-profile` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/allocation` | - |
 | `POST /api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm` | - |
@@ -435,6 +454,11 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions/status` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
+| `POST /api/records/publishing/checks` | `stonks record publishing legal-check`, `stonks record publishing data-agreement` |
+| `PUT /api/records/publishing/switch` | `stonks record publishing switch` |
+| `POST /api/records/{record_id}/publish` | - |
+| `PUT /api/records/{record_id}/timestamps` | `stonks record timestamps` |
+| `POST /api/records/{record_id}/withdraw` | - |
 | `POST /api/retirement-choices/{choice_id}/answer` | - |
 | `PUT /api/risk/limits` | - |
 | `POST /api/schedule/{job}/run-now` | `stonks schedule`, `stonks backup offsite push`, `stonks backup offsite drill`, `stonks reconcile run` |

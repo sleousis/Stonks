@@ -115,7 +115,7 @@ def test_a_stop_request_names_who_asked(lake, state, recording, tmp_path) -> Non
         if seen["n"] == 20:
             control.request_stop("end of the test", actor="trader@example.com")
 
-    process._on_decision = stop_after
+    process.decision_subscribers.append(stop_after)
     process.run()
     (stop,) = _events(state, "stop")
     assert (stop.actor, stop.reason) == ("trader@example.com", "end of the test")

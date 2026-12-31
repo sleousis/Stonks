@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { TRADER } from '../../../testing/auth-fixtures';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
@@ -14,6 +15,13 @@ import { LivePathCard } from './live-path-card';
 import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { rememberPreview } from './preview-memory';
+import { SealedRecordsCard } from './sealed-records-card';
+
+/** The sealed records, stubbed: they have their own spec. */
+@Component({ selector: 'app-sealed-records-card', template: 'sealed of {{ portfolioId() }}' })
+class StubSealed {
+  readonly portfolioId = input.required<string>();
+}
 
 /** The real-money settings, stubbed: they have their own spec. */
 @Component({ selector: 'app-live-settings', template: 'settings of {{ id() }}' })
@@ -56,8 +64,10 @@ describe('GoingLivePage', () => {
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
     TestBed.overrideComponent(GoingLivePage, {
-      remove: { imports: [LiveSettings, RiskLimitsPanel, LivePathCard, LiveRecordCard] },
-      add: { imports: [StubSettings, StubLimits, StubPath, StubRecord] },
+      remove: {
+        imports: [LiveSettings, RiskLimitsPanel, LivePathCard, LiveRecordCard, SealedRecordsCard],
+      },
+      add: { imports: [StubSettings, StubLimits, StubPath, StubRecord, StubSealed] },
     });
     http = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
@@ -279,5 +289,13 @@ describe('GoingLivePage', () => {
     expect(el.textContent).toContain('No access');
     expect(el.querySelector('.stages')).toBeNull();
     http.expectNone('/api/portfolios/pf_b/live/stage');
+  });
+
+  it('reads the follows again when one changes elsewhere (REQ-QUAL-LIFT-5)', async () => {
+    await render({ portfolio: 'pf_p' });
+    serverSaysMoved('follows');
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/subscriptions')).flush(page([]));
+    await settle();
   });
 });

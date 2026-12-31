@@ -107,10 +107,13 @@ def with_overrides(settings: Any) -> Any:
     """``settings`` with the overrides stored in its state DB (for entry
     points that load settings once: the CLI and the scheduler process)."""
     from stonks.config_overrides.store import load_override_values
+    from stonks.engine.stored_books import with_stored_books
 
     values = load_override_values(settings.state.path)
     out = apply_overrides(settings, values)[0] if values else settings
-    return with_stored_gateways(out)
+    # the intraday portfolios people set up in the console, like the
+    # overrides, are part of the settings every entry point reads
+    return with_stored_books(with_stored_gateways(out))
 
 
 def with_stored_gateways(settings: Any) -> Any:

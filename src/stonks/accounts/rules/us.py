@@ -1,6 +1,11 @@
 """US account rules (roadmap 19.7).
 
-- ``pdt``: the pattern day trader rule for margin accounts under the
+- ``pdt``: the day trading rule the broker applies to a margin account
+  (``day_trading.py``, REQ-LEAD-INTRA-6). It does not look at the
+  jurisdiction: an Irish or British account keeps the old count until its
+  broker confirmed another rule. Under the intraday margin standard nothing
+  counts day trades, and nothing new opens while the account is short of
+  its maintenance margin. The old pattern day trader rule binds under the
   equity threshold (25,000 USD): at most ``pdt_max_day_trades`` day trades
   in ``pdt_window_days`` business days. A close of a position opened in
   the same session is a day trade. One that would pass the limit needs
@@ -21,6 +26,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from stonks.accounts.rules import (
+    EPS,
     AccountBook,
     AccountRule,
     AccountRuleInputs,
@@ -29,6 +35,7 @@ from stonks.accounts.rules import (
     Verdict,
     register_account_rule,
 )
+from stonks.accounts.rules.day_trading import RULE_WORDS, day_trading_rule
 
 _US = frozenset({"us"})
 
@@ -49,7 +56,6 @@ def day_trades_used(
 class PatternDayTrader(AccountRule):
     name = "pdt"
     order = 50
-    jurisdictions = _US
     account_types = frozenset({"margin"})
 
     def check(
@@ -61,6 +67,22 @@ class PatternDayTrader(AccountRule):
         settings: AccountRulesSettings,
     ) -> Verdict | None:
         account = inputs.account
+        rule = day_trading_rule(inputs.profile, inputs.as_of)
+        if rule is None or rule == "none":
+            return None
+        words = RULE_WORDS[rule]
+        if rule == "intraday_margin":
+            spare = None if account is None else account.excess_liquidity
+            if not view.opening or spare is None or spare >= -EPS:
+                return None
+            return self.verdict(
+                view,
+                "drop",
+                0.0,
+                f"{words}: the account is {-spare:,.2f} short of its maintenance margin",
+                limit=0.0,
+                observed=float(spare),
+            )
         if account is not None and account.equity >= settings.pdt_equity_threshold:
             return None
         used = day_trades_used(book, inputs, settings)
@@ -71,8 +93,8 @@ class PatternDayTrader(AccountRule):
                     view,
                     "approve",
                     qty,
-                    f"closing {view.ticker} opened today would be day trade {used + 1} "
-                    f"(limit {limit} in {settings.pdt_window_days} days)",
+                    f"{words}: closing {view.ticker} opened today would be day trade "
+                    f"{used + 1} (limit {limit} in {settings.pdt_window_days} days)",
                     limit=float(limit),
                     observed=float(used + 1),
                 )
@@ -83,7 +105,7 @@ class PatternDayTrader(AccountRule):
                 view,
                 "drop",
                 0.0,
-                f"no day trade left ({used} of {limit}); a stop could make another",
+                f"{words}: no day trade left ({used} of {limit}); a stop could make another",
                 limit=float(limit),
                 observed=float(used),
             )
