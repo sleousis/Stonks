@@ -35,14 +35,15 @@ export const MIN_REASON = 3;
         <form class="sheet-form" novalidate (submit)="$event.preventDefault(); answer(true)">
           <h2 id="reject-title">{{ 'Reject {what}?' | t: { what: req.what } }}</h2>
           <p id="reject-message" class="sheet-message">
-            {{
-              'Nothing goes to your broker for this ticket. The next trading run decides again.' | t
-            }}
+            {{ 'Nothing is sent for this ticket. The next trading run decides again.' | t }}
           </p>
           <div class="field">
-            <label for="reject-reason">{{ 'Reason' | t }}</label>
+            <label for="reject-reason"
+              >{{ 'Reason' | t }} <span class="muted">{{ '(needed)' | t }}</span></label
+            >
             <textarea
               id="reject-reason"
+              aria-required="true"
               class="input"
               rows="2"
               maxlength="500"

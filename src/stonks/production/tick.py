@@ -2588,12 +2588,7 @@ def _live_context(
         run.log.error("tick.live_context_failed", portfolio_id=book.portfolio_id, error=str(exc))
         return LiveContext(portfolio_id=book.portfolio_id)
     account = live.account
-    # an external broker without our account type (Alpaca) is not a margin book
-    if (
-        isinstance(account, LiveAccountState)
-        and account.account_type == "margin"
-        and not run.dry_run
-    ):
+    if account is not None and account.account_type == "margin" and not run.dry_run:
         _check_margin(run, book, account)
     return live
 

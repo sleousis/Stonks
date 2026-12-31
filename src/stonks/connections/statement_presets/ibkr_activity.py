@@ -122,6 +122,8 @@ class IbkrActivityStatement(StatementPreset):
         instruments = _instruments(lines)
         reads: list[tuple[int, Read | None, str | None]] = []
         headers: dict[str, list[str]] = {}
+        # some statements also list the executions of each order
+        orders = any(_is_order(row) for row in lines)
         for n, row in enumerate(lines, start=1):
             if len(row) < 2:
                 continue
@@ -133,6 +135,9 @@ class IbkrActivityStatement(StatementPreset):
                 continue
             cells = dict(zip(headers.get(section, []), (c.strip() for c in row[2:]), strict=False))
             if cells.get("Currency", "").startswith("Total"):
+                continue
+            if orders and section == "Trades" and cells.get("DataDiscriminator") == "Trade":
+                reads.append((n, None, "an execution repeats a part of its order"))
                 continue
             try:
                 read = _READERS[section](cells, instruments)
@@ -163,6 +168,10 @@ class IbkrActivityStatement(StatementPreset):
             "the cash the trade moved. Forex conversions and options are left out."
         )
         return out
+
+
+def _is_order(row: list[str]) -> bool:
+    return [c.strip() for c in row[:3]] == ["Trades", "Data", "Order"]
 
 
 def _instruments(lines: list[list[str]]) -> dict[str, _Instrument]:

@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Orders at your broker get stuck less often"
+el = "Οι εντολές στον χρηματιστή σας κολλάνε πιο σπάνια"
+
+[body]
+en = "Stop trading still cancels your Interactive Brokers orders when you are also logged in elsewhere. A purchase in another currency can go on when the broker shows no exchange rate but Stonks has a recent one. At eToro, a portfolio of many shares no longer waits minutes before its orders."
+el = "Η διακοπή συναλλαγών ακυρώνει τις εντολές σας στην Interactive Brokers ακόμη κι όταν είστε συνδεδεμένοι και αλλού. Μια αγορά σε άλλο νόμισμα προχωρά χωρίς ισοτιμία από τον χρηματιστή, αν το Stonks έχει πρόσφατη. Στην eToro, πολλές μετοχές μαζί δεν περιμένουν πια λεπτά."

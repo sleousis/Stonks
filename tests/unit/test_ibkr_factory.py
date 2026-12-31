@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import pandas as pd
 import pytest
 
-from stonks.execution.brokers.base import BrokerError
+from stonks.core.clock import FixedClock
+from stonks.execution.brokers.base import BrokerError, OrderRejectedError
 from stonks.execution.brokers.ibkr.contracts import MemoryContractCache, SqliteContractCache
 from stonks.execution.brokers.ibkr.factory import (
     connect_ibkr,
@@ -13,7 +18,9 @@ from stonks.execution.brokers.ibkr.factory import (
     pick_gateway,
 )
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
+from stonks.store.lake import DuckDBLake
 from tests.fakes.ib_gateway import FakeIbGateway
+from tests.unit.test_fx_conversion import eur_gateway, stock_buy
 
 CONFIG = IbkrBrokerConfig(
     allow_live=True,
@@ -256,3 +263,115 @@ def test_a_convert_profile_gives_the_broker_its_conversion_and_audits_it(state):
         _owned(None), portfolio_id="pf_default", state=state, client_factory=lambda e: fake
     )
     assert broker.fx_funding is not None
+
+
+# ---- a conversion IBKR has no quote for (REQ-EXEC-SAFE-16) ---------------------------------
+
+
+@pytest.fixture
+def rates(tmp_path):
+    """A lake whose last EUR/USD rate is from ``day``."""
+
+    def store(day: date) -> Path:
+        path = tmp_path / "lake.duckdb"
+        with DuckDBLake(path) as lake:
+            lake.migrate()
+            row = {
+                "base_currency": "EUR", "quote_currency": "USD", "observation_date": day,
+                "rate": 1.1, "source": "ecb",
+            }  # fmt: skip
+            lake.upsert_fx_rates(pd.DataFrame([row]))
+        return path
+
+    return store
+
+
+def _converting_broker(state, lake_path):
+    from stonks.accounts.rules import AccountProfile
+    from stonks.accounts.rules.profiles import set_profile
+
+    profile = AccountProfile(
+        portfolio_id="pf_default", jurisdiction="eu", base_currency="EUR", fx_policy="convert"
+    )
+    set_profile(state, profile, actor="u")
+    gw = eur_gateway()
+    gw.snapshot_data.clear()  # a login without currency market data
+    broker = connect_ibkr(
+        _owned(None),
+        portfolio_id="pf_default",
+        state=state,
+        client_factory=lambda e: gw,
+        clock=FixedClock(NOW),
+        lake_path=lake_path,
+    )
+    return broker, gw
+
+
+NOW = datetime(2026, 9, 28, 19, 0, tzinfo=UTC)  # a Monday
+
+
+def test_a_conversion_without_a_quote_uses_the_stored_rate(state, rates):
+    broker, gw = _converting_broker(state, rates(date(2026, 9, 25)))
+    broker.place_order(stock_buy("t1-AAPL"))
+    assert [c.symbol for c, _ in gw.sent] == ["EUR", "AAPL"]
+
+
+def test_the_stored_rate_reads_while_this_process_writes_the_lake(state, rates):
+    path = rates(date(2026, 9, 28))
+    broker, gw = _converting_broker(state, path)
+    with DuckDBLake(path):  # as inside `stonks serve`
+        broker.place_order(stock_buy("t1-AAPL"))
+    assert len(gw.sent) == 2
+
+
+def test_an_old_stored_rate_or_no_lake_refuses_the_buy(state, rates, tmp_path):
+    for i, path in enumerate((rates(date(2026, 9, 21)), tmp_path / "none.duckdb", None)):
+        broker, gw = _converting_broker(state, path)
+        with pytest.raises(OrderRejectedError, match=r"no EUR.USD rate"):
+            broker.place_order(stock_buy(f"t{i}-AAPL"))
+        assert gw.sent == []
+    assert not (tmp_path / "none.duckdb").exists()
+
+
+def test_a_lake_another_process_holds_is_no_rate(monkeypatch, tmp_path):
+    from stonks.fx.stored import stored_rate_lookup
+    from stonks.store.lake import LakeLocked
+
+    path = tmp_path / "lake.duckdb"
+    path.touch()
+
+    def held(*_a, **_k):
+        raise LakeLocked(path)
+
+    monkeypatch.setattr("stonks.store.lake.DuckDBLake", held)
+    assert stored_rate_lookup(path, FixedClock(NOW))("EUR", "USD") is None
+
+
+def test_every_broker_that_may_buy_gets_the_lake(tmp_path, monkeypatch):
+    from stonks.config import Settings
+    from stonks.core.types import Portfolio
+    from stonks.engine.process import ibkr_intraday_broker
+    from stonks.execution.brokers import make_broker
+    from stonks.execution.brokers.ibkr import factory
+
+    settings = Settings()
+    settings.lake.path = tmp_path / "lake.duckdb"
+    settings.state.path = tmp_path / "state.sqlite"
+    paths: list = []
+
+    def refuse(*_a, lake_path=None, **_k):
+        paths.append(lake_path)
+        raise BrokerError("stop here")
+
+    monkeypatch.setattr(factory, "connect_ibkr", refuse)
+    settings.brokers.ibkr = CONFIG.model_copy(
+        update={"gateways": {"paper": CONFIG.gateways["paper"].model_copy(
+            update={"portfolios": ["pf_default"]})}}
+    )  # fmt: skip
+    for build in (
+        lambda: make_broker(settings, Portfolio(cash=0.0), kind="ibkr"),
+        lambda: ibkr_intraday_broker(settings, "pf_default"),
+    ):
+        with pytest.raises(BrokerError, match="stop here"):
+            build()
+    assert paths == [settings.lake.path] * 2

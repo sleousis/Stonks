@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Roll back never brings the bad version back"
+el = "Η επαναφορά δεν φέρνει ξανά την προβληματική έκδοση"
+
+[body]
+en = "If the PC restarted while Stonks was going back to the previous version, the same request ran a second time and put the bad version back. It now runs once. Pressing Roll back again right after is refused, with the reason."
+el = "Αν ο υπολογιστής έκανε επανεκκίνηση ενώ το Stonks γύριζε στην προηγούμενη έκδοση, το ίδιο αίτημα έτρεχε δεύτερη φορά και έφερνε πίσω την προβληματική έκδοση. Τώρα τρέχει μία φορά. Αν πατήσετε ξανά την επαναφορά αμέσως μετά, δεν γίνεται δεκτή και βλέπετε τον λόγο."

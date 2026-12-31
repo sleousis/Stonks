@@ -1816,15 +1816,20 @@ def _build_row_or_field_error(row_cls, ticker: str, /, **kwargs: Any) -> Any:
         ) from exc
 
 
+def _class_block(payload: dict[str, Any], name: str) -> dict[str, Any] | None:
+    """The part of a fundamentals answer that belongs to one asset class, or
+    ``None`` when the vendor left it out or empty."""
+    block = payload.get(name)
+    return block if isinstance(block, dict) and block else None
+
+
 def parse_crypto_profile_response(ticker: str, payload: Any) -> CryptoProfileRow | None:
     """Build a :class:`CryptoProfileRow` from EODHD's crypto fundamentals
     payload.
 
-    Returns ``None`` for non-dict payloads (free-tier blocks, transport
-    errors), so the caller can no-op without a special case. When EODHD
-    returns the dict but lacks the supply / blockchain block, the row
-    still carries the ticker (and base/quote derived from the symbol)
-    so identity is captured.
+    Returns ``None`` when the answer says nothing about the coin: a payload
+    that is no dict (free-tier blocks, transport errors) or has no
+    ``Components`` block. The instrument itself is stored either way.
 
     Vendor data-quality failures (negative supply, supply chain
     inversion, …) raise :class:`EodhdFieldParseError` with the ticker
@@ -1833,20 +1838,21 @@ def parse_crypto_profile_response(ticker: str, payload: Any) -> CryptoProfileRow
     if not isinstance(payload, dict):
         return None
     general = payload.get("General") or {}
-    components = payload.get("Components") or {}
+    components = _class_block(payload, "Components")
+    if components is None:
+        return None
     base, quote = _split_crypto_pair(general if isinstance(general, dict) else {}, ticker)
-    components_dict = components if isinstance(components, dict) else {}
     return _build_row_or_field_error(
         CryptoProfileRow,
         ticker,
         ticker=ticker,
         base_symbol=base,
         quote_symbol=quote,
-        blockchain=components_dict.get("Blockchain"),
-        consensus_type=_normalize_consensus_type(components_dict.get("ConsensusType")),
-        circulating_supply=components_dict.get("CirculatingSupply"),
-        total_supply=components_dict.get("TotalSupply"),
-        max_supply=components_dict.get("MaxSupply"),
+        blockchain=components.get("Blockchain"),
+        consensus_type=_normalize_consensus_type(components.get("ConsensusType")),
+        circulating_supply=components.get("CirculatingSupply"),
+        total_supply=components.get("TotalSupply"),
+        max_supply=components.get("MaxSupply"),
         supply_snapshot_date=None,
     )
 
@@ -1913,18 +1919,16 @@ def _parse_iso_date(raw: Any) -> date | None:
 
 def parse_bond_profile_response(ticker: str, payload: Any) -> BondProfileRow | None:
     """Build a :class:`BondProfileRow` from EODHD's bond fundamentals
-    payload (under the ``BondData`` key, when present).
+    payload (under the ``BondData`` key).
 
-    Returns ``None`` for non-dict payloads. Tickers EODHD has registered
-    but exposes no bond-specific data for produce a ticker-only row so
-    the instrument exists in our profile surface.
+    Returns ``None`` when the answer has no such block, or is no dict.
     """
     if not isinstance(payload, dict):
         return None
-    bond_data = payload.get("BondData") or {}
+    bond_data = _class_block(payload, "BondData")
+    if bond_data is None:
+        return None
     general = payload.get("General") or {}
-    if not isinstance(bond_data, dict):
-        bond_data = {}
     if not isinstance(general, dict):
         general = {}
     return _build_row_or_field_error(
@@ -1969,16 +1973,15 @@ def _normalize_contract_kind(raw: Any) -> CommodityContractKind | None:
 
 def parse_commodity_contract_response(ticker: str, payload: Any) -> CommodityContractRow | None:
     """Build a :class:`CommodityContractRow` from EODHD's commodity
-    fundamentals payload (under the ``ContractData`` key, when present).
+    fundamentals payload (under the ``ContractData`` key).
 
-    Returns ``None`` for non-dict payloads. Tickers without contract
-    metadata produce a ticker-only row.
+    Returns ``None`` when the answer has no such block, or is no dict.
     """
     if not isinstance(payload, dict):
         return None
-    contract_data = payload.get("ContractData") or {}
-    if not isinstance(contract_data, dict):
-        contract_data = {}
+    contract_data = _class_block(payload, "ContractData")
+    if contract_data is None:
+        return None
     return _build_row_or_field_error(
         CommodityContractRow,
         ticker,
