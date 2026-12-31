@@ -121,8 +121,8 @@ describe('governance labels', () => {
 
     const actions = buttonTexts(page.nativeElement, 'app-page-header button');
     // Not ready yet: no Approve, the admin's override instead (UX-23). Retire
-    // is never in the header (M9).
-    expect(actions).toEqual(['Override…']);
+    // is never in the header (M9). The assistant is no lifecycle step.
+    expect(actions).toEqual(['Override…', 'Ask the assistant']);
     expect(actions.join(' ')).not.toMatch(OLD_WORDS);
   });
 
