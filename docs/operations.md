@@ -331,7 +331,13 @@ Each fire is one `scheduled_runs` row keyed by job and run key (session date, lo
 
 The daily `retention` job removes old run records: after 120 days, and after 7 days when a job that fires all day had nothing to do. Runs that could trade stay, and so does the newest run of each job ([retention.md](retention.md)). `uv run stonks retention run --dry-run` counts what would go. The state file does not shrink, it fills the freed space again.
 
-**Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. `ingest_prices` also has `retry_outages`: when the data provider does not answer at all, it goes on past those tries, waiting 5 minutes each time, until its deadline. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. A run interrupted by a crash is marked `failed` ("interrupted") at the next start. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
+**Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. `ingest_prices` also has `retry_outages`: when the data provider does not answer at all, it goes on past those tries, waiting 5 minutes each time, until its deadline. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
+
+**A crash or a power cut.** A run cut off with its process is marked `failed` ("interrupted") at the next start. Jobs that may run twice for the same day then start again under the same row, within `catch_up_window_hours`: those with `retries`, the `tick`, `price_alerts`, `screen_alerts` and `price_check`. The cut off run counts as a try, so a run that takes the process down with it does not do so for ever: a job without retries starts again once. The newest fire wins, as in the catch-up, and `catch_up = "none"` starts nothing again. Any other cut off run sends the usual "scheduled job failed" alert at the start, unless the job fires again within the hour. A job can set `repeat_interrupted` to true or false. Never set it to true for a job that sends orders.
+
+**An app that does not answer.** A scheduler with the `api` backend keeps asking about the same job for 10 minutes when the app gives no answer or says 502, 503 or 504, so a short restart of the app does not fail the run. After that the try fails and names the job, which may still be running. A retry first waits for that same job, and starts a new one only when the app no longer has it or it ended without its work done. So a retry never doubles the calls to the data provider.
+
+**Late runs.** A PC that wakes from sleep runs the newest missed fire of each job at once. A job with `late_grace_minutes` skips it when it is later than that, with `missed_window` in the detail of the row. By default these are `engine_start` and `briefing_pre_open` (not after the open) and `briefing_post_close` (4 hours). The other jobs are useful late, `live_stops` above all, and an order ticket has an expiry of its own. The `missed_fires` health check warns about both.
 
 **Restarts.** While the app prepares to restart, a run at work is waited for. A run that only waits, for a job the restart holds back or for its next retry, gives way instead. Its row reads `skipped` with `paused_for_restart` and `rerun` in its detail. It starts again under the same row after the restart, or when the restart is called off, and goes on with what was left. `universes_refresh` does not do the finished universes again. This holds for `catch_up = "none"` too, within `catch_up_window_hours`.
 
@@ -339,7 +345,7 @@ The daily `retention` job removes old run records: after 120 days, and after 7 d
 
 **Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_metadata`, `ingest_prices`, `price_alerts`, `price_check`, `plans`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread, in that order: a slow price ingest holds the others back, so none of them reads yesterday's prices. A list of your own in `trading_actions` replaces this one. By default `ingest_metadata` stops after 60 minutes, `price_alerts` and `plans` after 10 and `price_check` after 20, so a source that hangs lets the tick go on. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled metadata and price ingests also go first on the `lake_write` job lane: each starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
 
-A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. A same-day rerun of the tick is safe.
+A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. The scheduler starts the cut off tick again. A same-day rerun of the tick is safe.
 
 ### Dead-man checks
 
@@ -372,9 +378,11 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `access_rates` (Sign-ups and failed sign-ins) | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
 | `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
 | `deputy` (Someone else can stop trading) | A warning while a portfolio trades real money and no active deputy with a second factor is named, or none signed in for this many days (REQ-OPS-ABS-1). It never names the person. | `deputy_sign_in_days` (90) |
+| `deputy_practice` (Practice stop) | A warning while a portfolio trades real money and the deputy never practised a stop on a paper portfolio, or not for this many days (REQ-OPS-ABS-6). | `deputy_practice_days` (365) |
 | `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 | `mail_domain` (Mail address setup) | A warning: the domain of `STONKS_SMTP_FROM` has no SPF, DKIM or DMARC record in DNS (REQ-QUAL-OPEN-26). Read in the background every 6 hours. A DNS failure never warns. No check while email is not set up. | [signup.md](signup.md) |
 | `power` (Power) | A warning: the machine runs on its battery or UPS, or `expect_power_backup` is on and the system sees none (REQ-QUAL-PORT-7). Connect the UPS by USB so the system sees it. | `expect_power_backup` (false), `STONKS_EXPECT_POWER_BACKUP` |
+| `disk_encryption` (Disk encryption) | A warning, for admins only: a disk that holds the market data or the state database is not encrypted, or its encryption is paused (REQ-QUAL-THR-3). Turn on BitLocker or device encryption in the Windows settings, and keep the recovery key away from the PC. Read in the background every 6 hours. No check where the machine cannot tell, such as inside a container. It never opens a halt. | none |
 | `notification_backlog` (Notifications waiting) | A notification has been due for more than N minutes. Rows held by quiet hours or a retry are not due yet. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_worker` (Notification sender) | No delivery worker ran for N minutes. A warning while nothing waits, and fine on a machine where none ever ran and nothing waits. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_dead` (Notifications given up) | A delivery went dead in the last 24 hours, counted per channel. Always a warning. | none |
@@ -905,7 +913,7 @@ What alerts:
 
 Orders the risk rules clip or drop are not alerts; they are listed under `risk_adjustments` in the tick summary.
 
-Rate limits (`[notify.ops_limit]`): on the webhook and the admins' outbox the same problem goes out at most once an hour, and more than 10 alerts in 10 minutes on one channel are folded into one "Many ops alerts at once" summary. A health problem that passed and came back is a new problem, so it goes out at once. The alerts feed on the Health page keeps every alert.
+Rate limits (`[notify.ops_limit]`): on the webhook and the admins' outbox the same problem goes out at most once an hour, and more than 10 alerts in 10 minutes on one channel are folded into one "Many ops alerts at once" summary. A health problem that passed and came back is a new problem, so it goes out at once. The alerts feed on the Health page keeps every alert, for 180 days.
 
 ## Push and per-user notifications
 
@@ -962,7 +970,7 @@ Hide money amounts in Telegram answers too is one switch per person in the alert
 
 ### Retention and clearing the feed
 
-The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
+The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`), the alerts for admins included. A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
 
 ### Signed webhooks
 
@@ -990,7 +998,7 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 | `earnings_within` | The company reports earnings within `days_ahead` days (1 to 30). |
 | `ex_dividend_within` | The ticker goes ex-dividend within `days_ahead` days (1 to 30). |
 
-- The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
+- The `price_alerts` job checks every enabled rule after the price ingest, on every close since its last check, oldest first. So a level that was passed and passed back while the app was off still alerts, with the day it happened, up to a month back. A new rule, a rule turned back on and a ticker new on a watchlist start from the newest close.
 - Every alert reads the daily close. Each rule says when it is checked (40 minutes after the session close by default, from the job's own schedule), and a firing ends with "on the close of DATE". The alerts of the data key's holder are also checked on real-time prices every few seconds while the market is open (`price_alerts/live.py`), and such a firing names the time.
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
 - A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
@@ -1972,6 +1980,16 @@ A restore after a lost machine needs the backup keys (`STONKS_BACKUP_KEYS`), the
 - For something this install does not use, write "not used".
 - The `key_locations` check warns until all three are recorded, and asks for a new confirmation every 365 days (`[production.health] key_location_confirm_days`).
 - The record is in the app, so it is gone while the app is down. Keep a paper copy with the printed [owner-away page](runbooks/owner-away.md).
+
+### The deputy's practice
+
+Once a year the deputy stops one paper portfolio with the printed [owner-away page](runbooks/owner-away.md) alone (REQ-OPS-ABS-6).
+
+1. An admin picks one of their own paper portfolios under Practice stop on Schedule and backups. A portfolio that trades real money is refused.
+2. The deputy signs in and sees the practice under the real stop button. They start the clock, stop the paper portfolio and write what was unclear. They never see which portfolio it is.
+3. The admin reads the day, the time and the words on the same page, and resumes the portfolio on the Halts page. The deputy cannot.
+
+`GET /api/deputy-practice/history` holds every practice (state table `deputy_practices`). The `deputy_practice` health check warns while a portfolio trades real money and no practice was finished for 365 days.
 
 ### A trader away from real money
 

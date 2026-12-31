@@ -11,6 +11,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { FormFocusService } from '../../core/forms/form-focus.service';
+import { formatPercent, formatTime, formatWeekday } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { WatchlistView } from '../../api/models';
@@ -21,6 +22,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { undoDelete } from '../../core/notify/undo';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-origin';
@@ -29,6 +31,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { ValueText } from '../../shared/ui/value-text';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { settleTickerFields } from '../ticker-settle';
 import { formatPrice } from '../../core/format/format';
@@ -44,6 +47,8 @@ export interface TickerQuote {
   closes: number[];
   /** The prices' currency; null when the lake does not say (then no symbol shows). */
   currency: string | null;
+  /** While the newest session is open: the previous close the change runs from. */
+  since?: string | null;
 }
 
 /** The quote of one ticker from its recent daily bars (oldest first). */
@@ -51,6 +56,7 @@ export function quoteFrom(
   ticker: string,
   bars: readonly { close: number | null; adj_close?: number | null }[],
   currency: string | null = null,
+  since: string | null = null,
 ): TickerQuote {
   const closes = bars
     .map((b) => b.adj_close ?? b.close)
@@ -58,7 +64,7 @@ export function quoteFrom(
   const last = closes.at(-1) ?? null;
   const prev = closes.length > 1 ? closes[closes.length - 2] : null;
   const change = last != null && prev ? last / prev - 1 : null;
-  return { ticker, last, change, closes, currency };
+  return { ticker, last, change, closes, currency, since };
 }
 
 /** The message that holds a save while typed codes match no instrument. */
@@ -110,6 +116,7 @@ export const LIST_MAX = 5000;
     TickerInput,
     DataTable,
     TableCell,
+    ValueText,
   ],
   templateUrl: './watchlists.page.html',
   styleUrl: './watchlists.page.scss',
@@ -163,7 +170,7 @@ export class WatchlistsPage {
       // Six reads at a time: a list may hold hundreds of tickers.
       const settled = await mapSettledLimit(tickers, QUOTE_CONCURRENCY, async (t) => {
         const series = await this.market.bars({ ticker: t, interval: '1d', limit: 60 });
-        return quoteFrom(t, series.bars, series.currency ?? null);
+        return quoteFrom(t, series.bars, series.currency ?? null, series.day_change_since ?? null);
       });
       const rows = settled.map((r, i) =>
         r.status === 'fulfilled' ? r.value : quoteFrom(tickers[i], []),
@@ -185,10 +192,17 @@ export class WatchlistsPage {
       const now = this.live.price(ticker);
       // A price newer than the last close leads, with its change since then.
       return now && now.state !== 'close' && now.change !== null
-        ? { ...row, last: now.price, change: now.change }
+        ? { ...row, last: now.price, change: now.change, since: null }
         : row;
     }),
   );
+  /** "since Mon 22:00": the exchange is still open, so the day is not over (REQ-UX-DATA-4). */
+  protected sinceOf(q: TickerQuote): string {
+    return q.since
+      ? t('since {time}', { time: `${formatWeekday(q.since)} ${formatTime(q.since)}` })
+      : '';
+  }
+  protected readonly dayText = (q: TickerQuote) => formatPercent(q.change, { signed: true });
   protected readonly price = formatPrice;
   protected readonly quoteKey = (q: TickerQuote) => q.ticker;
   protected readonly quoteColumns: TableColumn<TickerQuote>[] = [
@@ -351,7 +365,9 @@ export class WatchlistsPage {
   protected async remove(w: WatchlistView): Promise<void> {
     const ok = await this.confirm.confirm({
       title: t('Delete {name}?', { name: w.name }),
-      message: t('The list goes for good. Your trades and strategies do not change.'),
+      message: t(
+        'The list goes, and the price alerts that watch it stop. Your trades and strategies do not change. You can undo it right after.',
+      ),
       confirmLabel: t('Delete list'),
       tone: 'danger',
     });
@@ -359,7 +375,16 @@ export class WatchlistsPage {
     try {
       await this.api.delete(w.id);
       if (this.ctx.selectedId() === w.id) this.ctx.select(null);
-      this.toasts.success(t('Deleted {name}.', { name: w.name }));
+      this.toasts.success(
+        t('Deleted {name}.', { name: w.name }),
+        undefined,
+        undoDelete(
+          this.toasts,
+          w.name,
+          () => this.api.restore(w.id),
+          () => this.refresh(),
+        ),
+      );
       this.refresh();
     } catch {
       // The error interceptor already showed the API's message.

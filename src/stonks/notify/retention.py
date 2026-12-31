@@ -16,9 +16,13 @@ from datetime import UTC, datetime, timedelta
 
 from stonks.logging import get_logger
 from stonks.notify.settings import OutboxSettings
+from stonks.retention.state_rows import delete_in_batches
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.notify.retention")
+
+#: Notifications removed per write.
+BATCH_ROWS = 500
 
 
 def _iso(ts: datetime) -> str:
@@ -28,31 +32,33 @@ def _iso(ts: datetime) -> str:
 def prune_notifications(
     state: SqliteState, settings: OutboxSettings, *, now: datetime
 ) -> dict[str, int]:
-    """One pass. Returns how many outbox, delivery and feed rows went."""
+    """One pass. Returns how many outbox, delivery and feed rows went. Each
+    :data:`BATCH_ROWS` rows are a write of their own, so a pass over a long
+    backlog never keeps the tick or an order waiting."""
     cutoff = _iso(now - timedelta(days=settings.retention_days))
     dead_cutoff = _iso(now - timedelta(days=settings.dead_keep_days))
-    old = (
-        "SELECT o.id FROM notification_outbox o WHERE o.created_at < ?"
-        " AND NOT EXISTS (SELECT 1 FROM notification_deliveries d"
-        " WHERE d.notification_id = o.id AND d.status = 'dead' AND d.updated_at >= ?)"
+    sent = delete_in_batches(
+        state,
+        "notification_outbox",
+        "created_at < ? AND NOT EXISTS (SELECT 1 FROM notification_deliveries d"
+        " WHERE d.notification_id = notification_outbox.id AND d.status = 'dead'"
+        " AND d.updated_at >= ?)",
+        [cutoff, dead_cutoff],
+        dependents={"notification_deliveries": "notification_id"},
+        batch=BATCH_ROWS,
     )
-    with state.transaction():
-        deliveries = state.execute(
-            f"DELETE FROM notification_deliveries WHERE notification_id IN ({old})",
-            [cutoff, dead_cutoff],
-        ).rowcount
-        outbox = state.execute(
-            f"DELETE FROM notification_outbox WHERE id IN ({old})", [cutoff, dead_cutoff]
-        ).rowcount
-        feed = state.execute(
-            "DELETE FROM alerts WHERE user_id IS NOT NULL AND created_at < ?"
-            " AND NOT EXISTS (SELECT 1 FROM notification_outbox o WHERE o.alert_id = alerts.id)",
-            [cutoff],
-        ).rowcount
+    feed = delete_in_batches(
+        state,
+        "alerts",
+        "created_at < ?"
+        " AND NOT EXISTS (SELECT 1 FROM notification_outbox o WHERE o.alert_id = alerts.id)",
+        [cutoff],
+        batch=BATCH_ROWS,
+    )
     out = {
-        "outbox": int(outbox or 0),
-        "deliveries": int(deliveries or 0),
-        "feed": int(feed or 0),
+        "outbox": sent["notification_outbox"],
+        "deliveries": sent["notification_deliveries"],
+        "feed": feed["alerts"],
     }
     _log.info("notify.retention", **out)
     return out

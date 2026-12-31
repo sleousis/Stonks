@@ -498,6 +498,7 @@ describe('how the install runs', () => {
       signup_waiting: 'Accounts waiting',
       offsite_immutable: 'Locked off-site copy',
       power: 'Power',
+      disk_encryption: 'Disk encryption',
     };
     for (const [id, title] of Object.entries(titles)) {
       expect(checkTitle(id)).toBe(title);
@@ -562,6 +563,17 @@ describe('the clock check (REQ-OPS-DEP-22)', () => {
   it('has a title and a meaning', () => {
     expect(checkTitle('clock')).toBe('Server clock');
     expect(checkMeaning('clock')).toContain('time server');
+  });
+});
+
+describe('the disk encryption check (REQ-QUAL-THR-3)', () => {
+  it('says what to do when a disk is open, and that all is well when none is', () => {
+    const check = { name: 'disk_encryption', ok: false, detail: 'x', warning: true };
+    expect(checkMeaning('disk_encryption')).toContain('encrypted');
+    expect(plainDetail(check)).toContain('Turn on BitLocker');
+    expect(plainDetail({ ...check, ok: true })).toBe(
+      'The disks that hold your data are encrypted.',
+    );
   });
 });
 

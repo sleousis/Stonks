@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 
+import { queryPage } from '../../core/router/url-state';
 import { type AuditFilters, AuditService } from '../../api/audit.service';
 import type { AuditEntryView } from '../../api/models';
 import { UsersService } from '../../api/users.service';
@@ -133,7 +134,7 @@ export class AdminAuditPage {
 
   /** The filters in force: the form's values when Apply was pressed. */
   protected readonly filters = signal<AuditFilters>({});
-  protected readonly offset = signal(0);
+  protected readonly offset = queryPage('page', AUDIT_PAGE);
 
   protected readonly rows = resource({
     params: () => ({ filters: this.filters(), offset: this.offset() }),

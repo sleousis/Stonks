@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, InjectionToken, type Signal, inject } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, type Signal, inject } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 
 import { t } from '../i18n/translate';
@@ -47,6 +47,7 @@ const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="
 @Injectable({ providedIn: 'root' })
 export class AppUpdateService {
   private readonly doc = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly updates = inject(SwUpdate, { optional: true });
   private readonly toasts = inject(ToastService);
   private readonly reloadPage = inject(RELOAD_PAGE);
@@ -64,12 +65,21 @@ export class AppUpdateService {
       if (e.type === 'VERSION_READY') this.ready(t('A new version of the console is ready'));
     });
     sw.unrecoverable.subscribe(() => this.ready(t('The console needs to reload')));
-    win.addEventListener('focus', check);
-    this.doc.addEventListener('visibilitychange', () => {
-      if (this.doc.visibilityState === 'visible') check();
-      else if (this.pending) this.tryReload();
+    const ended = new AbortController();
+    win.addEventListener('focus', check, { signal: ended.signal });
+    this.doc.addEventListener(
+      'visibilitychange',
+      () => {
+        if (this.doc.visibilityState === 'visible') check();
+        else if (this.pending) this.tryReload();
+      },
+      { signal: ended.signal },
+    );
+    const timer = win.setInterval(check, UPDATE_CHECK_MS);
+    this.destroyRef.onDestroy(() => {
+      ended.abort();
+      win.clearInterval(timer);
     });
-    win.setInterval(check, UPDATE_CHECK_MS);
     check();
   }
 

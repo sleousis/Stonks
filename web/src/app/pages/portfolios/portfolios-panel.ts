@@ -149,6 +149,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
           </app-empty-state>
         } @else {
           <app-data-table
+            urlKey="portfolios"
             [caption]="'Your portfolios: value, day change and return' | t"
             [rows]="books()"
             [columns]="columns"

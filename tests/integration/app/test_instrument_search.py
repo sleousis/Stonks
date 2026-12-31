@@ -3,6 +3,8 @@ left out by default, and an exchange filter (GET /api/market/instruments)."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from stonks.ingest.pipeline import _rows_to_df
@@ -83,3 +85,27 @@ def test_route_takes_the_new_filters(client, instruments):
     assert [i["id"] for i in res.json()["items"]] == ["AAPL.MX", "AAPL.US", "AAPL.OLD"]
     res = client.get("/api/market/instruments", params={"q": "aapl", "exchange": "US"})
     assert [i["id"] for i in res.json()["items"]] == ["AAPL.US", "AAPLX.US", "XAAPL.US"]
+
+
+def test_names_for_the_tickers_a_page_shows(client, instruments):
+    """Every ticker carries its instrument's name (REQ-UX-COPY-9)."""
+    r = client.get(
+        "/api/market/instrument-names", params={"tickers": ["aapl.us", "PINE.US", "NOPE.US"]}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json() == {"names": {"AAPL.US": "Apple Inc", "PINE.US": "Pineapple Energy"}}
+    too_many = client.get(
+        "/api/market/instrument-names", params={"tickers": [f"T{i}.US" for i in range(101)]}
+    )
+    assert too_many.status_code == 422
+
+
+def test_daily_bars_say_since_when_the_day_change_runs(services, instruments):
+    """While the newest bar's session is open its change is not a day's yet (REQ-UX-DATA-4)."""
+    last = services.market.bars("UP.US").bars[-1].timestamp.date()
+    midday = datetime(last.year, last.month, last.day, 17, 0, tzinfo=UTC)
+    open_session = services.market.bars("UP.US", now=midday)
+    assert open_session.day_change_since is not None
+    assert open_session.day_change_since.date() < last
+    later = services.market.bars("UP.US", now=midday + timedelta(days=5))
+    assert later.day_change_since is None

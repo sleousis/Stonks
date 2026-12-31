@@ -394,11 +394,15 @@ class BacktestOptions(BaseModel):
     """Backtest settings shared by :class:`BacktestRequest` and the Studio's
     draft backtests."""
 
-    initial_cash: float = Field(default=10_000.0, gt=0)
+    initial_cash: float = Field(
+        default=10_000.0, gt=0, description="In the currency the tickers are priced in."
+    )
     threshold: float = 0.0
     rebalance_every_bars: int = Field(default=1, ge=1)
     slippage_bps: float = Field(default=0.0, ge=0)
-    fee_per_trade: float = Field(default=0.0, ge=0)
+    fee_per_trade: float = Field(
+        default=0.0, ge=0, description="Per order, in the currency the tickers are priced in."
+    )
     #: A preset from ``GET /api/lab/cost-models`` or explicit cost-model
     #: settings; replaces the flat ``slippage_bps`` / ``fee_per_trade`` (set
     #: one or the other). With neither, the configured ``[backtest.costs]`` apply.
@@ -506,10 +510,10 @@ class TradeView(BaseModel):
     qty: float
     entry_px: float
     exit_px: float
-    pnl: float
+    pnl: float = Field(description="In the `currency` of the result.")
     return_pct: FiniteFloat
     bars_held: int
-    fees: float
+    fees: float = Field(description="In the `currency` of the result.")
     is_open: bool
 
 
@@ -522,7 +526,9 @@ class LotView(BaseModel):
     rounded: int = 0
     skipped: int = 0
     skipped_share: FiniteFloat = None
-    skipped_notional: FiniteFloat = None
+    skipped_notional: FiniteFloat = Field(
+        default=None, description="Value of the skipped orders, in the `currency` of the result."
+    )
     #: Mean and largest weight of the book lost to rounding per decision.
     mean_drift: FiniteFloat = None
     max_drift: FiniteFloat = None

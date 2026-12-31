@@ -13,11 +13,11 @@ import { firstValueFrom } from 'rxjs';
 import type { PushDeviceView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { SessionService } from '../../core/auth/session.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo, formatDate } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { undoDelete } from '../../core/notify/undo';
 import { NotificationPermissionService } from '../../core/pwa/notification-permission.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -195,7 +195,6 @@ export function isThisBrowser(
 })
 export class PushDevices implements OnInit {
   private readonly api = inject(NotificationsService);
-  private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly session = inject(SessionService);
   private readonly permission = inject(NotificationPermissionService);
@@ -233,22 +232,13 @@ export class PushDevices implements OnInit {
     return formatAgo(value);
   }
 
+  /**
+   * At once, with Undo (REQ-UX-SAFE-9). This browser's subscription ends in
+   * the browser too, so its Undo turns push on again here.
+   */
   protected async remove(d: PushDeviceView): Promise<void> {
     const name = this.name(d);
     const self = this.isThis(d);
-    const ok = await this.confirm.confirm({
-      title: t('Remove {name}?', { name }),
-      message: self
-        ? t(
-            'This browser stops getting push notifications. You can turn them on again on this page.',
-          )
-        : t(
-            'That device stops getting push notifications. Everything still shows here in the feed.',
-          ),
-      confirmLabel: t('Remove device'),
-      tone: 'danger',
-    });
-    if (!ok) return;
     this.removing.set(d.id);
     try {
       if (self) {
@@ -262,7 +252,16 @@ export class PushDevices implements OnInit {
       } else {
         await this.api.removePushDevice(d.id);
       }
-      this.toasts.success(t('Removed {name}.', { name }));
+      this.toasts.success(
+        t('Removed {name}. It gets no more push notifications.', { name }),
+        undefined,
+        undoDelete(
+          this.toasts,
+          name,
+          () => (self ? this.turnOnAgain() : this.api.restorePushDevice(d.id)),
+          () => this.devices.reload(),
+        ),
+      );
       this.devices.reload();
     } catch (err) {
       this.toasts.error(
@@ -271,5 +270,15 @@ export class PushDevices implements OnInit {
     } finally {
       this.removing.set(null);
     }
+  }
+
+  private async turnOnAgain(): Promise<void> {
+    await this.permission.enable();
+    const err = this.permission.error();
+    if (err) {
+      this.toasts.error(err);
+      throw new Error(err);
+    }
+    await this.ngOnInit();
   }
 }
