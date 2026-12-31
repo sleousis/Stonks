@@ -6,5 +6,5 @@ en = "Orders say what really happens, and when"
 el = "Οι εντολές λένε τι γίνεται πραγματικά, και πότε"
 
 [body]
-en = "A paper order you place now shows the time you placed it, and a market order no longer shows a limit you did not set. If a paper limit order would not fill, the ticket says so before you place it. After you approve an order, Orders lists it until it is sent and says where it goes. A new regular plan picks your only portfolio and shows everything to fix at once."
-el = "Μια εικονική εντολή που δίνετε δείχνει τώρα την ώρα που τη δώσατε, και μια εντολή αγοράς δεν δείχνει πια όριο που δεν βάλατε. Αν μια εικονική εντολή με όριο δεν θα εκτελούνταν, το δελτίο το λέει πριν τη δώσετε. Αφού εγκρίνετε μια εντολή, οι Εντολές τη δείχνουν μέχρι να σταλεί και λένε πού πηγαίνει. Ένα νέο τακτικό πλάνο διαλέγει το μοναδικό σας χαρτοφυλάκιο και δείχνει μαζί όλα όσα χρειάζονται διόρθωση."
+en = "A paper order shows the time you placed it, and a market order no longer shows a limit you did not set. If a paper limit order would not fill, you are told before you place it. An order you approved stays on Orders until it is sent, and says where it goes."
+el = "Μια εικονική εντολή δείχνει την ώρα που τη δώσατε, και μια εντολή αγοράς δεν δείχνει πια όριο που δεν βάλατε. Αν μια εικονική εντολή με όριο δεν θα εκτελούνταν, το μαθαίνετε πριν τη δώσετε. Μια εντολή που εγκρίνατε μένει στις Εντολές μέχρι να σταλεί, και λέει πού πηγαίνει."

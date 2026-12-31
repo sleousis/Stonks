@@ -301,7 +301,7 @@ describe('TicketsPage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelectorAll('article.ticket').length).toBe(1);
-    expect(success).toHaveBeenCalledWith(expect.stringContaining('before the open'));
+    expect(success).toHaveBeenCalledWith(expect.stringContaining('It goes to your broker'));
   });
 
   it('sends one approval for a double click while the code check runs', async () => {

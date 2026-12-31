@@ -144,7 +144,7 @@ describe('OrdersListPage', () => {
   it('lists approved orders that are not sent yet, and says where they go (REQ-EXEC-TKT-20)', async () => {
     const { fixture, el } = await render([order(0)]);
     const req = await nextRequest(controller, '/api/tickets');
-    expect(req.request.params.get('status')).toBe('approved');
+    expect(req.request.urlWithParams).toContain('status=approved');
     req.flush({
       items: [
         {

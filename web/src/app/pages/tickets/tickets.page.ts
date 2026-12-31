@@ -174,9 +174,11 @@ type Group = TicketRun;
                   {{ 'From strategies you follow' | t }}
                   <span class="count num">{{ waiting().length }}</span>
                 </h2>
-                <span class="head-note">{{
-                  'What you approve is sent shortly before the next open.' | t
-                }}</span>
+                @if (someSent()) {
+                  <span class="head-note">{{
+                    'What you approve is sent shortly before the next open.' | t
+                  }}</span>
+                }
               </header>
               @for (group of groups(); track group.key) {
                 <section class="run" [attr.aria-labelledby]="'run-' + group.key">
@@ -606,6 +608,9 @@ type Group = TicketRun;
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
+    .run-title .callout {
+      margin-top: var(--space-2);
+    }
     .rules summary {
       display: inline-flex;
       align-items: center;
@@ -855,6 +860,10 @@ export class TicketsPage {
   private readonly stamps = effect(() => this.portfolios.checkStamps(this.waiting()));
   protected readonly groups = computed<Group[]>(() =>
     ticketRuns(this.waiting(), this.portfolios.options()),
+  );
+  /** At least one waiting run has a broker to go to. */
+  protected readonly someSent = computed(() =>
+    this.groups().some((g) => g.tickets[0].sends_to !== 'none'),
   );
 
   protected readonly columns: readonly TableColumn<TicketView>[] = [

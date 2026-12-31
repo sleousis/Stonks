@@ -241,7 +241,9 @@ interface MixRow {
                   >
                 </div>
                 @if (errors()['mix']; as e) {
-                  <span id="plan-mix-error" class="hint error">{{ e }}</span>
+                  <div class="field">
+                    <span id="plan-mix-error" class="hint error">{{ e }}</span>
+                  </div>
                 }
               </div>
             } @else {
