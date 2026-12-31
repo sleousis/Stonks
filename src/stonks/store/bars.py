@@ -329,7 +329,9 @@ class DuckDBTableBarStore(BarStore):
     def upsert(self, frame: pd.DataFrame) -> int:
         sink = self.revision_sink
         changed = self._changed(frame) if sink is not None and not frame.empty else None
-        count = self._lake._upsert(frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY)
+        count = self._lake._upsert(
+            frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY, nulls_overwrite=True
+        )
         if sink is not None and changed is not None and not changed.empty:
             sink(changed)
         self._written(frame)

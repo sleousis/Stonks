@@ -132,16 +132,14 @@ def test_parse_crypto_profile_response_extracts_supply_and_blockchain():
     assert row.max_supply == 21_000_000.0
 
 
-def test_parse_crypto_profile_response_handles_missing_components():
-    """Free-tier and limited responses may lack the supply block; the
-    parser still produces a row keyed on the ticker so identity is
-    captured even when the metrics aren't."""
-    payload = {"General": {"Code": "DOGE-USD", "Type": "Currency"}}
-    row = parse_crypto_profile_response("DOGE-USD.CC", payload)
-    assert row is not None
-    assert row.ticker == "DOGE-USD.CC"
-    assert row.circulating_supply is None
-    assert row.max_supply is None
+@pytest.mark.parametrize("answer", [{}, {"Components": {}}, {"Components": None}])
+def test_an_answer_without_the_class_block_says_nothing_about_the_instrument(answer):
+    """Free-tier and limited responses leave the block out. A row with only
+    the ticker would claim the vendor had looked."""
+    answer = {"General": {"Code": "X", "CurrencyCode": "USD"}, **answer}
+    assert parse_crypto_profile_response("DOGE-USD.CC", answer) is None
+    assert parse_bond_profile_response("US10Y.GBOND", answer) is None
+    assert parse_commodity_contract_response("GC.COMM", answer) is None
 
 
 def test_parse_crypto_profile_response_returns_none_for_non_dict_payload():
@@ -197,18 +195,6 @@ def test_parse_bond_profile_response_extracts_terms():
     assert row.coupon_rate == 4.25
     assert row.coupon_frequency == 2
     assert row.credit_rating == "AAA"
-
-
-def test_parse_bond_profile_response_returns_minimal_row_when_data_missing():
-    """For tickers EODHD has registered but publishes no bond-specific
-    fields for, the parser still yields a ticker-only row so the
-    instrument exists in our profile surface."""
-    payload = {"General": {"Code": "US10Y", "Type": "Bond"}}
-    row = parse_bond_profile_response("US10Y.GBOND", payload)
-    assert row is not None
-    assert row.ticker == "US10Y.GBOND"
-    assert row.issuer_kind is None
-    assert row.coupon_rate is None
 
 
 def test_parse_bond_profile_response_returns_none_for_non_dict_payload():
