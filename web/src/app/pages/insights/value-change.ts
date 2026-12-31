@@ -88,7 +88,8 @@ export function causeLines(
     return { ...c, value: parts[c.key], from, to: level };
   });
   const low = Math.min(0, ...steps.map((s) => s.to));
-  const span = Math.max(0, ...steps.map((s) => s.to)) - low;
+  const range = Math.max(0, ...steps.map((s) => s.to)) - low;
+  const span = some(range) ? range : 0;
   return steps.map(({ key, label, hint, value, from, to }) => ({
     key,
     label,

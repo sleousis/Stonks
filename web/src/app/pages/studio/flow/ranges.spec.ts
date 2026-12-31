@@ -64,7 +64,7 @@ describe('values the lab may try (REQ-STRAT-STUDIO-20)', () => {
     expect(triesOf(block, doc, CATALOGUE)).toEqual([
       'The lab tries 20 to 35 for: “RSI (0 to 100)” is under 30.',
     ]);
-    expect(sentenceOf(block, doc, CATALOGUE)).toMatch(/^“How hard .*\. The lab tries 20 to 35/);
+    expect(sentenceOf(block, doc, CATALOGUE)).toMatch(/^“RSI .*\. The lab tries 20 to 35/);
     expect(allTries(doc, CATALOGUE)).toEqual([
       {
         id: 'buy',
