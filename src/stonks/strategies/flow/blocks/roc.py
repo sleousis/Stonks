@@ -32,7 +32,7 @@ class Roc(Measure):
     )
     subject = Words(
         "The change in price",
-        "Η μεταβολή της τιμής",
+        "Η μεταβολή τιμής",
     )
     usual_limit = (">", 0.0)
 

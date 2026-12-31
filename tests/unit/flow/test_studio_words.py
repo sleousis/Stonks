@@ -31,6 +31,10 @@ GREEK = json.loads((WEB / "core" / "i18n" / "el.json").read_text(encoding="utf-8
 NEVER = re.compile(
     r"\b(nodes?|edges?|ports?|graphs?|DAGs?|schemas?|lineages?|hash(es)?)\b", re.IGNORECASE
 )
+#: What a strategy buys is a stock in every Studio text, never "a name" (U-17).
+STOCK_AS_NAME = re.compile(r"\bnames\b|\b(every|each|average|1) name\b", re.IGNORECASE)
+#: The other sense of the word: what a copied draft is called.
+_TITLES = {"Copies, new names and deleted drafts keep the count."}
 #: Never about a block or a step: a block value is not "live", and picking a
 #: stock is not "Follow" (following a strategy, on the Ship tab, is).
 NEVER_IN_BLOCKS = re.compile(NEVER.pattern[:-3] + r"|live|Follow)\b", re.IGNORECASE)
@@ -119,6 +123,17 @@ def test_the_studio_pages_say_none_of_them():
         if (hits := [t for t in texts if NEVER.search(t)])
     }
     assert found == {}
+
+
+def test_the_studio_says_stocks_and_never_names():
+    said = [("catalogue", t) for t in _texts(StudioFlow(None).catalogue().model_dump(mode="json"))]  # type: ignore[arg-type]
+    said += [(name, t) for name, texts in studio_console_texts().items() for t in texts]
+    found = [
+        (where, t)
+        for where, t in said
+        if t not in _TITLES and STOCK_AS_NAME.search(re.sub(r"\{\w+\}", "", t))
+    ]
+    assert found == []
 
 
 def test_the_steps_never_call_a_value_live_or_a_pick_follow():

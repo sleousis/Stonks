@@ -78,6 +78,7 @@ A command never waits for an answer nobody can give. With no terminal it ends wi
 
 - Results go to stdout. Errors, questions, log lines and progress go to stderr, so `stonks registry list > list.txt` holds only the list.
 - Every list and show command takes `--json`. It prints JSON on stdout and nothing else.
+- A command that changes data first names its data folder on stderr: `data folder: C:\Git\Stonks\data`. [Which `.env` is read](container-env.md#which-env-is-read) says where the folder comes from.
 - Color is only for a terminal. Set `NO_COLOR=1` to turn it off there too. A status is always a word, so nothing is lost.
 - A command that takes longer than a few seconds prints a line on stderr every 8 seconds with its current step.
 - Ctrl+C stops a command with code 130 and one line on what is kept and how to go on.
@@ -2196,7 +2197,9 @@ With `[golive] incubation = true` the gate needs at least 63 days (or MinTRL, ca
 
 ## Reading P&L
 
-Every page shows one headline for a portfolio's value and day change: `day_change` on `GET /api/pnl` and `GET /api/insights` (`day`, `previous_day`, `value`, `change`, `change_pct`), both from `production.pnl.day_change`. It compares the latest daily snapshot with the one before, and is empty across a gap longer than a long weekend. The Insights `1d` row carries the same numbers. Format `change_pct` with one formatter everywhere.
+Every page shows one headline for a portfolio's value and day change: `day_change` on `GET /api/pnl` and `GET /api/insights` (`day`, `previous_day`, `value`, `change`, `change_pct`, `net_flows`), both from `production.pnl.day_change`. It compares the latest daily snapshot with the one before, and is empty across a gap longer than a long weekend. Deposits and withdrawals since `previous_day` are in `value` and in `net_flows`, never in `change` or `change_pct`: new money is not a gain. The Insights `1d` row carries the same number as `gain`.
+
+The period table on Insights shows `gain`, what the portfolio made: `change` less `net_flows`. A period starts at the last saved value on or before its first day, at most 4 days older. Without one the row says "No saved value to start from", so a week never covers 26 days. Format `change_pct` with one formatter everywhere.
 
 ```bash
 uv run stonks pnl                      # the default portfolio, from inception

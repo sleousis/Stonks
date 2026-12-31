@@ -44,7 +44,7 @@ export function valueText(v: BlockValue | undefined): string {
       // The names shown: the counts of every other block cover these.
       const n = typeof value === 'number' ? value : v.count?.of;
       if (typeof n !== 'number') return '';
-      return n === 1 ? t('1 name') : t('{n} names', { n });
+      return n === 1 ? t('1 stock') : t('{n} stocks', { n });
     }
     case 'picks':
     case 'holdings': {
@@ -62,8 +62,8 @@ export function countText(v: BlockValue | undefined): string {
   if (c && v?.kind === 'number') {
     // A score compares: how many names, and how many had no value (REQ-FLOW-BLOCK-3).
     return c.unknown
-      ? t('Names compared: {n}. Skipped: {unknown}.', { n: c.of - c.unknown, unknown: c.unknown })
-      : t('Names compared: {n}.', { n: c.of });
+      ? t('Stocks compared: {n}. Skipped: {unknown}.', { n: c.of - c.unknown, unknown: c.unknown })
+      : t('Stocks compared: {n}.', { n: c.of });
   }
   if (!c || v?.kind !== 'yes_no') return '';
   return c.unknown

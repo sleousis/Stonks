@@ -66,13 +66,13 @@ describe('compare data', () => {
   });
 
   it('writes the takeaway for screen readers', () => {
-    expect(compareSummary(VIEW)).toContain('UP.US +10.0%, DOWN.US -20.0%');
+    expect(compareSummary(VIEW)).toContain('UP.US +10.00%, DOWN.US -20.00%');
     expect(compareSummary(VIEW)).toContain('No prices for NOPE.US');
     expect(compareSummary({ ...VIEW, series: [], start: null })).toBe(
       'No prices to compare in this range.',
     );
     expect(performanceSummary(VIEW.series[0], 63)).toBe(
-      'UP.US: rolling Sharpe 1.2 over 63 days, worst drawdown -5.0%.',
+      'UP.US: rolling Sharpe 1.2 over 63 days, worst drawdown -5.00%.',
     );
     expect(performanceSummary(VIEW.series[1], 126)).toContain('not enough days yet');
   });
@@ -81,8 +81,8 @@ describe('compare data', () => {
     const rows = compareRows(VIEW);
     expect(rows[0]).toEqual({
       ticker: 'UP.US',
-      change: '+10.0%',
-      worst: '-5.0%',
+      change: '+10.00%',
+      worst: '-5.00%',
       sharpe: '1.2',
       tone: 'gain',
     });

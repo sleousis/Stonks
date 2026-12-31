@@ -7,6 +7,9 @@ import {
   chartSummary,
   dayOf,
   freshness,
+  monthsBefore,
+  shareReturn,
+  shownRange,
   sma,
   toCandles,
   toMarkers,
@@ -73,6 +76,12 @@ const VIEW: ChartView = {
   ],
 };
 
+/** The same ticker with two older sessions, more than three months before the last candle. */
+const LONG: ChartView = {
+  ...VIEW,
+  bars: [bar('2025-12-03', 8), bar('2025-12-04', 9), ...VIEW.bars],
+};
+
 describe('chart data', () => {
   it('averages over a window and waits until it is full', () => {
     expect(sma([1, 2, 3, 4], 2)).toEqual([null, 1.5, 2.5, 3.5]);
@@ -107,18 +116,25 @@ describe('chart data', () => {
   });
 
   it('draws the chosen range with the averages over the warm-up bars', () => {
-    const data = chartData(VIEW, {
-      bars: 2,
+    const data = chartData(LONG, {
+      months: 3,
       averages: [2],
       fills: true,
       signals: false,
       volume: false,
     });
-    expect(data.candles.map((c) => c.time)).toEqual(['2026-03-04', '2026-03-05']);
+    // Three months back is 5 December, a Friday without a bar: from the close before it.
+    expect(data.candles.map((c) => c.time)).toEqual([
+      '2025-12-04',
+      '2026-03-02',
+      '2026-03-03',
+      '2026-03-04',
+      '2026-03-05',
+    ]);
     expect(data.showVolume).toBe(false);
     expect(data.overlays).toEqual([]); // no MA 2 on offer
     const withMa = chartData(VIEW, {
-      bars: 3,
+      months: null,
       averages: [20],
       fills: true,
       signals: true,
@@ -129,36 +145,47 @@ describe('chart data', () => {
     expect(withMa.markers.map((m) => m.kind)).toEqual(['buy', 'sell', 'entry', 'change']);
   });
 
+  it('keeps the oldest bars of a long history for the averages, so they start on the first candle', () => {
+    const day = (i: number) => new Date(Date.UTC(2010, 0, 1 + i)).toISOString().slice(0, 10);
+    const old = { ...VIEW, bars: Array.from({ length: 4_999 }, (_, i) => bar(day(i), 10)) };
+    const opts = { months: null, fills: false, signals: false, volume: false };
+    const data = chartData(old, { ...opts, averages: [200] });
+    expect(data.candles.length).toBe(4_800);
+    expect(data.overlays[0].points[0].time).toBe(data.candles[0].time);
+  });
+
   it('keeps the zoom when a toggle rebuilds the same bars, and fits new ones', () => {
-    const opts = { bars: 3, averages: [], fills: true, signals: true, volume: true };
-    const before = chartData(VIEW, opts).candles;
-    expect(newCandleWindow(before, chartData(VIEW, { ...opts, volume: false }).candles)).toBe(
+    const opts = { months: null, averages: [], fills: true, signals: true, volume: true };
+    const before = chartData(LONG, opts).candles;
+    expect(newCandleWindow(before, chartData(LONG, { ...opts, volume: false }).candles)).toBe(
       false,
     );
-    expect(newCandleWindow(before, chartData(VIEW, { ...opts, averages: [20] }).candles)).toBe(
+    expect(newCandleWindow(before, chartData(LONG, { ...opts, averages: [20] }).candles)).toBe(
       false,
     );
-    expect(newCandleWindow(before, chartData(VIEW, { ...opts, bars: 2 }).candles)).toBe(true);
+    expect(newCandleWindow(before, chartData(LONG, { ...opts, months: 3 }).candles)).toBe(true);
     expect(newCandleWindow([], before)).toBe(true);
   });
 
   it('sums the chart up in a sentence', () => {
     const data = chartData(VIEW, {
-      bars: 10,
+      months: null,
       averages: [],
       fills: true,
       signals: true,
       volume: true,
     });
-    const text = chartSummary('UP.US', data);
+    const text = chartSummary('UP.US', VIEW, data);
     expect(text).toContain('UP.US closed at $13.00');
     expect(text).toContain('+30.00%');
     expect(text).toContain('2 of your fills and 2 strategy signals');
-    expect(chartSummary('X', { ...data, candles: [] })).toBe('No prices for X in this range.');
+    expect(chartSummary('X', VIEW, { ...data, candles: [] })).toBe(
+      'No prices for X in this range.',
+    );
   });
 
   it('draws live fills in brass and paper fills in the usual colours (MKT-5)', () => {
-    const opts = { bars: 10, averages: [], fills: true, signals: true, volume: true };
+    const opts = { months: null, averages: [], fills: true, signals: true, volume: true };
     const paper = chartData({ ...VIEW, trading: 'paper' }, opts).markers;
     expect(paper.some((m) => m.live)).toBe(false);
     const live = chartData({ ...VIEW, trading: 'live' }, opts).markers;
@@ -189,12 +216,56 @@ describe('chart data', () => {
 
   it('lists the shown bars newest first for the table (MKT-12)', () => {
     const data = chartData(VIEW, {
-      bars: 2,
+      months: null,
       averages: [],
       fills: false,
       signals: false,
       volume: true,
     });
-    expect(barRows(data).map((c) => c.time)).toEqual(['2026-03-05', '2026-03-04']);
+    expect(barRows(data).map((c) => c.time)).toEqual([
+      '2026-03-05',
+      '2026-03-04',
+      '2026-03-03',
+      '2026-03-02',
+    ]);
+  });
+
+  it('goes back whole calendar months, to the last day of a shorter one', () => {
+    expect(monthsBefore('2026-03-05', 12)).toBe('2025-03-05');
+    expect(monthsBefore('2026-05-31', 3)).toBe('2026-02-28');
+    expect(monthsBefore('2026-01-15', 3)).toBe('2025-10-15');
+  });
+
+  it('counts a dividend and a split in what a share made (U-23)', () => {
+    // By hand: 10.00 falls to 9.60 after a 0.50 dividend. The adjusted first
+    // close is 10 x (1 - 0.50/10) = 9.50, so 9.60 / 9.50 - 1 = +1.05%, where
+    // the raw closes say -4%.
+    const dividend: ChartView = {
+      ...VIEW,
+      bars: [{ ...bar('2026-03-02', 10), adj_close: 9.5 }, bar('2026-03-03', 9.6)],
+    };
+    expect(shareReturn(dividend, '2026-03-02', '2026-03-03')).toBeCloseTo(0.010526, 6);
+    // 2 for 1: 100.00 becomes 53.00 a share, so two shares are 106.00: +6%, not -47%.
+    const split: ChartView = {
+      ...VIEW,
+      bars: [{ ...bar('2026-03-02', 100), adj_close: 50 }, bar('2026-03-03', 53)],
+    };
+    expect(shareReturn(split, '2026-03-02', '2026-03-03')).toBeCloseTo(0.06, 10);
+    expect(shareReturn(split, '2025-01-01', '2026-03-03')).toBeNull();
+    // The screen reader's sentence says the same figure.
+    const all = { months: null, averages: [], fills: true, signals: true, volume: true };
+    expect(chartSummary('UP.US', split, chartData(split, all))).toContain('+6.00%');
+  });
+
+  it('knows a history shorter than the range from a whole one', () => {
+    const all = { months: 3, averages: [], fills: true, signals: true, volume: true };
+    expect(shownRange(chartData(LONG, all), 3)).toEqual({
+      start: '2025-12-04',
+      whole: true,
+    });
+    expect(shownRange(chartData(VIEW, all), 3)).toEqual({
+      start: '2026-03-02',
+      whole: false,
+    });
   });
 });

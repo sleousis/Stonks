@@ -236,6 +236,7 @@ function runTime(iso: string, now: number): string {
                 class="rail-chip phase"
                 [attr.data-phase]="halt ? 'halted' : day.phase"
                 [attr.data-day]="day.phase"
+                [attr.title]="phaseTitle(day)"
               >
                 <span class="glyph" aria-hidden="true"></span>
                 @if (halt) {
@@ -244,7 +245,7 @@ function runTime(iso: string, now: number): string {
                 } @else {
                   <span class="phase-label">{{ day.label | t }}</span>
                 }
-                <span class="meta phase-event" [attr.title]="day.atExchange">
+                <span class="meta phase-event">
                   {{ day.event | t }} <span class="num">{{ day.at }}</span>
                 </span>
               </p>
@@ -270,9 +271,11 @@ function runTime(iso: string, now: number): string {
                   class="rail-chip next stopped"
                   routerLink="/ops/schedule"
                   [attr.aria-label]="'Scheduler stopped: no run will fire. Open the schedule.' | t"
+                  [attr.title]="'Scheduler stopped: no run will fire' | t"
                 >
                   <span class="stopped-mark" aria-hidden="true"></span>
-                  <span class="job">{{ 'Scheduler stopped: no run will fire' | t }}</span>
+                  <span class="job in-full">{{ 'Scheduler stopped: no run will fire' | t }}</span>
+                  <span class="job in-short">{{ 'Scheduler stopped' | t }}</span>
                 </a>
               }
             } @else if (next(); as n) {
@@ -288,9 +291,12 @@ function runTime(iso: string, now: number): string {
                 <span class="visually-hidden">. {{ nextHint() }}</span>
               </a>
             } @else if (noRun()) {
-              <a class="rail-chip next none" [routerLink]="schedulePath()">{{
-                'No trading run scheduled' | t
-              }}</a>
+              <a
+                class="rail-chip next none"
+                [routerLink]="schedulePath()"
+                [attr.title]="'No trading run scheduled' | t"
+                ><span class="job">{{ 'No trading run scheduled' | t }}</span></a
+              >
             } @else if (holding()) {
               <span class="rail-chip next hold" aria-hidden="true">
                 <span class="job">{{ 'Trading run' | t }}</span>
@@ -299,14 +305,16 @@ function runTime(iso: string, now: number): string {
             }
             @if (unknown(); as u) {
               <!-- A read failed or the browser is offline: never shown as clear (REQ-PORT-UX-12). -->
-              <p class="rail-chip unknown" data-tone="warn">
-                <span class="unknown-mark" aria-hidden="true"></span>{{ u }}
+              <p class="rail-chip unknown" data-tone="warn" [attr.title]="u">
+                <span class="unknown-mark" aria-hidden="true"></span
+                ><span class="words">{{ u }}</span>
               </p>
             }
             @if (othersText(); as o) {
               <!-- A halt on another portfolio: neutral, never red (ux-ease, Halt scope). -->
-              <a class="rail-chip others" [routerLink]="haltsPath()">
-                <span class="others-mark" aria-hidden="true"></span>{{ o }}
+              <a class="rail-chip others" [routerLink]="haltsPath()" [attr.title]="o">
+                <span class="others-mark" aria-hidden="true"></span
+                ><span class="words">{{ o }}</span>
               </a>
             }
             @if (halt && narrow()) {
@@ -400,9 +408,59 @@ function runTime(iso: string, now: number): string {
       padding-left: calc(var(--gutter) + env(safe-area-inset-left));
       padding-right: calc(var(--gutter) + env(safe-area-inset-right));
     }
+    /*
+     * One row that always holds Stop trading in full, in every language: the
+     * chips give way first, with an ellipsis and their words in the title,
+     * then the portfolio's name down to 4rem. Stop never does (REQ-UX-SHELL-18).
+     */
     .pick {
       display: inline-flex;
+      flex: 0 1 auto;
+    }
+    .rail > .rail-chip {
+      flex: 0 2 auto;
+      min-width: var(--touch-min);
+    }
+    .rail > .unknown,
+    .rail > .others,
+    .rail > .stopped {
+      flex-shrink: 6;
+    }
+    .phase-label,
+    .job,
+    .words {
       min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .phase-event,
+    .in,
+    .clock,
+    .at {
+      flex: none;
+    }
+    .in-short {
+      display: none;
+    }
+    /* Too narrow for every word beside the day spine: the short ones say it. */
+    @include bp.from-tablet {
+      @include bp.below-xwide {
+        .in-full {
+          display: none;
+        }
+        .in-short {
+          display: inline;
+        }
+      }
+      @include bp.below-desktop {
+        .phase-event {
+          display: none;
+        }
+        .stop-long {
+          display: none;
+        }
+      }
     }
     .phase {
       margin: 0;
@@ -458,7 +516,9 @@ function runTime(iso: string, now: number): string {
       @include bp.phone {
         max-width: 100%;
         height: auto;
-        white-space: normal;
+        .job {
+          white-space: normal;
+        }
       }
       font-weight: var(--weight-semibold);
     }
@@ -502,7 +562,6 @@ function runTime(iso: string, now: number): string {
       border-top-color: var(--chrome-warn);
     }
     .unknown {
-      flex: none;
       gap: var(--space-1);
       border-color: var(--chrome-warn);
       color: var(--chrome-warn);
@@ -531,7 +590,6 @@ function runTime(iso: string, now: number): string {
     }
     /* Halts on other portfolios: a neutral chip, the rail stays calm. */
     .others {
-      flex: none;
       color: var(--chrome-ink);
       text-decoration: none;
       white-space: nowrap;
@@ -669,8 +727,24 @@ function runTime(iso: string, now: number): string {
       }
     }
     @include bp.coarse {
-      .stop {
+      .stop,
+      a.rail-chip {
         min-height: var(--touch-min);
+      }
+      /* The height its 44px controls give it, from the first paint: the page
+         under it must not move when they arrive. */
+      @include bp.from-tablet {
+        .rail {
+          min-height: calc(var(--touch-min) + 2 * var(--space-1));
+        }
+      }
+    }
+    @media (forced-colors: active) {
+      .stop-mark,
+      .stopped-mark,
+      .unknown-mark {
+        background: CanvasText;
+        forced-color-adjust: none;
       }
     }
     /*
@@ -810,6 +884,12 @@ export class SessionStrip {
   /** Real money on the shown portfolio: the Stop control wears the brass ring. */
   protected readonly live = this.portfolios.live;
   protected readonly sheetOpen = inject(StopTradingService).open;
+
+  /** The chip's words in full, with what happens next in the exchange's own time. */
+  protected phaseTitle(day: SessionPhase): string {
+    const next = `${t(day.label)}. ${t(day.event)} ${day.at}`;
+    return day.atExchange ? `${next}. ${day.atExchange}` : next;
+  }
 
   protected readonly phase = computed(() => {
     const market = this.market();

@@ -33,6 +33,11 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - state migration 169: how each investing plan acts is stored in a new form.
 - state migration 178: price alerts can be about earnings and ex-dividend dates. The version before cannot read such an alert, so delete those first if you go back without the backup.
 
+### Settings file
+
+- Upgrading: Stonks loads only the `.env` of its own checkout or install. A `.env` in a folder above it is no longer picked up: move it, or name it with `STONKS_ENV_FILE`. See [docs/container-env.md](docs/container-env.md#which-env-is-read).
+- A `stonks` command that changes data names its data folder on stderr.
+
 ### Code strategies and lab workers
 
 - Upgrading: `[api] allow_code_strategies` works only when Stonks runs on Linux, as in its Docker image. On Windows and macOS it stays off, and the console says why.

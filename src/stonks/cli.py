@@ -184,8 +184,10 @@ def _settings() -> Settings:
     settings = load_settings()
     configure_logging(level=settings.logging.level, secrets=configured_secrets(settings))
     # the admin's console overrides (stonks.config_overrides) on top of TOML
+    from stonks.cli_data_folder import say_data_folder
     from stonks.config_overrides import with_overrides
 
+    say_data_folder(settings)
     return with_overrides(settings)
 
 
@@ -4153,6 +4155,7 @@ def main() -> None:
     REQ-API-CLI-13)."""
     import duckdb
 
+    from stonks.env_secrets import SecretFileError
     from stonks.store.lake import is_lock_conflict
 
     try:
@@ -4161,6 +4164,9 @@ def main() -> None:
     except LakeLocked as exc:
         err_console.print(str(exc), style="red", markup=False)
         raise SystemExit(ExitCode.BUSY) from None
+    except SecretFileError as exc:
+        err_console.print(str(exc), style="red", markup=False)
+        raise SystemExit(ExitCode.USAGE) from None
     except duckdb.IOException as exc:
         if not is_lock_conflict(exc):
             raise

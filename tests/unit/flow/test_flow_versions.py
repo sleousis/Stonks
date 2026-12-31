@@ -272,4 +272,4 @@ def test_a_typed_list_says_how_many_are_new() -> None:
     after = copy.deepcopy(doc)
     after["blocks"][0]["set"]["tickers"] = ["B.US", "C.US", "D.US"]
     (change,) = changes(FlowDocument.model_validate(doc), FlowDocument.model_validate(after))
-    assert change.text.en == "“Names you type”: 2 names became 3, 2 of them new."
+    assert change.text.en == "“Stocks you type”: 2 stocks became 3, 2 of them new."
