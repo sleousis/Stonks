@@ -155,6 +155,7 @@ export const PRODUCT_KEYS = [
   'draft',
   'on_trial',
   'approved',
+  'approved_by_override',
   'retired',
   'test_book',
   'go_live_check',
@@ -524,16 +525,23 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   on_trial: {
     term: msg('On trial'),
     short: msg(
-      'A strategy status: the system trades it on its own test book every run. Nobody can follow it for trades yet. Also called shadow.',
+      'A strategy status: the system trades it on its own test book every run. You can follow it now: Alerts only sends its signals, and Paper starts to trade once it is approved. Also called shadow.',
     ),
     aliases: ['Shadow', 'Trial', 'Put on trial', 'Back on trial'],
   },
   approved: {
     term: msg('Approved'),
     short: msg(
-      'A strategy status: it passed the approval check, so people can follow it. It does not mean real money. Also called active.',
+      'A strategy status: it passed the approval check, so it trades for the people who follow it. It does not mean real money. Also called active.',
     ),
     aliases: ['Active', 'Approve a strategy', 'Approved strategy'],
+  },
+  approved_by_override: {
+    term: msg('Approved by override'),
+    short: msg(
+      'A strategy status: a member approved it with a written reason, although it did not pass the approval check. It trades for the people who follow it, so read the failing checks first.',
+    ),
+    aliases: ['Override', 'Approved with an override'],
   },
   retired: {
     term: msg('Retired'),

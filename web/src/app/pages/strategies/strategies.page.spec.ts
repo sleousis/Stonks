@@ -28,7 +28,7 @@ function strategy(id: string, status: StrategySummary['status'], cls: string): S
 }
 
 const ALL: StrategySummary[] = [
-  strategy('momentum-v3', 'active', 'MomentumStrategy'),
+  { ...strategy('momentum-v3', 'active', 'MomentumStrategy'), approved_by_override: true },
   strategy('buyhold-spy', 'shadow', 'BuyAndHoldStrategy'),
   strategy('momentum-v1', 'retired', 'MomentumStrategy'),
 ];
@@ -486,8 +486,8 @@ describe('StrategiesPage', () => {
     expect(row('momentum-v3').querySelectorAll('app-status-pill').length).toBe(1);
     // Approved without a passing check: a quiet tag, never an orange warning (F15).
     expect(row('momentum-v3').textContent).toContain('Approved');
-    // The override is a governance signal: a short muted tag next to the one pill.
-    expect(row('momentum-v3').textContent).toContain('by override');
+    // An override has its own word, so Approved always means it passed (U-14).
+    expect(row('momentum-v3').textContent).toContain('Approved by override');
     expect(row('momentum-v3').querySelector('[data-tone="warn"]')).toBeNull();
     expect(auditTable(el)).toEqual([]);
     expect(row('buyhold-spy').textContent).toContain('Needs more data');

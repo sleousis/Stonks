@@ -6,7 +6,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
-import { MODES } from '../../shared/governance-labels';
+import { MODES, ON_TRIAL_RULE } from '../../shared/governance-labels';
 import { RISK_POINTS } from '../../shared/risk-notice';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { sub } from '../../../testing/home-fixtures';
@@ -203,11 +203,21 @@ describe('FollowPanel', () => {
     await tick();
   });
 
-  it('asks for a portfolio first when you have none', async () => {
-    const el = await render([], []);
-    pick(el, 'paper');
-    expect(el.textContent).toContain('You have no portfolio yet');
-    expect(button(el, 'Follow').disabled).toBe(true);
+  it('opens a paper portfolio with the first Paper follow, as Get set up does (U-02, U-13)', async () => {
+    const el = await render([sub({ strategy_id: 'other', portfolio_id: null })], []);
+    // Paper is the start for someone with no portfolio, with no dead end.
+    expect(el.querySelector<HTMLInputElement>('input[value="paper"]')!.checked).toBe(true);
+    expect(el.textContent).toContain('Follow opens one for you with 100,000 in pretend money.');
+    button(el, 'Follow').click();
+    const made = await nextRequest(controller, '/api/portfolios', 'POST');
+    expect(made.request.body).toMatchObject({ initial_cash: 100000 });
+    made.flush(MAIN);
+    (await nextRequest(controller, '/api/portfolios')).flush(page([MAIN]));
+    const req = await nextRequest(controller, '/api/subscriptions', 'POST');
+    expect(req.request.body).toEqual({ strategy_id: 'mom', mode: 'paper', portfolio_id: 'pf_1' });
+    req.flush(sub({ strategy_id: 'mom', portfolio_id: 'pf_1' }));
+    (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
+    await tick();
   });
 
   it('shows the same follow control as Today once you follow it (M8)', async () => {
@@ -223,7 +233,7 @@ describe('FollowPanel', () => {
     expect(button(el, 'Follow')).toBeUndefined();
   });
 
-  it('says a strategy on trial trades for you only once approved', async () => {
+  it('says what a follow does while on trial, the same for both modes (U-14)', async () => {
     fixture = TestBed.createComponent(FollowPanel);
     fixture.componentRef.setInput('strategyId', 'mom');
     fixture.componentRef.setInput('status', 'shadow');
@@ -233,13 +243,12 @@ describe('FollowPanel', () => {
     await tick();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    // Alerts only trades nothing, so the approval sentence waits for Paper (NB-12).
-    expect(el.textContent).not.toContain('trades for you only once it is');
+    expect(el.textContent).toContain(ON_TRIAL_RULE);
     expect(el.textContent).toContain(
       'Approve each trade and Automatic need a broker portfolio and 20 paper days.',
     );
     pick(el, 'paper');
-    expect(el.textContent).toContain('trades for you only once it is');
+    expect(el.textContent).toContain(ON_TRIAL_RULE);
   });
 
   it('reloads what you follow when the strategy is approved (ux-ease flow 5)', async () => {
@@ -294,7 +303,7 @@ describe('FollowPanel', () => {
     expect(el.textContent).not.toContain('sub_9f2');
   });
 
-  it('locks following without portfolio.trade', async () => {
+  it('locks following without paper.manage', async () => {
     allowed = false;
     const el = await render();
     expect(button(el, 'Follow').disabled).toBe(true);

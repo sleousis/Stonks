@@ -55,8 +55,8 @@ export interface ResultTile {
 /**
  * The figures of a tear sheet, one list for the strategy page and the
  * printable sheet. With too few trial days the return and the Sharpe ratio
- * say "Day 12 of at least 63" (REQ-STRAT-STATE-4) and the other yearly
- * ratios say it is too early.
+ * say "Day 12 of at least 63" (REQ-STRAT-STATE-4) and the drop, the
+ * volatility and the other ratios say it is too early (U-06).
  */
 export function resultTiles(sheet: TearSheetView): ResultTile[] {
   const p = sheet.paper;
@@ -75,8 +75,16 @@ export function resultTiles(sheet: TearSheetView): ResultTile[] {
     // How many settings the lab ever tried for it: a Sharpe never stands without it (P2).
     { label: msg('Settings tried'), value: tried ? formatNumber(tried) : MISSING, help: 'trials' },
     { label: 'Sortino', value: early ? t(TOO_EARLY) : num(p.sortino), help: 'sortino' },
-    { label: msg('Worst drop'), value: pct(p.max_drawdown), help: 'max_drawdown' },
-    { label: msg('Volatility'), value: pct(p.volatility), help: 'volatility' },
+    {
+      label: msg('Worst drop'),
+      value: early ? t(TOO_EARLY) : pct(p.max_drawdown),
+      help: 'max_drawdown',
+    },
+    {
+      label: msg('Volatility'),
+      value: early ? t(TOO_EARLY) : pct(p.volatility),
+      help: 'volatility',
+    },
     { label: msg('Days on trial'), value: formatNumber(p.days), help: false },
     { label: msg('Trades'), value: formatNumber(p.trades + sheet.book_trades), help: false },
   ];

@@ -46,12 +46,13 @@ import {
   isRealMoneyBroker,
   promoteThroughGate,
   recordBooks,
+  tradesYourRealMoney,
 } from '../../shared/governance';
 import {
   LIFECYCLE,
   type LifecycleAction,
   STATUS_MEANING,
-  statusWord,
+  strategyStatusWord,
 } from '../../shared/governance-labels';
 import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
 import { formatMetric, metricLabel } from '../../shared/metrics';
@@ -266,7 +267,9 @@ const QUIET_CHECKS = new Set(['status', 'hypothesis_recorded']);
 /** The verdict's check rows: each approval check with its value and a pass or fail glyph. */
 export function verdictCheckRows(report: GoLiveReport | null, strategyId: string): CheckRow[] {
   if (!report) return [];
-  return report.checks.filter((c) => !QUIET_CHECKS.has(c.name)).map((c) => checkRow(c, strategyId));
+  return report.checks
+    .filter((c) => !QUIET_CHECKS.has(c.name))
+    .map((c) => checkRow(c, strategyId, report.source));
 }
 
 /**
@@ -513,60 +516,81 @@ export class StrategyDetailPage {
       : { commands: ['/lab'], query: { strategy: this.id() } };
   });
 
-  /**
-   * The broker, read for an approved strategy: its title carries the LIVE
-   * stamp only when followers' orders reach a real-money account.
-   */
+  /** The broker, read for an approved strategy: the default portfolio may trade real money. */
   protected readonly broker = resource({
     params: () => (this.status() === 'active' ? { live: true } : undefined),
     loader: () => this.systemApi.broker(),
   });
   /**
-   * Real money (STRAT-UI-4): a follower portfolio at a real-money stage
-   * (the approval check counts them), or a real-money system broker. A
-   * paper broker with no real-money follower stays PAPER.
+   * Somebody uses it with real money: a follower portfolio at a real-money
+   * stage (the approval check counts them), or a real-money system broker.
+   * It is said in words. The stamp is about the reader (U-03).
    */
-  protected readonly realMoney = computed(
+  private readonly realMoneyAround = computed(
     () =>
       (this.goliveReport()?.real_money_books ?? 0) > 0 ||
       (this.broker.hasValue() && isRealMoneyBroker(this.broker.value())),
   );
-
   /**
-   * Your real-money portfolios that trade it, each drawn with its record
-   * next to its test (REQ-LEAD-GAP-2). Read only once the approval check
-   * counts a real-money follower. A failed read shows no record, never an
-   * error: the strategy's own results stay on the page.
+   * Your own follows and portfolios, read only while somebody trades it with
+   * real money. A failed read shows no stamp and no record, never an error:
+   * the strategy's own results stay on the page.
    */
-  protected readonly records = resource({
-    params: () =>
-      (this.goliveReport()?.real_money_books ?? 0) > 0 ? { id: this.id() } : undefined,
-    loader: async ({ params }) => {
+  private readonly own = resource({
+    params: () => (this.realMoneyAround() ? { id: this.id() } : undefined),
+    loader: async () => {
       const [follows, books] = await Promise.all([
         this.subscriptionsApi.list(),
         this.portfoliosApi.list(),
-      ]).catch(() => [[], []] as const);
-      return recordBooks(params.id, follows, books);
+      ]);
+      return { follows, books };
     },
+  });
+  /**
+   * What the title's stamp says (STRAT-UI-4, U-03): LIVE only when one of
+   * the reader's own portfolios trades the strategy with real money, PAPER
+   * otherwise, and nothing while that is not known.
+   */
+  protected readonly stamp = computed<'live' | 'paper' | null>(() => {
+    if (this.status() !== 'active' || !this.realMoneyAround()) return 'paper';
+    if (!this.own.hasValue()) return null;
+    const { follows, books } = this.own.value();
+    return tradesYourRealMoney(this.id(), follows, books) ? 'live' : 'paper';
+  });
+  /** One sentence next to the stamp: whose money, if any, moves with it. */
+  protected readonly moneyLine = computed(() => {
+    if (this.stamp() === 'live') return t('You follow it with real money.');
+    const own = t('Tested on its own paper book.');
+    return this.status() === 'active' && this.realMoneyAround()
+      ? `${own} ${t('Some members use it with real money.')}`
+      : own;
+  });
+
+  /** You followed it, or changed how: the stamp and the records read again. */
+  protected followsChanged(): void {
+    if (this.realMoneyAround()) this.own.reload();
+  }
+
+  /** Your real-money portfolios that trade it, each with its record (REQ-LEAD-GAP-2). */
+  protected readonly records = computed(() => {
+    if (!this.own.hasValue()) return [];
+    const { follows, books } = this.own.value();
+    return recordBooks(this.id(), follows, books);
   });
 
   /** The approval check, from the same read as the trial record. */
   protected readonly goliveReport = computed(() => this.sheetValue()?.golive ?? null);
   protected readonly golivePassed = computed(() => this.goliveReport()?.passed ?? null);
   /**
-   * Days on trial, as the approval check counts them, so the strip and the
-   * verdict say the same number (F11); the test book's days until it ran.
+   * Days on trial: the days of its test book, the one count every page and
+   * the verdict use (F11, U-06). What an approved strategy traded since its
+   * approval is another count, with its own name in the approval check.
    */
-  protected readonly trialDays = computed(() => {
-    const check = this.goliveReport()?.checks.find((c) => c.name === 'min_days');
-    if (check?.value != null) return Math.round(check.value);
-    return this.performance()?.days ?? 0;
-  });
-  /** Approved with an override: the last move to Approved says so (F10). */
-  protected readonly approvedByOverride = computed(() => {
-    if (this.detail()?.status !== 'active') return false;
-    return this.timeline().find((h) => h.to === 'active')?.override ?? false;
-  });
+  protected readonly trialDays = computed(
+    () => this.figures()?.days ?? this.sheetValue()?.paper.days ?? 0,
+  );
+  /** Approved without a passing check: the server says so (F10, U-14). */
+  protected readonly approvedByOverride = computed(() => !!this.detail()?.approved_by_override);
   /** Trial days the approval check needs, for the follow panel's one line on day counts. */
   protected readonly trialDaysNeeded = computed(
     () => this.goliveReport()?.checks.find((c) => c.name === 'min_days')?.limit ?? null,
@@ -685,7 +709,7 @@ export class StrategyDetailPage {
   protected readonly description = computed(() => {
     const s = this.detail();
     if (!s) return t('Verdict, trial results and how to follow it.');
-    if (!this.sheetValue()) return `${this.kindName()}. ${statusWord(s.status)}.`;
+    if (!this.sheetValue()) return `${this.kindName()}. ${strategyStatusWord(s)}.`;
     return detailStandfirst(this.kindName(), s.status, this.performance(), this.figures());
   });
   protected readonly quitWords = computed(() => quitLimitWords(this.detail()?.quit_rule));
@@ -693,7 +717,7 @@ export class StrategyDetailPage {
   protected readonly tierWords = computed(() => tierWords(this.detail()?.review));
   protected readonly statusWord = computed(() => {
     const s = this.detail();
-    return s ? statusWord(s.status) : '';
+    return s ? strategyStatusWord(s) : '';
   });
   protected readonly meaning = computed(() => {
     const s = this.detail();
@@ -886,7 +910,7 @@ export class StrategyDetailPage {
       followers: () => this.followers(id),
       overrideFirst,
       title: t('Approve {name}?', { name }),
-      message: t('People can follow it from the next trading run.'),
+      message: t('It trades for its followers from the next trading run.'),
       confirmLabel: t(LIFECYCLE.live.label),
       busy: (on) => this.busy.set(on ? (overrideFirst ? 'override' : 'live') : null),
     });

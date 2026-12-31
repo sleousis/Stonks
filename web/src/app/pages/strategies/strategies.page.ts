@@ -135,6 +135,7 @@ export function withPerformance(
       following: null,
       decision: decisionOf({
         status: s.status,
+        approved_by_override: s.approved_by_override,
         golive_passed: c?.golive_passed ?? null,
         survival_passed: c?.survival_passed ?? null,
         survival_total: c?.survival_total ?? null,

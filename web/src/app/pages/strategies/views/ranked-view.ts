@@ -53,6 +53,7 @@ export function goliveLabel(passed: boolean | null | undefined): string {
 export function rowDecision(r: LeaderboardRow): Decision {
   return decisionOf({
     status: r.status,
+    approved_by_override: r.approved_by_override,
     golive_passed: r.golive_passed,
     survival_passed: r.survival_passed,
     survival_total: r.survival_total,

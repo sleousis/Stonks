@@ -6,15 +6,10 @@
 >
   @if (detail(); as s) {
     <p class="title-meta">
-      <app-mode-stamp [live]="s.status === 'active' && realMoney()" />
-      <span class="meta-note"
-        >{{ s.in_words || kindName() }}.
-        @if (s.status === 'active' && realMoney()) {
-          {{ 'Followers trade real money.' | t }}
-        } @else {
-          {{ 'Tested on its own paper book.' | t }}
-        }
-      </span>
+      @if (stamp(); as mode) {
+        <app-mode-stamp [live]="mode === 'live'" />
+      }
+      <span class="meta-note">{{ s.in_words || kindName() }}. {{ moneyLine() }}</span>
       @if (byOther()) {
         <!-- Its name and notes are another member's words (REQ-STRAT-SEC-10). -->
         <span class="meta-note by-other">{{
@@ -102,15 +97,17 @@
     <app-stat-tile
       [label]="'Worst drop' | t"
       [loading]="!sheetShown() && !sheet.error()"
-      [value]="performance() ? pct(performance()!.maxDrawdown) : '–'"
-      [class.loss]="(performance()?.maxDrawdown ?? 0) < 0"
+      [value]="
+        early() ? ('Too early to tell' | t) : performance() ? pct(performance()!.maxDrawdown) : '–'
+      "
+      [class.loss]="!early() && (performance()?.maxDrawdown ?? 0) < 0"
       help="max_drawdown"
     />
     <app-stat-tile
       [label]="'Days on trial' | t"
       [loading]="!sheetShown() && !sheet.error()"
       [value]="'' + trialDays()"
-      [detail]="trialDaysNeeded() ? ('of ' | t) + trialDaysNeeded() + ' needed' : null"
+      [detail]="trialDaysNeeded() ? ('of {n} needed' | t: { n: trialDaysNeeded() }) : null"
       [help]="false"
     />
     <app-stat-tile
@@ -210,10 +207,8 @@
             </section>
 
             <!-- Your real money next to its test, one record per portfolio (REQ-LEAD-GAP-2). -->
-            @if (records.hasValue()) {
-              @for (b of records.value(); track b.id) {
-                <app-live-record-card [portfolioId]="b.id" [bookName]="b.name" />
-              }
+            @for (b of records(); track b.id) {
+              <app-live-record-card [portfolioId]="b.id" [bookName]="b.name" />
             }
 
             <div class="cols">
@@ -766,6 +761,7 @@
                   [author]="s.author ?? null"
                   [status]="s.status"
                   [trialDaysNeeded]="trialDaysNeeded()"
+                  (changed)="followsChanged()"
                 />
               }
             </div>
