@@ -372,3 +372,48 @@ def test_release_keeps_a_quiet_hours_row_deferred(state, clock, users):
     assert worker.release() == 1
     [row] = _rows(state)
     assert row["status"] == "deferred" and row["claimed_by"] is None
+
+
+class _HangingMail:
+    """A mail server that takes its whole timeout, on a clock of its own."""
+
+    def __init__(self, order: list[str]) -> None:
+        self.order = order
+
+    def __call__(self, *_args, **_kwargs):
+        self.order.append("mail")
+        raise TimeoutError("timed out")
+
+
+def test_alerts_leave_before_the_account_emails(state, router, push, alice, clock, monkeypatch):
+    """A mail server that hangs is asked once a pass, after the alerts."""
+    from stonks.notify.settings import SmtpSettings
+    from stonks.notify.smtp import EmailChannel
+    from stonks.security import KeyRing, SecretBox, generate_key
+    from stonks.signup import mailer as mails
+
+    box = SecretBox(KeyRing.parse(f"k1:{generate_key()}"))
+    monkeypatch.setattr(mails, "env_box", lambda: box)
+    queue = mails.QueuedMailer(
+        smtp_configured=lambda: True,
+        base_url=lambda: "https://stonks.example",
+        box=lambda: box,
+        clock=clock,
+    )
+    for i in range(20):
+        queue.queue(
+            state, user_id=None, to=f"p{i}@example.com", email=mails.reset_email("https://x/r", 30)
+        )
+    order: list[str] = []
+    send = push.send
+    monkeypatch.setattr(push, "send", lambda m, t: order.append("push") or send(m, t))
+    smtp = EmailChannel(
+        SmtpSettings.model_validate({"host": "mail.example", "STONKS_SMTP_FROM": "s@example.com"}),
+        smtp_factory=_HangingMail(order),
+    )
+    worker = DeliveryWorker(state, {"webpush": push, "email": smtp}, SETTINGS, clock=clock)
+    _publish(router, alice, category="risk", urgency="high", dedupe_key="halt:1")
+    worker.run_once()
+    assert order == ["push", "mail"]
+    worker.run_once()  # nothing else is due: the emails still get their turn
+    assert order == ["push", "mail", "mail"]

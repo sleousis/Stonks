@@ -24,6 +24,7 @@ is False and sign-up falls back to admin approval.
 
 from __future__ import annotations
 
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -316,10 +317,18 @@ def deliver_account_emails(
     box: SecretBox | None,
     *,
     clock: Clock | None = None,
-    batch: int = 50,
+    batch: int = 10,
     lease_seconds: float = 120.0,
+    budget_seconds: float = 10.0,
+    stopping: Callable[[], bool] = lambda: False,
+    timer: Callable[[], float] = time.monotonic,
 ) -> int:
     """Send due account emails. Returns how many were attempted.
+
+    Trade alerts wait for this, so one call is short: at most ``batch``
+    emails, none started after ``budget_seconds``, none once ``stopping``
+    says so, and none after the mail server did not answer. The rest stay
+    due for the next call.
 
     Each email is claimed right before it is sent, under a lease like a
     notification delivery's: a row left in ``sending`` by a stopped process
@@ -332,12 +341,16 @@ def deliver_account_emails(
         f"SELECT id FROM account_emails WHERE {_DUE} ORDER BY id LIMIT ?", [_iso(clock()), batch]
     )
     done = 0
+    ends = timer() + budget_seconds
     for found in due:
+        if stopping() or timer() >= ends:
+            break
         row = _claim(state, found["id"], clock(), lease_seconds)
         if row is None:  # another worker has it
             continue
         done += 1
-        _send(state, sender, box, row, clock)
+        if not _send(state, sender, box, row, clock):
+            break
     if done:
         _log.info("signup.account_emails_sent", count=done)
     return done
@@ -357,25 +370,26 @@ def _claim(state: SqliteState, row_id: int, now: datetime, lease_seconds: float)
     return rows[0] if rows else None
 
 
-def _send(state: SqliteState, sender: _Sender, box: SecretBox, row: Any, clock: Clock) -> None:
-    """Send one claimed row and store how it went."""
+def _send(state: SqliteState, sender: _Sender, box: SecretBox, row: Any, clock: Clock) -> bool:
+    """Send one claimed row and store how it went. False when the mail
+    server is down, so the next email would only wait for it as well."""
     if clock() - datetime.fromisoformat(row["created_at"]) > MAX_AGE:
         _finish(state, row, "dead", clock(), "too old to send")
-        return
+        return True
     if int(row["attempts"]) >= MAX_ATTEMPTS:
         _finish(state, row, "dead", clock(), "the send never finished")
-        return
+        return True
     try:
         body = box.open(row["body_sealed"] or "", aad=BODY_AAD).decode("utf-8")
     except SecretBoxError:
         _finish(state, row, "dead", clock(), "the body cannot be opened")
-        return
+        return True
     try:
         result = sender.send_account_email(row["to_address"] or "", row["subject"], body)
-        outcome, error = result.outcome, result.error
+        outcome, error, down = result.outcome, result.error, result.server_down
     except Exception as exc:  # only the type: the text may hold the address
         _log.error("signup.account_email_failed", error_type=type(exc).__name__)
-        outcome, error = "retry", type(exc).__name__
+        outcome, error, down = "retry", type(exc).__name__, False
     if outcome == "sent":
         _finish(state, row, "sent", clock(), None)
     elif outcome == "retry" and int(row["attempts"]) + 1 < MAX_ATTEMPTS:
@@ -387,6 +401,7 @@ def _send(state: SqliteState, sender: _Sender, box: SecretBox, row: Any, clock: 
         )
     else:
         _finish(state, row, "dead", clock(), error)
+    return not down
 
 
 #: The row while this worker's claim holds: another worker's has a later lease.

@@ -16,7 +16,8 @@ from __future__ import annotations
 import re
 import smtplib
 import ssl
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, suppress
 from email.headerregistry import Address
 from email.message import EmailMessage
 from email.policy import SMTP as SMTP_POLICY
@@ -154,7 +155,21 @@ class EmailChannel(Channel):
             return DeliveryResult.dead(self.redact(f"{type(exc).__name__}: {exc}"))
         return self._send_message(msg)
 
+    @contextmanager
+    def account_mail(self) -> Iterator[AccountMailSession]:
+        """Several account emails over one connection, opened by the first."""
+        session = AccountMailSession(self)
+        try:
+            yield session
+        finally:
+            session.close()
+
     def send_account_email(self, to: str, subject: str, body: str) -> DeliveryResult:
+        """One account email on a connection of its own."""
+        with self.account_mail() as session:
+            return session.send_account_email(to, subject, body)
+
+    def _account_message(self, to: str, subject: str, body: str) -> EmailMessage | DeliveryResult:
         """An account email (confirm, reset, approved, already registered):
         plain text written by ``stonks.signup.mailer``, which may hold a
         full link. Not a notification, so no preferences or footer."""
@@ -172,29 +187,39 @@ class EmailChannel(Channel):
             msg.set_content(body)
         except (ValueError, IndexError) as exc:
             return DeliveryResult.dead(self.redact(f"{type(exc).__name__}: {exc}"))
-        return self._send_message(msg)
+        return msg
 
-    def _send_message(self, msg: EmailMessage) -> DeliveryResult:
+    def _deliver(self, msg: EmailMessage) -> None:
+        with self._connection() as smtp:
+            self._hand_over(smtp, msg)
+
+    def _send_message(
+        self, msg: EmailMessage, deliver: Callable[[EmailMessage], None] | None = None
+    ) -> DeliveryResult:
         try:
-            self._deliver(msg)
+            (deliver or self._deliver)(msg)
         except _NoUtf8MailError:
             return DeliveryResult.dead("the mail server cannot send to this address")
         except smtplib.SMTPRecipientsRefused as exc:
             return DeliveryResult.dead(self.redact(f"recipient refused: {exc}"))
         except smtplib.SMTPAuthenticationError as exc:
-            return DeliveryResult.retry(
+            return DeliveryResult.unreachable(
                 self.redact(f"SMTP authentication failed ({exc.smtp_code})")
             )
         except smtplib.SMTPResponseException as exc:
             error = self.redact(f"SMTP {exc.smtp_code}: {exc.smtp_error!r}")
             if 500 <= exc.smtp_code < 600:
                 return DeliveryResult.dead(error)
+            if exc.smtp_code == 421:  # the server is closing the connection
+                return DeliveryResult.unreachable(error)
             return DeliveryResult.retry(error)
         except (smtplib.SMTPException, OSError) as exc:
-            return DeliveryResult.retry(self.redact(f"{type(exc).__name__}: {exc}"))
+            return DeliveryResult.unreachable(self.redact(f"{type(exc).__name__}: {exc}"))
         return DeliveryResult.sent()
 
-    def _deliver(self, msg: EmailMessage) -> None:
+    @contextmanager
+    def _connection(self) -> Iterator[Any]:
+        """An SMTP connection that is ready to send."""
         s = self._s
         context = ssl.create_default_context()
         if s.security == "ssl":
@@ -206,13 +231,55 @@ class EmailChannel(Channel):
                 smtp.starttls(context=context)
             if s.username and self._password:
                 smtp.login(s.username, self._password)
-            try:
-                smtp.send_message(msg)
-            except smtplib.SMTPNotSupportedError as exc:
-                raise _NoUtf8MailError from exc
+            yield smtp
+
+    @staticmethod
+    def _hand_over(smtp: Any, msg: EmailMessage) -> None:
+        try:
+            smtp.send_message(msg)
+        except smtplib.SMTPNotSupportedError as exc:
+            raise _NoUtf8MailError from exc
 
     def redact(self, text: str, target: Any = None) -> str:
         """Scrub the SMTP password and every email address: servers echo
         the recipient in errors, and logs carry user ids, not addresses."""
         text = redact_secrets(text, [self._password] if self._password else [])
         return _ANY_EMAIL.sub("<address>", text)
+
+
+class AccountMailSession:
+    """Sends account emails over one connection (:meth:`EmailChannel.account_mail`)."""
+
+    def __init__(self, channel: EmailChannel) -> None:
+        self._channel = channel
+        self._open: AbstractContextManager[Any] | None = None
+        self._smtp: Any = None
+
+    def send_account_email(self, to: str, subject: str, body: str) -> DeliveryResult:
+        msg = self._channel._account_message(to, subject, body)
+        if isinstance(msg, DeliveryResult):
+            return msg
+        return self._channel._send_message(msg, self._deliver)
+
+    def _deliver(self, msg: EmailMessage) -> None:
+        if self._smtp is not None and not self._alive():
+            self.close()  # it idled out, or takes a limited number of messages
+        if self._smtp is None:
+            connection = self._channel._connection()
+            self._smtp = connection.__enter__()
+            self._open = connection
+        self._channel._hand_over(self._smtp, msg)
+
+    def _alive(self) -> bool:
+        """Asked before a message, never after: no message goes out twice."""
+        try:
+            return self._smtp.noop()[0] == 250
+        except (smtplib.SMTPException, OSError):
+            return False
+
+    def close(self) -> None:
+        connection, self._open, self._smtp = self._open, None, None
+        if connection is not None:
+            # every message has its answer, so a failed goodbye says nothing
+            with suppress(smtplib.SMTPException, OSError):
+                connection.__exit__(None, None, None)

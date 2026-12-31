@@ -41,7 +41,10 @@ One pass (:meth:`DeliveryWorker.run_once`):
    then ``dead``; ``dead`` and ``gone`` are dead at once (the channel hook
    revokes a gone push subscription); ``later`` (a channel that paces
    itself, like Telegram) goes back to the outbox with no attempt counted.
-8. **Stop.** When the stop event is set (a restart), the pass ends after the
+8. **Account emails** (sign-up, reset, security) go last, a few a pass with
+   a time budget (:func:`stonks.signup.mailer.deliver_account_emails`), so
+   a slow mail server never holds back an alert.
+9. **Stop.** When the stop event is set (a restart), the pass ends after the
    send in progress, every row it claimed but did not send goes back to the
    outbox at once (:meth:`DeliveryWorker.release`), and no new row is
    claimed. So no notice is lost or sent twice across a restart
@@ -212,21 +215,26 @@ class DeliveryWorker:
         return released
 
     def run_once(self) -> WorkerStats:
-        now = self._clock()
         stats = WorkerStats()
-        stats.sent += self._account_emails()
-        if self.stopping:
-            return stats
+        try:
+            self._deliveries(stats)
+        finally:
+            # After the alerts, so a mail server that hangs never holds back
+            # a ticket or a halt. A fault above does not keep them either.
+            if not self.stopping:
+                stats.sent += self._account_emails()
+        return stats
+
+    def _deliveries(self, stats: WorkerStats) -> None:
+        now = self._clock()
         expired = self._expire_stale(now)
         stats.expired += sum(len(ids) for ids in expired.values())
         try:
             rows = self._claim(now)
-            if not rows:
-                return stats
-            self._pass(rows, now, stats, expired)
+            if rows:
+                self._pass(rows, now, stats, expired)
         finally:
             self._note_expired(expired, now)
-        return stats
 
     def _pass(
         self, rows: list[dict], now: datetime, stats: WorkerStats, expired: dict[str, set[int]]
@@ -419,8 +427,9 @@ class DeliveryWorker:
             )
 
     def _account_emails(self) -> int:
-        """Account emails (sign-up, reset) ride on the same pass, through
-        the email channel's SMTP transport (``stonks.signup.mailer``)."""
+        """Account emails (sign-up, reset) end the same pass, a few at a
+        time, through the email channel's SMTP transport
+        (``stonks.signup.mailer``)."""
         from stonks.notify.smtp import EmailChannel
         from stonks.signup.mailer import deliver_account_emails, env_box
 
@@ -429,13 +438,15 @@ class DeliveryWorker:
             return 0
 
         try:
-            return deliver_account_emails(
-                self._state,
-                email,
-                env_box(),
-                clock=self._clock,
-                lease_seconds=self._settings.lease_seconds,
-            )
+            with email.account_mail() as session:
+                return deliver_account_emails(
+                    self._state,
+                    session,
+                    env_box(),
+                    clock=self._clock,
+                    lease_seconds=self._settings.lease_seconds,
+                    stopping=lambda: self.stopping,
+                )
         except Exception as exc:  # never block notifications on account mail
             _log.error("notify.worker.account_emails_failed", error_type=type(exc).__name__)
             return 0

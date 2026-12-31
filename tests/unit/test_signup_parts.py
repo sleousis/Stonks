@@ -231,7 +231,8 @@ def test_tokens_are_hashed_single_use_and_replaced(state):
 
 class _Result:
     def __init__(self, outcome: str, error: str | None = None) -> None:
-        self.outcome = outcome
+        self.server_down = outcome == "down"
+        self.outcome = "retry" if self.server_down else outcome
         self.error = error
 
 
@@ -359,6 +360,45 @@ def test_a_claim_that_ran_out_does_not_undo_the_other_workers_send(state, box):
 
     mails.deliver_account_emails(state, Slow([]), box, clock=lambda: clock["now"])
     assert state.sql("SELECT status FROM account_emails")[0]["status"] == "sent"
+
+
+def test_a_mail_server_that_is_down_is_asked_once(state, box):
+    _queued(state, box, count=5)
+    sender = _Sender(["sent", "down"])
+    assert mails.deliver_account_emails(state, sender, box, clock=lambda: NOW) == 2
+    statuses = [r["status"] for r in state.sql("SELECT status FROM account_emails ORDER BY id")]
+    assert statuses == ["sent", "failed", "pending", "pending", "pending"]
+
+
+def test_a_call_has_a_time_budget_and_stops_when_asked(state, box):
+    _queued(state, box, count=5)
+    ticks = iter([0.0, 0.0, 6.0, 12.0])
+    sender = _Sender(["sent"] * 5)
+    clock = lambda: NOW  # noqa: E731
+    assert (
+        mails.deliver_account_emails(state, sender, box, clock=clock, timer=lambda: next(ticks))
+        == 2
+    )
+    answers = iter([False, True])
+    done = mails.deliver_account_emails(
+        state, sender, box, clock=clock, stopping=lambda: next(answers)
+    )
+    assert done == 1
+    assert mails.deliver_account_emails(state, sender, box, clock=clock, batch=1) == 1
+
+
+def test_the_retry_wait_counts_from_the_end_of_the_send(state, box):
+    _queued(state, box)
+    clock = {"now": NOW}
+
+    class Slow(_Sender):
+        def send_account_email(self, to, subject, body):
+            clock["now"] = NOW + timedelta(seconds=40)
+            return super().send_account_email(to, subject, body)
+
+    mails.deliver_account_emails(state, Slow(["retry"]), box, clock=lambda: clock["now"])
+    [row] = state.sql("SELECT next_attempt_at FROM account_emails")
+    assert datetime.fromisoformat(row["next_attempt_at"]) == NOW + timedelta(seconds=70)
 
 
 def test_an_email_left_for_weeks_is_not_sent(state, box):
