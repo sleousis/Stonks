@@ -14,7 +14,7 @@ import typer
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import JSON_FLAG, console, err_console, print_json
+from stonks.cli_common import JSON_FLAG, console, print_json
 from stonks.cli_forward import through_app
 from stonks.core.progress import counted
 
@@ -60,11 +60,10 @@ def register(app: typer.Typer) -> None:
         as_json: bool = JSON_FLAG,
     ) -> None:
         """Rerun lab results from their stored manifests and report drift."""
-        from stonks.app.errors import AppError
         from stonks.app.lab_verify import VerifyRequest
 
-        try:
-            result = _service().verify(
+        result = cli_common.call(
+            lambda: _service().verify(
                 VerifyRequest(
                     targets=list(targets or []),
                     tolerance=tolerance,
@@ -73,9 +72,7 @@ def register(app: typer.Typer) -> None:
                     suite=suite,
                 )
             )
-        except AppError as exc:
-            err_console.print(f"[red]{exc}[/red]")
-            raise typer.Exit(code=1) from None
+        )
         if as_json:
             print_json(result)
         else:

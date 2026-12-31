@@ -63,9 +63,9 @@ def test_golive_check_failing_strategy_exits_one(runner, seeded):
     assert "min_trades" in result.output
 
 
-def test_golive_check_unknown_strategy_exits_one(runner, seeded):
+def test_golive_check_unknown_strategy_is_a_usage_error(runner, seeded):
     result = runner.invoke(app, ["golive", "check", "nope"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "no strategy" in result.output
 
 

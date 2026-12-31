@@ -20,7 +20,6 @@ Mounted by :mod:`stonks.cli`. The shell runs as the operator
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -142,10 +141,13 @@ def reconcile_cmd(
     from rich.markup import escape
 
     from stonks.app.drills import reconcile_portfolio
+    from stonks.app.errors import AppError
 
     settings = _settings()
     try:
         out = reconcile_portfolio(settings, portfolio_id=portfolio)
+    except AppError as exc:
+        raise typer.BadParameter(f"{portfolio} was not reconciled: {exc}") from None
     except Exception as exc:
         err_console.print(f"[red]{portfolio} was not reconciled[/red]: {escape(str(exc))}")
         raise typer.Exit(code=1) from None
@@ -427,17 +429,6 @@ def _actor() -> str:
     return _cli_actor()
 
 
-def _call[T](fn: Callable[[], T]) -> T:
-    """Service errors become a red line and exit code 1."""
-    from stonks.app.errors import AppError
-
-    try:
-        return fn()
-    except AppError as exc:
-        err_console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=1) from None
-
-
 def _pct(value: float | None) -> str:
     return "-" if value is None else f"{value:+.2%}"
 
@@ -536,7 +527,7 @@ def stage_show(
     as_json: bool = JSON_FLAG,
 ) -> None:
     """The stage, the last sessions' gate metrics and the stage changes."""
-    view = _call(lambda: _service().stage(_operator(), portfolio, days))
+    view = cli_common.call(lambda: _service().stage(_operator(), portfolio, days))
     if as_json:
         print_json(view)
         return
@@ -548,7 +539,7 @@ def stage_report(
     portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
 ) -> None:
     """The gate report for the next stage, computed now."""
-    report = _call(lambda: _service().gate_report(_operator(), portfolio))
+    report = cli_common.call(lambda: _service().gate_report(_operator(), portfolio))
     if as_json:
         print_json(report)
         if not report.passed:
@@ -564,7 +555,7 @@ def stage_path(
     portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
 ) -> None:
     """Every gate left between paper and real money, in order, with what clears each."""
-    view = _call(lambda: _service().path(_operator(), portfolio))
+    view = cli_common.call(lambda: _service().path(_operator(), portfolio))
     if as_json:
         print_json(view)
         return
@@ -602,8 +593,10 @@ def stage_check_orders(
     """Send each order type to the exchange in its check-only mode. Nothing trades."""
     from stonks.app.live import OrderChecksBody
 
-    body = _call(lambda: _body(OrderChecksBody, ticker=ticker))
-    view = _call(lambda: _service().check_orders(_operator(), portfolio, body, actor=_actor()))
+    body = cli_common.call(lambda: _body(OrderChecksBody, ticker=ticker))
+    view = cli_common.call(
+        lambda: _service().check_orders(_operator(), portfolio, body, actor=_actor())
+    )
     _print_stage(view)
     if view.order_checks is None or not all(c.passed for c in view.order_checks.checks):
         raise typer.Exit(code=1)
@@ -615,7 +608,7 @@ def record(
 ) -> None:
     """The real-money record: the three returns per session, the gap, one
     phrase, whether it is proof yet, the frozen expectation and the events."""
-    view = _call(lambda: _service().record(_operator(), portfolio))
+    view = cli_common.call(lambda: _service().record(_operator(), portfolio))
     if as_json:
         print_json(view)
         return
@@ -644,15 +637,19 @@ def stage_promote(
     from stonks.app.live import StagePromoteBody
 
     service = _service()
-    report = _call(lambda: service.gate_report(_operator(), portfolio))
+    report = cli_common.call(lambda: service.gate_report(_operator(), portfolio))
     _print_report(report)
     if not report.passed:
         raise typer.Exit(code=1)
     typed = cli_common.typed_phrase(
         f"Type {to} to promote {portfolio}", unchanged="the stage did not change"
     )
-    body = _call(lambda: _body(StagePromoteBody, to_stage=to, reason=reason, confirm=typed))
-    view = _call(lambda: service.promote_from_shell(_operator(), portfolio, body, actor=_actor()))
+    body = cli_common.call(
+        lambda: _body(StagePromoteBody, to_stage=to, reason=reason, confirm=typed)
+    )
+    view = cli_common.call(
+        lambda: service.promote_from_shell(_operator(), portfolio, body, actor=_actor())
+    )
     console.print(f"[green]promoted[/green]: {portfolio} is now in {view.stage}")
 
 
@@ -665,8 +662,8 @@ def stage_demote(
     """Down to a lower stage, with a reason."""
     from stonks.app.live import StageDemoteBody
 
-    body = _call(lambda: _body(StageDemoteBody, to_stage=to, reason=reason))
-    view = _call(lambda: _service().demote(_operator(), portfolio, body, actor=_actor()))
+    body = cli_common.call(lambda: _body(StageDemoteBody, to_stage=to, reason=reason))
+    view = cli_common.call(lambda: _service().demote(_operator(), portfolio, body, actor=_actor()))
     console.print(f"[yellow]demoted[/yellow]: {portfolio} is now in {view.stage}")
 
 
@@ -676,7 +673,7 @@ def preview(
 ) -> None:
     """The orders the live book would send now, through every rule and the
     broker's what-if. It never sends an order."""
-    view = _call(lambda: _service().preview(_operator(), portfolio))
+    view = cli_common.call(lambda: _service().preview(_operator(), portfolio))
     if as_json:
         print_json(view)
         return
@@ -760,8 +757,10 @@ def rehearsal_record(
     the broker, never sends an order. Exits 1 when it did not pass."""
     from stonks.app.live_readiness import RehearsalBody
 
-    body = _call(lambda: _body(RehearsalBody, kind=kind, note=note))
-    rec = _call(lambda: _readiness().record_rehearsal(_operator(), portfolio, body, actor=_actor()))
+    body = cli_common.call(lambda: _body(RehearsalBody, kind=kind, note=note))
+    rec = cli_common.call(
+        lambda: _readiness().record_rehearsal(_operator(), portfolio, body, actor=_actor())
+    )
     table = Table(title=f"Rehearsal {rec.kind} of {portfolio}")
     for col in ("check", "result", "detail"):
         table.add_column(col)
@@ -779,7 +778,7 @@ def rehearsal_list(
     portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
 ) -> None:
     """The rehearsals recorded for a portfolio, newest first."""
-    view = _call(lambda: _readiness().rehearsals(_operator(), portfolio))
+    view = cli_common.call(lambda: _readiness().rehearsals(_operator(), portfolio))
     if as_json:
         print_json(view)
         return
@@ -803,7 +802,7 @@ def downtime_list(
     """Times Stonks was off for a full session while the portfolio traded
     real money, and what changed meanwhile. The owner confirms each one in
     the web app (Portfolios), which lets new buys go out again."""
-    view = _call(lambda: _readiness().downtime(_operator(), portfolio))
+    view = cli_common.call(lambda: _readiness().downtime(_operator(), portfolio))
     if as_json:
         print_json(view)
         return

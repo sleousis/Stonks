@@ -23,4 +23,4 @@ def test_verify_a_strategy_without_a_lab_run(cli_env):  # noqa: F811
 
 def test_an_unknown_target_fails(cli_env):  # noqa: F811
     out = CliRunner().invoke(app, ["lab", "verify", "nope"], env={"COLUMNS": "250"})
-    assert out.exit_code == 1 and "no lab run or strategy" in out.output
+    assert out.exit_code == 2 and "no lab run or strategy" in out.output

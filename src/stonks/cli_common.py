@@ -170,7 +170,8 @@ class ExitCode(IntEnum):
     #: A check failed or the work did not finish (a failed health check,
     #: drift over tolerance, a refused job).
     FAILED = 1
-    #: The command line was wrong, or the service refused the input.
+    #: The command line was wrong, or the service refused what was asked
+    #: (not found, a conflict, a refused promotion).
     USAGE = 2
     #: Another process holds what the command needs: the running app holds
     #: the lake, or ``stonks serve`` could not start.
@@ -284,8 +285,11 @@ def wait_for_memory(
         wait(15.0)
 
 
-def call[T](fn: Callable[[], T]) -> T:
-    """Run a service call. A refusal becomes a usage error with its text.
+def call[T](fn: Callable[[], T], *, hint: str | None = None) -> T:
+    """Run a service call. A refusal becomes a usage error with its text, so
+    the same refusal ends with the same code in every command, and while
+    the running app takes the work (REQ-API-CLI-18). A refusal that names
+    failing checks lists them first, then ``hint``: what to do about them.
 
     Covers ``AppError`` (and so ``PermissionDenied``), a pydantic
     validation error (its first message) and a plain ``ValueError``.
@@ -298,6 +302,11 @@ def call[T](fn: Callable[[], T]) -> T:
     try:
         return fn()
     except (AppError, PermissionDenied) as exc:
+        failures = getattr(exc, "failures", None)
+        for line in failures or ():
+            err_console.print(f"  - {line}", markup=False)
+        if hint and failures is not None:
+            err_console.print(hint, markup=False)
         raise typer.BadParameter(str(exc)) from None
     except PydanticValidationError as exc:
         # a subclass of ValueError, so it comes first

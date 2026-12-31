@@ -46,7 +46,7 @@ def test_bootstrap_then_list_then_reset(state_path, monkeypatch):
     assert statuses == {"shadow"}
 
     again = _run("bootstrap", "--email", "owner@example.com")
-    assert again.exit_code == 1 and "already has a password" in again.output
+    assert again.exit_code == 2 and "already has a password" in again.output
 
     listed = _run("list")
     assert listed.exit_code == 0, listed.output
@@ -58,7 +58,7 @@ def test_bootstrap_then_list_then_reset(state_path, monkeypatch):
     with SqliteState(state_path) as state:
         (row,) = state.sql("SELECT password_hash FROM users WHERE id = ?", [DEFAULT_OWNER_ID])
     assert FAST_HASHER.verify(row["password_hash"], "a different passphrase")
-    assert _run("reset-password", "--email", "nobody@example.com").exit_code == 1
+    assert _run("reset-password", "--email", "nobody@example.com").exit_code == 2
 
 
 def test_password_is_prompted_without_echo_when_env_is_unset(state_path, monkeypatch):
@@ -87,7 +87,7 @@ def test_create_a_trader_then_change_role_and_status(state_path, monkeypatch):
     assert made.exit_code == 0, made.output
     tess = _user(state_path, "tess@example.com")
     assert (tess.display_name, tess.role.value, tess.status) == ("Tess", "trader", "active")
-    assert _run("create", "--email", "tess@example.com", "--name", "T").exit_code == 1
+    assert _run("create", "--email", "tess@example.com", "--name", "T").exit_code == 2
 
     assert _run("set-role", "--email", "tess@example.com", "--role", "viewer").exit_code == 0
     assert _user(state_path, "tess@example.com").role.value == "viewer"
@@ -124,14 +124,14 @@ def test_reset_2fa_lets_a_locked_out_sole_admin_enrol_again(state_path, monkeypa
         actions = [r["action"] for r in state.sql("SELECT action FROM audit_log ORDER BY id")]
     assert (row["totp_secret_enc"], row["mfa_enrolled_at"], codes) == (None, None, 0)
     assert actions[-1] == "auth.mfa.reset"
-    assert _run("reset-2fa", "--email", "nobody@example.com").exit_code == 1
+    assert _run("reset-2fa", "--email", "nobody@example.com").exit_code == 2
 
 
 def test_the_last_admin_cannot_be_disabled_from_the_shell(state_path, monkeypatch):
     monkeypatch.setenv("STONKS_AUTH_PASSWORD", PASSWORD)
     assert _run("bootstrap", "--email", "owner@example.com").exit_code == 0
     result = _run("disable", "--email", "owner@example.com")
-    assert result.exit_code == 1 and "last active admin" in result.output
+    assert result.exit_code == 2 and "last active admin" in result.output
 
 
 def test_deploy_token_is_written_to_a_file_and_never_printed(state_path, monkeypatch, tmp_path):
@@ -159,13 +159,13 @@ def test_deploy_token_is_written_to_a_file_and_never_printed(state_path, monkeyp
     assert tok["expires_at"]  # every token expires (REQ-API-AUTH-9)
     # Never overwrites a file, never for someone who is not an admin.
     again = _run("deploy-token", "--email", "owner@example.com", "--out", str(out))
-    assert again.exit_code == 1 and out.read_text(encoding="utf-8").strip() == token
+    assert again.exit_code == 2 and out.read_text(encoding="utf-8").strip() == token
     assert (
         _run("create", "--email", "t@example.com", "--name", "T", "--role", "trader").exit_code == 0
     )
     other = tmp_path / "other.txt"
     refused = _run("deploy-token", "--email", "t@example.com", "--out", str(other))
-    assert refused.exit_code == 1 and not other.exists()
+    assert refused.exit_code == 2 and not other.exists()
 
 
 def test_sign_out_ends_sessions_of_one_person_or_everyone(state_path, monkeypatch):

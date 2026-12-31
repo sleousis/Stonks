@@ -1167,8 +1167,7 @@ def registry_show(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
         handles = registry.list_all()
         match = next((h for h in handles if h.id == strategy_id), None)
         if match is None:
-            err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
-            raise typer.Exit(code=1)
+            raise typer.BadParameter(f"no strategy with id {strategy_id!r}")
         if as_json:
             print_json({"strategy": match, "survival_reports": registry.get_reports(strategy_id)})
             return
@@ -1207,39 +1206,25 @@ def _change_status_or_exit(
 ) -> None:
     """Change a strategy's status through the governed service
     (``app.strategies.change_status``: go-live gate for promotions, audit
-    row for every change). Refusals print a friendly message and exit 1."""
+    row for every change). A refusal is a usage error (exit 2) after its
+    failing checks."""
     from stonks.app.context import AppContext
-    from stonks.app.errors import AppError, NotFoundError
-    from stonks.app.strategies import PromotionRefusedError, change_status
+    from stonks.app.strategies import change_status
 
     with SqliteState(settings.state.path) as state:
         state.migrate()
-    try:
-        change = change_status(
+    change = cli_common.call(
+        lambda: change_status(
             AppContext(settings),
             strategy_id,
             status,
             actor=_cli_actor(),
             reason=reason,
             override=override,
-        )
-    except NotFoundError:
-        err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
-        raise typer.Exit(code=1) from None
-    except PromotionRefusedError as exc:
-        err_console.print(f"[red]promotion refused: {exc}[/red]")
-        if exc.failures:
-            err_console.print("failing approval checks:")
-            for line in exc.failures:
-                err_console.print(f"  - {line}")
-        err_console.print(
-            "See `stonks golive check <id>`, or pass --override with a --reason "
-            "of at least 20 characters."
-        )
-        raise typer.Exit(code=1) from None
-    except AppError as exc:
-        err_console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=1) from None
+        ),
+        hint="See `stonks golive check <id>`, or pass --override "
+        "with a --reason of at least 20 characters.",
+    )
     colour = {"active": "green", "shadow": "cyan", "retired": "yellow"}[status]
     if change is None:
         console.print(f"[{colour}]{strategy_id} is already {status}[/{colour}]")
@@ -1282,8 +1267,7 @@ def registry_history(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
     try:
         state.migrate()
         if not any(h.id == strategy_id for h in registry.list_all()):
-            err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
-            raise typer.Exit(code=1)
+            raise typer.BadParameter(f"no strategy with id {strategy_id!r}")
         if as_json:
             print_json(registry.status_history(strategy_id))
             return
@@ -1397,9 +1381,8 @@ def tick(
         scoped=scoped,
     )
     cli_common.set_shell_reason(reason)
-    if cli_common.said_reason() or not dry_run:
-        # a script never stops on a missing reason: the row says nobody gave one
-        request = request.model_copy(update={"reason": cli_common.shell_reason()})
+    # a script never stops on a missing reason: the row says nobody gave one
+    request = request.model_copy(update={"reason": cli_common.shell_reason()})
     try:
         lake_cm = _open_lake(settings.lake.path)
     except LakeLocked:
@@ -1421,8 +1404,7 @@ def tick(
                 hint = "--asset-class" if asset_class is not None else "--tickers"
                 raise typer.BadParameter(str(exc), param_hint=hint) from None
             except ConflictError as exc:
-                err_console.print(f"[red]{exc}[/red]")
-                raise typer.Exit(code=1) from None
+                raise typer.BadParameter(str(exc)) from None
     finally:
         state.close()
 
@@ -1808,21 +1790,6 @@ def _auth_service(settings: Settings) -> Any:
     return AuthService(state_factory, settings=settings.auth, notifier=configured_notifier())
 
 
-def _users_call(fn: Any) -> Any:
-    """Run ``fn`` and turn an app error into a red line and exit code 1. A
-    password prompt with nobody at a terminal is a usage error (exit 2)."""
-    from stonks.app.errors import AppError
-    from stonks.auth.prompt import NoTerminalError
-
-    try:
-        return fn()
-    except NoTerminalError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except AppError as exc:
-        err_console.print(f"[red]error:[/red] {exc}")
-        raise typer.Exit(1) from None
-
-
 @users_app.command("bootstrap")
 def users_bootstrap(
     email: str = typer.Option(..., "--email", help="the first admin's sign-in email"),
@@ -1843,7 +1810,7 @@ def users_bootstrap(
 
     settings = _settings()
     svc = _auth_service(settings)
-    user = _users_call(lambda: svc.bootstrap_admin(email, read_new_password()))
+    user = cli_common.call(lambda: svc.bootstrap_admin(email, read_new_password()))
     console.print(f"bootstrap admin {user.id} can now sign in as {user.email}")
     if starter:
         from stonks.cli_starter import install_and_print
@@ -1860,7 +1827,7 @@ def users_reset_password(
     from stonks.auth.prompt import read_new_password
 
     svc = _auth_service(_settings())
-    user = _users_call(lambda: svc.set_password_by_email(email, read_new_password()))
+    user = cli_common.call(lambda: svc.set_password_by_email(email, read_new_password()))
     console.print(f"password reset for {user.id}; sessions signed out, API tokens revoked")
 
 
@@ -1884,7 +1851,7 @@ def users_create(
     from stonks.auth.prompt import read_new_password
 
     svc = _auth_service(_settings())
-    info = _users_call(
+    info = cli_common.call(
         lambda: svc.create_user_from_shell(
             email=email,
             display_name=name,
@@ -1907,7 +1874,7 @@ def users_set_role(
     from stonks.accounts import Role
 
     svc = _auth_service(_settings())
-    info = _users_call(
+    info = cli_common.call(
         lambda: svc.update_user_from_shell(email, role=Role(role), actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is now {info.user.role.value}")
@@ -1920,7 +1887,7 @@ def users_disable(
     """Stop a person signing in: their sessions and API tokens are revoked
     and their auto subscriptions pause."""
     svc = _auth_service(_settings())
-    info = _users_call(
+    info = cli_common.call(
         lambda: svc.update_user_from_shell(email, status="disabled", actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is disabled")
@@ -1932,7 +1899,7 @@ def users_enable(
 ) -> None:
     """Let a disabled person sign in again."""
     svc = _auth_service(_settings())
-    info = _users_call(
+    info = cli_common.call(
         lambda: svc.update_user_from_shell(email, status="active", actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is active")
@@ -1955,7 +1922,7 @@ def users_sign_out(
     svc = _auth_service(_settings())
     actor = cli_common.shell_actor()
     if email is not None:
-        count = _users_call(lambda: svc.sign_out_from_shell(email, actor=actor))
+        count = cli_common.call(lambda: svc.sign_out_from_shell(email, actor=actor))
         console.print(f"signed out of {counted(count, 'session')}")
         return
     typed = typed_phrase(
@@ -1965,7 +1932,7 @@ def users_sign_out(
     if typed.strip() != SIGN_OUT_ALL_PHRASE:
         err_console.print("[red]the words did not match[/red]: nobody was signed out")
         raise typer.Exit(1)
-    people, sessions = _users_call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
+    people, sessions = cli_common.call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
     console.print(f"ended {counted(sessions, 'session')}, people signed out: {people}")
 
 
@@ -1989,7 +1956,7 @@ def users_reset_2fa(
     svc = _auth_service(_settings())
     actor = cli_common.shell_actor()
     if email is not None:
-        user_id = _users_call(lambda: svc.reset_mfa_from_shell(email, actor=actor))
+        user_id = cli_common.call(lambda: svc.reset_mfa_from_shell(email, actor=actor))
         console.print(f"second factor cleared for {user_id}, they enrol again at the next sign-in")
         return
     typed = typed_phrase(
@@ -1999,7 +1966,7 @@ def users_reset_2fa(
     if typed.strip() != RESET_ALL_PHRASE:
         err_console.print("[red]the words did not match[/red]: nothing was reset")
         raise typer.Exit(1)
-    done = _users_call(lambda: svc.reset_all_mfa_from_shell(actor=actor))
+    done = cli_common.call(lambda: svc.reset_all_mfa_from_shell(actor=actor))
     console.print(
         f"second factor cleared for {len(done)} people, each enrols again at the next sign-in"
     )
@@ -2010,7 +1977,7 @@ def users_list(as_json: bool = JSON_FLAG) -> None:
     """Everyone with an account: email, role, status, second factor. No holdings."""
     svc = _auth_service(_settings())
     cli = cli_common.shell_principal()
-    people = _users_call(lambda: svc.list_users(cli))
+    people = cli_common.call(lambda: svc.list_users(cli))
     if as_json:
         print_json(people)
         return
@@ -2049,11 +2016,10 @@ def users_deploy_token(
     (REQ-OPS-CD). The token is never printed; delete the file once installed."""
     out = Path(out_file)
     if out.exists():
-        err_console.print(f"[red]error:[/red] {out} exists; pick a new file")
-        raise typer.Exit(1)
+        raise typer.BadParameter(f"{out} exists; pick a new file", param_hint="--out")
     settings = _settings()
     svc = _auth_service(settings)
-    info, token = _users_call(
+    info, token = cli_common.call(
         lambda: svc.issue_deploy_token(email, expires_in_days=days, actor=cli_common.shell_actor())
     )
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -2091,7 +2057,7 @@ def users_signups(
     """Accounts made by sign-up, waiting ones first, then newest."""
     svc = _signup_service(_settings())
     cli = cli_common.shell_principal()
-    rows = _users_call(lambda: svc.list_signups(cli, pending_only=pending))
+    rows = cli_common.call(lambda: svc.list_signups(cli, pending_only=pending))
     if as_json:
         print_json(rows)
         return
@@ -2123,7 +2089,7 @@ def users_approve(
     """Approve an account that waits for an admin. They get an email when
     this server can send one."""
     svc = _signup_service(_settings())
-    user = _users_call(lambda: svc.approve_from_shell(email, actor=cli_common.shell_actor()))
+    user = cli_common.call(lambda: svc.approve_from_shell(email, actor=cli_common.shell_actor()))
     console.print(f"{user.id} is approved and can sign in")
 
 
@@ -2141,7 +2107,7 @@ def users_delete(
     if not yes:
         raise typer.BadParameter("deleting an account can't be undone; add --yes")
     svc = _signup_service(_settings())
-    result = _users_call(
+    result = cli_common.call(
         lambda: svc.delete_from_shell(email, reason=reason, actor=cli_common.shell_actor())
     )
     console.print(f"account {result}")
@@ -2192,8 +2158,8 @@ def users_export(
     svc = DataExportService(
         state_factory, data_dir=lambda: Path(settings.state.path).parent, lake=lake_factory
     )
-    user_id = _users_call(find)
-    data = _users_call(lambda: svc.export_for_admin(user_id, actor=cli_common.shell_actor()))
+    user_id = cli_common.call(find)
+    data = cli_common.call(lambda: svc.export_for_admin(user_id, actor=cli_common.shell_actor()))
     out.write_bytes(data)
     console.print(f"wrote {out} ({len(data)} bytes)")
 
@@ -2331,13 +2297,11 @@ def audit_filing_review_draw_cmd(
         versions = lake.get_filed_facts()
     finally:
         lake.close()
-    try:
-        sheet = draw_filings(
+    sheet = cli_common.call(
+        lambda: draw_filings(
             versions, filings=filings, corrected=corrected, figures=figures, rng=random.Random(seed)
         )
-    except ValueError as exc:
-        err_console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=1) from exc
+    )
     sheet.to_csv(out, index=False)
     console.print(
         f"wrote {len(sheet)} figures of {sheet['accession_number'].nunique()} filings to {out}."
@@ -3624,18 +3588,6 @@ def _halt_scope(context: Any, user: str | None) -> Any:
     return Scope.for_user(found)
 
 
-def _halt_call(fn: Any) -> Any:
-    """Run a HaltService call, turning its errors into a usage error."""
-    from stonks.app.errors import AppError
-
-    try:
-        return fn()
-    except AppError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except ValueError as exc:  # request model validation
-        raise typer.BadParameter(str(exc)) from None
-
-
 def _halt_service() -> tuple[Any, Any]:
     from stonks.app.context import AppContext
     from stonks.app.halts import HaltService
@@ -3682,7 +3634,7 @@ def halts_list(
 ) -> None:
     """Halts in force today (with --all, every halt), newest first."""
     context, service = _halt_service()
-    views = _halt_call(
+    views = cli_common.call(
         lambda: service.list(_halt_scope(context, user), include_cleared=include_cleared)
     )
     if as_json:
@@ -3722,7 +3674,7 @@ def halts_kill(
 
     context, service = _halt_service()
     who = _halt_scope(context, user)
-    view = _halt_call(
+    view = cli_common.call(
         lambda: service.engage_kill(
             who,
             KillSwitchRequest(
@@ -3753,7 +3705,7 @@ def halts_resume(
 
     context, service = _halt_service()
     who = _halt_scope(context, user)
-    checks = _halt_call(lambda: service.resume_checks(who, halt_id))
+    checks = cli_common.call(lambda: service.resume_checks(who, halt_id))
     for c in checks.checks:
         mark = {
             True: "[green]ok[/green]",
@@ -3768,12 +3720,12 @@ def halts_resume(
     # PORT3: only a switch over a book that trades real money asks the typed
     # words; a paper-only resume needs the reason alone.
     typed = ""
-    if _halt_call(lambda: service.get(who, halt_id)).real_money:
+    if cli_common.call(lambda: service.get(who, halt_id)).real_money:
         typed = typed_phrase(
             f"Type {RESUME_PHRASE} to resume real-money trading", unchanged="trading stays stopped"
         )
     body = ResumeRequest(confirmation=typed, reason=reason, override_checks=override_checks)
-    view = _halt_call(lambda: service.resume_kill(who, halt_id, body))
+    view = cli_common.call(lambda: service.resume_kill(who, halt_id, body))
     console.print(f"[green]trading resumed[/green]: halt #{view.id} cleared")
 
 
@@ -3788,7 +3740,7 @@ def halts_clear(
 
     context, service = _halt_service()
     who = _halt_scope(context, user)
-    view = _halt_call(lambda: service.clear(who, halt_id, ClearHaltRequest(reason=reason)))
+    view = cli_common.call(lambda: service.clear(who, halt_id, ClearHaltRequest(reason=reason)))
     console.print(f"[green]cleared[/green]: halt #{view.id} ({view.kind})")
 
 
@@ -3856,7 +3808,7 @@ def golive_check(
     as_json: bool = JSON_FLAG,
 ) -> None:
     """Evaluate a strategy's paper period against \\[golive]. Exit code 1 when
-    any check fails. Never changes the strategy's status."""
+    any check fails, 2 for an unknown strategy. Never changes the strategy's status."""
     from stonks.production.golive import evaluate_golive
 
     settings = _settings()
@@ -3872,8 +3824,7 @@ def golive_check(
             production_universe=settings.production.universe,
         )
     except KeyError:
-        err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
-        raise typer.Exit(code=1) from None
+        raise typer.BadParameter(f"no strategy with id {strategy_id!r}") from None
     finally:
         state.close()
 

@@ -117,7 +117,7 @@ def test_registry_status_change_unknown_id_errors(runner, cli_env, command):
     runner.invoke(app, ["db", "init"])
     _seed_registry(cli_env)
     result = runner.invoke(app, ["registry", command, "no_such_strategy"])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 2, result.output
     assert "no strategy with id" in result.output
     assert "→" not in result.output
 
@@ -149,8 +149,8 @@ def test_refused_promotion_lists_failing_golive_checks(runner, cli_env):
     runner.invoke(app, ["db", "init"])
     _, b = _seed_registry(cli_env)
     result = runner.invoke(app, ["registry", "promote", b])
-    assert result.exit_code == 1, result.output
-    assert "refused" in result.output.lower()
+    assert result.exit_code == 2, result.output
+    assert "or pass --override with a --reason" in result.output
     assert "min_days" in result.output  # each failing go-live check is listed
     assert "Traceback" not in result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
@@ -174,7 +174,7 @@ def test_short_override_reason_is_a_friendly_error(runner, cli_env):
     runner.invoke(app, ["db", "init"])
     _, b = _seed_registry(cli_env)
     result = runner.invoke(app, ["registry", "promote", b, "--override", "--reason", "short"])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 2, result.output
     assert "20" in result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
 
@@ -184,7 +184,7 @@ def test_demotions_take_a_reason(runner, cli_env, command, status):
     runner.invoke(app, ["db", "init"])
     a, _ = _seed_registry(cli_env)  # a is active
     missing = runner.invoke(app, ["registry", command, a])
-    assert missing.exit_code == 1, missing.output
+    assert missing.exit_code == 2, missing.output
     assert "reason" in missing.output
     ok = runner.invoke(app, ["registry", command, a, "--reason", "edge decayed"])
     assert ok.exit_code == 0, ok.output
@@ -196,5 +196,5 @@ def test_history_of_unknown_strategy_errors(runner, cli_env):
     runner.invoke(app, ["db", "init"])
     _seed_registry(cli_env)
     result = runner.invoke(app, ["registry", "history", "nope"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "no strategy with id" in result.output

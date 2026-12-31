@@ -71,7 +71,7 @@ def test_list_and_show(runner, workdir):
     assert shown.exit_code == 0, shown.output
     assert "sod check" in shown.output and "MSFT.US" in shown.output
     missing = runner.invoke(app, ["reconcile", "show", "rec_nope"])
-    assert missing.exit_code == 1
+    assert missing.exit_code == 2
 
 
 def test_run_checks_a_portfolio_through_its_gateway(runner, workdir, monkeypatch):
@@ -94,7 +94,7 @@ def test_run_checks_a_portfolio_through_its_gateway(runner, workdir, monkeypatch
 
 def test_run_refuses_an_unlisted_portfolio_and_a_bad_kind(runner, workdir):
     out = runner.invoke(app, ["reconcile", "run", "--portfolio", "pf_other"])
-    assert out.exit_code == 1 and "no IB Gateway lists" in out.output
+    assert out.exit_code == 2 and "no IB Gateway lists" in out.output
     bad = runner.invoke(app, ["reconcile", "run", "--portfolio", "pf_default", "--kind", "x"])
     assert bad.exit_code == 2
 
@@ -130,7 +130,7 @@ def test_settle_stop_books_the_fill_a_person_read_at_the_broker(runner, workdir)
         [fill] = state.sql("SELECT price, quantity FROM fills WHERE order_client_id = 'e1:stop'")
     assert (fill["price"], fill["quantity"]) == (180, 10)
     again = runner.invoke(app, [*base, "--not-filled"])
-    assert again.exit_code == 1 and "already ended" in again.output
+    assert again.exit_code == 2 and "already ended" in again.output
 
 
 def test_settle_stop_marks_a_stop_that_never_filled(runner, workdir):

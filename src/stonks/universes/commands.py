@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 import typer
 from rich.table import Table
@@ -24,7 +24,6 @@ from stonks.cli_common import (
     call,
     check_tickers,
     console,
-    err_console,
     json_object,
     print_json,
     shell_principal,
@@ -77,9 +76,8 @@ def _date(value: str | None, flag: str) -> date | None:
         raise typer.BadParameter(f"{flag} must be YYYY-MM-DD, got {value!r}") from None
 
 
-def _fail(message: str) -> None:
-    err_console.print(f"[red]{message}[/red]")
-    raise typer.Exit(code=1)
+def _fail(message: str) -> NoReturn:
+    raise typer.BadParameter(message) from None
 
 
 def ensure_source(settings: Any, source_id: str) -> Any:

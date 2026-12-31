@@ -103,8 +103,8 @@ def test_create_from_csv_and_unknown_ids(runner, env):
     csv.write_text("ticker,start_date,end_date\nUP.US,2020-01-01,\nOLD.US,2010-01-01,2019-01-01\n")
     r = _run(runner, "universe", "create", "fromcsv", "--csv", str(csv))
     assert r.exit_code == 0, r.output
-    assert _run(runner, "universe", "show", "nope").exit_code == 1
-    assert _run(runner, "universe", "members", "nope").exit_code == 1
+    assert _run(runner, "universe", "show", "nope").exit_code == 2
+    assert _run(runner, "universe", "members", "nope").exit_code == 2
     bad = _run(runner, "universe", "create", "r", "--kind", "rule", "--spec", '{"min_adv": 1}')
     assert bad.exit_code != 0
 
@@ -142,7 +142,7 @@ def test_update_and_history(runner, env):
     assert history.exit_code == 0, history.output
     assert "OLD.US" in history.output and "2020-01-02" in history.output
     assert "2021-01-04" in history.output
-    assert _run(runner, "universe", "history", "nope").exit_code == 1
+    assert _run(runner, "universe", "history", "nope").exit_code == 2
 
 
 def test_import_index_history(runner, env):

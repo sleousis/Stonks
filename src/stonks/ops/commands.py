@@ -176,7 +176,9 @@ def backup(
     why = (reason or "").strip() or NO_REASON
     if server:
         if dest is not None or no_prune:
-            _fail("--dest and --no-prune apply to a local backup only, not with --server")
+            raise typer.BadParameter(
+                "--dest and --no-prune apply to a local backup only, not with --server"
+            )
         _server_backup(server, why)
         return
     settings = _settings(config)
