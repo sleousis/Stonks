@@ -355,4 +355,4 @@ def test_the_cli_turns_timestamps_on_and_shows_a_failure(state, cli, monkeypatch
     assert "the service did not answer" in plain.output
 
     assert cli("timestamps", record.id, "--off").exit_code == 0
-    assert cli("stamp").output.strip() == "no record has outside timestamps on"
+    assert cli("stamp").stdout.strip() == "no record has outside timestamps on"

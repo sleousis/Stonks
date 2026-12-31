@@ -139,8 +139,8 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 
 | ID | Requirement | Priority | Status | Evidence or source |
 |---|---|---|---|---|
-| REQ-LAB-SIG-1 | The signal IC job reports rank IC, ICIR, decay, quantile spread and turnover of a strategy's scores, with forward returns starting at the next open and never past the window end. | must | existing | P5, `lab/signal_eval.py`, `tests/unit/test_signal_eval.py:47,59,73,87` |
-| REQ-LAB-SIG-2 | IC standard errors are HAC (Newey-West) and handle gaps in the date series. | must | existing | `lab/signal_eval.py:369-400`, `stats/hac.py` |
+| REQ-LAB-SIG-1 | The signal IC job reports rank IC, ICIR, decay, quantile spread and turnover of a strategy's scores, with forward returns starting at the next open and never past the window end. | must | existing | P5, `lab/signal_eval.py`, `features/forward_returns.py` (one rule with the tear sheet, also for stocks and crypto together), `tests/unit/test_signal_eval.py`, `tests/unit/test_forward_returns.py` |
+| REQ-LAB-SIG-2 | IC standard errors are HAC (Newey-West) and handle gaps in the date series. | must | existing | `stats/cross_section.py` `mean_se`, `stats/hac.py`, `tests/unit/test_signal_eval.py::test_hac_se_is_gap_aware` |
 | REQ-LAB-SIG-3 | A date with fewer than `min_names` scored names (default 5) has no IC. | must | existing | `app/signals.py:40` |
 | REQ-LAB-SIG-4 | Signal IC runs from the CLI (`stonks lab ic`), the API (`POST /api/lab/signal-ic`), MCP (`run_signal_ic`) and the console (`/lab/signal-ic`). | must | existing | `cli.py:1543`, `api/routers/signals.py:19`, `mcp/tools/jobs.py:400`, `web/src/app/pages/lab/lab.routes.ts` |
 | REQ-LAB-SIG-5 | The `event_study` and `vs_random` survival tests judge the signal against baseline drift and against random entries. | must | existing | P5, P6, `lab/survival/event_study.py`, `lab/survival/vs_random.py` |

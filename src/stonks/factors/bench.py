@@ -37,7 +37,7 @@ looked at survives across runs and later tests can deflate for it.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Literal
 
@@ -46,6 +46,7 @@ import pandas as pd
 
 from stonks.backtest.costs import CostModelSettings
 from stonks.core.cancel import checkpoint
+from stonks.core.json_safe import json_safe
 from stonks.core.progress import step
 from stonks.factors.base import Factor
 from stonks.factors.engine import PanelRequest
@@ -53,19 +54,16 @@ from stonks.factors.likeness import alike_groups, likeness_dates, likeness_matri
 from stonks.factors.panels import FactorEngine
 from stonks.factors.tearsheet import (
     TearSheetOptions,
-    _clean,
-    _common_asset_class,
-    _hac_lags,
-    _horizon_summary,
-    _label_panels,
-    _periods,
-    _spread_after_costs,
+    calendar_of,
     data_evidence,
+    forward_panels,
+    period_ics,
+    spread_after_costs,
 )
-from stonks.features.volatility import periods_per_year
-from stonks.lab.signal_eval import MIN_UNIVERSE
+from stonks.features.forward_returns import NoSharedTimeError
 from stonks.lab.trials import LabRunSpec, TrialLedger, TrialRecord
 from stonks.logging import get_logger
+from stonks.stats.cross_section import MIN_UNIVERSE, horizon_ic, overlap_lags
 from stonks.stats.multiple_testing import benjamini_hochberg
 
 __all__ = [
@@ -208,7 +206,7 @@ class BenchResult:
         return out
 
     def to_dict(self) -> dict[str, Any]:
-        return _clean(asdict(self) | {"counts": self.counts()})
+        return json_safe(asdict(self) | {"counts": self.counts()})
 
 
 def two_sided_p(t_stat: float) -> float:
@@ -297,20 +295,22 @@ def factor_bench(
         note = f"needs at least {MIN_UNIVERSE} tickers, got {len(request.universe)}"
         return BenchResult(**base, status="n/a", note=note)
     engine = engine or FactorEngine(lake)
-    with step("prices", "Reading prices", weight=1):
-        labels = _label_panels(lake, request, sorted({*opts.horizons, every_bars}))
-    sampled = pd.DatetimeIndex(labels[every_bars].index[::every_bars])
+    try:
+        with step("prices", "Reading prices", weight=1):
+            forward = forward_panels(lake, request, opts.horizons, every_bars)
+    except NoSharedTimeError as exc:
+        return BenchResult(**base, status="n/a", note=str(exc))
+    sampled = forward.dates
     if sampled.empty:
         return BenchResult(**base, status="n/a", note="no bars in the window")
-    ahead = {h: panel.reindex(sampled) for h, panel in labels.items()}
-    asset_class = _common_asset_class(lake, request)
-    bars_year = periods_per_year(asset_class, request.interval)
+    ahead = forward.by_horizon
+    asset_class, bars_year = calendar_of(lake, request, mixed=forward.mixed)
     compared = likeness_dates(len(sampled), len(factors), len(request.universe))
 
+    panels = _each_panel(engine, factors, request, sampled)
+
     def score(factor: Factor) -> tuple[_Scored, np.ndarray]:
-        scores = engine.panel(factor, request, dates=sampled).reindex(
-            index=sampled, columns=list(request.universe)
-        )
+        scores = panels(factor).reindex(index=sampled, columns=list(request.universe))
         _, by_year = data_evidence(
             factor,
             lake,
@@ -323,18 +323,23 @@ def factor_bench(
         turn = factor.direction
         summaries, ic = [], pd.Series(dtype=float)
         for h in opts.horizons:
-            summary, by_date = _horizon_summary(h, scores, ahead[h], opts)
+            summary, by_date = horizon_ic(
+                scores.to_numpy(float),
+                ahead[h].to_numpy(float),
+                h,
+                every_bars=every_bars,
+                n_quantiles=opts.n_quantiles,
+                min_names=min_names,
+            )
             summaries.append(summary)
             if h == horizon:
-                ic = by_date
+                ic = pd.Series(by_date, index=sampled)
         main = summaries[opts.horizons.index(horizon)]
-        lags = _hac_lags(horizon, every_bars)
-        periods = _periods(factor, scores, ahead[horizon], ic, opts, lags)
+        lags = overlap_lags(horizon, every_bars)
+        periods = period_ics(factor, scores, ahead[horizon], ic, opts, lags)
         post = next((p.mean_ic for p in periods if p.period == "post_publication"), None)
         net = (
-            _spread_after_costs(
-                scores, ahead[every_bars], opts, turn, costs, asset_class, bars_year
-            )
+            spread_after_costs(scores, ahead[every_bars], opts, turn, costs, asset_class, bars_year)
             if costs is not None
             else None
         )
@@ -407,6 +412,29 @@ def factor_bench(
         likeness_dates=len(compared),
         evidence=_bench_evidence(factors, lake, request),
     )
+
+
+def _each_panel(
+    engine: FactorEngine, factors: Sequence[Factor], request: PanelRequest, dates: pd.DatetimeIndex
+) -> Callable[[Factor], pd.DataFrame]:
+    """The panels of ``factors``, asked for in their order, from shared
+    reads. When a shared read fails, each factor left is read alone, so a
+    factor that cannot be computed never takes another with it."""
+    shared = engine.panels(factors, request, dates=dates)
+    together = True
+
+    def panel(factor: Factor) -> pd.DataFrame:
+        nonlocal together
+        if together:
+            try:
+                return next(shared)
+            except Exception as exc:
+                checkpoint()  # a cancel cuts the running query short
+                _log.info("factor.bench.read_alone", factor=factor.id, error=str(exc))
+                together = False
+        return engine.panel(factor, request, dates=dates)
+
+    return panel
 
 
 def _by_year(ic: pd.Series, turn: int) -> list[BenchYear]:

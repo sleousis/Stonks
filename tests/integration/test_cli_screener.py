@@ -60,7 +60,7 @@ def test_run_save_list_delete(runner, workdir):
     assert "CCC.US" not in res.output
     saved = runner.invoke(app, ["screener", "save", "Tech", "--spec", spec])
     assert saved.exit_code == 0, saved.output
-    sid = saved.output.split()[1]
+    sid = saved.stdout.split()[1]
     listed = runner.invoke(app, ["screener", "list"])
     assert sid in listed.output
     again = runner.invoke(app, ["screener", "run", "--screen", sid, "--as-of", AS_OF])
@@ -101,7 +101,7 @@ def test_screen_alerts_from_the_shell(runner, workdir):
     spec = json.dumps({"filters": [{"metric": "price", "min": 19.5}]})
     saved = runner.invoke(app, ["screener", "save", "Pricey", "--spec", spec])
     assert saved.exit_code == 0, saved.output
-    sid = saved.output.split()[1]
+    sid = saved.stdout.split()[1]
     bad = runner.invoke(app, ["screener", "alert", sid, "--weekly", "someday"])
     assert bad.exit_code != 0
     on = runner.invoke(app, ["screener", "alert", sid, "--weekly", "fri"])
