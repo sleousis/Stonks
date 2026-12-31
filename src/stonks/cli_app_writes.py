@@ -444,6 +444,44 @@ def rank_test(
         )
 
 
+def factor_bench(
+    app: RunningApp,
+    *,
+    factors: str,
+    start: str,
+    end: str,
+    tickers: str | None,
+    universe_id: str | None,
+    interval: str,
+    horizon: int,
+    horizons: str,
+    every_bars: int,
+    q: float,
+    no_record: bool,
+    json_path: str | None,
+) -> None:
+    """Queue the factor bench in the running app."""
+    from stonks.cli import _parse_tickers
+    from stonks.cli_factors import _ints
+
+    if json_path is not None:
+        app.refuse("--json is written by this shell only. Leave it out to queue the bench there")
+    body = _given(
+        factors=factors,
+        start=start,
+        end=end,
+        universe=_parse_tickers(tickers) or None,
+        universe_id=universe_id,
+        interval=interval,
+        horizon=horizon,
+        horizons=_ints(horizons, "--horizons"),
+        every_bars=every_bars,
+        q=q,
+        record=not no_record,
+    )
+    app.job("/api/factors/bench", body, what="factor bench")
+
+
 def ranking_model_save(app: RunningApp, *, name: str, recipe: Path) -> None:
     from stonks.cli_ranking_models import read_recipe
 

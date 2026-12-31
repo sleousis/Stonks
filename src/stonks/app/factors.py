@@ -23,6 +23,7 @@ from stonks.app.evidence_views import (
     EvidenceView,
     YearCoverageView,
 )
+from stonks.app.factor_bench_views import FactorBenchView
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.rank_test_views import RankTestView
 from stonks.app.ranking import RankedSystem, RankingService, build_factor
@@ -70,17 +71,22 @@ from stonks.lab.research_trials import (
 )
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
+from stonks.universes.store import UniverseStore
 
 FACTOR_TEARSHEET_JOB = "factor_tearsheet"
 #: Values on a date for many names, or for a slow formula (REQ-UNIV-FAC-15).
 FACTOR_VALUES_JOB = "factor_values"
 #: A rank test (REQ-LEAD-RANK-7), queued because it may read 5,000 names.
 RANK_TEST_JOB = "factor_rank_test"
+#: The factor bench (REQ-UNIV-FAC-21).
+FACTOR_BENCH_JOB = "factor_bench"
 
 _log = get_logger("stonks.app.factors")
 
 MAX_HORIZON_BARS = 504
 MAX_UNIVERSE = 5000
+#: The most factors of one bench. The whole library is about 200.
+MAX_BENCH_FACTORS = 400
 
 _VALUES_AS_JOB = "Run it as a background job (POST /api/factors/values/jobs)."
 
@@ -219,6 +225,12 @@ class FactorSourcesView(BaseModel):
     sources: list[ValueSourceView]
 
 
+def _checked_horizons(value: list[int]) -> list[int]:
+    if any(h < 1 or h > MAX_HORIZON_BARS for h in value):
+        raise ValueError(f"horizons must be 1-{MAX_HORIZON_BARS} bars")
+    return sorted(set(value))
+
+
 class FactorTearSheetRequest(_UniverseMixin):
     factor: FactorText
     start: date
@@ -235,9 +247,7 @@ class FactorTearSheetRequest(_UniverseMixin):
     @field_validator("horizons")
     @classmethod
     def _horizons(cls, value: list[int]) -> list[int]:
-        if any(h < 1 or h > MAX_HORIZON_BARS for h in value):
-            raise ValueError(f"horizons must be 1-{MAX_HORIZON_BARS} bars")
-        return sorted(set(value))
+        return _checked_horizons(value)
 
     @model_validator(mode="after")
     def _window(self) -> Self:
@@ -277,13 +287,21 @@ class FactorBenchRequest(_UniverseMixin):
     start: date
     end: date
     interval: str = "1d"
+    #: The horizon tested and labelled, in bars.
     horizon: int = Field(default=21, ge=1, le=MAX_HORIZON_BARS)
+    #: More horizons to show beside it. They are not tested.
+    horizons: list[int] = Field(default=[1, 5, 21, 63], max_length=10)
     every_bars: int = Field(default=5, ge=1, le=MAX_HORIZON_BARS)
     #: The false discovery rate for Benjamini-Hochberg.
     q: float = Field(default=0.1, gt=0.0, lt=1.0)
     min_names: int = Field(default=5, ge=2, le=1000)
     #: Count every factor as a trial in the ledger (P2). Off only for a dry look.
     record: bool = True
+
+    @field_validator("horizons")
+    @classmethod
+    def _horizons(cls, value: list[int]) -> list[int]:
+        return _checked_horizons(value)
 
     @model_validator(mode="after")
     def _window(self) -> Self:
@@ -476,6 +494,12 @@ def _interval(code: str) -> Interval:
         raise ValidationError(f"invalid interval {code!r}: {exc}") from None
 
 
+def _bench_list(text: str) -> str:
+    """The factors of a bench, with ``all`` written out as every set."""
+    spec = text.strip()
+    return ",".join(factor_sets()) if spec == "all" else spec
+
+
 def _set_of() -> dict[str, str]:
     return {fid: name for name, ids in factor_sets().items() for fid in ids}
 
@@ -587,6 +611,14 @@ class FactorService:
             runner.register(
                 RANK_TEST_JOB,
                 self._handle_rank_test,
+                cancellable=True,
+                operation=False,  # research: it waits while memory is short (LEAD8)
+                restart="rerun",
+                fair_share=True,
+            )
+            runner.register(
+                FACTOR_BENCH_JOB,
+                self._handle_bench,
                 cancellable=True,
                 operation=False,  # research: it waits while memory is short (LEAD8)
                 restart="rerun",
@@ -874,7 +906,7 @@ class FactorService:
             _check_currency(cut, lake, names)
         return len(names)
 
-    def _check_size(self, request: RankTestRequest, n_tickers: int) -> None:
+    def _check_size(self, request: RankTestRequest | FactorBenchRequest, n_tickers: int) -> None:
         """REQ-LAB-PERF-1: up to 5,000 names on daily bars, the lab's own
         limit on any other interval, and the lab's longest window."""
         try:
@@ -1023,7 +1055,9 @@ class FactorService:
         second = self.rank_test(other, owner_id=owner_id, job_id=job_id)
         return first, second
 
-    def _before_lockbox(self, request: RankTestRequest) -> tuple[RankTestRequest, date | None]:
+    def _before_lockbox[R: (RankTestRequest, FactorBenchRequest)](
+        self, request: R
+    ) -> tuple[R, date | None]:
         """``request`` ending the day before the lab's lockbox, and the
         lockbox start when the window was cut (REQ-LEAD-RANK-8). A window
         that starts inside the lockbox is refused."""
@@ -1035,7 +1069,7 @@ class FactorService:
         last = start - timedelta(days=1)
         if request.start >= last:
             raise ValidationError(
-                f"rank tests stop before the lockbox, which starts on {start}: "
+                f"these tests stop before the lockbox, which starts on {start}: "
                 f"start the window before {last}"
             )
         return request.model_copy(update={"end": last}), start
@@ -1130,32 +1164,90 @@ class FactorService:
 
     # ---- the factor bench ----------------------------------------------------------
 
-    def bench(self, request: FactorBenchRequest, *, owner_id: str | None = None) -> BenchResult:
-        """Score every named factor, label it with FDR and, unless
-        ``record`` is off, count each one in the trial ledger."""
-        spec = request.factors.strip()
-        if spec == "all":
-            spec = ",".join(factor_sets())
-        factors = self._factors(spec, owner_id)
-        interval = _interval(request.interval)
+    def submit_bench(self, request: FactorBenchRequest, *, owner_id: str | None = None) -> Job:
+        """Queue a bench. Everything a person got wrong is refused here: the
+        factors, the window, the universe and its size. A saved ranking
+        system runs as it is now, whatever is edited while it waits."""
+        if self._runner is None:  # pragma: no cover - wiring error
+            raise RuntimeError("FactorService has no job runner")
+        spec = _bench_list(request.factors)
+        request = request.model_copy(
+            update={"factors": RankingService(self._ctx).freeze_list(owner_id, spec)}
+        )
+        self._bench_factors(request, owner_id)
+        _interval(request.interval)
+        self._check_universe(owner_id, request)
+        self.bench_size(request)
+        return self._runner.submit(
+            FACTOR_BENCH_JOB, request.model_dump(mode="json"), owner_id=owner_id
+        )
+
+    def bench_size(self, request: FactorBenchRequest) -> int:
+        """How many names the bench reads, refused when that is too many."""
+        cut, _ = self._before_lockbox(request)
         with self._ctx.lake() as lake:
-            panel_request = self._panel_request(lake, request, interval)
+            names = self._panel_request(lake, cut, _interval(cut.interval)).universe
+        self._check_size(cut, len(names))
+        return len(names)
+
+    def _handle_bench(self, params: dict[str, Any], ctx: JobContext) -> FactorBenchView:
+        return FactorBenchView.of(self.bench(FactorBenchRequest.model_validate(params), job=ctx))
+
+    def _bench_factors(self, request: FactorBenchRequest, owner_id: str | None) -> list[Factor]:
+        factors = self._factors(_bench_list(request.factors), owner_id)
+        if len(factors) > MAX_BENCH_FACTORS:
+            raise ValidationError(
+                f"{len(factors)} factors are more than one bench takes ({MAX_BENCH_FACTORS})"
+            )
+        return factors
+
+    def bench(
+        self,
+        request: FactorBenchRequest,
+        *,
+        owner_id: str | None = None,
+        job: JobContext | None = None,
+    ) -> BenchResult:
+        """Score every named factor, label it with FDR and, unless
+        ``record`` is off, count each one in the trial ledger. The window
+        stops the day before the lab's lockbox. A cancel of ``job`` stops
+        the query that is running, and counts nothing."""
+        factors = self._bench_factors(request, owner_id)
+        interval = _interval(request.interval)
+        request, lockbox = self._before_lockbox(request)
+        with self._ctx.lake() as lake, _interruptible(job, lake):
+            with step("names", "Finding the names", weight=1):
+                panel_request = self._panel_request(lake, request, interval)
+                self._check_size(request, len(panel_request.universe))
             result = factor_bench(
                 factors,
                 lake,
                 panel_request,
                 horizon=request.horizon,
+                horizons=request.horizons,
                 every_bars=request.every_bars,
                 q=request.q,
                 min_names=request.min_names,
                 engine=FactorEngine(lake, self.cache),
+                costs=self._ctx.settings.backtest.costs,
             )
-        if not request.record or result.status != "ok":
+        if job is not None:
+            job.check_cancelled()  # an interrupted read may look like missing data
+        if request.record and result.status == "ok":
+            result = self._record_bench(result, job.job_id if job is not None else None)
+        return replace(result, lockbox_start=lockbox.isoformat() if lockbox is not None else None)
+
+    def _record_bench(self, result: BenchResult, job_id: str | None) -> BenchResult:
+        """A failed ledger write is logged; the result still returns, with no
+        ``run_id``, so the reader sees that the tries were not counted."""
+        try:
+            with self._ctx.state() as state:
+                state.migrate()  # idempotent: a fresh install may not have the ledger yet
+                ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
+                return record_bench(ledger, result, job_id=job_id)
+        except Exception as exc:
+            _log.warning("factor.bench_trials_failed", error=str(exc), job_id=job_id)
             return result
-        with self._ctx.state() as state:
-            state.migrate()  # idempotent: a fresh install may not have the ledger yet
-            ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
-            return record_bench(ledger, result)
 
     # ---- separate sell rank --------------------------------------------------------
 
@@ -1225,8 +1317,14 @@ class FactorService:
             UniverseAccess(self._ctx).check_usable(owner_id, request.universe_id)
 
     def _known_universe(self, lake: Any, universe_id: str) -> None:
-        if universe_id not in lake.universe_ids():
-            raise NotFoundError(f"no universe {universe_id!r}")
+        if universe_id in lake.universe_ids():
+            return
+        if UniverseStore(lake).exists(universe_id):
+            raise ValidationError(
+                f"The universe {universe_id!r} has no members yet. "
+                "Update it on the Universes page, then try again."
+            )
+        raise NotFoundError(f"no universe {universe_id!r}")
 
     def _tickers_at(self, lake: Any, request: _UniverseMixin, day: date) -> list[str]:
         if request.universe is not None:

@@ -287,3 +287,59 @@ def test_only_the_parts_asked_for_are_requested():
         if part in url
     }
     assert len(session.calls) == len(asked) == 3
+
+
+def _all_routes() -> dict[str, _Response]:
+    return {
+        "/fundamentals/": _Response(200, _load("aapl_fundamentals.json")),
+        "/div/": _Response(200, _load("aapl_dividends.json")),
+        "/splits/": _Response(200, _load("aapl_splits.json")),
+        "/historical-market-cap/": _Response(200, _load("aapl_market_cap.json")),
+        "/news": _Response(200, _load("aapl_news.json")),
+        "/insider-transactions": _Response(200, _load("aapl_insider.json")),
+        "/sentiments": _Response(200, _load("aapl_sentiments.json")),
+    }
+
+
+class _ParamsSession(_RoutingSession):
+    def __init__(self, routes: dict[str, _Response]) -> None:
+        super().__init__(routes)
+        self.asked: set[tuple[str, tuple[tuple[str, str], ...]]] = set()
+
+    def get(self, url, params=None, timeout=None):
+        self.asked.add((url, tuple(sorted((params or {}).items()))))
+        return super().get(url, params, timeout)
+
+
+def test_both_ways_to_read_a_company_ask_the_same_and_give_the_same():
+    from stonks.ingest.metadata_bundle import METADATA_PARTS
+
+    nightly, backfill = _ParamsSession(_all_routes()), _ParamsSession(_all_routes())
+    bundle = EodhdDataSource(api_key="k", session=nightly).fetch_metadata(  # type: ignore[arg-type]
+        "AAPL.US"
+    )
+    data = EodhdDataSource(api_key="k", session=backfill).fetch_company_data(  # type: ignore[arg-type]
+        "AAPL.US", METADATA_PARTS
+    )
+    assert nightly.asked == backfill.asked
+    assert bundle == data.metadata
+
+
+@pytest.mark.parametrize(("status", "named"), [(500, ("news",)), (400, ("news",)), (404, ())])
+def test_a_part_that_could_not_be_read_is_named(status, named):
+    routes = _all_routes() | {"/news": _Response(status, "no")}
+    source = EodhdDataSource(  # type: ignore[arg-type]
+        api_key="k", max_retries=1, session=_RoutingSession(routes)
+    )
+    bundle = source.fetch_metadata("AAPL.US")
+    assert bundle.news == () and bundle.profile is not None
+    assert bundle.failed_parts == named
+
+
+def test_a_full_insider_answer_is_reported_as_probably_cut(capsys):
+    row = _load("aapl_insider.json")[0]
+    for count, warned in ((999, False), (1000, True)):
+        routes = _all_routes() | {"/insider-transactions": _Response(200, [row] * count)}
+        source = EodhdDataSource(api_key="k", session=_RoutingSession(routes))  # type: ignore[arg-type]
+        source.fetch_metadata_parts("AAPL.US", ("insiders",))
+        assert ("eodhd.answer_full" in capsys.readouterr().out) is warned

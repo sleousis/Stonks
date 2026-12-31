@@ -13,10 +13,12 @@ from stonks.ingest.backfill.base import (
     BackfillContext,
     BackfillPhase,
     Outcome,
+    pipeline_outcome,
 )
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import Unit, UnitSpec
+from stonks.ingest.sources.paging import MAX_PAGES
 
 #: Rows per page (the vendor's maximum).
 PAGE = 1000
@@ -62,12 +64,15 @@ class IdMappingPhase(BackfillPhase):
         for unit, (offset, page) in fetched:
             replay = ReplaySource(ctx.source.source_id, {f"{unit.key}:{offset}": page})
             result = ctx.make_pipeline(replay).run_identifiers(unit.key, offset, PAGE)
-            if result.tickers_failed:
-                out[unit.key] = Outcome(error=f"ingest run {result.run_id} failed")
-                continue
+            rows = len(page.rows)
             nxt = offset + page.size
-            if page.size == 0 or nxt >= page.total:
-                out[unit.key] = Outcome(rows=len(page.rows))
+            # without a total, a page that is not full is the last one
+            last = page.size < PAGE if page.total is None else nxt >= page.total
+            if page.size == 0 or last:
+                step = Outcome(rows=rows)
+            elif nxt >= PAGE * MAX_PAGES:
+                step = Outcome(error=f"{unit.key} has more than {MAX_PAGES} pages of identifiers")
             else:
-                out[unit.key] = Outcome(rows=len(page.rows), finished=False, cursor=str(nxt))
+                step = Outcome(rows=rows, finished=False, cursor=str(nxt))
+            out[unit.key] = pipeline_outcome(result, f"{unit.key}:{offset}", rows, stored=step)
         return out
