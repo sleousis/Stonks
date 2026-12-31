@@ -19,7 +19,7 @@ import pandas as pd
 
 from stonks.core.cancel import checkpoint
 from stonks.core.timeutil import day_end, day_start
-from stonks.factors.base import ExpressionFactor, Factor, ScorecardFactor, ScorecardTable
+from stonks.factors.base import Factor, ScorecardFactor, ScorecardTable, shared_formula
 from stonks.factors.cache import PanelCache, PanelKey, data_fingerprint, slot_of
 from stonks.factors.engine import PanelRequest, warmup_days
 from stonks.factors.leaf_panels import iter_node_panels
@@ -94,9 +94,9 @@ class FactorEngine:
                     _log.debug("factor.cache.hit", factor=factor.id)
                     found[i] = kept
         formulas = {
-            i: factor.node
+            i: node
             for i, factor in enumerate(factors)
-            if i not in found and isinstance(factor, ExpressionFactor)
+            if i not in found and (node := shared_formula(factor)) is not None
         }
         shared = iter_node_panels(
             list(formulas.values()), self.lake, request, None if self.cache is not None else dates

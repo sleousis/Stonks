@@ -1,10 +1,10 @@
 kind = "fixed"
-link = "/lab/factors"
+link = "/lab"
 
 [title]
 en = "Stocks and crypto together get honest results"
 el = "Μετοχές και κρυπτονομίσματα μαζί, με σωστά αποτελέσματα"
 
 [body]
-en = "A factor's tear sheet over a mix of stocks and crypto counted some days twice for the stocks, so its curves ended too high. Now every name is measured over the same days, and no day counts twice. Run such a tear sheet again to see the right numbers. Results for only stocks or only crypto stay about the same."
-el = "Η συνοπτική αναφορά ενός παράγοντα για μετοχές και κρυπτονομίσματα μαζί μετρούσε κάποιες ημέρες των μετοχών δύο φορές, και οι καμπύλες της έβγαιναν πιο ψηλά. Τώρα όλα μετριούνται στις ίδιες ημέρες και καμία ημέρα δεν μετρά δύο φορές. Τρέξτε ξανά μια τέτοια αναφορά για να δείτε τα σωστά νούμερα. Τα αποτελέσματα μόνο για μετοχές ή μόνο για κρυπτονομίσματα μένουν περίπου τα ίδια."
+en = "A factor's tear sheet over a mix of stocks and crypto counted some days twice for the stocks, so its curves ended too high. Now every name is measured over the same days, and no day counts twice. Run such a tear sheet again to see the right numbers."
+el = "Η συνοπτική αναφορά ενός παράγοντα για μετοχές και κρυπτονομίσματα μαζί μετρούσε κάποιες ημέρες των μετοχών δύο φορές, και οι καμπύλες της έβγαιναν πιο ψηλά. Τώρα όλα μετριούνται στις ίδιες ημέρες και καμία ημέρα δεν μετρά δύο φορές. Τρέξτε ξανά μια τέτοια αναφορά για να δείτε τα σωστά νούμερα."

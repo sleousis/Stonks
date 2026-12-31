@@ -218,7 +218,7 @@ def test_google_push_connects_picks_a_calendar_pushes_and_revokes(
 
 def _push_jobs(client):
     runner = client.app.state.services.runner
-    return [j for j in runner.store.list(limit=100) if j.kind == CALENDAR_PUSH_JOB]
+    return runner.store.list(kind=CALENDAR_PUSH_JOB, limit=100).items
 
 
 def _pushes_done(client):

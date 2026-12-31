@@ -55,6 +55,7 @@ __all__ = [
     "ScorecardFactor",
     "ScorecardTable",
     "factor_values",
+    "shared_formula",
 ]
 
 FactorKind = Literal["expression", "fundamental", "screen", "ranking", "model"]
@@ -288,6 +289,17 @@ class ExpressionFactor(Factor):
         return f"ExpressionFactor({self.id!r}, {self.expression!r})"
 
 
+def shared_formula(factor: Factor) -> Node | None:
+    """The formula that is all of ``factor``, so it can share a read of the
+    bars with others. ``None`` for a factor with code of its own."""
+    own = type(factor)
+    if isinstance(factor, ExpressionFactor) and (
+        own.panel is ExpressionFactor.panel and own.values_at is ExpressionFactor.values_at
+    ):
+        return factor.node
+    return None
+
+
 def factor_values(
     factors: Sequence[Factor],
     lake: Any,
@@ -297,7 +309,7 @@ def factor_values(
 ) -> list[dict[str, float]]:
     """:meth:`Factor.values_at` of each of ``factors``, in their order.
     Formulas share one read of the bars."""
-    formulas = {i: f.node for i, f in enumerate(factors) if isinstance(f, ExpressionFactor)}
+    formulas = {i: node for i, f in enumerate(factors) if (node := shared_formula(f)) is not None}
     shared = latest_values_each(list(formulas.values()), lake, tickers, as_of, interval=interval)
     found = dict(zip(formulas, shared, strict=True))
     return [

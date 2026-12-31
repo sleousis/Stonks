@@ -507,10 +507,10 @@ class ScreenData:
     def _formulas(self) -> dict[str, dict[str, float]]:
         """The values of every formula factor among :attr:`metrics`, from one
         read of the bars."""
-        from stonks.factors.base import ExpressionFactor, factor_values
+        from stonks.factors.base import factor_values, shared_formula
 
         named = [self._metric(m).factor for m in self.metrics]
-        formulas = {f.id: f for f in named if isinstance(f, ExpressionFactor)}
+        formulas = {f.id: f for f in named if f is not None and shared_formula(f) is not None}
         found = factor_values(list(formulas.values()), self.lake, self.tickers, self._decision)
         return dict(zip(formulas, found, strict=True))
 

@@ -28,7 +28,7 @@ from typing import Any, Literal, get_args
 import numpy as np
 import pandas as pd
 
-from stonks.factors.base import ExpressionFactor, Factor
+from stonks.factors.base import Factor, shared_formula
 from stonks.factors.engine import PanelRequest
 from stonks.factors.expression import Field, Node, next_open_label
 from stonks.factors.leaf_panels import node_panels
@@ -87,7 +87,9 @@ def factor_dataset(
         )
     engine = engine or FactorEngine(lake)
     columns = list(request.universe)
-    nodes: dict[str, Node] = {f.id: f.node for f in factors if isinstance(f, ExpressionFactor)}
+    nodes: dict[str, Node] = {
+        f.id: node for f in factors if (node := shared_formula(f)) is not None
+    }
     if label_horizon is not None:
         nodes[LABEL] = next_open_label(label_horizon)
     # the opens say which bars the window has

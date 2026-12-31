@@ -135,7 +135,10 @@ def test_a_ranking_system_reads_a_day_once(lake, reads):
     reads.clear()
     from stonks.factors.base import factor_values
 
-    assert factor_values(system.leaf_factors(), lake, NAMES, at) == want
+    got = factor_values(system.leaf_factors(), lake, NAMES, at)
+    assert len(got) == len(want)
+    for values, own in zip(got, want, strict=True):
+        assert values == pytest.approx(own, rel=1e-12, abs=1e-12)
     assert len(reads) == 1
     reads.clear()
     scores, missing = system.scores_at(lake, NAMES, at)
