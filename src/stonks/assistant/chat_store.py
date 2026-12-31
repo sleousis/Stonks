@@ -31,6 +31,11 @@ TITLE_MAX = 80
 WRITE_AUDIT_ACTION = "assistant.write"
 
 
+#: The suggested-order cards in a message's ``meta``. A card belongs to the
+#: chat its draft was made in: only there does its status follow the order.
+CARDS_KEY = "suggestedOrders"
+
+
 class ConversationNotFound(LookupError):
     """No such conversation, or it belongs to someone else."""
 
@@ -1705,7 +1710,7 @@ class ChatStore:
             row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
         if not row:
             return []
-        cards = json.loads(row[0]["meta_json"] or "{}").get("suggestedOrders")
+        cards = json.loads(row[0]["meta_json"] or "{}").get(CARDS_KEY)
         return [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
 
     def add_card(
@@ -1719,7 +1724,7 @@ class ChatStore:
             if not row:
                 return
             meta = dict(json.loads(row[0]["meta_json"] or "{}"))
-            cards = meta.get("suggestedOrders")
+            cards = meta.get(CARDS_KEY)
             kept = [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
             kept = [
                 {**c, "status": old_status, "replacedBy": new_id}
@@ -1728,7 +1733,7 @@ class ChatStore:
                 for c in kept
                 if c.get("draftId") != card.get("draftId")
             ]
-            meta["suggestedOrders"] = [*kept, card]
+            meta[CARDS_KEY] = [*kept, card]
             state.execute(
                 "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
             )
@@ -1795,12 +1800,10 @@ class ChatStore:
             if not row:
                 return
             meta = dict(json.loads(row[0]["meta_json"] or "{}"))
-            cards = meta.get("suggestedOrders")
+            cards = meta.get(CARDS_KEY)
             if not isinstance(cards, list):
                 return
-            meta["suggestedOrders"] = [
-                {**c, **extra} if c.get("draftId") == draft_id else c for c in cards
-            ]
+            meta[CARDS_KEY] = [{**c, **extra} if c.get("draftId") == draft_id else c for c in cards]
             state.execute(
                 "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
             )

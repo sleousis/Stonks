@@ -479,3 +479,44 @@ def test_chat_queue_13_a_confirmed_edit_withdraws_the_earlier_draft(
     listed = client.get("/api/orders/drafts", headers=alice).json()
     items = listed["items"] if isinstance(listed, dict) else listed
     assert [d["id"] for d in items if d["status"] == "pending"] == []
+
+
+def _branch(client, alice, cid: str):
+    last = client.get(f"{API}/conversations/{cid}", headers=alice).json()["messages"][-1]
+    return client.post(f"{API}/messages/{last['id']}/branch-to-new", headers=alice)
+
+
+def test_a_branched_chat_leaves_the_order_card_with_the_chat_that_made_it(
+    app, client, people, setup
+):
+    """The status of a card follows its order only in its own chat, so a copy
+    would show an answered order as still waiting."""
+    model, _, _ = setup
+    alice = people["alice"]["headers"]
+    cid = _draft_turn(app, client, alice, model, "c-00000071")
+    made = _branch(client, alice, cid)
+    assert made.status_code == 201, made.text
+    copied = client.get(f"{API}/conversations/{made.json()['id']}", headers=alice).json()
+    assert copied["messages"][-1]["content"] == "I drafted it for your approval."
+    assert not any((m.get("meta") or {}).get("suggestedOrders") for m in copied["messages"])
+    assert len(_cards(client, alice, cid)) == 1  # the first chat keeps it
+
+
+def test_a_branch_that_breaks_off_leaves_no_half_chat(app, client, people, setup, monkeypatch):
+    model, _, _ = setup
+    alice = people["alice"]["headers"]
+    cid = _draft_turn(app, client, alice, model, "c-00000072")
+    store = app.state.services.assistant_chat.store
+    real, copied = store.add_message, []
+
+    def breaks(*args: Any, **kwargs: Any) -> int:
+        copied.append(1)
+        if len(copied) == 3:
+            raise RuntimeError("the state file is gone")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(store, "add_message", breaks)
+    with pytest.raises(RuntimeError):
+        _branch(client, alice, cid)
+    listed = client.get(f"{API}/conversations", headers=alice).json()
+    assert [c["id"] for c in listed["items"]] == [cid]

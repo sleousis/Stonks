@@ -17,6 +17,7 @@ from stonks.app.assistant_views import (
 )
 from stonks.assistant import catalog
 from stonks.assistant.chat_store import (
+    CARDS_KEY,
     ConversationRow,
     InterruptRow,
     MessageRow,
@@ -83,7 +84,7 @@ def live_cards(meta: dict[str, Any], *, running: bool) -> dict[str, Any]:
     """``meta`` with each suggested-order card's trading-run line set from
     now (CHAT-MKT-10): a pending card waits only while a run writes, so the
     line goes once the run ends. The stored meta is left as it is."""
-    cards = meta.get("suggestedOrders")
+    cards = meta.get(CARDS_KEY)
     if not isinstance(cards, list):
         return meta
     fresh: list[Any] = []
@@ -94,7 +95,7 @@ def live_cards(meta: dict[str, Any], *, running: bool) -> dict[str, Any]:
             fresh.append(card)
         else:
             fresh.append(c)
-    return {**meta, "suggestedOrders": fresh}
+    return {**meta, CARDS_KEY: fresh}
 
 
 def message_view(m: MessageRow) -> MessageView:

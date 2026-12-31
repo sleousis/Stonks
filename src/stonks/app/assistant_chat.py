@@ -110,6 +110,7 @@ from stonks.assistant.chat_loop import (
     TurnState,
 )
 from stonks.assistant.chat_store import (
+    CARDS_KEY,
     ChatStore,
     ConversationNotFound,
     ConversationRow,
@@ -1215,7 +1216,7 @@ class AssistantChatService(
     def _live_cards(self, views: list[MessageView]) -> list[MessageView]:
         """CHAT-MKT-10: suggested-order cards say they wait for today's
         trading run only while one writes (one read per page)."""
-        if not any("suggestedOrders" in v.meta for v in views):
+        if not any(CARDS_KEY in v.meta for v in views):
             return views
         from stonks.app.order_drafts import tick_running
 
@@ -2520,6 +2521,9 @@ class AssistantChatService(
         return None
 
     def branch_to_new(self, principal: Principal, message_id: int) -> ConversationView:
+        """The chat up to a message, as a new chat. A suggested order stays
+        with the chat it was made in: a copy of its card would never hear
+        that the order was approved, rejected or ran out."""
         message = self.store.message(message_id)
         if message is None:
             raise ChatError("No such message.", code="not_found", status=404)
@@ -2530,31 +2534,33 @@ class AssistantChatService(
             path = self.store.path(conv.id, message_id)
             ids = [m.id for m in path]
         copy = path[: ids.index(message_id) + 1]
-        new = self.store.create(
-            principal.user_id,
-            (conv.title or "New chat")[:70] + " (branch)",
-            research_only=conv.research_only,
-            skill_id=conv.skill_id,
-            portfolio_id=conv.portfolio_id,
-            thinking=conv.thinking,
-            source=(conv.id, message_id),
-            temporary=conv.temporary,
-        )
-        parent: int | None = None
-        for m in copy:
-            parent = self.store.add_message(
-                new.id,
-                m.role,
-                m.content,
-                parent_id=parent,
-                status="complete" if m.status == "streaming" else m.status,
-                tool_calls=m.tool_calls,
-                tool_call_id=m.tool_call_id,
-                tool_name=m.tool_name,
-                attachments=m.attachments,
-                context_refs=m.context_refs,
-                meta={k: v for k, v in m.meta.items() if k != "suggestedOrder"},
+        # the whole copy or none of it
+        with self._ctx.one_state(), self._ctx.state() as state, state.transaction():
+            new = self.store.create(
+                principal.user_id,
+                (conv.title or "New chat")[:70] + " (branch)",
+                research_only=conv.research_only,
+                skill_id=conv.skill_id,
+                portfolio_id=conv.portfolio_id,
+                thinking=conv.thinking,
+                source=(conv.id, message_id),
+                temporary=conv.temporary,
             )
+            parent: int | None = None
+            for m in copy:
+                parent = self.store.add_message(
+                    new.id,
+                    m.role,
+                    m.content,
+                    parent_id=parent,
+                    status="complete" if m.status == "streaming" else m.status,
+                    tool_calls=m.tool_calls,
+                    tool_call_id=m.tool_call_id,
+                    tool_name=m.tool_name,
+                    attachments=m.attachments,
+                    context_refs=m.context_refs,
+                    meta={k: v for k, v in m.meta.items() if k != CARDS_KEY},
+                )
         return self._view(self.store.get(principal.user_id, new.id))
 
     def feedback(self, principal: Principal, message_id: int, body: FeedbackSet) -> MessageView:
