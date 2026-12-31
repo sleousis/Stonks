@@ -188,7 +188,8 @@ def run_cmd(
     finally:
         state.close()
     report = result.report
-    console.print(f"{report.id}: {_styled(report.status)} ({counted(len(report.items), 'item')})")
+    found = counted(len(report.items), "item") if result.stored else "the check did not run"
+    console.print(f"{report.id or portfolio}: {_styled(report.status)} ({found})")
     if report.items:
         console.print(_items_table("unexplained", report.items))
     if report.detail:

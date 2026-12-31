@@ -1448,8 +1448,9 @@ def live_margin_action(ctx: RunContext) -> JobOutcome:
     unread = sorted(r.portfolio_id for r in results if r.check is None)
     thin = sorted(pid for pid, level in levels.items() if level in ("reduce", "call"))
     detail = {"levels": levels, "unread": unread}
-    # each thin account alerted its owner on its own
-    return JobOutcome("failed" if thin or unread else "succeeded", detail, alerted=bool(thin))
+    # each thin account alerted its owner on its own, an unread one nobody
+    alerted = bool(thin) and not unread
+    return JobOutcome("failed" if thin or unread else "succeeded", detail, alerted=alerted)
 
 
 @register_action("live_reconcile")
@@ -1489,9 +1490,17 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
         state.close()
     statuses = {r.report.portfolio_id: r.status for r in results}
     bad = sorted(pid for pid, st in statuses.items() if st in ("drift", "outage", "fault"))
-    detail = {"kind": kind, "statuses": statuses, "reports": [r.report.id for r in results]}
-    # each check alerted its owner on its own
-    return JobOutcome("failed" if bad else "succeeded", detail, alerted=bool(bad))
+    not_run = {r.report.portfolio_id: r.report.detail for r in results if not r.stored}
+    detail = {
+        "kind": kind,
+        "statuses": statuses,
+        "reports": [r.report.id for r in results if r.stored],
+    }
+    if not_run:
+        detail["errors"] = not_run
+    # each check alerted its owner on its own, one that never ran nobody
+    alerted = bool(bad) and not not_run
+    return JobOutcome("failed" if bad else "succeeded", detail, alerted=alerted)
 
 
 def _stamp_fee_rates(ctx: RunContext, state: Any) -> None:

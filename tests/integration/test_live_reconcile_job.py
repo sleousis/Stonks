@@ -153,3 +153,86 @@ def test_the_eod_gateway_check_reads_the_flex_statement_when_configured(state, m
     assert result.status == "clean"
     assert result.report.summary["statement"] == {"status": "ok", "statements": 0}
     assert result.report.summary["cash"]["compared"] is False
+
+
+# ---- one gateway that cannot be opened -------------------------------------------------
+
+
+def _two_gateways(owner="usr_somebody_else"):
+    """``a`` names an owner who is not the one of its portfolio, so it is
+    refused before any connection is made. ``b`` is in order."""
+    base = {"host": "h", "port": 4004, "mode": "paper"}
+    return {
+        "a": {**base, "owner": owner, "portfolios": ["pf_default"]},
+        "b": {**base, "port": 4005, "portfolios": ["pf_b"]},
+    }
+
+
+def _second_portfolio(state):
+    state.execute(
+        "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, initial_cash, status,"
+        " created_at) SELECT 'pf_b', owner_id, 'B', kind, base_currency, initial_cash, 'active',"
+        " created_at FROM portfolios WHERE id = 'pf_default'"
+    )
+
+
+def _healthy(_endpoint):
+    gw = FakeIbGateway()
+    gw.set_values(NetLiquidation="1000", TotalCashValue="1000")
+    return gw
+
+
+def test_a_refused_gateway_does_not_stop_the_checks_of_the_others(state):
+    _second_portfolio(state)
+    refused, checked = run_gateway_checks(
+        state, IbkrBrokerConfig(gateways=_two_gateways()), "sod", clock=FakeClock(T0),
+        client_factory=_healthy, publish=lambda e: None,
+    )  # fmt: skip
+    assert (refused.report.portfolio_id, refused.status) == ("pf_default", "fault")
+    assert not refused.may_submit and "LiveTradingRefusedError" in (refused.report.detail or "")
+    assert (checked.report.portfolio_id, checked.status) == ("pf_b", "clean")
+    # nothing was compared, so no report may say there was no difference
+    assert [r.portfolio_id for r in list_reports(state)] == ["pf_b"]
+
+
+def test_a_check_that_breaks_does_not_stop_the_next_portfolio(state, monkeypatch):
+    from stonks.production.live import checks
+
+    _second_portfolio(state)
+    real = checks.run_check
+
+    def broken(state, broker, portfolio_id, kind, **kw):
+        if portfolio_id == "pf_default":
+            raise KeyError("a row nobody expected")
+        return real(state, broker, portfolio_id, kind, **kw)
+
+    monkeypatch.setattr(checks, "run_check", broken)
+    config = IbkrBrokerConfig(
+        gateways={"a": {"host": "h", "port": 4004, "mode": "paper",
+                        "portfolios": ["pf_default", "pf_b"]}}
+    )  # fmt: skip
+    results = run_gateway_checks(
+        state, config, "eod", clock=FakeClock(T0), client_factory=_healthy, publish=lambda e: None
+    )
+    assert [(r.report.portfolio_id, r.status) for r in results] == [
+        ("pf_default", "fault"),
+        ("pf_b", "clean"),
+    ]
+
+
+def test_the_job_names_the_refused_gateway_and_still_finishes(tmp_path, monkeypatch):
+    import stonks.execution.brokers.ibkr.factory as ibkr_factory
+    from stonks.scheduling import local
+
+    settings = _settings(tmp_path, _two_gateways())
+    with SqliteState(settings.state.path) as state:
+        _second_portfolio(state)
+    monkeypatch.setattr(ibkr_factory, "default_client_factory", _healthy)
+    stamped = []
+    monkeypatch.setattr(local, "_stamp_fee_rates", lambda ctx, state: stamped.append(1))
+    out = LOCAL_ACTIONS.get("live_reconcile")(_ctx(settings))
+    assert out.status == "failed"
+    assert not out.alerted  # no check told anybody, so the job has to
+    assert out.detail["statuses"] == {"pf_default": "fault", "pf_b": "clean"}
+    assert list(out.detail["errors"]) == ["pf_default"]
+    assert len(out.detail["reports"]) == 1 and stamped == [1]

@@ -67,6 +67,7 @@ from stonks.execution.brokers.base import (
     OrderState,
     OrderStateSource,
     QuoteSource,
+    close_broker,
 )
 from stonks.execution.brokers.symbols import is_crypto_ticker
 from stonks.execution.cancel import working_order_ids
@@ -214,6 +215,9 @@ class CheckResult:
     report: ReconcileReport
     #: Whether the ``broker_drift`` halt was opened by this check.
     halt_created: bool = False
+    #: ``False``: the check never ran, so nothing was compared, stored or
+    #: alerted. ``report`` says why.
+    stored: bool = True
 
     @property
     def status(self) -> CheckStatus:
@@ -1614,7 +1618,9 @@ def run_gateway_checks(
 ) -> list[CheckResult]:
     """Check every portfolio listed on a gateway in ``[brokers.ibkr.gateways]``
     (only ``portfolio_ids`` when given), through that gateway (the
-    ``reconcile`` client id). ``actions_for`` returns the splits for the
+    ``reconcile`` client id). A gateway that refuses, or a check that breaks,
+    never stops the others: its portfolios come back as :func:`_not_run`.
+    ``actions_for`` returns the splits for the
     tickers the portfolios own, when the lake can be read. ``statements``
     defaults to the Flex statement when Flex is configured."""
     from stonks.execution.brokers.ibkr.factory import connect_ibkr, default_client_factory
@@ -1632,24 +1638,28 @@ def run_gateway_checks(
         ]
         if not wanted:
             continue
-        broker = connect_ibkr(
-            config,
-            gateway=name,
-            role="reconcile",
-            state=state,
-            clock=clock,
-            client_factory=client_factory or default_client_factory,
-        )
+        try:
+            broker = connect_ibkr(
+                config,
+                gateway=name,
+                role="reconcile",
+                state=state,
+                clock=clock,
+                client_factory=client_factory or default_client_factory,
+            )
+        except Exception as exc:
+            results += [_not_run(pid, kind, clock, exc) for pid in wanted]
+            continue
         try:
             for portfolio_id in wanted:
-                actions = None
-                if actions_for is not None:
-                    # the other portfolios of the account are read too
-                    actions = actions_for(
-                        traded_tickers(state, {portfolio_id, *gateway.portfolios})
-                    )
-                results.append(
-                    run_check(
+                try:
+                    actions = None
+                    if actions_for is not None:
+                        # the other portfolios of the account are read too
+                        actions = actions_for(
+                            traded_tickers(state, {portfolio_id, *gateway.portfolios})
+                        )
+                    result = run_check(
                         state,
                         broker,
                         portfolio_id,
@@ -1663,10 +1673,30 @@ def run_gateway_checks(
                         account_portfolios=gateway.portfolios,
                         settlement=settlement,
                     )
-                )
+                except Exception as exc:
+                    result = _not_run(portfolio_id, kind, clock, exc)
+                results.append(result)
         finally:
-            broker.close()
+            close_broker(broker)
     return results
+
+
+def _not_run(portfolio_id: str, kind: CheckKind, clock: Clock, exc: Exception) -> CheckResult:
+    """The result of a check that could not run. It is not stored: a report
+    with no differences would count as a reconciled session at the stage
+    gates."""
+    detail = f"{type(exc).__name__}: {exc}"[:500]
+    _log.warning("reconcile.not_run", portfolio_id=portfolio_id, kind=kind, error=detail)
+    report = ReconcileReport(
+        id="",
+        portfolio_id=portfolio_id,
+        kind=kind,
+        as_of=clock.now().date(),
+        taken_at=clock.now().isoformat(timespec="seconds"),
+        status="outage" if broker_failure_kind(exc) == "outage" else "fault",
+        detail=detail,
+    )
+    return CheckResult(report, stored=False)
 
 
 def check_kind(value: str) -> CheckKind:

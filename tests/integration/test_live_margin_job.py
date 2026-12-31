@@ -142,3 +142,54 @@ def test_the_job_fails_when_an_account_needs_reducing(tmp_path, monkeypatch):
     out = LOCAL_ACTIONS.get("live_margin")(_ctx(settings))
     assert out.status == "failed" and out.alerted
     assert out.detail["levels"] == {"pf_default": "call"}
+
+
+def test_a_refused_gateway_does_not_silence_the_margin_watch_of_the_others(state):
+    """``a`` names an owner who is not the one of its portfolio."""
+    state.execute(
+        "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, initial_cash, status,"
+        " created_at) SELECT 'pf_b', owner_id, 'B', kind, base_currency, initial_cash, 'active',"
+        " created_at FROM portfolios WHERE id = 'pf_default'"
+    )
+    _margin_profile(state)
+    set_profile(
+        state, AccountProfile("pf_b", "us", account_type="margin", allow_short=True), actor="u"
+    )
+    base = GATEWAYS["paper"]
+    gateways = {
+        "a": {**base, "owner": "usr_somebody_else"},
+        "b": {**base, "port": 4005, "portfolios": ["pf_b"]},
+    }
+
+    def factory(endpoint):
+        gw = FakeIbGateway()
+        gw.margin_account(equity=100_000, excess_liquidity=-500, maintenance=100_500)
+        return gw
+
+    sent = []
+    refused, thin = run_margin_monitor(
+        state, IbkrBrokerConfig(gateways=gateways), MarginCallSettings(), clock=FakeClock(T0),
+        client_factory=factory, publish=sent.append,
+    )  # fmt: skip
+    assert refused.portfolio_id == "pf_default" and refused.check is None and refused.error
+    assert thin.portfolio_id == "pf_b" and thin.check is not None and thin.check.level == "call"
+    assert [e.portfolio_id for e in sent] == ["pf_b"]
+
+
+def test_an_alert_about_one_account_does_not_hide_another_nobody_could_read(tmp_path, monkeypatch):
+    from stonks.production.live import margin
+
+    settings = _settings(tmp_path, GATEWAYS)
+    with SqliteState(settings.state.path) as state:
+        _margin_profile(state)
+    thin = margin.MarginCheck(
+        "pf_b", "x", "monitor", "USD", 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, "call", None
+    )
+    found = [
+        margin.MonitorResult("pf_b", thin),
+        margin.MonitorResult("pf_default", None, "refused"),
+    ]
+    monkeypatch.setattr(margin, "run_margin_monitor", lambda *a, **kw: found)
+    out = LOCAL_ACTIONS.get("live_margin")(_ctx(settings))
+    assert out.status == "failed" and not out.alerted
+    assert out.detail["unread"] == ["pf_default"]
