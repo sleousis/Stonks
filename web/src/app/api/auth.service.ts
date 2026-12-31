@@ -55,14 +55,18 @@ import {
   updateMe,
   verifyMfa,
   verifyPasskey,
-} from './generated/sdk.gen';
+} from './generated/sdk/auth.gen';
 import type { LanguageRequest } from './generated/types.gen';
 import type {
   AccessEndRequest,
   MfaCodeRequest,
   PasswordChangeRequest,
+  SignupConfigView,
   TokenCreateRequest,
 } from './models';
+
+/** How long the first page may reuse what the starting console just read. */
+const KEEP_CONFIG_MS = 10_000;
 
 /**
  * Sign-in, second factor, the caller's identity and their API tokens
@@ -71,6 +75,8 @@ import type {
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
+  private keptConfig: { config: Promise<SignupConfigView>; at: number } | null = null;
+
   private readonly auth = inject(AuthTokenService);
 
   /**
@@ -237,7 +243,28 @@ export class AuthService {
 
   /** Mode, email availability, captcha, legal versions and password limits. */
   signupConfig() {
+    const kept = this.keptConfig;
+    this.keptConfig = null;
+    if (kept && Date.now() - kept.at < KEEP_CONFIG_MS) return kept.config;
     return unwrap(getSignupConfig({ headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * The same for a console that starts with nobody signed in: it only needs
+   * to know whether reads are open. The first page that opens (landing,
+   * sign-in, sign-up) reads the same settings, so it gets this answer.
+   */
+  visitorConfig() {
+    this.keptConfig = null;
+    const config = this.signupConfig();
+    const kept = { config, at: Date.now() };
+    this.keptConfig = kept;
+    // A start without a connection asks again every few seconds: a failure
+    // kept for the next question would answer it, and the one after, for good.
+    config.catch(() => {
+      if (this.keptConfig === kept) this.keptConfig = null;
+    });
+    return config;
   }
 
   signUp(body: SignupRequest) {

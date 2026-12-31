@@ -16,7 +16,7 @@ import {
   reportStrategy,
   retireStrategy,
   shadowStrategy,
-} from './generated/sdk.gen';
+} from './generated/sdk/strategies.gen';
 import type {
   GetLeaderboardData,
   ListStrategiesData,

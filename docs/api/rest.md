@@ -682,7 +682,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/portfolios/{portfolio_id}/live/account-profile` | Get Account Profile | sign-in |  | [AccountProfileView](#accountprofileview) |
+| GET | `/api/portfolios/{portfolio_id}/live/account-profile` | Get Account Profile | sign-in |  | [AccountProfileView](#accountprofileview) \| null |
 | PUT | `/api/portfolios/{portfolio_id}/live/account-profile` | Set Account Profile | `live.manage` | [AccountProfileBody](#accountprofilebody) | [AccountProfileView](#accountprofileview) |
 | GET | `/api/portfolios/{portfolio_id}/live/allocation` | Get Live Allocation | sign-in |  | [LiveAllocationView](#liveallocationview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/allocation` | Set Live Allocation | `live.manage` | [LiveAllocationUpdate](#liveallocationupdate) | [LiveAllocationView](#liveallocationview) |
@@ -14948,6 +14948,7 @@ What the sign-up page needs before the person types anything.
 | `email_available` | boolean | yes |  |
 | `mode` | "open" \| "approval" \| "closed" | yes |  |
 | `password` | [PasswordRulesView](#passwordrulesview) | yes |  |
+| `reads_open` | boolean | yes |  |
 | `versions` | [LegalVersionsView](#legalversionsview) | yes |  |
 
 ### SignupRequest

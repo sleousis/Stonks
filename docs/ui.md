@@ -59,6 +59,9 @@ When the backend changes a route: `uv run python -m stonks.api.openapi` (writes
   zoneless, OnPush everywhere), TypeScript 6 strict with strict templates.
 - `@hey-api/openapi-ts` generates `src/app/api/generated/` (Angular HttpClient
   client, so interceptors apply). Never edit it; ESLint and Prettier skip it.
+  The calls come out in one file per API tag (`generated/sdk/orders.gen.ts`),
+  because the bundler keeps whole files together: one file with every call
+  puts them all into the first download (`openapi-ts.config.ts`).
 - TradingView Lightweight Charts, behind the `ChartEngine` seam.
 - `@angular/service-worker` for the app-shell cache and Web Push.
 - Archivo and Martian Mono, self-hosted woff2 files in `public/fonts/` (see [Identity](#identity)).
@@ -146,8 +149,9 @@ implementation.
   place and the other sections go on. It adds no element, so the layout
   stays as it is (REQ-UX-RESIL-3). `npm run lint` fails on a section without it.
 - Call domain services in `src/app/api/`; never import from
-  `api/generated/sdk.gen` or `api/generated/client` in components (ESLint
-  enforces it). Types come from `api/models`.
+  `api/generated/` in components (ESLint enforces it). Types come from
+  `api/models`. A service imports its calls from the file of their tag,
+  `./generated/sdk/<tag>.gen`.
 - Missing a call? Add a method to the matching domain service, one line per
   route: `get(id: string) { return unwrap(getThing({ path: { thing_id: id } })); }`.
 - Reads use `resource()`, one per panel, so one failing route never blanks the
@@ -2306,10 +2310,16 @@ which admins also see without a single recipient.
   moment (`core/pwa/sw-registration.ts`). Its first install fetches every
   chunk; registered earlier it held the landing page's own requests back by
   about 1.5 s.
-- `stonks serve` gzips text files once per file version (in memory) for a
-  client that accepts gzip, and sends the hashed bundles (`main-<hash>.js`,
-  `chunk-<hash>.js`, `styles-<hash>.css`) with a one-year `immutable` cache
-  (`api/static.py`).
+- `npm run build` writes a Brotli copy (`.br`) next to each text file
+  (`scripts/pack-brotli.mjs`). `stonks serve` sends that to a browser that
+  takes it, else gzip (packed once per file version, in memory), else the
+  plain file, each with its own `ETag` (`api/static.py`). The hashed bundles
+  (`main-<hash>.js`, `chunk-<hash>.js`, `styles-<hash>.css`) and the fonts
+  are cached for one year as `immutable`. A font's name holds no hash, so **a
+  changed font gets a new file name**; `tests/unit/test_console_public_files.py`
+  fails when one changes under its old name.
+- `public/robots.txt` blocks nothing. Without the file the server would
+  answer with the console page, which is no robots.txt.
 
 ### Tests
 
@@ -2720,8 +2730,28 @@ every main page. Dropping below a line is a bug.
 | Chart `/charts/AAA.US` | 99 | 100 | 100 | 2.0 s | 0.002 | 60 ms |
 
 Measured 2026-09-27. Over plain HTTP/1.1 (six connections, so the chunks
-queue) the same pages score 91 to 96, with LCP near 3 s. Initial JS and CSS:
-472 kB raw, 126 kB transferred (the build warns at 600 kB, fails at 1 MB).
+queue) the same pages score 91 to 96, with LCP near 3 s.
+
+Measured again 2026-12-31 (Lighthouse 12.8, phone, median of 3, the same test
+stack with its scheduler stopped), before and after the first download was
+made smaller:
+
+| | Before | After |
+|---|---|---|
+| Initial JS and CSS, raw | 886 kB | 732 kB |
+| Initial JS and CSS, on the wire | 245 kB (gzip) | 180 kB (Brotli) |
+| Landing | 94, LCP 2.6 s | 97, LCP 2.4 s |
+| Orders | 91, LCP 2.9 s | 93, LCP 2.6 s |
+| Today | 73, LCP 3.1 s | 77, LCP 2.8 s |
+| Best practices, landing | 96 | 100 |
+| SEO, these three pages | 91 | 100 |
+
+Today is held back by a layout shift (CLS 0.34), not by the download. Work
+merged later the same day brought the download to 739 kB raw, 182 kB sent.
+The build warns over 740 kB raw and fails over 750 kB (`angular.json`), and
+fails when the service worker's install passes 230 kB gzipped
+(`scripts/sw-prefetch.mjs`). Raise a limit only for something the frame itself
+needs.
 
 CI checks it whenever every journey runs (each push to main, each night and
 pull requests that touch shared code). The `perf` job in
@@ -2732,7 +2762,7 @@ the table above.
 
 | What | How | Budget |
 |---|---|---|
-| Lighthouse on Today, Portfolio and Strategies | Fast 4G, 4x CPU, median of 3 | LCP 2.5 s, CLS 0.1, TBT 200 ms |
+| Lighthouse on Today, Portfolio and Strategies | Fast 4G, 4x CPU, median of 3 | LCP 2.5 s, CLS 0.1, TBT 200 ms, best practices and SEO 100 |
 | The same pages at 320 px wide | scroll width | no sideways scroll |
 | Today, Portfolio, Strategies, Orders, Insights | 5 cold loads, p75 (Today also the median) | LCP 2.5 s, CLS 0.1 |
 | Options and the intraday engine | 5 cold loads, p75 | first content 2.5 s |
@@ -2759,8 +2789,18 @@ What keeps it there:
   changes between builds, so the Content-Security-Policy allows it by hash
   ([security.md](security.md#content-security-policy)). Critical CSS
   inlining is off: its loader is an inline script the policy would block.
-- The command palette, shortcut sheet, step-up prompt and kill sheet are
-  `@defer`red until first use (the kill sheet on idle).
+- The command palette, shortcut sheet and step-up prompt are `@defer`red
+  until first use. The Stop trading sheet is not: it is part of the first
+  download on purpose, so it opens even when the connection drops right after
+  the page loads (REQ-UX-RESIL-2). Never defer it to save bytes.
+- The words of the API's error codes load after the first screen
+  (`core/http/error-codes.ts`). A failure before that, or offline, still says
+  what to do, from its status.
+- What the frame needs from a page's words sits in its own small file
+  (`shared/version-text.ts`, `shared/source-label.ts`, `shared/humanize.ts`),
+  and the menu asks which features are on through `api/features.service.ts`.
+  One import of a page file from the frame pulls that whole page file, and all
+  it imports, into the first download.
 - Archivo text (30 kB) and Martian Mono (16 kB) are preloaded as Latin
   files; Archivo Expanded (22 kB) and Condensed (14 kB) load when a page
   shows a headline or a headline figure, and the Latin Extended files only
@@ -2842,7 +2882,10 @@ flowchart LR
   the tab's own API token clears it and goes to sign-in. A reload in the
   middle of signing in shows "Signing in" until the next step is known.
 - **Session.** `SessionService` asks `GET /api/auth/me` once (with the tab's
-  API token when there is one, as the server prefers it). Statuses:
+  API token when there is one, as the server prefers it). With no API token
+  and no `stonks_csrf` cookie nobody can be signed in, so it reads the public
+  `GET /api/auth/signup` instead: its `reads_open` tells `open` from
+  `signed-out`, and the browser logs no refused request. Statuses:
   `signed-in`, `mfa-pending`, `open` (no one signed in but reads work: dev
   profile, pages behave as before), `signed-out`, `unreachable`.
 - **Session interceptor** (`core/auth/session.interceptor.ts`, after the

@@ -22,18 +22,17 @@ describe('LiveService', () => {
   it('reads a missing account profile as null', async () => {
     const got = live.profile('pf_live');
     const req = await nextRequest(controller, '/api/portfolios/pf_live/live/account-profile');
-    req.flush(
-      { title: 'Not Found', status: 404, detail: 'no account profile' },
-      { status: 404, statusText: 'Not Found' },
-    );
+    req.flush(null);
     expect(await got).toBeNull();
   });
 
-  it('still throws other profile errors', async () => {
-    const got = live.profile('pf_live');
-    const req = await nextRequest(controller, '/api/portfolios/pf_live/live/account-profile');
-    req.flush({ detail: 'boom' }, { status: 500, statusText: 'Server Error' });
-    await expect(got).rejects.toBeInstanceOf(ApiError);
+  it('throws profile errors, a portfolio that is not there too', async () => {
+    for (const status of [404, 500]) {
+      const got = live.profile('pf_live');
+      const req = await nextRequest(controller, '/api/portfolios/pf_live/live/account-profile');
+      req.flush({ detail: 'boom' }, { status, statusText: 'x' });
+      await expect(got).rejects.toBeInstanceOf(ApiError);
+    }
   });
 
   it('sets the allocation with its reason', async () => {

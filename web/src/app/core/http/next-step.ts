@@ -1,5 +1,5 @@
 import { msg, t } from '../i18n/translate';
-import { ERROR_CODES } from './error-codes.gen';
+import { errorCode, errorCodesReady } from './error-codes';
 
 /**
  * What the person can do after a failure (REQ-UX-COPY-11). Every message
@@ -44,7 +44,7 @@ export function speaksApi(text: string): boolean {
 
 /** The step for a problem code, or null for an unknown or a generic one. */
 export function codeAction(code: string | null | undefined): string | null {
-  const info = code ? ERROR_CODES[code] : undefined;
+  const info = errorCode(code);
   if (!info || info.generic) return null;
   const own = CONSOLE_ACTIONS[code!];
   if (own) return t(own);
@@ -79,6 +79,11 @@ function waitStep(status: number, code: string | null, seconds: number): string 
 export function nextStep(status: number, code: string | null, retryAfter = NaN): string {
   const told = waitStep(status, code, retryAfter) ?? codeAction(code);
   if (told) return told;
+  // The list of codes is still on its way: a server fault with a code may have
+  // gone through (`timeout`), so never "try again" alone.
+  if (status >= 500 && code && !errorCodesReady()) {
+    return t('Reload the page to see where it stands, then try again.');
+  }
   if (status === 400 || status === 422) return t('Check the form and try again.');
   if (status === 401) return t('Sign in again.');
   if (status === 403) return t('Ask an admin if you need it.');

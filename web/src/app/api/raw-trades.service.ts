@@ -8,7 +8,7 @@ import {
   getSecondBars,
   planRawTrades,
   startRawTradesFetch,
-} from './generated/sdk.gen';
+} from './generated/sdk/raw-trades.gen';
 import { JobsApiService } from './jobs-api.service';
 import type { RawTradesRange } from './models';
 

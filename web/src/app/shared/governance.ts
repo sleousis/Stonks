@@ -4,12 +4,12 @@ import type { ToastService } from '../core/notify/toast.service';
 import { msg, t } from '../core/i18n/translate';
 import { LIFECYCLE, modeLabel } from './governance-labels';
 import { isReadOnly } from './ui/portfolio-picker';
-import {
-  OVERRIDE_MIN_REASON,
-  type StatusChangeDialog,
-  type StatusChangeOptions,
-  type StatusChangeTicket,
-  type TicketBook,
+import { OVERRIDE_MIN_REASON } from './override-reason';
+import type {
+  StatusChangeDialog,
+  StatusChangeOptions,
+  StatusChangeTicket,
+  TicketBook,
 } from './ui/status-change-dialog';
 
 /** The approval check refused the approval (the API answers 409). */

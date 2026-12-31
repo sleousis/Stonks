@@ -12,7 +12,7 @@ import {
   importAssistantSkill,
   listAssistantSkills,
   updateAssistantSkill,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
 import type { SkillView } from './generated/types.gen';
 
 const AS_TEXT = { responseType: 'text' } as object;
