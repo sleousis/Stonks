@@ -43,6 +43,7 @@ from typing import Any, cast
 from ib_async import IB, ComboLeg, Contract, TagValue
 from ib_async import Order as IbAsyncOrder
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.execution.brokers.base import MAX_DEPTH_TICKERS
 from stonks.execution.brokers.ibkr.client import (
     IbAccountValue,
@@ -773,7 +774,7 @@ def from_depth(con_id: int, t: Any, levels: int) -> IbDepth:
         con_id=int(con_id),
         bids=side(t.domBids),
         asks=side(t.domAsks),
-        time=_utc(when) if when is not None else datetime.now(UTC),
+        time=_utc(when) if when is not None else SYSTEM_CLOCK.now(),
     )
 
 

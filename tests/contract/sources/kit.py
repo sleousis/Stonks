@@ -12,6 +12,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
+import pandas as pd
 import requests
 from pydantic import BaseModel
 
@@ -133,12 +134,16 @@ def serves(source_id: str, method: str) -> bool:
 
 
 def _is_single(answer: Any) -> bool:
-    return answer is None or isinstance(answer, BaseModel | str) or is_dataclass(answer)
+    return (
+        answer is None or isinstance(answer, BaseModel | str | pd.DataFrame) or is_dataclass(answer)
+    )
 
 
 def rows_of(answer: Any) -> Iterator[Any]:
     """Every row (or plain value) in ``answer``, looking inside bundles."""
-    if isinstance(answer, BaseModel):
+    if isinstance(answer, pd.DataFrame):
+        yield from answer.to_dict("records")
+    elif isinstance(answer, BaseModel):
         yield answer
         for value in vars(answer).values():
             if isinstance(value, list | tuple | BaseModel):

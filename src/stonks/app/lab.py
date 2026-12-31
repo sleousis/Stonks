@@ -15,7 +15,7 @@ import copy
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self
 
 import numpy as np
@@ -90,6 +90,7 @@ from stonks.backtest.tick_fills import (
     count_sources,
 )
 from stonks.backtest.trades import with_trades
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.core.progress import WorkerMessage, current, plan, step
 from stonks.core.protocols import Objective, Strategy, SurvivalTest, Tuner
@@ -1773,7 +1774,7 @@ def _with_tick_fills(
     """``run`` with fills from the stored trades and quotes of days that are
     over, then the same on bars alone to put beside it (REQ-LEAD-TICK-4), with
     a copy of the strategy that remembers nothing of the first test."""
-    ticks = StoredTicks(RawTradeStore(settings.raw_trades.dir), before=datetime.now(UTC).date())
+    ticks = StoredTicks(RawTradeStore(settings.raw_trades.dir), before=SYSTEM_CLOCK.now().date())
     model = TickFillModel(bar_fills(), ticks)
     report, broker, backtester = run(strategy, model)
     from_bars = all(model.source_of(f.order_client_id) == "bars" for f in broker.fills)
