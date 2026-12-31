@@ -2364,6 +2364,12 @@ flowchart TB
   `<app-day-spine>`: pre and post market hatched, regular hours green, Now,
   the next run as a diamond), the next trading run with its countdown, and
   Stop trading. It reads `GET /api/schedule` through `TradingDayService`.
+  The rail is one row that always holds Stop trading in full. When there is
+  less room, the scheduler chip says its short words (below 1440px), the
+  phase drops its next event and Stop its second word (below 1100px), then
+  the chips cut with an ellipsis and last the portfolio's name. What is cut
+  stays whole in the title. The spine shows only labels that fit: the next
+  run first, then the open, then the close (`placeLabels`).
 - **Account menu** (`app-account-menu`, the avatar): Profile, Settings,
   Broker connections, What's new, Get set up, Help, the theme (System, Light,
   Dark), Hide money amounts and Sign out.
@@ -2678,7 +2684,14 @@ same moment at the exchange: "Exchange time: 09:30 New York".
   rise, the tab underline, toast rise, the loading shimmer, the
   headline figure's flip, the countdowns and the fills tape, all off under
   `prefers-reduced-motion` (a global rule also stops any stray
-  animation or transition). Forced-colours mode keeps the focus ring.
+  animation or transition).
+- Forced colours (a Windows contrast theme) drop every fill, so
+  `styles/_forced-colors.scss` marks what is chosen in one place, with the
+  theme's Highlight: `aria-current`, `aria-selected`, `aria-pressed` and
+  `aria-checked`. Use those attributes and a new control is covered. The focus
+  ring stays, and the wordmark takes the theme's text colour.
+- `TicketCountService` says "2 orders wait for you." through the live region
+  when the number grows, never on the first load and at most once in 30 s.
 - Help tips open on click or tap, never on hover alone.
 
 ### Lighthouse budget
