@@ -98,6 +98,19 @@ describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
     expect(el.querySelector('#su-password-error')).toBeNull();
   });
 
+  it('keeps the field in focus while Create account is pressed, so the button stays put', async () => {
+    const el = await render();
+    const press = (selector: string) => {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      el.querySelector(selector)!.dispatchEvent(down);
+      return down.defaultPrevented;
+    };
+    expect(press('button[type="submit"]')).toBe(true);
+    // Every other press works as usual: into a field, on the box.
+    expect(press('#su-email')).toBe(false);
+    expect(press('#su-accept')).toBe(false);
+  });
+
   it('shows a notice error like a field error, right under its checkbox', async () => {
     const el = await render();
     submit(el);
