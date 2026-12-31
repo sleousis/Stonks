@@ -46,6 +46,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.last_known import SingleFlight
 from stonks.app.ranking import RankingService
 from stonks.app.serialize import UtcDatetime
+from stonks.app.undo import put_back
 from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -71,13 +72,15 @@ from stonks.screener import (
 )
 from stonks.screener.cache import ScreenCache, cache_key, data_stamp
 from stonks.screener.data import reads_statements
-from stonks.screener.engine import Progress, candidates
+from stonks.screener.engine import MetricRanges, Progress, candidates, metric_ranges
 from stonks.screener.factor_metric import FACTOR_PREFIX, ranking_ref_of
 from stonks.screener.metrics.base import MetricGroup, MetricUnit
 from stonks.screener.settings import ScreenerSettings
+from stonks.screener.spec import MAX_FILTERS, known_metric
 from stonks.store.busy import is_lock_busy
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from stonks.store.undo import delete_for_undo
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 
 #: Most saved screens one person may keep.
@@ -147,6 +150,23 @@ class ScreenRunRequest(BaseModel):
         if (self.spec is None) == (self.screen_id is None):
             raise ValueError("give either spec or screen_id")
         return self
+
+
+class MetricRangesRequest(BaseModel):
+    """Which metrics to measure over the candidates of ``spec``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Where to look. Its metric filters are not applied.
+    spec: ScreenSpec = Field(default_factory=ScreenSpec)
+    metrics: list[str] = Field(min_length=1, max_length=MAX_FILTERS)
+    #: The day to read (default today).
+    as_of: date | None = None
+
+    @field_validator("metrics")
+    @classmethod
+    def _known(cls, v: list[str]) -> list[str]:
+        return [known_metric(m) for m in dict.fromkeys(v)]
 
 
 class ScreenSize(BaseModel):
@@ -355,6 +375,27 @@ class ScreenerService:
             use_job=not over and count > settings.job_threshold,
         )
 
+    def ranges(
+        self, principal: Principal, request: MetricRangesRequest, *, bounded: bool = False
+    ) -> MetricRanges:
+        """The lowest and highest value of each metric among the candidates,
+        as a hint next to a filter (REQ-UNIV-SCR-20). 422 over the candidate
+        cap, ``bounded`` as in :meth:`run`."""
+        require(principal, Permission.READ)
+        asked = ScreenRunRequest(spec=request.spec, as_of=request.as_of)
+        spec, as_of = self._resolve(principal, asked)
+        cap = self._settings().max_candidates
+        with self._ctx.lake() as lake:
+            try:
+                with self._limit(lake, _RUN_AS_JOB if bounded else None):
+                    return metric_ranges(lake, spec, request.metrics, as_of, max_candidates=cap)
+            except KeyError as exc:
+                raise NotFoundError(str(exc.args[0]) if exc.args else str(exc)) from None
+            except TooManyCandidates as exc:
+                raise ValidationError(str(exc)) from None
+            except TimeLimitExceeded:
+                raise NeedsJobError(_RUN_AS_JOB) from None
+
     def submit(self, principal: Principal, request: ScreenRunRequest) -> Job:
         """Queue the screen as a background job with progress. The spec is
         fixed at submit time (a saved screen is read now, as its owner)."""
@@ -543,15 +584,7 @@ class ScreenerService:
         now = iso_now()
         sid = f"scr_{secrets.token_hex(6)}"
         with self._ctx.state() as state, state.transaction():
-            count = int(
-                state.sql("SELECT COUNT(*) FROM screens WHERE owner_id = ?", [principal.user_id])[
-                    0
-                ][0]
-            )
-            if count >= MAX_SCREENS:
-                raise ConflictError(
-                    f"you can keep at most {MAX_SCREENS} saved screens. Delete one first"
-                )
+            self._check_room(state, principal)
             self._check_name(state, principal, body.name, None)
             state.execute(
                 "INSERT INTO screens (id, owner_id, name, spec_json, created_at, updated_at)"
@@ -582,7 +615,21 @@ class ScreenerService:
         require(principal, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state, state.transaction():
             self._owned(state, principal, screen_id)
-            state.execute("DELETE FROM screens WHERE id = ?", [screen_id])
+            delete_for_undo(state, principal.user_id, "screen", screen_id, table="screens")
+
+    def restore(self, principal: Principal, screen_id: str) -> SavedScreenView:
+        """Put a screen you just deleted back, with its alert (REQ-UX-SAFE-9)."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state, state.transaction():
+            self._check_room(state, principal)
+            put_back(
+                state,
+                principal,
+                "screen",
+                screen_id,
+                taken="you have a new screen with this name. Rename it, then undo again",
+            )
+            return _view(self._owned(state, principal, screen_id))
 
     # ---- save as a universe ------------------------------------------------------------
 
@@ -654,6 +701,16 @@ class ScreenerService:
         return ScreenUniverseView(universe=universe, refresh_job=job, warnings=warnings)
 
     # ---- helpers -------------------------------------------------------------------------
+
+    @staticmethod
+    def _check_room(state: SqliteState, principal: Principal) -> None:
+        count = state.sql("SELECT COUNT(*) FROM screens WHERE owner_id = ?", [principal.user_id])[
+            0
+        ][0]
+        if int(count) >= MAX_SCREENS:
+            raise ConflictError(
+                f"you can keep at most {MAX_SCREENS} saved screens. Delete one first"
+            )
 
     @staticmethod
     def _owned(state: SqliteState, principal: Principal, screen_id: str) -> sqlite3.Row:

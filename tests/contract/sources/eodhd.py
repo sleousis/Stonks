@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any, cast
 
 from stonks.ingest.sources.base import DataSource
@@ -25,6 +25,10 @@ ARGS = {
     "fetch_company_data": {"ticker": "AAPL.US"},
     "fetch_option_quotes": {"since": date(2025, 10, 1), "until": date(2025, 10, 1)},
     "fetch_exchange_details": {"exchange": "LSE"},
+    "fetch_trades": {
+        "start": datetime(2024, 1, 2, 14, 30, tzinfo=UTC),
+        "end": datetime(2024, 1, 2, 15, 0, tzinfo=UTC),
+    },
 }
 
 _FX = [
@@ -84,6 +88,13 @@ _SPLITS = {
         }
     ]
 }
+#: One array per field, times in milliseconds: 14:30:00.012 and 14:30:01.250.
+_TICKS = {
+    "ts": [1704205800012, 1704205801250],
+    "price": [187.15, 187.2],
+    "shares": [100, 25],
+    "seq": [1, 2],
+}
 _TREASURY = {
     "data": [{"date": "2024-01-02", "tenor": "3M", "rate": 5.46}],
     "links": {"next": None},
@@ -132,6 +143,7 @@ def _recorded(url: str, params: Mapping[str, str]) -> Any:
         "/fundamentals/GSPC.INDX": GSPC,
         "/exchange-details/LSE": EXCHANGE,
         "/ust/yield-rates": _TREASURY,
+        "/ticks/": _TICKS,
         "/id-mapping": _IDENTIFIERS,
         "/mp/unicornbay/options/eod": page([attrs()], total=1),
         "/user": {"apiRequests": 12, "dailyRateLimit": 100000, "apiRequestsDate": "2026-12-28"},

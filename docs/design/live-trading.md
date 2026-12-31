@@ -224,6 +224,12 @@ The new capabilities are `runtime_checkable` protocols in `execution/brokers/bas
 
 A what-if that fails or times out never lets a buy through. The buy waits for a person or is dropped.
 
+### Market depth on a manual order
+
+When the login has market depth, the preview of a manual order also reads the order book: at most 10 price levels, and at most 3 tickers at once over the whole gateway, which is what IBKR allows a small account. The ticket shows the spread, the average price through the levels and the cost over the middle price (`execution/depth.py`). A book older than 5 seconds, crossed or with one side empty is never used. Then, and for a login without depth, the ticket keeps its normal cost line.
+
+IBKR sends US stock sizes in shares. In a TWS that you run yourself, leave "Send market data in lots for US stocks for dual-mode API clients" off, or every size reads 100 times too small and the cost too high.
+
 ### Short sales: locate and borrow
 
 - Before an opening sell, `IbkrBorrowSource.quote` reads the shortable indicator and the shortable shares from a market data snapshot. IBKR marks a name as easy to borrow, hard to borrow (locate needed), or not shortable.
@@ -292,7 +298,7 @@ The client runs `ib_async` on its own event loop in one thread per gateway (`ses
 | 1100 | gateway lost its link to IBKR | same, and stop sending until 1101 or 1102 |
 | 1101, 1102 | link restored (1101 means market data lost) | resume, re-subscribe snapshots |
 | 2104, 2106, 2158 | data farm OK | info only, never an error |
-| 10197 | competing session (someone logged in with the same user) | `BrokerUnavailable` plus a high-urgency alert that names the cause |
+| 10197 | competing session (someone logged in with the same user) | a fault of quotes only: reads and cancels go on, a new order waits until IBKR answers a server time read (else `BrokerUnavailable`), and the login check raises a high-urgency alert that names the cause |
 | 201 | order rejected | `OrderRejectedError`, stored as one plain sentence with the reason ([operations](../operations.md#when-a-broker-refuses)) |
 | 110 | price does not fit the minimum tick | bug in our rounding: reject and alert the admin |
 | 354 | no market data subscription | quote marked missing, band falls back |

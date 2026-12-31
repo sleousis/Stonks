@@ -30,7 +30,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import BrokerOpener, closing_broker
 from stonks.app.order_costs import taxed_costs
-from stonks.app.price_currency import Priced, price_views
+from stonks.app.price_currency import Priced, price_views, shared_currency
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import POLICY, Permission, require
@@ -47,15 +47,15 @@ from stonks.execution.algos.settings import (
 )
 from stonks.fx import load_fx_rates
 from stonks.fx.book import BookFx, book_fx
-from stonks.fx.units import instrument_currencies, price_scales
+from stonks.fx.units import instrument_currencies, latest_marks
 from stonks.logging import get_logger
 from stonks.plans.runner import Ticketed
 from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.portfolio.planner import PlanError, RebalancePlan, plan_rebalance
 from stonks.production.algo_slices import ParentView, list_parents
+from stonks.production.asked_price import ASKED_KEY
 from stonks.production.manual import ManualBook
 from stonks.production.risk import RiskContext, RiskResult
-from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.app.planner")
@@ -176,7 +176,11 @@ class PlanRequest(BaseModel):
     )
     strategy_id: Annotated[str, Field(pattern=_ID)] | None = None
     targets: list[PlanTarget] = Field(default_factory=list, max_length=500)
-    min_trade_value: float = Field(default=0.0, ge=0.0)
+    min_trade_value: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="Trades below this value are skipped, in the currency of the plan.",
+    )
     short_term_rate: float | None = Field(default=None, ge=0.0, le=1.0)
     long_term_rate: float | None = Field(default=None, ge=0.0, le=1.0)
 
@@ -191,17 +195,17 @@ class PlanConfirm(PlanRequest):
 class LotSaleView(BaseModel):
     acquired: date
     quantity: float
-    cost_basis: float
-    proceeds: float
-    gain: float
+    cost_basis: float = Field(description="In the `currency` of the line.")
+    proceeds: float = Field(description="In the `currency` of the line.")
+    gain: float = Field(description="In the `currency` of the line.")
     holding_period: Literal["short", "long"]
 
 
 class PlanTaxView(BaseModel):
     lots: list[LotSaleView]
-    gain: float
-    short_term_gain: float
-    long_term_gain: float
+    gain: float = Field(description="In the `currency` of the line.")
+    short_term_gain: float = Field(description="In the `currency` of the line.")
+    long_term_gain: float = Field(description="In the `currency` of the line.")
     estimated_tax: float | None
 
 
@@ -227,6 +231,11 @@ class RebalancePlanView(BaseModel):
     source: Literal["strategy", "targets"]
     strategy_id: str | None
     as_of: date
+    currency: str | None = Field(
+        default=None,
+        description="The currency of the plan's totals: the portfolio's base currency. Null when a "
+        "paper portfolio's plan holds an instrument in another currency, which is not converted.",
+    )
     equity: float
     cash_before: float
     cash_after: float
@@ -378,6 +387,7 @@ class ExecutionService:
                     decision_context={
                         "trigger": PLANNER_TRIGGER,
                         "source": "planner",
+                        ASKED_KEY: {"order_type": "market", "limit_price": None},
                         "plan_key": key,
                         "planned_from": (
                             body.strategy_id if body.source == "strategy" else "targets"
@@ -640,6 +650,7 @@ class ExecutionService:
                         decision_context={
                             "trigger": PLANNER_TRIGGER,
                             "source": "plan",
+                            ASKED_KEY: {"order_type": "market", "limit_price": None},
                             "plan_id": plan_id,
                             "due_date": due.isoformat(),
                             "note": reason,
@@ -853,6 +864,9 @@ class ExecutionService:
         if fx is not None:
             for line in view.lines:
                 line.currency = fx.currency  # the plan priced it in the book's
+        base = (account.base_currency or "").upper() or None
+        if fx is not None or shared_currency(self._ctx, tickers, default=base) == base:
+            view.currency = base
         return view, plan, (holdings, outside), fx
 
     def _lot_rule(self, book: ManualBook, tickers: list[str]) -> LotRule:
@@ -925,18 +939,9 @@ class ExecutionService:
         if not tickers:
             return {}, {}
         with self._ctx.lake() as lake:
-            df = lake.sql(
-                f"SELECT ticker, arg_max(close, date) AS close FROM {prices_relation(lake, tickers)}"
-                " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
-                [tickers, day],
-            )
             classes = lake.get_asset_classes(tickers)
-            scales = price_scales(lake, tickers)  # pence to pounds, as the tick prices
-        prices = {
-            str(r["ticker"]): float(r["close"]) * scales.get(str(r["ticker"]), 1.0)
-            for r in df.to_dict("records")
-        }
-        return prices, dict(classes)
+            marks = latest_marks(lake, tickers, day)
+        return {t: m.price for t, m in marks.items()}, dict(classes)
 
     @staticmethod
     def _portfolio(state: SqliteState, who: Who, portfolio_id: str) -> AccountPortfolio:

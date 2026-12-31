@@ -1,0 +1,10 @@
+kind = "new"
+link = "/notifications"
+
+[title]
+en = "Alerts before earnings and dividends"
+el = "Ειδοποιήσεις πριν από αποτελέσματα και μερίσματα"
+
+[body]
+en = "You can now ask to be told some days before a company reports earnings or before its ex-dividend date, for any stock or list, and pick how many days. If an earnings date you were told about moves, you get one message with the new date. If it is called off, you hear nothing more."
+el = "Μπορείτε πλέον να ζητήσετε ειδοποίηση μερικές ημέρες πριν μια εταιρεία ανακοινώσει αποτελέσματα ή αποκόψει μέρισμα, για όποια μετοχή ή λίστα θέλετε, και να επιλέξετε πόσες ημέρες πριν. Αν αλλάξει μια ημερομηνία αποτελεσμάτων που μάθατε, παίρνετε ένα μήνυμα με τη νέα. Αν ακυρωθεί, δεν στέλνουμε κάτι άλλο."

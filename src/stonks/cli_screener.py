@@ -235,6 +235,9 @@ def alert(
     screen_id: str = typer.Argument(..., help="one of your saved screens"),
     weekly: str | None = typer.Option(None, "--weekly", help="run weekly on this day (mon..sun)"),
     off: bool = typer.Option(False, "--off", help="keep the alert but switch it off"),
+    dropped: bool | None = typer.Option(
+        None, "--dropped/--no-dropped", help="also alert about names that drop out of the screen"
+    ),
     user: str | None = _USER,
 ) -> None:
     """Alert on a saved screen: daily (default) or weekly, notify only."""
@@ -243,14 +246,18 @@ def alert(
     day = _weekday(weekly)
     body = call(
         lambda: ScreenAlertSet(
-            enabled=not off, cadence="weekly" if day is not None else "daily", weekday=day
+            enabled=not off,
+            cadence="weekly" if day is not None else "daily",
+            weekday=day,
+            notify_dropped=dropped,
         )
     )
     context, service = _alerts()
     view = call(lambda: service.set(cli_principal(context, user), screen_id, body))
     when = f"weekly on {_WEEKDAYS[view.weekday]}" if view.weekday is not None else "daily"
     state = "on" if view.enabled else "off"
-    console.print(f"alert on {view.screen_name} ({view.screen_id}): {when}, {state}")
+    also = ", drop-outs too" if view.notify_dropped else ""
+    console.print(f"alert on {view.screen_name} ({view.screen_id}): {when}, {state}{also}")
 
 
 @app.command("alert-delete")
@@ -310,11 +317,15 @@ def alert_events(
         console.print("no screen alert events")
         return
     table = Table(title=f"screen alert events ({page.total})")
-    for col in ("day", "screen", "new names", "matched"):
+    for col in ("day", "screen", "new names", "dropped out", "matched"):
         table.add_column(col)
     for e in page.items:
         table.add_row(
-            str(e.as_of), e.screen_name or e.screen_id, ", ".join(e.tickers), str(e.matched)
+            str(e.as_of),
+            e.screen_name or e.screen_id,
+            ", ".join(e.tickers),
+            ", ".join(e.dropped),
+            str(e.matched),
         )
     console.print(table)
 

@@ -49,6 +49,7 @@ def _settings(tmp_path: Path, monkeypatch, **offsite):
         enabled=True, store="folder", path=tmp_path / "bucket", prefix="stonks/", **offsite
     )
     settings.backup = settings.backup.model_copy(update={"offsite": cfg})
+    open_store(cfg, {}).setup()
     return settings
 
 
@@ -150,7 +151,7 @@ def test_push_refuses_a_damaged_local_backup(tmp_path, monkeypatch, env):
     (tmp_path / "data" / "backups" / local.ref.id / "state" / "state.sqlite").write_bytes(b"x")
     with pytest.raises(OffsiteError, match="failed verification"):
         push_offsite(settings, environ=env, now=T0)
-    assert not (tmp_path / "bucket").exists()
+    assert open_store(settings.backup.offsite, {}).list("") == []
 
 
 def test_bucket_retention_prunes_old_copies(tmp_path, monkeypatch, env):
@@ -349,6 +350,20 @@ def test_drill_room_beside_the_backups(tmp_path, monkeypatch, env):
         assert any("not enough free space" in p for p in result.problems), result.problems
 
 
+def test_any_failure_of_a_push_is_written_down(tmp_path, monkeypatch, env):
+    settings = _settings(tmp_path, monkeypatch)
+    run_configured_backup(settings, now=T0)
+    target = offsite_target(settings, env)
+
+    def broken():
+        raise ValueError("an error nobody foresaw")
+
+    monkeypatch.setattr(target, "list", broken)
+    with pytest.raises(OffsiteError, match="nobody foresaw"):
+        push_offsite(settings, target=target, now=T0)
+    assert "nobody foresaw" in (read_status(settings).last_error or "")
+
+
 def test_backup_time_reads_the_id():
     assert backup_time("stonks-20261206T050000Z-2") == T0
     with pytest.raises(BackupError):
@@ -387,6 +402,11 @@ def test_cli_push_list_status_fetch_drill(tmp_path, monkeypatch):
     r = run("offsite", "status")
     assert r.exit_code == 1 and "no off-machine backup yet" in r.output
     assert run("backup").exit_code == 0
+    r = run("offsite", "push")
+    assert r.exit_code == 1 and "offsite setup" in r.output, r.output
+    assert not bucket.exists()
+    r = run("offsite", "setup")
+    assert r.exit_code == 0 and "is ready (0 backups in it)" in r.output, r.output
     r = run("offsite", "push")
     assert r.exit_code == 0 and "sent folder" in r.output, r.output
     r = run("offsite", "list")

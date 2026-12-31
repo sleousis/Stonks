@@ -96,7 +96,7 @@ def format_message(message: Message, base_url: str | None = None, *, with_link: 
     if message.body:
         lines.append(message.body)
     if message.open_link and with_link:
-        lines.append(f"Open: {(base_url or '').rstrip('/')}{message.open_link}")
+        lines.append(f"{message.words('Open')}: {(base_url or '').rstrip('/')}{message.open_link}")
     return "\n".join(lines)
 
 
@@ -112,9 +112,9 @@ def open_url(message: Message, base_url: str | None) -> str | None:
 
 def message_buttons(message: Message, base_url: str | None) -> list[Button]:
     url = open_url(message, base_url)
-    out = [Button("Open", url=url)] if url else []
+    out = [Button(message.words("Open"), url=url)] if url else []
     if message.strategy_id is not None and message.notification_id is not None:
-        out.append(mute_button(message.notification_id))
+        out.append(mute_button(message.notification_id, message.language))
     return out
 
 

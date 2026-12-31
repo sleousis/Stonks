@@ -162,6 +162,24 @@ def fill_at_next_open(
     return out
 
 
+def session_time(ticker: str, day: date, asset_class: str | None = None) -> datetime:
+    """When ``ticker``'s session of ``day`` opened, in UTC: the moment a fill
+    at its open happened. A day alone would read as midnight UTC, hours
+    before the market opened. Midnight stays for a market with no calendar,
+    and for one whose session opens on the UTC day before (Sydney), because
+    the books count a fill on the day of its bar."""
+    from stonks.scheduling.calendar import CalendarRangeError, calendar_for_ticker
+
+    midnight = datetime.combine(day, time(), UTC)
+    try:
+        session = calendar_for_ticker(ticker, asset_class).session(day)
+    except (KeyError, CalendarRangeError):
+        return midnight
+    if session is None or session.open.astimezone(UTC).date() != day:
+        return midnight
+    return session.open.astimezone(UTC)
+
+
 _NO_BAR = f"no bar since the decision; {REPLACED}"
 
 
@@ -395,7 +413,8 @@ def sweep_orders(
     tickers = sorted({w.order.ticker for w in due})
     broker = make_broker(portfolio)
     broker.set_interval(Interval.DAY_1)
-    broker.set_asset_classes(_asset_classes(lake, tickers))  # type: ignore[arg-type]
+    classes = _asset_classes(lake, tickers)
+    broker.set_asset_classes(classes)  # type: ignore[arg-type]
     spec = broker.market_stats_spec
     bars = load_open_bars(
         lake,
@@ -405,9 +424,18 @@ def sweep_orders(
         lookback_bars=spec.lookback_bars if spec is not None else 0,
         stats_spec=spec,
     )
-    return fill_at_next_open(
+    outcomes = fill_at_next_open(
         broker, due, bars, as_of=as_of, actions=actions, hold=hold, before_day=before_day
     )
+    return [_at_session_time(o, classes) for o in outcomes]
+
+
+def _at_session_time(outcome: OpenFill, classes: Mapping[str, str]) -> OpenFill:
+    fill, day = outcome.fill, outcome.bar_day
+    if fill is None or day is None:
+        return outcome
+    at = session_time(fill.ticker, day, classes.get(fill.ticker))
+    return replace(outcome, fill=replace(fill, filled_at=at))
 
 
 def record_open_fills(state: SqliteState, sweep: PaperSweep, *, portfolio_id: str | None) -> None:
@@ -461,6 +489,7 @@ __all__ = [
     "load_open_bars",
     "load_working_orders",
     "record_open_fills",
+    "session_time",
     "sweep_orders",
     "sweep_paper_orders",
 ]

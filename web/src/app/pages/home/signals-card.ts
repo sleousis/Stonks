@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import type { FeedItemView, FillView, HaltView, TickRun } from '../../api/models';
 import { HealthService } from '../../api/health.service';
 import { NotificationsService } from '../../api/notifications.service';
@@ -266,7 +267,16 @@ function weekdayOf(at: string | number, now: number): string | null {
 @Component({
   selector: 'app-signals-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, SideTag, LoadingState, EmptyState, ErrorState, StatusPill],
+  imports: [
+    TickerName,
+    TranslatePipe,
+    RouterLink,
+    SideTag,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+    StatusPill,
+  ],
   template: `
     <section class="page-section" aria-labelledby="home-tape">
       <header class="section-head">
@@ -343,6 +353,7 @@ function weekdayOf(at: string | number, now: number): string | null {
                 }
                 @if (r.ticker) {
                   <span class="ticker-tag">{{ r.ticker }}</span>
+                  <app-ticker-name [ticker]="r.ticker" inline />
                 }
               </span>
               <span class="figs">

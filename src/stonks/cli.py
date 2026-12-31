@@ -19,6 +19,7 @@ from typing import Any, NamedTuple, cast, get_args
 
 import typer
 from rich.table import Table
+from rich.text import Text
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common, cli_progress
@@ -304,21 +305,29 @@ def metadata_tickers(
 # ---- db ---------------------------------------------------------------------
 
 
-def _refuse_retired(settings: Settings) -> None:
-    """Stop on a data folder that moved to Docker Compose (REQ-OPS-DEP-28)."""
+def _refuse_unusable_data(settings: Settings) -> None:
+    """Stop on a data folder that moved to Docker Compose (REQ-OPS-DEP-28)
+    or that a restore left half done (REQ-OPS-BAK-7)."""
+    from stonks.ops.restore_marker import unfinished_restore
     from stonks.ops.retired import refusal, retired_marker
 
     marker = retired_marker(settings.state.path)
     if marker is not None:
-        err_console.print(f"[red]refusing:[/red] {refusal(marker)}")
-        raise typer.Exit(code=2)
+        reason = refusal(marker)
+    else:
+        unfinished = unfinished_restore(settings.state.path)
+        if unfinished is None:
+            return
+        reason = unfinished.sentence()
+    err_console.print("[red]refusing:[/red]", Text(reason))
+    raise typer.Exit(code=2)
 
 
 @db_app.command("init")
 def db_init() -> None:
     """Create the lake + state files and apply pending migrations to each."""
     settings = _settings()
-    _refuse_retired(settings)
+    _refuse_unusable_data(settings)
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
         lake_versions = lake.applied_migrations()
@@ -1686,7 +1695,7 @@ def serve(
 
     _require_config()
     settings = _settings()
-    _refuse_retired(settings)
+    _refuse_unusable_data(settings)
     bind_host = host or settings.api.host
     bind_port = port or settings.api.port
     loopback = _is_loopback_bind(bind_host)
@@ -3212,6 +3221,8 @@ def lab_run(
     console.print(f"best params: {dict(result.best_params)}")
     if result.search_note:
         console.print(f"[yellow]search[/yellow] {result.search_note}")
+    if result.timing is not None:
+        console.print(f"time: {result.timing.sentence()}", markup=False, highlight=False)
     console.print(
         f"best {objective} (train): {result.best_score:.4g}  "
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
@@ -3251,6 +3262,7 @@ def lab_run(
             "hypothesis": hypothesis,
             "best_params": dict(result.best_params),
             "best_score": result.best_score,
+            "timing": result.timing.to_dict() if result.timing is not None else None,
             "verdict": result.verdict,
             "survival_reports": [
                 {
@@ -4093,6 +4105,12 @@ app.add_typer(security_app, name="security")
 from stonks.cli_records import app as records_app  # noqa: E402
 
 app.add_typer(records_app, name="record")
+
+# ---- raw trades and quotes (REQ-LEAD-TICK-1 to -3) ---------------------------
+
+from stonks.cli_raw_trades import app as raw_trades_app  # noqa: E402
+
+app.add_typer(raw_trades_app, name="raw-trades")
 
 
 def _named_on_the_command_line(filename: Any) -> bool:

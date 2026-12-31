@@ -4,12 +4,12 @@ import {
   computed,
   inject,
   input,
-  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import type { PriceAlertEventView, PriceAlertView, WatchlistView } from '../../api/models';
 import { PriceAlertsService } from '../../api/price-alerts.service';
 import { msg, t } from '../../core/i18n/translate';
@@ -102,10 +102,10 @@ export class PriceAlertEvents {
     "Alerts are checked after each day's prices arrive. A firing shows here and in your feed.",
   );
   protected readonly rule = signal('');
-  protected readonly offset = linkedSignal({
-    source: () => [this.rule(), this.refresh()],
-    computation: () => 0,
-  });
+  protected readonly offset = queryPage('fired-page', PAGE_SIZE, () => [
+    this.rule(),
+    this.refresh(),
+  ]);
   protected readonly events = resource({
     params: () => ({
       rule_id: this.rule() || null,

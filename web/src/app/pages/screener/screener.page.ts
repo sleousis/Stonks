@@ -15,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import type {
   MetricView,
@@ -42,6 +42,8 @@ import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { formatDate, formatNumber } from '../../core/format/format';
 import { ApiError, NEEDS_JOB_CODE, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { AddressWriter } from '../../core/router/url-state';
+import { undoDelete } from '../../core/notify/undo';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -50,6 +52,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { SaveUniverseSheet } from './save-universe-sheet';
+import { FilterRanges, startingRules } from './filter-ranges';
 import { screenCsv, screenFileName } from './screen-export';
 import { ScreenAlerts } from './screen-alerts';
 import { ScreenFilters } from './screen-filters';
@@ -87,8 +90,8 @@ interface OpenScreen {
 }
 
 /**
- * The screener: filter instruments on price and fundamental metrics, on
- * the data as it was on a date, then keep the screen, or store it as a
+ * The screener: filter instruments on price, fundamental and calendar
+ * metrics, on the data as it was on a date, then keep the screen, or store it as a
  * universe for the lab.
  */
 @Component({
@@ -146,9 +149,11 @@ export class ScreenerPage {
       return;
     }
     this.linkedOpened = id;
+    const sort = this.sort();
     const found = this.screens.value().find((s) => s.id === id);
     untracked(() => {
-      if (found) void this.openScreen(found);
+      // The order in the link wins over the one the screen was saved with.
+      if (found) void this.openScreen(found).then(() => this.sortBy(sort));
       else
         this.toasts.error(
           t('This is not there any more, or it belongs to someone else.'),
@@ -179,6 +184,35 @@ export class ScreenerPage {
   protected readonly watchlists = resource({ loader: () => this.watchlistsApi.list(true) });
 
   protected readonly form = signal<ScreenForm>(emptyForm());
+
+  /** `?sort=momentum_12_1.desc`: the order of the matches (REQ-UX-NAV-12). */
+  readonly sort = input<string | undefined>();
+  private readonly route = inject(ActivatedRoute);
+  private readonly address = inject(AddressWriter);
+  private sortRead = false;
+  private readonly keepSort = effect(() => {
+    const { sortBy, descending } = this.form();
+    if (!this.metrics.hasValue()) return;
+    if (!this.sortRead) {
+      this.sortRead = true;
+      // A linked screen fills the form first, and takes its order after that.
+      if (untracked(this.screen)) return;
+      const linked = untracked(this.sort);
+      if (linked) untracked(() => this.sortBy(linked));
+      return;
+    }
+    const now = sortBy ? `${sortBy}.${descending ? 'desc' : 'asc'}` : undefined;
+    if (now !== (untracked(this.sort) || undefined)) {
+      this.address.set(this.route, { sort: now ?? null });
+    }
+  });
+
+  /** Take an order from a link; one that names no known figure changes nothing. */
+  private sortBy(linked: string | undefined): void {
+    const [, id, dir] = /^(.+)\.(asc|desc)$/.exec(linked ?? '') ?? [];
+    if (!this.metricList().some((m) => m.id === id)) return;
+    this.patch({ sortBy: id, descending: dir === 'desc' });
+  }
   protected readonly asOf = signal('');
   protected readonly screenName = signal('');
   protected readonly open = signal<OpenScreen | null>(null);
@@ -221,8 +255,23 @@ export class ScreenerPage {
   protected readonly fundamentalMetrics = computed(() =>
     this.metricList().filter((m) => m.group === 'fundamental'),
   );
+  protected readonly calendarMetrics = computed(() =>
+    this.metricList().filter((m) => m.group === 'calendar'),
+  );
 
   protected readonly checked = computed(() => toSpec(this.form(), this.metricList()));
+  /** The range of each picked metric, next to its bounds (REQ-UNIV-SCR-20). */
+  protected readonly ranges = new FilterRanges(() => ({
+    spec: startingRules(this.checked().spec),
+    asOf: this.asOf(),
+    metrics: [
+      ...new Set(
+        this.form()
+          .filters.map((f) => f.metric)
+          .filter(Boolean),
+      ),
+    ],
+  }));
   protected readonly errors = computed(() => (this.tried() ? this.checked().errors : []));
   /** The open screen is unchanged since it was saved or opened. */
   protected readonly unchanged = computed(() => {
@@ -460,13 +509,18 @@ export class ScreenerPage {
       } else if (size.use_job) {
         await this.runAsJob(body);
       } else {
-        this.result.set(await this.api.run(body));
+        this.show(body, await this.api.run(body));
       }
     } catch (err) {
       // Few candidates, but slow to answer: the same screen as a job.
       if (!(err instanceof ApiError) || err.code !== NEEDS_JOB_CODE) throw err;
       await this.runAsJob(body);
     }
+  }
+
+  private show(body: ScreenRunRequest, result: ScreenResult): void {
+    this.result.set(result);
+    this.ranges.fromRun({ spec: startingRules(body.spec ?? {}), asOf: body.as_of ?? '' }, result);
   }
 
   private async runAsJob(body: ScreenRunRequest): Promise<void> {
@@ -478,7 +532,7 @@ export class ScreenerPage {
     const last = await handle.finished;
     if (last?.status !== 'succeeded') return;
     const result = await this.jobRead.load(() => this.api.jobResult(queued.id));
-    if (result) this.result.set(result);
+    if (result) this.show(body, result);
   }
 
   protected async cancelJob(handle: JobHandle): Promise<void> {
@@ -623,9 +677,9 @@ export class ScreenerPage {
       title: t('Delete {name}?', { name: s.name }),
       message: this.alertsPanel()?.hasAlert(s.id)
         ? t(
-            'The screen and its alert go, with the names the alert found. Universes made from it stay.',
+            'The screen and its alert go, with the names the alert found. Universes made from it stay. You can undo it right after.',
           )
-        : t('The screen goes. Universes made from it stay.'),
+        : t('The screen goes. Universes made from it stay. You can undo it right after.'),
       confirmLabel: t('Delete screen'),
       tone: 'danger',
     });
@@ -634,7 +688,19 @@ export class ScreenerPage {
       await this.api.delete(s.id);
       if (this.open()?.id === s.id) this.open.set(null);
       this.screens.reload();
-      this.toasts.success(t('Deleted {name}.', { name: s.name }));
+      this.toasts.success(
+        t('Deleted {name}.', { name: s.name }),
+        undefined,
+        undoDelete(
+          this.toasts,
+          s.name,
+          () => this.api.restore(s.id),
+          () => {
+            this.screens.reload();
+            this.alertsPanel()?.reload();
+          },
+        ),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     }

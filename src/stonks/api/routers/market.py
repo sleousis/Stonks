@@ -4,8 +4,9 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Response
+from pydantic import Field
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
@@ -30,6 +31,7 @@ from stonks.app.market import (
     CoverageRow,
     CoverageSort,
     DataCoverage,
+    InstrumentNames,
     InstrumentView,
     ListingsPage,
     PriceFreshness,
@@ -75,6 +77,19 @@ def list_instruments(
         limit=page.limit,
         offset=page.offset,
     )
+
+
+@router.get("/instrument-names", response_model=InstrumentNames, operation_id="getInstrumentNames")
+def get_instrument_names(
+    services: ServicesDep,
+    tickers: Annotated[
+        list[Annotated[str, Field(max_length=64)]],
+        Query(min_length=1, max_length=100, description="up to 100 tickers, repeated"),
+    ],
+) -> InstrumentNames:
+    """The name of each ticker, so a page shows "Apple Inc" and not only
+    ``AAPL.US``. A ticker nobody named is left out."""
+    return services.market.names(tickers)
 
 
 @router.get("/listings", response_model=ListingsPage, operation_id="listListings")
@@ -233,6 +248,7 @@ def start_index_fetch(
 @router.get("/bars", response_model=BarSeries, operation_id="getBars")
 def get_bars(
     services: ServicesDep,
+    principal: OptionalPrincipalDep,
     ticker: str,
     interval: str = "1d",
     start: date | None = None,
@@ -244,9 +260,17 @@ def get_bars(
 ) -> BarSeries:
     """Bars in ``[start, end]``; the most recent ``limit`` when truncated.
     Prices are split- and dividend-adjusted unless ``adjusted=false``, and
-    ``adjusted`` in the answer says which (P13)."""
+    ``adjusted`` in the answer says which (P13). The minutes of the live
+    stream are there only for someone who may see its prices. Everyone else
+    gets them after the close, from the vendor's final ones."""
     return services.market.bars(
-        ticker, interval=interval, start=start, end=end, limit=limit, adjusted=adjusted
+        ticker,
+        interval=interval,
+        start=start,
+        end=end,
+        limit=limit,
+        adjusted=adjusted,
+        live=services.live_prices.sees_stream(principal),
     )
 
 

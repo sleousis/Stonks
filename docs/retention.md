@@ -41,10 +41,14 @@ flowchart LR
 | `option_quotes` | end-of-day `option_quotes` rows (lake) | no | every day by default. Set `option_quote_days` to keep only that many days. | the retention job, once `option_quote_days` is set. `stonks db info` shows the rows and size per underlying. |
 | `slo_samples` | `slo_api_slots` (state): whether the API answered, per five minutes of market hours | no | 400 days (`slo_sample_days`) | the retention job |
 | `scheduled_runs` | `scheduled_runs` (state): one row for each time the scheduler started a job | no | 120 days (`scheduled_run_days`). 7 days when a job that fires all day had nothing to do (`skipped_run_days`), which is most of the about 2,500 rows a day. Kept whatever their age: every run that could send, change or cancel an order (the trading run, ticket submits, stops, sliced orders, live options, the regular investing plans, the kill switch's cancels, the engine's start and stop), a run that still runs, a run that passed on a retry (a metric counts them), and per job the newest run and the newest success. | the retention job |
+| `undo_deletes` | `undo_deletes` (state): a copy of a watchlist, price alert, saved screen or screen alert a person just deleted | yes | 15 minutes after the delete, so Undo can put the item back | the next delete, else the retention job. A copy past its time can never be put back, and an account's erasure takes the copies with it. |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
-Three rules live elsewhere:
+Four rules live elsewhere:
 
+- Raw trades and quotes (`data/raw_trades`) keep at most `[raw_trades]
+  max_days` (90) and `max_gb` (50). The store drops its oldest days itself
+  ([raw-trades.md](raw-trades.md)).
 - Spent and expired email links (`account_tokens`) are deleted after 30
   days by the `account_cleanup` job.
 - Accounts never confirmed are deleted after 7 days by the `account_cleanup`

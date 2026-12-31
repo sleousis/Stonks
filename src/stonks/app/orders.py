@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, Literal
 
 from stonks.app.book_stamp import BookStamped
@@ -13,6 +13,8 @@ from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed, name_views
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.production.asked_price import asked_price
 from stonks.production.ledger import ledger_filter
 from stonks.production.live.stamp import BookStamps
 
@@ -28,6 +30,14 @@ class OrderView(Priced, StrategyNamed, BookStamped):
     quantity: float
     order_type: str
     limit_price: float | None
+    #: What the person or the strategy asked for. ``order_type`` and
+    #: ``limit_price`` are the order as it was sent: the price band sends a
+    #: market order as a limit at the worst price it may trade at.
+    asked_order_type: str = "market"
+    asked_limit_price: float | None = None
+    #: That worst price, when the price band set or tightened it. Null when
+    #: the order went out as asked.
+    price_limit: float | None = None
     status: str
     #: The fine order state (``pending``, ``submitted``, ``accepted``,
     #: ``partially_filled``, ``filled``, ``pending_cancel``, ``cancelled``,
@@ -93,7 +103,7 @@ _FILL_KEYS = Keyset("f.filled_at", "f.id")
 class OrdersService:
     def __init__(self, context: AppContext, *, clock: Callable[[], datetime] | None = None) -> None:
         self._ctx = context
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
 
     def broker_sync(self, portfolio_id: str) -> OrderSyncView:
         """When Stonks last read the book's broker, and the orders whose
@@ -150,6 +160,13 @@ class OrdersService:
                     **dict(r),
                     **_fill_fields(float(r["quantity"]), filled.get(r["client_id"])),
                     **stamps.get(portfolio_id, r["strategy_id"]).fields(),
+                    **asked_price(
+                        r["order_type"],
+                        r["limit_price"],
+                        ticker=r["ticker"],
+                        tick_id=r["tick_id"],
+                        context=r.get("decision_context_json"),
+                    ).fields(),
                 )
                 for r in rows
             ]

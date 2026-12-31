@@ -61,8 +61,9 @@ def list_price_alerts(
 def create_price_alert(
     body: PriceAlertCreate, services: ServicesDep, principal: PrincipalDep
 ) -> PriceAlertView:
-    """A new rule: crosses_above or crosses_below a level, or moves_pct by a
-    percent over window_days, on a ticker or on one of your watchlists. A
+    """A new rule: crosses_above or crosses_below a level, moves_pct by a
+    percent over window_days, or earnings_within or ex_dividend_within
+    days_ahead, on a ticker or on one of your watchlists. A price rule on a
     ticker with no daily closes yet is a 422 unless ``if_no_prices`` asks to
     fetch them (``fetch_job_id`` names the job) or to save the rule anyway."""
     return services.price_alerts.create(principal, body)
@@ -143,6 +144,20 @@ def delete_price_alert(
 ) -> Response:
     services.price_alerts.delete(principal, alert_id)
     return Response(status_code=204)
+
+
+@router.post(
+    "/{alert_id}/restore",
+    response_model=PriceAlertView,
+    operation_id="restorePriceAlert",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def restore_price_alert(
+    alert_id: AlertId, services: ServicesDep, principal: PrincipalDep
+) -> PriceAlertView:
+    """Undo a delete within 15 minutes: the alert comes back with its
+    history. 404 when there is nothing to undo."""
+    return services.price_alerts.restore(principal, alert_id)
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).

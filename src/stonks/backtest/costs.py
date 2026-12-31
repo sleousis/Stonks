@@ -122,6 +122,10 @@ class Trade:
     sigma_daily: float | None = None
     #: Per-ticker half-spread estimate in bps (lagged); ``None`` = unknown.
     half_spread_bps: float | None = None
+    #: Half the spread of a recorded quote in bps, known for this fill. It
+    #: replaces the guess per asset class, and a flat slippage when it is
+    #: more (REQ-LEAD-TICK-4). ``None`` = no quote.
+    quoted_half_spread_bps: float | None = None
     #: Bars per year of the backtest interval on this asset class's calendar
     #: (``backtest.calendar``), to annualise ``sigma_daily``; ``None`` falls
     #: back to ``IStarSettings.periods_per_year``.
@@ -156,15 +160,17 @@ def _adverse(price: float, side: OrderSide, bps: float) -> float:
 
 
 class FixedCostModel:
-    """Flat per-trade fee plus constant adverse slippage in bps."""
+    """Flat per-trade fee plus constant adverse slippage in bps, or half a
+    recorded quote's spread when that is more."""
 
     def __init__(self, slippage_bps: float = 0.0, fee_per_trade: float = 0.0) -> None:
         self._slippage_bps = slippage_bps
         self._fee = fee_per_trade
 
     def cost(self, trade: Trade) -> TradeCost:
+        slippage = max(self._slippage_bps, _known(trade.quoted_half_spread_bps) or 0.0)
         return TradeCost(
-            fill_price=_adverse(trade.price, trade.side, self._slippage_bps),
+            fill_price=_adverse(trade.price, trade.side, slippage),
             fee=self._fee,
         )
 
@@ -174,12 +180,16 @@ class AssetClassCosts(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    fee_flat: float = Field(default=0.0, ge=0.0)
+    fee_flat: float = Field(
+        default=0.0, ge=0.0, description="Per order, in the instrument's currency."
+    )
     fee_bps: float = Field(default=0.0, ge=0.0)
     half_spread_bps: float = Field(default=0.0, ge=0.0)
     #: The least ``fee_flat + fee_bps`` comes to on one order, in the price's
     #: currency (0: none). A broker commission has its own minimum.
-    fee_min: float = Field(default=0.0, ge=0.0)
+    fee_min: float = Field(
+        default=0.0, ge=0.0, description="The least fee per order, in the instrument's currency."
+    )
     #: The least fee never takes more than this share of the trade's value.
     fee_min_share: float = Field(default=0.01, gt=0.0, le=1.0)
     #: Broker commission schedule (``stonks.backtest.commissions.COMMISSIONS``).
@@ -609,6 +619,9 @@ class AssetClassCostModel:
         return min(s.impact_bps * math.sqrt(trade.quantity / volume), s.max_impact_bps)
 
     def _half_spread_bps(self, trade: Trade, costs: AssetClassCosts) -> float:
+        quoted = _known(trade.quoted_half_spread_bps)
+        if quoted is not None:
+            return min(quoted, self._settings.max_half_spread_bps)
         floor = costs.half_spread_bps
         estimate = _known(trade.half_spread_bps)
         if self._settings.half_spread_model == "class" or estimate is None:

@@ -14,7 +14,9 @@ All runs use seeded, synthetic data in a temp folder. Nothing touches the networ
 uv run python -m tools.benchmark storage --tickers 200 --years 10
 uv run python -m tools.benchmark tick                 # 1, 5, 20 strategies, then 5 and 20 portfolios
 uv run python -m tools.benchmark lab --workers 1      # quick, standard, promotion
+uv run python -m tools.benchmark sweep                # 256 tasks of a second, on 1 and on 16 processes
 uv run --with psutil python -m tools.benchmark api --seconds 15
+uv run python -m tools.benchmark prices --seconds 60   # real-time prices on 20 open pages, and page reads beside them
 uv run python -m tools.benchmark memory               # the API idle and with a lab run
 uv run python -m tools.load_target                    # the load target
 uv run python -m tools.benchmark all --out benchmark.json   # everything
@@ -42,6 +44,7 @@ uv run python -m tools.benchmark actions              # kill switch, ticket appr
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 uv run python -m tools.release_bench --report release-bench.md   # the release benchmark on the home PC (warns only)
+uv run python -m tools.backup_load --url URL --token TOKEN   # a backup of the full lake, with the health and order pages read meanwhile
 uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
 uv run python -m tools.benchmark engine                 # every engine book's decision step per minute bar close, 500 tickers, against 5 s (warns only)
 ```
@@ -76,6 +79,18 @@ Every book's decision step for one minute bar close, the budget of `[engine] dec
 | 500 | 3 | 1.50 s | 1.67 s | 1.75 s | 5 s |
 
 Measured on the home PC on 2026-12-15. Over the budget the section prints a warning and still exits 0.
+
+### Real-time prices on open pages
+
+20 signed-in people, each with 50 symbols on an open page, every symbol trading once a second, and the common pages read beside it (REQ-LEAD-LIVE-6). The time runs from the vendor's send to the arrival at the page.
+
+| Case | p50 | p95 | p99 or max | Target |
+|------|-----|-----|------------|--------|
+| A price reaches an open page | 0.27 s | 0.51 s | 1.55 s max | p95 under 2 s |
+| Page reads while prices stream | 41 ms | 127 ms | 552 ms p99 | p95 under 150 ms, p99 under 500 ms |
+| The same reads with no prices, same hour | 42 ms | 145 ms | 324 ms p99 | the same |
+
+Measured on the home PC on 2026-12-28 with other work running. The p99 of the reads is just over its target and needs a run on a quiet PC. Two things keep the reads fast: all open consoles share one read of the console versions, and who may see the prices is read once for everyone.
 
 ### Tick
 
@@ -123,6 +138,10 @@ The rows above are from before every preset ran the look-ahead check (REQ-LAB-SU
 The added time is the same in every preset, so it is a small part of a standard or promotion run. It depends on tickers and history, not on trials. A strategy that learns is trained twice on each of its 2 days, so its check costs about four fits plus the scoring.
 
 Run time grows with tickers, bars and trials. A promotion run on 100 tickers over 5 years with 50 trials is more than 100 times the work of the promotion row, many hours on one core (estimate). Give lab work several cores.
+
+### A sweep on many processes
+
+`tools.benchmark sweep` runs the same 256 backtests of at least one second each on 1 process and then on 16, through the lab's own pool. It reports both times, the speedup, whether every score is the same, and the lowest free memory while the pool ran. The target is 10 times faster on 16 processes with free memory above `[lab.parallel] memory_reserve_gb` (REQ-LEAD-SPEED-7). It has no figure here yet: it has to run on the reference PC with nothing else running, takes about 5 minutes and uses every core.
 
 ### Memory and API latency
 
@@ -318,6 +337,18 @@ For each release the owner runs `uv run python -m tools.release_bench --report r
 - **Warns past 20 %.** A figure more than 1.2 times its baseline prints a warning. The command always exits 0, so it never blocks a release (owner decision QUAL11).
 - **Calibrated.** Times are divided by the same calibration run as the slowdown gate. Memory and bytes are compared as they are. Changes under 50 ms, 5 ms of latency or 15 MB are ignored.
 - **Baseline.** One entry per machine under `local-<system>`. With no entry the run passes with a notice. After a release that is meant to be slower, or on a new PC, run it with `--update` and commit the file. `--input FILE` judges a stored `tools.benchmark all` run instead of measuring again.
+
+## Full lake on the home PC
+
+Not measured yet (REQ-OPS-PERF-8, REQ-OPS-PERF-10). The owner runs these on the PC that holds the full lake, with the app running and an admin's API token:
+
+```bash
+uv run python -m tools.backup_load --url http://127.0.0.1:8001 --token $STONKS_API_TOKEN   # backup size and time, health and order pages during it
+uv run stonks backup offsite drill          # restore time from the bucket
+uv run python -m tools.release_bench --report release-bench.md
+```
+
+The first one starts a normal backup, reads `GET /api/health` and `GET /api/orders` until it ends and prints a table to paste here. It exits 1 when the backup takes over 1 hour, a page's p95 is over 500 ms or a read fails.
 
 ## Weekly speed check
 

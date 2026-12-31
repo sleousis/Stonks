@@ -12,11 +12,14 @@ import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.config import LakeConfig, RiskPolicy, Settings, StateConfig
+from stonks.core.corporate_actions import Split
 from stonks.core.types import Order, Portfolio
 from stonks.execution.brokers.base import BrokerOrderState
 from stonks.execution.refusals import SENTENCES
 from stonks.ingest.pipeline import _rows_to_df
 from stonks.ingest.schemas import TickerProfile
+from stonks.production.asked_price import asked_price
+from stonks.production.corporate_actions import adjust_orders_for_splits
 from stonks.production.halts import trip_halt
 from stonks.production.manual import (
     ManualBook,
@@ -292,7 +295,11 @@ def test_limit_not_marketable_is_recorded_rejected(state, lake, tick, portfolio_
         tick,
         now=NOW,
     )
-    assert out.status == "rejected" and "not marketable" in (out.reason or "")
+    assert out.status == "rejected"
+    assert out.reason == (
+        "your limit of 90 is below the last close of 100, and a paper order fills at the last"
+        " close or not at all"
+    )
     assert state.sql("SELECT COUNT(*) AS n FROM fills")[0]["n"] == 0
     ok = place_manual_order(
         state,
@@ -835,3 +842,99 @@ def test_pre9_a_manual_paper_order_runs_the_live_order_caps(state, lake, tick, p
     sent = state.sql("SELECT quantity FROM orders WHERE client_id = ?", [out.client_id])[0]
     assert sent["quantity"] == pytest.approx(50.0)  # 5,000 at 100 a share
     assert state.sql("SELECT price FROM fills")[0]["price"] == pytest.approx(100.0, rel=0.01)
+
+
+def test_a_paper_fill_carries_the_moment_the_order_was_placed(
+    state, lake, tick, portfolio_id, owner
+):
+    """REQ-EXEC-ORD-12: never midnight of the day, hours before the order."""
+    out = place_manual_order(
+        state, lake, _order(portfolio_id, owner), _book(portfolio_id, owner), tick, now=NOW
+    )
+    row = state.sql(
+        "SELECT o.decided_at, f.filled_at FROM orders o"
+        " JOIN fills f ON f.order_client_id = o.client_id WHERE o.client_id = ?",
+        [out.client_id],
+    )[0]
+    assert datetime.fromisoformat(row["filled_at"]) == NOW
+    assert row["filled_at"] >= row["decided_at"]
+
+
+@pytest.mark.parametrize(("limit", "fills"), [(90.0, False), (100.5, True)])
+def test_the_preview_of_a_paper_limit_says_whether_it_fills(
+    state, lake, tick, portfolio_id, owner, limit, fills
+):
+    """REQ-EXEC-MAN-21: the review step warns before anything is placed."""
+    out = place_manual_order(
+        state,
+        lake,
+        _order(portfolio_id, owner, order_type="limit", limit_price=limit),
+        _book(portfolio_id, owner),
+        tick,
+        preview=True,
+        now=NOW,
+    )
+    assert out.status == "preview" and out.fills_now is fills
+    assert (out.reason is None) is fills
+    assert not state.sql("SELECT 1 FROM orders")
+
+
+def test_an_order_keeps_what_the_person_asked_for(state, lake, tick, portfolio_id, owner):
+    """REQ-EXEC-ORD-16: the price band's limit is not a limit the person set."""
+    band = RiskPolicy(rules={"price_band": {"band_pct": 0.05}})
+    out = place_manual_order(
+        state,
+        lake,
+        _order(portfolio_id, owner),
+        _book(portfolio_id, owner, risk=band),
+        tick,
+        now=NOW,
+    )
+    row = state.sql("SELECT * FROM orders WHERE client_id = ?", [out.client_id])[0]
+    assert row["order_type"] == "limit" and row["limit_price"] == pytest.approx(101.0)
+    asked = asked_price(
+        row["order_type"],
+        row["limit_price"],
+        ticker=row["ticker"],
+        tick_id=row["tick_id"],
+        context=row["decision_context_json"],
+    )
+    assert asked.order_type == "market" and asked.limit_price is None
+    assert asked.price_limit == pytest.approx(101.0)
+
+
+def test_a_new_quantity_keeps_a_market_order_a_market_order(state, lake, tick, portfolio_id, owner):
+    """REQ-EXEC-ORD-16: a change resends the band's limit, which nobody set."""
+    band = RiskPolicy(rules={"price_band": {"band_pct": 0.05}})
+    book = _book(portfolio_id, owner, broker=WorkingBroker(), risk=band)
+    first = place_manual_order(state, lake, _order(portfolio_id, owner), book, tick, now=NOW)
+    changed = change_manual_order(
+        state, lake, first.client_id, book, tick, actor="user:x", reason="less", quantity=4.0,
+        now=NOW,
+    )  # fmt: skip
+    row = state.sql("SELECT * FROM orders WHERE client_id = ?", [changed.client_id])[0]
+    asked = json.loads(row["decision_context_json"])["asked"]
+    assert row["order_type"] == "limit" and asked == {"order_type": "market", "limit_price": None}
+
+
+def test_a_split_moves_the_asked_limit_with_the_order(state, lake, tick, portfolio_id, owner):
+    book = _book(portfolio_id, owner, broker=WorkingBroker())
+    out = place_manual_order(
+        state,
+        lake,
+        _order(portfolio_id, owner, order_type="limit", limit_price=95.0),
+        book,
+        tick,
+        now=NOW,
+    )
+    split = Split("UP.US", date(2026, 4, 6), 4.0)
+    adjust_orders_for_splits(state, [out.client_id], [split], now="now")
+    row = state.sql("SELECT * FROM orders WHERE client_id = ?", [out.client_id])[0]
+    asked = asked_price(
+        row["order_type"],
+        row["limit_price"],
+        ticker="UP.US",
+        tick_id=None,
+        context=row["decision_context_json"],
+    )
+    assert asked.limit_price == pytest.approx(23.75) and asked.price_limit is None

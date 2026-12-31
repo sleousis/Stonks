@@ -63,27 +63,38 @@
     (cleared)="ticker.set(null)"
   />
   <app-instrument-search class="search" [selected]="ticker()" (picked)="pickTicker($event)" />
-  <app-price-panel
-    *appSection
-    class="prices"
-    [(ticker)]="ticker"
-    [(interval)]="interval"
-    [intervals]="priceIntervals()"
-    [empty]="empty()"
-    [refresh]="refreshKey()"
-  />
+  <!-- What is below the first view waits for it, so its code and reads never
+       slow the freshness line, the rows and the last update (REQ-DATA-PERF-1). -->
+  @defer (when firstViewIn(); on timer(3s)) {
+    <app-price-panel
+      *appSection
+      class="prices"
+      [(ticker)]="ticker"
+      [(interval)]="interval"
+      [intervals]="priceIntervals()"
+      [empty]="empty()"
+      [refresh]="refreshKey()"
+    />
+  } @placeholder {
+    <div class="prices waiting"></div>
+  }
   <app-ingest-runs-panel
     *appSection
     class="runs"
     [refresh]="refreshKey()"
     (latest)="recent.set($event)"
   />
-  <app-ingest-panel *appSection class="ingest" [intervals]="intervals()" (finished)="refresh()" />
-  <app-data-jobs-panel *appSection class="jobs" [refresh]="refreshKey()" />
+  @defer (when firstViewIn(); on timer(3s)) {
+    <app-ingest-panel *appSection class="ingest" [intervals]="intervals()" (finished)="refresh()" />
+    <app-data-jobs-panel *appSection class="jobs" [refresh]="refreshKey()" />
+  }
 </div>
 
-<app-history-panel *appSection />
+@defer (when firstViewIn(); on timer(3s)) {
+  <app-history-panel *appSection />
 
-@if (session.can('operations.run')) {
-  <app-option-storage-panel *appSection />
+  @if (session.can('operations.run')) {
+    <app-option-storage-panel *appSection />
+    <app-raw-trades-panel *appSection />
+  }
 }

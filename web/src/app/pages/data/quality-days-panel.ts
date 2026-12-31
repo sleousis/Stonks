@@ -75,6 +75,7 @@ export function countsText(
         />
       } @else {
         <app-data-table
+          urlKey="checks"
           [caption]="'What the price checks found, newest day first' | t"
           [rows]="rows"
           [columns]="columns"

@@ -42,13 +42,21 @@ class LiveNotionalCapsSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     #: Largest opening order, in the portfolio currency (REQ-PORT-PRE-4).
-    max_order_notional: float | None = Field(default=5_000.0, ge=0.0)
+    max_order_notional: float | None = Field(
+        default=5_000.0, ge=0.0, description="In the portfolio's base currency."
+    )
     #: Opening notional per portfolio per day (REQ-PORT-PRE-4).
-    max_day_notional: float | None = Field(default=25_000.0, ge=0.0)
+    max_day_notional: float | None = Field(
+        default=25_000.0, ge=0.0, description="In the portfolio's base currency."
+    )
     #: Opening notional per owner (all their portfolios) per day.
-    max_user_day_notional: float | None = Field(default=None, ge=0.0)
+    max_user_day_notional: float | None = Field(
+        default=None, ge=0.0, description="In the base currency of the portfolio that trades."
+    )
     #: Opening notional across every portfolio per day.
-    max_global_day_notional: float | None = Field(default=None, ge=0.0)
+    max_global_day_notional: float | None = Field(
+        default=None, ge=0.0, description="In the base currency of the portfolio that trades."
+    )
 
     @property
     def active(self) -> bool:

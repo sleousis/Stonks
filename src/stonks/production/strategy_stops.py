@@ -20,9 +20,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.types import Order
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
@@ -78,7 +78,7 @@ def stops_enabled(state: SqliteState) -> bool:
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    return SYSTEM_CLOCK.now().isoformat()
 
 
 def _required(value: str | None, what: str) -> str:

@@ -44,6 +44,7 @@ import { TRADING_RUN_ACTION, jobLabel } from '../../core/schedule/job-labels';
 
 import { runWord } from '../../core/schedule/run-status';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { DeputyPracticeCard } from './deputy-practice-card';
 import { KeyLocationsCard } from './key-locations-card';
 import { shortWhen } from './schedule-when';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
@@ -57,7 +58,8 @@ import { StatTile } from '../../shared/ui/stat-tile';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
-import { isLiveBroker, tickTicket } from '../orders/tick-confirm';
+import { tradesRealMoney } from '../../shared/governance';
+import { tickTicket } from '../orders/tick-confirm';
 
 /** What an admin types to run a job that sends real-money orders now (OPS8). */
 export const RUN_LIVE_PHRASE = 'RUN LIVE JOB';
@@ -123,7 +125,12 @@ export function localWhen(
   const local = formatTime(job.next_run_at);
   const server = `${match[1]}:${match[2]}`;
   if (local === server || match[3] === activeFormat().timeZone) return text;
-  return `${text.slice(0, match.index)}at ${local} (${server} ${match[3]})`;
+  return t('{when} at {time} ({server} {zone})', {
+    when: t(text.slice(0, match.index).trim()),
+    time: local,
+    server,
+    zone: match[3],
+  });
 }
 
 /** Who started a run. */
@@ -259,6 +266,7 @@ export function passedRun(jobs: readonly ScheduledJobView[], now: number): strin
     UpdatedAgo,
     StatTile,
     CopyButton,
+    DeputyPracticeCard,
     KeyLocationsCard,
     ModeStamp,
     TranslatePipe,
@@ -348,7 +356,7 @@ export class SchedulePage {
   });
   /** Where a trading run sends: PAPER or LIVE beside it, once the broker is read. */
   protected readonly brokerLive = computed(() =>
-    this.broker.hasValue() ? { live: isLiveBroker(this.broker.value()) } : null,
+    this.broker.hasValue() ? { live: tradesRealMoney(this.broker.value()) } : null,
   );
   protected readonly tradingAction = TRADING_RUN_ACTION;
   protected readonly startCommand = SCHEDULER_START;

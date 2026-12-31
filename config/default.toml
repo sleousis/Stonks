@@ -451,6 +451,9 @@ max_data_job_age_days = 4
 # A warning while a portfolio trades real money and no deputy is named, or the
 # deputy has not signed in for this many days (REQ-OPS-ABS-1).
 deputy_sign_in_days = 90
+# A warning when the deputy has not practised stopping a paper portfolio for
+# this many days while a portfolio trades real money (REQ-OPS-ABS-6).
+deputy_practice_days = 365
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
@@ -840,7 +843,7 @@ delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leav
 stale_after_seconds = 60  # a feed silent this long while its market is open is reconnected
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
-max_symbols = 50          # subscribe at most this many, refuse and log the rest
+max_symbols = 50          # subscriptions the key allows. With [streaming.eodhd] quotes a stock takes two
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
 # How long a failed bar write waits before the next try. The bars stay buffered.
@@ -857,6 +860,17 @@ run_in_app = true         # false: `python -m stonks.streaming run` owns the lak
 enabled = false
 dir = "data/streams"
 retain_days = 30          # remove day folders older than this (0 keeps all)
+
+[raw_trades]
+# Raw trades and quotes of a few chosen tickers, for fills in intraday
+# backtests and for charts of seconds (docs/raw-trades.md). Off by default. All
+# four can be changed in the console: System, Settings, Intraday.
+keep = false              # keep what the live stream sends for `tickers`
+tickers = []              # at most 20
+max_days = 90             # a new day pushes out the oldest
+max_gb = 50               # the oldest days go first
+dir = "data/raw_trades"
+history_source = "eodhd"  # where past trades come from
 
 [engine]
 # The intraday engine (roadmap 21.2.5, docs/design/intraday.md). On by
@@ -1033,6 +1047,7 @@ market_cap = 10
 insiders = 10
 macro = 10
 bulk_day = 100     # one exchange's bars for one day
+ticks = 1          # one window of trade by trade history (the vendor's pages disagree)
 user = 0           # the account's own usage
 
 [sources.yahoo]

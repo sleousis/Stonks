@@ -3,12 +3,12 @@ import {
   Component,
   computed,
   inject,
-  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import { JournalService } from '../../api/journal.service';
 import type { ListJournalTradesData } from '../../api/generated/types.gen';
 import type { JournalTradeView } from '../../api/models';
@@ -132,10 +132,12 @@ export class JournalTrades {
   /** The server sort: the order holds across every page. */
   readonly sort = signal<SortState | null>(null);
   /** Back to the first page when the portfolio, the filter or the sort changes. */
-  protected readonly offset = linkedSignal({
-    source: () => [this.ctx.selectedId(), this.filters.filters(), this.sort()],
-    computation: () => 0,
-  });
+  protected readonly offset = queryPage(
+    'page',
+    TRADES_PAGE_SIZE,
+    () => [this.ctx.selectedId(), this.filters.filters(), this.sort()],
+    () => this.ctx.settled(),
+  );
 
   protected readonly trades = resource({
     params: () => ({

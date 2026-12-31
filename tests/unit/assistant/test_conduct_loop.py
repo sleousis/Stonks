@@ -151,3 +151,14 @@ def test_a_clean_answer_costs_no_extra_call(tmp_path):
     cid = h.conversation()
     _go(h, cid, "How did UP.US do today?")
     assert len(model.requests) == 1
+
+
+def test_an_opinion_on_returns_retries_once_then_carries_its_note(tmp_path):
+    """The assistant is never a person with a view on returns (REQ-UX-XAREA-6)."""
+    view = "UP.US rose 4% today. I think it will keep rising."
+    model = StreamModel(calls=[_answer(view), _answer(view)])
+    h = harness(tmp_path, model)
+    cid = h.conversation()
+    _go(h, cid, "How did UP.US do today?")
+    assert model.requests[1][-1].content == conduct.RETRY_NOTE
+    assert _last_answer(h, cid).endswith(conduct.NOTES["opinion"])

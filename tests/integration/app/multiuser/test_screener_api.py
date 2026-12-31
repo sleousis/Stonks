@@ -526,3 +526,27 @@ def test_screen_rows_go_to_a_watchlist_in_one_action(client, people):
         f"/api/watchlists/{made['id']}/tickers", json={"tickers": []}, headers=alice
     )
     assert empty.status_code == 422
+
+
+def test_metric_ranges(client, people, market):
+    """REQ-UNIV-SCR-20: the lowest and highest value next to a filter."""
+    vic = people["vic"]["headers"]
+    body = {
+        "spec": {"sectors": ["Tech"], "filters": [{"metric": "return_12m", "min": 0.5}]},
+        "metrics": ["return_12m", "return_12m", "price"],
+        "as_of": AS_OF,
+    }
+    res = client.post("/api/screener/ranges", json=body, headers=vic)
+    assert res.status_code == 200, res.text
+    out = res.json()
+    assert out["candidates"] == 2
+    assert [r["metric"] for r in out["ranges"]] == ["return_12m", "price"]
+    assert out["ranges"][0]["min"] < 0.5 < out["ranges"][0]["max"]
+    ran = client.post(
+        "/api/screener/run", json={k: body[k] for k in ("spec", "as_of")}, headers=vic
+    )
+    assert ran.json()["metric_ranges"] == out["ranges"][:1]
+    for metrics in ([], ["nope"], ["price"] * 21):
+        bad = client.post("/api/screener/ranges", json=body | {"metrics": metrics}, headers=vic)
+        assert bad.status_code == 422
+    assert client.post("/api/screener/ranges", json=body).status_code == 401

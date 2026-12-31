@@ -106,6 +106,10 @@ CASES: dict[str, Case] = {
     "listScreenPresets": _get("/api/screener/presets", 200),
     "runScreen": Case("POST", "/api/screener/run", {"screen_id": "{screen}"}, status=404),
     "sizeScreen": Case("POST", "/api/screener/size", {"screen_id": "{screen}"}, status=404),
+    # reads the market for a spec in the request, never a saved screen
+    "getScreenMetricRanges": Case(
+        "POST", "/api/screener/ranges", {"spec": {}, "metrics": ["return_1m"]}, status=200
+    ),
     "submitScreenJob": Case("POST", "/api/screener/jobs", {"screen_id": "{screen}"}, status=404),
     "getScreenJobResult": _get("/api/screener/jobs/{screen_job}/result", 404),
     "listScreens": _get("/api/screener/screens", 200),
@@ -115,6 +119,7 @@ CASES: dict[str, Case] = {
     "getScreen": _get("/api/screener/screens/{screen}", 404),
     "updateScreen": Case("PATCH", "/api/screener/screens/{screen}", {"name": "x"}, status=404),
     "deleteScreen": Case("DELETE", "/api/screener/screens/{screen}", status=404),
+    "restoreScreen": Case("POST", "/api/screener/screens/{screen}/restore", status=404),
     "saveScreenAsUniverse": Case(
         "POST",
         "/api/screener/universes",
@@ -130,6 +135,7 @@ CASES: dict[str, Case] = {
         "PUT", "/api/screener/screens/{screen}/alert", {"cadence": "daily"}, status=404
     ),
     "deleteScreenAlert": Case("DELETE", "/api/screener/screens/{screen}/alert", status=404),
+    "restoreScreenAlert": Case("POST", "/api/screener/screens/{screen}/alert/restore", status=404),
     # factors
     "listFactors": _get("/api/factors", 200),
     "getFactor": _get("/api/factors/KMID", 200),

@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -73,7 +75,9 @@ type TargetKind = 'mix' | 'strategy';
         'Put a set amount into a portfolio every week, month or quarter. Stonks reminds you, asks you first or buys by itself.'
           | t
       "
-    />
+    >
+      <a actions class="btn" routerLink="/plans/new">{{ 'Set up in four steps' | t }}</a>
+    </app-page-header>
 
     <div class="layout">
       <section *appSection class="page-section" aria-labelledby="plans-title">
@@ -146,8 +150,13 @@ type TargetKind = 'mix' | 'strategy';
                   maxlength="3"
                   autocapitalize="characters"
                   [value]="currency()"
+                  [attr.aria-invalid]="!!errors()['currency']"
+                  [attr.aria-describedby]="errors()['currency'] ? 'plan-currency-error' : null"
                   (input)="currency.set($any($event.target).value.toUpperCase())"
                 />
+                @if (errors()['currency']; as e) {
+                  <span id="plan-currency-error" class="hint error">{{ e }}</span>
+                }
               </div>
             </div>
           </fieldset>
@@ -163,8 +172,13 @@ type TargetKind = 'mix' | 'strategy';
                 type="date"
                 [min]="today"
                 [value]="first()"
+                [attr.aria-invalid]="!!errors()['first']"
+                [attr.aria-describedby]="errors()['first'] ? 'plan-first-error' : null"
                 (input)="first.set($any($event.target).value)"
               />
+              @if (errors()['first']; as e) {
+                <span id="plan-first-error" class="hint error">{{ e }}</span>
+              }
               <span class="hint">{{
                 'Later dates keep its day. A month without that day uses its last day, and a closed market moves it to the next open day.'
                   | t
@@ -180,15 +194,16 @@ type TargetKind = 'mix' | 'strategy';
                 id="plan-portfolio"
                 class="input"
                 [attr.aria-invalid]="!!errors()['portfolio']"
+                [attr.aria-describedby]="errors()['portfolio'] ? 'plan-portfolio-error' : null"
                 (change)="pickPortfolio($any($event.target).value)"
               >
                 <option value="" [selected]="!portfolio()">{{ 'Pick a portfolio' | t }}</option>
-                @for (p of portfolios.value() ?? []; track p.id) {
+                @for (p of portfolios.hasValue() ? portfolios.value() : []; track p.id) {
                   <option [value]="p.id" [selected]="p.id === portfolio()">{{ p.name }}</option>
                 }
               </select>
               @if (errors()['portfolio']; as e) {
-                <span class="hint error">{{ e }}</span>
+                <span id="plan-portfolio-error" class="hint error">{{ e }}</span>
               }
             </div>
             <app-segmented [label]="'Buy' | t" [options]="targets" [(value)]="targetKind" />
@@ -200,6 +215,8 @@ type TargetKind = 'mix' | 'strategy';
                 <select
                   id="plan-strategy"
                   class="input"
+                  [attr.aria-invalid]="!!errors()['strategy']"
+                  [attr.aria-describedby]="errors()['strategy'] ? 'plan-strategy-error' : null"
                   (change)="strategy.set($any($event.target).value)"
                 >
                   <option value="" [selected]="!strategy()">{{ 'Pick a strategy' | t }}</option>
@@ -213,7 +230,7 @@ type TargetKind = 'mix' | 'strategy';
                   'The plan only adds money. The strategy decides what to buy.' | t
                 }}</span>
                 @if (errors()['strategy']; as e) {
-                  <span class="hint error">{{ e }}</span>
+                  <span id="plan-strategy-error" class="hint error">{{ e }}</span>
                 }
               </div>
             }
@@ -398,14 +415,17 @@ export class PlansPage {
   readonly canManage = computed(() => this.session.can('portfolio.manage'));
   /** The strategies the chosen portfolio follows. */
   readonly follows = computed(() =>
-    (this.subscriptions.value() ?? []).filter(
+    (this.subscriptions.hasValue() ? this.subscriptions.value() : []).filter(
       (s) => s.enabled && s.portfolio_id === this.portfolio(),
     ),
   );
 
   /** The chosen portfolio trades at a broker: a plan there starts on paper. */
   readonly atBroker = computed(
-    () => (this.portfolios.value() ?? []).find((p) => p.id === this.portfolio())?.kind === 'broker',
+    () =>
+      (this.portfolios.hasValue() ? this.portfolios.value() : []).find(
+        (p) => p.id === this.portfolio(),
+      )?.kind === 'broker',
   );
   /** What the preview tries: the form's terms once they are complete. */
   readonly ask = computed<PlanPreviewAsk | null>(() => {
@@ -419,10 +439,20 @@ export class PlansPage {
   next = (p: PlanView) => nextLine(p);
   stage = (p: PlanView) => stampStage(p);
 
+  constructor() {
+    // With one portfolio there is nothing to pick.
+    effect(() => {
+      const all = this.portfolios.hasValue() ? this.portfolios.value() : [];
+      if (all.length === 1) untracked(() => !this.portfolio() && this.pickPortfolio(all[0].id));
+    });
+  }
+
   pickPortfolio(id: string): void {
     this.portfolio.set(id);
     this.brokerPlan.set(false);
-    const found = (this.portfolios.value() ?? []).find((p) => p.id === id);
+    const found = (this.portfolios.hasValue() ? this.portfolios.value() : []).find(
+      (p) => p.id === id,
+    );
     if (found) this.currency.set(found.base_currency.toUpperCase());
   }
 
@@ -431,6 +461,10 @@ export class PlansPage {
     const errors: Record<string, string> = {};
     const amount = Number(this.amount_());
     if (!(amount > 0)) errors['amount'] = t('Type an amount above zero.');
+    if (!/^[A-Z]{3}$/.test(this.currency().trim().toUpperCase())) {
+      errors['currency'] = t('Type a currency code, like EUR.');
+    }
+    if (!this.first()) errors['first'] = t('Pick the first date.');
     if (!this.portfolio()) errors['portfolio'] = t('Pick the portfolio the money goes into.');
     let target: PlanCreate['target'];
     if (this.targetKind() === 'mix') {
@@ -438,7 +472,8 @@ export class PlansPage {
       if (error) errors['mix'] = error;
       target = { kind: 'mix', weights };
     } else {
-      if (!this.strategy()) errors['strategy'] = t('Pick a strategy this portfolio follows.');
+      if (!this.follows().some((s) => s.strategy_id === this.strategy()))
+        errors['strategy'] = t('Pick a strategy this portfolio follows.');
       target = { kind: 'strategy', strategy_id: this.strategy() };
     }
     return {
@@ -457,8 +492,44 @@ export class PlansPage {
     };
   }
 
+  /**
+   * What the picked portfolio cannot do, with the server's own rules
+   * (`PlanService._check`), so every problem shows at once and not one per try.
+   */
+  private portfolioErrors(): Record<string, string> {
+    const errors: Record<string, string> = {};
+    const id = this.portfolio();
+    const books = this.portfolios.hasValue() ? this.portfolios.value() : [];
+    const base = books.find((p) => p.id === id)?.base_currency.toUpperCase();
+    if (base && this.acts() !== 'remind' && this.currency().trim().toUpperCase() !== base) {
+      errors['currency'] = t('A plan on this portfolio runs in {currency}.', { currency: base });
+    }
+    if (this.targetKind() !== 'mix') {
+      const follow = this.follows().find((s) => s.strategy_id === this.strategy());
+      if (follow?.mode === 'notify' && this.acts() !== 'remind') {
+        errors['strategy'] = t(
+          'You follow this strategy for alerts only, so it buys nothing here. Pick Remind me below, or let it trade on paper first.',
+        );
+      }
+    } else if (this.follows().some((s) => s.mode !== 'notify')) {
+      errors['portfolio'] = t(
+        'This portfolio follows a strategy that trades, so a fixed mix cannot run it too. Pick another portfolio, or buy the strategy you follow.',
+      );
+    } else if (
+      (this.plans.hasValue() ? this.plans.value() : []).some(
+        (p) => p.portfolio_id === id && p.status !== 'ended' && p.terms.target.kind === 'mix',
+      )
+    ) {
+      errors['portfolio'] = t(
+        'Another fixed mix plan already runs this portfolio. Change that plan, or pick another portfolio.',
+      );
+    }
+    return errors;
+  }
+
   async save(): Promise<void> {
-    const { body, errors } = this.read();
+    const { body, errors: typed } = this.read();
+    const errors = { ...this.portfolioErrors(), ...typed };
     this.errors.set(errors);
     if (Object.keys(errors).length || this.busy()) return;
     this.busy.set(true);

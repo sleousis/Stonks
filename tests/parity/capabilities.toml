@@ -30,6 +30,24 @@ cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamen
 mcp = "run_ingest"
 
 [[capability]]
+id = "raw_trades.store"
+domain = "data"
+title = "How full the store of raw trades is, what fetching past trades takes, and the fetch itself"
+routes = ["GET /api/raw-trades", "POST /api/raw-trades/plan", "POST /api/raw-trades/fetch", "GET /api/raw-trades/jobs/{job_id}/result"]
+console = ["getRawTrades", "planRawTrades", "startRawTradesFetch", "getRawTradesResult"]
+cli = ["stonks raw-trades status", "stonks raw-trades plan", "stonks raw-trades fetch"]
+mcp = { limited = "an admin's storage: a fetch spends the data plan's calls and disk, so it stays on the Data page" }
+
+[[capability]]
+id = "raw_trades.bars"
+domain = "data"
+title = "Bars of 1, 5, 15 or 30 seconds of a stored day, for a chart"
+routes = ["GET /api/raw-trades/{ticker}/bars"]
+console = "getSecondBars"
+cli = { limited = "a chart to look at: no strategy decides on bars this short" }
+mcp = { limited = "a chart to look at: no strategy decides on bars this short" }
+
+[[capability]]
 id = "ingest.cancel"
 domain = "data"
 title = "Cancel an ingest: a queued one never runs, a running one stops after the ticker in flight"
@@ -159,7 +177,7 @@ mcp = "list_sources"
 id = "market.instruments"
 domain = "data"
 title = "Search instruments"
-routes = ["GET /api/market/instruments"]
+routes = ["GET /api/market/instruments", "GET /api/market/instrument-names"]
 console = "listInstruments"
 cli = { limited = "research reads live in the console and MCP" }
 mcp = "search_instruments"
@@ -501,6 +519,15 @@ title = "List, add and remove symbol change rows with a reason (admins)"
 routes = ["GET /api/symbol-changes", "POST /api/symbol-changes", "DELETE /api/symbol-changes"]
 console = "addSymbolChange"
 cli = { limited = "admin data repair, done in the console or the API" }
+mcp = { limited = "admin data repair, never from the assistant" }
+
+[[capability]]
+id = "data.source_moves"
+domain = "data"
+title = "Move a ticker's daily prices to another source after its closes are compared (admins)"
+routes = ["GET /api/source-moves", "POST /api/source-moves", "POST /api/source-moves/{move_id}/decide"]
+console = { limited = "rare admin data repair, done in the CLI or the API" }
+cli = ["stonks data source move", "stonks data source list", "stonks data source decide"]
 mcp = { limited = "admin data repair, never from the assistant" }
 
 # ---- lab and research --------------------------------------------------------------
@@ -2180,6 +2207,23 @@ cli = "stonks backup verify"
 mcp = { limited = "admin operation kept to people" }
 
 [[capability]]
+id = "deputy.practice"
+domain = "operations"
+title = "The yearly practice: the deputy stops one paper portfolio, timed and with what was unclear"
+routes = [
+  "GET /api/deputy-practice",
+  "GET /api/deputy-practice/history",
+  "POST /api/deputy-practice/arrange",
+  "POST /api/deputy-practice/call-off",
+  "POST /api/deputy-practice/start",
+  "POST /api/deputy-practice/stop",
+  "POST /api/deputy-practice/finish",
+]
+console = ["getDeputyPractice", "arrangeDeputyPractice", "callOffDeputyPractice", "startDeputyPractice", "stopDeputyPractice", "finishDeputyPractice"]
+cli = { limited = "the practice proves the deputy's own page and account" }
+mcp = { limited = "a person practises, the assistant never stops trading" }
+
+[[capability]]
 id = "backups.restore"
 domain = "backups"
 title = "Staged restore"
@@ -2191,19 +2235,19 @@ mcp = { limited = "step-up: a token cannot pass a second factor" }
 [[capability]]
 id = "backups.operator"
 domain = "backups"
-title = "Prune, restic snapshot restore, check-restore"
+title = "Prune, restic snapshot restore, check-restore, undo a cut-off restore"
 routes = []
 console = { limited = "operator and off-server scripts" }
-cli = ["stonks backup prune", "stonks backup restore-snapshot", "stonks backup check-restore"]
+cli = ["stonks backup prune", "stonks backup restore-snapshot", "stonks backup check-restore", "stonks backup undo-restore"]
 mcp = { limited = "operator and off-server scripts" }
 
 [[capability]]
 id = "backups.offsite"
 domain = "backups"
-title = "Encrypted off-site copy: key, push, list, status, fetch and the restore drill"
+title = "Encrypted off-site copy: key, setup, push, list, status, fetch and the restore drill"
 routes = []
 console = { limited = "operator commands; health and the status page show the last off-site age" }
-cli = ["stonks backup offsite keygen", "stonks backup offsite push", "stonks backup offsite list", "stonks backup offsite status", "stonks backup offsite fetch", "stonks backup offsite drill"]
+cli = ["stonks backup offsite keygen", "stonks backup offsite setup", "stonks backup offsite push", "stonks backup offsite list", "stonks backup offsite status", "stonks backup offsite fetch", "stonks backup offsite drill"]
 mcp = { limited = "operator commands; the encryption key stays with people" }
 
 # ---- notifications and push ----------------------------------------------------------
@@ -3154,6 +3198,21 @@ cli = { limited = "personal lists live in the console and MCP" }
 mcp = { limited = "deleting a list stays with a person" }
 
 [[capability]]
+id = "undo.deletes"
+domain = "data"
+title = "Undo a delete: a watchlist, price alert, saved screen, screen alert or push device comes back"
+routes = [
+  "POST /api/watchlists/{watchlist_id}/restore",
+  "POST /api/price-alerts/{alert_id}/restore",
+  "POST /api/screener/screens/{screen_id}/restore",
+  "POST /api/screener/screens/{screen_id}/alert/restore",
+  "POST /api/push/subscriptions/{device_id}/restore",
+]
+console = ["restoreWatchlist", "restorePriceAlert", "restoreScreen", "restoreScreenAlert", "restorePushDevice"]
+cli = { limited = "Undo is the button on the console's own message after a delete" }
+mcp = { limited = "Undo is the button on the console's own message after a delete" }
+
+[[capability]]
 id = "charts"
 domain = "data"
 title = "A price chart: bars, your fills and strategy signals of one ticker"
@@ -3188,6 +3247,24 @@ routes = ["POST /api/charts/{ticker}/fetch"]
 console = "fetchChartData"
 cli = { limited = "the shell fetches bars with stonks universe ensure and ingest prices" }
 mcp = { limited = "agents fetch data through a lab run with ensure_data" }
+
+[[capability]]
+id = "live_prices.latest"
+domain = "data"
+title = "The latest price of the names on screen, with its age and venue (REQ-LEAD-LIVE-5)"
+routes = ["GET /api/live-prices"]
+console = "getLatestPrices"
+cli = { limited = "a price for the eye while a page is open, not a figure to work with" }
+mcp = { limited = "a price for the eye while a page is open, and the vendor's terms keep it to its reader" }
+
+[[capability]]
+id = "live_prices.access"
+domain = "ops"
+title = "Who sees the install's live prices, and the vendor's written answer (REQ-LEAD-LIVE-9)"
+routes = ["GET /api/live-prices/access", "POST /api/live-prices/access"]
+console = ["getLivePriceAccess", "recordLivePriceAnswer"]
+cli = { limited = "needs a fresh second factor, so an admin records it in System, Settings" }
+mcp = { limited = "needs a fresh second factor, so an admin records it in System, Settings" }
 
 [[capability]]
 id = "charts.compare"
@@ -3255,7 +3332,7 @@ mcp = { limited = "risk limits stay with a person" }
 [[capability]]
 id = "exports.csv"
 domain = "portfolio"
-title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows and lab trials"
+title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows, lab trials, and a universe's members and spans"
 routes = [
   "GET /api/exports/orders",
   "GET /api/exports/fills",
@@ -3267,8 +3344,10 @@ routes = [
   "GET /api/exports/positions",
   "GET /api/exports/cash-flows",
   "GET /api/exports/lab-trials",
+  "GET /api/exports/universe-members",
+  "GET /api/exports/universe-history",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials", "exportUniverseMembers", "exportUniverseHistory"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -4227,6 +4306,15 @@ routes = ["POST /api/screener/run"]
 console = "runScreen"
 cli = "stonks screener run"
 mcp = "run_screen"
+
+[[capability]]
+id = "screener.ranges"
+domain = "universes"
+title = "The lowest and highest value of a metric among a screen's candidates, as a filter hint"
+routes = ["POST /api/screener/ranges"]
+console = "getScreenMetricRanges"
+cli = { limited = "screener run --json gives the ranges of the metrics it filters on" }
+mcp = { limited = "run_screen gives the ranges of the metrics it filters on" }
 
 [[capability]]
 id = "screener.jobs"

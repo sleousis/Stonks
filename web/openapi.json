@@ -441,6 +441,7 @@
           },
           "pdt_equity_threshold": {
             "default": 25000.0,
+            "description": "In US dollars: the rule is a US one.",
             "minimum": 0.0,
             "title": "Pdt Equity Threshold",
             "type": "number"
@@ -684,7 +685,9 @@
                 "enum": [
                   "crosses_above",
                   "crosses_below",
-                  "moves_pct"
+                  "moves_pct",
+                  "earnings_within",
+                  "ex_dividend_within"
                 ],
                 "type": "string"
               },
@@ -705,6 +708,17 @@
             ],
             "description": "The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown.",
             "title": "Currency"
+          },
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Ahead"
           },
           "detail": {
             "description": "The alert's text, as it was sent to you.",
@@ -862,7 +876,7 @@
             "type": "string"
           },
           "tickers": {
-            "description": "Every name a screen alert found, this one included.",
+            "description": "Every name a screen alert found or lost, this one included.",
             "items": {
               "type": "string"
             },
@@ -1137,7 +1151,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Market value of the group (shorts count negative).",
+            "description": "Market value of the group (shorts count negative), in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           },
@@ -1593,6 +1607,22 @@
         "title": "AppLogsView",
         "type": "object"
       },
+      "ArrangePracticeRequest": {
+        "properties": {
+          "portfolio_id": {
+            "description": "Your paper portfolio.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id"
+        ],
+        "title": "ArrangePracticeRequest",
+        "type": "object"
+      },
       "ArtifactFile": {
         "properties": {
           "content_b64": {
@@ -1629,12 +1659,14 @@
           },
           "fee_flat": {
             "default": 0.0,
+            "description": "Per order, in the instrument's currency.",
             "minimum": 0.0,
             "title": "Fee Flat",
             "type": "number"
           },
           "fee_min": {
             "default": 0.0,
+            "description": "The least fee per order, in the instrument's currency.",
             "minimum": 0.0,
             "title": "Fee Min",
             "type": "number"
@@ -3235,12 +3267,23 @@
           },
           "fee_per_trade": {
             "default": 0.0,
+            "description": "Per order, in the currency the tickers are priced in.",
             "minimum": 0.0,
             "title": "Fee Per Trade",
             "type": "number"
           },
+          "fill_from": {
+            "default": "bars",
+            "enum": [
+              "bars",
+              "trades"
+            ],
+            "title": "Fill From",
+            "type": "string"
+          },
           "initial_cash": {
             "default": 10000.0,
+            "description": "In the currency the tickers are priced in.",
             "exclusiveMinimum": 0.0,
             "title": "Initial Cash",
             "type": "number"
@@ -3453,6 +3496,16 @@
               }
             ]
           },
+          "fill_sources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FillSourcesView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "final_return": {
             "anyOf": [
               {
@@ -3583,6 +3636,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/FlowResultView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimingView"
               },
               {
                 "type": "null"
@@ -3773,6 +3836,68 @@
         "title": "BannerView",
         "type": "object"
       },
+      "BarOnlyView": {
+        "description": "The same test with every fill taken from the bars.",
+        "properties": {
+          "costs_paid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costs Paid"
+          },
+          "final_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Return"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "trade_count": {
+            "title": "Trade Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "final_return",
+          "sharpe",
+          "max_drawdown",
+          "trade_count",
+          "costs_paid"
+        ],
+        "title": "BarOnlyView",
+        "type": "object"
+      },
       "BarSeries": {
         "properties": {
           "adjusted": {
@@ -3812,6 +3937,18 @@
             "description": "The day of the last bar; null with no bars (REQ-API-CORE-18).",
             "readOnly": true,
             "title": "Data As Of"
+          },
+          "day_change_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Since"
           },
           "exchange_time_zone": {
             "anyOf": [
@@ -4175,6 +4312,7 @@
             "type": "string"
           },
           "pnl": {
+            "description": "In the `currency` of the report.",
             "title": "Pnl",
             "type": "number"
           },
@@ -4254,6 +4392,18 @@
             },
             "title": "By Weekday",
             "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of every amount in the report: the one the traded instruments share. Null when they differ, since the trades are added up unconverted, or when it is unknown.",
+            "title": "Currency"
           },
           "disposition": {
             "$ref": "#/components/schemas/DispositionView"
@@ -5941,6 +6091,17 @@
             ],
             "title": "Commission Currency"
           },
+          "depth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DepthView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filling the order through the order book. null: the login has no market depth, or no book of the last 5 seconds."
+          },
           "margin": {
             "anyOf": [
               {
@@ -6299,6 +6460,7 @@
             "type": "string"
           },
           "pnl": {
+            "description": "In the `base_currency` of the answer.",
             "title": "Pnl",
             "type": "number"
           },
@@ -12109,6 +12271,18 @@
             "description": "change / the previous value (0.01 = +1%).",
             "title": "Change Pct"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
+          },
           "day": {
             "description": "The trading day of the latest snapshot.",
             "format": "date",
@@ -12520,6 +12694,7 @@
             "type": "string"
           },
           "value": {
+            "description": "In the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           }
@@ -12664,6 +12839,7 @@
       "DemoPositionView": {
         "properties": {
           "cost": {
+            "description": "In the `currency` of the answer.",
             "title": "Cost",
             "type": "number"
           },
@@ -12672,6 +12848,7 @@
             "type": "string"
           },
           "pnl": {
+            "description": "In the `currency` of the answer.",
             "title": "Pnl",
             "type": "number"
           },
@@ -12696,6 +12873,7 @@
             "type": "string"
           },
           "value": {
+            "description": "In the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           },
@@ -13368,6 +13546,245 @@
           "commands"
         ],
         "title": "DeploysView",
+        "type": "object"
+      },
+      "DepthView": {
+        "description": "The order against the broker's order book at the time shown. Prices\nare in the instrument's own currency.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "ask": {
+            "title": "Ask",
+            "type": "number"
+          },
+          "average_price": {
+            "title": "Average Price",
+            "type": "number"
+          },
+          "beyond": {
+            "description": "What is left of the order after them.",
+            "title": "Beyond",
+            "type": "number"
+          },
+          "bid": {
+            "title": "Bid",
+            "type": "number"
+          },
+          "cost": {
+            "description": "Paid over the middle of the spread, for the filled part.",
+            "title": "Cost",
+            "type": "number"
+          },
+          "cost_bps": {
+            "title": "Cost Bps",
+            "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "levels": {
+            "description": "Price levels the order takes, at most 10.",
+            "title": "Levels",
+            "type": "integer"
+          },
+          "quantity": {
+            "description": "What those levels fill of the order.",
+            "title": "Quantity",
+            "type": "number"
+          },
+          "spread": {
+            "title": "Spread",
+            "type": "number"
+          },
+          "spread_bps": {
+            "title": "Spread Bps",
+            "type": "number"
+          },
+          "worst_price": {
+            "title": "Worst Price",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bid",
+          "ask",
+          "spread",
+          "spread_bps",
+          "levels",
+          "quantity",
+          "beyond",
+          "average_price",
+          "worst_price",
+          "cost",
+          "cost_bps",
+          "as_of"
+        ],
+        "title": "DepthView",
+        "type": "object"
+      },
+      "DeputyPracticeState": {
+        "description": "What the deputy sees: whether a practice waits and how far it is.",
+        "properties": {
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From the start to the stop.",
+            "title": "Seconds"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "arranged",
+                  "started",
+                  "stopped",
+                  "done",
+                  "called_off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while no practice waits.",
+            "title": "Status"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "DeputyPracticeState",
+        "type": "object"
+      },
+      "DeputyPracticeView": {
+        "description": "One practice, for admins.",
+        "properties": {
+          "arranged_at": {
+            "title": "Arranged At",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "portfolio_name": {
+            "title": "Portfolio Name",
+            "type": "string"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From the start to the stop.",
+            "title": "Seconds"
+          },
+          "status": {
+            "enum": [
+              "arranged",
+              "started",
+              "stopped",
+              "done",
+              "called_off"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped At"
+          },
+          "unclear": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the deputy found unclear. Empty: nothing.",
+            "title": "Unclear"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "portfolio_name",
+          "arranged_at",
+          "stopped_at",
+          "seconds",
+          "unclear",
+          "finished_at"
+        ],
+        "title": "DeputyPracticeView",
+        "type": "object"
+      },
+      "DeputyPracticesView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeputyPracticeView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "DeputyPracticesView",
         "type": "object"
       },
       "DigestCategoryItem": {
@@ -14307,12 +14724,23 @@
           },
           "fee_per_trade": {
             "default": 0.0,
+            "description": "Per order, in the currency the tickers are priced in.",
             "minimum": 0.0,
             "title": "Fee Per Trade",
             "type": "number"
           },
+          "fill_from": {
+            "default": "bars",
+            "enum": [
+              "bars",
+              "trades"
+            ],
+            "title": "Fill From",
+            "type": "string"
+          },
           "initial_cash": {
             "default": 10000.0,
+            "description": "In the currency the tickers are priced in.",
             "exclusiveMinimum": 0.0,
             "title": "Initial Cash",
             "type": "number"
@@ -16430,6 +16858,18 @@
             "title": "Broker",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
+          },
           "day_return": {
             "anyOf": [
               {
@@ -17317,6 +17757,7 @@
             "type": "string"
           },
           "value": {
+            "description": "An amount in the `currency` of the result, or a fraction in a drawdown curve.",
             "title": "Value",
             "type": "number"
           }
@@ -17336,6 +17777,7 @@
             "type": "string"
           },
           "value": {
+            "description": "In the `currency` of the curve's owner: the backtest.",
             "title": "Value",
             "type": "number"
           }
@@ -18336,6 +18778,7 @@
             "title": "Gross"
           },
           "long_value": {
+            "description": "In the `currency` of the answer.",
             "title": "Long Value",
             "type": "number"
           },
@@ -18352,7 +18795,7 @@
             "title": "Net"
           },
           "short_value": {
-            "description": "Market value of short holdings (zero or negative).",
+            "description": "Market value of short holdings (zero or negative), in the `currency` of the answer.",
             "title": "Short Value",
             "type": "number"
           }
@@ -19854,6 +20297,70 @@
         "title": "FilingText",
         "type": "object"
       },
+      "FillSourcesView": {
+        "description": "Which fills came from stored trades, stored quotes and bars, beside\nthe same test on bars alone (REQ-LEAD-TICK-4).",
+        "properties": {
+          "bar_only": {
+            "$ref": "#/components/schemas/BarOnlyView"
+          },
+          "bars": {
+            "title": "Bars",
+            "type": "integer"
+          },
+          "bars_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bars Share"
+          },
+          "quotes": {
+            "title": "Quotes",
+            "type": "integer"
+          },
+          "quotes_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotes Share"
+          },
+          "trades": {
+            "title": "Trades",
+            "type": "integer"
+          },
+          "trades_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trades Share"
+          }
+        },
+        "required": [
+          "trades",
+          "quotes",
+          "bars",
+          "trades_share",
+          "quotes_share",
+          "bars_share",
+          "bar_only"
+        ],
+        "title": "FillSourcesView",
+        "type": "object"
+      },
       "FillView": {
         "properties": {
           "currency": {
@@ -19989,6 +20496,19 @@
           "removed"
         ],
         "title": "FilterDrop",
+        "type": "object"
+      },
+      "FinishPracticeRequest": {
+        "properties": {
+          "unclear": {
+            "default": "",
+            "description": "What was unclear. Empty: nothing was.",
+            "maxLength": 2000,
+            "title": "Unclear",
+            "type": "string"
+          }
+        },
+        "title": "FinishPracticeRequest",
         "type": "object"
       },
       "FirstVisit": {
@@ -21804,7 +22324,7 @@
             "type": "boolean"
           },
           "value": {
-            "description": "Market value of the fund in the book.",
+            "description": "The fund's market value, in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           }
@@ -22838,6 +23358,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `base_currency` of the answer.",
             "title": "Avg Pnl"
           },
           "avg_r": {
@@ -22911,6 +23432,7 @@
             "type": "integer"
           },
           "pnl": {
+            "description": "In the `base_currency` of the answer.",
             "title": "Pnl",
             "type": "number"
           },
@@ -23419,6 +23941,12 @@
             "default": 5,
             "minimum": 1.0,
             "title": "Delivery Waiting Minutes",
+            "type": "integer"
+          },
+          "deputy_practice_days": {
+            "default": 365,
+            "minimum": 1.0,
+            "title": "Deputy Practice Days",
             "type": "integer"
           },
           "deputy_sign_in_days": {
@@ -25836,7 +26364,7 @@
             "type": "number"
           },
           "currency": {
-            "description": "The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.",
+            "description": "The portfolio's base currency. Every amount and weight of today's holdings is in it: a holding in another currency counts at the latest FX rate.",
             "title": "Currency",
             "type": "string"
           },
@@ -25907,6 +26435,18 @@
             ],
             "description": "fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).",
             "title": "Fx Stale Day"
+          },
+          "history_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the portfolio's past daily values behind pnl, past_series and net_flows: the base currency. Null for a paper portfolio that traded an instrument in another currency, whose past values were not converted.",
+            "title": "History Currency"
           },
           "monthly_returns": {
             "description": "Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.",
@@ -26115,6 +26655,23 @@
           "data_as_of"
         ],
         "title": "InsightsView",
+        "type": "object"
+      },
+      "InstrumentNames": {
+        "description": "What people call a few tickers: ``{\"AAPL.US\": \"Apple Inc\"}``.",
+        "properties": {
+          "names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "object"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "InstrumentNames",
         "type": "object"
       },
       "InstrumentOverview": {
@@ -26939,6 +27496,18 @@
             "format": "date-time",
             "title": "At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
           },
           "day": {
             "format": "date",
@@ -28281,6 +28850,18 @@
       "JournalTradeDetailView": {
         "description": "A whole trade: every leg and its review.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of pnl: the instrument's.",
+            "title": "Currency"
+          },
           "followed_plan": {
             "anyOf": [
               {
@@ -28357,6 +28938,7 @@
                 "type": "null"
               }
             ],
+            "description": "pnl in the portfolio's base currency, null with no FX rate.",
             "title": "Pnl Base"
           },
           "portfolio_id": {
@@ -30012,6 +30594,16 @@
             "title": "Survival Reports",
             "type": "array"
           },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimingView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "validation_end": {
             "anyOf": [
               {
@@ -30464,6 +31056,100 @@
           "prices"
         ],
         "title": "LaterPrices",
+        "type": "object"
+      },
+      "LatestPriceView": {
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close On"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LivePriceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "market_open": {
+            "default": false,
+            "title": "Market Open",
+            "type": "boolean"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker"
+        ],
+        "title": "LatestPriceView",
+        "type": "object"
+      },
+      "LatestPricesView": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "live_seconds": {
+            "title": "Live Seconds",
+            "type": "integer"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/LatestPriceView"
+            },
+            "title": "Prices",
+            "type": "array"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_time",
+          "available",
+          "live_seconds",
+          "prices"
+        ],
+        "title": "LatestPricesView",
         "type": "object"
       },
       "LeaderboardRow": {
@@ -30943,6 +31629,17 @@
             "description": "Tickers in the dataset.",
             "title": "Tickers",
             "type": "integer"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimingView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds the run spent reading, scoring, building orders, filling and reporting, over all its workers, with the slowest part named. Null for a run from before this was measured, and while it runs."
           },
           "trials": {
             "items": {
@@ -32274,6 +32971,7 @@
               }
             ],
             "default": 25000.0,
+            "description": "In the portfolio's base currency.",
             "title": "Max Day Notional"
           },
           "max_global_day_notional": {
@@ -32286,6 +32984,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the base currency of the portfolio that trades.",
             "title": "Max Global Day Notional"
           },
           "max_order_notional": {
@@ -32299,6 +32998,7 @@
               }
             ],
             "default": 5000.0,
+            "description": "In the portfolio's base currency.",
             "title": "Max Order Notional"
           },
           "max_user_day_notional": {
@@ -32311,6 +33011,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the base currency of the portfolio that trades.",
             "title": "Max User Day Notional"
           }
         },
@@ -32457,6 +33158,174 @@
           "notes"
         ],
         "title": "LivePreviewView",
+        "type": "object"
+      },
+      "LivePriceAccessView": {
+        "description": "Who sees the install's live prices (REQ-LEAD-LIVE-9).",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LivePriceAnswerView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_be_shared": {
+            "title": "Can Be Shared",
+            "type": "boolean"
+          },
+          "everyone": {
+            "title": "Everyone",
+            "type": "boolean"
+          },
+          "key_holder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Holder"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "key_holder",
+          "answer",
+          "everyone",
+          "can_be_shared"
+        ],
+        "title": "LivePriceAccessView",
+        "type": "object"
+      },
+      "LivePriceAnswerRequest": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "agreed",
+              "refused"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "answered_on": {
+            "description": "the date on the vendor's written answer",
+            "format": "date",
+            "title": "Answered On",
+            "type": "string"
+          },
+          "note": {
+            "description": "where the written answer is kept",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer",
+          "answered_on",
+          "note"
+        ],
+        "title": "LivePriceAnswerRequest",
+        "type": "object"
+      },
+      "LivePriceAnswerView": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "agreed",
+              "refused"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "answered_on": {
+            "format": "date",
+            "title": "Answered On",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded By"
+          }
+        },
+        "required": [
+          "answer",
+          "answered_on",
+          "note",
+          "recorded_at"
+        ],
+        "title": "LivePriceAnswerView",
+        "type": "object"
+      },
+      "LivePriceView": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "stream",
+              "broker"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue"
+          }
+        },
+        "required": [
+          "ticker",
+          "price",
+          "at",
+          "origin"
+        ],
+        "title": "LivePriceView",
         "type": "object"
       },
       "LiveRecordView": {
@@ -33376,7 +34245,7 @@
             "type": "array"
           },
           "fund_value": {
-            "description": "Value of every held fund with a holdings list.",
+            "description": "Value of every held fund with a holdings list, in the `currency` of the answer.",
             "title": "Fund Value",
             "type": "number"
           },
@@ -33389,7 +34258,7 @@
             "type": "array"
           },
           "listed_fund_value": {
-            "description": "Part of fund_value the listed holdings explain. The rest shows as 'not listed'.",
+            "description": "Part of fund_value the listed holdings explain. The rest shows as 'not listed'. In the same currency.",
             "title": "Listed Fund Value",
             "type": "number"
           },
@@ -33424,10 +34293,12 @@
         "description": "One company with its direct and fund holdings added up (23.14).",
         "properties": {
           "direct_value": {
+            "description": "In the same currency.",
             "title": "Direct Value",
             "type": "number"
           },
           "fund_value": {
+            "description": "In the same currency.",
             "title": "Fund Value",
             "type": "number"
           },
@@ -33456,7 +34327,7 @@
             "title": "Name"
           },
           "value": {
-            "description": "Direct value plus each fund's value times its weight.",
+            "description": "Direct value plus each fund's value times its weight, in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           },
@@ -33489,12 +34360,12 @@
         "description": "One sector or country with funds split into what they hold (23.14).",
         "properties": {
           "direct_value": {
-            "description": "Part held directly, not through a fund.",
+            "description": "Part held directly, not through a fund, in the same currency.",
             "title": "Direct Value",
             "type": "number"
           },
           "fund_value": {
-            "description": "Part held through funds.",
+            "description": "Part held through funds, in the same currency.",
             "title": "Fund Value",
             "type": "number"
           },
@@ -33504,7 +34375,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Market value in the group, funds split by weight.",
+            "description": "Market value in the group, funds split by weight, in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           },
@@ -33743,10 +34614,12 @@
             "type": "string"
           },
           "cost_basis": {
+            "description": "In the `currency` of the line.",
             "title": "Cost Basis",
             "type": "number"
           },
           "gain": {
+            "description": "In the `currency` of the line.",
             "title": "Gain",
             "type": "number"
           },
@@ -33759,6 +34632,7 @@
             "type": "string"
           },
           "proceeds": {
+            "description": "In the `currency` of the line.",
             "title": "Proceeds",
             "type": "number"
           },
@@ -33847,6 +34721,7 @@
                 "type": "null"
               }
             ],
+            "description": "Value of the skipped orders, in the `currency` of the result.",
             "title": "Skipped Notional"
           },
           "skipped_share": {
@@ -33941,7 +34816,7 @@
                 "type": "null"
               }
             ],
-            "description": "A large replacement's amount typed back.",
+            "description": "A large replacement's amount typed back, in the portfolio currency.",
             "title": "Confirm Amount"
           },
           "limit_price": {
@@ -34244,6 +35119,18 @@
             "title": "Filled Quantity",
             "type": "number"
           },
+          "fills_now": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A preview of a simulated portfolio: false when the limit does not meet the last close, so placing it would only be refused. Null at a broker, where it can wait.",
+            "title": "Fills Now"
+          },
           "halt": {
             "anyOf": [
               {
@@ -34308,6 +35195,18 @@
             "title": "Portfolio Id",
             "type": "string"
           },
+          "price_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst price the order may trade at, when the price band set or tightened it. order_type and limit_price are what you asked for.",
+            "title": "Price Limit"
+          },
           "protective_stop": {
             "anyOf": [
               {
@@ -34334,7 +35233,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why it ended in its status.",
+            "description": "Why it ended in its status. In a preview: why it would not fill (fills_now is false).",
             "title": "Reason"
           },
           "reference_price": {
@@ -34669,6 +35568,18 @@
             "format": "date-time",
             "title": "Checked At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the account at the broker. Null while it cannot be read.",
+            "title": "Currency"
           },
           "cushion": {
             "anyOf": [
@@ -36105,6 +37016,120 @@
         "title": "MetricFilter",
         "type": "object"
       },
+      "MetricRange": {
+        "description": "The lowest and highest value of one metric among the candidates,\nbefore any metric filter (REQ-UNIV-SCR-20).",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          }
+        },
+        "required": [
+          "metric",
+          "count"
+        ],
+        "title": "MetricRange",
+        "type": "object"
+      },
+      "MetricRanges": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "base_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Currency"
+          },
+          "candidates": {
+            "title": "Candidates",
+            "type": "integer"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRange"
+            },
+            "title": "Ranges",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "candidates",
+          "ranges"
+        ],
+        "title": "MetricRanges",
+        "type": "object"
+      },
+      "MetricRangesRequest": {
+        "additionalProperties": false,
+        "description": "Which metrics to measure over the candidates of ``spec``.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Metrics",
+            "type": "array"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ScreenSpec"
+          }
+        },
+        "required": [
+          "metrics"
+        ],
+        "title": "MetricRangesRequest",
+        "type": "object"
+      },
       "MetricView": {
         "properties": {
           "description": {
@@ -36114,7 +37139,8 @@
           "group": {
             "enum": [
               "price",
-              "fundamental"
+              "fundamental",
+              "calendar"
             ],
             "title": "Group",
             "type": "string"
@@ -36131,7 +37157,8 @@
             "enum": [
               "ratio",
               "percent",
-              "money"
+              "money",
+              "days"
             ],
             "title": "Unit",
             "type": "string"
@@ -37814,7 +38841,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Market value in the book.",
+            "description": "Market value, in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           }
@@ -39552,6 +40579,7 @@
         "properties": {
           "cash": {
             "default": 100000.0,
+            "description": "Starting cash, in the currency the underlyings are priced in.",
             "exclusiveMinimum": 0.0,
             "maximum": 10000000000.0,
             "title": "Cash",
@@ -40214,10 +41242,10 @@
         "type": "object"
       },
       "OrderCostEstimate": {
-        "description": "What one order should cost, in the portfolio's currency.",
+        "description": "What one order should cost, in the currency the order is priced in: the\ninstrument's, next to it as ``currency``.",
         "properties": {
           "fees": {
-            "description": "Commissions and fees.",
+            "description": "Commissions and fees, in the currency of the order.",
             "title": "Fees",
             "type": "number"
           },
@@ -40941,6 +41969,22 @@
       },
       "OrderView": {
         "properties": {
+          "asked_limit_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked Limit Price"
+          },
+          "asked_order_type": {
+            "default": "market",
+            "title": "Asked Order Type",
+            "type": "string"
+          },
           "avg_fill_price": {
             "anyOf": [
               {
@@ -41060,6 +42104,17 @@
               }
             ],
             "title": "Portfolio Id"
+          },
+          "price_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Limit"
           },
           "protective": {
             "default": false,
@@ -41446,6 +42501,7 @@
             "type": "integer"
           },
           "busy_day_pnl": {
+            "description": "In the `currency` of the report.",
             "title": "Busy Day Pnl",
             "type": "number"
           },
@@ -41470,6 +42526,7 @@
             "type": "integer"
           },
           "other_day_pnl": {
+            "description": "In the `currency` of the report.",
             "title": "Other Day Pnl",
             "type": "number"
           }
@@ -43280,6 +44337,37 @@
         "title": "Page[SnapshotView]",
         "type": "object"
       },
+      "Page_SourceMoveView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SourceMoveView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[SourceMoveView]",
+        "type": "object"
+      },
       "Page_StatementFlagView_": {
         "properties": {
           "items": {
@@ -44025,6 +45113,17 @@
             ],
             "title": "Cagr"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "days": {
             "title": "Days",
             "type": "integer"
@@ -44527,6 +45626,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `history_currency` of the answer.",
             "title": "End Value"
           },
           "kind": {
@@ -44567,6 +45667,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `history_currency` of the answer.",
             "title": "Start Value"
           },
           "twr": {
@@ -44883,6 +45984,7 @@
             "title": "Day Trades Remaining"
           },
           "equity_threshold": {
+            "description": "In US dollars: the rule is a US one.",
             "title": "Equity Threshold",
             "type": "number"
           },
@@ -45087,6 +46189,7 @@
             "type": "string"
           },
           "end_value": {
+            "description": "In the `history_currency` of the answer.",
             "title": "End Value",
             "type": "number"
           },
@@ -45137,6 +46240,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `history_currency` of the answer.",
             "title": "Start Value"
           },
           "twr": {
@@ -46240,6 +47344,7 @@
           },
           "min_trade_value": {
             "default": 0.0,
+            "description": "Trades below this value are skipped, in the currency of the plan.",
             "minimum": 0.0,
             "title": "Min Trade Value",
             "type": "number"
@@ -47759,6 +48864,7 @@
           },
           "min_trade_value": {
             "default": 0.0,
+            "description": "Trades below this value are skipped, in the currency of the plan.",
             "minimum": 0.0,
             "title": "Min Trade Value",
             "type": "number"
@@ -48002,10 +49108,12 @@
             "title": "Estimated Tax"
           },
           "gain": {
+            "description": "In the `currency` of the line.",
             "title": "Gain",
             "type": "number"
           },
           "long_term_gain": {
+            "description": "In the `currency` of the line.",
             "title": "Long Term Gain",
             "type": "number"
           },
@@ -48017,6 +49125,7 @@
             "type": "array"
           },
           "short_term_gain": {
+            "description": "In the `currency` of the line.",
             "title": "Short Term Gain",
             "type": "number"
           }
@@ -49630,10 +50739,12 @@
             "type": "string"
           },
           "new_value": {
+            "description": "In the `currency` of the series.",
             "title": "New Value",
             "type": "number"
           },
           "previous_value": {
+            "description": "In the `currency` of the series.",
             "title": "Previous Value",
             "type": "number"
           },
@@ -49673,6 +50784,7 @@
         "description": "What the book's value change over the rows is made of. Costs are\npositive: ``market - fees - financing - slippage = total``.",
         "properties": {
           "fees": {
+            "description": "In the `currency` of the series.",
             "title": "Fees",
             "type": "number"
           },
@@ -49773,6 +50885,7 @@
             "type": "number"
           },
           "total_value": {
+            "description": "In the `currency` of the series, `base_currency` in `base_rows`.",
             "title": "Total Value",
             "type": "number"
           }
@@ -49845,6 +50958,18 @@
                 "type": "null"
               }
             ]
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
           },
           "day_change": {
             "anyOf": [
@@ -51881,10 +53006,12 @@
             "type": "string"
           },
           "cost_basis": {
+            "description": "In the `currency` of the preview.",
             "title": "Cost Basis",
             "type": "number"
           },
           "gain": {
+            "description": "In the `currency` of the preview.",
             "title": "Gain",
             "type": "number"
           },
@@ -51923,6 +53050,7 @@
             "type": "integer"
           },
           "proceeds": {
+            "description": "In the `currency` of the preview.",
             "title": "Proceeds",
             "type": "number"
           },
@@ -51961,6 +53089,18 @@
           "client_id": {
             "title": "Client Id",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "limit_price": {
             "anyOf": [
@@ -52081,7 +53221,9 @@
             "enum": [
               "crosses_above",
               "crosses_below",
-              "moves_pct"
+              "moves_pct",
+              "earnings_within",
+              "ex_dividend_within"
             ],
             "title": "Condition",
             "type": "string"
@@ -52099,6 +53241,20 @@
             ],
             "description": "Hours an `every` alert waits after firing before it fires again.",
             "title": "Cooldown Hours"
+          },
+          "days_ahead": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calendar days before the event the alert may fire (earnings_within, ex_dividend_within).",
+            "title": "Days Ahead"
           },
           "enabled": {
             "default": true,
@@ -52258,6 +53414,18 @@
             "title": "Detail",
             "type": "string"
           },
+          "event_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Date"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -52267,8 +53435,15 @@
             "type": "string"
           },
           "price": {
-            "title": "Price",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
           },
           "rule_id": {
             "title": "Rule Id",
@@ -52468,6 +53643,20 @@
             "description": "Hours an `every` alert waits after firing before it fires again.",
             "title": "Cooldown Hours"
           },
+          "days_ahead": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calendar days before the event the alert may fire (earnings_within, ex_dividend_within).",
+            "title": "Days Ahead"
+          },
           "enabled": {
             "anyOf": [
               {
@@ -52600,7 +53789,9 @@
             "enum": [
               "crosses_above",
               "crosses_below",
-              "moves_pct"
+              "moves_pct",
+              "earnings_within",
+              "ex_dividend_within"
             ],
             "title": "Condition",
             "type": "string"
@@ -52631,6 +53822,17 @@
               }
             ],
             "title": "Currency"
+          },
+          "days_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Ahead"
           },
           "enabled": {
             "title": "Enabled",
@@ -56840,6 +58042,316 @@
         "title": "RankingVersionView",
         "type": "object"
       },
+      "RawTradesPlanView": {
+        "description": "What fetching a range takes. Trades, size and time are estimates from\nthe stored daily volume.",
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "calls": {
+            "description": "Calls of the data plan this uses.",
+            "title": "Calls",
+            "type": "integer"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "days_without_volume": {
+            "description": "Days with no stored volume. Their size is only a rough guess.",
+            "title": "Days Without Volume",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "free_days": {
+            "title": "Free Days",
+            "type": "integer"
+          },
+          "held": {
+            "description": "Trading days of the range that are fetched already.",
+            "title": "Held",
+            "type": "integer"
+          },
+          "refused": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why this range cannot be fetched, in plain words.",
+            "title": "Refused"
+          },
+          "refused_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "days",
+                  "size"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which limit of the store refuses it.",
+            "title": "Refused By"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "number"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "trades": {
+            "title": "Trades",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticker",
+          "start",
+          "end",
+          "days",
+          "held",
+          "calls",
+          "trades",
+          "bytes",
+          "seconds",
+          "days_without_volume",
+          "free_bytes",
+          "free_days"
+        ],
+        "title": "RawTradesPlanView",
+        "type": "object"
+      },
+      "RawTradesRange": {
+        "description": "Which past trades to fetch.",
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "ticker": {
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._\\-]+$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "start",
+          "end"
+        ],
+        "title": "RawTradesRange",
+        "type": "object"
+      },
+      "RawTradesResult": {
+        "description": "What a finished fetch stored.",
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "empty": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Empty",
+            "type": "array"
+          },
+          "failed": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "number"
+          },
+          "stopped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it ended early, in plain words. The days it has are kept.",
+            "title": "Stopped"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "trades": {
+            "title": "Trades",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticker",
+          "days",
+          "trades",
+          "empty",
+          "failed",
+          "seconds"
+        ],
+        "title": "RawTradesResult",
+        "type": "object"
+      },
+      "RawTradesView": {
+        "description": "What the store holds, and whether the price stream feeds it.",
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "contents": {
+            "description": "Tickers of the newest 30 days, newest day first.",
+            "items": {
+              "$ref": "#/components/schemas/StoredDayView"
+            },
+            "title": "Contents",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "keep": {
+            "title": "Keep",
+            "type": "boolean"
+          },
+          "max_days": {
+            "title": "Max Days",
+            "type": "integer"
+          },
+          "max_gb": {
+            "title": "Max Gb",
+            "type": "number"
+          },
+          "max_tickers": {
+            "default": 20,
+            "title": "Max Tickers",
+            "type": "integer"
+          },
+          "newest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest"
+          },
+          "not_streamed": {
+            "description": "Chosen tickers the price stream does not follow, so nothing is kept for them.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Streamed",
+            "type": "array"
+          },
+          "oldest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest"
+          },
+          "state": {
+            "description": "off: switched off. waiting: on, and the price stream has not sent anything yet. keeping: on. size_limit and disk: stopped for today.",
+            "enum": [
+              "off",
+              "waiting",
+              "keeping",
+              "size_limit",
+              "disk"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "state_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State At"
+          },
+          "stream_on": {
+            "title": "Stream On",
+            "type": "boolean"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keep",
+          "tickers",
+          "max_days",
+          "max_gb",
+          "state",
+          "stream_on",
+          "days",
+          "bytes",
+          "oldest",
+          "newest",
+          "contents"
+        ],
+        "title": "RawTradesView",
+        "type": "object"
+      },
       "Readiness": {
         "description": "``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).",
         "properties": {
@@ -57073,6 +58585,18 @@
           "cash_weight_after": {
             "title": "Cash Weight After",
             "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the plan's totals: the portfolio's base currency. Null when a paper portfolio's plan holds an instrument in another currency, which is not converted.",
+            "title": "Currency"
           },
           "equity": {
             "title": "Equity",
@@ -60495,6 +62019,7 @@
           },
           "min_order_notional": {
             "default": 0.0,
+            "description": "In the portfolio's base currency.",
             "minimum": 0.0,
             "title": "Min Order Notional",
             "type": "number"
@@ -60654,6 +62179,18 @@
             "format": "date",
             "title": "As Of",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
           },
           "decay_days": {
             "anyOf": [
@@ -62445,6 +63982,14 @@
             "title": "Created At",
             "type": "string"
           },
+          "dropped": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -62569,6 +64114,18 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "notify_dropped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Also tell you about names that drop out of the screen. Left out: a new alert starts with it off, an existing one keeps its setting.",
+            "title": "Notify Dropped"
+          },
           "weekday": {
             "anyOf": [
               {
@@ -62649,6 +64206,11 @@
           "matched": {
             "title": "Matched",
             "type": "integer"
+          },
+          "notify_dropped": {
+            "default": false,
+            "title": "Notify Dropped",
+            "type": "boolean"
           },
           "paused": {
             "anyOf": [
@@ -62843,6 +64405,14 @@
           "matched": {
             "title": "Matched",
             "type": "integer"
+          },
+          "metric_ranges": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MetricRange"
+            },
+            "title": "Metric Ranges",
+            "type": "array"
           },
           "metrics": {
             "items": {
@@ -63469,6 +65039,82 @@
           "items"
         ],
         "title": "SearchPage",
+        "type": "object"
+      },
+      "SecondBar": {
+        "properties": {
+          "close": {
+            "title": "Close",
+            "type": "number"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "open": {
+            "title": "Open",
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "trades": {
+            "title": "Trades",
+            "type": "integer"
+          },
+          "volume": {
+            "title": "Volume",
+            "type": "number"
+          }
+        },
+        "required": [
+          "timestamp",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "trades"
+        ],
+        "title": "SecondBar",
+        "type": "object"
+      },
+      "SecondBarsView": {
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/SecondBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "True when more bars follow the last one shown.",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ticker",
+          "seconds",
+          "bars",
+          "truncated"
+        ],
+        "title": "SecondBarsView",
         "type": "object"
       },
       "SectorCapSettings": {
@@ -64759,6 +66405,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `currency` of the order.",
             "title": "Is Cost"
           },
           "opportunity_bps": {
@@ -64781,6 +66428,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `currency` of the order.",
             "title": "Opportunity Cost"
           },
           "ordered_quantity": {
@@ -65842,6 +67490,18 @@
             "title": "Cash",
             "type": "number"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -65948,6 +67608,200 @@
           "findings"
         ],
         "title": "SoakLineView",
+        "type": "object"
+      },
+      "SourceMoveDecision": {
+        "properties": {
+          "decision": {
+            "description": "approve or refuse a held move, or end an active one: the ticker then goes back to its old source.",
+            "enum": [
+              "approve",
+              "refuse",
+              "end"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "decision"
+        ],
+        "title": "SourceMoveDecision",
+        "type": "object"
+      },
+      "SourceMoveRequest": {
+        "properties": {
+          "from_source": {
+            "default": "eodhd",
+            "maxLength": 32,
+            "title": "From Source",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticker": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "to_source": {
+            "maxLength": 32,
+            "title": "To Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "ticker",
+          "to_source"
+        ],
+        "title": "SourceMoveRequest",
+        "type": "object"
+      },
+      "SourceMoveView": {
+        "description": "One move and what the comparison before it found.",
+        "properties": {
+          "decide_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decide Reason"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "differing": {
+            "description": "Sessions whose close differs by over 0.5 percent.",
+            "title": "Differing",
+            "type": "integer"
+          },
+          "from_source": {
+            "title": "From Source",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "requested_at": {
+            "title": "Requested At",
+            "type": "string"
+          },
+          "requested_by": {
+            "title": "Requested By",
+            "type": "string"
+          },
+          "sessions": {
+            "description": "Shared sessions compared. A move needs 60.",
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "status": {
+            "description": "held: waits for an admin. active: the new source serves the ticker.",
+            "enum": [
+              "held",
+              "active",
+              "refused",
+              "ended"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "to_source": {
+            "title": "To Source",
+            "type": "string"
+          },
+          "worst_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Day"
+          },
+          "worst_gap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The largest difference, 0.01 is 1 percent.",
+            "title": "Worst Gap"
+          }
+        },
+        "required": [
+          "id",
+          "ticker",
+          "from_source",
+          "to_source",
+          "status",
+          "sessions",
+          "differing",
+          "worst_gap",
+          "worst_day",
+          "detail",
+          "reason",
+          "requested_by",
+          "requested_at",
+          "decided_by",
+          "decided_at",
+          "decide_reason"
+        ],
+        "title": "SourceMoveView",
         "type": "object"
       },
       "SpecValidateRequest": {
@@ -67822,6 +69676,41 @@
           "text"
         ],
         "title": "StoppedBy",
+        "type": "object"
+      },
+      "StoredDayView": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "fetched": {
+            "description": "True when the whole day came from the data vendor.",
+            "title": "Fetched",
+            "type": "boolean"
+          },
+          "quotes": {
+            "title": "Quotes",
+            "type": "integer"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "trades": {
+            "title": "Trades",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "ticker",
+          "trades",
+          "quotes",
+          "fetched"
+        ],
+        "title": "StoredDayView",
         "type": "object"
       },
       "StrategyClassInfo": {
@@ -73077,6 +74966,18 @@
             ],
             "title": "Convention Bps"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the group's amounts: the one its orders share. Null when they differ (the amounts are then added up unconverted, read groups_base) or it is unknown.",
+            "title": "Currency"
+          },
           "delay_bps": {
             "anyOf": [
               {
@@ -73210,6 +75111,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `base_currency` of the answer.",
             "title": "Filled Notional"
           },
           "is_cost": {
@@ -73221,6 +75123,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `base_currency` of the answer.",
             "title": "Is Cost"
           },
           "key": {
@@ -73236,6 +75139,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `base_currency` of the answer.",
             "title": "Opportunity Cost"
           }
         },
@@ -74495,6 +76399,23 @@
             "title": "As Of",
             "type": "string"
           },
+          "asked_limit_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked Limit Price"
+          },
+          "asked_order_type": {
+            "default": "market",
+            "description": "What the strategy asked for. A market order goes out as a limit at the worst price the price band allows (price_limit).",
+            "title": "Asked Order Type",
+            "type": "string"
+          },
           "client_id": {
             "description": "The order the ticket becomes at the broker.",
             "title": "Client Id",
@@ -74727,6 +76648,18 @@
             ],
             "title": "Position Effect"
           },
+          "price_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst price it may trade at, when the price band set it. Null when the order goes out as asked.",
+            "title": "Price Limit"
+          },
           "quantity": {
             "title": "Quantity",
             "type": "number"
@@ -74757,6 +76690,16 @@
             },
             "title": "Rules",
             "type": "array"
+          },
+          "sends_to": {
+            "description": "Where it goes once approved: broker (real money), broker_paper (the broker's paper account) or none. None: the portfolio trades at no broker, so nothing is sent and the ticket expires.",
+            "enum": [
+              "broker",
+              "broker_paper",
+              "none"
+            ],
+            "title": "Sends To",
+            "type": "string"
           },
           "shared_by": {
             "anyOf": [
@@ -74919,6 +76862,7 @@
           "rules",
           "hold",
           "status",
+          "sends_to",
           "submit_after",
           "expires_at",
           "decided_by",
@@ -74962,6 +76906,76 @@
           "timezone"
         ],
         "title": "TimezoneView",
+        "type": "object"
+      },
+      "TimingView": {
+        "description": "Seconds of work per part. A run on several worker processes adds\ntheir seconds up, so the total can be longer than the run took.",
+        "properties": {
+          "filling": {
+            "description": "Seconds filling orders.",
+            "title": "Filling",
+            "type": "number"
+          },
+          "orders": {
+            "description": "Seconds turning scores into orders, risk rules included.",
+            "title": "Orders",
+            "type": "number"
+          },
+          "other": {
+            "description": "Seconds in no part above, such as fitting a model.",
+            "title": "Other",
+            "type": "number"
+          },
+          "reading": {
+            "description": "Seconds reading prices and other data.",
+            "title": "Reading",
+            "type": "number"
+          },
+          "reporting": {
+            "description": "Seconds computing the figures of the result.",
+            "title": "Reporting",
+            "type": "number"
+          },
+          "scoring": {
+            "description": "Seconds the strategy took to score its names.",
+            "title": "Scoring",
+            "type": "number"
+          },
+          "slowest": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reading",
+                  "scoring",
+                  "orders",
+                  "filling",
+                  "reporting",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part that took longest, null when nothing was timed.",
+            "title": "Slowest"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "reading",
+          "scoring",
+          "orders",
+          "filling",
+          "reporting",
+          "other",
+          "total"
+        ],
+        "title": "TimingView",
         "type": "object"
       },
       "TodayMarketsView": {
@@ -75985,6 +77999,7 @@
         "description": "Paper books or real-money books alone, in the totals currency.",
         "properties": {
           "cash": {
+            "description": "In the `currency` of the answer.",
             "title": "Cash",
             "type": "number"
           },
@@ -75994,6 +78009,7 @@
             "type": "integer"
           },
           "total_value": {
+            "description": "In the `currency` of the answer.",
             "title": "Total Value",
             "type": "number"
           }
@@ -76674,6 +78690,7 @@
             "type": "string"
           },
           "fees": {
+            "description": "In the `currency` of the result.",
             "title": "Fees",
             "type": "number"
           },
@@ -76682,6 +78699,7 @@
             "type": "boolean"
           },
           "pnl": {
+            "description": "In the `currency` of the result.",
             "title": "Pnl",
             "type": "number"
           },
@@ -103183,7 +105201,7 @@
     },
     "/api/charts/{ticker}": {
       "get": {
-        "description": "Bars of one ticker (the latest ``limit`` in the window), your fills\nof it in one of your portfolios (default your own book; none when you\nhave no portfolio) and every strategy's signal events for it.",
+        "description": "Bars of one ticker (the latest ``limit`` in the window), your fills\nof it in one of your portfolios (default your own book; none when you\nhave no portfolio) and every strategy's signal events for it. The\nminutes of the live stream are there only for someone who may see its\nprices. Everyone else gets them after the close, from the vendor's final\nones.",
         "operationId": "getChart",
         "parameters": [
           {
@@ -105056,7 +107074,7 @@
     },
     "/api/console/events": {
       "get": {
-        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets``, ``drafts``, ``follows``, your own\nfollows and the status of the strategies in them, or ``update``, the\n\"Stonks is updating\" banner) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 3 s while nothing moves, so silence means the\nconnection died. ``end`` (reason ``timeout``) after\n``api.console_stream_seconds`` (a minute): open a new stream and compare\nits ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls instead: halts every 8 s, the rest every 20 to\n30 s.",
+        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets``, ``drafts``, ``follows``, your own\nfollows and the status of the strategies in them, or ``update``, the\n\"Stonks is updating\" banner) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``prices``: the live prices that moved on your open pages, for\nthe tickers you asked ``GET /api/live-prices`` for. ``beat`` every 3 s\nwhile nothing moves, so silence means the connection died. ``end`` (reason ``timeout``) after\n``api.console_stream_seconds`` (a minute): open a new stream and compare\nits ``ready`` versions with the last ones seen.\nNo other event carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls instead: halts every 8 s, the rest every 20 to\n30 s.",
         "operationId": "streamConsoleEvents",
         "responses": {
           "200": {
@@ -107608,6 +109626,572 @@
         "x-permission": "data.read"
       }
     },
+    "/api/deputy-practice": {
+      "get": {
+        "description": "The deputy: whether a practice waits, and how far it is.",
+        "operationId": "getDeputyPractice",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeputyPracticeState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Deputy Practice",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "trading.stop"
+      }
+    },
+    "/api/deputy-practice/arrange": {
+      "post": {
+        "description": "Ask the deputy to practise on one of your paper portfolios. A\nportfolio that trades real money is refused.",
+        "operationId": "arrangeDeputyPractice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrangePracticeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeputyPracticesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Arrange Deputy Practice",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/deputy-practice/call-off": {
+      "post": {
+        "description": "End the practice that waits. A stop it already made stays on.",
+        "operationId": "callOffDeputyPractice",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeputyPracticesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Call Off Deputy Practice",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/deputy-practice/finish": {
+      "post": {
+        "description": "The deputy: say what was unclear, which ends the practice.",
+        "operationId": "finishDeputyPractice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishPracticeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeputyPracticeState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Finish Deputy Practice",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "trading.stop"
+      }
+    },
+    "/api/deputy-practice/history": {
+      "get": {
+        "description": "Every practice, newest first: the day, the seconds from the start to\nthe stop and what was unclear.",
+        "operationId": "listDeputyPractices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeputyPracticesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Deputy Practices",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/deputy-practice/start": {
+      "post": {
+        "description": "The deputy: begin, which starts the clock. It stops nothing yet.",
+        "operationId": "startDeputyPractice",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeputyPracticeState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Deputy Practice",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "trading.stop"
+      }
+    },
+    "/api/deputy-practice/stop": {
+      "post": {
+        "description": "The deputy: stop the practice's paper portfolio, and no other.",
+        "operationId": "stopDeputyPractice",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeputyPracticeState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Deputy Practice",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "trading.stop"
+      }
+    },
     "/api/execution/algos": {
       "get": {
         "description": "Every execution algo: its parameters, defaults and the costs the\nbacktest assumes for it.",
@@ -108720,6 +111304,207 @@
           }
         ],
         "summary": "Portfolio snapshots as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/exports/universe-history": {
+      "get": {
+        "description": "Who joined and left the universe, when, latest change first.",
+        "operationId": "exportUniverseHistory",
+        "parameters": [
+          {
+            "description": "the universe's id",
+            "in": "query",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "description": "the universe's id",
+              "maxLength": 64,
+              "title": "Universe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "A universe's membership spans as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/exports/universe-members": {
+      "get": {
+        "description": "The members of a universe on ``as_of`` (default today in UTC), point\nin time, with their names and exchanges.",
+        "operationId": "exportUniverseMembers",
+        "parameters": [
+          {
+            "description": "the universe's id",
+            "in": "query",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "description": "the universe's id",
+              "maxLength": 64,
+              "title": "Universe Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "A universe's members on a date as CSV",
         "tags": [
           "exports"
         ]
@@ -122378,9 +125163,266 @@
         "x-permission": "lab.worker"
       }
     },
+    "/api/live-prices": {
+      "get": {
+        "description": "The newest price of each ticker you may see, with when and where it\nwas made, and the last daily close. ``live`` is null when there is no\nlive price for you: the install's stream is for the holder of its data\nkey until the vendor agreed in writing, and a broker login's prices are\nfor its own person only.\n\nAsk again every minute while the page is open: in between\n``GET /api/console/events`` sends you what moves on these tickers. A\nlive price never changes a stored close or your figures.",
+        "operationId": "getLatestPrices",
+        "parameters": [
+          {
+            "description": "comma-separated instrument ids, at most 200, e.g. AAPL.US,SAP.XETRA",
+            "in": "query",
+            "name": "tickers",
+            "required": true,
+            "schema": {
+              "description": "comma-separated instrument ids, at most 200, e.g. AAPL.US,SAP.XETRA",
+              "maxLength": 8000,
+              "minLength": 1,
+              "title": "Tickers",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestPricesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Latest Prices",
+        "tags": [
+          "live-prices"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/live-prices/access": {
+      "get": {
+        "description": "Who sees the install's live prices: the holder of the data key, or\neveryone once the vendor's written agreement is recorded. Admins only.",
+        "operationId": "getLivePriceAccess",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivePriceAccessView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Live Price Access",
+        "tags": [
+          "live-prices"
+        ],
+        "x-permission": "settings.read"
+      },
+      "post": {
+        "description": "Record what the data vendor answered in writing, with its date and\nwhere it is kept. ``agreed`` opens the live prices to every signed-in\nperson. ``refused`` leaves them, or closes them again, to the holder of\nthe data key. Admins with a fresh second factor only. Every answer stays\non record.",
+        "operationId": "recordLivePriceAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LivePriceAnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivePriceAccessView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record Live Price Answer",
+        "tags": [
+          "live-prices"
+        ],
+        "x-permission": "settings.manage"
+      }
+    },
     "/api/market/bars": {
       "get": {
-        "description": "Bars in ``[start, end]``; the most recent ``limit`` when truncated.\nPrices are split- and dividend-adjusted unless ``adjusted=false``, and\n``adjusted`` in the answer says which (P13).",
+        "description": "Bars in ``[start, end]``; the most recent ``limit`` when truncated.\nPrices are split- and dividend-adjusted unless ``adjusted=false``, and\n``adjusted`` in the answer says which (P13). The minutes of the live\nstream are there only for someone who may see its prices. Everyone else\ngets them after the close, from the vendor's final ones.",
         "operationId": "getBars",
         "parameters": [
           {
@@ -123284,6 +126326,102 @@
           }
         ],
         "summary": "Get Index Members",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/instrument-names": {
+      "get": {
+        "description": "The name of each ticker, so a page shows \"Apple Inc\" and not only\n``AAPL.US``. A ticker nobody named is left out.",
+        "operationId": "getInstrumentNames",
+        "parameters": [
+          {
+            "description": "up to 100 tickers, repeated",
+            "in": "query",
+            "name": "tickers",
+            "required": true,
+            "schema": {
+              "description": "up to 100 tickers, repeated",
+              "items": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "title": "Tickers",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentNames"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Instrument Names",
         "tags": [
           "market"
         ]
@@ -139322,7 +142460,7 @@
         ]
       },
       "post": {
-        "description": "A new rule: crosses_above or crosses_below a level, or moves_pct by a\npercent over window_days, on a ticker or on one of your watchlists. A\nticker with no daily closes yet is a 422 unless ``if_no_prices`` asks to\nfetch them (``fetch_job_id`` names the job) or to save the rule anyway.",
+        "description": "A new rule: crosses_above or crosses_below a level, moves_pct by a\npercent over window_days, or earnings_within or ex_dividend_within\ndays_ahead, on a ticker or on one of your watchlists. A price rule on a\nticker with no daily closes yet is a 422 unless ``if_no_prices`` asks to\nfetch them (``fetch_job_id`` names the job) or to save the rule anyway.",
         "operationId": "createPriceAlert",
         "requestBody": {
           "content": {
@@ -139985,6 +143123,96 @@
         "x-permission": "notifications.manage"
       }
     },
+    "/api/price-alerts/{alert_id}/restore": {
+      "post": {
+        "description": "Undo a delete within 15 minutes: the alert comes back with its\nhistory. 404 when there is nothing to undo.",
+        "operationId": "restorePriceAlert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Alert Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAlertView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Price Alert",
+        "tags": [
+          "price-alerts"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
     "/api/push/subscriptions": {
       "delete": {
         "description": "Unregister a browser by its endpoint (404 when it isn't yours).",
@@ -140430,6 +143658,96 @@
         "x-permission": "notifications.self"
       }
     },
+    "/api/push/subscriptions/{device_id}/restore": {
+      "post": {
+        "description": "Undo a removed device within 15 minutes. 404 when there is nothing to\nundo, or when push itself turned the device off.",
+        "operationId": "restorePushDevice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDeviceView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Push Device",
+        "tags": [
+          "push"
+        ],
+        "x-permission": "notifications.self"
+      }
+    },
     "/api/push/vapid-key": {
       "get": {
         "description": "The VAPID public key browsers subscribe with; null when this server\ncan't send Web Push (the console then doesn't subscribe).",
@@ -140505,6 +143823,484 @@
         "tags": [
           "push"
         ]
+      }
+    },
+    "/api/raw-trades": {
+      "get": {
+        "description": "What the store of raw trades and quotes holds against its limits of\ndays and disk space, and whether the live stream feeds it. The switch,\nthe tickers and the limits are system settings (``raw_trades.keep``,\n``.tickers``, ``.max_days``, ``.max_gb``).",
+        "operationId": "getRawTrades",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawTradesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Raw Trades",
+        "tags": [
+          "raw trades"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/raw-trades/fetch": {
+      "post": {
+        "description": "Fetch a range of past US trades in the background. A day that is here\nalready is skipped. A data plan without trade history ends the job with a\nplain sentence.",
+        "operationId": "startRawTradesFetch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawTradesRange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Fetch",
+        "tags": [
+          "raw trades"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/raw-trades/jobs/{job_id}/result": {
+      "get": {
+        "description": "What a finished fetch stored (409 until the job succeeded).",
+        "operationId": "getRawTradesResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawTradesResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Result",
+        "tags": [
+          "raw trades"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/raw-trades/plan": {
+      "post": {
+        "description": "What fetching a range of past US trades takes: the trading days, the\ncalls of the data plan, and an estimate of trades, disk space and time.\nFetches nothing.",
+        "operationId": "planRawTrades",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawTradesRange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawTradesPlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Plan Raw Trades",
+        "tags": [
+          "raw trades"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/raw-trades/{ticker}/bars": {
+      "get": {
+        "description": "Bars of 1, 5, 15 or 30 seconds built from the stored trades of one\nday, at most 3,600 at a time. For charts only: strategies decide on bars\nof one minute or longer. Today's trades are live prices of the data\nvendor, so only a person who may see those reads them (403).",
+        "operationId": "getSecondBars",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The UTC day.",
+            "in": "query",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "The UTC day.",
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1, 5, 15 or 30.",
+            "in": "query",
+            "name": "seconds",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "description": "1, 5, 15 or 30.",
+              "title": "Seconds",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start here instead of at the day's first trade.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Start here instead of at the day's first trade.",
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondBarsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Second Bars",
+        "tags": [
+          "raw trades"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/reconcile/reports": {
@@ -143026,7 +146822,7 @@
     },
     "/api/screener/alerts/events": {
       "get": {
-        "description": "When your screens found new names, newest first.",
+        "description": "When your screens found new names, or names dropped out of one that\nreports it, newest first.",
         "operationId": "listScreenAlertEvents",
         "parameters": [
           {
@@ -143578,6 +147374,94 @@
         "tags": [
           "screener"
         ]
+      }
+    },
+    "/api/screener/ranges": {
+      "post": {
+        "description": "The lowest and highest value of each metric among a screen's\ncandidates, before its metric filters: a hint next to each filter.",
+        "operationId": "getScreenMetricRanges",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricRangesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricRanges"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Screen Metric Ranges",
+        "tags": [
+          "screener"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/screener/run": {
@@ -144395,6 +148279,186 @@
           "screener"
         ],
         "x-permission": "notifications.manage"
+      }
+    },
+    "/api/screener/screens/{screen_id}/alert/restore": {
+      "post": {
+        "description": "Undo a removed alert within 15 minutes: it still knows the names it\nfound. 404 when there is nothing to undo.",
+        "operationId": "restoreScreenAlert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "screen_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Screen Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenAlertView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Screen Alert",
+        "tags": [
+          "screener"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
+    "/api/screener/screens/{screen_id}/restore": {
+      "post": {
+        "description": "Undo a delete within 15 minutes: the screen comes back with its alert.\n404 when there is nothing to undo.",
+        "operationId": "restoreScreen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "screen_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Screen Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedScreenView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Screen",
+        "tags": [
+          "screener"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/screener/size": {
@@ -145329,6 +149393,301 @@
         "tags": [
           "shadow"
         ]
+      }
+    },
+    "/api/source-moves": {
+      "get": {
+        "description": "Tickers that moved to another price source, or wait to, newest first.",
+        "operationId": "listSourceMoves",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SourceMoveView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Source Moves",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      },
+      "post": {
+        "description": "Compare the last 60 shared sessions with the new source, then move\nthe ticker. When a close differs by over 0.5 percent after adjustments,\nor fewer sessions are shared, the move is held for an admin.",
+        "operationId": "requestSourceMove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceMoveView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Source Move",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/source-moves/{move_id}/decide": {
+      "post": {
+        "description": "Approve or refuse a held move, or end an active one.",
+        "operationId": "decideSourceMove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "move_id",
+            "required": true,
+            "schema": {
+              "title": "Move Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceMoveDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceMoveView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Decide Source Move",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/sources": {
@@ -161609,6 +165968,96 @@
           }
         ],
         "summary": "Update Watchlist",
+        "tags": [
+          "watchlists"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/watchlists/{watchlist_id}/restore": {
+      "post": {
+        "description": "Undo a delete within 15 minutes: the list comes back with the same id\nand the alerts that watch it. 404 when there is nothing to undo.",
+        "operationId": "restoreWatchlist",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "watchlist_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Watchlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Watchlist",
         "tags": [
           "watchlists"
         ],

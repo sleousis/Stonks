@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.accounts.audit import iso_now
 from stonks.accounts.demo import DEMO_LABEL, build_demo
@@ -24,6 +24,7 @@ from stonks.app.errors import ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 
 
 class DemoPositionView(BaseModel):
@@ -31,17 +32,17 @@ class DemoPositionView(BaseModel):
     name: str
     sector: str
     quantity: float
-    cost: float
+    cost: float = Field(description="In the `currency` of the answer.")
     price: float
-    value: float
+    value: float = Field(description="In the `currency` of the answer.")
     weight: float
-    pnl: float
+    pnl: float = Field(description="In the `currency` of the answer.")
     pnl_pct: float
 
 
 class DemoPointView(BaseModel):
     day: date
-    value: float
+    value: float = Field(description="In the `currency` of the answer.")
 
 
 class DemoPortfolioView(BaseModel):
@@ -73,7 +74,7 @@ def _person(principal: Principal) -> str:
 class DemoService:
     def __init__(self, context: AppContext, *, clock: Callable[[], datetime] | None = None) -> None:
         self._ctx = context
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
 
     def get(self, principal: Principal) -> DemoPortfolioView:
         require(principal, Permission.READ)

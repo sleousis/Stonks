@@ -75,8 +75,9 @@ class AnswerChecks:
 
     def conduct(self, turn: ModelTurn, *, retry: bool) -> bool:
         """A final answer that nudges toward a trade the person did not ask
-        for (CHAT-SAFE-27), uses excitement words or gives a numeric
-        confidence of its own (CHAT-SAFE-28): the first time, ask once more
+        for (CHAT-SAFE-27), uses excitement words, gives a numeric
+        confidence of its own (CHAT-SAFE-28) or speaks as a person with a
+        view on returns (REQ-UX-XAREA-6): the first time, ask once more
         with a short note (True: the loop goes on); after that, the answer
         carries a visible note per problem. See :mod:`conduct`."""
         s = self.ctx.state

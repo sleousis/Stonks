@@ -19,9 +19,11 @@ from stonks.cli_forward import through_app
 retention_app = typer.Typer(
     help="How long records are kept (docs/retention.md)", no_args_is_help=True
 )
-data_app = typer.Typer(help="Data rules: quarantined bars", no_args_is_help=True)
+data_app = typer.Typer(help="Data rules: quarantined bars and price sources", no_args_is_help=True)
 quarantine_app = typer.Typer(help="Bars the data checks kept out", no_args_is_help=True)
 data_app.add_typer(quarantine_app, name="quarantine")
+source_app = typer.Typer(help="Move a ticker to another price source", no_args_is_help=True)
+data_app.add_typer(source_app, name="source")
 
 
 def _context() -> Any:
@@ -133,3 +135,77 @@ def quarantine_release(
     except AppError as exc:
         raise typer.BadParameter(str(exc)) from None
     console.print(f"released {view.ticker} {view.timestamp} ({view.interval})")
+
+
+# ---- a ticker's price source (REQ-DATA-LOSS-6) ------------------------------------------
+
+
+def _said(view: Any) -> str:
+    return (
+        f"{view['ticker']} {view['from_source']} -> {view['to_source']}: {view['status']}"
+        f" (number {view['id']}). {view['detail']}"
+    )
+
+
+@source_app.command("list")
+def source_list(as_json: bool = JSON_FLAG) -> None:
+    """Tickers that moved to another price source, or wait to, newest first."""
+    from stonks.app.source_moves import SourceMoveService
+
+    moves = SourceMoveService(_context()).list(cli_common.shell_principal())
+    if as_json:
+        print_json([m.model_dump(mode="json") for m in moves])
+        return
+    table = Table("id", "ticker", "from", "to", "status", "what the comparison found")
+    for m in moves:
+        table.add_row(str(m.id), m.ticker, m.from_source, m.to_source, m.status, m.detail)
+    console.print(table)
+
+
+@source_app.command("move")
+@through_app(app_writes.source_move)
+def source_move(
+    ticker: str = typer.Argument(..., help="e.g. AAPL.US"),
+    to_source: str = typer.Option(..., "--to", help="the new source, e.g. yahoo"),
+    from_source: str = typer.Option("eodhd", "--from", help="the source it leaves"),
+    reason: str = typer.Option(..., "--reason", help="why, kept in the audit log"),
+) -> None:
+    """Take a ticker's daily prices from another source from now on. The last
+    60 shared sessions are compared first, and a difference holds the move."""
+    from pydantic import ValidationError as BadRequest
+
+    from stonks.app.errors import AppError
+    from stonks.app.source_moves import SourceMoveRequest, SourceMoveService
+
+    try:
+        body = SourceMoveRequest(
+            ticker=ticker, to_source=to_source, from_source=from_source, reason=reason
+        )
+        view = SourceMoveService(_context()).request(cli_common.shell_principal(), body)
+    except BadRequest as exc:
+        raise typer.BadParameter(exc.errors()[0]["msg"]) from None
+    except AppError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    console.print(_said(view.model_dump(mode="json")), markup=False)
+
+
+@source_app.command("decide")
+def source_decide(
+    move_id: int = typer.Argument(..., help="the number `stonks data source list` shows"),
+    decision: str = typer.Argument(..., help="approve | refuse | end"),
+    reason: str = typer.Option(..., "--reason", help="why, kept in the audit log"),
+) -> None:
+    """Approve or refuse a held move, or end an active one."""
+    from pydantic import ValidationError as BadRequest
+
+    from stonks.app.errors import AppError
+    from stonks.app.source_moves import SourceMoveDecision, SourceMoveService
+
+    try:
+        body = SourceMoveDecision.model_validate({"decision": decision, "reason": reason})
+        view = SourceMoveService(_context()).decide(cli_common.shell_principal(), move_id, body)
+    except BadRequest as exc:
+        raise typer.BadParameter(exc.errors()[0]["msg"]) from None
+    except AppError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    console.print(_said(view.model_dump(mode="json")), markup=False)

@@ -347,6 +347,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           <p class="note">{{ n }}</p>
         }
         <app-data-table
+          urlKey="trades"
           [caption]="'Planned trades' | t"
           [rows]="pl.lines"
           [columns]="columns"
@@ -357,7 +358,8 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           <input
             class="input reason"
             [attr.aria-label]="'Why you rebalance' | t"
-            [placeholder]="'Why you rebalance' | t"
+            aria-required="true"
+            [placeholder]="'Why you rebalance (needed)' | t"
             name="reason"
             [(ngModel)]="reason"
           />
@@ -716,7 +718,10 @@ export class RebalancePage {
     loader: ({ params }) => this.api.parents(params),
   });
   protected readonly ownSetting = computed(
-    () => this.settings.value()?.items.find((s) => !s.strategy_id) ?? null,
+    () =>
+      (this.settings.hasValue() ? this.settings.value() : undefined)?.items.find(
+        (s) => !s.strategy_id,
+      ) ?? null,
   );
   /** The form starts from the stored setting, so Save on an untouched form keeps it. */
   protected readonly algo = linkedSignal<AlgoChoice>(
