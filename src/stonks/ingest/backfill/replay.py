@@ -33,6 +33,7 @@ class ReplaySource(DataSource):
     #: The rows came through the vendor source's own answer guard when
     #: they were fetched; a replay holds them to no range of its own.
     _answer_guard = AnswerGuardConfig(enabled=False)
+    in_hand = True
 
     def __init__(self, source_id: str, results: Mapping[str, Any]) -> None:
         self.source_id = source_id

@@ -53,8 +53,8 @@ _WRITE_WAIT = 65.0
 
 class OutcomeUnknown(ProviderUnavailable):
     """An order call failed after it may have reached eToro (a timeout, a
-    dropped link, a ``5xx``). Look the order up before sending anything
-    again."""
+    dropped link, a ``5xx``, a success whose body cannot be read). Look the
+    order up before sending anything again."""
 
 
 class EtoroClient:
@@ -154,7 +154,13 @@ class EtoroClient:
                 raise failure from None
             status = response.status_code
             if status < 400:
-                return _json(response)
+                try:
+                    return _json(response)
+                except ProviderError as exc:
+                    if retry_any:
+                        raise
+                    # eToro (or a proxy before it) said yes to an order call
+                    raise OutcomeUnknown(f"etoro {op}: {exc}", status=status) from None
             if status == 429 and attempt < self._config.max_retries:
                 attempt += 1
                 self._back_off(op, attempt, _retry_after(response), "rate_limited")

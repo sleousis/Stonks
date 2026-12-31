@@ -88,7 +88,7 @@ from stonks.ingest.sources.base import DataSource, DataSourceError
 from stonks.ingest.spans import DateRange, intraday_ranges
 from stonks.ingest.vendor_budget import VendorBudget, estimate_calls
 from stonks.logging import get_logger
-from stonks.store.bars import canonical_tickers
+from stonks.store.bars import canonical_tickers, read_without_damaged
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.ingest.ensure")
@@ -423,11 +423,21 @@ class DataEnsurer:
         if start > end or not tickers:
             plan.up_to_date = tickers
             return plan
-        covered = self._covered(tickers, start, end, interval)
+        covered, damaged = read_without_damaged(
+            self._lake,
+            tickers,
+            interval,
+            lambda names: self._covered(names, start, end, interval),
+        )
         plan.asset_classes = self._lake.get_asset_classes(tickers)
         now = self.now()
         for t in tickers:
-            gaps = missing_ranges((start, end), covered.get(t, []))
+            if t in damaged:
+                # only its whole years put a damaged file back, and the range
+                # of all its bars keeps one adjustment basis
+                gaps = [(self._damaged_since(t, interval, start, plan.oldest), self.today)]
+            else:
+                gaps = missing_ranges((start, end), covered.get(t, []))
             if not interval.is_intraday:
                 cls = plan.asset_classes.get(t)
                 gaps = [g for g in gaps if closed_sessions(self._sessions, t, *g, now, cls)]
@@ -440,8 +450,19 @@ class DataEnsurer:
             else:
                 plan.up_to_date.append(t)
         if interval == Interval.DAY_1 and self._settings.overlap_bars and plan.gaps:
-            self._load_tails(plan)
+            self._load_tails(plan, [t for t in plan.gaps if t not in damaged])
         return plan
+
+    def _damaged_since(
+        self, ticker: str, interval: Interval, start: date, oldest: date | None
+    ) -> date:
+        """From which day to fetch a series with a damaged bar file again: its
+        first bar on record, no earlier than the plan serves."""
+        if self._lake.bar_series_ready():
+            span = self._lake.bar_spans([ticker], interval).get(ticker)
+            if span is not None:
+                start = min(start, span[0].date())
+        return start if oldest is None else max(start, oldest)
 
     def ensure(
         self,
@@ -558,11 +579,10 @@ class DataEnsurer:
             return day
         return day - timedelta(days=1)
 
-    def _load_tails(self, plan: _Plan) -> None:
+    def _load_tails(self, plan: _Plan, names: list[str]) -> None:
         """Read the stored ``adj_close / close`` of the last
         ``overlap_bars`` daily bars before each ticker's trailing gap, and
-        each such ticker's first stored daily bar."""
-        names = list(plan.gaps)
+        each such ticker's first stored daily bar, for ``names``."""
         befores = [datetime.combine(plan.gaps[t][-1][0], dtime()) for t in names]
         rows = self._lake.con.execute(
             f"""
