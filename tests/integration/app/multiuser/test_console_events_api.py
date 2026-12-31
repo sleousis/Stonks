@@ -105,7 +105,9 @@ def test_a_halt_from_another_process_reaches_the_stream(app, client, people, set
         "server_time",
         "reason",
         "poll_seconds",
+        "prices",
     }
+    assert changes[0]["prices"] is None
     sent = datetime.fromisoformat(changes[0]["server_time"])
     assert (sent - tripped).total_seconds() < 2.0
     assert events[-1][1]["reason"] == "timeout"

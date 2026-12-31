@@ -318,6 +318,7 @@ EXCHANGE_CALENDARS: dict[str, str] = {
     "ST": "XSTO",
     "OL": "XOSL",
     "HE": "XHEL",
+    "WAR": "XWAR",
     "IR": "XDUB",
     "TO": "XTSE",
     "V": "XTSE",

@@ -336,7 +336,7 @@ def _finish(
         from stonks.streaming.access import may_use_live
 
         with context.state() as state:
-            during_day = may_use_live(state, user_id)
+            during_day = may_use_live(state, user_id, context.settings.streaming.source)
         for view in views:
             view.checked_during_day = during_day
     units = quoted_currencies(context, [v.ticker for v in views if v.ticker])
@@ -579,6 +579,7 @@ class PriceAlertService:
                 publish=self._publish(state),
                 now=now,
                 intraday=intraday,
+                live_source=self._ctx.settings.streaming.source,
             )
 
     def evaluate_view(

@@ -54,6 +54,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#lab">lab</a></li>
     <li><a href="#lab-worker">lab-worker</a></li>
     <li><a href="#live">live</a></li>
+    <li><a href="#live-prices">live-prices</a></li>
     <li><a href="#market">market</a></li>
     <li><a href="#model-versions">model-versions</a></li>
     <li><a href="#notifications">notifications</a></li>
@@ -301,6 +302,11 @@ export TOKEN=stk_...</code></pre>
   <p><code>GET /api/portfolios/{portfolio_id}/live/path</code>. It needs the <code>data.read</code> permission.</p>
   <p>Set <code>$PORTFOLIO_ID</code> first.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/portfolios/$PORTFOLIO_ID/live/path" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="live-prices">live-prices</h2>
+  <h3>Get Live Price Access</h3>
+  <p><code>GET /api/live-prices/access</code>. It needs the <code>settings.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/live-prices/access" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="market">market</h2>
   <h3>Get Breadth</h3>

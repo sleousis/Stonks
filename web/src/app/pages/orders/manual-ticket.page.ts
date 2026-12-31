@@ -25,7 +25,15 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
 import { LargeOrderService } from '../../core/confirm/large-order.service';
-import { formatMoney, formatNumber, formatPrice, formatQuantity } from '../../core/format/format';
+import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPrice,
+  formatQuantity,
+} from '../../core/format/format';
+import { LivePricesService } from '../../core/live/live-prices.service';
+import { LivePrice } from '../../shared/ui/live-price';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
@@ -271,6 +279,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     EarningsWarningLine,
     TaxPreviewPanel,
     TickerInput,
+    LivePrice,
   ],
   template: `
     <div class="layout">
@@ -367,6 +376,18 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               }
             </div>
           </div>
+          @if (latest(); as p) {
+            <p class="now">
+              <app-live-price [ticker]="tickerField()" [withChange]="true" />
+              @if (p.state !== 'close' && p.close !== null) {
+                <!-- A paper order fills at this one, so it stays in sight. -->
+                <span class="last-close">{{
+                  'Last close {price} on {day}'
+                    | t: { price: price(p.close, p.currency), day: day(p.closeOn) }
+                }}</span>
+              }
+            </p>
+          }
           <app-earnings-warning [ticker]="tickerField()" />
 
           <div class="field">
@@ -805,6 +826,20 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
       font-size: var(--text-md);
       font-weight: var(--weight-semibold);
     }
+    /* The latest price of the picked ticker, read before the size is typed. */
+    .now {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-1) var(--space-4);
+      margin: calc(-1 * var(--space-2)) 0 0;
+      font-size: var(--text-md);
+    }
+    .last-close {
+      color: var(--muted);
+      font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums;
+    }
     .label {
       color: var(--ink-2);
       font-size: var(--text-compact);
@@ -1149,6 +1184,8 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   }
 
   constructor() {
+    // The price shows once there is one, so the page asks for it, not the row.
+    this.prices.watch(computed(() => [this.tickerField()]));
     // A check, a size or a refusal was for the portfolio picked then:
     // another one picked clears them, and the typed ticket stays (REQ-UX-SHELL-14).
     let before: string | null = null;
@@ -1290,6 +1327,9 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   }
 
   protected readonly price = formatPrice;
+  protected readonly day = formatDate;
+  private readonly prices = inject(LivePricesService);
+  protected readonly latest = this.prices.of(this.tickerField);
   /** A price or amount typed here: in the instrument's currency once a check named it. */
   private typedPrice(v: number, price = true): string {
     const close = this.lastClose();

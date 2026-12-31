@@ -840,7 +840,7 @@ delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leav
 stale_after_seconds = 60  # a feed silent this long while its market is open is reconnected
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
-max_symbols = 50          # subscribe at most this many, refuse and log the rest
+max_symbols = 50          # subscriptions the key allows. With [streaming.eodhd] quotes a stock takes two
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
 # How long a failed bar write waits before the next try. The bars stay buffered.

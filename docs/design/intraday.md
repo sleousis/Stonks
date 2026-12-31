@@ -556,7 +556,10 @@ flowchart LR
   WS[one vendor stream] --> H[stream host<br/>app/stream_host.py]
   H -->|lake_write lane| L[(bars, stream_bars)]
   H --> F[LiveFeed]
-  F --> A[price alerts<br/>of the key holder]
+  F --> A[price alerts]
+  F --> S[app/live_prices.py]
+  B[a person's own<br/>broker login] --> PP[app/personal_prices.py] --> S
+  S -->|prices events| C[that person's open pages]
   F --> E[engine host<br/>app/engine_host.py]
   E --> LG[session log]
   LG --> P[replay after the close<br/>engine/parity.py]
@@ -564,12 +567,15 @@ flowchart LR
   P --> G[real-money checklist<br/>production/live/intraday_gate.py]
 ```
 
-- **Who may use live prices** (`streaming/access.py`). The install has one data key. Until the vendor agrees in writing, its live prices are for the key's holder only: the earliest active admin.
+- **Who may use live prices** (`streaming/access.py`). The install has one data key. Until the vendor agrees in writing, its live prices are for the key's holder only: the earliest active admin. An admin records the answer with its date in Settings, System (`live_price_agreements`, SQLite 161, append-only). `agreed` opens the prices to everyone who signs in, `refused` closes them again. Every price route asks `may_use_live`, and the chart and bars routes leave out the minutes the stream wrote for anyone else until the vendor's final ones replace them.
+- **The pages** (`app/live_prices.py`, `GET /api/live-prices`). A page names its tickers and asks again every minute. In between, `prices` events on the console stream carry what moved, only for the tickers that person has open. A price carries its time and venue. In the console it stops reading as real time after 60 seconds, and once the market has closed.
+- **A person's own broker login** (`app/personal_prices.py`). While someone with their own IBKR gateway has prices on screen, a thread reads their gateway through the read-only `stream` role. The prices stay in memory, for that person alone, and are never written to the lake. The shared stream refuses a gateway that is somebody's own.
+- **Nothing stored changes.** Live prices never reach a daily bar: `aggregate_bars` skips any coarser bar that would hold a streamed minute. `tests/integration/test_live_prices_never_trade.py` runs the daily trading run with and without the stream and compares orders, fills, returns, closes and tax rows.
 - **The stream host** checks every 15 seconds whether live prices should run and restarts what stopped. A key without the stream is asked again after a day, a failure after 5 minutes. The key's holder gets one notice in the app and no other channel.
-- **Symbols** (`streaming/symbols.py`). Open orders, holdings and intraday portfolios come first, then price alerts, then watchlists, up to `max_symbols`. A change is followed on the open socket, so no feed reconnects.
+- **Symbols** (`streaming/symbols.py`). Open orders, holdings and intraday portfolios come first, then price alerts, then watchlists, then what someone has open, up to `max_symbols`. The limit counts subscriptions as the vendor does: a stock takes two when quotes are on. European stocks come over the `eu` feed under their full name (`SAP.XETRA`). A change is followed on the open socket, so no feed reconnects.
 - **Gaps** (`streaming/gaps.py`, `sources/eodhd_history.py`). A ticker with missing minutes is marked and opens nothing. The vendor's `history` address serves the newest 120 closed minutes of the same day for US and European stocks, and the mark goes once they are filled in. Currencies and crypto have no such source, so their marks last until the final bars.
 - **Partial volume** (`stream_bars`, `features/usual_volume.py`). A streamed minute says whether its volume is the whole market's, one venue's or missing. Fill caps and VWAP then use the median volume of that minute over the last sessions with final bars. The `stream_final` job puts the vendor's final minutes in place of the streamed ones.
-- **Setting it up** (`app/intraday_setup.py`, `engine/stored_books.py`, SQLite 158). `GET`, `PUT` and `DELETE /api/portfolios/{id}/intraday` keep one row per paper portfolio. The settings loader adds each row to `engine.books`, so the engine, its checks and the pages see one list. An intraday strategy trades one ticker, so a book on three tickers runs `name@TICKER` three times.
+- **Setting it up** (`app/intraday_setup.py`, `engine/stored_books.py`, SQLite 160). `GET`, `PUT` and `DELETE /api/portfolios/{id}/intraday` keep one row per paper portfolio. The settings loader adds each row to `engine.books`, so the engine, its checks and the pages see one list. An intraday strategy trades one ticker, so a book on three tickers runs `name@TICKER` three times.
 - **The engine host** starts the engine on a thread when `engine_start` fires. The engine reads a copy of the bars in memory (`engine/live_lake.py`), so the app stays the only writer of the lake. No deploy or restart is allowed while it runs. When the app went down in the session all the same, its next start goes on with the day, unless a person had stopped the engine.
 - **The session log** (`engine/session_log.py`) writes each decision to `<control dir>/sessions/<day>.jsonl`: what the book held and paid, the tickers with missing minutes, the orders and which were sent. Files are kept 30 days.
 - **The replay** (`engine/parity.py`, P21) runs after the close in the engine host, once the last minutes are stored. It rebuilds each decision from the stored minutes and the logged holdings with the same `DecisionStep`, and compares orders by minute, ticker, side and quantity. Tickers marked as missing minutes are left out for those minutes. It also checks that the ledger holds exactly the orders the engine sent. One row per portfolio and day goes to `intraday_sessions`, and a difference sends the owner one alert. When the app was off for the check the day reads `not_checked`.
@@ -577,6 +583,7 @@ flowchart LR
 
 Limits:
 
+- The engine reads the shared stream only. A person whose live prices come from their own broker login sees them, but cannot trade during the day on them yet.
 - An intraday portfolio set up in the console trades on paper, through the simulated broker. A broker portfolio still needs `[[engine.books]]`.
 - An engine in its own process writes no session log, so its days are not replayed and do not count for the checklist.
 - The replay compares decisions on the minutes the stream stored. A bar the stream changed after the decision (a late trade) can show as a difference.

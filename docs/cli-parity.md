@@ -373,6 +373,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/lab/worker/jobs/{job_id}/release` | - |
 | `POST /api/lab/worker/register` | - |
 | `POST /api/lab/worker/stop` | - |
+| `POST /api/live-prices/access` | - |
 | `POST /api/market/indices/{index_id}/fetch` | - |
 | `POST /api/model-versions/retrain` | `stonks registry retrain` |
 | `DELETE /api/notifications/alert-email` | - |

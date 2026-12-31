@@ -2956,6 +2956,7 @@ SECTIONS = (
     "tick-full",
     "tick-reads",
     "reads",
+    "prices",
     "actions",
     "options",
     "engine",
@@ -2997,9 +2998,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--presets", default="quick,standard,promotion", help="lab: presets")
     parser.add_argument("--budget", type=int, default=10, help="lab: tuning trials")
     parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
-    parser.add_argument("--seconds", type=float, default=15.0, help="api: seconds per load")
     parser.add_argument(
-        "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
+        "--seconds", type=float, default=15.0, help="api: seconds per load; prices: seconds watched"
+    )
+    parser.add_argument(
+        "--clients",
+        type=int,
+        default=None,
+        help="api (4), reads (20) and prices (20): concurrent clients",
     )
     parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
     parser.add_argument(
@@ -3114,6 +3120,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from tools.bench_api import bench_reads
 
         report["reads"] = bench_reads(args.clients or 20, args.seconds)
+    if "prices" in wanted:
+        from tools.bench_api import bench_prices
+
+        report["prices"] = bench_prices(args.clients or 20, args.seconds)
     if "actions" in wanted:
         from tools.bench_api import bench_actions
 

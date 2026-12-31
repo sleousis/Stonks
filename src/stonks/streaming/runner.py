@@ -109,7 +109,7 @@ from stonks.streaming.health import Gap, GapReason, StreamHealth
 from stonks.streaming.quality import StreamQualityGate
 from stonks.streaming.recorder import StreamRecorder
 from stonks.streaming.settings import StreamingSettings
-from stonks.streaming.silence import FeedWatch, MarketHours, ticker_hours
+from stonks.streaming.silence import FeedWatch, MarketHours, session_hours, ticker_hours
 from stonks.streaming.writer import BarSink, BarWriter
 
 if TYPE_CHECKING:
@@ -129,10 +129,18 @@ LastStored = Callable[[Sequence[str], datetime], Mapping[str, datetime]]
 AlertSink = Callable[["Notification"], object]
 
 
-def cap_symbols(tickers: Sequence[str], limit: int) -> tuple[list[str], list[str]]:
-    """``tickers`` without repeats, split into the first ``limit`` and the rest."""
+def cap_symbols(
+    tickers: Sequence[str], limit: int, slots: Callable[[str], int] = lambda _ticker: 1
+) -> tuple[list[str], list[str]]:
+    """``tickers`` without repeats, split into the first ones that fit in
+    ``limit`` subscriptions (``slots`` says how many each takes) and the rest."""
     unique = list(dict.fromkeys(tickers))
-    return unique[:limit], unique[limit:]
+    used = 0
+    for i, ticker in enumerate(unique):
+        used += slots(ticker)
+        if used > limit:
+            return unique[:i], unique[i:]
+    return unique, []
 
 
 class Backfiller(Protocol):
@@ -219,6 +227,7 @@ class StreamRunner:
         backfiller: Backfiller | None = None,
         hours: MarketHours | None = None,
         hours_of: Callable[[str], MarketHours | None] | None = None,
+        ticker_hours: Callable[[str], MarketHours | None] | None = None,
         clock: Clock = SYSTEM_CLOCK,
         sleep: Callable[[float], object] | None = None,
         rng: random.Random | None = None,
@@ -261,6 +270,9 @@ class StreamRunner:
         self.hours = hours
         #: A ticker's own calendar, for judging its feed (``hours`` when unset).
         self.hours_of = hours_of or (lambda _ticker: hours)
+        #: The session a ticker's gap is measured in: a European stock misses
+        #: its own session's minutes, whatever New York does.
+        self.ticker_hours = ticker_hours or (lambda _ticker: hours)
         self.clock = clock
         self.backoff = Backoff(settings.backoff, rng=rng)
         self.subscribers = list(subscribers)
@@ -396,8 +408,9 @@ class StreamRunner:
 
     def _apply_symbol_cap(self) -> None:
         limit = self.settings.max_symbols
-        kept, refused = cap_symbols(self.tickers, limit)
+        kept, refused = cap_symbols(self.tickers, limit, self.source.slots)
         self.tickers = kept
+        self.health.symbols = sum(self.source.slots(t) for t in kept)
         self.health.tickers = list(kept)
         self.health.symbol_limit = limit
         self.health.symbols_refused = refused
@@ -522,7 +535,7 @@ class StreamRunner:
         self._watch_feeds()
         # A ticker added during the session misses its first minutes, also
         # when the change below needs a new connection.
-        gap = self._session_gap(now) if added else None
+        gap = self._session_gap(now, added) if added else None
         if gap is not None:
             gap.end, gap.tickers = now, tuple(added)
             self.health.add_gap(gap)
@@ -667,14 +680,15 @@ class StreamRunner:
 
     # ---- gaps -----------------------------------------------------------------------
 
-    def _session_gap(self, now: datetime) -> Gap | None:
-        """From today's open to now, while the session runs."""
-        if self.hours is None:
-            return None
-        session = self.hours.session(now.date())
-        if session is None or not session.open < now < session.close:
-            return None
-        return Gap(session.open, None, "startup")
+    def _session_gap(self, now: datetime, tickers: Sequence[str]) -> Gap | None:
+        """From the first open today to now, over the sessions of ``tickers``
+        that run now. :meth:`_mark` cuts it to each ticker's own session."""
+        opens: list[datetime] = []
+        for hours in {id(h): h for t in tickers if (h := self.ticker_hours(t))}.values():
+            session = hours.session(now.date())
+            if session is not None and session.open < now < session.close:
+                opens.append(session.open)
+        return Gap(min(opens), None, "startup") if opens else None
 
     def _startup_gap(self, now: datetime) -> None:
         if self.source.finite:
@@ -688,7 +702,7 @@ class StreamRunner:
             else:
                 self.gaps.restore(left, now)
                 self._note_marks()
-        gap = self._session_gap(now)
+        gap = self._session_gap(now, self.tickers)
         if gap is not None:
             self._open_gap(_WHOLE, gap.start, "startup")
 
@@ -774,22 +788,23 @@ class StreamRunner:
         """Mark the minutes of ``gap`` that fall in the running session."""
         if self.source.finite:
             return
-        start, end = gap.start, gap.end or now
-        if self.hours is not None:
-            session = self.hours.session(end.date())
-            if session is None or start >= session.close or end <= session.open:
-                return
-            start = max(start, session.open)
-            end = min(end, session.close - timedelta(minutes=1))
         starts: Mapping[str, datetime] = {}
         if gap.reason == "startup" and self._last_stored is not None:
             # an earlier run of this session has stored a part already
             try:
-                starts = self._last_stored(tickers, start)
+                starts = self._last_stored(tickers, gap.start)
             except Exception as exc:
                 _log.warning("stream.last_stored_failed", error=str(exc))
         waiting: set[str] = set()
         for ticker in tickers:
+            start, end = gap.start, gap.end or now
+            hours = self.ticker_hours(ticker)
+            if hours is not None:
+                session = hours.session(end.date())
+                if session is None or start >= session.close or end <= session.open:
+                    continue
+                start = max(start, session.open)
+                end = min(end, session.close - timedelta(minutes=1))
             recent = self._recent(ticker)
             if not recent and end - start < self._min_gap:
                 continue
@@ -1224,17 +1239,19 @@ def build_runner(
             _log.warning("stream.backfill_off", error=str(exc))
     if last_stored is None and lake is not None:
         last_stored = partial(newest_minutes, lake)
+    main_hours = get_calendar(cfg.calendar)
+
     if quality is None and lake is not None and bar_store is not None:
         quality = build_quality_gate(settings, lake, source=source.source_id or "stream")
-    hours = get_calendar(cfg.calendar)
     return StreamRunner(
         source,
         cfg,
         store=bar_store,
         recorder=recorder,
         backfiller=backfiller,
-        hours=hours,
-        hours_of=ticker_hours(hours),
+        hours=main_hours,
+        hours_of=ticker_hours(main_hours),
+        ticker_hours=session_hours(main_hours),
         clock=clock,
         quality=quality,
         alert=operator_alert(settings),
