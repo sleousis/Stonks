@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
+import { RouterLink } from '@angular/router';
+
 import type { OutageView } from '../api/models';
+import { SessionService } from '../core/auth/session.service';
 import { formatTime, formatWeekday, isoDay } from '../core/format/format';
 import { msg, t } from '../core/i18n/translate';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
@@ -17,6 +20,15 @@ const MEANING: Readonly<Record<string, string>> = {
   lake: msg('The data store does not answer, so prices and charts may not load.'),
   broker: msg('The broker does not answer, so no order reaches it.'),
   assistant: msg('The assistant model is offline, so the assistant cannot answer.'),
+};
+
+/** Where an admin looks into each outage and can do something about it (REQ-UX-RESIL-11). */
+const PLACE: Readonly<Record<string, { path: string; label: string }>> = {
+  scheduler: { path: '/ops/schedule', label: msg('Open the schedule') },
+  vendor: { path: '/data', label: msg('Open Data') },
+  lake: { path: '/health', label: msg('Open the dashboard') },
+  broker: { path: '/health', label: msg('Open the dashboard') },
+  assistant: { path: '/health', label: msg('Open the dashboard') },
 };
 
 /** "14:02" today, else "Fri 14:02". */
@@ -52,7 +64,7 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
 @Component({
   selector: 'app-shell-notices',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [RouterLink, TranslatePipe],
   template: `
     <div role="status">
       @if (shown().lost; as l) {
@@ -77,13 +89,19 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
       } @else if (shown().outages.length) {
         <div class="notice" data-notice="outage">
           @for (o of shown().outages; track o.key) {
-            <p>{{ text(o) }}</p>
+            <p>
+              {{ text(o) }}
+              @if (admin() && place(o.key); as to) {
+                <a class="text-link" [routerLink]="to.path">{{ to.label | t }}</a>
+              }
+            </p>
           }
         </div>
       }
     </div>
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: block;
       position: sticky;
@@ -102,6 +120,13 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
       background: var(--warn-soft);
       color: var(--ink);
       font-size: var(--text-md);
+    }
+    /* A low window: the line stays, the air around it goes. */
+    @include bp.short {
+      .notice {
+        padding-block: 2px;
+        font-size: var(--text-sm);
+      }
     }
     .notice > * {
       max-width: 90ch;
@@ -124,6 +149,8 @@ export class ShellNotices {
   /** Stonks came back to a page someone worked on: it was not read again. */
   readonly stale = input(false);
   protected readonly text = outageText;
+  protected readonly admin = inject(SessionService).isAdmin;
+  protected readonly place = (key: string) => PLACE[key] ?? null;
 
   private readonly lost = computed(() => {
     const api = this.connectivity.api();
