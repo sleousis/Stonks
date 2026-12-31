@@ -13,7 +13,8 @@ watches a small *version* per topic and sends an event when one moves:
 - ``drafts``: order drafts (proposed, approved, rejected, expired);
 - ``follows``: the signed-in person's own follows (added, switched on or
   off, another mode, paused by a broker fault or an admin) and the status
-  of the strategies they follow. Another person's follows never move it;
+  of the strategies they follow, or a newer version of one. Another
+  person's follows never move it;
 - ``update``: the "Stonks is updating" banner was shown or went
   (REQ-OPS-CD-30). It lives in the app's memory, not the state database.
 
@@ -75,7 +76,9 @@ _TOPIC_QUERIES: dict[ConsoleTopic, tuple[tuple[str, str], ...]] = {
 #: approved or retired changes the follow without touching its row.
 _FOLLOWS = (
     "SELECT s.id, s.mode, s.enabled, s.weight, s.portfolio_id, s.paused_reason, s.updated_at,"
-    " st.status FROM subscriptions s LEFT JOIN strategies st ON st.id = s.strategy_id"
+    " st.status, (SELECT MAX(v.linked_at || v.newer_id) FROM strategy_newer_versions v"
+    "  WHERE v.older_id = s.strategy_id)"
+    " FROM subscriptions s LEFT JOIN strategies st ON st.id = s.strategy_id"
     " WHERE s.user_id = ? ORDER BY s.id"
 )
 

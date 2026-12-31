@@ -86,7 +86,7 @@ SOURCES: tuple[OutsideSource, ...] = (
     OutsideSource("/api/model-versions", "reasons people typed", ("strategy_name", "reason")),
     OutsideSource("/api/shadow", "names people typed", ("strategy_name",)),
     OutsideSource("/api/ticks", "names people typed", ("strategy_name",)),
-    OutsideSource("/api/subscriptions", "names people typed", ("strategy_name",)),
+    OutsideSource("/api/subscriptions", "names people typed", ("strategy_name", "en", "el")),
     OutsideSource("/api/charts", "names people typed", ("strategy_name",)),
     OutsideSource(
         "/api/portfolios/{}/books-history", "names people typed", ("actor_name", "reason")

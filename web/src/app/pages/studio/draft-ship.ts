@@ -29,6 +29,7 @@ import { demoteOptions, followerBooks, promoteThroughGate } from '../../shared/g
 import { LIFECYCLE } from '../../shared/governance-labels';
 import { say } from './flow/flow-model';
 import { StageBar } from '../strategies/stage-bar';
+import { VersionLinks } from '../strategies/version-links';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
 import { offText } from '../../shared/off-steps';
@@ -60,7 +61,15 @@ type Stage = 'draft' | 'shadow' | 'active' | 'retired';
 @Component({
   selector: 'app-draft-ship',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StatusPill, StatusChangeDialog, PermissionNote, StageBar, TranslatePipe],
+  imports: [
+    RouterLink,
+    StatusPill,
+    StatusChangeDialog,
+    PermissionNote,
+    StageBar,
+    TranslatePipe,
+    VersionLinks,
+  ],
   templateUrl: './draft-ship.html',
   styleUrl: './draft-ship.scss',
 })

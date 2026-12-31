@@ -1016,6 +1016,11 @@ CASES: dict[str, Case] = {
         "/api/subscriptions/{subscription_id}",
         lambda i: {"subscription_id": i["subscription"], "enabled": True, "confirm": True},
     ),
+    "move_subscription": _c(
+        "POST",
+        "/api/subscriptions/{subscription_id}/move",
+        lambda i: {"subscription_id": i["subscription"], "to": "no_such_version", "confirm": True},
+    ),
     "create_universe": _c(
         "POST",
         "/api/universes",

@@ -34,6 +34,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StrategyMute } from '../../shared/ui/strategy-mutes';
+import { NewerVersion } from './newer-version';
 
 /** How a new follower starts. Approve each trade and Automatic are never starting modes. */
 export type FollowMode = 'notify' | 'paper';
@@ -60,6 +61,7 @@ export const FOLLOW_MODES = MODES.filter(
     FollowControl,
     HelpTip,
     ModeStamp,
+    NewerVersion,
     PermissionNote,
     ErrorState,
     LoadingState,
@@ -88,6 +90,13 @@ export const FOLLOW_MODES = MODES.filter(
             <p class="book-note callout off-steps" data-tone="warn">{{ text }}</p>
           }
           <p class="lead">{{ followLine() }}</p>
+          <!-- What changed in a newer version, and the way to it (REQ-LEAD-LIB-7). -->
+          <app-newer-version
+            [follows]="mine()"
+            [strategyName]="name()"
+            [portfolioName]="nameOf"
+            (moved)="subs.reload()"
+          />
           @if (status() && status() !== 'active' && trades()) {
             <p class="muted days">{{ 'It trades for you only once it is approved.' | t }}</p>
           }
@@ -503,6 +512,8 @@ export class FollowPanel {
         : []),
     ];
   }
+
+  protected readonly nameOf = (id: string) => this.portfolioName(id);
 
   protected portfolioName(id: string): string {
     return this.ctx.options().find((p) => p.id === id)?.name ?? t('one of your portfolios');

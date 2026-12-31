@@ -190,6 +190,13 @@ describe('LibraryView (Strategies > Library)', () => {
     expect(row('Calm copy').textContent).toContain('Almost the same as Calm holder');
   });
 
+  it('names the newer version of an entry (REQ-LEAD-LIB-7)', async () => {
+    const old = entry('Calm holder one', { newer_version: 'Calm holder' });
+    await open({ ...LIBRARY, entries: [...ENTRIES, old] });
+    expect(row('Calm holder one').textContent).toContain('It has a newer version');
+    expect(row('Calm holder').textContent).not.toContain('It has a newer version');
+  });
+
   it('says how often a test told the truth, with no share below ten (REQ-LEAD-LIB-9)', async () => {
     await open({
       ...LIBRARY,

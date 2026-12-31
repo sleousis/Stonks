@@ -58,6 +58,8 @@ describe('DraftShip', () => {
 
   afterEach(() => {
     controller.match((r) => r.url === TRIAL_CHECK);
+    // The versions line has its own spec.
+    controller.match((r) => r.url.endsWith('/version-links'));
     controller.verify();
   });
 

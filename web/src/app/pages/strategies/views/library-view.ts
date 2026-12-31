@@ -285,6 +285,12 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                   @if (twinName(e); as name) {
                     <p>{{ 'Almost the same as {name}' | t: { name } }}</p>
                   }
+                  @if (newer(e); as next) {
+                    <p>
+                      {{ 'It has a newer version' | t }}:
+                      <a [routerLink]="['/strategies', next.id]">{{ next.name }}</a>
+                    </p>
+                  }
                   @if (folded().get(e.id); as twins) {
                     <details>
                       <summary>{{ twinsWords(twins.length) }}</summary>
@@ -490,6 +496,12 @@ export class LibraryView {
   protected twinName(e: LibraryEntry): string {
     const lead = e.almost_same_as?.strategy_id;
     return lead ? (this.shown()?.entries.find((x) => x.id === lead)?.name ?? '') : '';
+  }
+
+  /** The newest version its author linked to it (REQ-LEAD-LIB-7). */
+  protected newer(e: LibraryEntry): LibraryEntry | undefined {
+    const id = e.newer_version;
+    return id ? this.shown()?.entries.find((x) => x.id === id) : undefined;
   }
 
   protected twinsWords(n: number): string {

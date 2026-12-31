@@ -350,6 +350,7 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |
 | Auto-demote | Passing the stop point moves the strategy back to On trial by itself. |
 | A strategy you follow stopped | The question a retired strategy leaves its followers. The answers are "Sell at the next run" and "Keep them". Nothing is sold before an answer. |
+| Newer version | A strategy its author put on trial later and linked to an older one. Followers see what changed and move by their own action. Greek: Νεότερη έκδοση. |
 | Regular investing, Plan | A set amount into one of your portfolios every week, month or quarter. |
 | Remind me, Ask me first, Automatic (a plan) | What happens on a plan's date: you get a list and buy yourself, Stonks waits for your yes, or it buys by itself. |
 | Carried | Money of a plan's date that bought nothing and waits for the next date. |

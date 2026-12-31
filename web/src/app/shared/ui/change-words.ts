@@ -12,6 +12,8 @@ const ACTIONS: Readonly<Record<string, string>> = {
   'subscription.mode': msg('How a strategy trades changed'),
   'subscription.enable': msg('Strategy turned on'),
   'subscription.disable': msg('Strategy turned off'),
+  'strategy.newer_version': msg('Linked to its older version'),
+  'strategy.newer_version_undone': msg('Link to its older version removed'),
   'subscription.auto_paused': msg('Strategy paused automatically'),
   'retirement_choice.ask': msg('Asked what to do with a retired strategy'),
   'retirement_choice.answer': msg('Chose what to do with a retired strategy'),

@@ -2877,6 +2877,24 @@ console = "updateSubscription"
 cli = { limited = "traders follow strategies in the console" }
 mcp = "update_subscription"
 
+[[capability]]
+id = "subscriptions.move"
+domain = "accounts"
+title = "Move a follow to the newer version of its strategy"
+routes = ["POST /api/subscriptions/{subscription_id}/move"]
+console = "moveSubscription"
+cli = { limited = "traders follow strategies in the console" }
+mcp = "move_subscription"
+
+[[capability]]
+id = "strategies.version_links"
+domain = "strategies"
+title = "Link a strategy to the older version it was made from"
+routes = ["GET /api/strategies/{strategy_id}/version-links", "PUT /api/strategies/{strategy_id}/version-links", "DELETE /api/strategies/{strategy_id}/version-links"]
+console = ["getStrategyVersionLinks", "linkOlderVersion", "unlinkOlderVersion"]
+cli = { limited = "the author links a version on the strategy's page in the console" }
+mcp = { limited = "the author says it on the strategy's page, because everybody who follows the older one is told" }
+
 # ---- health --------------------------------------------------------------------------------
 
 [[capability]]

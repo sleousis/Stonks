@@ -5,10 +5,17 @@ import { allItems, unwrap } from './api-call';
 import {
   getFollowNotes,
   listSubscriptions,
+  moveSubscription,
   subscribe,
   updateSubscription,
 } from './generated/sdk.gen';
-import type { FollowNotes, SubscribeRequest, SubscriptionUpdate, SubscriptionView } from './models';
+import type {
+  FollowNotes,
+  SubscribeRequest,
+  SubscriptionMove,
+  SubscriptionUpdate,
+  SubscriptionView,
+} from './models';
 
 /*
  * The trader's strategy subscriptions (design: accounts-and-modes.md,
@@ -20,6 +27,8 @@ import type { FollowNotes, SubscribeRequest, SubscriptionUpdate, SubscriptionVie
  *   PATCH /api/subscriptions/{id}   <- { enabled?, mode?, reason? }
  *         mode 'auto' needs a fresh second factor (403 step_up_required)
  *         and passes the auto gate (409 with the blockers otherwise).
+ *   POST  /api/subscriptions/{id}/move <- { to }
+ *         to the newer version its `newer_version` shows (409 when it moved on)
  */
 
 export type { SubscribeRequest, SubscriptionUpdate, SubscriptionView };
@@ -44,5 +53,10 @@ export class SubscriptionsService {
 
   update(id: string, body: SubscriptionUpdate): Promise<SubscriptionView> {
     return unwrap(updateSubscription({ path: { subscription_id: id }, body }));
+  }
+
+  /** Move a follow to the newer version of its strategy (REQ-LEAD-LIB-7). */
+  move(id: string, to: string): Promise<SubscriptionMove> {
+    return unwrap(moveSubscription({ path: { subscription_id: id }, body: { to } }));
   }
 }

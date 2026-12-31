@@ -125,6 +125,17 @@ interface Row {
                       'In {portfolio}' | t: { portfolio: row.portfolio }
                     }}</span>
                   }
+                  @if (row.sub.newer_version) {
+                    <a
+                      class="text-link newer"
+                      [routerLink]="['/strategies', row.sub.strategy_id]"
+                      fragment="follow-title"
+                      >{{ 'Newer version' | t
+                      }}<span class="visually-hidden">
+                        {{ 'of {name}' | t: { name: row.name } }}</span
+                      ></a
+                    >
+                  }
                 </span>
               </span>
               @if (row.points.length > 1) {
@@ -244,6 +255,9 @@ interface Row {
       color: var(--muted);
       font-size: var(--text-sm);
       font-weight: var(--weight-regular);
+    }
+    .newer {
+      font-size: var(--text-sm);
     }
     .spark {
       flex: none;

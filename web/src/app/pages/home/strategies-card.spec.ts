@@ -14,6 +14,7 @@ import { HomeStore } from './home-store';
 import { StrategiesCard } from './strategies-card';
 import { figures } from '../../../testing/strategy-fixtures';
 import { sub } from '../../../testing/home-fixtures';
+import { newerVersion } from '../../../testing/version-fixtures';
 
 describe('StrategiesCard', () => {
   let fixture: ComponentFixture<StrategiesCard>;
@@ -81,6 +82,13 @@ describe('StrategiesCard', () => {
     radio.checked = true;
     radio.dispatchEvent(new Event('change'));
   }
+
+  it('points at a newer version, on the page that says what changed (REQ-LEAD-LIB-7)', async () => {
+    const el = await render([sub({ newer_version: newerVersion() })], 200, [], false);
+    const link = el.querySelector<HTMLAnchorElement>('a.newer')!;
+    expect(link.getAttribute('href')).toBe('/strategies/momentum-v3#follow-title');
+    expect(link.textContent).toContain('Newer version');
+  });
 
   it('shows each strategy as a read-only row with its mode and Change (F42)', async () => {
     const el = await render([sub({ paper_days_completed: 12 })], 200, [], false);

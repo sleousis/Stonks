@@ -335,6 +335,7 @@ GUARDED_TOOLS = {
     "engage_kill_switch",
     "subscribe",
     "update_subscription",
+    "move_subscription",
     "delete_draft",
     "place_order",
     "change_order",

@@ -32,6 +32,7 @@ import { LIFECYCLE } from '../../shared/governance-labels';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { LiveRecordCard } from '../going-live/live-record-card';
 import { FollowPanel } from './follow-panel';
+import { VersionLinks } from './version-links';
 import { actorName } from './strategy-format';
 import {
   StrategyDetailPage,
@@ -53,6 +54,12 @@ class FollowPanelStub {
   readonly author = input<string | null>(null);
   readonly status = input<string | null>(null);
   readonly trialDaysNeeded = input<number | null>(null);
+}
+
+/** The versions line has its own spec and its own read. */
+@Component({ selector: 'app-version-links', template: 'Versions' })
+class VersionLinksStub {
+  readonly strategyId = input.required<string>();
 }
 
 /** The record card has its own spec; here only which records show. */
@@ -246,8 +253,10 @@ describe('StrategyDetailPage', () => {
       ],
     });
     TestBed.overrideComponent(StrategyDetailPage, {
-      remove: { imports: [FollowPanel, WhyNotPanel, LiveRecordCard] },
-      add: { imports: [FollowPanelStub, WhyNotPanelStub, LiveRecordCardStub] },
+      remove: { imports: [FollowPanel, VersionLinks, WhyNotPanel, LiveRecordCard] },
+      add: {
+        imports: [FollowPanelStub, VersionLinksStub, WhyNotPanelStub, LiveRecordCardStub],
+      },
     });
     // The Rules tab loads on demand.
     await TestBed.compileComponents();

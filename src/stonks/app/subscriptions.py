@@ -25,6 +25,8 @@ repository (design section 4, decision 2026-09-26).
   true``) restarts real orders, so it asks for the same step-up and runs
   the same checklist (UX-02). A paused one is resumed. Turning it off
   needs neither.
+- A follow of a strategy with a newer version says what changed, and only
+  its owner moves it (REQ-LEAD-LIB-7, ``app.newer_versions``).
 """
 
 from __future__ import annotations
@@ -49,6 +51,12 @@ from stonks.accounts import (
 )
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
+from stonks.app.newer_versions import (
+    MoveRequest,
+    NewerVersion,
+    move_follow,
+    newer_version_of,
+)
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import strategy_authors, strategy_names
 from stonks.app.universe_access import UniverseAccess
@@ -98,6 +106,20 @@ class SubscriptionView(BaseModel):
     auto_enabled_at: UtcDatetime | None
     created_at: UtcDatetime
     updated_at: UtcDatetime
+    newer_version: NewerVersion | None = Field(
+        default=None,
+        description="Set while the strategy has a newer version by the same author. Nothing "
+        "moves until you do.",
+    )
+
+
+class SubscriptionMove(BaseModel):
+    """A follow moved to a newer version."""
+
+    now: SubscriptionView = Field(description="Your follow of the newer version.")
+    left: SubscriptionView = Field(
+        description="The follow you moved from. Still on when the newer one started beside it."
+    )
 
 
 class SubscribeRequest(BaseModel):
@@ -239,6 +261,36 @@ class SubscriptionService:
                 sub = change(scope, sub.id, reason=request.reason)
             return self._view(state, repo, principal, sub)
 
+    def move(
+        self, principal: Principal, subscription_id: str, request: MoveRequest
+    ) -> SubscriptionMove:
+        """Move one of your follows to the newer version of its strategy. It
+        never starts trades with real money: see ``app.newer_versions``."""
+        require(principal, Permission.PAPER_MANAGE)
+        require_consent(principal)
+        from stonks.app.option_strategies import refuse_strategy_book
+        from stonks.quotas.service import quotas_for
+
+        with self._ctx.state() as state, _errors():
+            repo = self._repo(state)
+            sub = repo.get(principal.scope, subscription_id)
+            if _broker_book(state, principal, sub.portfolio_id):
+                require(principal, Permission.PORTFOLIO_TRADE)
+            if sub.portfolio_id is not None:
+                refuse_strategy_book(state, sub.portfolio_id)
+            offer = newer_version_of(state, sub)
+            if offer is not None and (
+                offer.move == "beside" or (offer.move == "switch" and not sub.enabled)
+            ):  # one more follow is on
+                quotas_for(self._ctx).check(principal.user_id, "subscriptions_active")
+            UniverseAccess(self._ctx).check_follow(principal, request.to)
+            moved = move_follow(state, repo, principal, sub.id, request.to)
+            now, left = (
+                self._view(state, repo, principal, repo.get(principal.scope, i))
+                for i in (moved.now, moved.left)
+            )
+            return SubscriptionMove(now=now, left=left)
+
     def _check_replay(self, state: SqliteState, sub: Subscription) -> None:
         """Roadmap 23.15: an approve or auto book that starts or restarts
         first replays its strategy over the last sessions. No decision at
@@ -278,6 +330,7 @@ class SubscriptionService:
             else None,
             created_at=datetime.fromisoformat(s.created_at),
             updated_at=datetime.fromisoformat(s.updated_at),
+            newer_version=newer_version_of(state, s),
         )
 
 

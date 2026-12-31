@@ -21,6 +21,7 @@ Each release section is written by hand from the merge commits and pull request 
 ### Strategy library
 
 - Strategies has a Library view of every strategy put on trial and the built-in ideas, ordered by evidence level (`GET /api/strategies/library`). Rule strategies copy into a private draft.
+- An author links a newer version of a strategy to the older one (`/api/strategies/{id}/version-links`). Its followers read what changed and move by their own action (`POST /api/subscriptions/{id}/move`). Nobody is moved.
 - The leaderboard no longer sorts by Sharpe ratio. `sort=sharpe` and `sort=return` are answered by verdict.
 
 ### One-way upgrade

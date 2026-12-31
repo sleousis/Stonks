@@ -126,6 +126,8 @@
   }
   <app-data-updates class="data-updates" subject="strategy" [updates]="s.data_updates ?? []" />
 
+  <app-version-links class="version-links" [strategyId]="s.id" />
+
   <app-stage-bar
     [strategyId]="s.id"
     [status]="s.status"

@@ -4302,6 +4302,17 @@ export type CategoryVolumeView = {
 };
 
 /**
+ * ChangeInWords
+ */
+export type ChangeInWords = {
+    /**
+     * Kind
+     */
+    kind: 'added' | 'removed' | 'changed' | 'text';
+    text: Text;
+};
+
+/**
  * ChannelDefaultView
  */
 export type ChannelDefaultView = {
@@ -17233,6 +17244,10 @@ export type LibraryEntry = {
      */
     name: string;
     /**
+     * Newer Version
+     */
+    newer_version?: string | null;
+    /**
      * Rhythm
      *
      * How often it decides. Null when its code is private.
@@ -20427,6 +20442,18 @@ export type MoveReason = {
 };
 
 /**
+ * MoveRequest
+ */
+export type MoveRequest = {
+    /**
+     * To
+     *
+     * The version you were shown. Refused (409) when a newer one came since.
+     */
+    to: string;
+};
+
+/**
  * Mover
  */
 export type Mover = {
@@ -20557,6 +20584,48 @@ export type NewBlock = {
      * Default: the newest version.
      */
     v?: number | null;
+};
+
+/**
+ * NewerVersion
+ *
+ * The newer version of a strategy you follow, on the follow itself.
+ */
+export type NewerVersion = {
+    /**
+     * Changes
+     *
+     * What changed, at most 12. Empty: the same rules. Null: it could not be read.
+     */
+    changes: Array<ChangeInWords> | null;
+    /**
+     * Linked At
+     */
+    linked_at: string;
+    /**
+     * Move
+     *
+     * What moving does. switch: this follow ends and the newer one starts in its place, in the same mode. beside: this follow stays and the newer one starts next to it on Paper. finish: you follow the newer one here already, so this follow ends. none: nothing to do from here.
+     */
+    move: 'switch' | 'beside' | 'finish' | 'none';
+    /**
+     * N Changes
+     *
+     * Every change, also those not listed.
+     */
+    n_changes: number;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Strategy Name
+     */
+    strategy_name: string;
+    /**
+     * Strategy Status
+     */
+    strategy_status: string;
 };
 
 /**
@@ -20792,6 +20861,18 @@ export type ObjectiveInfo = {
      * Name
      */
     name: string;
+};
+
+/**
+ * OlderVersionRequest
+ */
+export type OlderVersionRequest = {
+    /**
+     * Strategy Id
+     *
+     * The older version.
+     */
+    strategy_id: string;
 };
 
 /**
@@ -38456,6 +38537,44 @@ export type StrategyTwin = {
 };
 
 /**
+ * StrategyVersions
+ *
+ * ``GET /api/strategies/{id}/version-links``.
+ */
+export type StrategyVersions = {
+    /**
+     * Can Link
+     *
+     * You made it, or you are an admin.
+     */
+    can_link: boolean;
+    /**
+     * Candidates
+     *
+     * Strategies of the same author that may be the older version, newest first. Empty unless `can_link`.
+     */
+    candidates?: Array<VersionRef>;
+    /**
+     * The newest version of this strategy that is not retired.
+     */
+    newer: VersionRef | null;
+    /**
+     * The strategy this one is a newer version of.
+     */
+    older: VersionRef | null;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Suggested
+     *
+     * The candidate whose Studio draft this one was copied from, when there is one.
+     */
+    suggested?: string | null;
+};
+
+/**
  * StreamHealthView
  */
 export type StreamHealthView = {
@@ -38806,6 +38925,22 @@ export type SubscribeRequest = {
 };
 
 /**
+ * SubscriptionMove
+ *
+ * A follow moved to a newer version.
+ */
+export type SubscriptionMove = {
+    /**
+     * The follow you moved from. Still on when the newer one started beside it.
+     */
+    left: SubscriptionView;
+    /**
+     * Your follow of the newer version.
+     */
+    now: SubscriptionView;
+};
+
+/**
  * SubscriptionUpdate
  */
 export type SubscriptionUpdate = {
@@ -38855,6 +38990,10 @@ export type SubscriptionView = {
      * Mode
      */
     mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
+     * Set while the strategy has a newer version by the same author. Nothing moves until you do.
+     */
+    newer_version?: NewerVersion | null;
     /**
      * Paper Days Completed
      */
@@ -44905,6 +45044,24 @@ export type VersionLineageView = {
      * Uv Lock
      */
     uv_lock?: string | null;
+};
+
+/**
+ * VersionRef
+ */
+export type VersionRef = {
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Strategy Name
+     */
+    strategy_name: string;
 };
 
 /**
@@ -78852,6 +79009,144 @@ export type GetTearSheetResponses = {
 
 export type GetTearSheetResponse = GetTearSheetResponses[keyof GetTearSheetResponses];
 
+export type UnlinkOlderVersionData = {
+    body?: never;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/version-links';
+};
+
+export type UnlinkOlderVersionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UnlinkOlderVersionError = UnlinkOlderVersionErrors[keyof UnlinkOlderVersionErrors];
+
+export type UnlinkOlderVersionResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyVersions;
+};
+
+export type UnlinkOlderVersionResponse = UnlinkOlderVersionResponses[keyof UnlinkOlderVersionResponses];
+
+export type GetStrategyVersionLinksData = {
+    body?: never;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/version-links';
+};
+
+export type GetStrategyVersionLinksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStrategyVersionLinksError = GetStrategyVersionLinksErrors[keyof GetStrategyVersionLinksErrors];
+
+export type GetStrategyVersionLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyVersions;
+};
+
+export type GetStrategyVersionLinksResponse = GetStrategyVersionLinksResponses[keyof GetStrategyVersionLinksResponses];
+
+export type LinkOlderVersionData = {
+    body: OlderVersionRequest;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/version-links';
+};
+
+export type LinkOlderVersionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type LinkOlderVersionError = LinkOlderVersionErrors[keyof LinkOlderVersionErrors];
+
+export type LinkOlderVersionResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyVersions;
+};
+
+export type LinkOlderVersionResponse = LinkOlderVersionResponses[keyof LinkOlderVersionResponses];
+
 export type ListModelVersionsData = {
     body?: never;
     path: {
@@ -81932,6 +82227,52 @@ export type UpdateSubscriptionResponses = {
 };
 
 export type UpdateSubscriptionResponse = UpdateSubscriptionResponses[keyof UpdateSubscriptionResponses];
+
+export type MoveSubscriptionData = {
+    body: MoveRequest;
+    path: {
+        /**
+         * Subscription Id
+         */
+        subscription_id: string;
+    };
+    query?: never;
+    url: '/api/subscriptions/{subscription_id}/move';
+};
+
+export type MoveSubscriptionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type MoveSubscriptionError = MoveSubscriptionErrors[keyof MoveSubscriptionErrors];
+
+export type MoveSubscriptionResponses = {
+    /**
+     * Successful Response
+     */
+    200: SubscriptionMove;
+};
+
+export type MoveSubscriptionResponse = MoveSubscriptionResponses[keyof MoveSubscriptionResponses];
 
 export type RemoveSymbolChangeData = {
     body: SymbolChangeDelete;

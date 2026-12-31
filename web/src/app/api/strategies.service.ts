@@ -9,13 +9,16 @@ import {
   getStrategyHistory,
   getStrategyLibrary,
   getStrategySummary,
+  getStrategyVersionLinks,
   getTearSheet,
+  linkOlderVersion,
   listStrategies,
   markStrategyReviewed,
   promoteStrategy,
   reportStrategy,
   retireStrategy,
   shadowStrategy,
+  unlinkOlderVersion,
 } from './generated/sdk.gen';
 import type {
   GetLeaderboardData,
@@ -98,6 +101,22 @@ export class StrategiesService {
   /** Move to retired; `reason` is required. */
   retire(strategyId: string, body: StatusChangeRequest) {
     return unwrap(retireStrategy({ path: { strategy_id: strategyId }, body }));
+  }
+
+  /** What it is a newer version of, and its own newest version (REQ-LEAD-LIB-7). */
+  versionLinks(strategyId: string) {
+    const path = { strategy_id: strategyId };
+    return unwrap(getStrategyVersionLinks({ path, headers: SILENT_HEADERS }));
+  }
+
+  /** Say it is a newer version of `older`: the followers of that one are told once. */
+  linkOlderVersion(strategyId: string, older: string) {
+    const path = { strategy_id: strategyId };
+    return unwrap(linkOlderVersion({ path, body: { strategy_id: older } }));
+  }
+
+  unlinkOlderVersion(strategyId: string) {
+    return unwrap(unlinkOlderVersion({ path: { strategy_id: strategyId } }));
   }
 
   /** Record the author's or an admin's periodic review of an approved strategy (REQ-STRAT-MON-4). */

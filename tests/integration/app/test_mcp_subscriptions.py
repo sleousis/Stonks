@@ -74,3 +74,25 @@ async def test_auto_is_refused_with_a_pointer_to_the_web_app(mcp):
         mcp, "update_subscription", {"subscription_id": "sub_x", "mode": "auto", "confirm": True}
     )
     assert "web app" in message
+
+
+@pytest.mark.anyio
+async def test_a_move_shows_what_changed_before_it_moves(mcp, test_client, settings):
+    """REQ-LEAD-LIB-7"""
+    from stonks.registry.store import StrategyRegistry
+    from stonks.store.state import SqliteState
+    from stonks.strategies.examples.buy_and_hold import BuyAndHold
+
+    [sub] = test_client.get("/api/subscriptions", headers=AUTH).json()["items"]
+    args = {"subscription_id": sub["id"]}
+    assert "no newer version" in await call_error(mcp, "move_subscription", args)
+    with SqliteState(settings.state.path) as state:
+        registry = StrategyRegistry(state, settings.registry.artifacts_dir)
+        registry.register(BuyAndHold({"ticker": "UP.US", "allocation": 0.3}), [], strategy_id="v2")
+        state.execute("INSERT INTO strategy_newer_versions VALUES ('v2', 'bah_active', '2026')")
+    shown = await call(mcp, "move_subscription", args)
+    assert shown["preview"] is True
+    assert shown["subscription"]["newer_version"]["changes"]
+    assert "strategy_id" in await call_error(mcp, "move_subscription", args | {"confirm": True})
+    done = await call(mcp, "move_subscription", args | {"to": "v2", "confirm": True})
+    assert (done["now"]["strategy_id"], done["left"]["enabled"]) == ("v2", False)

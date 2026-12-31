@@ -16,6 +16,7 @@ from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.follow_notes import FollowNotes, follow_notes
 from stonks.app.intraday_setup import IntradayPlan, IntradaySetupView
+from stonks.app.newer_versions import MoveRequest
 from stonks.app.pagination import Page, page_of
 from stonks.app.portfolio import (
     PortfolioCreate,
@@ -31,7 +32,12 @@ from stonks.app.portfolio_access import (
     TradingScopeView,
 )
 from stonks.app.risk_limits import PortfolioLimitsUpdate, PortfolioLimitsView, RiskLimitsService
-from stonks.app.subscriptions import SubscribeRequest, SubscriptionUpdate, SubscriptionView
+from stonks.app.subscriptions import (
+    SubscribeRequest,
+    SubscriptionMove,
+    SubscriptionUpdate,
+    SubscriptionView,
+)
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -371,6 +377,26 @@ def update_subscription(
     ``step_up_required``) and a passing checklist, including 20 paper
     trading days (409 ``auto_blocked`` with ``blockers``)."""
     return services.subscriptions.update(principal, subscription_id, body)
+
+
+@subscriptions_router.post(
+    "/{subscription_id}/move",
+    response_model=SubscriptionMove,
+    operation_id="moveSubscription",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def move_subscription(
+    subscription_id: SubscriptionId,
+    body: MoveRequest,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> SubscriptionMove:
+    """Move your follow to the newer version of its strategy, as its
+    ``newer_version`` says (REQ-LEAD-LIB-7). An Alerts only or Paper follow
+    changes over in the same portfolio. An ``approve`` or ``auto`` follow
+    stays on, and the newer version starts beside it on Paper. Its paper days
+    start at 0. Refused (409) when a newer version came since ``to``."""
+    return services.subscriptions.move(principal, subscription_id, body)
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).

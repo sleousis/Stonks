@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "Hear about a newer version of a strategy you follow"
+el = "Μάθετε όταν μια στρατηγική που ακολουθείτε έχει νεότερη έκδοση"
+
+[body]
+en = "When the person who made a strategy puts a better version on trial, they can link it to the old one. You then get one message, see in plain words what changed, and choose yourself whether to move. Nothing moves on its own, and a follow with real money stays as it is while the newer one starts with pretend money."
+el = "Όταν ο δημιουργός μιας στρατηγικής βάζει σε δοκιμή μια βελτιωμένη έκδοση, μπορεί να τη συνδέσει με την παλιά. Λαμβάνετε τότε ένα μήνυμα, βλέπετε με απλά λόγια τι άλλαξε και αποφασίζετε εσείς αν θα περάσετε στη νέα. Τίποτα δεν αλλάζει από μόνο του. Αν ακολουθείτε την παλιά με πραγματικά χρήματα, αυτή μένει όπως είναι και η νεότερη ξεκινά με εικονικά χρήματα."

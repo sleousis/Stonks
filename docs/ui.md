@@ -1272,6 +1272,7 @@ whose check and all lower checks pass (`production/evidence_level.py`).
 - **How often a test told the truth.** The line above the list counts the
   strategies that finished their paper period and did as well as their test
   suggested, stopped ones included, and shows no share below ten.
+- **Newer versions.** An entry names the newest version its author linked to it.
 - **Copying.** A strategy made of Studio rules copies into a private draft.
   The copy starts at Idea only, and its practice note keeps how often the
   maker had checked it. The luck bar of its next test counts those tries.

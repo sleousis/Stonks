@@ -95,6 +95,7 @@ import { FollowPanel } from './follow-panel';
 import { GoliveCheckList } from './golive-check-list';
 import { MANAGERS_ONLY, ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
+import { VersionLinks } from './version-links';
 import {
   ALPHA_FAMILY_LABELS,
   builtByAnotherMember,
@@ -344,6 +345,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     StatusChangeDialog,
     StageBar,
     StrategyVerdict,
+    VersionLinks,
     FollowPanel,
     GoliveCheckList,
     ModelVersionsPanel,

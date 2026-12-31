@@ -1133,6 +1133,9 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/strategies/{strategy_id}/review` | Mark Reviewed | `strategy.promote` | [ReviewRequest](#reviewrequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/tearsheet` | Get Tear Sheet | sign-in |  | [TearSheetView](#tearsheetview) |
+| GET | `/api/strategies/{strategy_id}/version-links` | Get Version Links | sign-in |  | [StrategyVersions](#strategyversions) |
+| PUT | `/api/strategies/{strategy_id}/version-links` | Link Older Version | `strategy.trial` | [OlderVersionRequest](#olderversionrequest) | [StrategyVersions](#strategyversions) |
+| DELETE | `/api/strategies/{strategy_id}/version-links` | Unlink Older Version | `strategy.trial` |  | [StrategyVersions](#strategyversions) |
 
 ## stream endpoints
 
@@ -1209,6 +1212,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/subscriptions` | Subscribe | `paper.manage` | [SubscribeRequest](#subscriberequest) | [SubscriptionView](#subscriptionview) |
 | GET | `/api/subscriptions/notes` | Get Follow Notes | `data.read` |  | [FollowNotes](#follownotes) |
 | PATCH | `/api/subscriptions/{subscription_id}` | Update Subscription | `paper.manage` | [SubscriptionUpdate](#subscriptionupdate) | [SubscriptionView](#subscriptionview) |
+| POST | `/api/subscriptions/{subscription_id}/move` | Move Subscription | `paper.manage` | [MoveRequest](#moverequest) | [SubscriptionMove](#subscriptionmove) |
 
 ## system-settings endpoints
 
@@ -3008,6 +3012,13 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" \| "briefing" \| "fill" \| "deploy" | yes |  |
 | `digest` | boolean | yes |  |
 | `received_7d` | integer | yes |  |
+
+### ChangeInWords
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "added" \| "removed" \| "changed" \| "text" | yes |  |
+| `text` | [Text](#text) | yes |  |
 
 ### ChannelDefaultView
 
@@ -7506,6 +7517,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `level_words` | string | yes |  |
 | `n_tickers` | integer | no |  |
 | `name` | string | yes |  |
+| `newer_version` | string \| null | no |  |
 | `rhythm` | "intraday" \| "daily" \| "weekly" \| "monthly" \| "quarterly" \| "half_yearly" \| "yearly" \| "once" \| null | no | How often it decides. Null when its code is private. |
 | `status` | string \| null | no |  |
 | `summary` | string | no |  |
@@ -8661,6 +8673,12 @@ A dated fact between the two closes. It may explain the move.
 | `title` | string \| null | no |  |
 | `url` | string \| null | no | An https link, else null. |
 
+### MoveRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `to` | string | yes | The version you were shown. Refused (409) when a newer one came since. |
+
 ### Mover
 
 | Field | Type | Required | Description |
@@ -8703,6 +8721,20 @@ The block to add. Without an ``id`` the server picks one.
 | `set` | object | no |  |
 | `try` | object | no |  |
 | `v` | integer \| null | no | Default: the newest version. |
+
+### NewerVersion
+
+The newer version of a strategy you follow, on the follow itself.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changes` | list[[ChangeInWords](#changeinwords)] \| null | yes | What changed, at most 12. Empty: the same rules. Null: it could not be read. |
+| `linked_at` | string | yes |  |
+| `move` | "switch" \| "beside" \| "finish" \| "none" | yes | What moving does. switch: this follow ends and the newer one starts in its place, in the same mode. beside: this follow stays and the newer one starts next to it on Paper. finish: you follow the newer one here already, so this follow ends. none: nothing to do from here. |
+| `n_changes` | integer | yes | Every change, also those not listed. |
+| `strategy_id` | string | yes |  |
+| `strategy_name` | string | yes |  |
+| `strategy_status` | string | yes |  |
 
 ### NewsItem
 
@@ -8799,6 +8831,12 @@ An objective a lab request can name in ``objective``.
 | `description` | string | yes |  |
 | `label` | string | yes |  |
 | `name` | string | yes |  |
+
+### OlderVersionRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `strategy_id` | string | yes | The older version. |
 
 ### OnboardingStepView
 
@@ -15267,6 +15305,19 @@ The entry a strategy folds under, and why.
 | `shared_days` | integer \| null | no | Test days both have, when the correlation counted. |
 | `strategy_id` | string | yes | The strategy this one is almost the same as. |
 
+### StrategyVersions
+
+``GET /api/strategies/{id}/version-links``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `can_link` | boolean | yes | You made it, or you are an admin. |
+| `candidates` | list[[VersionRef](#versionref)] | no | Strategies of the same author that may be the older version, newest first. Empty unless `can_link`. |
+| `newer` | [VersionRef](#versionref) \| null | yes | The newest version of this strategy that is not retired. |
+| `older` | [VersionRef](#versionref) \| null | yes | The strategy this one is a newer version of. |
+| `strategy_id` | string | yes |  |
+| `suggested` | string \| null | no | The candidate whose Studio draft this one was copied from, when there is one. |
+
 ### StreamHealthView
 
 | Field | Type | Required | Description |
@@ -15394,6 +15445,15 @@ A note on a ticker or a playbook, such as an assistant answer saved with Save to
 | `strategy_id` | string | yes |  |
 | `weight` | number | no |  |
 
+### SubscriptionMove
+
+A follow moved to a newer version.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `left` | [SubscriptionView](#subscriptionview) | yes | The follow you moved from. Still on when the newer one started beside it. |
+| `now` | [SubscriptionView](#subscriptionview) | yes | Your follow of the newer version. |
+
 ### SubscriptionUpdate
 
 | Field | Type | Required | Description |
@@ -15413,6 +15473,7 @@ A note on a ticker or a playbook, such as an assistant answer saved with Save to
 | `enabled` | boolean | yes |  |
 | `id` | string | yes |  |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes |  |
+| `newer_version` | [NewerVersion](#newerversion) \| null | no | Set while the strategy has a newer version by the same author. Nothing moves until you do. |
 | `paper_days_completed` | integer | yes |  |
 | `paper_days_required` | integer | yes |  |
 | `paused_reason` | string \| null | yes |  |
@@ -17440,6 +17501,14 @@ What made a version (REQ-STRAT-MODEL-16): the data fingerprint and the code iden
 | `stonks_version` | string \| null | no |  |
 | `tickers` | integer \| null | no |  |
 | `uv_lock` | string \| null | no |  |
+
+### VersionRef
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `status` | string | yes |  |
+| `strategy_id` | string | yes |  |
+| `strategy_name` | string | yes |  |
 
 ### VersionResult
 

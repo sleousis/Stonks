@@ -156,6 +156,8 @@
             </li>
           </ul>
         }
+        <!-- Its author says which strategy it replaces (REQ-LEAD-LIB-7). -->
+        <app-version-links [strategyId]="strategyId()" />
         @if (canShip()) {
           <div class="actions">
             <button

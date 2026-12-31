@@ -25,6 +25,7 @@ from stonks.app.leaderboard import (
     current_sort,
 )
 from stonks.app.library import LibraryAuthor, LibraryService, LibraryView
+from stonks.app.newer_versions import NewerVersions, OlderVersionRequest, StrategyVersions
 from stonks.app.pagination import Page, page_of
 from stonks.app.strategies import (
     ReviewRequest,
@@ -360,6 +361,51 @@ def report_strategy(
     signed in may, viewers too. The report is in the audit trail and the
     admins get an alert. Nothing about the strategy changes."""
     return services.strategies.report(strategy_id, principal=principal, reason=body.reason)
+
+
+#: The author links what they put on trial. The service asks for the author or an admin.
+_trial = [Depends(require_permission(Permission.STRATEGY_TRIAL))]
+
+
+@router.get(
+    "/{strategy_id}/version-links",
+    response_model=StrategyVersions,
+    operation_id="getStrategyVersionLinks",
+)
+def get_version_links(
+    strategy_id: str, services: ServicesDep, principal: OptionalPrincipalDep = None
+) -> StrategyVersions:
+    """The strategy this one is a newer version of, and its own newest version
+    (REQ-LEAD-LIB-7). Its author also gets the strategies it can be linked to."""
+    return NewerVersions(services.context).line(principal, strategy_id)
+
+
+@router.put(
+    "/{strategy_id}/version-links",
+    response_model=StrategyVersions,
+    operation_id="linkOlderVersion",
+    dependencies=_trial,
+)
+def link_older_version(
+    strategy_id: str, body: OlderVersionRequest, services: ServicesDep, principal: PrincipalDep
+) -> StrategyVersions:
+    """Say that this strategy is a newer version of another one by the same
+    author, put on trial before it. Its followers are told once and read what
+    changed. Nobody is moved."""
+    return NewerVersions(services.context).link(principal, strategy_id, body.strategy_id)
+
+
+@router.delete(
+    "/{strategy_id}/version-links",
+    response_model=StrategyVersions,
+    operation_id="unlinkOlderVersion",
+    dependencies=_trial,
+)
+def unlink_older_version(
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep
+) -> StrategyVersions:
+    """Take the link to the older version back. Follows that moved stay."""
+    return NewerVersions(services.context).unlink(principal, strategy_id)
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).

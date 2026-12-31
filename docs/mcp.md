@@ -377,6 +377,7 @@ stops at its next trial).
 | `delete_draft` (the registered strategy stays) | `DELETE /api/studio/drafts/{id}` |
 | `engage_kill_switch` (`buys_only` stops buys only, and `flatten` is its deprecated name) | `POST /api/halts/kill` |
 | `subscribe`, `update_subscription` (never to auto) | `POST /api/subscriptions`, `PATCH /api/subscriptions/{id}` |
+| `move_subscription` (to the newer version of its strategy) | `POST /api/subscriptions/{id}/move` |
 | `create_universe`, `refresh_universe`, `ensure_universe_data`, `import_index_history`, `delete_universe` | `/api/universes/...` |
 | `place_order` (a manual order through the kill switch, every halt and every risk rule, and the preview runs every check) | `POST /api/orders/manual[/preview]` |
 | `change_order` (cancel and replace a working manual order), `cancel_order` (any working order of your portfolio) | `POST /api/orders/{id}/change`, `POST /api/orders/{id}/cancel` |

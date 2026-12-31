@@ -1,5 +1,5 @@
 """LibraryService: every strategy of this install and the built-in ideas,
-listed by how far each one got (REQ-LEAD-LIB-1 to -6, -8, -9).
+listed by how far each one got (REQ-LEAD-LIB-1 to -9).
 
 - An entry carries one evidence level (:mod:`stonks.production.evidence_level`)
   and the date it fell short of its test. It never carries a return, a ratio
@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
 from stonks.app.leaderboard import install_track_record, twin_candidate
+from stonks.app.newer_versions import newest_versions
 from stonks.app.strategy_access import author_ids
 from stonks.app.strategy_evidence import EvidenceReader, built_strategy
 from stonks.app.strategy_names import strategy_names
@@ -103,6 +104,8 @@ class LibraryEntry(BaseModel):
     #: The entry earlier in the library that this one is almost the same as
     #: (REQ-LEAD-LIB-8). Null for an entry of its own.
     almost_same_as: StrategyTwin | None = None
+    #: The newest version its author linked to it (REQ-LEAD-LIB-7), or null.
+    newer_version: str | None = None
     #: It could not be read, so its level says nothing.
     unavailable: bool = False
 
@@ -180,6 +183,9 @@ class LibraryService:
                 _strategy_entry(h, names[h.id], _author(h, authors.get(h.id), principal), reader)
                 for h in handles
             ]
+            newest = newest_versions(state, ids)
+            for entry in entries:
+                entry.newer_version = newest.get(entry.id, (None,))[0]
             record = install_track_record(state, registry, handles, self._ctx.settings.golive)
         return _folded(entries, handles), record
 

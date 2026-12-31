@@ -34,6 +34,14 @@ AUTO_REFUSAL = (
 )
 
 
+async def _subscription(t: ToolContext, subscription_id: str) -> dict[str, Any]:
+    mine = (await t.get("/api/subscriptions", params={"limit": 500}))["items"]
+    found = next((s for s in mine if s.get("id") == subscription_id), None)
+    if found is None:
+        raise ToolError(f"subscription {subscription_id!r} not found")
+    return found
+
+
 def register(t: ToolContext) -> None:
     server = t.server
 
@@ -55,6 +63,32 @@ def register(t: ToolContext) -> None:
         auto), whether it is on, the paper-day count and what still blocks
         auto."""
         return items(await t.get("/api/subscriptions"))
+
+    @server.tool(annotations=SUBSCRIPTION_WRITE)
+    async def move_subscription(
+        subscription_id: Annotated[
+            str, Field(description="a subscription id from list_subscriptions")
+        ],
+        to: Annotated[
+            str | None,
+            Field(description="the newer version's strategy_id the preview showed, to confirm it"),
+        ] = None,
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
+        """Move one of your subscriptions to the newer version of its strategy.
+        Notify and paper ones change over in the same portfolio. An approve or
+        auto one stays on, and the newer version starts beside it on paper.
+        Without confirm=true returns what changed in the strategy and changes
+        nothing. Show it to the user before you confirm."""
+        if not confirm:
+            current = await _subscription(t, subscription_id)
+            if current.get("newer_version") is None:
+                raise ToolError("this strategy has no newer version")
+            return preview(subscription=current)
+        if to is None:
+            raise ToolError("give to: the strategy_id of the newer version the user was shown")
+        sid = seg(subscription_id)
+        return applied(**await t.post(f"/api/subscriptions/{sid}/move", {"to": to}))
 
     @server.tool(annotations=SUBSCRIPTION_WRITE)
     async def subscribe(
@@ -100,16 +134,6 @@ def register(t: ToolContext) -> None:
             raise ToolError("give enabled and/or mode")
         sid = seg(subscription_id)
         if not confirm:
-            current = next(
-                (
-                    s
-                    for s in (await t.get("/api/subscriptions", params={"limit": 500}))["items"]
-                    if s.get("id") == subscription_id
-                ),
-                None,
-            )
-            if current is None:
-                raise ToolError(f"subscription {subscription_id!r} not found")
-            return preview(subscription=current, request=body)
+            return preview(subscription=await _subscription(t, subscription_id), request=body)
         sub = await t.patch(f"/api/subscriptions/{sid}", body)
         return applied(subscription=sub)
