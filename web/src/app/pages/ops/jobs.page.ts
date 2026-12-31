@@ -27,6 +27,8 @@ import {
 } from '../../core/jobs/progress';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import {
   cancelLabel,
   jobKindLabel,
@@ -72,6 +74,7 @@ interface Row {
   selector: 'app-jobs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     AssistantOrigin,
     PermissionNote,
     PageHeader,
@@ -87,6 +90,9 @@ interface Row {
     <app-page-header [title]="'Jobs' | t" [description]="standfirst()">
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
+    @if (auto.stale()) {
+      <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+    }
 
     @if (jobs.error() && !jobs.hasValue()) {
       <app-error-state
@@ -310,16 +316,18 @@ export class JobsPage {
   private readonly destroyRef = inject(DestroyRef);
 
   /** Running and queued jobs, then the latest jobs (finished ones are picked from them). */
-  protected readonly jobs = resource({
-    loader: async () => {
-      const [running, queued, recent] = await Promise.all([
-        this.api.list({ status: 'running', limit: 100 }),
-        this.api.list({ status: 'queued', limit: 100 }),
-        this.api.list({ limit: RECENT + 20 }),
-      ]);
-      return { active: [...running.items, ...queued.items], recent: recent.items };
-    },
-  });
+  protected readonly jobs = keeping(
+    resource({
+      loader: async () => {
+        const [running, queued, recent] = await Promise.all([
+          this.api.list({ status: 'running', limit: 100 }),
+          this.api.list({ status: 'queued', limit: 100 }),
+          this.api.list({ limit: RECENT + 20 }),
+        ]);
+        return { active: [...running.items, ...queued.items], recent: recent.items };
+      },
+    }),
+  );
   /** Jobs a chat started, for their Created by assistant line (CHAT-TOOL-10). */
   protected readonly origins = assistantOrigins('job', () =>
     this.jobs.hasValue() ? this.jobs.value() : null,

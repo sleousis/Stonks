@@ -452,6 +452,9 @@
             <a class="text-link" routerLink="/lab/ledger">{{ 'All in Lab history' | t }}</a>
           </span>
         </div>
+        @if (historyRefresh.stale()) {
+          <app-refresh-note [at]="historyRefresh.updatedAt()" (retry)="historyRefresh.refresh()" />
+        }
         @if (history.error(); as err) {
           <app-error-state
             [title]="'Could not load lab jobs' | t"

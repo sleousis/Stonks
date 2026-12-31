@@ -25,6 +25,8 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -93,6 +95,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
   selector: 'app-halts-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     DataHoldsPanel,
     HaltCancels,
     LinkedHalt,
@@ -168,7 +171,7 @@ export class HaltsPage {
   });
 
   /** Every halt, cleared ones included; split into active and past below. */
-  protected readonly halts = resource({ loader: () => this.api.list(true) });
+  protected readonly halts = keeping(resource({ loader: () => this.api.list(true) }));
   /**
    * How the active halts are ordered. Newest first by default, as the old
    * table's initial sort, and by kind, scope or what they stop on demand.

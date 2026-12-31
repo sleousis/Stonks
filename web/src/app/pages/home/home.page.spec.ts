@@ -485,6 +485,29 @@ describe('HomePage', () => {
       expect(line.textContent).toContain('Your portfolio was not affected.');
     });
 
+    it('keeps the portfolio when a refresh fails, and says it is from the last read', async () => {
+      const { fixture, el } = await withRun({ status: 'ok' });
+      expect(el.querySelector('app-refresh-note')).toBeNull();
+      fixture.componentInstance['store'].portfolio.reload();
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/portfolio')).flush(problem(500, 'boom'), {
+        status: 500,
+        statusText: 'Server error',
+      });
+      await tick(5);
+      fixture.detectChanges();
+      expect(el.querySelector('app-portfolio-card app-error-state')).toBeNull();
+      const note = el.querySelector('app-refresh-note')!;
+      expect(note.textContent).toContain('Could not refresh. This is what loaded last.');
+
+      note.querySelector('button')!.click();
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/portfolio')).flush(PORTFOLIO);
+      await tick(5);
+      fixture.detectChanges();
+      expect(el.querySelector('app-refresh-note')).toBeNull();
+    });
+
     it('names a read that failed instead of showing nothing waiting, and retries it', async () => {
       const { fixture, el } = await withRun({ status: 'ok' }, true);
       const note = el.querySelector('app-partial-note [role="status"]')!;

@@ -16,6 +16,8 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { formatDateTime, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -56,6 +58,7 @@ export const DEPLOYS_REFRESH_MS = 15_000;
   selector: 'app-deploys-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     PageHeader,
     UpdatedAgo,
@@ -73,6 +76,9 @@ export const DEPLOYS_REFRESH_MS = 15_000;
     <app-page-header [title]="'Deploys' | t" [description]="standfirst()">
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
+    @if (auto.stale()) {
+      <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+    }
 
     @if (view.error(); as err) {
       <app-error-state
@@ -382,7 +388,7 @@ export class DeploysPage {
   private readonly toasts = inject(ToastService);
 
   protected readonly docs = DEPLOY_DOCS;
-  protected readonly view = resource({ loader: () => this.api.overview() });
+  protected readonly view = keeping(resource({ loader: () => this.api.overview() }));
   protected readonly auto = autoRefresh(() => [this.view], { everyMs: DEPLOYS_REFRESH_MS });
   protected readonly reason = signal('');
   protected readonly sending = signal(false);

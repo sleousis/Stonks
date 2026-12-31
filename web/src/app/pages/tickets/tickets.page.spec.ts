@@ -19,6 +19,7 @@ import { provideFakeTax } from '../../../testing/fake-tax';
 import { book } from '../../../testing/portfolio-fixtures';
 import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { refreshFails } from '../../../testing/refresh';
 import { APPROVED_AS_SUGGESTED } from './ticket-actions';
 import { TicketsPage } from './tickets.page';
 
@@ -178,6 +179,15 @@ describe('TicketsPage', () => {
     fixture.detectChanges();
     expect(el.querySelector('app-data-table')!.textContent).toContain('AAPL.US');
     expect(el.textContent).not.toContain('This is the order from your notification.');
+  });
+
+  it('keeps the waiting orders when a refresh fails, and says how old they are', async () => {
+    const el = await render([ticket(), MSFT]);
+    await refreshFails(fixture, controller, '/api/tickets', '/api/orders/drafts');
+    expect(el.querySelectorAll('article.ticket')).toHaveLength(2);
+    expect(button(el, 'Approve all 2')).toBeTruthy();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('app-refresh-note')!.textContent).toContain('Could not refresh');
   });
 
   it('keeps the nav badge in step with what waits (22.10)', async () => {

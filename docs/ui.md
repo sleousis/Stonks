@@ -335,7 +335,10 @@ protected readonly columns: TableColumn<OrderView>[] = [
 - Pages that should stay fresh call `autoRefresh(() => [resources])` from
   `shared/auto-refresh.ts`: a reload every minute while the tab is visible,
   paused when hidden. Show `<app-updated-ago [at]="auto.updatedAt()" />` in
-  the page header. `TicksService.finished` changes when a trading run this
+  the page header. Wrap each resource in `keeping()`
+  (`shared/keep-resource.ts`), so a failed refresh keeps what is on screen,
+  and show `<app-refresh-note>` while `auto.stale()`.
+  `TicksService.finished` changes when a trading run this
   tab followed ends, and the dashboard reloads then.
 - Always give a `caption` (screen readers) and a `rowKey`.
 - Links in rows: put an `<a routerLink>` in a custom cell of the title column.
@@ -1309,8 +1312,9 @@ same things on every page:
 | A whole trading day passed with no new value | A Stale tag, with the reason when it is known |
 | The figures cannot be worked out | "Figures unavailable", with the reason for admins. Other rows are not affected |
 
-A page keeps what it shows when a refresh fails: read the resource through
-`keepLoaded(res, of)` and put `<app-refresh-note>` above it. A list with
+A page keeps what it shows when a refresh fails: wrap the resource in
+`keeping()` where it is made, or read it through `keepLoaded(res, of)`, and put
+`<app-refresh-note>` above it. A list with
 filters uses `keepRows(res, filter)`: the old rows stay while the next page or
 filter loads, and never show under a filter they were not read with.
 `[at]="readAt()"` from `loadedAt(res)` adds how old the data is. Every panel of

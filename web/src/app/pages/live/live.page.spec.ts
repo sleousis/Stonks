@@ -9,6 +9,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { StreamService } from '../../api/stream.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { refreshFails } from '../../../testing/refresh';
 import { EngineControlPanel } from './engine-control-panel';
 import { LivePage } from './live.page';
 import { engine, pnlRow, status, statusWithPnl } from './live-test-fixtures';
@@ -64,6 +65,14 @@ describe('LivePage', () => {
     expect(el.querySelector('.banner')).toBeNull();
     // The standfirst is built from the data.
     expect(el.querySelector('.standfirst')!.textContent).toContain('1 engine reports.');
+  });
+
+  it('keeps the engines when a refresh fails, and says how old they are', async () => {
+    const el = await render(status({ engines: [engine({ real_money: true })] }));
+    await refreshFails(fixture, http, '/api/stream/status');
+    expect(el.querySelector('.engine h2')!.textContent).toContain('Real-money books');
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('app-refresh-note')!.textContent).toContain('Could not refresh');
   });
 
   it('flags a silent engine and lists failed steps', async () => {

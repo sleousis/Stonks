@@ -14,6 +14,8 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState } from '../../shared/ui/states';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
 
@@ -122,7 +124,7 @@ const CASH_KINDS = new Set(['cash', 'settled_cash', 'rules_mismatch', 'statement
 @Component({
   selector: 'app-reconcile-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StatusPill, ErrorState, TranslatePipe],
+  imports: [RefreshNote, RouterLink, StatusPill, ErrorState, TranslatePipe],
   template: `
     @if (reports.error(); as err) {
       <section class="panel" aria-labelledby="reconcile-title">
@@ -143,6 +145,9 @@ const CASH_KINDS = new Set(['cash', 'settled_cash', 'rules_mismatch', 'statement
             <span class="drift num-text">{{ '{n} with drift' | t: { n } }}</span>
           }
         </div>
+        @if (auto.stale()) {
+          <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+        }
         <ul class="reports">
           @for (r of reports.value(); track r.id) {
             <li class="report" [attr.data-state]="state(r).status">
@@ -333,8 +338,8 @@ export class ReconcilePanel {
   private readonly live = inject(LiveService);
   protected readonly portfolios = inject(PortfolioContextService);
 
-  protected readonly reports = resource({ loader: () => this.live.reconcileReports() });
-  private readonly auto = autoRefresh(() => [this.reports]);
+  protected readonly reports = keeping(resource({ loader: () => this.live.reconcileReports() }));
+  protected readonly auto = autoRefresh(() => [this.reports]);
 
   protected readonly driftCount = computed(() =>
     this.reports.hasValue() ? this.reports.value().filter((r) => r.status === 'drift').length : 0,

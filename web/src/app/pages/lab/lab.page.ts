@@ -43,6 +43,8 @@ import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.se
 import { formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -175,6 +177,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
   selector: 'app-lab-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     TranslatePipe,
     ColumnsPicker,
@@ -370,17 +373,19 @@ export class LabPage {
   });
 
   // History ---------------------------------------------------------------
-  protected readonly history = resource({
-    loader: async () => {
-      const pages = await Promise.all(
-        LAB_KINDS.map((kind) => this.jobsApi.list({ kind, limit: HISTORY_SIZE })),
-      );
-      return pages
-        .flatMap((p) => p.items)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))
-        .slice(0, HISTORY_SIZE);
-    },
-  });
+  protected readonly history = keeping(
+    resource({
+      loader: async () => {
+        const pages = await Promise.all(
+          LAB_KINDS.map((kind) => this.jobsApi.list({ kind, limit: HISTORY_SIZE })),
+        );
+        return pages
+          .flatMap((p) => p.items)
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .slice(0, HISTORY_SIZE);
+      },
+    }),
+  );
   /** Recent runs refresh themselves each minute while the tab is visible (F119). */
   protected readonly historyRefresh = autoRefresh(() => [this.history]);
 

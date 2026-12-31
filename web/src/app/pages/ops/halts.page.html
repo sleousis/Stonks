@@ -2,6 +2,9 @@
 <app-page-header [title]="title()" [description]="standfirst()" [class.kill-on]="killOn()">
   <app-updated-ago [at]="auto.updatedAt()" />
 </app-page-header>
+@if (auto.stale()) {
+  <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+}
 
 <!-- Halt changes are read out as they happen (REQ-PORT-UX-11). -->
 <p class="visually-hidden halt-announce" aria-live="polite">

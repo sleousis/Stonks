@@ -24,6 +24,8 @@ export interface Reloadable {
   hasValue(): boolean;
   /** The last load's error; `resource()` refs have it. */
   error?(): unknown;
+  /** Why the last load failed while the value before it stays; `keeping()` refs have it. */
+  refreshError?(): unknown;
 }
 
 export interface AutoRefreshOptions {
@@ -36,6 +38,11 @@ export interface AutoRefreshOptions {
 export interface AutoRefresh {
   /** When every resource last finished loading (epoch ms); null before the first load. */
   readonly updatedAt: Signal<number | null>;
+  /**
+   * The last read failed and what shows is from an earlier one (`keeping()`):
+   * the page must say so with `<app-refresh-note>`.
+   */
+  readonly stale: Signal<boolean>;
   /** Reload now and restart the timer. */
   refresh(): void;
 }
@@ -70,8 +77,9 @@ export class RefreshStatus {
  * Reloads the given resources every minute while the tab is visible, pauses
  * while it is hidden or has no network, and reloads at once when the trader
  * comes back to a stale tab or when Stonks answers again after a loss.
- * `reload()` keeps the current values on screen, so nothing flashes, but a
- * failed one drops them, and a form drawn from them would go with its text.
+ * `reload()` keeps the current values on screen, so nothing flashes. A failed
+ * one drops them, and a form drawn from them would go with its text, so wrap
+ * each resource in `keeping()` and show `<app-refresh-note>` while `stale()`.
  * Call it in an injection context (a field initialiser).
  *
  *   protected readonly auto = autoRefresh(() => [this.portfolio, this.ticks]);
@@ -128,16 +136,18 @@ export function autoRefresh(
       return {
         busy: list.some((r) => r.isLoading()),
         loaded: list.some((r) => r.hasValue()),
-        failed: list.some((r) => r.error?.() != null),
+        failed: list.some((r) => r.error?.() != null || r.refreshError?.() != null),
       };
     },
     computation: ({ busy, loaded, failed }, prev) =>
       !busy && loaded && !failed ? Date.now() : (prev?.value ?? null),
   });
 
+  const stale = computed(() => resources().some((r) => r.refreshError?.() != null));
+
   inject(RefreshStatus, { optional: true })?.attach(updatedAt, destroyRef);
 
-  return { updatedAt, refresh: reloadAll };
+  return { updatedAt, stale, refresh: reloadAll };
 }
 
 /** "Updated just now", "Updated 2 min ago", "Updated 3 h ago". */

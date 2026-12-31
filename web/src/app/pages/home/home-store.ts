@@ -30,6 +30,7 @@ import { OrderDraftsService } from '../../api/order-drafts.service';
 import { isoDay } from '../../core/format/format';
 import { msg } from '../../core/i18n/translate';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { keeping } from '../../shared/keep-resource';
 
 const ORDERS_LIMIT = 50;
 /** The tape's trading runs; the standfirst reads the newest of them. */
@@ -107,43 +108,55 @@ export class HomeStore {
    * Null when the person has no portfolio (they follow strategies for
    * signals only): then nothing asks for holdings, so no 404 (BUG-3).
    */
-  readonly portfolio = resource({
-    params: () => (this.wants('portfolio') ? { portfolio: this.ctx.selectedId() } : undefined),
-    loader: () => this.ifBook<PortfolioView>(() => this.portfolioApi.get()),
-  });
+  readonly portfolio = keeping(
+    resource({
+      params: () => (this.wants('portfolio') ? { portfolio: this.ctx.selectedId() } : undefined),
+      loader: () => this.ifBook<PortfolioView>(() => this.portfolioApi.get()),
+    }),
+  );
   /** The figures since the start with the last three months of days, small enough for the first screen. */
-  readonly pnl = resource({
-    params: () => (this.wants('portfolio') ? { portfolio: this.ctx.selectedId() } : undefined),
-    loader: () => this.ifBook<PnlSeries>(() => this.portfolioApi.pnl({ view: 'overview' })),
-  });
+  readonly pnl = keeping(
+    resource({
+      params: () => (this.wants('portfolio') ? { portfolio: this.ctx.selectedId() } : undefined),
+      loader: () => this.ifBook<PnlSeries>(() => this.portfolioApi.pnl({ view: 'overview' })),
+    }),
+  );
   /** Every day since the start, read once the curve shows a range longer than that. */
-  readonly pnlHistory = resource({
-    params: () => (this.wants('history') ? { portfolio: this.ctx.selectedId() } : undefined),
-    loader: () => this.ifBook<PnlSeries>(() => this.portfolioApi.pnl()),
-  });
+  readonly pnlHistory = keeping(
+    resource({
+      params: () => (this.wants('history') ? { portfolio: this.ctx.selectedId() } : undefined),
+      loader: () => this.ifBook<PnlSeries>(() => this.portfolioApi.pnl()),
+    }),
+  );
   /** The latest orders: the tape reads their sides, the overview counts the open ones. */
-  readonly orders = resource({
-    params: () => (this.wants('orders') ? { portfolio: this.ctx.selectedId() } : undefined),
-    loader: async (): Promise<OrderView[]> => {
-      await this.ctx.load();
-      if (!this.hasPortfolios()) return [];
-      return (await this.ordersApi.list({ limit: ORDERS_LIMIT })).items;
-    },
-  });
+  readonly orders = keeping(
+    resource({
+      params: () => (this.wants('orders') ? { portfolio: this.ctx.selectedId() } : undefined),
+      loader: async (): Promise<OrderView[]> => {
+        await this.ctx.load();
+        if (!this.hasPortfolios()) return [];
+        return (await this.ordersApi.list({ limit: ORDERS_LIMIT })).items;
+      },
+    }),
+  );
   /** The latest fills, for the tape (none without a portfolio). */
-  readonly fills = resource({
-    params: () => (this.wants('fills') ? { portfolio: this.ctx.selectedId() } : undefined),
-    loader: async (): Promise<FillView[]> => {
-      await this.ctx.load();
-      if (!this.hasPortfolios()) return [];
-      return (await this.ordersApi.fills({ limit: FILLS_LIMIT })).items;
-    },
-  });
+  readonly fills = keeping(
+    resource({
+      params: () => (this.wants('fills') ? { portfolio: this.ctx.selectedId() } : undefined),
+      loader: async (): Promise<FillView[]> => {
+        await this.ctx.load();
+        if (!this.hasPortfolios()) return [];
+        return (await this.ordersApi.fills({ limit: FILLS_LIMIT })).items;
+      },
+    }),
+  );
   /** Every strategy the person follows. */
-  readonly subs = resource({
-    params: () => (this.wants('follows') ? {} : undefined),
-    loader: () => this.subsApi.list(),
-  });
+  readonly subs = keeping(
+    resource({
+      params: () => (this.wants('follows') ? {} : undefined),
+      loader: () => this.subsApi.list(),
+    }),
+  );
 
   /** The follows as shown, updated in place from each change's response. */
   readonly follows = linkedSignal<SubscriptionView[]>(() =>
@@ -160,62 +173,71 @@ export class HomeStore {
    * Paper records of the followed strategies, from their model books. A
    * strategy without one just shows no return and no line.
    */
-  readonly paper = resource({
-    params: () => {
-      if (!this.wants('paper')) return undefined;
-      const ids = this.followedIds();
-      return ids.length ? { ids } : undefined;
-    },
-    loader: async ({ params }): Promise<Map<string, PaperRecord>> => {
-      const out = new Map<string, PaperRecord>();
-      const summaries = (await this.shadowApi.pnlSummaries()).items;
-      const wanted = summaries.filter((s) => params.ids.includes(s.strategy_id));
-      const since = isoDay(new Date(Date.now() - SPARK_DAYS * DAY_MS));
-      await Promise.all(
-        wanted.map(async (s) => {
-          let points: number[] = [];
-          try {
-            const series = await this.shadowApi.pnl(s.strategy_id, { since });
-            points = series.rows.map((r) => r.total_value);
-          } catch {
-            // The return still shows without its line.
-          }
-          out.set(s.strategy_id, {
-            cumulativeReturn: s.cumulative_return,
-            figures: s.figures ?? null,
-            points,
-          });
-        }),
-      );
-      return out;
-    },
-  });
+  readonly paper = keeping(
+    resource({
+      params: () => {
+        if (!this.wants('paper')) return undefined;
+        const ids = this.followedIds();
+        return ids.length ? { ids } : undefined;
+      },
+      loader: async ({ params }): Promise<Map<string, PaperRecord>> => {
+        const out = new Map<string, PaperRecord>();
+        const summaries = (await this.shadowApi.pnlSummaries()).items;
+        const wanted = summaries.filter((s) => params.ids.includes(s.strategy_id));
+        const since = isoDay(new Date(Date.now() - SPARK_DAYS * DAY_MS));
+        await Promise.all(
+          wanted.map(async (s) => {
+            let points: number[] = [];
+            try {
+              const series = await this.shadowApi.pnl(s.strategy_id, { since });
+              points = series.rows.map((r) => r.total_value);
+            } catch {
+              // The return still shows without its line.
+            }
+            out.set(s.strategy_id, {
+              cumulativeReturn: s.cumulative_return,
+              figures: s.figures ?? null,
+              points,
+            });
+          }),
+        );
+        return out;
+      },
+    }),
+  );
 
   /**
    * The order tickets that wait for the person's OK, and how many suggested
    * orders wait too: the Waiting for you block and the tape read them.
    * A failed read is named in `missing`, never taken for nothing waiting.
    */
-  readonly tickets = resource({
-    params: () => (this.wants('waiting') ? {} : undefined),
-    loader: async (): Promise<TicketView[]> =>
-      (await this.ticketsApi.list('awaiting_approval')).filter(
-        (t) => t.status === 'awaiting_approval',
-      ),
-  });
-  readonly suggested = resource({
-    params: () => (this.wants('waiting') ? {} : undefined),
-    loader: (): Promise<number> => this.draftsApi.pendingCount(),
-  });
+  readonly tickets = keeping(
+    resource({
+      params: () => (this.wants('waiting') ? {} : undefined),
+      loader: async (): Promise<TicketView[]> =>
+        (await this.ticketsApi.list('awaiting_approval')).filter(
+          (t) => t.status === 'awaiting_approval',
+        ),
+    }),
+  );
+  readonly suggested = keeping(
+    resource({
+      params: () => (this.wants('waiting') ? {} : undefined),
+      loader: (): Promise<number> => this.draftsApi.pendingCount(),
+    }),
+  );
 
   /**
    * The latest trading runs, newest first: the tape lists them and the
    * standfirst names the last one. A failed read is named in `missing`.
    */
-  readonly runs = resource({
-    params: () => (this.wants('runs') ? { done: this.ticksApi.finished() } : undefined),
-    loader: async (): Promise<TickRun[]> => (await this.ticksApi.list({ limit: RUNS_LIMIT })).items,
-  });
+  readonly runs = keeping(
+    resource({
+      params: () => (this.wants('runs') ? { done: this.ticksApi.finished() } : undefined),
+      loader: async (): Promise<TickRun[]> =>
+        (await this.ticksApi.list({ limit: RUNS_LIMIT })).items,
+    }),
+  );
 
   /**
    * The first-run guide, per person (only for someone signed in). Silent:
@@ -240,10 +262,12 @@ export class HomeStore {
    * answer (REQ-UX-TODAY-12 to 15). It covers everything the person holds
    * and watches, whichever portfolio is picked. Its sections say when it failed.
    */
-  readonly markets = resource({
-    params: () => (this.wants('markets') ? {} : undefined),
-    loader: () => this.todayApi.markets(),
-  });
+  readonly markets = keeping(
+    resource({
+      params: () => (this.wants('markets') ? {} : undefined),
+      loader: () => this.todayApi.markets(),
+    }),
+  );
 
   /**
    * The reads that have no place of their own to say they failed: without
@@ -263,6 +287,20 @@ export class HomeStore {
   readonly missing = computed(() =>
     this.quietReads.filter((r) => r.read.error()).map((r) => r.name),
   );
+  /** Reads whose last refresh failed: Today still shows what they had, and says so. */
+  private readonly old = computed(() =>
+    [
+      ...this.quietReads.map((r) => r.read),
+      this.portfolio,
+      this.pnlHistory,
+      this.subs,
+      this.markets,
+    ].filter((read) => read.refreshError()),
+  );
+  readonly stale = computed(() => this.old().length > 0);
+  retryStale(): void {
+    for (const read of this.old()) read.reload();
+  }
   /** How many such parts Today asked for. */
   readonly askedFor = computed(
     () => this.quietReads.filter((r) => r.read.status() !== 'idle').length,

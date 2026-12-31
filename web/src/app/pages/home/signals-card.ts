@@ -36,6 +36,8 @@ import {
   signalTicker,
 } from '../../core/watchlists/watchlist-context.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { LiveRegion, newKeys } from '../../shared/live-region/live-region';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { RUN_WORDS } from '../../shared/status-words';
@@ -268,6 +270,7 @@ function weekdayOf(at: string | number, now: number): string | null {
   selector: 'app-signals-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     TickerName,
     TranslatePipe,
     RouterLink,
@@ -295,6 +298,9 @@ function weekdayOf(at: string | number, now: number): string | null {
           <a routerLink="/notifications" class="text-link">{{ 'All signals' | t }}</a>
         </span>
       </header>
+      @if (feed.refreshError()) {
+        <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+      }
       @if (feed.error(); as err) {
         <div class="section-body">
           <app-error-state
@@ -575,7 +581,9 @@ export class SignalsCard {
   /** Fills and waiting tickets come from Today's store; on its own the tape shows neither. */
   private readonly store = inject(HomeStore, { optional: true });
 
-  protected readonly feed = resource({ loader: () => this.api.feed({ limit: FEED_LIMIT }) });
+  protected readonly feed = keeping(
+    resource({ loader: () => this.api.feed({ limit: FEED_LIMIT }) }),
+  );
   /**
    * Runs are the second half of the story; if they fail, signals still show.
    * On Today the store reads them once for the tape and the standfirst.

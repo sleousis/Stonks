@@ -24,6 +24,8 @@ import {
 } from '../../core/format/format';
 import { PortfolioContextService, liveIn } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { EngineControlPanel } from './engine-control-panel';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -61,6 +63,7 @@ export const LIVE_REFRESH_MS = 15_000;
   selector: 'app-live-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     AdminDetail,
     GuardedSection,
     TranslatePipe,
@@ -82,21 +85,24 @@ export class LivePage {
   private readonly api = inject(StreamService);
   private readonly portfolios = inject(PortfolioContextService);
 
-  protected readonly status = resource({ loader: () => this.api.status() });
+  protected readonly status = keeping(resource({ loader: () => this.api.status() }));
 
   /**
    * Your portfolios' latest intraday rows, read only while they are kept and
    * once the portfolio list has answered, so no line shows before its stamp.
    */
-  protected readonly pnl = resource({
-    params: () =>
-      this.status.hasValue() &&
-      this.status.value().intraday_pnl.available &&
-      bookState(this.portfolios) !== 'pending'
-        ? { list: this.portfolios.options() }
-        : undefined,
-    loader: ({ params }) => this.loadPnl(params.list),
-  });
+  protected readonly pnl = keeping(
+    resource({
+      params: () =>
+        this.status.hasValue() &&
+        this.status.value().intraday_pnl.available &&
+        bookState(this.portfolios) !== 'pending'
+          ? { list: this.portfolios.options() }
+          : undefined,
+      loader: ({ params }) => this.loadPnl(params.list),
+    }),
+    () => this.portfolios.options(),
+  );
 
   protected readonly auto = autoRefresh(() => [this.status, this.pnl], {
     everyMs: LIVE_REFRESH_MS,

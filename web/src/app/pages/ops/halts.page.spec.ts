@@ -16,6 +16,7 @@ import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { refreshFails } from '../../../testing/refresh';
 import { actorText } from '../../core/halts/halt-view';
 import { HaltsPage, endedText, sortHalts } from './halts.page';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -169,6 +170,14 @@ describe('HaltsPage', () => {
 
   describe('as an admin', () => {
     beforeEach(() => setup(ADMIN));
+
+    it('keeps the open halts when a refresh fails, and says how old they are', async () => {
+      await refreshFails(fixture, http, '/api/halts');
+      expect(el.querySelector('[aria-labelledby="active-title"]')!.textContent).toContain(
+        'Broker outage',
+      );
+      expect(el.querySelector('app-refresh-note')!.textContent).toContain('Could not refresh');
+    });
 
     it('lists active halts with their way out, and past halts below', () => {
       const active = el.querySelector('[aria-labelledby="active-title"]')!;

@@ -18,6 +18,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { keeping } from '../../shared/keep-resource';
 
 type Period = ValueChangeView['period'];
 /** The causes that make a gain or a loss. Deposits are not one of them. */
@@ -323,13 +324,15 @@ export class ValueChange {
   protected readonly periods = PERIODS;
   protected readonly period = signal<Period>('inception');
 
-  readonly change = resource({
-    params: () =>
-      this.portfolio()
-        ? { portfolio: this.portfolioCtx.selectedId(), period: this.period() }
-        : undefined,
-    loader: ({ params }) => this.api.valueChange(params.period),
-  });
+  readonly change = keeping(
+    resource({
+      params: () =>
+        this.portfolio()
+          ? { portfolio: this.portfolioCtx.selectedId(), period: this.period() }
+          : undefined,
+      loader: ({ params }) => this.api.valueChange(params.period),
+    }),
+  );
 
   /** The last answer stays, dimmed, while another period of the same portfolio loads. */
   protected readonly view = linkedSignal<

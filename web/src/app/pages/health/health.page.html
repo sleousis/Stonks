@@ -52,6 +52,9 @@
   </section>
 }
 
+@if (auto.stale() && !staleNote()) {
+  <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+}
 <!-- The verdict: one sentence first, the counts in muted meta (F96). ----->
 @if (report.error(); as err) {
   @if (!staleNote()) {

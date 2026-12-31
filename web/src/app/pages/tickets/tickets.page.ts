@@ -33,6 +33,8 @@ import {
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { liveReads } from '../../shared/live-reads';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -94,6 +96,7 @@ type Group = TicketRun;
   selector: 'app-tickets-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     TickerName,
     GuardedSection,
     TranslatePipe,
@@ -132,6 +135,9 @@ type Group = TicketRun;
       [id]="tabBar.panelId(view())"
       [attr.aria-labelledby]="tabBar.tabId(view())"
     >
+      @if (auto.stale()) {
+        <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+      }
       @if (list.error(); as err) {
         <app-error-state
           [title]="'Could not load your tickets' | t"
@@ -835,9 +841,9 @@ export class TicketsPage {
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
   protected readonly busyGroup = signal<string | null>(null);
 
-  protected readonly list = resource({ loader: () => this.api.listWithShared() });
+  protected readonly list = keeping(resource({ loader: () => this.api.listWithShared() }));
   /** Suggested orders (every status): pending ones wait here, the rest are history. */
-  protected readonly drafts = resource({ loader: () => this.draftsApi.list() });
+  protected readonly drafts = keeping(resource({ loader: () => this.draftsApi.list() }));
   protected readonly auto = autoRefresh(() => [this.list, this.drafts]);
   private readonly draftItems = computed<OrderDraftView[]>(() =>
     this.drafts.hasValue() ? this.drafts.value() : [],

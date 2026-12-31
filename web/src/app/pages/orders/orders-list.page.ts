@@ -19,6 +19,8 @@ import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { liveReads } from '../../shared/live-reads';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -63,6 +65,7 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
   selector: 'app-orders-list-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     ApprovedOrders,
     PermissionNote,
     OrdersTable,
@@ -213,6 +216,9 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
       <div class="section-body">
         <app-order-sync [sync]="sync()" />
         @let p = page();
+        @if (auto.stale()) {
+          <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+        }
         @if (orders.error(); as err) {
           <app-error-state
             [title]="'Could not load orders' | t"
@@ -345,23 +351,27 @@ export class OrdersListPage {
     this.portfolioCtx.settled(),
   );
 
-  protected readonly orders = resource({
-    params: () => ({
-      ...this.filters(),
-      ...this.portfolioCtx.query(),
-      limit: PAGE_SIZE,
-      offset: this.offset(),
+  protected readonly orders = keeping(
+    resource({
+      params: () => ({
+        ...this.filters(),
+        ...this.portfolioCtx.query(),
+        limit: PAGE_SIZE,
+        offset: this.offset(),
+      }),
+      loader: ({ params }) => this.ordersApi.list(params),
     }),
-    loader: ({ params }) => this.ordersApi.list(params),
-  });
+  );
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepLatest(this.orders, this.portfolioCtx.selectedId);
 
   /** How fresh the list is. Quiet: without it the orders still show. */
-  private readonly syncRead = resource({
-    params: () => this.portfolioCtx.query(),
-    loader: () => this.ordersApi.sync(),
-  });
+  private readonly syncRead = keeping(
+    resource({
+      params: () => this.portfolioCtx.query(),
+      loader: () => this.ordersApi.sync(),
+    }),
+  );
   protected readonly sync = computed(() =>
     this.syncRead.hasValue() ? this.syncRead.value() : null,
   );

@@ -11,6 +11,7 @@ import {
   provideFakeConsoleEvents,
 } from '../../../testing/console-events';
 import { nextRequest, tick } from '../../../testing/http';
+import { refreshFails } from '../../../testing/refresh';
 import { setTickers } from '../../../testing/ticker-field';
 import { TcaService } from '../../api/tca.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
@@ -90,6 +91,14 @@ describe('OrdersListPage', () => {
     expect(el.textContent).toContain('Breakout 1a2b');
     expect(el.textContent).not.toContain('starter_trend');
     expect(el.textContent).not.toContain('breakout_1a2b3c4d');
+  });
+
+  it('keeps the orders when a refresh fails, and says how old they are', async () => {
+    const { fixture, el } = await render([order(1), order(2)]);
+    await refreshFails(fixture, controller, '/api/orders');
+    expect(el.textContent).toContain('T1.US');
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('app-refresh-note')!.textContent).toContain('Could not refresh');
   });
 
   it('Next twice loads offset 50 then 100 and the range reads 101–150', async () => {
