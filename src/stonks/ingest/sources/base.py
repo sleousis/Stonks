@@ -337,6 +337,10 @@ class DataSource(ABC):
     #: source of its own. A ``paid`` one works only with a written comparison
     #: (:mod:`stonks.production.source_comparison`, REQ-LEAD-HIST-15).
     statement_terms: Literal["none", "free", "owner_plan", "paid"] = "none"
+    #: The parts of a company's data this source can give (``None``: it does
+    #: not say). A run that asks for another part records that it was not
+    #: served, so the gap does not read as "there are none".
+    serves_parts: frozenset[CompanyPart] | None = None
     _answer_guard: AnswerGuardConfig = AnswerGuardConfig()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -390,13 +394,15 @@ class DataSource(ABC):
         statement type leave the others empty.
         """
 
-    # Extended fundamentals: ticker profile, dividends, insiders, news, analysts,
-    # shares outstanding, employees, segmentation — all in one bundle. Sources
-    # that only cover a subset return an empty bundle + populate only what
-    # they have. Default implementation returns an empty bundle so existing
-    # subclasses don't have to opt in.
     def fetch_metadata(self, ticker: str) -> MetadataBundle:
-        return MetadataBundle()
+        """Extended fundamentals in one bundle: profile, dividends, insiders,
+        news, analysts, shares outstanding, employees, segmentation. A source
+        that covers only some of it fills those and says which in
+        :attr:`serves_parts`.
+
+        Optional capability: the default raises
+        :class:`UnsupportedCapabilityError`."""
+        raise UnsupportedCapabilityError(f"{self.source_id} does not serve company data ({ticker})")
 
     def fetch_metadata_parts(self, ticker: str, parts: Collection[CompanyPart]) -> MetadataBundle:
         """:meth:`fetch_metadata` with only ``parts`` in it. A source that
@@ -434,10 +440,15 @@ class DataSource(ABC):
         since: date | None = None,
         until: date | None = None,
     ) -> Iterable[IntradayBar]:
-        """Return sub-daily bars at the given native interval. Subclasses
-        that don't support intraday data can leave the default empty
-        implementation."""
-        return ()
+        """Return sub-daily bars at the given native interval.
+
+        Optional capability: the default raises
+        :class:`UnsupportedCapabilityError`, so days nobody could ask for
+        never count as fetched."""
+        del since, until
+        raise UnsupportedCapabilityError(
+            f"{self.source_id} does not serve {interval.code} bars ({ticker})"
+        )
 
     def list_symbols(self, exchange: str) -> list[SymbolListing]:
         """Every symbol on ``exchange``, active and delisted, with what the
@@ -473,16 +484,20 @@ class DataSource(ABC):
         """Return the time series for one macroeconomic indicator in one
         country. ``country_iso`` is ISO 3166-1 alpha-3.
 
-        Sources without a macro endpoint inherit the empty default so
-        only the adapters that actually serve macro data have to opt in.
+        Optional capability: the default raises
+        :class:`UnsupportedCapabilityError`, and so does a source asked for
+        a series it does not have.
         """
-        del country_iso, indicator
-        return ()
+        raise UnsupportedCapabilityError(
+            f"{self.source_id} does not serve macro data ({country_iso} {indicator})"
+        )
 
     def list_macro_indicators(self) -> Sequence[str]:
         """The macro indicator keys :meth:`fetch_macro_indicator` serves.
-        Sources without macro data inherit the empty default."""
-        return ()
+
+        Optional capability: the default raises
+        :class:`UnsupportedCapabilityError`."""
+        raise UnsupportedCapabilityError(f"{self.source_id} does not serve macro data")
 
     def serves_trades(self, ticker: str) -> bool:
         """Whether :meth:`fetch_trades` covers ``ticker`` at all, whatever

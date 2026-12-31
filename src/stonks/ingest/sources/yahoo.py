@@ -402,11 +402,12 @@ class YahooDataSource(DataSource):
     Unsupported (raise :class:`YahooUnsupportedOperationError`, which the
     pipeline soft-fails): :meth:`fetch_fundamentals`, :meth:`list_tickers`.
     :meth:`fetch_macro_indicator` serves the series in :data:`MACRO_SERIES`
-    and nothing for any other pair.
+    and refuses any other pair.
     """
 
     source_id = "yahoo"
     events_fill_gaps_only = True
+    serves_parts = frozenset({"profile", "splits", "dividends"})
 
     def __init__(
         self,
@@ -487,7 +488,7 @@ class YahooDataSource(DataSource):
         country = country_iso.upper()
         symbol = MACRO_SERIES.get((country, indicator))
         if symbol is None:
-            return []
+            raise YahooUnsupportedOperationError(f"Yahoo Finance has no {indicator} for {country}")
         frame = _clean_ohlcv(self._history(symbol, interval="1d", period="max"))
         if frame.empty:
             return []
