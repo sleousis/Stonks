@@ -870,6 +870,12 @@ class _TickRun:
     _vols: dict[str, float] | None = None
     _pit: PitSession | None = None
 
+    def buyable(self, book: PriceBook) -> frozenset[str]:
+        """The tickers of ``book`` any book of this run may buy, one that
+        trades or a model book: a fresh close, the bar of the due session,
+        and no hold by the day's price check."""
+        return _buyable(book, self.settings.bars_due) - self.price_holds
+
     def check_time(self) -> None:
         """Raise ``TickTimeoutError`` when the running phase is past its limit."""
         if self.deadline is not None:
@@ -1841,7 +1847,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         else ConstructionSettings.from_mapping(book.spec.construction)
     )
     asset_classes = _asset_classes(lake, [*universe, *portfolio.positions])
-    buyable = _buyable(book_prices, settings.bars_due) - run.price_holds
+    buyable = run.buyable(book_prices)
     if vendor is not None:
         buyable -= vendor.held_back(buyable)
     market = MarketView(
@@ -3623,7 +3629,7 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
             run.as_of,
             run.tick_id,
             settings,
-            buyable=book.fresh,
+            buyable=run.buyable(book),
             volumes=book.volumes,
             corporate_actions=shadow_actions,
             strategies=checkout,
@@ -3686,7 +3692,7 @@ def _version_book_phase(
             run.tick_id,
             settings,
             strategies=strategy,
-            buyable=book.fresh,
+            buyable=run.buyable(book),
             volumes=book.volumes,
             corporate_actions=actions,
             risk_context=base_context,
