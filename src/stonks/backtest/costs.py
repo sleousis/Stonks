@@ -51,6 +51,15 @@ Implementations
     ``ibkr_tiered``) and the US regulatory fees (``us_sell_fees``), added to
     the fee (:mod:`stonks.backtest.commissions`, roadmap 23.2). Both are off
     by default; ``CostModelSettings.ibkr()`` turns them on for equities.
+  * taxes a market takes on share trades (``market_taxes``, off by default):
+    the country, the day and the exemptions decide the rate
+    (:mod:`stonks.backtest.market_taxes`). The tax is part of the fee and
+    also apart in ``TradeCost.tax``;
+  * the cost of changing currency (``conversion``, off by default): a book
+    has one currency (REQ-LAB-DATA-15), so a trade in another one converts
+    the money each way at a commission and a spread
+    (:class:`CurrencyConversionCosts`). It is part of the fee and also apart
+    in ``TradeCost.conversion``;
   * the execution algo assumption (``exec_algo``, roadmap 23.16, off by
     default): the half spread and the impact are scaled by the algo's
     ``spread_factor`` and ``impact_factor`` and its ``timing_bps`` is added
@@ -67,6 +76,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -79,6 +89,7 @@ from stonks.backtest.commissions import (
     regulatory_fee,
 )
 from stonks.backtest.fill_settings import MarketStatsSpec
+from stonks.backtest.market_taxes import MarketTaxSettings
 from stonks.core.types import AssetClass, OrderSide
 
 if TYPE_CHECKING:
@@ -111,16 +122,31 @@ class Trade:
     sigma_daily: float | None = None
     #: Per-ticker half-spread estimate in bps (lagged); ``None`` = unknown.
     half_spread_bps: float | None = None
+    #: Half the spread of a recorded quote in bps, known for this fill. It
+    #: replaces the guess per asset class, and a flat slippage when it is
+    #: more (REQ-LEAD-TICK-4). ``None`` = no quote.
+    quoted_half_spread_bps: float | None = None
     #: Bars per year of the backtest interval on this asset class's calendar
     #: (``backtest.calendar``), to annualise ``sigma_daily``; ``None`` falls
     #: back to ``IStarSettings.periods_per_year``.
     periods_per_year: float | None = None
+    #: The day of the trade, which picks a market tax's rate. ``None``: the
+    #: day in ``MarketTaxSettings.on``.
+    day: date | None = None
+    #: Units of the book's currency per unit of the price's, when the two
+    #: differ and the trade converts money. ``None``: the same currency.
+    fx_rate: float | None = None
 
 
 @dataclass(frozen=True)
 class TradeCost:
     fill_price: float
+    #: Everything charged in cash, ``tax`` included.
     fee: float
+    #: The part of ``fee`` a market takes as tax.
+    tax: float = 0.0
+    #: The part of ``fee`` the currency conversion takes.
+    conversion: float = 0.0
 
 
 @runtime_checkable
@@ -134,15 +160,17 @@ def _adverse(price: float, side: OrderSide, bps: float) -> float:
 
 
 class FixedCostModel:
-    """Flat per-trade fee plus constant adverse slippage in bps."""
+    """Flat per-trade fee plus constant adverse slippage in bps, or half a
+    recorded quote's spread when that is more."""
 
     def __init__(self, slippage_bps: float = 0.0, fee_per_trade: float = 0.0) -> None:
         self._slippage_bps = slippage_bps
         self._fee = fee_per_trade
 
     def cost(self, trade: Trade) -> TradeCost:
+        slippage = max(self._slippage_bps, _known(trade.quoted_half_spread_bps) or 0.0)
         return TradeCost(
-            fill_price=_adverse(trade.price, trade.side, self._slippage_bps),
+            fill_price=_adverse(trade.price, trade.side, slippage),
             fee=self._fee,
         )
 
@@ -152,12 +180,16 @@ class AssetClassCosts(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    fee_flat: float = Field(default=0.0, ge=0.0)
+    fee_flat: float = Field(
+        default=0.0, ge=0.0, description="Per order, in the instrument's currency."
+    )
     fee_bps: float = Field(default=0.0, ge=0.0)
     half_spread_bps: float = Field(default=0.0, ge=0.0)
     #: The least ``fee_flat + fee_bps`` comes to on one order, in the price's
     #: currency (0: none). A broker commission has its own minimum.
-    fee_min: float = Field(default=0.0, ge=0.0)
+    fee_min: float = Field(
+        default=0.0, ge=0.0, description="The least fee per order, in the instrument's currency."
+    )
     #: The least fee never takes more than this share of the trade's value.
     fee_min_share: float = Field(default=0.01, gt=0.0, le=1.0)
     #: Broker commission schedule (``stonks.backtest.commissions.COMMISSIONS``).
@@ -214,6 +246,58 @@ class ExecAlgoAssumption(BaseModel):
         return self
 
 
+class CurrencyConversionCosts(BaseModel):
+    """``[backtest.costs.conversion]``: what a trade in another currency than
+    the book's pays to convert the money, on the way in and on the way out.
+    Free by default. The typical figures are the ones a live book plans with
+    (``stonks.execution.fx_conversion``)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    #: The broker's commission on the converted value.
+    commission_bps: float = Field(default=0.0, ge=0.0)
+    #: The least commission per conversion, in the book's currency.
+    commission_min: float = Field(default=0.0, ge=0.0)
+    #: The least commission never takes more than this share of the value.
+    commission_min_share: float = Field(default=0.01, gt=0.0, le=1.0)
+    #: The spread paid on the rate.
+    spread_bps: float = Field(default=0.0, ge=0.0)
+
+    @property
+    def charges(self) -> bool:
+        return self.commission_bps > 0 or self.commission_min > 0 or self.spread_bps > 0
+
+    def cost(self, value: float) -> float:
+        """What converting ``value`` costs, both in the book's currency."""
+        least = min(self.commission_min, self.commission_min_share * value)
+        return max(self.commission_bps / _BPS * value, least) + self.spread_bps / _BPS * value
+
+    def scaled(self, m: float) -> CurrencyConversionCosts:
+        return self.model_copy(
+            update={
+                "commission_bps": self.commission_bps * m,
+                "commission_min": self.commission_min * m,
+                "commission_min_share": (
+                    min(self.commission_min_share * m, 1.0)
+                    if self.commission_min * m > 0
+                    else self.commission_min_share
+                ),
+                "spread_bps": self.spread_bps * m,
+            }
+        )
+
+    @classmethod
+    def typical(cls) -> CurrencyConversionCosts:
+        from stonks.execution.fx_conversion import FxConversionSettings
+
+        live = FxConversionSettings()
+        return cls(
+            commission_bps=live.commission_bps,
+            commission_min=live.commission_min,
+            spread_bps=live.spread_bps,
+        )
+
+
 class CostModelSettings(BaseModel):
     """Settings for ``AssetClassCostModel``. Zero costs by default;
     ``CostModelSettings.realistic()`` is a sensible starting point."""
@@ -232,6 +316,10 @@ class CostModelSettings(BaseModel):
     istar: IStarSettings = IStarSettings()
     #: Rates of the commission schedules and regulatory fees (23.2).
     commissions: CommissionSettings = CommissionSettings()
+    #: Taxes on share trades, such as UK stamp duty (REQ-LAB-DATA-21).
+    market_taxes: MarketTaxSettings = MarketTaxSettings()
+    #: Converting money for a trade in another currency (REQ-LAB-DATA-15).
+    conversion: CurrencyConversionCosts = CurrencyConversionCosts()
     half_spread_model: HalfSpreadModel = "class"
     #: Cap on a per-ticker half-spread estimate, in bps.
     max_half_spread_bps: float = Field(default=200.0, ge=0.0)
@@ -261,7 +349,8 @@ class CostModelSettings(BaseModel):
     def one_way_cost_bps(self, asset_class: AssetClass, notional: float | None = None) -> float:
         """Cost of one small trade in bps of its notional: the class's
         half-spread plus ``fee_bps``. With a ``notional`` the flat fee and
-        the least fee count too. Impact is left out (it depends on size).
+        the least fee count too. Impact is left out (it depends on size)
+        and so is a market tax (it depends on the company).
         Used for a rule's cost in Sharpe units (roadmap 22.7)."""
         costs = self.for_asset_class(asset_class)
         size = notional if notional is not None and notional > 0 else None
@@ -296,7 +385,8 @@ class CostModelSettings(BaseModel):
         ``half_spread_bps`` per class, the impact coefficients
         (``impact_bps``, ``impact_gamma`` and
         ``istar.a1``) and ``commissions.commission_multiplier``, which the
-        commission schedules and the US regulatory fees read. Every other
+        commission schedules, the US regulatory fees and the market taxes
+        read, and the currency conversion. Every other
         setting (impact model, spread model, windows, schedules, exec algo)
         is kept. ``max_impact_bps`` scales too, but stays below the bound
         that keeps sell fills at a positive price. ``scaled(1.0)`` costs
@@ -339,17 +429,22 @@ class CostModelSettings(BaseModel):
                 "commissions": self.commissions.model_copy(
                     update={"commission_multiplier": self.commissions.commission_multiplier * m}
                 ),
+                "conversion": self.conversion.scaled(m),
             }
         )
 
     def charges_nothing(self) -> bool:
         """True when no trade can cost anything: no fee, spread, impact,
-        commission, regulatory fee or exec algo cost. A commission schedule
-        or ``us_sell_fees`` alone is a cost."""
+        commission, regulatory fee, market tax or exec algo cost. A
+        commission schedule or ``us_sell_fees`` alone is a cost. Market taxes
+        are one once they cover a ticker (``MarketTaxSettings.charges``). A
+        conversion cost alone is not counted: it needs a foreign share."""
         algo = _algo_assumption(self.exec_algo)
         if algo is not None and algo.timing_bps != 0:
             return False
         commissions_off = self.commissions.commission_multiplier == 0
+        if self.market_taxes.charges and not commissions_off:
+            return False
         for c in (self.default, *self.asset_classes.values()):
             if c.fee_flat > 0 or c.fee_bps > 0 or c.fee_min > 0 or c.half_spread_bps > 0:
                 return False
@@ -385,6 +480,8 @@ class CostModelSettings(BaseModel):
             },
             impact_bps=100.0,
             max_impact_bps=500.0,
+            market_taxes=MarketTaxSettings(enabled=True),
+            conversion=CurrencyConversionCosts.typical(),
         )
 
     @classmethod
@@ -471,7 +568,18 @@ class AssetClassCostModel:
             fee += regulatory_fee(
                 trade, fill_price, rates.us_regulatory, rates.commission_multiplier
             )
-        return TradeCost(fill_price=fill_price, fee=fee)
+        tax = 0.0
+        taxes = self._settings.market_taxes
+        if taxes.charges and trade.asset_class == "equity":
+            rate = taxes.bps(trade.ticker, trade.side, trade.day)
+            tax = fill_price * trade.quantity * rate / _BPS * rates.commission_multiplier
+        conversion = 0.0
+        if trade.fx_rate is not None and self._settings.conversion.charges:
+            value = fill_price * trade.quantity * trade.fx_rate
+            conversion = self._settings.conversion.cost(value) / trade.fx_rate
+        return TradeCost(
+            fill_price=fill_price, fee=fee + tax + conversion, tax=tax, conversion=conversion
+        )
 
     def impact_components(self, trade: Trade) -> tuple[float, float]:
         """``(temporary, permanent)`` impact in bps, capped together at
@@ -511,6 +619,9 @@ class AssetClassCostModel:
         return min(s.impact_bps * math.sqrt(trade.quantity / volume), s.max_impact_bps)
 
     def _half_spread_bps(self, trade: Trade, costs: AssetClassCosts) -> float:
+        quoted = _known(trade.quoted_half_spread_bps)
+        if quoted is not None:
+            return min(quoted, self._settings.max_half_spread_bps)
         floor = costs.half_spread_bps
         estimate = _known(trade.half_spread_bps)
         if self._settings.half_spread_model == "class" or estimate is None:

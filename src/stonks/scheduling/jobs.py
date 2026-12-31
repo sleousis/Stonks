@@ -24,6 +24,7 @@ the scheduler alerts.
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 from abc import ABC, abstractmethod
@@ -33,10 +34,12 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from stonks.ingest.run_errors import OUTAGE_MESSAGE
 from stonks.logging import get_logger
 from stonks.scheduling.calendar import universe_trades_on
 from stonks.scheduling.config import (
     GENERAL_LANE,
+    REPEATABLE_ACTIONS,
     TRADING_LANE,
     CatchUpPolicy,
     DailyTriggerConfig,
@@ -59,6 +62,10 @@ if TYPE_CHECKING:
 #: The actor recorded on every scheduled run (see docs/design/accounts-and-modes.md).
 SCHEDULER_ACTOR = "service:scheduler"
 
+#: What an update that stopped because the provider did not answer adds to
+#: its run's detail. The scheduler keeps asking on it (``retry_outages``).
+OUTAGE_DETAIL: dict[str, Any] = {"outage": True, "error": OUTAGE_MESSAGE}
+
 _log = get_logger("stonks.scheduling.jobs")
 
 JobRunStatus = Literal["succeeded", "skipped", "failed"]
@@ -75,12 +82,20 @@ class JobSpec:
     ping_url: str | None = None
     #: Tries after a failed one (idempotent jobs only, REQ-OPS-SCHED-18).
     retries: int = 0
+    #: Keep trying after ``retries`` while the data provider does not answer,
+    #: until the deadline (REQ-OPS-SCHED-18).
+    retry_outages: bool = False
     #: The job's own time limit; the scheduler uses the shorter of this and
     #: ``[scheduler].job_timeout_minutes`` (REQ-OPS-SCHED-19).
     timeout: timedelta | None = None
     #: The scheduler lane the job runs on. Trading jobs run on ``trading``,
     #: a lane research and maintenance jobs never share (REQ-OPS-SCHED-20).
     lane: str = "general"
+    #: A run that ended with its process starts again at the next start
+    #: (REQ-OPS-SCHED-24). Otherwise it is reported.
+    repeat_interrupted: bool = False
+    #: A run later than this is skipped (REQ-OPS-SCHED-25).
+    late_grace: timedelta | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +111,13 @@ class RunContext:
     #: On a retry: the only tickers the last try could not read
     #: (:attr:`JobOutcome.retry_tickers`). Empty: all of them.
     retry_tickers: tuple[str, ...] = ()
+    #: What this run had done when a restart paused it
+    #: (:attr:`RunPausedForRestart.resume`), or what the last try left at
+    #: work (:attr:`JobOutcome.resume`). Empty on a normal start.
+    resume: Mapping[str, Any] = field(default_factory=dict)
+    #: Stores a new ``resume`` with the run, for a process that ends before
+    #: the run does.
+    keep: Callable[[Mapping[str, Any]], None] = lambda resume: None
 
     @property
     def params(self) -> Mapping[str, Any]:
@@ -111,6 +133,9 @@ class JobOutcome:
     #: What a retry asks for again. Never stored or sent, as it can name
     #: what somebody holds.
     retry_tickers: tuple[str, ...] = ()
+    #: What a retry needs to go on from here instead of starting over,
+    #: handed back as :attr:`RunContext.resume`. Never stored.
+    resume: Mapping[str, Any] = field(default_factory=dict)
 
 
 JobAction = Callable[[RunContext], JobOutcome]
@@ -124,6 +149,29 @@ class JobParkedForRestart(RuntimeError):
     def __init__(self, job_id: str) -> None:
         super().__init__(f"job {job_id} paused for a restart and continues after it")
         self.job_id = job_id
+
+
+class RunPausedForRestart(RuntimeError):
+    """The run cannot go on while the app prepares to restart: the job it
+    needs next is held until then. Nothing of the run is at work, so it gives
+    way and the scheduler starts it again afterwards (REQ-OPS-CD-68).
+    ``resume`` is what the action needs to go on from here (JSON), handed
+    back as :attr:`RunContext.resume`."""
+
+    def __init__(self, resume: Mapping[str, Any] | None = None) -> None:
+        super().__init__("paused for a restart, starts again after it")
+        self.resume = dict(resume or {})
+
+
+class JobLeftRunning(TimeoutError):
+    """The run gave up on a job that may still be at work elsewhere. The try
+    failed, and a retry waits for that same job (``resume``) before it asks
+    for the work again."""
+
+    def __init__(self, message: str, job_id: str, resume: Mapping[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.job_id = job_id
+        self.resume = dict(resume or {})
 
 
 class UnknownActionError(KeyError):
@@ -223,10 +271,44 @@ def job_universe(ctx: RunContext, members: MembersResolver | None = None) -> lis
         return []
 
 
+def own_list_names(ctx: RunContext, members: MembersResolver | None = None) -> list[str]:
+    """The members, on the fire's date, of the stored universes that
+    strategies choose from themselves (REQ-FLOW-BLOCK-20). A universe that
+    cannot be read is logged and left out: the tick then reports its
+    strategies as not scored. A job with its own ``params.tickers`` adds
+    none."""
+    from pathlib import Path
+
+    from stonks.production.own_lists import own_universe_ids
+    from stonks.store.state import SqliteState
+
+    path = Path(ctx.settings.state.path)
+    if members is None or job_is_scoped(ctx) or not path.exists():
+        return []
+    found: list[str] = []
+    try:
+        with SqliteState(path) as state:
+            named = own_universe_ids(state)
+    except Exception as exc:  # the rest of the job still runs
+        _log.warning("scheduler.own_lists_unreadable", error=f"{type(exc).__name__}: {exc}")
+        return []
+    for universe_id in named:
+        try:
+            found += members(universe_id, ctx.fire.as_of)
+        except Exception as exc:
+            _log.warning(
+                "scheduler.universe_unresolved",
+                universe_id=universe_id,
+                error=f"{type(exc).__name__}: {exc}",
+            )
+    return list(dict.fromkeys(found))
+
+
 def ingest_universe(
     ctx: RunContext, members: MembersResolver | None = None, *, watched: bool = False
 ) -> list[str]:
-    """What a daily ingest covers: the job's universe, then every ticker
+    """What a daily ingest covers: the job's universe, the stored universes
+    strategies choose from themselves, then every ticker
     held in a portfolio and, with ``watched``, the ones people set a price
     alert on or keep on a watchlist (at most ``params.max_watched``, see
     :mod:`stonks.scheduling.followed`). A job with its own
@@ -236,6 +318,7 @@ def ingest_universe(
     universe = job_universe(ctx, members)
     if job_is_scoped(ctx):
         return universe
+    universe = list(dict.fromkeys([*universe, *own_list_names(ctx, members)]))
     settings = ctx.settings
     return with_followed(
         universe,
@@ -297,6 +380,23 @@ def no_estimates() -> JobOutcome:
 
 def no_fund_lists() -> JobOutcome:
     return JobOutcome("skipped", {"reason": "plan_has_no_fund_lists"})
+
+
+def stream_final_body(ctx: RunContext) -> dict[str, Any] | None:
+    """The ``stream_final`` job's ingest request (REQ-LEAD-LIVE-11): the
+    vendor's final minutes for every day the stream wrote. ``None`` while
+    live prices are off or their source has no key, so nothing streamed."""
+    from stonks.ingest.sources.registry import source_ready
+
+    cfg = ctx.settings.streaming
+    source = str(ctx.params.get("source") or cfg.backfill_source)
+    if not cfg.enabled or not source_ready(source, ctx.settings.sources):
+        return None
+    return {"kind": "stream_final", "source": source}
+
+
+def stream_off() -> JobOutcome:
+    return JobOutcome("skipped", {"reason": "stream_off"})
 
 
 def fx_body(ctx: RunContext) -> dict[str, Any]:
@@ -500,13 +600,13 @@ def _engine_config_problem(ctx: RunContext) -> str | None:
 
 
 def engine_start_job(ctx: RunContext) -> JobOutcome:
-    """Start the engine process for the fire's session, before the open.
-    Skips while ``[engine]`` is off or has no books, on a closed day, and
-    when an engine already runs. The engine talks to no API, so every
-    backend starts it the same way (a detached ``python -m stonks.engine
-    run``), unless ``[engine] run_in_app``: then only ``stonks serve`` runs
-    it, on a thread of its own (REQ-ADV-STREAM-13), and a scheduler outside
-    the app fails the start plainly rather than open the lake a second time."""
+    """Start the engine for the fire's session, before the open. Skips while
+    ``[engine]`` or live prices are off, without books, on a closed day, and
+    when an engine already runs. With ``[engine] run_in_app`` (the default)
+    only ``stonks serve`` runs it, on a thread of its own
+    (REQ-ADV-STREAM-13), and a scheduler outside the app fails the start
+    plainly rather than open the lake a second time. Off, every backend
+    starts a detached ``python -m stonks.engine run``."""
     from stonks.engine.control import hosted_launcher
     from stonks.engine.process import session_window
 
@@ -516,6 +616,8 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
         return JobOutcome("skipped", {"reason": "engine_off"})
     if not cfg.books:
         return JobOutcome("skipped", {"reason": "no_books"})
+    if not ctx.settings.streaming.enabled:
+        return JobOutcome("skipped", {"reason": "live_prices_off"})
     if session_window(cfg.calendar, session) is None:
         return JobOutcome("skipped", {"reason": "market_closed", "as_of": session.isoformat()})
     control = _engine_control(ctx)
@@ -614,8 +716,17 @@ def build_job_specs(
                 catch_up=job.catch_up or config.catch_up,
                 ping_url=ping,
                 retries=job.retries,
+                retry_outages=job.retry_outages,
                 timeout=timedelta(minutes=job.timeout_minutes) if job.timeout_minutes else None,
                 lane=job.lane or job_lane(config, job.action),
+                late_grace=(
+                    timedelta(minutes=job.late_grace_minutes) if job.late_grace_minutes else None
+                ),
+                repeat_interrupted=(
+                    job.repeat_interrupted
+                    if job.repeat_interrupted is not None
+                    else job.retries > 0 or job.action in REPEATABLE_ACTIONS
+                ),
             )
         )
     return specs
@@ -633,6 +744,14 @@ def _validate_calendar(trigger: Trigger) -> None:
     name = getattr(trigger, "calendar", None)
     if name:
         get_calendar(name)
+
+
+def cancel_after(ctx: RunContext) -> float:
+    """Seconds an ingest the trading lane waits for may take before the
+    scheduler asks it to stop: the job's own limit. Without one the
+    executor's limit counts."""
+    limit = ctx.spec.timeout
+    return limit.total_seconds() if limit is not None else math.inf
 
 
 def price_source(ctx: RunContext) -> str:
@@ -735,6 +854,19 @@ def backfill_topup_outcome(
     keys = ("stopped", "detail", "phases", "units_done", "units_failed", "units_retry", "calls")
     detail |= {k: result.get(k) for k in keys if k in result}
     return JobOutcome("failed" if result.get("units_failed") else "succeeded", detail)
+
+
+def backfill_refresh_wait(state: str) -> str | None:
+    """Why ``backfill_refresh`` leaves the backfill inside the app alone
+    (``None``: start it). One that runs refreshes by itself, a pause is a
+    person's choice, and the first full fill is started by a person."""
+    return {
+        "off": "backfill_not_in_app",
+        "idle": "backfill_never_started",
+        "running": "backfill_running",
+        "pausing": "backfill_paused",
+        "paused": "backfill_paused",
+    }.get(state)
 
 
 def cleanup_outcome(result: Mapping[str, Any]) -> JobOutcome:

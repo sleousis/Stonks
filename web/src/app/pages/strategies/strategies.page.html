@@ -35,6 +35,19 @@
 <app-disclaimer class="trial-note" kind="paper" />
 
 @switch (shownView()) {
+  @case ('library') {
+    <div
+      role="tabpanel"
+      [id]="viewTabs.panelId('library')"
+      [attr.aria-labelledby]="viewTabs.tabId('library')"
+    >
+      @defer {
+        <app-library-view (lead)="setLead('library', $event)" />
+      } @placeholder {
+        <app-loading-state [label]="'Loading the library' | t" [rows]="6" />
+      }
+    </div>
+  }
   @case ('ranked') {
     <div
       role="tabpanel"
@@ -209,6 +222,7 @@
         </app-empty-state>
       } @else {
         <app-data-table
+          urlKey="strategies"
           class="strategy-table"
           [caption]="'Strategies' | t"
           [rows]="visible()"

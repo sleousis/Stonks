@@ -1,28 +1,30 @@
 import type { BrokerInfo } from '../../api/models';
-import {
-  brokerLabel,
-  isLiveBroker,
-  tickConfirmOptions,
-  tickRequest,
-  tickTicket,
-} from './tick-confirm';
+import { tradesRealMoney } from '../../shared/governance';
+import { brokerLabel, tickConfirmOptions, tickRequest, tickTicket } from './tick-confirm';
 
 const SIMULATED: BrokerInfo = {
   kind: 'simulated',
   paper: true,
   allow_live: false,
   credentials_configured: false,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 const ALPACA_PAPER: BrokerInfo = { ...SIMULATED, kind: 'alpaca', credentials_configured: true };
-const ALPACA_LIVE: BrokerInfo = { ...ALPACA_PAPER, paper: false, allow_live: true };
+const ALPACA_LIVE: BrokerInfo = {
+  ...ALPACA_PAPER,
+  paper: false,
+  allow_live: true,
+  trades_real_money: true,
+};
 
 describe('tick confirmation', () => {
   it('labels brokers by kind and account type', () => {
     expect(brokerLabel(SIMULATED)).toBe('simulated');
     expect(brokerLabel(ALPACA_PAPER)).toBe('alpaca paper');
     expect(brokerLabel(ALPACA_LIVE)).toBe('alpaca live');
-    expect(isLiveBroker(ALPACA_LIVE)).toBe(true);
-    expect(isLiveBroker(ALPACA_PAPER)).toBe(false);
+    expect(tradesRealMoney(ALPACA_LIVE)).toBe(true);
+    expect(tradesRealMoney(ALPACA_PAPER)).toBe(false);
   });
 
   it('asks a dry run with a plain click, no typed confirmation', () => {
@@ -54,8 +56,8 @@ describe('tick confirmation', () => {
   });
 
   it('calls a run real money when a portfolio at a real-money stage would act', () => {
-    const books: BrokerInfo = { ...SIMULATED, real_money_books: 2 };
-    expect(isLiveBroker(books)).toBe(true);
+    const books: BrokerInfo = { ...SIMULATED, real_money_books: 2, trades_real_money: true };
+    expect(tradesRealMoney(books)).toBe(true);
     const opts = tickConfirmOptions(false, books);
     expect(opts.tone).toBe('danger');
     expect(opts.confirmLabel).toBe('Start trading run');
@@ -64,6 +66,26 @@ describe('tick confirmation', () => {
     const ticket = tickTicket(books, { asOf: '', tickers: '' });
     expect(ticket.ticket?.live).toBe(true);
     expect(ticket.ticket?.lines.find((l) => l.label === 'Real-money portfolios')?.value).toBe('2');
+  });
+
+  it('treats an answer the server could not give as real money', () => {
+    const unread: BrokerInfo = { ...SIMULATED, real_money_books: null, trades_real_money: null };
+    expect(tradesRealMoney(unread)).toBe(true);
+    const ticket = tickTicket(unread, { asOf: '', tickers: '' });
+    expect(ticket.ticket?.live).toBe(true);
+    expect(ticket.typedConfirmation).toBe('simulated');
+    expect(ticket.message).toContain('Could not read whether a portfolio trades real money');
+    expect(ticket.message).not.toContain('No real money moves');
+    expect(ticket.message).not.toContain('This run trades real money.');
+    expect(ticket.ticket?.lines.at(-1)).toEqual({
+      label: 'Real-money portfolios',
+      value: 'Could not be read',
+      text: true,
+    });
+  });
+
+  it('follows the server when it says the system broker is a live account', () => {
+    expect(tradesRealMoney({ ...SIMULATED, kind: 'ibkr', trades_real_money: true })).toBe(true);
   });
 
   it('refuses a real run without broker information', () => {

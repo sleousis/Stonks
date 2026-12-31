@@ -77,7 +77,7 @@ import importlib
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -87,8 +87,9 @@ from pydantic import Field
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.config import GoLivePolicy
 from stonks.core.protocols import SurvivalReport, needed
-from stonks.insights.track import track_verdict
+from stonks.insights.track import TrackVerdict, track_verdict
 from stonks.production.ledger import ledger_filter
+from stonks.production.own_lists import own_universe
 from stonks.production.pnl import PnlRow, daily_pnl, load_pnl
 from stonks.production.tca import cost_comparison
 from stonks.registry.store import StrategyRegistry
@@ -362,7 +363,8 @@ def _traded_scopes(
 ) -> list[TradedScope]:
     """What each enabled book that holds the strategy (paper, approve or
     auto) trades. A book without its own universe trades
-    ``production_universe``.
+    ``production_universe``, or the stored universe the strategy itself
+    chooses from (REQ-FLOW-BLOCK-20).
 
     Only the default book and the books of the person who made the strategy
     count. Anybody may follow a strategy, and somebody else's choice of a
@@ -370,7 +372,7 @@ def _traded_scopes(
     if not _has_table(state, "subscriptions"):  # a database from before accounts
         return []
     rows = state.sql(
-        "SELECT DISTINCT p.id, p.universe FROM subscriptions s"
+        "SELECT DISTINCT p.id, p.universe, g.class_path, g.params_json FROM subscriptions s"
         " JOIN portfolios p ON p.id = s.portfolio_id"
         " JOIN strategies g ON g.id = s.strategy_id"
         " WHERE s.strategy_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')"
@@ -381,7 +383,10 @@ def _traded_scopes(
     scopes: list[TradedScope] = []
     for row in rows:
         own = json.loads(row["universe"]) if row["universe"] is not None else None
-        universe: Any = own if own is not None else production_universe
+        universe: Any = own
+        if universe is None:
+            params = json.loads(row["params_json"] or "{}")
+            universe = own_universe(row["class_path"], params) or production_universe
         if isinstance(universe, str):
             scopes.append(TradedScope(str(row["id"]), universe_id=universe))
         elif universe:
@@ -488,14 +493,7 @@ def promotion_checklist(period: PaperPeriod, *, min_sessions: int = 63) -> dict[
     ``None`` for anything not recorded."""
     n_trials = period.meta.get("n_trials_total")
     premortem = period.meta.get("premortem")
-    track = track_verdict(
-        sessions=period.days,
-        min_sessions=min_sessions,
-        result=period.period_return,
-        expected_low=period.metric("mc_trades", "p05_return"),
-        worst_drop=period.max_drawdown,
-        expected_worst_drop=_p95_drawdown(period),
-    )
+    track = paper_track(period, min_sessions=min_sessions)
     return {
         "track": track.words,
         "track_reason": track.reason,
@@ -512,6 +510,34 @@ def promotion_checklist(period: PaperPeriod, *, min_sessions: int = 63) -> dict[
         "min_capital": period.metric("oos", "min_capital"),
         "lot_skipped_share": period.metric("oos", "lot_skipped_share"),
     }
+
+
+def paper_track(period: PaperPeriod, *, min_sessions: int) -> TrackVerdict:
+    """How the paper result reads against its test, by the one rule of
+    REQ-LEAD-GAP-3."""
+    return track_verdict(
+        sessions=period.days,
+        min_sessions=min_sessions,
+        result=period.period_return,
+        expected_low=period.metric("mc_trades", "p05_return"),
+        worst_drop=period.max_drawdown,
+        expected_worst_drop=_p95_drawdown(period),
+    )
+
+
+def robustness_checks(period: PaperPeriod, policy: GoLivePolicy) -> list[GoLiveCheck]:
+    """The part of the gate that says the lab's robustness tests passed,
+    whoever follows the strategy (REQ-LEAD-LIB-2): every test passed, the
+    whole suite is on record and the backtest paid costs. What a book trades
+    is left out, because the answer must not tell what anybody follows."""
+    alone = replace(period, traded=[])
+    strict = policy.model_copy(update={"require_all_survival_passed": True})
+    inc = incubation_policy(policy) or IncubationPolicy()
+    return [
+        _survival_check(alone, strict),
+        _promotion_preset_check(alone, inc),
+        _nonzero_costs_check(alone),
+    ]
 
 
 # ---- legacy checks -----------------------------------------------------------
@@ -995,6 +1021,8 @@ _TEST_NAMES = {
     "stress": "Rough conditions",
     "forecast_skill": "Beats simple forecasts",
     "model_vs_equal_weight": "Beats the plain average of its factors",
+    "rank_gap": "With and without the sell rank",
+    "capacity": "Room to grow",
     "lookahead": "No peeking ahead",
 }
 

@@ -1,5 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
@@ -12,7 +13,7 @@ describe('BriefingPrefs', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [BriefingPrefs],
-      providers: [...provideApi(), provideHttpClientTesting()],
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
     vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
     http = TestBed.inject(HttpTestingController);

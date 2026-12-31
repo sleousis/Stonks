@@ -11,10 +11,26 @@ export const CONDITIONS: readonly { value: AlertCondition; label: string }[] = [
   { value: 'moves_pct', label: msg('Moves by') },
 ];
 
-/** "Rises above US$250.00", "Moves 8% either way in 5 days". */
-export function conditionText(
-  a: Pick<PriceAlertView, 'condition' | 'level' | 'pct' | 'window_days' | 'currency'>,
-): string {
+/** What an alert is about: a price, or a date in the calendar. */
+export type AlertSubject = 'price' | 'earnings_within' | 'ex_dividend_within';
+export const SUBJECTS: readonly { value: AlertSubject; label: string }[] = [
+  { value: 'price', label: msg('Its price') },
+  { value: 'earnings_within', label: msg('Earnings') },
+  { value: 'ex_dividend_within', label: msg('Ex-dividend date') },
+];
+
+/** An alert on a coming event: it has a lead time and no price. */
+export function isEventAlert(a: Pick<PriceAlertView, 'condition'>): boolean {
+  return a.condition === 'earnings_within' || a.condition === 'ex_dividend_within';
+}
+
+type Rule = Pick<
+  PriceAlertView,
+  'condition' | 'level' | 'pct' | 'window_days' | 'days_ahead' | 'currency'
+>;
+
+/** "Rises above US$250.00", "Moves 8% either way in 5 days", "Reports earnings within 7 days". */
+export function conditionText(a: Rule): string {
   switch (a.condition) {
     case 'crosses_above':
       return t('Rises above {level}', { level: formatPrice(a.level, a.currency) });
@@ -26,6 +42,18 @@ export function conditionText(
       return days === 1
         ? t('Moves {pct}% either way in {days} day', { pct, days })
         : t('Moves {pct}% either way in {days} days', { pct, days });
+    }
+    case 'earnings_within': {
+      const days = a.days_ahead ?? 1;
+      return days === 1
+        ? t('Reports earnings within {days} day', { days })
+        : t('Reports earnings within {days} days', { days });
+    }
+    case 'ex_dividend_within': {
+      const days = a.days_ahead ?? 1;
+      return days === 1
+        ? t('Goes ex-dividend within {days} day', { days })
+        : t('Goes ex-dividend within {days} days', { days });
     }
     default:
       return t('Unknown condition');
@@ -54,18 +82,31 @@ export function frequencyText(
   const base =
     a.trigger_mode === 'every'
       ? a.cooldown_hours
-        ? `Every time, ${a.cooldown_hours} h apart`
-        : 'Every time'
-      : 'Once';
-  return a.expires_on ? `${base}, ends ${a.expires_on}` : base;
+        ? t('Every time, {hours} h apart', { hours: a.cooldown_hours })
+        : t('Every time')
+      : t('Once');
+  return a.expires_on ? t('{often}, ends {day}', { often: base, day: a.expires_on }) : base;
 }
 
 /**
- * "On daily closes, 40 min after the session close" (REQ-NOTIF-PRICE-11): an
- * alert never watches live prices. The time is the server's own schedule.
+ * "On daily closes, 40 min after the session close" (REQ-NOTIF-PRICE-11). The
+ * time is the server's own schedule. Alerts of a person with real-time prices
+ * are also checked while the market is open.
  */
-export function checkTimeText(a: Pick<PriceAlertView, 'check_minutes_after_close'>): string {
+export function checkTimeText(
+  a: Pick<PriceAlertView, 'condition' | 'check_minutes_after_close' | 'checked_during_day'>,
+): string {
   const minutes = a.check_minutes_after_close;
+  if (isEventAlert(a)) {
+    return minutes == null
+      ? t('Against the calendar, but no check is scheduled')
+      : t('Against the calendar, {minutes} min after the session close', { minutes });
+  }
+  if (a.checked_during_day) {
+    return minutes == null
+      ? t('While the market is open')
+      : t('While the market is open, and on the close {minutes} min after it', { minutes });
+  }
   return minutes == null
     ? t('On daily closes, but no check is scheduled')
     : t('On daily closes, {minutes} min after the session close', { minutes });
@@ -87,15 +128,18 @@ export function lastPrice(
 export function distanceToLevel(
   a: Pick<PriceAlertView, 'target_kind' | 'ticker' | 'last_seen' | 'condition' | 'level'>,
 ): number | null {
-  if (a.condition === 'moves_pct' || a.level === null || a.level === undefined) return null;
+  if (a.condition === 'moves_pct' || isEventAlert(a) || a.level === null || a.level === undefined)
+    return null;
   const price = lastPrice(a);
   return price === null ? null : (a.level - price) / price;
 }
 
-/** The Level column: "US$250.00", or "8% in 5 days" for a move alert. */
-export function levelText(
-  a: Pick<PriceAlertView, 'condition' | 'level' | 'pct' | 'window_days' | 'currency'>,
-): string {
+/** The Level column: "US$250.00", "8% in 5 days" for a move, "7 days ahead" for an event. */
+export function levelText(a: Rule): string {
+  if (isEventAlert(a)) {
+    const days = a.days_ahead ?? 1;
+    return days === 1 ? t('{days} day ahead', { days }) : t('{days} days ahead', { days });
+  }
   if (a.condition !== 'moves_pct') return formatPrice(a.level, a.currency);
   const days = a.window_days ?? 1;
   const pct = formatNumber(a.pct);

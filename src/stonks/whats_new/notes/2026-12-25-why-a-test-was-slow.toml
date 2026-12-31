@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "See why a test took long"
+el = "Δείτε γιατί άργησε μια δοκιμή"
+
+[body]
+en = "Each test now says where its time went, the slowest part first: reading prices, working out the signals, making the orders, filling them, or the final figures."
+el = "Κάθε δοκιμή λέει πλέον πού πήγε ο χρόνος της, με το πιο αργό μέρος πρώτο: ανάγνωση τιμών, υπολογισμός σημάτων, δημιουργία εντολών, εκτέλεσή τους ή οι τελικοί αριθμοί."

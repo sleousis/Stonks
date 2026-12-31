@@ -110,7 +110,7 @@
               }}
             </li>
             @if (pdt(); as p) {
-              <li data-testid="pdt">{{ 'Pattern day trader rule: {rule}' | t: { rule: p } }}</li>
+              <li data-testid="pdt">{{ 'Day trading rule: {rule}' | t: { rule: p } }}</li>
             }
           </ul>
           @if (a.reported_type !== 'margin') {

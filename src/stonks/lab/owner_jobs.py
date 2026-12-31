@@ -20,7 +20,7 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.lab.owner_jobs")
 
 #: Job kinds that spend lab compute: backtests, lab runs and their data
-#: fetch, sweeps, verify, signal IC, the Studio's tests and factor tearsheets.
+#: fetch, sweeps, verify, signal IC, the Studio's tests, factor benches and factor tearsheets.
 LAB_JOB_KINDS: frozenset[str] = frozenset(
     {
         "backtest",
@@ -31,7 +31,11 @@ LAB_JOB_KINDS: frozenset[str] = frozenset(
         "signal_ic",
         "studio_backtest",
         "studio_lab_run",
+        "studio_lockbox",
+        "factor_bench",
         "factor_tearsheet",
+        "factor_rank_test",
+        "ranking_model_train",
     }
 )
 

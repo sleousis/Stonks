@@ -76,8 +76,9 @@ _log = get_logger("stonks.backtest.options_engine")
 @dataclass(frozen=True)
 class OptionMarketData:
     """What an options backtest reads: raw closes per underlying (fills,
-    marks, exercise), the closes strategies see (split and dividend
-    adjusted when the source has them, P13), chain snapshots by
+    marks, exercise, and the spot strategies size and pick strikes with),
+    the closes their signals read (split and dividend adjusted when the
+    source has them, P13), chain snapshots by
     ``(underlying, day)``, corporate actions, and optionally the rate curve
     and dividend forecast model prices use (each filters to what was known
     on the pricing day)."""
@@ -172,6 +173,24 @@ class _RiskPolicy:
     rules: Any
 
 
+def next_dividends(
+    actions: CorporateActions, underlyings: Sequence[str], day: date
+) -> dict[str, tuple[date, float]]:
+    """The next ex-date and amount per underlying, declared by ``day``."""
+    out: dict[str, tuple[date, float]] = {}
+    for underlying in underlyings:
+        for event in actions.for_ticker(underlying):
+            if (
+                isinstance(event, Dividend)
+                and event.ex_date > day
+                and event.declared_on is not None
+                and event.declared_on <= day
+            ):
+                out[underlying] = (event.ex_date, event.amount)
+                break
+    return out
+
+
 def _dropped(day: date, share: float) -> bool:
     if share <= 0:
         return False
@@ -233,22 +252,36 @@ class OptionsBacktester:
             for u in self._config.underlyings
         }
 
+    def _spots(self, day: date) -> dict[str, float]:
+        """The latest real close of each underlying on or before ``day``."""
+        out: dict[str, float] = {}
+        for u in self._config.underlyings:
+            closes = self._data.closes.get(u, {})
+            last = day if day in closes else max((d for d in closes if d < day), default=None)
+            if last is not None:
+                out[u] = closes[last]
+        return out
+
     def _next_dividends(self, day: date) -> dict[str, tuple[date, float]]:
         """The next ex-date and amount per underlying among the dividends
         declared on or before ``day``. A realised ex-date that was not yet
         announced, or has no declaration date, stays unknown (P12)."""
-        out: dict[str, tuple[date, float]] = {}
-        for underlying in self._config.underlyings:
-            for event in self._data.actions.for_ticker(underlying):
-                if (
-                    isinstance(event, Dividend)
-                    and event.ex_date > day
-                    and event.declared_on is not None
-                    and event.declared_on <= day
-                ):
-                    out[underlying] = (event.ex_date, event.amount)
-                    break
-        return out
+        return next_dividends(self._data.actions, self._config.underlyings, day)
+
+    # ---- one day, for a book kept elsewhere ------------------------------------------
+
+    def decide_on(self, ledger: OptionLedger, day: date, equity: float) -> list[ComboOrder]:
+        """The orders the strategy asks for on ``day`` with ``ledger`` as
+        its book. The daily run on paper and live decides with it
+        (``options/live``), so both follow the backtest's code."""
+        return self._build(self._decide(ledger, day, equity), ledger, day, equity)
+
+    def marks_on(
+        self, ledger: OptionLedger, day: date, spots: Mapping[str, float]
+    ) -> dict[str, float]:
+        """Per-share marks of the held options on ``day`` (a model price
+        where the day's chain has no quote)."""
+        return self._marks(ledger, self._quotes(day), spots, day, {}, {})
 
     # ---- the run -----------------------------------------------------------------
 
@@ -354,7 +387,7 @@ class OptionsBacktester:
             spot = spots.get(contract.underlying)
             quote = quotes.get(cid)
             if quote is not None:
-                a = analyze(quote, spot, market=self._market)
+                a = analyze(quote, spot, market=self._market, with_greeks=False)
                 if a.iv is not None:
                     last_iv[cid] = a.iv
                 if a.mark is not None:
@@ -415,6 +448,7 @@ class OptionsBacktester:
             next_dividends=self._next_dividends(day),
             rate=self._config.rate,
             market=self._market,
+            spots=self._spots(day),
         )
 
     def _decide(self, ledger: OptionLedger, day: date, equity: float) -> list[Any]:

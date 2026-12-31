@@ -221,6 +221,62 @@ def test_the_summary_reads_a_covering_index(state):
     assert "COVERING INDEX ix_backfill_units_summary" in _plan(state, SUMMARY_SQL)
 
 
+def test_the_refresh_figures_read_an_index(state):
+    from stonks.ingest.backfill.state import FETCHED_SQL
+
+    assert "COVERING INDEX ix_backfill_units_fetched" in _plan(state, FETCHED_SQL)
+
+
+def _finish(bstate, *specs):
+    bstate.add_units("p", specs)
+    for unit in bstate.next_units("p", 99):
+        bstate.mark_done(unit, calls=1, rows=1)
+
+
+def test_a_finished_unit_goes_back_in_the_queue_once_it_is_old(bstate, clock):
+    week = timedelta(days=7)
+    listed = [UnitSpec("A.US", "US"), UnitSpec("GONE.US", "US", refresh=False)]
+    _finish(bstate, *listed, UnitSpec("UNLISTED.US", "US"))
+    clock.now += week - timedelta(minutes=1)
+    assert not bstate.refresh_due("p", week)
+    bstate.add_units("p", listed, refresh_after=week)
+    assert bstate.next_units("p", 9) == []
+    fetched, clock.now = clock.now - week + timedelta(minutes=1), clock.now + timedelta(hours=1)
+    assert bstate.refresh_due("p", week)
+    assert not bstate.refresh_due("p", None)
+    # one new unit, which goes first however low its priority
+    bstate.add_units("p", [*listed, UnitSpec("NEW.LSE", "LSE", 9)], refresh_after=week)
+    new, old = bstate.next_units("p", 9)
+    assert (new.key, new.fetched_at) == ("NEW.LSE", None)
+    assert (old.key, old.fetched_at, old.rows, old.attempts) == ("A.US", fetched, 1, 0)
+    summary = bstate.summary()["p"]
+    assert (summary.refresh_left, summary.remaining, summary.fetched_at) == (1, 2, fetched)
+
+
+def test_a_refresh_that_failed_for_good_is_due_again_later(bstate, clock):
+    week = timedelta(days=7)
+    _finish(bstate, UnitSpec("A.US"))
+    clock.now += timedelta(days=8)
+    bstate.add_units("p", [UnitSpec("A.US")], refresh_after=week)
+    [unit] = bstate.next_units("p", 9)
+    assert bstate.mark_failure(
+        unit, error="down", calls=1, max_attempts=1, backoff=timedelta(0)
+    ) == ("failed")
+    assert not bstate.refresh_due("p", week)
+    clock.now += timedelta(days=8)
+    bstate.add_units("p", [UnitSpec("A.US")], refresh_after=week)
+    assert [u.key for u in bstate.next_units("p", 9)] == ["A.US"]
+
+
+def test_a_unit_that_never_worked_is_not_asked_again_by_itself(bstate, clock):
+    bstate.add_units("p", [UnitSpec("A.US")])
+    [unit] = bstate.next_units("p", 9)
+    bstate.mark_failure(unit, error="down", calls=1, max_attempts=1, backoff=timedelta(0))
+    clock.now += timedelta(days=99)
+    bstate.add_units("p", [UnitSpec("A.US")], refresh_after=timedelta(days=7))
+    assert bstate.next_units("p", 9) == []
+
+
 def test_crash_recovery_reads_only_the_units_in_flight(state):
     from stonks.ingest.backfill.state import IN_FLIGHT_SQL, PHASE_IN_FLIGHT_SQL
 

@@ -50,6 +50,7 @@ from stonks.core.entries import EntryFill
 from stonks.core.protocols import Strategy
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.orders import make_client_id
+from stonks.fx.units import price_scales
 from stonks.logging import get_logger
 from stonks.portfolio.unscored import hold_decided, unscored_holdings
 from stonks.production.corporate_actions import (
@@ -288,6 +289,7 @@ def _evaluate_one(
     strategy = strategies(strategy_id)
 
     orders: list[Order] = []
+    portfolio.last_decided = since
     if lake is not None:
         # a stop counts from the price this book paid, as in the real tick
         portfolio.entries = book_entries(
@@ -296,6 +298,7 @@ def _evaluate_one(
             portfolio.positions,
             as_of,
         )
+        portfolio.price_units = price_scales(lake, list(prices))
     if picks or held_tickers(portfolio.positions):
         decided = strategy.decide(picks, portfolio, prices, as_of)
         if failure is not None:

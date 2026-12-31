@@ -1,6 +1,6 @@
 # EDGAR filings
 
-SEC EDGAR is the primary source for US company filings. It is free and needs no key. Stonks reads four things from it, all point in time:
+SEC EDGAR is the primary source for US company filings. It is free and needs no key. Stonks reads these from it, all point in time:
 
 | What | Lake table | Used by |
 |------|------------|---------|
@@ -8,6 +8,7 @@ SEC EDGAR is the primary source for US company filings. It is free and needs no 
 | Form 4 insider trades, one row per line of the report | `insider_transactions` (with `known_at`) | the `insider_net_buying` factor, the swing strategies |
 | 13F holdings of institutional managers | `institutional_holdings` | your own research |
 | Statement figures as filed, each correction a new version | `filed_fact_versions` | point-in-time statement research, the load check |
+| The text of a filing, read when somebody asks | not stored | the assistant and MCP clients, to quote it |
 
 ```mermaid
 flowchart LR
@@ -39,7 +40,7 @@ uv run stonks ingest edgar --kinds holdings --filers 1067983 --since 2025-01-01
 - `--kinds` takes `filings`, `insiders`, `holdings` and `facts` (default `filings,insiders`).
 - Filings keep the forms in `[sources.edgar] forms` (8-K, 10-Q and 10-K by default).
 - Holdings name managers by CIK. A holding gets a ticker when the lake knows its CUSIP.
-- Each ticker or filer is one unit of the `ingest_runs` row. One bad document is skipped with a warning. The rest of the ticker still lands.
+- Each ticker or filer is one unit of the `ingest_runs` row. A document EDGAR does not have is skipped with a warning and the rest of the ticker still lands. When EDGAR refuses or fails half way through, the whole ticker is tried again, so no report goes missing without a word.
 
 ## Statement figures as filed
 
@@ -65,6 +66,27 @@ latest = as_filed_values(view.get_filed_facts(["AAPL.US"], line_items=["net_inco
 
 `version` is 1 for the value as first filed, 2 for the first correction, and so on.
 
+### Quarters the filings do not print
+
+A quarterly report prints cash flows from the start of the year, and nobody files a report for the fourth quarter. Stonks works both out from what is filed (`src/stonks/store/filed_quarters.py`): nine months less six is the third quarter, the year less nine months is the fourth. Every decision, screen and factor reads them like a printed figure.
+
+- Both inputs are the same element, in the same currency, from the same start. Figures per share are never subtracted.
+- The quarter counts from the day the last of its two inputs was known, and names that filing.
+- A quarter the company printed itself wins.
+- When only one of the two inputs was corrected, the quarter is empty until the other is corrected too. This also holds for a second correction of one input. The two would not stand on the same basis.
+
+Nothing new is stored. The quarters are worked out when they are read.
+
+### The last twelve months and ratios
+
+`GET /api/market/instruments/{ticker}/filed-accounts` gives a US company's quarters, years, last twelve months and basic ratios from its SEC filings alone. The assistant and MCP clients read it with `get_filed_accounts`.
+
+- Every figure lists the accession numbers of its filings. `worked_out` marks a figure Stonks worked out from others.
+- All amounts are in one currency, the one the company files most of its recent figures in.
+- The last twelve months are the year, when it just ended, or four quarters in a row of one element. Otherwise the line is left out.
+- The ratios are gross, operating, net and free cash flow margin, return on equity and on assets, current ratio, liabilities to assets, and long-term debt to equity. A ratio is left out when a figure is missing or the figure to divide by is zero or less.
+- With `as_of` the answer holds only what was filed by that day.
+
 ### Check the load
 
 The SEC publishes every quarter's filings as [financial statement data sets](https://www.sec.gov/dera/data/financial-statement-data-sets). Download one zip and compare:
@@ -84,7 +106,9 @@ uv run stonks audit filing-review draw --out review.csv [--filings 30 --correcte
 uv run stonks audit filing-review score review.csv [--required 150 --allowed-misses 2 --json review.json]
 ```
 
-`draw` picks filings at random, 10 of them later corrected, with five figures each as that filing reported them and a link to the filing on EDGAR. A person opens each filing and types the figure they read into `document_value`. `score` tallies the sheet: at least 148 of 150 figures must match within 0.5%, and it exits 1 while the review fails or is not finished. It also reports what share of the first filed values the data vendor's statements now report otherwise (more than 0.1% apart). That share is what storing figures as filed adds over a source that fills values back. If it is small, it says so.
+`draw` picks filings at random, 10 of them later corrected, with five figures each as that filing reported them and a link to the filing on EDGAR. A person opens each filing and types the figure they read into `document_value`. `score` tallies the sheet: at least 148 of 150 figures must match within 0.5%, and it exits 1 while the review fails or is not finished. It also reports what share of the first filed values the data vendor's statements now report otherwise (more than 0.1% apart). That share is what storing figures as filed adds over a source that fills values back. If it is small, it says so. The share is taken on the fixed 200 companies of the load check, or on `--tickers`.
+
+The console has the same review for admins under **Data, Filing review**. It draws the filings, hides each stored figure until a person has typed what the filing says, keeps every reading and shows the score and the vendor's share on one page.
 
 ### Sample check against a second source
 
@@ -110,6 +134,39 @@ prices = 300
 statements = 300
 min_price_rate = 0.99
 min_statement_rate = 0.97
+```
+
+## Quote a filing
+
+`GET /api/market/instruments/{ticker}/filing-text` gives passages of a filing to quote. The assistant and MCP clients read them with `get_filing_text`.
+
+- It takes the newest filing of a `form` (`10-K` by default) or one `accession_number`. With `as_of` it finds only what was filed by that day.
+- `section` names an item: `1A` for risk factors, `7` for the management's discussion, `2.02` for earnings in an 8-K. A 10-Q uses some numbers twice, so name the part as well: `Part II, Item 1A`. Without a section the answer lists the sections of the filing.
+- `find` keeps the passages that hold these words.
+- Each passage has its part, item, nearest heading, its number in the section, and a link that opens the filing at that place in most browsers.
+
+The filing must be in the stored list (`--kinds filings`). Its document is read from the SEC on the first question and the last four stay in memory. Nothing is stored. When the SEC does not answer, the question fails with a plain sentence and can be asked again.
+
+The text is written by the company, so it is outside text: the result names the fields that are data, and after reading it the assistant cannot change anything for the rest of that answer unless you asked for the change yourself.
+
+Only the main document is read. A press release attached to an 8-K and filings from before HTML are not.
+
+The reader and the 13F rules below are ported from [Vibe-Trading](../third_party/vibe-trading/README.md) (MIT).
+
+## Amended 13F reports
+
+A manager's quarter can be more than one report. The cover page of an amendment says what it does:
+
+- A **restatement** takes the place of everything filed before it for the quarter. A holding it leaves out is gone.
+- **New holdings** are added to what stands.
+- An amendment that does not say, or a second plain report, is left out and the quarter is flagged. Stonks does not guess.
+
+Every report stays stored. `get_institutional_holdings` gives the lines that stand, with a `resolution` for each quarter: `original`, `restated`, `extended`, `restated_and_extended`, `additions_only`, `unclear_amendment`, `unclear_second_report` or `unclear_amendment_only`. A decision made before an amendment was accepted still sees the earlier report. `get_institutional_holding_versions` gives every stored line.
+
+Reports stored before lake migration 044 do not say what they are. They count as plain reports, so a second one for a quarter is left out and flagged. Read them again to fill it in:
+
+```bash
+uv run stonks ingest edgar --kinds holdings --filers 1067983
 ```
 
 ## Insider trades and amendments
@@ -141,12 +198,12 @@ Do it when no lab run is waiting to be compared. The insider figures change, so 
 
 ## In the backfill
 
-The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.
+The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored. Every week the phase asks again for what was filed since its last fetch.
 
 ## Fair access
 
 - Every request carries your User-Agent.
-- Requests are spaced by `min_request_interval_seconds` (0.125, so 8 a second). The SEC allows 10.
+- Requests are spaced by `min_request_interval_seconds` (0.125, so 8 a second). The SEC allows 10. Everything in one process takes turns: the backfill, an ingest and a person who reads a filing.
 - A 429 or a server error backs off and retries.
 
 ## Point in time

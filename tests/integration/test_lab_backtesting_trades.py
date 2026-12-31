@@ -6,7 +6,9 @@ change in equity, whatever the costs, splits and dividends."""
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import date, datetime
 
 import numpy as np
@@ -15,6 +17,7 @@ import pytest
 
 from stonks.backtest.costs import AssetClassCosts, CostModelSettings
 from stonks.core.interval import Interval
+from stonks.core.timing import TIME_PARTS
 from stonks.core.types import Order, Portfolio
 from stonks.lab.backtesting import LAB_INITIAL_CASH, run_backtest, run_backtest_with_fills
 from stonks.lab.dataset import LabDataset
@@ -188,4 +191,35 @@ def test_two_engine_instances_keep_separate_ledgers(tmp_path):
     assert set(by_key) == {"0", "1"}
     assert not by_key["0"].is_open and by_key["0"].qty == 10.0
     assert by_key["1"].is_open and by_key["1"].qty == 5.0
+    lake.close()
+
+
+def test_a_backtest_says_where_its_time_went(tmp_path):
+    """REQ-LEAD-SPEED-6: every part is timed, and the parts are the whole."""
+    rng = np.random.default_rng(5)
+    days = [d.date() for d in pd.bdate_range("2024-01-02", periods=120)]
+    lake = _lake(tmp_path, 100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.02, 120))), days=days)
+    strat = Momentum({"lookback_days": 5, "threshold": 0.0, "allocation": 1.0})
+    started = time.perf_counter()
+    report = run_backtest(strat, _dataset(lake, days), (days[0], days[-1]))
+    elapsed = time.perf_counter() - started
+    seconds = report.timing.seconds()
+    assert all(seconds[part] > 0 for part in TIME_PARTS)
+    assert report.timing.total == pytest.approx(elapsed, abs=0.25)
+    assert report.timing.slowest in TIME_PARTS
+    # the time a run took is no part of its result
+    assert replace(report, timing=None) == report
+    lake.close()
+
+
+def test_a_slow_strategy_makes_scoring_the_slowest_part(tmp_path):
+    class _SlowScript(_Script):
+        def estimate_return(self, ticker, as_of, lake):
+            time.sleep(0.03)
+            return 1.0
+
+    lake = _lake(tmp_path, [100.0] * 12)
+    report = run_backtest(_SlowScript({DAYS[0]: 1.0}, {}), _dataset(lake), (DAYS[0], DAYS[-1]))
+    assert report.timing.slowest == "scoring"
+    assert report.timing.scoring >= 0.3
     lake.close()

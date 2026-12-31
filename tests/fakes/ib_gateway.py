@@ -36,6 +36,7 @@ from stonks.execution.brokers.ibkr.client import (
     IbContract,
     IbContractDetails,
     IbContractQuery,
+    IbDepth,
     IbExecution,
     IbLinkStatus,
     IbOptionEvent,
@@ -186,6 +187,9 @@ class FakeIbGateway:
         #: the shortable ticks by conId (roadmap 19.3)
         self.shortable_data: dict[int, IbShortability] = {}
         self.shortable_requests = 0
+        #: order books by conId (REQ-LEAD-TICK-5)
+        self.depth_data: dict[int, IbDepth] = {}
+        self.depth_requests: list[tuple[int, int]] = []
         self.no_market_data = False
         self.positions_by_account: dict[str, list[IbPosition]] = {}
         self.values_by_account: dict[str, list[IbAccountValue]] = {}
@@ -337,9 +341,11 @@ class FakeIbGateway:
     def set_cancel_origin(self, order_ref: str, origin: CancelOrigin | None) -> None:
         self._put(replace(self.trade(order_ref), cancel_origin=origin))
 
-    def set_status(self, order_ref: str, status: str, reason: str | None = None) -> None:
+    def set_status(
+        self, order_ref: str, status: str, reason: str | None = None, code: int | None = None
+    ) -> None:
         t = self.trade(order_ref)
-        self._put(replace(t, status=status, reason=reason))
+        self._put(replace(t, status=status, reason=reason, reason_code=code))
 
     def add_manual_order(self, symbol_details: IbContractDetails, quantity: float) -> IbTrade:
         """An order placed by hand in TWS: no orderRef."""
@@ -567,6 +573,7 @@ class FakeIbGateway:
 
     def server_time(self) -> datetime:
         self._need_connection()
+        self.competing = False  # as the real client: an answer ends the notice
         return self.now
 
     def contract_details(self, query: IbContractQuery) -> Sequence[IbContractDetails]:
@@ -737,6 +744,13 @@ class FakeIbGateway:
         self.shortable_requests += 1
         return [self.shortable_data[c.con_id] for c in contracts if c.con_id in self.shortable_data]
 
+    def depth(self, contracts: Sequence[IbContract], levels: int) -> Sequence[IbDepth]:
+        self._need_connection()
+        self.depth_requests += [(c.con_id, levels) for c in contracts]
+        if self.no_market_data:
+            raise IbApiError(354, "Requested market data is not subscribed")
+        return [self.depth_data[c.con_id] for c in contracts if c.con_id in self.depth_data]
+
     # ---- options (roadmap 17.8) -----------------------------------------------------
 
     def option_params(self, symbol: str, underlying_con_id: int) -> Sequence[IbOptionParams]:
@@ -852,6 +866,9 @@ class FakeIbSession:
 
     def shortability(self, contracts: Sequence[IbContract]) -> Sequence[IbShortability]:
         return self._via("shortability", contracts)
+
+    def depth(self, contracts: Sequence[IbContract], levels: int) -> Sequence[IbDepth]:
+        return self._via("depth", contracts, levels)
 
     def option_params(self, symbol: str, underlying_con_id: int) -> Sequence[IbOptionParams]:
         return self._via("option_params", symbol, underlying_con_id)

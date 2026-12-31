@@ -13,6 +13,14 @@ def test_signed_in_people_read_without_an_error():
     assert 0 < out["p50_ms"] <= out["p95_ms"] <= out["p99_ms"]
 
 
+def test_a_live_price_reaches_every_open_page_in_time():
+    """REQ-LEAD-LIVE-6, small: from the vendor's send, through the app's one
+    stream, to the pages of three people."""
+    out = bench_api.bench_prices(3, 3.0, symbols=50, think_seconds=0.2, settle_seconds=4.0)
+    assert out["prices"] >= 150 and out["p95_seconds"] < 2.0
+    assert out["reads"]["errors"] == 0
+
+
 def test_every_action_is_timed_to_its_answer():
     out = bench_api.bench_actions(2, batch=3, broker_seconds=0.05)
     for name in ("kill_switch", "ticket_approval", "preview_paper", "preview_live"):

@@ -331,18 +331,22 @@ services:
     mem_limit: ${STONKS_AI_MEMORY:-8g}
     # The chat's settings (CHAT-PERF-3): flash attention and an 8-bit KV
     # cache fit a 32k context on 10 GB, one request and one model at a time
-    # keep the GPU for the answer that runs. The healthcheck fails without them.
+    # keep the GPU for the answer that runs. The context length is the window
+    # of requests that name none (briefings and research go through /v1), so
+    # keep it the same as [assistant] num_ctx. The healthcheck fails without them.
     environment:
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: q8_0
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: "32768"
     healthcheck:
       test:
         - CMD-SHELL
         - >-
           [ "$$OLLAMA_FLASH_ATTENTION" = 1 ] && [ "$$OLLAMA_KV_CACHE_TYPE" = q8_0 ] &&
           [ "$$OLLAMA_NUM_PARALLEL" = 1 ] && [ "$$OLLAMA_MAX_LOADED_MODELS" = 1 ] &&
+          [ "$$OLLAMA_CONTEXT_LENGTH" = 32768 ] &&
           ollama list
       interval: 60s
       timeout: 10s
@@ -434,7 +438,7 @@ services:
   # output: the app redacts its own logs, nothing else does. Actions
   # (restart, shell) stay off: a restart here would skip the drain.
   dozzle:
-    image: amir20/dozzle:v11.6.6@sha256:c3760318c983f5766db1999e100b26bbc7772e9625afeb9ea2ee1b85b45b89a9
+    image: amir20/dozzle:v11.6.7@sha256:2bfe2e4a8616969a5a6e640a9c56919b11ac10257537d05ce4d250fede45a4b9
     profiles: ["dozzle"]
     restart: unless-stopped
     environment:

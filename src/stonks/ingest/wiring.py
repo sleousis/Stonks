@@ -6,11 +6,12 @@ rule, the ``[ingest.fallback]`` source for the primary, and the
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from stonks.ingest.pipeline import IngestPipeline
 from stonks.ingest.quality import BarQualityChecker
+from stonks.ingest.source_moves import moved_tickers
 from stonks.ingest.sources.base import DataSource
 from stonks.ingest.sources.registry import SourceConfigError, build_source
 from stonks.logging import get_logger
@@ -49,7 +50,30 @@ def build_ingest_pipeline(
         notifier=notifier if notifier is not None else notifier_from_settings(settings),
         adjustment_tolerance=settings.ensure.adjustment_tolerance,
         stop=stop,
+        moved=_moved(settings, source_factory),
     )
+
+
+def _moved(
+    settings: Settings, source_factory: SourceFactory
+) -> Callable[[str], Mapping[str, DataSource | Exception | None]]:
+    """The tickers that left a source for good, with the source that serves
+    them now. One that cannot be built fails its tickers: the old source
+    must not write into a series that moved."""
+
+    def read(source_id: str) -> dict[str, DataSource | Exception | None]:
+        built: dict[str, DataSource | Exception] = {}
+        out: dict[str, DataSource | Exception | None] = {}
+        for ticker, target in moved_tickers(settings.state.path, source_id).items():
+            if target not in built:
+                try:
+                    built[target] = source_factory(target, settings.sources)
+                except SourceConfigError as exc:
+                    built[target] = exc
+            out[ticker] = built[target]
+        return out
+
+    return read
 
 
 def _fallback(

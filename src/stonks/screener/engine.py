@@ -10,13 +10,14 @@
    (:class:`~stonks.screener.data.ScreenData`), with a progress step each.
 3. Filters drop tickers outside their bounds or without a value, then the
    rows are sorted and cut to ``limit``. The result counts what each filter
-   removed on its own (REQ-UNIV-SCR-25) and how fresh the data it read was
+   removed on its own (REQ-UNIV-SCR-25), the range of each filter's metric
+   over the candidates (REQ-UNIV-SCR-20) and how fresh the data it read was
    (REQ-UNIV-SCR-14).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Literal
 
@@ -78,6 +79,26 @@ class FilterDrop(BaseModel):
     removed: int
 
 
+class MetricRange(BaseModel):
+    """The lowest and highest value of one metric among the candidates,
+    before any metric filter (REQ-UNIV-SCR-20)."""
+
+    metric: str
+    #: ``None`` when no candidate has a value.
+    min: float | None = None
+    max: float | None = None
+    #: Candidates with a value.
+    count: int
+
+
+class MetricRanges(BaseModel):
+    as_of: date
+    candidates: int
+    #: The currency money metrics are in; ``None``: each instrument's own.
+    base_currency: str | None = None
+    ranges: list[MetricRange]
+
+
 class ScreenResult(BaseModel):
     as_of: date
     #: Tickers the rule (and the universe) kept before the metric filters.
@@ -102,6 +123,8 @@ class ScreenResult(BaseModel):
     #: first (ties in filter order): why a screen matched nothing
     #: (REQ-UNIV-SCR-25).
     filter_drops: list[FilterDrop] = []
+    #: The range of each filtered metric among the candidates.
+    metric_ranges: list[MetricRange] = []
     #: The newest daily bar the screen read (``None``: it read no prices).
     last_bar_date: date | None = None
     #: The newest statement period it read (``None``: it read none).
@@ -194,6 +217,40 @@ def filter_drops(spec: ScreenSpec, data: ScreenData, tickers: list[str]) -> list
     return sorted(drops, key=lambda d: -d.removed)
 
 
+def metric_range(data: ScreenData, metric: str) -> MetricRange:
+    """The lowest and highest value of ``metric`` over ``data``'s tickers."""
+    values = data.metric(metric).values()
+    return MetricRange(
+        metric=metric,
+        min=min(values, default=None),
+        max=max(values, default=None),
+        count=len(values),
+    )
+
+
+def metric_ranges(
+    lake: DuckDBLake,
+    spec: ScreenSpec,
+    metrics: Sequence[str],
+    as_of: date,
+    *,
+    max_candidates: int | None = None,
+) -> MetricRanges:
+    """The range of each metric among the candidates of ``spec`` (its metric
+    filters are not applied), for the hints next to the filter fields.
+    Raises as :func:`run_screen`."""
+    tickers = candidates(lake, spec, as_of)
+    if max_candidates is not None and len(tickers) > max_candidates:
+        raise TooManyCandidates(len(tickers), max_candidates)
+    data = _data(lake, spec, tickers, as_of)
+    return MetricRanges(
+        as_of=as_of,
+        candidates=len(tickers),
+        base_currency=spec.base_currency,
+        ranges=[metric_range(data, m) for m in dict.fromkeys(metrics)],
+    )
+
+
 def _matches(spec: ScreenSpec, data: ScreenData, tickers: list[str]) -> list[str]:
     kept = tickers
     for f in spec.filters:
@@ -258,6 +315,9 @@ def run_screen(
         base_currency=spec.base_currency,
         fx_missing=sorted(data.fx_missing | rule_fx_missing),
         filter_drops=filter_drops(spec, data, tickers),
+        metric_ranges=[
+            metric_range(data, m) for m in dict.fromkeys(f.metric for f in spec.filters)
+        ],
         last_bar_date=last_bar,
         last_statement_date=last_statement,
         last_session=session,
@@ -287,6 +347,7 @@ def _data(lake: DuckDBLake, spec: ScreenSpec, tickers: list[str], as_of: date) -
         as_of,
         base_currency=spec.base_currency,
         beta_benchmark=spec.beta_benchmark,
+        rankings=spec.rankings,
     )
 
 

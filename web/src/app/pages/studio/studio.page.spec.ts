@@ -345,4 +345,35 @@ describe('StudioPage', () => {
     await settle();
     expect(el.querySelector('.start-fails')?.textContent).toContain('When it fails: In a crash.');
   });
+
+  describe('a strategy as a file (REQ-FLOW-SHARE-1)', () => {
+    const pick = (text: string) => {
+      const input = { files: [new File([text], 's.json')] as unknown as FileList, value: 'x' };
+      return { input, done: fixture.componentInstance.importFile(input) };
+    };
+
+    it('opens it as a new draft and lets the same file be picked again', async () => {
+      await load([]);
+      const { input, done } = pick('{"format":"stonks.strategy"}');
+      const post = await nextRequest(controller, '/api/studio/imports', 'POST');
+      expect(post.request.body).toEqual({ file: { format: 'stonks.strategy' } });
+      post.flush({
+        draft_id: 'draft_new',
+        name: 'Dip',
+        earlier_checks: 0,
+        earlier_unknown: true,
+        missing_lists: [],
+      });
+      await done;
+      expect(navigate).toHaveBeenCalledWith(['/studio', 'draft_new']);
+      expect(input.value).toBe('');
+    });
+
+    it.each(['not json', '[1]', 'null'])('refuses %s without asking the server', async (text) => {
+      await load([]);
+      await pick(text).done;
+      fixture.detectChanges();
+      expect(el.querySelector('.import-error')!.textContent).toContain('not a strategy file');
+    });
+  });
 });

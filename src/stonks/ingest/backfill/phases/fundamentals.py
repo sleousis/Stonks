@@ -10,6 +10,7 @@ ones unless ``market_cap_delisted``) and insider transactions on the
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from datetime import timedelta
 from typing import Any
 
 from stonks.ingest.backfill.base import (
@@ -66,7 +67,11 @@ class FundamentalsPhase(BackfillPhase):
     phase_id = "fundamentals"
     order = 40
     title = "Fundamentals, profiles and holdings"
-    batch_size = 5
+    # The statements of a batch are one write, whose time hardly depends on
+    # how many companies it holds.
+    batch_size = 25
+    # a company reports once a quarter
+    refresh_after = timedelta(days=90)
 
     def __init__(self) -> None:
         #: ticker -> parts, filled when the phase lists its units (each run)
@@ -78,7 +83,9 @@ class FundamentalsPhase(BackfillPhase):
         for ticker, _cls, kind, delisted in rows:
             exchange = exchange_of(ticker)
             self._parts[ticker] = parts_for(kind, exchange, delisted, ctx.settings)
-            yield UnitSpec(ticker, exchange, instrument_priority(kind, delisted))
+            yield UnitSpec(
+                ticker, exchange, instrument_priority(kind, delisted), refresh=not delisted
+            )
 
     def _unit_parts(self, unit: Unit) -> tuple[CompanyPart, ...]:
         return self._parts.get(unit.key, ("profile", "statements"))

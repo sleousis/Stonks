@@ -23,6 +23,34 @@ describe('testReason', () => {
     ).toBe('It kept too little of its past return in the retests.');
   });
 
+  it('says why the look-ahead check passed or failed (REQ-LAB-SURV-18)', () => {
+    const clean =
+      'No look-ahead: all 24 signals on 3 days stayed the same with the data after each decision removed';
+    expect(
+      testReason(r('lookahead', true, `${clean}; warm-up: 250 bars of history are enough.`)),
+    ).toBe('Its signals stayed the same with the later data hidden.');
+    const warm = testReason(
+      r(
+        'lookahead',
+        true,
+        `${clean}; warm-up: 4 of 24 signals changed with only 250 bars of history, so results depend on where the data starts.`,
+      ),
+    );
+    expect(warm).toContain('Its signals stayed the same with the later data hidden.');
+    expect(warm).toContain('Some of its signals change with less history');
+    expect(
+      testReason(
+        r('lookahead', false, 'Look-ahead found: 9 of 24 signals changed when the data after'),
+      ),
+    ).toContain('could not have known on the day');
+    expect(
+      testReason(r('lookahead', false, 'Random results: 9 of 24 signals changed when the same')),
+    ).toContain('Give it a fixed seed');
+    expect(
+      testReason(r('lookahead', false, 'No signals on the 3 days checked, so look-ahead')),
+    ).toBe('It gave no signal on the days we checked, so we could not tell. Try a longer window.');
+  });
+
   it('never shows raw notes', () => {
     expect(testReason(r('period_stability', true, 'window=val'))).toBe(
       'It did about as well in each part of the window.',
@@ -41,6 +69,33 @@ describe('testReason', () => {
         ),
       ),
     ).toBe('It needs at least 10 tickers, this run had 8.');
+  });
+});
+
+describe('the figures of a ranking strategy', () => {
+  const say = (test_id: string, notes: string) => testReason({ test_id, passed: true, notes });
+
+  it('compares the run with and without the separate sell rank', () => {
+    expect(
+      say(
+        'rank_gap',
+        'With the separate sell rank the book traded 3.1 times its size a year, paid 0.40% in costs and returned +8.20%. Without it: 6.0 times, 0.90% and +7.10%.',
+      ),
+    ).toBe(
+      'With the sell rank it traded 3.1 times its size a year, paid 0.40% in costs and returned +8.20%. Without it: 6.0 times, 0.90% and +7.10%.',
+    );
+    expect(say('rank_gap', 'n/a: the strategy has no separate sell rank')).toBe(
+      'It has no separate sell rank to compare.',
+    );
+  });
+
+  it('says how much money its costs allow', () => {
+    expect(say('capacity', 'Costs double from 0.52% to 1.04% a year at about 48,000,000.')).toBe(
+      'Its costs double, from 0.52% to 1.04% a year, at about 48,000,000.',
+    );
+    expect(say('capacity', 'n/a: the strategy paid no costs')).toBe(
+      'It paid no trading costs, so there is no amount.',
+    );
   });
 });
 

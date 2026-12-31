@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from contextlib import suppress
-from datetime import UTC, date, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import httpx2
 import pytest
@@ -19,7 +21,7 @@ from stonks.scheduling.api_client import (
 )
 from stonks.scheduling.backends import BackendConfigError, build_executor
 from stonks.scheduling.config import SchedulerConfig, resolve_backend
-from stonks.scheduling.jobs import JobSpec, RunContext
+from stonks.scheduling.jobs import JobLeftRunning, JobSpec, RunContext
 from stonks.scheduling.local import LocalExecutor
 from stonks.scheduling.triggers import Fire, SessionTrigger
 
@@ -67,6 +69,7 @@ class FakeApi:
                     "status": status,
                     "error": self._error,
                     "error_detail": self._error_detail,
+                    "result": self._result or None,
                 },
             )
         if path.endswith("/jobs/job_1/result"):
@@ -470,3 +473,243 @@ def test_stop_abandons_the_wait():
     ex.bind_stop(stop)
     with pytest.raises(JobWaitTimeoutError, match="keeps running"):
         ex.execute(_ctx(ex, "tick", FRIDAY)[0])
+
+
+# ---- a slow update lets the lake go -----------------------------------------------------
+
+
+def test_an_update_given_up_on_is_asked_to_stop():
+    api = FakeApi(job_statuses=("running",))
+    now = [0.0]
+    ex, _ = _executor(api, monotonic=lambda: now[0])
+    ex._sleep = lambda seconds: now.__setitem__(0, now[0] + seconds)
+    ctx, _ = _ctx(ex, "ingest_prices", FRIDAY)
+    ctx = replace(ctx, spec=replace(ctx.spec, timeout=timedelta(minutes=1)))
+    with pytest.raises(JobWaitTimeoutError):
+        ex.execute(ctx)
+    assert now[0] < 65
+    assert ("POST", "/api/ingest/jobs/job_1/cancel", {}) in api.requests
+
+
+@pytest.mark.parametrize("down", [True, False])
+def test_an_outage_reaches_the_scheduler(down):
+    api = FakeApi(
+        job_statuses=("succeeded",),
+        result={
+            "run_id": 7,
+            "status": "error",
+            "tickers_ok": 0,
+            "tickers_failed": 9,
+            "outage": down,
+        },
+    )
+    ex, _ = _executor(api)
+    out = ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0])
+    assert out.status == "failed"
+    assert out.detail.get("outage", False) is down
+
+
+@pytest.mark.parametrize("down", [True, False])
+@pytest.mark.parametrize("backend", ["api", "in_process"])
+def test_a_job_that_failed_for_every_ticker_still_says_why(down, backend):
+    """REQ-DATA-ING-21: the job fails, and an outage is still asked again."""
+    from stonks.scheduling.api_backend import ingest_job_outcome
+    from stonks.scheduling.in_process import InProcessExecutor
+
+    said = "The data provider could not supply 9 of 9 items."
+    result = {"run_id": 7, "status": "error", "tickers_ok": 0, "tickers_failed": 9, "outage": down}
+    if backend == "api":
+        api = FakeApi(("failed",), error=said, result=result, error_detail="HTTPError: 422")
+        ex, _ = _executor(api)
+        out = ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0])
+    else:
+        job = SimpleNamespace(
+            id="job_1", status="failed", parked=False, error=said, error_detail="x", result=result
+        )
+        runner = SimpleNamespace(wait=lambda job_id, timeout, until_paused: job)
+        ex = InProcessExecutor(SimpleNamespace(runner=runner))
+        out = ingest_job_outcome(*ex.run_job(job, "ingest", None))
+    assert out.status == "failed" and out.detail["tickers_failed"] == 9
+    assert out.detail.get("outage", False) is down
+    assert down or out.detail["error"] == said
+
+
+@pytest.mark.parametrize(("slow", "cancelled"), [(True, ["job_1"]), (False, [])])
+def test_the_app_stops_a_slow_update_but_not_while_it_shuts_down(slow, cancelled):
+    """``wait`` returns early while the app stops: that job goes on later."""
+    import time
+
+    from stonks.scheduling.in_process import InProcessExecutor
+
+    asked: list[str] = []
+    job = SimpleNamespace(id="job_1", status="running", parked=False)
+
+    def wait(job_id: str, timeout: float, *, until_paused: bool) -> SimpleNamespace:
+        if slow:
+            time.sleep(timeout)
+        return job
+
+    runner = SimpleNamespace(wait=wait, cancel=asked.append)
+    ex = InProcessExecutor(SimpleNamespace(runner=runner))
+    with pytest.raises(JobWaitTimeoutError):
+        ex.run_job(job, "ingest", None, cancel_after=0.05)
+    assert asked == cancelled
+    with pytest.raises(JobWaitTimeoutError):
+        InProcessExecutor(SimpleNamespace(runner=runner), timeout_seconds=0.05).run_job(
+            job, "lab", None
+        )
+    assert asked == cancelled  # only an update the trading lane waits for
+
+
+# ---- an API that does not answer for a while -------------------------------------------
+
+
+class AwayApi(FakeApi):
+    """Answers a poll with each of ``answers`` in turn: a status code, "drop"
+    for a lost connection or "ok". The last one repeats."""
+
+    def __init__(self, *answers, path="/api/jobs/", **kw):
+        super().__init__(**kw)
+        self.answers = list(answers)
+        self.away_path = path
+
+    def handler(self, request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and self.away_path in request.url.path:
+            answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+            if answer == "drop":
+                raise httpx2.ReadTimeout("no answer")
+            if answer != "ok":
+                return httpx2.Response(answer, json={"title": "Service Unavailable"})
+        return super().handler(request)
+
+    @property
+    def started(self) -> int:
+        return sum(method == "POST" for method, _, _ in self.requests)
+
+
+STORED = {"run_id": 7, "status": "ok", "tickers_ok": 1, "tickers_failed": 0}
+
+
+def _timed(api: FakeApi) -> tuple[ApiExecutor, list[float]]:
+    """An executor whose waits move a clock of its own."""
+    now = [0.0]
+    ex, _ = _executor(api, monotonic=lambda: now[0])
+    ex._sleep = lambda seconds: now.__setitem__(0, now[0] + seconds)
+    return ex, now
+
+
+@pytest.mark.parametrize("answer", [502, 503, 504, "drop"])
+def test_a_poll_without_an_answer_does_not_end_the_run(answer):
+    """A short restart of the app: its job goes on after it."""
+    api = AwayApi("ok", *[answer] * 20, "ok", result=STORED)
+    ex, _ = _timed(api)
+    out = ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0])
+    assert out.status == "succeeded" and out.detail["ingest_run_id"] == 7
+    assert api.started == 1
+
+
+def test_a_finished_job_whose_result_is_not_there_yet_is_asked_again():
+    api = AwayApi(503, "drop", "ok", path="/result", job_statuses=("succeeded",), result=STORED)
+    ex, _ = _timed(api)
+    assert ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0]).status == "succeeded"
+
+
+@pytest.mark.parametrize("answer", [401, 404, 500])
+def test_an_answer_that_says_no_ends_the_run(answer):
+    api = AwayApi(answer)
+    ex, _ = _timed(api)
+    with pytest.raises(SchedulerApiError):
+        ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0])
+
+
+def test_a_long_silence_ends_the_try_and_names_the_job():
+    api = AwayApi("ok", "drop")
+    ex, now = _timed(api)
+    with pytest.raises(JobLeftRunning, match="not known") as err:
+        ex.execute(_ctx(ex, "tick", FRIDAY)[0])
+    assert err.value.job_id == "job_1"
+    assert 5 * 60 <= now[0] <= 15 * 60
+
+
+def _scheduled(tmp_path, ex: ApiExecutor, retries: int):
+    from stonks.scheduling.runs import RunStore
+    from stonks.scheduling.scheduler import Scheduler
+
+    store = RunStore(tmp_path / "state.sqlite")
+    store.migrate()
+    spec = JobSpec("prices", "ingest_prices", SessionTrigger("XNYS"), retries=retries)
+    at = datetime(2026, 9, 25, 21, tzinfo=UTC)
+    notifier = Recorder()
+    scheduler = Scheduler(
+        [spec],
+        store,
+        settings=Settings(production={"universe": ["AAPL.US"]}),
+        notifier=notifier,
+        executor=ex,
+        sleep=lambda seconds: False,
+    )
+    fire = Fire(at - timedelta(minutes=1), FRIDAY, FRIDAY.isoformat())
+    return scheduler.run_one(spec, fire), store.get("prices", fire.key), notifier
+
+
+def test_a_retry_waits_for_the_job_the_last_try_left_at_work(tmp_path):
+    """The update runs once and spends the vendor's calls once."""
+    api = AwayApi("ok", *["drop"] * 420, "ok", result=STORED)
+    ex, _ = _timed(api)
+    result, row, notifier = _scheduled(tmp_path, ex, retries=3)
+    assert result.status == "succeeded" and row.detail["attempts"] == 2
+    assert row.detail["job_id"] == "job_1"
+    assert api.started == 1 and notifier.sent == []
+
+
+def test_a_run_that_lost_sight_of_its_job_is_reported_with_the_job(tmp_path):
+    ex, _ = _timed(AwayApi("ok", "drop"))
+    result, row, notifier = _scheduled(tmp_path, ex, retries=0)
+    assert result.status == "failed" and row.detail["job_id"] == "job_1"
+    [sent] = notifier.sent
+    assert "may still be running" in sent.message
+
+
+def test_a_retry_starts_a_new_job_when_the_app_lost_the_old_one(tmp_path):
+    api = AwayApi("ok", *["drop"] * 420, 404, "ok", result=STORED)
+    ex, _ = _timed(api)
+    result, _, _ = _scheduled(tmp_path, ex, retries=3)
+    assert result.status == "succeeded" and api.started == 2
+
+
+@pytest.mark.parametrize(("status", "posts"), [("running", 0), ("interrupted", 1)])
+def test_a_run_cut_off_with_the_scheduler_finds_its_job_or_starts_a_new_one(
+    tmp_path, status, posts
+):
+    """The app may have gone on alone, or have gone down too."""
+    from stonks.scheduling.runs import RunStore
+    from stonks.scheduling.scheduler import Scheduler
+
+    store = RunStore(tmp_path / "state.sqlite")
+    store.migrate()
+    spec = JobSpec("tick", "tick", SessionTrigger("XNYS"), repeat_interrupted=True)
+    fire = spec.trigger.next_fire(datetime(2026, 9, 25, tzinfo=UTC))
+    assert fire is not None
+    at = fire.scheduled_for
+    run_id = store.claim(spec, fire, instance_id="gone", now=at, catch_up=False)
+    first, _ = _executor(FakeApi(job_statuses=("running",)))
+    first._sleep = lambda seconds: (_ for _ in ()).throw(KeyboardInterrupt)
+    ctx, _ = _ctx(first, "tick", FRIDAY)
+    with pytest.raises(KeyboardInterrupt):
+        first.execute(replace(ctx, fire=fire, keep=lambda resume: store.keep(run_id, resume)))
+
+    api = FakeApi(job_statuses=(status, "succeeded"))
+    ex, _ = _executor(api)
+    now = at + timedelta(minutes=5)
+    scheduler = Scheduler(
+        [spec],
+        store,
+        settings=Settings(production={"universe": ["AAPL.US"]}),
+        notifier=Recorder(),
+        executor=ex,
+        clock=SimpleNamespace(now=lambda: now),
+    )
+    scheduler.start()
+    scheduler.run_pending()
+    assert store.get("tick", fire.key).id == run_id
+    assert sum(m == "POST" for m, _, _ in api.requests) == posts

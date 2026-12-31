@@ -11,7 +11,7 @@ account values, what-if answers and ticker snapshots.
   live data where there is a subscription and delayed data otherwise, and
   says which (``IbSnapshot.market_data_type``).
 - The error event keeps the link state: 1100 marks the link lost until a
-  1101 or 1102, 10197 marks a competing session until the next connect.
+  1101 or 1102, 10197 marks a competing session until the server time is read.
   An order's own error (201, 110, 103, ...) is raised from ``place_order``.
 - ``place_order`` waits until IBKR acknowledges the order (a status past
   ``PendingSubmit``) or rejects it. No answer in time raises
@@ -43,6 +43,8 @@ from typing import Any, cast
 from ib_async import IB, ComboLeg, Contract, TagValue
 from ib_async import Order as IbAsyncOrder
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.execution.brokers.base import MAX_DEPTH_TICKERS
 from stonks.execution.brokers.ibkr.client import (
     IbAccountValue,
     IbAction,
@@ -52,6 +54,7 @@ from stonks.execution.brokers.ibkr.client import (
     IbContract,
     IbContractDetails,
     IbContractQuery,
+    IbDepth,
     IbEndpoint,
     IbExecution,
     IbLinkStatus,
@@ -91,6 +94,20 @@ _PACE_RATE = 25.0
 _PACE_BURST = 15.0
 #: Generic tick list for the shortable indicator and shares.
 _SHORTABLE_TICKS = "236"
+#: How long a book may take to arrive, and how long to wait for more levels
+#: once both sides have one.
+_DEPTH_WAIT_SECONDS = 2.0
+_DEPTH_SETTLE_SECONDS = 0.4
+_DEPTH_SLOTS: dict[tuple[str, int], threading.BoundedSemaphore] = {}
+_DEPTH_LOCK = threading.Lock()
+
+
+def _depth_slots(endpoint: IbEndpoint) -> threading.BoundedSemaphore:
+    """The market depth allowance of one gateway, for every session on it."""
+    with _DEPTH_LOCK:
+        return _DEPTH_SLOTS.setdefault(
+            (endpoint.host, endpoint.port), threading.BoundedSemaphore(MAX_DEPTH_TICKERS)
+        )
 
 
 class IbAsyncClient:
@@ -112,9 +129,14 @@ class IbAsyncClient:
         self._connecting = threading.Lock()
         self._link_ok = True
         self._competing = False
+        #: 10197 notices so far: one that comes during a read outlives it.
+        self._competing_notices = 0
         self._last_error: tuple[int, str] | None = None
         self._connects = 0
         self._req_errors: dict[int, tuple[int, str]] = {}
+        #: conId -> who reads its book. ib_async keeps one stream a contract,
+        #: so the first reader to finish would end it for the others.
+        self._book_turns: dict[int, threading.Lock] = {}
         self.ib: Any = self._thread.call(ib_factory, endpoint.request_timeout)
         self.ib.errorEvent += self._on_error
         #: permId -> IBKR's completed status text (who cancelled it)
@@ -149,6 +171,7 @@ class IbAsyncClient:
                 self._link_ok = True
             elif code == 10197:
                 self._competing = True
+                self._competing_notices += 1
             if not is_info(code):
                 self._last_error = (code, message)
                 if req_id >= 0:
@@ -191,6 +214,10 @@ class IbAsyncClient:
                     clientId=ep.client_id,
                     timeout=ep.connect_timeout,
                     readonly=ep.readonly,
+                    # without it a start-up read that times out is only
+                    # logged, and the account reads as empty. A read-only
+                    # role (health, stream) uses none of those reads.
+                    raiseSyncErrors=not ep.readonly,
                 ),
                 ep.connect_timeout + 2.0,
             )
@@ -239,10 +266,12 @@ class IbAsyncClient:
             self._pacing.charge()
         return self._thread.call(fn, self.endpoint.request_timeout)
 
-    def _run(self, factory: Callable[[], Any], *, messages: int = 1) -> Any:
+    def _run(
+        self, factory: Callable[[], Any], *, messages: int = 1, timeout: float | None = None
+    ) -> Any:
         self._need()
         self._pacing.acquire(max(1, messages))
-        return self._thread.run(factory, self.endpoint.request_timeout)
+        return self._thread.run(factory, timeout or self.endpoint.request_timeout)
 
     # ---- reads -----------------------------------------------------------------------
 
@@ -250,7 +279,15 @@ class IbAsyncClient:
         return [str(a) for a in self._call(self.ib.managedAccounts)]
 
     def server_time(self) -> datetime:
-        return _utc(self._run(self.ib.reqCurrentTimeAsync))
+        """IBKR's time. An answer also ends a competing session notice
+        (10197), which IBKR sends with a quote and never takes back."""
+        with self._lock:
+            notices = self._competing_notices
+        now = _utc(self._run(self.ib.reqCurrentTimeAsync))
+        with self._lock:
+            if notices == self._competing_notices:
+                self._competing = False
+        return now
 
     def contract_details(self, query: IbContractQuery) -> Sequence[IbContractDetails]:
         found = self._run(lambda: self.ib.reqContractDetailsAsync(query_contract(query)))
@@ -293,9 +330,39 @@ class IbAsyncClient:
         return from_order_state(state)
 
     def snapshots(self, contracts: Sequence[IbContract]) -> Sequence[IbSnapshot]:
+        return [from_ticker(t) for t in self._tickers(contracts)]
+
+    def _tickers(self, contracts: Sequence[IbContract]) -> list[Any]:
+        """One snapshot per contract, those that answered in time. A quiet
+        one is left out and never costs the others theirs. Raises when none
+        answered."""
         wanted = [to_contract(c) for c in contracts]
-        tickers = self._run(lambda: self.ib.reqTickersAsync(*wanted), messages=len(wanted))
-        return [from_ticker(t) for t in _items(tickers)]
+        if not wanted:
+            return []
+        limit = self.endpoint.snapshot_timeout
+
+        async def collect() -> list[Any]:
+            tasks = [asyncio.ensure_future(self.ib.reqTickersAsync(c)) for c in wanted]
+            try:
+                await asyncio.wait(tasks, timeout=limit)
+            finally:
+                for task in tasks:
+                    task.cancel()  # does nothing to one that is done
+            ended = [t for t in tasks if t.done() and not t.cancelled()]
+            answered = [t for t in ended if t.exception() is None]
+            if not answered:
+                failed = next((e for t in ended if (e := t.exception()) is not None), None)
+                raise failed or TimeoutError(f"no quote in {limit:g} s")
+            if len(answered) < len(wanted):
+                _log.warning(
+                    "ibkr.snapshots.incomplete",
+                    missing=[w.conId for w, t in zip(wanted, tasks, strict=True)
+                             if t not in answered],
+                    asked=len(wanted),
+                )  # fmt: skip
+            return [ticker for t in answered for ticker in _items(t.result())]
+
+        return self._run(collect, messages=len(wanted), timeout=limit + 2.0)
 
     def shortability(self, contracts: Sequence[IbContract]) -> Sequence[IbShortability]:
         """The shortable ticks (generic tick 236) of each contract. IBKR
@@ -324,6 +391,71 @@ class IbAsyncClient:
         # one message to subscribe and one to cancel each
         return self._run(collect, messages=2 * len(wanted))
 
+    def depth(self, contracts: Sequence[IbContract], levels: int) -> Sequence[IbDepth]:
+        """The order book of each contract (REQ-LEAD-TICK-5). IBKR streams
+        it, so this subscribes, waits until the book is there and cancels
+        again. A login without market depth gets an error and an empty book.
+        IBKR allows three books at a time for one login, whatever the number
+        of sessions: the slots are shared by gateway. Threads that share this
+        session take turns at one contract. A contract that gets no turn or
+        no slot in time is left out."""
+        slots = _depth_slots(self.endpoint)
+        found: list[IbDepth] = []
+        for contract in contracts:
+            with self._lock:
+                turn = self._book_turns.setdefault(contract.con_id, threading.Lock())
+            if not turn.acquire(timeout=_DEPTH_WAIT_SECONDS):
+                _log.info("ibkr.depth.busy", con_id=contract.con_id)
+                continue
+            try:
+                if not slots.acquire(timeout=_DEPTH_WAIT_SECONDS):
+                    _log.info("ibkr.depth.busy", con_id=contract.con_id)
+                    continue
+                try:
+                    found.append(self._one_book(to_contract(contract), levels))
+                finally:
+                    slots.release()
+            finally:
+                turn.release()
+        return found
+
+    def _one_book(self, contract: Contract, levels: int) -> IbDepth:
+        smart = contract.exchange == "SMART"
+        wait = min(_DEPTH_WAIT_SECONDS, max(0.1, self.endpoint.request_timeout * 0.8))
+        with self._lock:
+            known_errors = set(self._req_errors)
+
+        def refused() -> bool:
+            with self._lock:
+                return any(
+                    classify(code) == "no_market_data"
+                    for req_id, (code, _) in self._req_errors.items()
+                    if req_id not in known_errors
+                )
+
+        async def collect() -> IbDepth:
+            ticker = self.ib.reqMktDepth(contract, levels, smart)
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + wait
+            settled: float | None = None
+            try:
+                while loop.time() < deadline:
+                    rows = (len(ticker.domBids), len(ticker.domAsks))
+                    # An error counts only while the book is empty: other
+                    # requests of a shared session get errors too.
+                    if min(rows) >= levels or (max(rows) == 0 and refused()):
+                        break
+                    if min(rows) > 0:  # a thin book never has every level
+                        settled = settled or loop.time() + _DEPTH_SETTLE_SECONDS
+                        if loop.time() >= settled:
+                            break
+                    await asyncio.sleep(_ACK_POLL_SECONDS)
+                return from_depth(contract.conId, ticker, levels)
+            finally:
+                self.ib.cancelMktDepth(contract, smart)
+
+        return self._run(collect)
+
     # ---- options (roadmap 17.8) -----------------------------------------------------
 
     def option_params(self, symbol: str, underlying_con_id: int) -> Sequence[IbOptionParams]:
@@ -337,9 +469,7 @@ class IbAsyncClient:
     def option_snapshots(self, contracts: Sequence[IbContract]) -> Sequence[IbOptionSnapshot]:
         """Option quotes with IBKR's model Greeks. Live values need the
         OPRA market data add-on, else IBKR sends delayed ones (type 3)."""
-        wanted = [to_contract(c) for c in contracts]
-        tickers = self._run(lambda: self.ib.reqTickersAsync(*wanted), messages=len(wanted))
-        return [from_option_ticker(t) for t in _items(tickers)]
+        return [from_option_ticker(t) for t in self._tickers(contracts)]
 
     # ---- orders ----------------------------------------------------------------------
 
@@ -600,10 +730,7 @@ def from_trade(t: Any, *, completed_status: str | None = None) -> IbTrade:
     filled = _opt(status.filled) or 0.0
     if filled <= 0:
         filled = _opt(order.filledQuantity) or 0.0
-    reason = next(
-        (str(e.message) for e in reversed(list(t.log or [])) if getattr(e, "errorCode", 0)),
-        None,
-    )
+    last_error = next((e for e in reversed(list(t.log or [])) if getattr(e, "errorCode", 0)), None)
     action: IbAction = "BUY" if str(order.action).upper() == "BUY" else "SELL"
     avg = _opt(status.avgFillPrice)
     return IbTrade(
@@ -618,7 +745,8 @@ def from_trade(t: Any, *, completed_status: str | None = None) -> IbTrade:
         avg_fill_price=avg if avg else None,
         tif=_text(order.tif),
         account=_text(order.account),
-        reason=reason,
+        reason=None if last_error is None else str(last_error.message),
+        reason_code=None if last_error is None else int(last_error.errorCode),
         cancel_origin=cancel_origin(completed_status),
         client_id=int(order.clientId) if order.clientId is not None else None,
     )
@@ -680,6 +808,19 @@ def from_shortable(t: Any) -> IbShortability:
     indicator = None if _missing(t.shortable) else float(t.shortable)
     shares = None if _missing(t.shortableShares) else float(t.shortableShares)
     return IbShortability(con_id=int(t.contract.conId), indicator=indicator, shares=shares)
+
+
+def from_depth(con_id: int, t: Any, levels: int) -> IbDepth:
+    def side(rows: Any) -> tuple[tuple[float, float], ...]:
+        return tuple((float(r.price), float(r.size)) for r in list(rows)[:levels])
+
+    when = getattr(t, "time", None)
+    return IbDepth(
+        con_id=int(con_id),
+        bids=side(t.domBids),
+        asks=side(t.domAsks),
+        time=_utc(when) if when is not None else SYSTEM_CLOCK.now(),
+    )
 
 
 def from_option_params(p: Any) -> IbOptionParams:

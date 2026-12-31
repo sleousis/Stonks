@@ -48,6 +48,8 @@ from stonks.api.routers.jobs import JobEvent
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.startup import StartupGate, StartupGateMiddleware
 from stonks.api.static import mount_spa
+from stonks.app import stream_host
+from stonks.app.console_events import SharedVersions
 from stonks.app.context import AppContext, SourceFactory
 from stonks.app.drain import exit_hook_set
 from stonks.app.error_codes import catalog as error_catalog
@@ -113,9 +115,9 @@ def create_app(
             # reaches a broker, a chat or a vendor.
             _log.info("api.rehearsal_mode")
             return
-        # The engine's launcher when [engine] run_in_app: the scheduler and
-        # the console then start the session on a thread of the app. Before
-        # the scheduler, whose first job may be engine_start.
+        # Intraday portfolios trade on a thread of this process, on the
+        # app's own prices, unless [engine] run_in_app is off. Before the
+        # scheduler, whose first job may be engine_start.
         svc.engine_host.start_hosted()
         # Hosts the scheduler loop when [scheduler].backend resolves to
         # in_process; a no-op otherwise.
@@ -131,8 +133,9 @@ def create_app(
         # The full backfill when [ingest.backfill] run_in_app (and
         # auto_start, or it was running when the app stopped).
         svc.backfill.start_hosted()
-        # The stream when [streaming] enabled and run_in_app.
-        svc.stream_host.start_hosted()
+        # Live prices when [streaming] enabled and run_in_app.
+        if stream_host.SERVE_STREAM_ENABLED:
+            svc.stream_host.start_hosted()
         # Held, parked and queued jobs start after the app serves (CD-57).
         svc.drain.resume_after_start()
         access_watch.start()
@@ -217,6 +220,7 @@ def create_app(
     app.state.access_watch = access_watch
     svc.asgi_app = app
     app.state.sse_poll_seconds = sse_poll_seconds
+    app.state.console_versions = SharedVersions()
     app.state.metrics_access = MetricsAccessConfig()
     # The one safety ceiling per credential (stonks.api.limits) and the kept
     # answers of POSTs with an Idempotency-Key (stonks.app.idempotency).

@@ -41,7 +41,7 @@ The alert opens the same steps in plain words in the console (`/help/runbooks#br
    ```
 
 3. Container running but not logged in: check your phone. A pending IBKR Mobile approval means the weekly login is waiting. See [gateway-reauth.md](gateway-reauth.md).
-4. Logs mention a competing session (code 10197): someone logged in with the gateway's username in TWS, the web portal or the app. Log that session out. The gateway must have its own username.
+4. Logs mention a competing session (code 10197): someone logged in with the gateway's username in TWS, the web portal or the app. Log that session out. The gateway must have its own username. Cancels and **Stop trading** still go out meanwhile. A new order waits until IBKR answers again.
 5. Logs mention 1100 (link to IBKR lost): IBKR's side is down. Wait. The gateway reconnects by itself and logs 1101 or 1102.
 6. Anything else: restart the gateway once.
 

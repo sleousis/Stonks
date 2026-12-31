@@ -19,7 +19,7 @@ from stonks.engine.sessions import NO_HALTS
 from stonks.engine.step import DecisionStep, StepBook
 from stonks.lab.dataset import LabDataset, data_tickers, listed_tickers
 from stonks.production.settings_builder import build_tick_settings
-from stonks.production.tick import _listed_names
+from stonks.production.tick import _pit_session
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import WHOLE_LAKE, PitSession, PointInTimeLake
 from stonks.strategies._common import strategy_view
@@ -116,7 +116,10 @@ def test_a_run_lists_what_a_lab_dataset_lists(lake, benchmark):
 
 def test_the_daily_run_lists_its_universe_and_the_labs_benchmark(lake):
     settings = Settings.model_validate({"lab": {"benchmark": "C.US"}})
-    assert _listed_names(build_tick_settings(settings, ["A.US"]), lake, DAY) == ("A.US", "C.US")
+    assert _pit_session(build_tick_settings(settings, ["A.US"]), lake, DAY).listed == (
+        "A.US",
+        "C.US",
+    )
 
 
 def test_a_run_over_a_few_tickers_ranks_them_in_the_configured_universe(lake):
@@ -125,13 +128,13 @@ def test_a_run_over_a_few_tickers_ranks_them_in_the_configured_universe(lake):
     )
     scoped = build_tick_settings(config, ["B.US", "C.US"], scoped=True)
     assert scoped.universe == ["B.US", "C.US"]
-    assert set(_listed_names(scoped, lake, DAY)) == {"A.US", "B.US", "C.US"}
+    assert set(_pit_session(scoped, lake, DAY).listed) == {"A.US", "B.US", "C.US"}
     # a stored universe with no members yet leaves the run its own tickers
     stored = Settings.model_validate(
         {"production": {"universe": "nobody"}, "lab": {"benchmark": "none"}}
     )
     scoped = build_tick_settings(stored, ["B.US"], scoped=True)
-    assert _listed_names(scoped, lake, DAY) == ("B.US",)
+    assert _pit_session(scoped, lake, DAY).listed == ("B.US",)
 
 
 def test_the_engine_step_lists_its_universe_unless_told_more(lake):

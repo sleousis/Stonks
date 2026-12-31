@@ -26,6 +26,7 @@ from stonks.accounts import Scope
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
+from stonks.app.price_currency import BOOK_CURRENCY, book_currency
 from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.app.stream import ENGINE_OFF
 from stonks.auth.policy import Permission, require
@@ -72,6 +73,7 @@ class EngineBookView(BaseModel):
     stopped: bool
     #: Today's intraday P&L of the portfolio (null before the first mark).
     pnl: float | None = None
+    currency: str | None = Field(default=None, description=BOOK_CURRENCY)
     day_return: float | None = None
     pnl_at: UtcDatetime | None = None
     #: The working orders, newest first. Empty for an admin looking at
@@ -212,13 +214,16 @@ class EngineBooksService:
         return EngineBookView(
             id=book.id,
             portfolio_id=book.portfolio_id,
-            strategies=list(book.strategies),
+            strategies=book.strategy_ids,
             broker=book.broker,
             tickers=sorted(book.tickers) or None,
             running=running,
             delayed_data=running and delayed,
             stopped=any(h.halt == "all" for h in halts),
             pnl=pnl.get("pnl"),
+            currency=book_currency(self._ctx, state, book.portfolio_id, converted=False)
+            if pnl
+            else None,
             day_return=pnl.get("day_return"),
             pnl_at=pnl.get("at"),
             open_orders=_open_orders(state, book.portfolio_id) if reads_orders else [],

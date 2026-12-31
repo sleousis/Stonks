@@ -114,6 +114,25 @@ export class FlowEditor {
     return this.opening;
   }
 
+  /**
+   * Rules to read and never change, such as a registered strategy's
+   * (REQ-FLOW-MIG-3). With no draft, no change can be sent.
+   */
+  show(rules: Pick<DraftFlow, 'document' | 'check' | 'clock' | 'notes'>, blocks: BlockCatalogue) {
+    this.draftId.set(null);
+    this.undoStack.set([]);
+    this.redoStack.set([]);
+    this.catalogue.set(blocks);
+    this.flow.set({
+      ...rules,
+      draft_id: '',
+      format: 'blocks',
+      left_out: [],
+      revision: '',
+      view: {},
+    });
+  }
+
   private async read(draftId: string): Promise<void> {
     if (this.draftId() !== draftId) {
       this.undoStack.set([]);
@@ -283,12 +302,12 @@ export class FlowEditor {
   private async refused(err: unknown, draftId: string): Promise<void> {
     if (err instanceof ApiError && err.code === 'draft_changed') {
       // Saved somewhere else first: show the newer one. This session's steps
-      // were made on the older one, so they go (revisions bring it back later).
+      // were made on the older one, so they go. Versions bring earlier ones back.
       this.undoStack.set([]);
       this.redoStack.set([]);
       this.refusal.set({
         message: t(
-          'This strategy was changed somewhere else, so it now shows the newer version. Make your change again.',
+          'This strategy was changed somewhere else, so it now shows the newer version. Make your change again. To go back to an earlier one, use Versions.',
         ),
         problems: [],
       });

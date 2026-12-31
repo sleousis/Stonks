@@ -22,6 +22,7 @@ from stonks.app.studio import (
     StudioService,
     studio_service,
 )
+from stonks.lab.lineage import LineageStore
 from tests.integration.app.test_studio import TREND, _lab
 
 
@@ -268,6 +269,64 @@ def test_a_copy_of_somebody_elses_strategy_keeps_back_their_months(studio, svc, 
     assert ends[_lineage(svc, own.id)] == "2026-01-14"
 
 
+def _saw(svc, draft_id: str, n: int, *, tries: int = 1) -> None:
+    """``n`` results of the draft somebody saw, each of ``tries`` settings."""
+    with svc.context.state() as state:
+        store = LineageStore(state)
+        lineage = _lineage(svc, draft_id)
+        for i in range(n):
+            look = store.open_look(
+                lineage,
+                f"{draft_id}-{i}",
+                meaning="m",
+                kind="backtest",
+                start=date(2020, 1, 1),
+                end=date(2023, 1, 1),
+            )
+            store.show(look, n_trials=tries)
+
+
+def test_a_copy_of_somebody_elses_strategy_keeps_their_count_in_view(studio, svc):
+    """REQ-LEAD-LIB-6: the best of twelve tries stays the best of twelve
+    tries. The copy's own count starts at nothing, and the author hears of
+    no copy."""
+    with svc.context.state() as state:
+        for user in ("usr_a", "usr_b", "usr_c"):
+            state.execute(
+                "INSERT INTO users (id, email, display_name, role, kind, status, created_at)"
+                " VALUES (?, ?, ?, 'trader', 'human', 'active', '2026-01-01T00:00:00+00:00')",
+                [user, f"{user}@example.com", user],
+            )
+    source = studio.create_draft(DraftCreate(name="Trend", spec=TREND), owner_id="usr_a")
+    _saw(svc, source.id, 3, tries=4)
+    sid = studio.register_draft(source.id, actor="user:usr_a").registered_strategy_id
+    copy = studio.draft_from_strategy(sid, owner_id="usr_b", actor="user:usr_b")
+    checks = studio.checks(copy.id)
+    assert (checks.n_checks, checks.n_checks_before, checks.n_checks_person) == (0, 3, 0)
+    with svc.context.state() as state:
+        store = LineageStore(state)
+        assert store.evidence(_lineage(svc, copy.id)).n_before == 12
+
+    # copied again: raised to the newest count, never added twice
+    _saw(svc, source.id, 4, tries=4)
+    again = studio.draft_from_strategy(sid, owner_id="usr_b", actor="user:usr_b")
+    assert studio.checks(again.id).n_checks_before == 4
+
+    # a copy of the copy carries both
+    _saw(svc, copy.id, 2)
+    theirs = studio.register_draft(copy.id, actor="user:usr_b").registered_strategy_id
+    third = studio.draft_from_strategy(theirs, owner_id="usr_c", actor="user:usr_c")
+    assert studio.checks(third.id).n_checks_before == 6
+
+    # the author's own copy is the same strategy, and nobody told them
+    own = studio.draft_from_strategy(sid, owner_id="usr_a", actor="user:usr_a")
+    assert studio.checks(own.id).n_checks_before == 0
+    with svc.context.state() as state:
+        told = state.sql("SELECT COUNT(*) FROM alerts")[0][0]
+        told += state.sql("SELECT COUNT(*) FROM notification_outbox")[0][0]
+    assert told == 0
+
+
 def test_a_code_strategy_cannot_start_a_rule_draft(studio, svc):
     with svc.context.state() as state:
         state.execute(
@@ -348,3 +407,86 @@ def test_a_draft_backtest_stands_next_to_a_ticker_and_the_equal_weight_universe(
     ew_only = svc.jobs.wait(studio.submit_backtest(draft.id, _bt(benchmark="EW")).id, timeout=120)
     assert ew_only.result["benchmark"]["name"] == "EW"
     assert ew_only.result["equal_weight"] is None
+
+
+# ---- versions in words (REQ-FLOW-VER-1, -3) ----------------------------------
+
+
+def _later(clock, **by) -> None:
+    clock.at += timedelta(**by)
+
+
+def test_each_version_says_what_it_changed(studio, clock):
+    draft = studio.create_draft(DraftCreate(name="Trend", spec=TREND))
+    _later(clock, minutes=11)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 7}})
+    _later(clock, minutes=11)
+    studio.update_draft(draft.id, DraftUpdate(name="Slow trend"))
+    page = studio.revisions(draft.id, limit=2, offset=0)
+    assert [[t.en for t in r.changes] for r in page.items] == [
+        ["Renamed to “Slow trend”."],
+        ["“Average price (7)”: “Length” went from 5 to 7."],
+    ]
+    first = studio.revisions(draft.id, limit=2, offset=2).items[0]
+    assert (first.number, first.changes, first.tested) == (1, [], False)
+
+
+def test_a_tested_version_is_never_changed_or_thinned_out(studio, svc, clock):
+    draft = studio.create_draft(DraftCreate(name="Trend", spec=TREND))
+    job = studio.submit_backtest(draft.id, _backtest())
+    # a minute later: it would join the version, but that one has a result
+    _later(clock, minutes=1)
+    for period in range(6, 16):
+        _edit_blocks(
+            studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": period}}
+        )
+        _later(clock, minutes=1)
+    items = studio.revisions(draft.id, limit=50, offset=0).items
+    assert [(r.number, r.tested) for r in items] == [(2, False), (1, True)]
+    with svc.context.state() as state:
+        assert state.sql("SELECT revision FROM draft_runs WHERE job_id = ?", [job.id])[0][0] == 1
+
+    for period in (20, 21, 22):  # three versions in one week, long ago
+        _later(clock, minutes=20)
+        _edit_blocks(
+            studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": period}}
+        )
+    _later(clock, days=100)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 30}})
+    kept = studio.revisions(draft.id, limit=50, offset=0).items
+    assert [r.number for r in kept] == [6, 5, 1]  # the newest, the week's last, the tested one
+
+
+def _backtest():
+    from stonks.app.studio import DraftBacktestRequest
+
+    return DraftBacktestRequest(
+        universe=["UP.US", "DOWN.US"], start=date(2025, 11, 1), end=date(2026, 4, 1)
+    )
+
+
+def test_two_versions_side_by_side(studio, svc, clock):
+    draft = studio.create_draft(DraftCreate(name="Trend", spec=TREND))
+    alone = studio.submit_backtest(draft.id, _backtest())
+    assert svc.jobs.wait(alone.id, timeout=120).status == "succeeded"
+    _later(clock, minutes=11)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 7}})
+    half = studio.versions.compare(draft.id, 2, 1)
+    assert (half.before.number, half.after.number) == (1, 2)
+    assert half.before.result is not None and half.after.result is None
+    assert half.caveat is not None and half.caveat.en.startswith("Test both versions")
+
+    second = studio.submit_backtest(draft.id, _backtest())
+    assert svc.jobs.wait(second.id, timeout=120).status == "succeeded"
+    both = studio.versions.compare(draft.id, 1, 2)
+    assert both.caveat is None
+    assert [c.kind for c in both.changes] == ["changed"]
+    assert both.before.result.job_id == alone.id and both.after.result.job_id == second.id
+    assert (both.before.result.n_checks, both.after.result.n_checks) == (1, 2)
+    # few trades: no Sharpe to compare
+    assert both.after.result.sharpe is None
+
+    with pytest.raises(NotFoundError):
+        studio.versions.compare(draft.id, 1, 9)
+    with pytest.raises(ValidationError):
+        studio.versions.compare(draft.id, 1, 1)

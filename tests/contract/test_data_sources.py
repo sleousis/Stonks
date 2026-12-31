@@ -25,6 +25,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Any
 
+import pandas as pd
 import pytest
 from pydantic import BaseModel
 
@@ -142,8 +143,22 @@ def test_an_empty_answer_is_no_rows(source_id: str, method: str) -> None:
     case = case_for(source_id)
     answer = ask(case.make("empty"), case, method)
     assert answer is not None
+    if isinstance(answer, pd.DataFrame):
+        assert answer.empty
     if isinstance(answer, list):
         assert answer == [] or answer == ask(case.make("down"), case, method)
+
+
+@pytest.mark.parametrize("source_id", [s for s, m in SERVED if m == "fetch_trades"])
+def test_trades_are_in_order_and_inside_the_window_asked_for(source_id: str) -> None:
+    case = case_for(source_id)
+    asked = arguments(case, "fetch_trades")
+    trades = ask(case.make("recorded"), case, "fetch_trades")
+    assert list(trades.columns) == ["timestamp", "price", "size", "seq"]
+    assert trades["timestamp"].is_monotonic_increasing
+    assert trades["timestamp"].min() >= asked["start"].replace(tzinfo=None)
+    assert trades["timestamp"].max() < asked["end"].replace(tzinfo=None)
+    assert (trades[["price", "size"]] > 0).all(axis=None)
 
 
 # ---- bars ----------------------------------------------------------------------------

@@ -190,6 +190,30 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
     ),
     ("factors ranking delete rks_1", [("DELETE", "/api/factors/rankings/rks_1", None)]),
     (
+        "factors ranktest rks_1 --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US",
+        [("POST", "/api/factors/rank-tests", {"factor": "rks_1", "universe": ["AAPL.US"]})],
+    ),
+    (
+        "factors bench classic --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US",
+        [("POST", "/api/factors/bench", {"factors": "classic", "universe": ["AAPL.US"]})],
+    ),
+    (
+        "factors ranking-model save ml --recipe recipe.json",
+        [("POST", "/api/factors/ranking-models", {"name": "ml"})],
+    ),
+    (
+        "factors ranking-model train rkm_1 --through 2025-12-31",
+        [("POST", "/api/factors/ranking-models/rkm_1/train", {"through": "2025-12-31"})],
+    ),
+    (
+        "factors ranking-model delete rkm_1",
+        [("DELETE", "/api/factors/ranking-models/rkm_1", None)],
+    ),
+    (
+        "ingest europe --tickers EX.PA --since 2022-01-01",
+        [("POST", "/api/ingest/runs", {"kind": "europe", "tickers": ["EX.PA"]})],
+    ),
+    (
         "screener universe cheap --screen scr_1 --mode snapshot",
         [("POST", "/api/screener/universes", {"screen_id": "scr_1", "refresh": True})],
     ),
@@ -201,6 +225,7 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         "price-alerts run --as-of 2026-01-02",
         [("POST", "/api/price-alerts/evaluate", {"as_of": "2026-01-02"})],
     ),
+    ("plans run", [("POST", "/api/plans/run", {})]),
     ("lab verify run_1", [("POST", "/api/lab/verify", {"targets": ["run_1"], "alert": False})]),
     (
         "registry retrain s_1 --force",
@@ -228,6 +253,16 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         "data quarantine release 7 --reason checked",
         [("POST", "/api/data/quarantine/7/release", {"reason": "checked"})],
     ),
+    (
+        "data source move AAPL.US --to yahoo --reason checked",
+        [
+            (
+                "POST",
+                "/api/source-moves",
+                {"ticker": "AAPL.US", "to_source": "yahoo", "from_source": "eodhd"},
+            )
+        ],
+    ),
     ("tick --dry-run --tickers AAPL.US", [("POST", "/api/ticks", {"dry_run": True})]),
     (
         "lab run momentum --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US --seed 3",
@@ -249,6 +284,11 @@ def _invoke(line: str) -> Any:
 
 @pytest.fixture
 def answers(app, tmp_path) -> FakeApp:
+    (tmp_path / "recipe.json").write_text(
+        '{"factors": "alpha158", "universe_id": "sp500", "first_cutoff": "2020-12-31",'
+        ' "last_cutoff": "2024-12-31"}',
+        encoding="utf-8",
+    )
     (tmp_path / "history.csv").write_text(
         "date,ticker,action\n2024-01-02,AAPL.US,add\n", encoding="utf-8"
     )
@@ -260,8 +300,12 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/universes/index-history": {"constituents": 1, "changes": 0},
         "/api/screener/screens": {"id": "scr_1", "name": "cheap"},
         "/api/factors/rankings": {"id": "rks_1", "name": "top", "factor_count": 1},
+        "/api/factors/ranking-models": {"id": "rkm_1", "name": "ml", "untrained": 1},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
         "/api/price-alerts/evaluate": alerts,
+        "/api/plans/run": dict.fromkeys(
+            ("plans", "worked", "skipped", "missed", "waiting", "failed"), 0
+        ),
         "/api/orders/manual": _ORDER,
         "/api/orders/c1/change": _ORDER,
         "/api/orders/c1/cancel": {"cancelled": True, "client_id": "c1", "status": "cancelled"},
@@ -276,6 +320,7 @@ def answers(app, tmp_path) -> FakeApp:
             "checks": [{"name": "freshness", "ok": True, "detail": "fresh"}],
         },
         "/api/ops/retention": {"rules": [{"rule": "r", "status": "done", "counts": {"rows": 1}}]},
+        "/api/source-moves": {"status": "active", "detail": "60 sessions agree"},
         "/api/data/quarantine/7/release": {
             "ticker": "AAPL.US",
             "timestamp": "2026-01-02",
@@ -396,15 +441,39 @@ def test_pinned_lab_params_go_along(app):
     assert app.calls[0][2]["strategy"]["params"] == {"lookback_days": 50}
 
 
+def test_the_day_of_the_options_strategies_runs_in_the_app(app):
+    """With no strategy there is no lake to open, so this one starts one."""
+    from stonks.accounts.portfolios import PortfolioRepository
+    from stonks.accounts.scope import Scope
+    from stonks.accounts.users import UserRepository
+    from stonks.options.live.strategy_runs import start_run
+    from stonks.store.state import SqliteState
+
+    with SqliteState(cli._settings().state.path) as state:
+        tess = UserRepository(state).create(display_name="Tess", role="trader", actor="test")
+        scope = Scope(user_id=tess.id, role="trader")
+        book = PortfolioRepository(state).create(scope, name="Paper", initial_cash=1_000.0)
+        start_run(state, book.id, "vertical_spread", {}, ["AAPL.US"], actor=scope.actor)
+    day = {"strategy": "vertical_spread", "status": "ok", "filled": 0, "tickets": 2}
+    app.answers["/api/options/runs/evaluate"] = {"skipped": False, "detail": {"osr_1": day}}
+    result = _invoke("options paper-day --as-of 2026-01-02")
+    assert result.exit_code == 0, result.output
+    assert app.calls == [("POST", "/api/options/runs/evaluate", {"as_of": "2026-01-02"})]
+    assert "vertical_spread: ok, 0 filled, 2 new" in result.output
+
+
 # ---- every command is in one of these groups -------------------------------------------
 
 #: Read the lake, or only print. While the app holds it they end with one
 #: sentence and exit code 3: the console and the API show the same thing.
 READS = {
-    "audit filed-facts", "audit filing-review draw", "audit filing-review score", "audit sample-check", "calendars earnings-check", "calendars news", "calendars show",
+    "audit filed-facts", "audit filing-review draw", "audit filing-review score", "audit sample-check",
+    "audit source-compare", "calendars earnings-check", "calendars news", "calendars show",
     "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
-    "factors rank-gap", "factors ranking list", "factors ranking scores", "factors ranking show",
+    "factors rank-gap", "factors ranking explain", "factors ranking-model list",
+    "factors ranking-model show", "factors ranking list", "factors ranking scores", "factors ranking show",
+    "factors ranking versions",
     "factors ranktest", "factors ranktest-verify", "factors show", "factors sources",
     "factors tearsheet",
     "factors values", "ingest exchanges",
@@ -413,7 +482,7 @@ READS = {
     "options chain", "options covered-calls", "options iv-history", "options strategies",
     "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
-    "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
+    "report", "retention show", "studio tradingview", "screener list", "screener metrics", "screener run", "tax dividends",
     "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe coverage",
     "universe history", "universe list", "universe listed", "universe members", "universe show",
     "registry swap-check", "registry calibration", "ops away",
@@ -421,16 +490,20 @@ READS = {
 #: Write the state database only, which takes many writers, so they work
 #: next to the running app.
 STATE_ONLY_GROUPS = {
-    "algos", "halts", "imports", "journal", "live", "price-alerts", "reconcile", "registry",
+    "algos", "halts", "imports", "journal", "live", "plans", "price-alerts", "reconcile", "registry",
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
     "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
-    "ideas",
+    "ideas", "options runs", "options paper-start", "options paper-stop",
+    "data source list", "data source decide",
+    # a folder of files, and the volumes for a guess when the lake is free
+    "raw-trades",
 }  # fmt: skip
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.
 APPS_OWN = {"db init", "tca refresh"}
-#: Talk to the running app by their own client (:mod:`stonks.cli_ops`).
-ASK_THE_APP = {"ops restart", "ops drain", "ops cancel", "ops status"}
+#: Talk to the running app by their own client (:mod:`stonks.cli_ops`,
+#: :mod:`stonks.cli_chat`).
+ASK_THE_APP = {"ops restart", "ops drain", "ops cancel", "ops status", "chat", "ask"}
 SERVERS = {"serve", "mcp"}
 
 
@@ -443,7 +516,7 @@ def _commands(command: Any, path: tuple[str, ...] = ()) -> list[str]:
 
 def test_every_command_is_classified():
     """A new command that writes the lake needs a way through the app."""
-    forwarded = {"plan confirm"}
+    forwarded = {"plan confirm", "options paper-day"}
     names = set(_commands(typer.main.get_command(cli.app)))
     for line, _ in FORWARDED:
         forwarded |= {name for name in names if line.startswith(f"{name} ") or line == name}

@@ -1,7 +1,7 @@
 # The assistant chat
 
-The assistant is a chat in the console that answers from your own Stonks
-data. It runs on a model server you host (Ollama by default, or
+The assistant is a chat in the console, and in your
+[terminal](#in-the-terminal), that answers from your own Stonks data. It runs on a model server you host (Ollama by default, or
 [Strata](operations.md#strata) for mixture of experts models), reads
 through the same tools as the MCP server, and acts as you. It never places
 an order: at most it suggests one, and you approve it in Approvals.
@@ -60,6 +60,64 @@ flowchart LR
   open for editing waits until you save or cancel, or for 5 minutes at most.
 - One person runs one turn at a time across all chats.
 
+## Tasks of your own
+
+A task is a question the assistant asks itself for you on a schedule. Open **Assistant, Tasks**.
+
+```mermaid
+flowchart LR
+  A[Its time comes] --> B[A read-only chat turn]
+  B --> C{Did it end well?}
+  C -- no --> F[You hear that it failed]
+  C -- yes --> D{Condition met and new data?}
+  D -- no --> S[Silent, chat archived]
+  D -- yes --> N[You get a notice, the answer is in the chat]
+```
+
+- **When:** at a time of your day, or some minutes before or after an exchange opens or closes. Exchange times follow holidays and early closes.
+- **Tell me only when:** optional, in your own words. The model checks it. When it does not say, you are told.
+- **Nothing new:** Stonks compares the data the tools returned with the last time you were told. The same data means no notice. The words of the answer do not count.
+- **Missed:** when Stonks was off, the model did not respond or it waited for more than 60 minutes, the run is missed. You hear it once a day, and it is not caught up.
+- **Limits:** ten tasks each, one at a time, at most once a day per task. **Pause all** holds your tasks and briefings.
+- **Safety:** a task only reads. It cannot draft, place or approve an order, or change a setting. It never waits for an answer from you.
+- **Notices** come through your alert channels as one fixed sentence, with no names or figures.
+
+## In the terminal
+
+The same chats work from a terminal, next to the console. Both commands talk to the running app with your personal API token, so set `STONKS_CLI_TOKEN` first (make one on your Profile page).
+
+```bash
+uv run stonks chat                       # a new chat
+uv run stonks chat --continue            # the chat you used last
+uv run stonks ask "How is my portfolio?" # one question, one answer
+```
+
+`--chat ID` goes on with one chat, `--model` picks the model and `--server URL` names another app.
+
+**`stonks chat`** writes the answer as it comes, with one short line for each thing it looked up. A chat you start here is in the console a moment later, and the other way round.
+
+| You want to | Do this |
+|---|---|
+| Send, or start a new line | Enter, or Alt+Enter |
+| Ask while it still answers | Type and press Enter. The message waits in the chat's queue. |
+| Stop the answer | Ctrl+C. The chat stays, and messages that waited come back to the line you type in. |
+| See the commands | `/help`, or type `/` and pick one with Tab |
+| Find or open a chat | `/chats`, `/chats risk`, `/chats 2`, `/search dividends` |
+| Pick a model or a skill | `/model NAME`, `/skills NAME`, or the skill's own name: `/portfolio-review` |
+| Keep a copy | `/export`, or `/export notes.json` |
+| Leave | `/quit` or Ctrl+D. A running answer goes on in the console. |
+
+**`stonks ask`** answers one question and ends, so it fits a script.
+
+- In a pipe or a file, stdout holds the answer and the tables it shows, as Markdown, and nothing else. The steps go to stderr. `--json` prints one JSON object: `answer`, `state` (`answered`, `incomplete`, `stopped`, `failed` or `waiting`), `note`, `chat_id`, `url`, `seconds`, `steps`, `tables`, `figures`, `changes`, `follow_ups`, `waiting`, and `suggested_orders`, which always say `"placed": false`.
+- Without a question it reads one from the pipe. A `-` adds the pipe to your words: `cat notes.txt | uv run stonks ask "What does this say about risk?" -`.
+- `--read-only` offers the assistant nothing that changes anything.
+- It ends with 0 when it answered, 1 when it did not, 2 for a wrong call and 4 when the answer waits for you ([exit codes](operations.md#exit-codes)). When Stonks does not run, stderr says so in one sentence and stdout stays empty.
+
+No yes is ever given in a terminal. A change that needs one, and every suggested order, is shown with the console page that takes it. You can say no with `/stop`, and answer a question with its number. The order ticket carries the PAPER or LIVE stamp, the order type, the last close and the risk checks. When a chat is about one portfolio, the line under the prompt names it with its stamp. Pick the portfolio in the console.
+
+It works in Windows Terminal, the old Windows console and Linux, in English and Greek, and keeps to `NO_COLOR`. Control codes in an answer, a news text or a file name are removed, so nothing the model reads can move your cursor or change your window.
+
 ## What it never does
 
 - It never registers, approves, swaps or retires a strategy or a model. It can
@@ -100,6 +158,13 @@ flowchart LR
   for example "it is in the lab category, which is off in this chat". The
   model's tool search finds a tool by its own name and says whether its
   category is on.
+- The assistant never uses a ticker from memory. A tool runs for a ticker you
+  wrote (`NVDA` or `NVDA.US`), attached with @ or picked, or for one a Stonks
+  result in the chat holds, such as a holding. For any other it searches
+  first or asks you, and the tool row says "Not run: the ticker has to be
+  looked up first". A company name or a code in small letters is searched. A
+  ticker in the news never counts. A suggested order is stricter: it takes
+  only a search result or an @ ticker.
 - A change with arguments its tool does not take is refused before any
   card reaches you, so a card never shows a call that cannot do what it says.
 - Asked to improve a Python strategy, the assistant tunes that strategy's
@@ -138,6 +203,11 @@ that turn and the files you attached.
 - A figure marked "Not from Stonks data" offers "Compute it". It asks the
   assistant to work the figure out with `compute_figure`, which does the sum
   in Stonks over values a tool returned in that turn.
+- `compute_figure` knows sixteen sums by name, for example yearly return,
+  P/E, dividend yield, market cap, net margin, free cash flow and risk to
+  reward. It traces each input to a value in the turn's results that is
+  called that, and refuses a made-up one, a P/E given as a price, or inputs
+  of two companies, two currencies or two reporting periods.
 - When more than a third of the numbers are not checked, the answer opens
   with "Most numbers here are not checked against Stonks data".
 - A figure of a ticker with prices set aside by the data checks, or of a lab
@@ -204,6 +274,12 @@ since you last looked sits where you left: an answer that finished or
 failed, a suggested order that expired or was approved or rejected
 elsewhere, a lab run the chat started that ended, and a trading halt that
 covers you. The chat counts as seen while it is open in a visible tab.
+
+A job a chat started (a lab run, a backtest, a research session) shows its end in
+that chat by itself, under the last answer: what ran, the verdict or the
+reason it failed, and a link to the result. No model writes it, so it also
+comes while the model is off. A job you cancelled adds nothing, and neither
+does one whose result the assistant already read to you.
 
 ## Languages
 

@@ -6,9 +6,10 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
@@ -17,7 +18,13 @@ from stonks.app.errors import LakeUnavailableError, NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
-from stonks.app.price_currency import Priced, model_book_currencies, price_views
+from stonks.app.price_currency import (
+    BOOK_CURRENCY,
+    Priced,
+    book_currency,
+    model_book_currencies,
+    price_views,
+)
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_figures import FigureReader, StrategyFigures
 from stonks.app.strategy_names import StrategyNamed
@@ -28,8 +35,16 @@ from stonks.core.progress import counted
 from stonks.fx import stale_rate_day
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
-from stonks.insights.models import ReturnFigure
-from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
+from stonks.insights.models import ReturnFigure, UnconfirmedInflow
+from stonks.insights.returns import (
+    mwr,
+    mwr_is_annualized,
+    net_flows,
+    twr,
+    unconfirmed,
+    value_change,
+)
+from stonks.ops import disk_encryption
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
 from stonks.production.live.stamp import BookStamps
@@ -38,13 +53,14 @@ from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.signup.mail_domain import MAIL_DOMAIN_WATCH, MailDomainWatch, sender_domain
 from stonks.slo.service import ServiceLevelsView, board
-from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
 
 
 class PnlRowView(BaseModel):
     day: date
-    total_value: float
+    total_value: float = Field(
+        description="In the `currency` of the series, `base_currency` in `base_rows`."
+    )
     #: ``None`` on the first row and across gaps longer than a long weekend.
     daily_change: float | None
     daily_return: float | None
@@ -61,7 +77,7 @@ class PnlCostSplitView(BaseModel):
 
     #: The value change before costs (null when the rows give no change).
     market: float | None
-    fees: float
+    fees: float = Field(description="In the `currency` of the series.")
     financing: float
     slippage: float
     #: The value change after costs, deposits and withdrawals taken out.
@@ -73,8 +89,8 @@ class PnlCorrectionView(BaseModel):
     day and the next were recomputed (REQ-PORT-PNL-19)."""
 
     day: date
-    previous_value: float
-    new_value: float
+    previous_value: float = Field(description="In the `currency` of the series.")
+    new_value: float = Field(description="In the `currency` of the series.")
     change: float
     #: Which writer changed it: ``tick`` (a rerun of that day),
     #: ``sync`` (a broker sync) or ``import`` (a statement import).
@@ -83,24 +99,44 @@ class PnlCorrectionView(BaseModel):
     recorded_at: UtcDatetime
 
 
+#: ``overview`` is the small answer for a first screen: every figure over the
+#: whole history, but only the last :data:`OVERVIEW_DAYS` of ``rows``.
+PnlView = Literal["full", "overview"]
+OVERVIEW_DAYS = 93
+
+
 class PnlSeries(BaseModel):
     """One row per day. ``strategy_id`` is ``None`` for the real portfolio
     and a shadow strategy's id for its virtual portfolio."""
 
     strategy_id: str | None
     rows: list[PnlRowView]
+    #: The first day of the history. Earlier than the first of ``rows`` when
+    #: the answer holds only the end of it (real portfolios only).
+    first_day: date | None = None
+    #: The worst ``drawdown`` of the whole range asked for, also when ``rows``
+    #: holds only the end of it (real portfolios only).
+    max_drawdown: float | None = None
+    #: The currency of ``rows``, ``costs`` and ``corrections``. For a model
+    #: book the one its instruments share.
+    currency: str | None = Field(default=None, description=BOOK_CURRENCY)
     #: The portfolio's base currency (real portfolios only, roadmap 20.5).
     base_currency: str | None = None
     #: The book trades real money (LIVE); false is paper money (PAPER).
     #: ``None`` for a shadow book, which is never money (CHAT-GENUI-7).
     live: bool | None = None
     #: ``rows`` revalued in the base currency: cash as is, each holding at
-    #: that day's close and FX rate. ``None`` for shadow books, or when a
-    #: held currency has no FX rate on some day (see ``fx_missing``).
+    #: that day's close and FX rate. ``None`` for shadow books, or when
+    #: a held currency has no FX rate on some day (see ``fx_missing``). The
+    #: ``overview`` does not work them out: null there says nothing about rates.
     base_rows: list[PnlRowView] | None = None
     fx_missing: list[str] = []
     #: Deposits less withdrawals inside the range of the rows (real portfolios).
     net_flows: float = 0.0
+    #: Cash that went up at the broker and is not confirmed as a deposit. It
+    #: is out of every return here, which are not final while one is listed
+    #: (REQ-LEAD-CASH-5).
+    unconfirmed_inflows: list[UnconfirmedInflow] = []
     #: Time-weighted return over the rows: deposits and withdrawals taken
     #: out, so a deposit is never profit (``cumulative_return`` is the plain
     #: change in value).
@@ -264,8 +300,9 @@ class OperationsService:
                 settings=self._ctx.settings,
                 lake_problem=problem,
             )
+        admin = sees_all(principal)
         return self._with_warnings(
-            _health_view(report, p.health, self._degraded(), admin=sees_all(principal))
+            _health_view(report, p.health, self._degraded(), admin=admin), admin=admin
         )
 
     def run_health(
@@ -327,10 +364,35 @@ class OperationsService:
             )
         return out
 
-    def _with_warnings(self, view: HealthReportView) -> HealthReportView:
+    def _with_warnings(self, view: HealthReportView, *, admin: bool = True) -> HealthReportView:
         return with_extra_checks(
-            view, [*self.signup_checks(), *self.mail_domain_checks(), *self.deploy_checks()]
+            view,
+            [
+                *self.signup_checks(),
+                *self.mail_domain_checks(),
+                *self.deploy_checks(),
+                *(self.disk_checks() if admin else []),
+            ],
         )
+
+    def disk_checks(
+        self, *, watch: disk_encryption.DiskEncryptionWatch | None = None
+    ) -> list[HealthCheckView]:
+        """``disk_encryption`` (REQ-QUAL-THR-3), for admins only: a warning
+        while a disk that holds the databases is not encrypted. No check
+        where the machine cannot tell."""
+        stores = self._ctx.settings
+        paths = [Path(stores.state.path), Path(stores.lake.path)]
+        found = (watch or disk_encryption.DISK_ENCRYPTION_WATCH).latest(paths)
+        if found is None:
+            return []
+        detail = (
+            "the disks that hold the data are encrypted"
+            if found
+            else "a disk that holds the data is not encrypted, or its encryption is paused."
+            " Turn on BitLocker or device encryption in the Windows settings"
+        )
+        return [HealthCheckView(name="disk_encryption", ok=found, detail=detail, warning=not found)]
 
     def deploy_checks(self) -> list[HealthCheckView]:
         """``deploys`` (REQ-OPS-CD-39): a warning when an update failed and
@@ -430,7 +492,11 @@ class OperationsService:
     # ---- P&L ---------------------------------------------------------------
 
     def pnl(
-        self, since: date | None = None, *, portfolio_id: str = DEFAULT_PORTFOLIO_ID
+        self,
+        since: date | None = None,
+        *,
+        portfolio_id: str = DEFAULT_PORTFOLIO_ID,
+        view: PnlView = "full",
     ) -> PnlSeries:
         """One portfolio's daily P&L. Callers resolve ``portfolio_id``
         through ``PortfolioService.resolve`` first."""
@@ -453,20 +519,36 @@ class OperationsService:
             corrections = load_corrections(state, portfolio_id, since=since)
             old_prices = old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
             live = BookStamps(state, self._ctx.settings).live(portfolio_id)
-        base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
+            currency = book_currency(self._ctx, state, portfolio_id)
+        shown = rows
+        base_rows, missing, fx_as_of = None, list[str](), None
+        if view == "overview":
+            shown = [r for r in rows if r.day >= rows[-1].day - timedelta(days=OVERVIEW_DAYS)]
+        else:
+            base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
         today = datetime.now(UTC).date()
-        headline = DayChangeView.of(rows, today=today, old_prices=old_prices)
+        held = [t for t, q in snapshots[-1].positions.items() if q] if snapshots else []
+        headline = DayChangeView.of(
+            rows, tickers=held, today=today, old_prices=old_prices, currency=currency
+        )
         return PnlSeries(
             strategy_id=None,
-            rows=[_pnl_view(r) for r in rows],
+            rows=[_pnl_view(r) for r in shown],
+            first_day=snapshots[0].day if snapshots else None,
+            max_drawdown=min((finite(r.drawdown) or 0.0 for r in rows), default=None),
+            currency=currency,
             base_currency=base,
             live=live,
             base_rows=base_rows,
             fx_missing=missing,
             net_flows=net_flows(points, flows),
+            unconfirmed_inflows=[
+                UnconfirmedInflow(day=f.day, amount=f.amount, currency=base)
+                for f in unconfirmed(points, flows)
+            ],
             twr=None if flow_missing else twr(points, flows),
             mwr=money_weighted,
             mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
@@ -503,37 +585,21 @@ class OperationsService:
         """The daily P&L in ``base`` (see :mod:`stonks.fx.valuation`), the
         currencies with no rate, and the oldest rate day behind the last value."""
         from stonks.fx import FxRates, load_fx_rates
-        from stonks.fx.valuation import CloseSeries, values_in_base
+        from stonks.fx.units import quote_units
+        from stonks.fx.valuation import CloseSeries, load_closes, values_in_base
         from stonks.production.pnl import daily_pnl
 
         tickers = sorted({t for s in snapshots for t in s.positions})
-        closes: dict[str, list[tuple[date, float]]] = {}
+        closes = CloseSeries({})
         currencies: dict[str, str] = {}
         fx = FxRates([])
         if tickers:
             with self._ctx.lake() as lake:
-                cur = lake.sql(
-                    "SELECT id, currency FROM instruments WHERE id = ANY(?)"
-                    " AND currency IS NOT NULL",
-                    [tickers],
-                )
-                currencies = {
-                    str(i): str(c) for i, c in zip(cur["id"], cur["currency"], strict=True)
-                }
+                currencies = quote_units(lake, tickers)
                 if any(c != base for c in currencies.values()):
-                    df = lake.sql(
-                        "SELECT ticker, date, close"
-                        f" FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?)"
-                        " AND close IS NOT NULL",
-                        [tickers],
-                    )
-                    for ticker, when, close in zip(
-                        df["ticker"], df["date"], df["close"], strict=True
-                    ):
-                        day = when.date() if isinstance(when, datetime) else when
-                        closes.setdefault(str(ticker), []).append((day, float(close)))
+                    closes = load_closes(lake, tickers, snapshots[0].day, snapshots[-1].day)
                     fx = load_fx_rates(lake, {*currencies.values(), base})
-        points, missing = values_in_base(snapshots, CloseSeries(closes), currencies, base, fx)
+        points, missing = values_in_base(snapshots, closes, currencies, base, fx)
         if points is None:
             return None, missing, None
         held = (
@@ -551,10 +617,12 @@ class OperationsService:
             if not known:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}")
             rows = load_pnl(state, since=since, strategy_id=strategy_id)
+            currency = model_book_currencies(self._ctx, state, [strategy_id]).get(strategy_id)
         as_of = rows[-1].day if rows else None
         return PnlSeries(
             strategy_id=strategy_id,
             rows=[_pnl_view(r) for r in rows],
+            currency=currency,
             as_of=as_of,
             stale=as_of is not None and stale_as_of(as_of, datetime.now(UTC).date()),
         )
@@ -715,10 +783,10 @@ def _snapshot_points(state: Any, portfolio_id: str) -> tuple[list[Any], str]:
 
 def _value_change(points: Sequence[tuple[date, float]], flows: Sequence[Any]) -> float | None:
     """The value change over ``points`` less the deposits and withdrawals
-    inside them (0 with one point, ``None`` without points)."""
+    inside them, confirmed or not (0 with one point, ``None`` without points)."""
     if len(points) < 2:
         return 0.0 if points else None
-    return points[-1][1] - points[0][1] - net_flows(points, flows)
+    return value_change(points, flows)
 
 
 def _pnl_view(row: PnlRow) -> PnlRowView:

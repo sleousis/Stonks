@@ -61,11 +61,9 @@ import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Any
-
-import pandas as pd
 
 from stonks.backtest.corporate_actions import (
     CorporateActionRecord,
@@ -75,11 +73,15 @@ from stonks.backtest.corporate_actions import (
 from stonks.core.corporate_actions import CorporateAction, CorporateActions, Dividend, Split
 from stonks.core.types import Portfolio
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
-from stonks.fx.units import price_scales, quote_scale
 from stonks.logging import get_logger
+from stonks.production.asked_price import ASKED_KEY
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.bars import prices_relation
-from stonks.store.corporate_actions import LakeCorporateActions, new_events
+from stonks.store.corporate_actions import (
+    LakeCorporateActions,
+    dividends_in_major,
+    new_events,
+)
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.corporate_actions")
@@ -95,32 +97,7 @@ def load_corporate_actions(lake: object, tickers: Iterable[str]) -> CorporateAct
     unique = sorted(set(tickers))
     if not unique:
         return CorporateActions()
-    return _in_major_units(lake, LakeCorporateActions(lake).load(unique))
-
-
-def _in_major_units(lake: Any, actions: CorporateActions) -> CorporateActions:
-    paying = [
-        t for t, evs in actions.by_ticker.items() if any(isinstance(e, Dividend) for e in evs)
-    ]
-    if not paying or not hasattr(lake, "sql"):
-        return actions
-    scales = price_scales(lake, paying)
-    # a dividend that names its own currency is in that one, not the quote's
-    named = {
-        (r.ticker, pd.Timestamp(r.ex_date).date()): quote_scale(r.currency)
-        for r in lake.sql(
-            "SELECT ticker, ex_date, currency FROM dividends"
-            " WHERE ticker = ANY(?) AND currency IS NOT NULL",
-            [paying],
-        ).itertuples(index=False)
-    }
-    return CorporateActions.from_events(
-        replace(e, amount=e.amount * named.get((e.ticker, e.ex_date), scales.get(e.ticker, 1.0)))
-        if isinstance(e, Dividend)
-        else e
-        for events in actions.by_ticker.values()
-        for e in events
-    )
+    return dividends_in_major(lake, LakeCorporateActions(lake).load(unique))
 
 
 def actions_reader(open_lake: Callable[[], AbstractContextManager[Any]]) -> ActionsFor:
@@ -639,10 +616,19 @@ def adjust_orders_for_splits(
 def _stop_rescale(state: SqliteState, ratio: float) -> tuple[str, list[float]]:
     """The ``stop_price`` part of a split's order update (migration 028): a
     working stop (a protective stop, roadmap 19.10) moves with the shares.
-    So does the arrival quote its fills are judged against (migration 144)."""
+    So does the arrival quote its fills are judged against (migration 144),
+    and the limit the person asked for (``production.asked_price``)."""
     known = {r["name"] for r in state.sql("SELECT name FROM pragma_table_info('orders')")}
     moved = [c for c in ("stop_price", "arrival_bid", "arrival_ask") if c in known]
-    return "".join(f", {c} = {c} / ?" for c in moved), [ratio] * len(moved)
+    sql, args = "".join(f", {c} = {c} / ?" for c in moved), [ratio] * len(moved)
+    if "decision_context_json" in known:
+        ctx, path = "decision_context_json", f"'$.{ASKED_KEY}.limit_price'"
+        sql += (
+            f", {ctx} = CASE WHEN json_valid({ctx}) AND json_extract({ctx}, {path}) IS NOT NULL"
+            f" THEN json_set({ctx}, {path}, json_extract({ctx}, {path}) / ?) ELSE {ctx} END"
+        )
+        args.append(ratio)
+    return sql, args
 
 
 def _rescale_fills(

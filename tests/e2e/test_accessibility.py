@@ -31,6 +31,7 @@ ADMIN_PAGES = (
     "/profile",
     "/portfolios",
     "/data/backfill",
+    "/data/filing-review",
     "/insights",
     "/insights/risk",
     "/insights/together",
@@ -66,6 +67,7 @@ ADMIN_PAGES = (
     f"/strategies/{ACTIVE_IDS['AAA.US']}/tearsheet",
     # Phase 19 and 20, and 22.6
     "/assistant",
+    "/assistant/tasks",
     "/insights/cash-flows",
     "/insights/report",
     "/insights/history",
@@ -89,6 +91,9 @@ ADMIN_PAGES = (
     "/calendar",
     "/screener",
     "/lab/factors",
+    "/lab/factors/bench",
+    "/lab/rankings",
+    "/lab/rankings/new",
     "/lab/research",
     # Phase 23
     "/journal",
@@ -177,12 +182,14 @@ def _expect_live_settings_refusals(visit) -> None:
 
 
 # Pages that hold an event stream open (the assistant follows the model slot's
-# events, CHAT-MODEL-2), so they never go network idle.
-LIVE_PATHS = ("/assistant",)
+# events, CHAT-MODEL-2), so they never go network idle. The tasks page under it
+# is a plain page with no composer.
+def is_live(path: str) -> bool:
+    return path.startswith("/assistant") and path != "/assistant/tasks"
 
 
 def _settle(page, path: str) -> None:
-    page.wait_for_load_state("load" if path.startswith(LIVE_PATHS) else "networkidle")
+    page.wait_for_load_state("load" if is_live(path) else "networkidle")
 
 
 #: What each viewport stands for when a page is zoomed. A 1280 x 800 window at
@@ -244,6 +251,23 @@ def test_every_page_is_accessible(browse, stack, viewport):
     _expect_live_settings_refusals(trader)
     found |= _audit(trader, _trader_pages(stack), "trader")
     assert not found, report(found)
+
+
+def test_a_ticker_link_in_a_table_is_a_full_target(browse, stack, viewport):
+    """REQ-UX-PHONE-4: the box itself is 24 px tall for a mouse and 44 px for
+    a finger, on a phone, a tablet and a wide screen."""
+    page = browse(stack.admin).go("/data")
+    links = page.locator("app-coverage-panel a.table-link.ticker")
+    expect(links.first).to_be_visible()
+    minimum = a11y.TOUCH_PX if viewport == "phone" else a11y.MOUSE_PX
+    low = {}
+    for width in (375, 768, 1440):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.evaluate(_TWO_FRAMES)
+        heights = links.evaluate_all("(all) => all.map((e) => e.getBoundingClientRect().height)")
+        if min(heights) < minimum:
+            low[width] = min(heights)
+    assert not low, f"under {minimum}px: {low}"
 
 
 def test_the_shell_opens_into_sheets_with_full_targets(browse, stack, viewport):

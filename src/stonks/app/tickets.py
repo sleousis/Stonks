@@ -24,7 +24,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal, NamedTuple
@@ -39,6 +39,7 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.order_costs import order_costs
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime
@@ -48,7 +49,8 @@ from stonks.auth.policy import POLICY, Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.options.live.notices import option_ticket_notices
-from stonks.production.live.stamp import BookStamps
+from stonks.production.asked_price import asked_price
+from stonks.production.live.stamp import BookStamps, SendsTo
 from stonks.production.tickets import (
     Ticket,
     TicketNotFound,
@@ -99,6 +101,44 @@ def _scope(who: Who) -> Scope:
     return who.scope if isinstance(who, Principal) else who
 
 
+class WorstLoss(BaseModel):
+    """The most the position an options strategy opens can lose, known
+    before entry (REQ-LEAD-OPT-3). One figure for the whole order: every
+    leg's ticket carries the same one."""
+
+    amount: float
+    currency: str
+    eur: float
+    covered_by: Literal["cash", "shares"] = Field(
+        description="What pays for it: free cash, or the shares the account holds."
+    )
+
+
+def _worst_loss(t: Ticket) -> WorstLoss | None:
+    p = t.preview
+    if p.get("max_loss") is None or p.get("max_loss_eur") is None:
+        return None
+    return WorstLoss(
+        amount=p["max_loss"],
+        currency=p["max_loss_currency"],
+        eur=p["max_loss_eur"],
+        covered_by=p["covered_by"],
+    )
+
+
+class PlanTicketCost(BaseModel):
+    """What a plan's buy should cost, in the plan's currency, worked out when
+    the ticket was written."""
+
+    currency: str
+    commission: float
+    conversion: float = Field(
+        description="Its part of the date's one currency conversion, by its money."
+    )
+    share: float = Field(description="Both over the money of the buy, as a fraction.")
+    warn: bool = Field(description="The cost is above 1% of the money.")
+
+
 class TicketView(StrategyNamed, BookStamped, Priced):
     """One order ticket: the order a live book decided, why, and what
     became of it."""
@@ -115,11 +155,28 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     quantity: float
     order_type: str
     limit_price: float | None
+    asked_order_type: str = Field(
+        default="market",
+        description="What the strategy asked for. A market order goes out as a limit at the "
+        "worst price the price band allows (price_limit).",
+    )
+    asked_limit_price: float | None = None
+    price_limit: float | None = Field(
+        default=None,
+        description="The worst price it may trade at, when the price band set it. Null when the "
+        "order goes out as asked.",
+    )
     position_effect: Literal["open", "close"] | None
     reference_price: float | None = Field(description="The price the book decided at.")
     notional: float | None = Field(description="quantity x (limit, else the reference price).")
     what_if: dict[str, Any] | None = Field(
         description="The broker's preview: commission and margin (when it has one)."
+    )
+    option_strategy: str | None = Field(
+        default=None, description="The options strategy that asked for it (REQ-LEAD-OPT-1)."
+    )
+    worst_loss: WorstLoss | None = Field(
+        default=None, description="Set on an order an options strategy opens."
     )
     reason: dict[str, Any] = Field(description="Signal score, rank, target weight, trigger.")
     rules: list[dict[str, Any]] = Field(description="The risk and account rules that touched it.")
@@ -130,6 +187,11 @@ class TicketView(StrategyNamed, BookStamped, Priced):
         )
     )
     status: TicketStatusName
+    sends_to: SendsTo = Field(
+        description="Where it goes once approved: broker (real money), broker_paper (the "
+        "broker's paper account) or none. None: the portfolio trades at no broker, so nothing "
+        "is sent and the ticket expires."
+    )
     submit_after: UtcDatetime
     expires_at: UtcDatetime = Field(description="The submit deadline: unsent, it expires.")
     decided_by: str | None
@@ -153,6 +215,9 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     estimated_costs: OrderCostEstimate | None = Field(
         default=None,
         description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
+    )
+    plan_cost: PlanTicketCost | None = Field(
+        default=None, description="Only on a regular investing plan's buy (REQ-LEAD-COST-1)."
     )
     exchange_time_zone: str | None = Field(
         default=None,
@@ -245,16 +310,26 @@ def _view(
         quantity=t.quantity,
         order_type=t.order.order_type,
         limit_price=t.limit_price,
+        **asked_price(
+            t.order.order_type,
+            t.limit_price,
+            ticker=t.ticker,
+            tick_id=t.tick_id,
+            context=t.order.decision_context,
+        ).fields(),
         position_effect=effect if effect in ("open", "close") else None,
         reference_price=reference,
         notional=t.preview.get("notional"),
         what_if=None if shared else t.preview.get("what_if"),
+        option_strategy=t.preview.get("option_strategy"),
+        worst_loss=None if shared else _worst_loss(t),
         shared_by=shared.owner_name if shared else None,
         shared_currency=shared.base_currency if shared else None,
         reason=reason,
         rules=rules,
         hold=t.hold,
         status=t.status,
+        sends_to=stamps.sends_to(t.portfolio_id),
         submit_after=t.submit_after,
         expires_at=t.expires_at,
         decided_by=t.decided_by,
@@ -274,9 +349,15 @@ def _view(
         )
         if costs is not None
         else None,
+        plan_cost=_plan_cost(reason),
         exchange_time_zone=exchange_zone(t.ticker),
         **stamps.get(t.portfolio_id, t.strategy_id).fields(),
     )
+
+
+def _plan_cost(reason: Mapping[str, Any]) -> PlanTicketCost | None:
+    found = reason.get("plan_cost")
+    return PlanTicketCost.model_validate(found) if isinstance(found, dict) else None
 
 
 class _Decision(NamedTuple):
@@ -338,9 +419,9 @@ class TicketService:
         #: or sent then (REQ-OPS-CD-51). The services share one.
         self.order_gate = OrderGate()
 
-    def _costs(self) -> OrderCostEstimator:
+    def _costs(self, tickets: Sequence[Ticket]) -> OrderCostEstimator:
         """The cost model the tickets' estimates come from (settings are re-read)."""
-        return OrderCostEstimator.from_settings(self._ctx.settings)
+        return order_costs(self._ctx, {t.ticker for t in tickets}, self._clock().date())
 
     # ---- reads ---------------------------------------------------------------------
 
@@ -367,7 +448,7 @@ class TicketService:
             ):
                 raise NotFoundError(f"portfolio {portfolio_id!r} not found")
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
-            costs = self._costs()
+            costs = self._costs(tickets)
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, tickets)
             views = [
@@ -394,7 +475,9 @@ class TicketService:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, [ticket])
-            view = _view(ticket, names, self._costs(), stamps=stamps, confirmed=sure, shared=theirs)
+            view = _view(
+                ticket, names, self._costs([ticket]), stamps=stamps, confirmed=sure, shared=theirs
+            )
         price_views(self._ctx, [view])
         return view
 
@@ -424,6 +507,7 @@ class TicketService:
         # positions never wait on the account checks.
         from stonks.accounts.real_money import require_real_money
 
+        self._count_splits(principal, body.ticket_ids)
         with self._ctx.state() as state, _errors():
             if not self._only_close(state, principal, body.ticket_ids):
                 if isinstance(principal, Principal):
@@ -435,6 +519,23 @@ class TicketService:
                     continuing=True,
                 )
         return self._decide(principal, body.ticket_ids, approve=True, reason=body.reason)
+
+    def _count_splits(self, principal: Who, ids: list[str]) -> None:
+        """Work waiting tickets out again after a split, so the yes is to
+        the shares that go out (REQ-LEAD-PLAN-12). A lake that cannot be
+        read leaves them as they are: the submit counts again."""
+        from stonks.production.ticket_splits import lake_split_reader, rescale_waiting_tickets
+
+        with self._ctx.state() as state, _errors():
+            mine = self._portfolios(state, principal)
+            books = {get_ticket(state, i).portfolio_id for i in ids} & mine.keys()
+            for portfolio_id in sorted(books):
+                rescale_waiting_tickets(
+                    state,
+                    lake_split_reader(self._ctx.lake),
+                    self._clock().date(),
+                    portfolio_id=portfolio_id,
+                )
 
     def _only_close(self, state: SqliteState, principal: Who, ids: list[str]) -> bool:
         from stonks.production.submit import _reduces
@@ -464,7 +565,7 @@ class TicketService:
                     now=self._clock(),
                     portfolio_ids=list(names),
                 )
-            costs = self._costs()
+            costs = self._costs(tickets)
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, tickets)
             views = [_view(t, names, costs, stamps=stamps, confirmed=sure) for t in tickets]
@@ -480,8 +581,10 @@ class TicketService:
         require(principal, Permission.OPERATIONS_RUN)
         from stonks.production.corporate_actions import actions_reader
         from stonks.production.live.gap import lake_quote_reader
+        from stonks.production.not_trading import not_trading_reader
         from stonks.production.settings_builder import submit_broker_opener
         from stonks.production.submit import submit_tickets
+        from stonks.production.ticket_splits import lake_split_reader, rescale_waiting_tickets
 
         with self.order_gate.send(), self._ctx.state() as state:
             settings = self._ctx.settings
@@ -491,6 +594,7 @@ class TicketService:
                 "order_ticket",
                 details={"reason": body.reason},
             )
+            rescale_waiting_tickets(state, lake_split_reader(self._ctx.lake), self._clock().date())
             result = submit_tickets(
                 state,
                 submit_broker_opener(settings, state),
@@ -498,6 +602,7 @@ class TicketService:
                 live=settings.production.live,
                 actions_for=actions_reader(self._ctx.lake),
                 lake_quotes=lake_quote_reader(self._ctx.lake),
+                not_trading=not_trading_reader(self._ctx.lake, settings.production.universe),
             )
         return TicketSubmitResult(
             sent=result.sent,

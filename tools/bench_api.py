@@ -1,6 +1,7 @@
 """Latency of the API as people use it (REQ-QUAL-PERF-1, REQ-QUAL-PERF-2).
 
     uv run python -m tools.benchmark reads --clients 20 --seconds 30
+    uv run python -m tools.benchmark prices --clients 20 --seconds 30
     uv run python -m tools.benchmark actions --samples 40 --broker-seconds 0.25
 
 Both start the seeded e2e server (``tests/e2e/stack.py``) in a temp folder
@@ -15,17 +16,23 @@ and talk to it over HTTP with real sessions. Nothing touches the network.
   through the broker's what-if. The broker is the fake one, and each call to
   it takes ``broker_seconds``.
 
+- ``bench_prices``: the same people with a page of live prices open each,
+  while a scripted vendor on this machine sends trades for 50 symbols
+  (REQ-LEAD-LIVE-6). It times every price from the vendor's send to the
+  open page, and the common pages read beside it.
+
 A failed request stops the benchmark: a fast error is not a fast answer.
 """
 
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -41,8 +48,15 @@ THINK_SECONDS = 1.0
 
 
 @contextmanager
-def seeded_server(env: Mapping[str, str | None] | None = None) -> Iterator[Stack]:
-    """The seeded e2e stack with its server running, gone afterwards."""
+def seeded_server(
+    env: Mapping[str, str | None] | None = None,
+    *,
+    aged: bool = False,
+    stream_url: str | None = None,
+) -> Iterator[Stack]:
+    """The seeded e2e stack with its server running, gone afterwards.
+    ``aged``: with a year of use in its state file. ``stream_url``: the
+    vendor whose live prices the app streams."""
     from tests.e2e.stack import build_stack, start_server, stop_server
     from tools.benchmark import workdir
 
@@ -51,11 +65,34 @@ def seeded_server(env: Mapping[str, str | None] | None = None) -> Iterator[Stack
         stack = build_stack(
             root / "stack", env={"STONKS_AUTH_STEP_UP_MINUTES": "60", **(env or {})}
         )
+        if aged:
+            _age(stack)
+        if stream_url is not None:
+            _stream_from(stack, stream_url)
         start_server(stack)
         try:
             yield stack
         finally:
             stop_server(stack)
+
+
+def _age(stack: Stack) -> None:
+    from stonks.store.state import SqliteState
+    from tools.bench_aged import seed_aged_state
+
+    with SqliteState(stack.data_dir / "state.sqlite") as state:
+        seed_aged_state(state, datetime.now(UTC))
+
+
+def _stream_from(stack: Stack, url: str) -> None:
+    text = stack.config_path.read_text(encoding="utf-8")
+    switched = text.replace(
+        "[streaming]\nenabled = false",
+        f'[streaming]\nenabled = true\n[streaming.eodhd]\nurl = "{url}"',
+    )
+    if switched == text:
+        raise RuntimeError("the e2e stack's config has no [streaming] switch to turn on")
+    stack.config_path.write_text(switched, encoding="utf-8")
 
 
 def sign_in(stack: Stack, user_id: str) -> dict[str, str]:
@@ -105,10 +142,15 @@ def add_trader(stack: Stack, name: str) -> tuple[str, str]:
 
 
 def bench_reads(
-    clients: int = 20, seconds: float = 30.0, *, think_seconds: float = THINK_SECONDS
+    clients: int = 20,
+    seconds: float = 30.0,
+    *,
+    think_seconds: float = THINK_SECONDS,
+    aged: bool = False,
 ) -> dict[str, Any]:
-    """Read latency with ``clients`` signed-in people at once."""
-    with seeded_server() as stack:
+    """Read latency with ``clients`` signed-in people at once, on a new
+    install or on one with a year of use (``aged``)."""
+    with seeded_server(aged=aged) as stack:
         people = [sign_in(stack, add_trader(stack, f"reader{i}")[0]) for i in range(clients)]
         # The first read of each page pays for imports and caches.
         run_load(stack.base_url, people=people, clients=1, seconds=1.0, think_seconds=0.0)
@@ -121,7 +163,188 @@ def bench_reads(
         )
     if load.errors:
         raise RuntimeError(f"{load.errors} of {load.requests} reads failed")
-    return {"clients": clients, "think_seconds": think_seconds, **asdict(load)}
+    return {"clients": clients, "think_seconds": think_seconds, "aged": aged, **asdict(load)}
+
+
+# ---- live prices (REQ-LEAD-LIVE-6) ----------------------------------------------------
+
+
+class _Vendor:
+    """A vendor on loopback that speaks EODHD's protocol: one trade per
+    subscribed symbol every ``every`` seconds, stamped with its moment."""
+
+    KEY = "bench-key"
+
+    def __init__(self, every: float) -> None:
+        self.every = every
+        self._stop = threading.Event()
+
+    def __enter__(self) -> _Vendor:
+        from websockets.sync.server import serve
+
+        self._server = serve(self._handle, "127.0.0.1", 0, compression=None)
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self.url = f"ws://127.0.0.1:{self._server.socket.getsockname()[1]}/ws"
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self._stop.set()
+        self._server.shutdown()
+
+    def _handle(self, ws: Any) -> None:
+        from websockets.exceptions import ConnectionClosed
+
+        symbols: list[str] = []
+        lock = threading.Lock()
+
+        def listen() -> None:
+            try:
+                for raw in ws:
+                    said = json.loads(raw)
+                    named = [s.strip() for s in said["symbols"].split(",") if s.strip()]
+                    with lock:
+                        kept = [s for s in symbols if s not in named]
+                        symbols[:] = kept + (named if said["action"] == "subscribe" else [])
+            except ConnectionClosed:
+                return
+
+        try:
+            ws.send(json.dumps({"status_code": 200, "message": "Authorized"}))
+            threading.Thread(target=listen, daemon=True).start()
+            n = 0
+            while not self._stop.is_set():
+                with lock:
+                    now = list(symbols)
+                if not now:
+                    self._stop.wait(0.05)
+                    continue
+                n += 1
+                ws.send(
+                    json.dumps(
+                        {
+                            "s": now[n % len(now)],
+                            "p": str(100 + n % 97 / 10),
+                            "q": "1",
+                            "t": time.time_ns() // 1_000_000,
+                        }
+                    )
+                )
+                self._stop.wait(self.every / len(now))
+        except ConnectionClosed:
+            return
+
+
+def _watch_prices(
+    base: str, headers: Mapping[str, str], tickers: Sequence[str], until: float, out: list[float]
+) -> None:
+    """One open page: ask for its tickers, then take what the server sends.
+    Adds the seconds from the vendor's send of each price to its arrival."""
+    named = ",".join(tickers)
+    request = urllib.request.Request(
+        f"{base}/api/live-prices?tickers={named}", headers=dict(headers)
+    )
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        answer.read()
+    while time.time() < until:
+        events = urllib.request.Request(base + "/api/console/events", headers=dict(headers))
+        event = ""
+        with urllib.request.urlopen(events, timeout=30) as stream:
+            for raw in stream:
+                line = raw.decode().strip()
+                if line.startswith("event:"):
+                    event = line[6:].strip()
+                elif line.startswith("data:") and event == "prices":
+                    seen = time.time()
+                    for price in json.loads(line[5:])["prices"]:
+                        at = datetime.fromisoformat(price["at"].replace("Z", "+00:00"))
+                        out.append(seen - at.timestamp())
+                if time.time() >= until:
+                    return
+
+
+def bench_prices(
+    clients: int = 20,
+    seconds: float = 30.0,
+    *,
+    symbols: int = 50,
+    every: float = 1.0,
+    think_seconds: float = THINK_SECONDS,
+    settle_seconds: float = 5.0,
+) -> dict[str, Any]:
+    """``clients`` signed-in people, each with all ``symbols`` on an open
+    page while each symbol trades every ``every`` seconds, and the common
+    pages read beside it. The vendor's written agreement is on record, so
+    everyone sees the prices. The pages open one after the other over half of
+    ``settle_seconds``, as people do, not in the same instant."""
+    from stonks.store.state import SqliteState
+    from stonks.streaming.access import record_answer
+
+    tickers = [f"S{i:02d}-USD.CC" for i in range(symbols)]
+    with (
+        _Vendor(every) as vendor,
+        seeded_server({"EODHD_API_KEY": vendor.KEY}, stream_url=vendor.url) as stack,
+    ):
+        people = [sign_in(stack, add_trader(stack, f"watcher{i}")[0]) for i in range(clients)]
+        now = datetime.now(UTC)
+        with SqliteState(stack.data_dir / "state.sqlite") as state:
+            record_answer(
+                state,
+                source="eodhd",
+                answer="agreed",
+                answered_on=now.date(),
+                note="benchmark",
+                actor="service:bench",
+                now=now,
+            )
+        run_load(stack.base_url, people=people, clients=1, seconds=1.0, think_seconds=0.0)
+        arrivals: list[list[float]] = [[] for _ in people]
+        until = time.time() + settle_seconds + seconds
+        failures: list[BaseException] = []
+
+        def page(person: Mapping[str, str], out: list[float], after: float) -> None:
+            time.sleep(after)
+            try:
+                _watch_prices(stack.base_url, person, tickers, until, out)
+            except BaseException as exc:
+                failures.append(exc)
+
+        pages = [
+            threading.Thread(
+                target=page, args=(p, out, i * settle_seconds / clients / 2), daemon=True
+            )
+            for i, (p, out) in enumerate(zip(people, arrivals, strict=True))
+        ]
+        for thread in pages:
+            thread.start()
+        # the first page makes the app subscribe
+        time.sleep(settle_seconds)
+        for out in arrivals:
+            out.clear()
+        load = run_load(
+            stack.base_url,
+            people=people,
+            clients=clients,
+            seconds=seconds,
+            think_seconds=think_seconds,
+        )
+        for thread in pages:
+            thread.join(60)
+    if failures:
+        raise RuntimeError(f"{len(failures)} pages lost their prices") from failures[0]
+    if load.errors:
+        raise RuntimeError(f"{load.errors} of {load.requests} reads failed")
+    if not all(arrivals):
+        raise RuntimeError("a page got no price")
+    late = [s for out in arrivals for s in out]
+    return {
+        "clients": clients,
+        "symbols": symbols,
+        "prices": len(late),
+        "p50_seconds": round(percentile(late, 0.50), 3),
+        "p95_seconds": round(percentile(late, 0.95), 3),
+        "max_seconds": round(max(late), 3),
+        "reads": asdict(load),
+    }
 
 
 # ---- actions (REQ-QUAL-PERF-2) --------------------------------------------------------

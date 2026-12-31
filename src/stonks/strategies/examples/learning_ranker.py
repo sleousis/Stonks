@@ -59,10 +59,11 @@ from __future__ import annotations
 
 import json
 import math
+import weakref
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pandas as pd
@@ -87,7 +88,7 @@ from stonks.features.ranking import (
 from stonks.features.sessions import last_session_of_month
 from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.store.pit import PointInTimeLake
-from stonks.strategies._common import memo_scope, visible_cutoff
+from stonks.strategies._common import DayMemo, memo_scope, oldest_fresh_stamp, visible_cutoff
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     lake_universe,
@@ -106,8 +107,6 @@ _MODEL_DIR = "model"
 #: Labelled rows and dates a fit needs.
 _MIN_ROWS = 30
 _MIN_DATES = 3
-#: Calendar days back from the anchor a ticker's last bar may be.
-_MAX_AGE_DAYS = 10
 _ANCHORS_KEPT = 4
 _ALL_CLASSES: tuple[AssetClass, ...] = ("equity", "crypto", "commodity", "bond")
 
@@ -129,6 +128,8 @@ class LearningRanker(BaseStrategy):
     required_history_bars = 61
     applicable_asset_classes = _ALL_CLASSES
     saves_model_file = True
+    #: Its runs are ranking backtests (up to 5,000 names on daily bars).
+    ranks_universe: ClassVar[bool] = True
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
@@ -141,7 +142,11 @@ class LearningRanker(BaseStrategy):
         ) or ("equity",)
         self._model: Regressor | None = None
         self._state: dict[str, Any] = {}
-        self._memo: dict[Any, dict[date, dict[str, float]]] = {}
+        self._forget_scores()
+
+    def _forget_scores(self) -> None:
+        # per run (weakly, so a finished run's bars are freed): its anchors
+        self._memo: weakref.WeakKeyDictionary[Any, DayMemo] = weakref.WeakKeyDictionary()
 
     def param_metadata(self) -> dict[str, int]:
         try:
@@ -297,6 +302,14 @@ class LearningRanker(BaseStrategy):
         place of the trained model (module doc)."""
         return _EqualWeightBlend(dict(self.params))
 
+    @property
+    def predictor(self) -> Regressor:
+        """The fitted model alone, for a ranking model used as one factor
+        (:mod:`stonks.factors.ranking_model`)."""
+        if self._model is None:
+            raise ValueError("the ranker is not fitted")
+        return self._model
+
     def ranker_report(self) -> RankerReport | None:
         """The fitted model's importance and IC for the report section."""
         return RankerReport.from_state(self._state) if self.is_fitted else None
@@ -329,7 +342,7 @@ class LearningRanker(BaseStrategy):
         model.fit(x, y)
         diag = self._diagnostic(x, y, dates, ends)
         self._model = model
-        self._memo = {}
+        self._forget_scores()
         self._state = {
             "model": model.kind,
             "hyperparameters": model.hyperparameters(),
@@ -460,16 +473,11 @@ class LearningRanker(BaseStrategy):
         if self._model is None or lake is None:
             return {}
         anchor = self.anchor(as_of, lake)
-        scope = memo_scope(lake)
         try:
-            slot = self._memo.setdefault(scope, {})
-        except TypeError:  # an unhashable lake: no memo
+            anchors = self._memo.setdefault(memo_scope(lake), DayMemo(_ANCHORS_KEPT))
+        except TypeError:  # a lake that cannot be weakly referenced: no memo
             return self._score_at(anchor, lake)
-        if anchor not in slot:
-            if len(slot) >= _ANCHORS_KEPT:
-                slot.pop(min(slot))
-            slot[anchor] = self._score_at(anchor, lake)
-        return slot[anchor]
+        return anchors.get(anchor, lambda: self._score_at(anchor, lake))
 
     def _score_at(self, anchor: date, lake: Any) -> dict[str, float]:
         view = lake
@@ -482,7 +490,7 @@ class LearningRanker(BaseStrategy):
         universe = self._universe(view)
         if not universe or self._model is None:
             return {}
-        request = PanelRequest(tuple(universe), anchor - timedelta(days=_MAX_AGE_DAYS), anchor)
+        request = PanelRequest(tuple(universe), oldest_fresh_stamp(anchor).date(), anchor)
         data = factor_dataset(self._factors, view, request, label_horizon=None)
         if data.empty:
             return {}
@@ -520,7 +528,7 @@ class LearningRanker(BaseStrategy):
     ) -> list[Order]:
         day, _ = session_cutoff(as_of)
         months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months):
+        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
             return []
         signals = {t: 1.0 for r, t in my_picks if r > 0}
         inp = ConstructionInput(

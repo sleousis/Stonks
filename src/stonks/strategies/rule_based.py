@@ -89,15 +89,16 @@ from stonks.logging import get_logger
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import (
+    DayMemo,
     LakeBarCaches,
     as_datetime,
     current_decision_interval,
+    is_recent,
     iso,
     memo_scope,
 )
 from stonks.strategies._fundamentals import (
     FUNDAMENTAL_TABLES,
-    MAX_PRICE_AGE_DAYS,
     FundamentalsReader,
 )
 from stonks.strategies.base import BaseStrategy
@@ -105,15 +106,27 @@ from stonks.strategies.rules.company import CompanyFigures, CompanyReports
 from stonks.strategies.rules.gate import showing
 from stonks.strategies.rules.interpreter import (
     FundamentalLookup,
+    bar_values,
     evaluate,
     figure_values,
+    read_indicators,
     snapshot,
     stop_width,
     window_size,
+    with_scores,
 )
 from stonks.strategies.rules.memo import MISSING, IndicatorMemo
+from stonks.strategies.rules.rhythm import decides_on
+from stonks.strategies.rules.score import score_day
 from stonks.strategies.rules.series import NameBars, RuleSeries, has_whole_series, rule_series
-from stonks.strategies.rules.spec import RuleSpec, apply_tunables, read_path, validate_spec
+from stonks.strategies.rules.spec import (
+    NotCondition,
+    RuleSpec,
+    ScoreIndicator,
+    apply_tunables,
+    read_path,
+    validate_spec,
+)
 from stonks.strategies.rules.templates.sma_trend_following import TEMPLATE as RIDE_THE_TREND
 from stonks.strategies.soft_fail import PRICE_EXIT
 
@@ -125,6 +138,8 @@ _ALL_ASSET_CLASSES: tuple[AssetClass, ...] = ("equity", "crypto", "commodity", "
 
 #: Bars replayed to rebuild a held position's entry and trailing stop.
 REPLAY_BARS = 252
+#: Days of a stored universe's members one instance remembers.
+_MEMBER_DAYS_KEPT = 512
 
 #: Regime conditions that read prices; any other kind reads macro data.
 _PRICE_REGIME_KINDS = frozenset({"price_trend", "realized_vol", "higher_timeframe"})
@@ -248,7 +263,19 @@ class RuleStrategy(BaseStrategy):
         self._bar_caches = LakeBarCaches()
         #: The price indicators of each window, worked out once per run
         #: (``None``: work every window out on its own, as ``snapshot`` does).
-        self._memo: IndicatorMemo | None = IndicatorMemo(self.spec, self._window)
+        self._memo: IndicatorMemo | None = (
+            IndicatorMemo(self.spec, self._window) if IndicatorMemo.fits(self.spec) else None
+        )
+        #: The scores the rules use, and the day's scores of every name:
+        #: one decision at a time (REQ-FLOW-BLOCK-3).
+        read = read_indicators(self.spec)
+        self._scored = [s for s in self.spec.scores if s.id in read]
+        self._day_scores: weakref.WeakKeyDictionary[Any, DayMemo] = weakref.WeakKeyDictionary()
+        #: The decision and what each name said to the share of names that
+        #: must say yes (``None``: it could not say).
+        self._votes: tuple[str, dict[str, bool]] = ("", {})
+        #: Members of the stored universe on the days asked for.
+        self._member_days: dict[date, frozenset[str]] = {}
         self._fundamentals = FundamentalsReader(bar_caches=self._bar_caches)
         self.data_tables = self.data_tables_for(self.params)  # type: ignore[misc]
         self._classes: weakref.WeakKeyDictionary[Any, dict[str, str | None]] = (
@@ -268,7 +295,9 @@ class RuleStrategy(BaseStrategy):
         #: The last lake ``estimate_return`` read (``decide`` gets none).
         self._last_lake: weakref.ref | None = None
         self._whole_series = self.use_whole_series and all(
-            has_whole_series(ind) for ind in self.spec.indicators
+            has_whole_series(ind)
+            for ind in self.spec.indicators
+            if not isinstance(ind, ScoreIndicator)
         )
         #: bar cache of a run -> ticker -> the rule at every bar from the
         #: run's second decision on it, or the bar of its first decision
@@ -331,7 +360,11 @@ class RuleStrategy(BaseStrategy):
     def regime_shut(self, as_of: Any) -> bool:
         """True when the regime gate holds back new buys on ``as_of``: at
         least ``k`` of its signs triggered. A sign that cannot be judged (no
-        data, too little history) does not count, so the gate stays open."""
+        data, too little history) does not count, so the gate stays open. The
+        share of names that say yes is asked too, among the names scored on
+        this decision."""
+        if self._breadth_shut(as_of):
+            return True
         if not self._regime or self.spec.regime is None:
             return False
         lake = self._last_lake() if self._last_lake is not None else None
@@ -350,6 +383,21 @@ class RuleStrategy(BaseStrategy):
             ctx.memo[key] = len(showing(self._regime, as_of, ctx)) >= self.spec.regime.k
         return ctx.memo[key]
 
+    def _breadth_shut(self, as_of: Any) -> bool:
+        gate = self.spec.breadth
+        if gate is None:
+            return False
+        day, votes = self._votes
+        if day != self._key(as_of) or not votes:
+            return False
+        return sum(votes.values()) < gate.at_least * len(votes)
+
+    def own_universe(self) -> str | None:
+        """The stored universe the rules choose from, whose members on the
+        day the trading run scores instead of the daily list
+        (REQ-FLOW-BLOCK-20). ``None``: the daily list."""
+        return self.spec.universe.universe_id
+
     @classmethod
     def _class_path(cls) -> str:
         return RULE_STRATEGY_CLASS_PATH
@@ -367,6 +415,9 @@ class RuleStrategy(BaseStrategy):
         except TypeError:
             self._last_lake = None
         if not self._in_universe(ticker, lake):
+            return None
+        members = self._members(as_of, lake)
+        if members is not None and ticker not in members:
             return None
         cache = self._bar_caches.for_lake(lake)
         if self._whole_series:
@@ -391,21 +442,165 @@ class RuleStrategy(BaseStrategy):
         elif prices is None:
             values = None
         else:
-            values = snapshot(self.spec, bars, self._figures(ticker, as_of, lake, bars))
+            scores = self._scores_of(ticker, as_of, lake)
+            values = snapshot(self.spec, bars, self._figures(ticker, as_of, lake, bars), scores)
         if values is None:
             if width is not None:
                 self._remember(as_of, ticker, _Evaluation(False, False, width))
             return None
+        return self._estimate_from_values(ticker, as_of, values, width)
+
+    def _estimate_from_values(
+        self,
+        ticker: str,
+        as_of: Any,
+        values: Mapping[str, tuple[float, float]],
+        width: float | None,
+    ) -> float | None:
         ev = _Evaluation(
             entry=evaluate(self.spec.entry, values),
             exit=self.spec.exit is not None and evaluate(self.spec.exit, values),
             stop_width=width,
         )
         self._remember(as_of, ticker, ev)
+        if self.spec.breadth is not None:
+            condition = self.spec.breadth.condition
+            if evaluate(condition, values):
+                self._vote(as_of, ticker, True)
+            elif evaluate(NotCondition(type="not", condition=condition), values):
+                self._vote(as_of, ticker, False)
         rank = values[self.spec.rank.by][1]
         if not ev.entry or ev.exit or math.isnan(rank):
             return None
         return _rank_score(rank, self.spec.rank.order)
+
+    def _vote(self, as_of: Any, ticker: str, yes: bool) -> None:
+        """What ``ticker`` says to the share of names that must say yes. A
+        name that stopped trading keeps its last price for good and says
+        nothing."""
+        lake = self._lake()
+        if lake is not None:
+            last = self._bar_caches.for_lake(lake).last_close(ticker, self._interval, as_of)
+            if last is None or not self._still_trades(last[0], as_of):
+                return
+        key = self._key(as_of)
+        if self._votes[0] != key:
+            self._votes = (key, {})
+        self._votes[1][ticker] = yes
+
+    # ---- scores across names (REQ-FLOW-BLOCK-3) --------------------------------
+
+    def _scores_of(self, ticker: str, as_of: Any, lake: Any) -> dict[str, tuple[float, float]]:
+        """The scores of ``ticker`` on the decision, worked out for every
+        name at the first ask."""
+        if not self._scored:
+            return {}
+        try:
+            days = self._day_scores.setdefault(memo_scope(lake), DayMemo())
+        except TypeError:  # a lake that cannot be a key is not kept
+            days = DayMemo()
+        scores = days.get(self._key(as_of), lambda: self._score_all(as_of, lake))
+        return {i: found[ticker] for i, found in scores.items() if ticker in found}
+
+    def _score_all(self, as_of: Any, lake: Any) -> dict[str, dict[str, tuple[float, float]]]:
+        cache = self._bar_caches.for_lake(lake)
+        pairs = {}
+        for name in self._names_scored(as_of, lake):
+            found = self._own_values(name, as_of, lake, cache)
+            if found is not None:
+                pairs[name] = found
+        out: dict[str, dict[str, tuple[float, float]]] = {}
+        for ind in self._scored:
+            before = score_day({t: v[ind.of][0] for t, v in pairs.items()}, ind.how)
+            now = score_day({t: v[ind.of][1] for t, v in pairs.items()}, ind.how)
+            out[ind.id] = {
+                t: (before.get(t, math.nan), now.get(t, math.nan)) for t in {*before, *now}
+            }
+        return out
+
+    def _names_scored(self, as_of: Any, lake: Any) -> list[str]:
+        """The names a score compares: every name the rules may choose from
+        on the decision."""
+        traded = getattr(lake, "traded", None)
+        if self.spec.universe.tickers:
+            names = [t for t in self.spec.universe.tickers if traded is None or t in traded]
+        elif traded is not None:
+            names = list(traded)
+        else:
+            from stonks.strategies.examples._cross_section import lake_universe
+
+            own = set(self.data_tickers())
+            names = [t for t in lake_universe(lake, self.applicable_asset_classes) if t not in own]
+        members = self._members(as_of, lake)
+        if members is not None:
+            names = [t for t in names if t in members]
+        return [t for t in dict.fromkeys(names) if self._in_universe(t, lake)]
+
+    def _members(self, day: Any, lake: Any) -> frozenset[str] | None:
+        """The members of the stored universe the rules choose from on
+        ``day``. ``None``: they name none, or it has no members then, which
+        says nothing about a name."""
+        universe_id = self.spec.universe.universe_id
+        reader: Any = getattr(lake, "members_as_of", None)
+        if universe_id is None or not callable(reader):
+            return None
+        at = as_datetime(day).date()
+        if at not in self._member_days:
+            if len(self._member_days) >= _MEMBER_DAYS_KEPT:
+                self._member_days.clear()
+            names: list[str] = reader(universe_id, at)  # type: ignore[assignment]
+            self._member_days[at] = frozenset(names)
+        return self._member_days[at] or None
+
+    def _left(self, ticker: str, entry: PositionEntry | None, as_of: Any) -> bool:
+        """Whether ``ticker`` was a member of the stored universe when it was
+        bought and is none now: a test sells it then, and so does the trading
+        run. A name another strategy of the book bought is left alone."""
+        lake = self._lake()
+        if lake is None or entry is None or entry.opened_at is None:
+            return False
+        now = self._members(as_of, lake)
+        if now is None or ticker in now:
+            return False
+        return ticker in (self._members(entry.opened_at, lake) or ())
+
+    def _own_values(
+        self, ticker: str, as_of: Any, lake: Any, cache: Any
+    ) -> Mapping[str, tuple[float, float]] | None:
+        """What the rules read from ``ticker``'s own bars and reports, or
+        ``None`` when its last bar is too old to be a value of the day."""
+        if self._whole_series:
+            found = self._series_at(cache, ticker, as_of, lake)
+            if found is not None:
+                series, i = found
+                stamp = cache.unclamped.history(ticker, self._interval)[0]["timestamp"]
+                if not self._still_trades(stamp.iloc[series.start + i], as_of):
+                    return None
+                return self._pairs_at(series, i)
+        bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
+        if bars is None or bars.empty:
+            return None
+        if not self._still_trades(bars["timestamp"].iloc[-1], as_of):
+            return None
+        return bar_values(self.spec, bars, self._figures(ticker, as_of, lake, bars))
+
+    def _still_trades(self, last: Any, as_of: Any) -> bool:
+        """Whether a last bar stamped ``last`` is a value of the day. A
+        candle longer than a day is stamped at its start, so it stays one
+        until the next is whole."""
+        longer = max(self._interval.to_timedelta() - timedelta(days=1), timedelta(0))
+        return is_recent(as_datetime(last) + longer, as_of)
+
+    def _pairs_at(self, series: RuleSeries, i: int) -> dict[str, tuple[float, float]]:
+        read = read_indicators(self.spec)
+        return {
+            ind.id: (
+                float(series.values[ind.id].previous[i]),
+                float(series.values[ind.id].current[i]),
+            )
+            for ind in self.spec.indicators
+            if ind.id in read and not isinstance(ind, ScoreIndicator)
+        }
 
     def decide(
         self,
@@ -441,7 +636,9 @@ class RuleStrategy(BaseStrategy):
                 price = float(price) / entry.unit
             ev = evals.get(ticker)
             stopped = self._price_exit(ticker, price, ev)
-            if stopped or self._signal_exit(ticker, ev, picked):
+            left = self._left(ticker, entry, as_of)
+            due = stopped or left or self._decides_now(ticker, as_of)
+            if stopped or left or (due and self._signal_exit(ticker, ev, picked)):
                 order = self._order("sell", ticker, qty, as_of)
                 orders.append(replace(order, decision_context=PRICE_EXIT) if stopped else order)
                 self._forget(ticker)
@@ -462,6 +659,8 @@ class RuleStrategy(BaseStrategy):
             price = prices.get(ticker)
             if ticker in held or not price or price <= 0:
                 continue
+            if not self._decides_now(ticker, as_of):
+                continue
             spend = min(budget, cash)
             if spend <= 0:
                 break
@@ -474,6 +673,16 @@ class RuleStrategy(BaseStrategy):
         return orders
 
     # ---- internals ---------------------------------------------------------
+
+    def _decides_now(self, ticker: str, as_of: Any) -> bool:
+        """Whether the rules may buy or sell ``ticker`` on this bar
+        (REQ-FLOW-BLOCK-6)."""
+        if self.spec.schedule is None:
+            return True
+        lake = self._lake()
+        known = self._asset_class(ticker, lake) if lake is not None else None
+        interval = current_decision_interval() or self._interval
+        return decides_on(self.spec.schedule, ticker, known, as_datetime(as_of), interval)
 
     def _stop_width(self, ticker: str, lake: Any, bars: Any) -> float | None:
         if not self.spec.risk.has_trailing_stop:
@@ -494,6 +703,12 @@ class RuleStrategy(BaseStrategy):
             if width is not None:
                 self._remember(as_of, ticker, _Evaluation(False, False, width))
             return None
+        if self._scored:
+            scores = self._scores_of(ticker, as_of, lake)
+            values = with_scores(self.spec, self._pairs_at(series, i), scores)
+            return self._estimate_from_values(ticker, as_of, values, width)
+        if series.vote is not None and not math.isnan(series.vote[i]):
+            self._vote(as_of, ticker, bool(series.vote[i] == 1.0))
         ev = _Evaluation(
             entry=bool(series.entry[i] == 1.0),
             exit=series.exit is not None and bool(series.exit[i] == 1.0),
@@ -538,6 +753,8 @@ class RuleStrategy(BaseStrategy):
         if found is None:
             memo[ticker] = n - 1
             return None
+        if found == n - 1:
+            return None  # still the first decision: a score asked before
         if isinstance(found, int):
             frame, adjustment = root.history(ticker, self._interval)
             bars = NameBars.of_parts(ticker, frame, adjustment)
@@ -794,7 +1011,7 @@ class RuleStrategy(BaseStrategy):
         def at(position: int) -> Mapping[str, float | None]:
             stamp = as_datetime(bars["timestamp"].iloc[position])
             when = as_datetime(as_of) if position == -1 else stamp
-            if when - stamp > timedelta(days=MAX_PRICE_AGE_DAYS):
+            if not is_recent(stamp, when):
                 return {}
             close = float(bars["close"].iloc[position])
             return self._fundamentals.metrics(ticker, when, lake, price=close, priced_on=priced_on)

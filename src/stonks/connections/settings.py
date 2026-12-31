@@ -11,7 +11,8 @@ read from the same TOML file's ``[connections]`` table plus the environment:
   TOML) and kept as a ``SecretStr``.
 
 ``[connections.etoro]`` holds the eToro provider's settings (trading is off
-by default). Its keys are per connection and sealed, never in TOML.
+by default) and ``[connections.crypto]`` those every crypto exchange shares.
+Their keys are per connection and sealed, never in TOML.
 
 The ``ibkr`` provider reads the same ``[brokers.ibkr]`` table as the IBKR
 broker (one source of truth for the gateways), copied into ``ibkr`` here.
@@ -27,6 +28,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
+from stonks.execution.brokers.crypto.settings import CryptoConfig
 from stonks.execution.brokers.etoro.settings import EtoroConfig
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 
@@ -38,7 +40,7 @@ SNAPTRADE_CONSUMER_KEY_ENV = "STONKS_SNAPTRADE_CONSUMER_KEY"
 class SnapTradeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    base_url: str = "https://api.snaptrade.com/api/v1"
+    base_url: str = "https://api.snaptrade.com"
     client_id: str | None = None
     consumer_key: SecretStr | None = None
     timeout_seconds: float = 20.0
@@ -63,6 +65,8 @@ class ConnectionsConfig(BaseModel):
     activity_lookback_days: int = Field(default=90, ge=1)
     snaptrade: SnapTradeConfig = Field(default_factory=SnapTradeConfig)
     etoro: EtoroConfig = Field(default_factory=EtoroConfig)
+    #: Every crypto exchange (``docs/design/crypto-exchanges.md``).
+    crypto: CryptoConfig = Field(default_factory=CryptoConfig)
     #: The IB Gateways of ``[brokers.ibkr]`` (roadmap 19.3), for the
     #: ``ibkr`` provider. Loaded from that table, never ``[connections]``.
     ibkr: IbkrBrokerConfig = Field(default_factory=IbkrBrokerConfig)

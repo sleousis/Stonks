@@ -38,8 +38,10 @@ from stonks.assistant.model import (
     ToolCallDelta,
     ToolSpec,
 )
-from stonks.assistant.model_load import LOADS, ModelLoads
+from stonks.assistant.model_load import LOADS, ModelLoads, load_body
 
+#: The HTTP seam tests replace. Named here so other modules need no HTTP client.
+Transport = httpx2.AsyncBaseTransport
 _MAX_ERROR = 300
 
 
@@ -299,7 +301,8 @@ class OllamaProbe:
                     out.digest = data.get("digest") or (data.get("details") or {}).get("digest")
                     for key, value in (data.get("model_info") or {}).items():
                         if str(key).endswith(".context_length") and isinstance(value, int):
-                            out.context_length = value
+                            # a second one (a vision part) never shrinks the text window
+                            out.context_length = max(out.context_length or 0, value)
                 ps = await http.get(f"{self.base_url}/api/ps")
                 if ps.status_code == 200:
                     for entry in ps.json().get("models") or []:
@@ -310,40 +313,59 @@ class OllamaProbe:
                             out.gpu_share = round(vram / size, 3) if size else None
                             out.loaded_context = entry.get("context_length")
                             out.digest = out.digest or entry.get("digest")
+                if out.installed and out.digest is None:
+                    # ``/api/show`` sends no digest (seen on Ollama 0.40.21) and
+                    # ``/api/ps`` only that of a loaded model, so an idle model
+                    # is looked up in the list (CHAT-OBS-9)
+                    tags = await http.get(f"{self.base_url}/api/tags")
+                    if tags.status_code == 200:
+                        # a name without a tag is listed as ``name:latest``
+                        names = {model, f"{model}:latest"}
+                        for entry in tags.json().get("models") or []:
+                            if names & {entry.get("name"), entry.get("model")}:
+                                out.digest = entry.get("digest")
         except httpx2.HTTPError as exc:
             out.error = type(exc).__name__
         except ValueError:
             out.error = "bad response"
         return out
 
-    async def _load(self, model: str, keep_alive: str) -> bool:
+    async def _load(self, model: str, keep_alive: str, num_ctx: int) -> bool:
         # no read timeout: closing the connection makes Ollama abort the load
         timeout = httpx2.Timeout(connect=10.0, read=None, write=30.0, pool=5.0)
         try:
             async with httpx2.AsyncClient(timeout=timeout, transport=self._transport) as http:
                 resp = await http.post(
-                    f"{self.base_url}/api/generate", json={"model": model, "keep_alive": keep_alive}
+                    f"{self.base_url}/api/generate",
+                    json=load_body(model, num_ctx=num_ctx, keep_alive=keep_alive),
                 )
             return resp.status_code == 200
         except httpx2.HTTPError:
             return False
 
-    async def warm(self, model: str, keep_alive: str, *, wait_seconds: float = 120.0) -> bool:
+    async def warm(
+        self, model: str, keep_alive: str, *, num_ctx: int, wait_seconds: float = 120.0
+    ) -> bool:
         """Load the model with no generation (an empty ``/api/generate``),
         waiting at most ``wait_seconds``. Past that the load goes on."""
         try:
             return bool(
                 await self._loads.wait(
-                    self.base_url, model, lambda: self._load(model, keep_alive), wait_seconds
+                    self.base_url,
+                    model,
+                    lambda: self._load(model, keep_alive, num_ctx),
+                    wait_seconds,
                 )
             )
         except TimeoutError:
             return False
 
-    def start_warm(self, model: str, keep_alive: str) -> bool:
+    def start_warm(self, model: str, keep_alive: str, *, num_ctx: int) -> bool:
         """Start loading the model in the background and return at once.
         False when a load of it already runs (single flight)."""
-        return self._loads.start(self.base_url, model, lambda: self._load(model, keep_alive))
+        return self._loads.start(
+            self.base_url, model, lambda: self._load(model, keep_alive, num_ctx)
+        )
 
     def loading_since(self, model: str) -> float | None:
         """Epoch seconds a load of ``model`` started, while it runs."""

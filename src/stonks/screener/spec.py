@@ -4,6 +4,7 @@ universe to start from, bounds on registered metrics, and an order."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -17,13 +18,14 @@ MAX_FILTERS = 20
 MAX_LIMIT = 5000
 
 
-def _known(metric: str) -> str:
+def known_metric(metric: str) -> str:
+    """``metric``, or ``ValueError`` when no screen metric has that id."""
     from stonks.screener.registry import is_known, metric_ids
 
     if not is_known(metric):
         raise ValueError(
             f"unknown metric {metric!r}; choose one of {metric_ids()} "
-            "or factor:<id> of a library factor"
+            "or factor:<id> of a library factor or ranking system"
         )
     return metric
 
@@ -41,7 +43,7 @@ class MetricFilter(BaseModel):
     @field_validator("metric")
     @classmethod
     def _metric(cls, v: str) -> str:
-        return _known(v)
+        return known_metric(v)
 
     @model_validator(mode="after")
     def _bounds(self) -> Self:
@@ -83,6 +85,10 @@ class ScreenSpec(BaseModel):
     #: fill in the person's first portfolio currency (Owner UNIV3), and a
     #: spec with none compares in each instrument's own currency.
     base_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    #: The ranking systems the metrics name, each written out whole by its
+    #: version (``rks_...@3``), so the screen keeps the factors and weights
+    #: it was saved with (REQ-LEAD-RANK-6). Stonks fills this in.
+    rankings: dict[str, str] = Field(default_factory=dict, max_length=MAX_FILTERS)
     #: The instrument the ``beta`` metric measures against (REQ-UNIV-SCR-7).
     beta_benchmark: str = Field(
         default="SPY.US", min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9.\-_^=]*$"
@@ -91,12 +97,39 @@ class ScreenSpec(BaseModel):
     @field_validator("sort_by")
     @classmethod
     def _sort(cls, v: str | None) -> str | None:
-        return None if v is None else _known(v)
+        return None if v is None else known_metric(v)
 
     @field_validator("columns")
     @classmethod
     def _columns(cls, v: list[str]) -> list[str]:
-        return [_known(c) for c in dict.fromkeys(v)]
+        return [known_metric(c) for c in dict.fromkeys(v)]
+
+    @field_validator("rankings")
+    @classmethod
+    def _rankings(cls, v: dict[str, str]) -> dict[str, str]:
+        from stonks.factors.ranking_ref import FrozenRanking
+
+        for ref, text in v.items():
+            frozen = FrozenRanking.read(text)
+            if frozen is None or frozen.ref != ref:
+                raise ValueError(f"{ref[:80]!r} does not hold that ranking system")
+        return v
+
+    def with_metrics(self, rename: Mapping[str, str], rankings: Mapping[str, str]) -> Self:
+        """The spec with metrics renamed by ``rename`` and these ranking
+        systems written out."""
+
+        def new(metric: str) -> str:
+            return rename.get(metric, metric)
+
+        return self.model_copy(
+            update={
+                "filters": [f.model_copy(update={"metric": new(f.metric)}) for f in self.filters],
+                "sort_by": None if self.sort_by is None else new(self.sort_by),
+                "columns": list(dict.fromkeys(new(c) for c in self.columns)),
+                "rankings": dict(rankings),
+            }
+        )
 
     def rule(self, *, money: bool = True) -> UniverseRule:
         """The universe rule of these fields. ``money=False`` leaves out

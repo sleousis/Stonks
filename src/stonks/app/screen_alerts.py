@@ -1,5 +1,6 @@
 """ScreenAlertService: a saved screen that runs on a schedule and tells you
-about names that newly match (roadmap 23.17).
+about names that newly match, and about names that drop out when you ask
+for it (roadmap 23.17, REQ-UNIV-SALRT-6).
 
 The ``screen_alerts`` scheduler job runs every due alert after the prices
 are ingested (:mod:`stonks.screener.alerts`) and sends what it finds
@@ -36,6 +37,7 @@ from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
+from stonks.app.undo import put_back
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -50,6 +52,7 @@ from stonks.screener.alerts import (
 )
 from stonks.screener.settings import ScreenerSettings
 from stonks.store.state import SqliteState
+from stonks.store.undo import delete_for_undo
 
 Cadence = Literal["daily", "weekly"]
 
@@ -78,6 +81,8 @@ class ScreenAlertView(BaseModel):
     paused: str | None = None
     #: Names the screen matched on its last run.
     matched: int
+    #: Also tells you about names that left the screen.
+    notify_dropped: bool = False
     created_at: UtcDatetime
     updated_at: UtcDatetime
 
@@ -91,6 +96,11 @@ class ScreenAlertSet(BaseModel):
     cadence: Cadence = "daily"
     weekday: int | None = Field(
         default=None, ge=0, le=6, description="Weekly: the day it runs, 0 = Monday."
+    )
+    notify_dropped: bool | None = Field(
+        default=None,
+        description="Also tell you about names that drop out of the screen. Left out: a new"
+        " alert starts with it off, an existing one keeps its setting.",
     )
 
     @model_validator(mode="after")
@@ -109,6 +119,8 @@ class ScreenAlertEventView(BaseModel):
     as_of: date
     #: The names that newly matched.
     tickers: list[str]
+    #: The names that left the screen, when the alert reports them.
+    dropped: list[str] = []
     #: Names the screen matched in all that day.
     matched: int
     created_at: UtcDatetime
@@ -153,6 +165,7 @@ def _view(row: sqlite3.Row) -> ScreenAlertView:
         failures=int(r.get("failures") or 0),
         paused=_paused(r),
         matched=int(r["matched"]),
+        notify_dropped=bool(r["notify_dropped"]),
         created_at=datetime.fromisoformat(r["created_at"]),
         updated_at=datetime.fromisoformat(r["updated_at"]),
     )
@@ -240,10 +253,12 @@ class ScreenAlertService:
             self._check_cap(state, principal, screen_id)
             state.execute(
                 "INSERT INTO screen_alerts (screen_id, owner_id, enabled, cadence, weekday,"
-                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                " created_at, updated_at, notify_dropped)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 0))"
                 " ON CONFLICT (screen_id) DO UPDATE SET enabled = excluded.enabled,"
                 " cadence = excluded.cadence, weekday = excluded.weekday,"
-                " updated_at = excluded.updated_at",
+                " updated_at = excluded.updated_at,"
+                " notify_dropped = COALESCE(?, screen_alerts.notify_dropped)",
                 [
                     screen_id,
                     principal.user_id,
@@ -252,6 +267,8 @@ class ScreenAlertService:
                     body.weekday,
                     now,
                     now,
+                    body.notify_dropped,
+                    body.notify_dropped,
                 ],
             )
             return self._alert(state, principal, screen_id)
@@ -262,12 +279,33 @@ class ScreenAlertService:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
         with self._ctx.state() as state, state.transaction():
             self._alert(state, principal, screen_id)
-            state.execute("DELETE FROM screen_alerts WHERE screen_id = ?", [screen_id])
+            delete_for_undo(
+                state,
+                principal.user_id,
+                "screen_alert",
+                screen_id,
+                table="screen_alerts",
+                column="screen_id",
+            )
+
+    def restore(self, principal: Principal, screen_id: str) -> ScreenAlertView:
+        """Put an alert you just removed back, with the names it already
+        knows, so it does not start over (REQ-UX-SAFE-9)."""
+        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        with self._ctx.state() as state, state.transaction():
+            put_back(
+                state,
+                principal,
+                "screen_alert",
+                screen_id,
+                taken="this screen has a new alert, or the screen is gone",
+            )
+            return self._alert(state, principal, screen_id)
 
     def events(
         self, principal: Principal, *, screen_id: str | None, limit: int, offset: int
     ) -> Page[ScreenAlertEventView]:
-        """When your screens found new names, newest first."""
+        """When your screens found new names or lost some, newest first."""
         require(principal, Permission.READ)
         where = "e.owner_id = ?"
         params: list[Any] = [principal.user_id]
@@ -291,6 +329,7 @@ class ScreenAlertService:
                 screen_name=r["screen_name"],
                 as_of=date.fromisoformat(r["as_of"]),
                 tickers=list(json.loads(r["tickers_json"])),
+                dropped=list(json.loads(r["dropped_json"])),
                 matched=int(r["matched"]),
                 created_at=datetime.fromisoformat(r["created_at"]),
             )

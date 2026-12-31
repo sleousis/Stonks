@@ -1,8 +1,8 @@
 """The ``eodhd`` streaming source: EODHD's websocket feeds (roadmap 21.1).
 
 EODHD serves one websocket per feed at ``<url>/<feed>?api_token=KEY``:
-``us`` (US trades), ``us-quote`` (US bid and ask), ``crypto`` and
-``forex``. After the connection the server answers ``{"status_code":
+``us`` (US trades), ``us-quote`` (US bid and ask), ``eu`` and ``eu-quote``
+(the same for European stocks), ``crypto`` and ``forex``. After the connection the server answers ``{"status_code":
 200}`` (or 401 for a bad key), the client sends ``{"action": "subscribe",
 "symbols": "AAPL,MSFT"}``, and messages follow:
 
@@ -13,7 +13,12 @@ EODHD serves one websocket per feed at ``<url>/<feed>?api_token=KEY``:
 - ``forex``: ``{"s", "a" ask, "b" bid, "dc", "dd", "ppms", "t"}``
 
 A ticker's suffix picks its feed (``[streaming.eodhd] feeds``: ``AAPL.US``
-goes to ``us`` as ``AAPL``). Each feed runs on its own connection and
+goes to ``us`` as ``AAPL``). One European feed carries every exchange, so its
+symbols keep the exchange, like ours: ``GSK.LSE`` goes to ``eu`` as
+``GSK.LSE``, and every message names it that way again. US and European
+stocks come from Cboe's own venues. The vendor allows a number of
+subscriptions per key and counts a ticker on ``us`` and ``us-quote`` twice
+(:meth:`EodhdStreamSource.slots`, REQ-LEAD-LIVE-3). Each feed runs on its own connection and
 reader thread, and the events of all feeds come out of one iterator.
 Conditions, dark pool flags and market status are not kept: they have no
 vendor-neutral column, and session rules come from the calendars.
@@ -31,6 +36,7 @@ import os
 import queue
 import threading
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal, Self, cast
 
@@ -39,7 +45,15 @@ from websockets.sync.client import ClientConnection, connect
 
 from stonks.config import secret_value
 from stonks.core.clock import SYSTEM_CLOCK, Clock
-from stonks.core.stream import DataEvent, Heartbeat, QuoteTick, StreamEvent, TradeTick
+from stonks.core.stream import (
+    DataEvent,
+    Heartbeat,
+    QuoteTick,
+    StreamBar,
+    StreamEvent,
+    TradeTick,
+    VolumeCoverage,
+)
 from stonks.logging import get_logger
 from stonks.streaming.base import (
     StreamAuthError,
@@ -50,12 +64,19 @@ from stonks.streaming.base import (
     StreamingSource,
 )
 from stonks.streaming.registry import register_stream_source
+from stonks.streaming.settings import EODHD_FEEDS
+from stonks.streaming.sources.eodhd_history import MARKETS, EodhdRecentMinutes
 
 FeedKind = Literal["trades", "quotes", "crypto", "forex"]
 
 SOURCE = "eodhd"
 _POLL_SECONDS = 0.25
 _log = get_logger("stonks.streaming.eodhd")
+
+
+def feed_market(feed: str) -> str:
+    """``us-quote`` belongs to the market ``us``."""
+    return feed.partition("-")[0]
 
 
 def feed_kind(feed: str) -> FeedKind:
@@ -107,6 +128,25 @@ def parse_message(kind: FeedKind, msg: Mapping[str, Any], ticker: str) -> DataEv
     )
 
 
+@dataclass
+class _Feed:
+    """One open vendor connection and the thread that reads it."""
+
+    feed: str
+    ws: ClientConnection
+    #: ``{vendor symbol: ticker}``, replaced whole when the symbols change.
+    symbols: dict[str, str]
+    stack: contextlib.ExitStack
+    stop: threading.Event = field(default_factory=threading.Event)
+    thread: threading.Thread | None = None
+
+    def close(self) -> None:
+        self.stop.set()
+        self.stack.close()
+        if self.thread is not None:
+            self.thread.join(timeout=2.0)
+
+
 @register_stream_source("eodhd")
 class EodhdStreamSource(StreamingSource):
     def __init__(
@@ -119,19 +159,23 @@ class EodhdStreamSource(StreamingSource):
         heartbeat_seconds: float = 5.0,
         open_timeout: float = 10.0,
         clock: Clock = SYSTEM_CLOCK,
+        recent: EodhdRecentMinutes | None = None,
     ) -> None:
         if not api_key:
             raise StreamConfigError("the EODHD stream needs EODHD_API_KEY")
         self._key = api_key
         self.url = url.rstrip("/")
-        self.feeds = dict(feeds or {"US": "us", "CC": "crypto", "FOREX": "forex"})
+        self.feeds = dict(feeds or EODHD_FEEDS)
         self.quotes = quotes
         self.heartbeat_seconds = heartbeat_seconds
         self.open_timeout = open_timeout
         self.clock = clock
+        self.recent = recent if recent is not None else EodhdRecentMinutes(api_key)
         self.bad_messages = 0
         self._stop = threading.Event()
         self._queue: queue.Queue[DataEvent | BaseException | None] | None = None
+        #: The open feeds of the running :meth:`stream`.
+        self._open_feeds: dict[str, _Feed] = {}
 
     def __repr__(self) -> str:
         return f"EodhdStreamSource(url={self.url!r}, feeds={self.feeds!r}, quotes={self.quotes})"
@@ -153,6 +197,7 @@ class EodhdStreamSource(StreamingSource):
             heartbeat_seconds=s.streaming.heartbeat_seconds,
             open_timeout=cfg.open_timeout_seconds,
             clock=ctx.clock,
+            recent=EodhdRecentMinutes(key, url=cfg.history_url),
         )
 
     # ---- tickers --------------------------------------------------------------------
@@ -162,10 +207,45 @@ class EodhdStreamSource(StreamingSource):
         if not dot or not symbol:
             return None
         feed = self.feeds.get(suffix.upper())
-        return (feed, symbol) if feed else None
+        if feed is None:
+            return None
+        return feed, f"{symbol}.{suffix.upper()}" if feed_market(feed) == "eu" else symbol
 
     def supports(self, ticker: str) -> bool:
         return self._split(ticker) is not None
+
+    def slots(self, ticker: str) -> int:
+        """Two for a stock with quotes: the vendor counts each feed."""
+        split = self._split(ticker)
+        return 2 if split is not None and self.quotes and feed_kind(split[0]) == "trades" else 1
+
+    def venue(self, ticker: str) -> str | None:
+        split = self._split(ticker)
+        return "Cboe" if split is not None and feed_market(split[0]) in MARKETS else None
+
+    def volume_coverage(self, ticker: str) -> VolumeCoverage:
+        """The US and European trade feeds see Cboe's venues only and the
+        vendor does not say which exchanges its crypto feed adds up, so
+        trade volume is one venue's. Currency quotes have none."""
+        split = self._split(ticker)
+        return "none" if split is not None and feed_kind(split[0]) == "forex" else "venue"
+
+    def _market(self, ticker: str) -> tuple[str, str] | None:
+        """``(market, symbol)`` on the ``history`` address."""
+        split = self._split(ticker)
+        if split is None:
+            return None
+        market = feed_market(split[0])
+        return (market, split[1]) if market in MARKETS else None
+
+    def serves_recent(self, ticker: str) -> bool:
+        return self._market(ticker) is not None
+
+    def recent_minutes(self, ticker: str) -> list[StreamBar]:
+        where = self._market(ticker)
+        if where is None:
+            return []
+        return self.recent.fetch(where[0], where[1], ticker)
 
     def plan(self, tickers: Sequence[str]) -> dict[str, dict[str, str]]:
         """Feed to ``{vendor symbol: ticker}``. Unsupported tickers are left out."""
@@ -230,14 +310,67 @@ class EodhdStreamSource(StreamingSource):
         _log.info("stream.eodhd.subscribed", feed=feed, symbols=len(symbols))
         return ws
 
-    def _pump(
+    def _start_feed(
         self,
         feed: str,
-        ws: ClientConnection,
         symbols: Mapping[str, str],
         out: queue.Queue[DataEvent | BaseException | None],
-        stop: threading.Event,
     ) -> None:
+        """Connect ``feed`` and read it on its own thread."""
+        stack = contextlib.ExitStack()
+        try:
+            ws = self._open(feed, list(symbols), stack)
+        except BaseException:
+            stack.close()
+            raise
+        entry = _Feed(feed, ws, dict(symbols), stack)
+        entry.thread = threading.Thread(
+            target=self._pump, args=(entry, out), name=f"stream-eodhd-{feed}", daemon=True
+        )
+        self._open_feeds[feed] = entry
+        entry.thread.start()
+
+    def resubscribe(self, tickers: Sequence[str]) -> bool:
+        """Change the symbols on the open connections: ``subscribe`` and
+        ``unsubscribe`` messages, a new connection only for a feed that had
+        none and a closed one only for a feed without symbols. Called
+        between two events of :meth:`stream`."""
+        out = self._queue
+        plan = self.plan(tickers)
+        if out is None or not plan:
+            return False
+        # Room first, on every feed: the vendor counts the old symbols of all
+        # feeds together until they go.
+        for feed in [f for f in self._open_feeds if f not in plan]:
+            self._open_feeds.pop(feed).close()
+        added: dict[str, list[str]] = {}
+        for feed, entry in self._open_feeds.items():
+            symbols = plan[feed]
+            gone = [s for s in entry.symbols if s not in symbols]
+            added[feed] = [s for s in symbols if s not in entry.symbols]
+            entry.symbols = dict(symbols)
+            if gone:
+                self._send(entry, "unsubscribe", gone)
+                _log.info("stream.eodhd.unsubscribed", feed=feed, symbols=len(gone))
+        for feed, symbols in plan.items():
+            entry = self._open_feeds.get(feed)
+            if entry is None:
+                self._start_feed(feed, symbols, out)
+            elif added[feed]:
+                self._send(entry, "subscribe", added[feed])
+                _log.info("stream.eodhd.subscribed", feed=feed, symbols=len(added[feed]))
+        return True
+
+    def _send(self, entry: _Feed, action: str, symbols: Sequence[str]) -> None:
+        try:
+            entry.ws.send(json.dumps({"action": action, "symbols": ",".join(symbols)}))
+        except (OSError, ConnectionClosed) as exc:
+            raise StreamDisconnectedError(
+                f"EODHD {entry.feed} feed closed: {self._scrub(str(exc))}"
+            ) from None
+
+    def _pump(self, entry: _Feed, out: queue.Queue[DataEvent | BaseException | None]) -> None:
+        feed, ws, stop = entry.feed, entry.ws, entry.stop
         kind = feed_kind(feed)
         while not stop.is_set():
             try:
@@ -253,7 +386,7 @@ class EodhdStreamSource(StreamingSource):
                 if not stop.is_set():
                     out.put(StreamDisconnectedError(f"EODHD {feed}: {self._scrub(str(exc))}"))
                 return
-            self._handle(kind, feed, raw, symbols, out)
+            self._handle(kind, feed, raw, entry.symbols, out)
 
     def _handle(
         self,
@@ -290,23 +423,12 @@ class EodhdStreamSource(StreamingSource):
         if not plan:
             raise StreamConfigError("none of the tickers can stream from EODHD")
         self._stop.clear()
-        stop = threading.Event()
         out: queue.Queue[DataEvent | BaseException | None] = queue.Queue()
         self._queue = out
-        threads: list[threading.Thread] = []
-        stack = contextlib.ExitStack()
+        self._open_feeds = {}
         try:
             for feed, symbols in plan.items():
-                ws = self._open(feed, list(symbols), stack)
-                t = threading.Thread(
-                    target=self._pump,
-                    args=(feed, ws, symbols, out, stop),
-                    name=f"stream-eodhd-{feed}",
-                    daemon=True,
-                )
-                threads.append(t)
-            for t in threads:
-                t.start()
+                self._start_feed(feed, symbols, out)
             while not self._stop.is_set():
                 try:
                     item = out.get(timeout=self.heartbeat_seconds)
@@ -319,11 +441,12 @@ class EodhdStreamSource(StreamingSource):
                     raise item
                 yield item
         finally:
-            stop.set()
-            stack.close()
-            for t in threads:
-                t.join(timeout=2.0)
             self._queue = None
+            feeds, self._open_feeds = list(self._open_feeds.values()), {}
+            for entry in feeds:
+                entry.stop.set()
+            for entry in feeds:
+                entry.close()
 
     def close(self) -> None:
         self._stop.set()

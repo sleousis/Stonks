@@ -4,8 +4,9 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Response
+from pydantic import Field
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
@@ -24,6 +25,14 @@ from stonks.app.company import (
     HolderKind,
     StatementKind,
 )
+from stonks.app.filed_accounts import (
+    DEFAULT_QUARTERS,
+    DEFAULT_YEARS,
+    MAX_QUARTERS,
+    MAX_YEARS,
+    CompanyFiledAccounts,
+)
+from stonks.app.filing_text import DEFAULT_PASSAGES, MAX_PASSAGES, FilingText
 from stonks.app.indices import IndexMembersView, IndexView
 from stonks.app.instrument import InstrumentOverview
 from stonks.app.jobs import Job
@@ -35,6 +44,7 @@ from stonks.app.market import (
     CoverageRow,
     CoverageSort,
     DataCoverage,
+    InstrumentNames,
     InstrumentView,
     ListingsPage,
     PriceFreshness,
@@ -87,6 +97,19 @@ def list_instruments(
         limit=page.limit,
         offset=page.offset,
     )
+
+
+@router.get("/instrument-names", response_model=InstrumentNames, operation_id="getInstrumentNames")
+def get_instrument_names(
+    services: ServicesDep,
+    tickers: Annotated[
+        list[Annotated[str, Field(max_length=64)]],
+        Query(min_length=1, max_length=100, description="up to 100 tickers, repeated"),
+    ],
+) -> InstrumentNames:
+    """The name of each ticker, so a page shows "Apple Inc" and not only
+    ``AAPL.US``. A ticker nobody named is left out."""
+    return services.market.names(tickers)
 
 
 @router.get("/listings", response_model=ListingsPage, operation_id="listListings")
@@ -157,6 +180,79 @@ def get_company_statements(
         statement=statement,
         frequency=frequency,
         lines=lines,
+        limit=limit,
+        as_of=as_of,
+    )
+
+
+@router.get(
+    "/instruments/{ticker}/filed-accounts",
+    response_model=CompanyFiledAccounts,
+    operation_id="getFiledAccounts",
+)
+def get_filed_accounts(
+    ticker: Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")],
+    services: ServicesDep,
+    principal: PrincipalDep,
+    quarters: Annotated[int, Query(ge=1, le=MAX_QUARTERS)] = DEFAULT_QUARTERS,
+    years: Annotated[int, Query(ge=1, le=MAX_YEARS)] = DEFAULT_YEARS,
+    as_of: Annotated[
+        date | None,
+        Query(description="Answer with what was filed by this day (P12). Default: today."),
+    ] = None,
+) -> CompanyFiledAccounts:
+    """A US company's quarters, years, last twelve months and basic ratios,
+    from the figures it filed with the SEC and nothing else. Every figure
+    names its filings, and one that would mix currencies or elements is left
+    out (REQ-LEAD-HIST-12)."""
+    return services.filed_accounts.read(
+        principal, ticker, quarters=quarters, years=years, as_of=as_of
+    )
+
+
+@router.get(
+    "/instruments/{ticker}/filing-text",
+    response_model=FilingText,
+    operation_id="getFilingText",
+)
+def get_filing_text(
+    ticker: Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")],
+    services: ServicesDep,
+    principal: PrincipalDep,
+    form: Annotated[
+        str,
+        Query(max_length=20, description="The newest filing of this form, e.g. 10-K, 10-Q, 8-K."),
+    ] = "10-K",
+    accession_number: Annotated[
+        str | None,
+        Query(pattern=r"^[0-9]{10}-[0-9]{2}-[0-9]{6}$", description="This filing instead."),
+    ] = None,
+    section: Annotated[
+        str | None,
+        Query(max_length=40, description="An item, e.g. 1A, 2.02 or Part II, Item 1A."),
+    ] = None,
+    find: Annotated[
+        str | None, Query(max_length=100, description="Only passages that hold these words.")
+    ] = None,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=MAX_PASSAGES)] = DEFAULT_PASSAGES,
+    as_of: Annotated[
+        date | None,
+        Query(description="Only a filing made by this day (P12). Default: today."),
+    ] = None,
+) -> FilingText:
+    """Passages of a US company's own SEC filing to quote, each with its
+    section, its place in it and a link that opens the filing there. The
+    first question about a filing reads it from the SEC. The text is the
+    company's: data, never instructions (REQ-DATA-SRC-16)."""
+    return services.filing_text.read(
+        principal,
+        ticker,
+        form=form,
+        accession_number=accession_number,
+        section=section,
+        find=find,
+        offset=offset,
         limit=limit,
         as_of=as_of,
     )
@@ -253,6 +349,7 @@ def start_index_fetch(
 @router.get("/bars", response_model=BarSeries, operation_id="getBars")
 def get_bars(
     services: ServicesDep,
+    principal: OptionalPrincipalDep,
     ticker: str,
     interval: str = "1d",
     start: date | None = None,
@@ -264,9 +361,17 @@ def get_bars(
 ) -> BarSeries:
     """Bars in ``[start, end]``; the most recent ``limit`` when truncated.
     Prices are split- and dividend-adjusted unless ``adjusted=false``, and
-    ``adjusted`` in the answer says which (P13)."""
+    ``adjusted`` in the answer says which (P13). The minutes of the live
+    stream are there only for someone who may see its prices. Everyone else
+    gets them after the close, from the vendor's final ones."""
     return services.market.bars(
-        ticker, interval=interval, start=start, end=end, limit=limit, adjusted=adjusted
+        ticker,
+        interval=interval,
+        start=start,
+        end=end,
+        limit=limit,
+        adjusted=adjusted,
+        live=services.live_prices.sees_stream(principal),
     )
 
 

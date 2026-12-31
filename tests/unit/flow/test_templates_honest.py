@@ -25,6 +25,8 @@ def test_templates_keep_the_order_a_person_reads_them_in() -> None:
         "sma_trend_following",
         "donchian_breakout",
         "good_companies",
+        "monthly_rotation",
+        "market_gate",
     ]
 
 

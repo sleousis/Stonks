@@ -21,6 +21,7 @@ import { nextTradingRun } from '../../core/schedule/job-labels';
 import { runWord } from '../../core/schedule/run-status';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { liveReads } from '../../shared/live-reads';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { HaltNote } from '../../shared/ui/halt-note';
@@ -28,10 +29,14 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PartialNote } from '../../shared/ui/states';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import { BreadthCard } from './breadth-card';
+import { ExchangesSection } from './exchanges-section';
 import { FirstUse } from './first-use';
+import { HeadlinesSection } from './headlines-section';
 import { HoldingsSection } from './holdings-section';
 import { HomeStore } from './home-store';
+import { IndexCharts } from './index-charts';
 import { LastRunNote, type LastRunProblem } from './last-run-note';
+import { MovesSection } from './moves-section';
 import { PortfolioCard } from './portfolio-card';
 import { runProblem } from './run-problem';
 import { SetupCard } from './setup-card';
@@ -204,18 +209,25 @@ function runTime(at: string, now: number): string {
   return isoDay(new Date(at)) === isoDay(new Date(now)) ? time : `${formatWeekday(at)} ${time}`;
 }
 
+/** Prices and headlines arrive with the data updates, so Today asks again now and then. */
+const MARKETS_REFRESH_MS = 5 * 60_000;
+
 /**
  * Today, the trader's home (docs/ui.md, "Today", F21; ux-ease flow 1):
  * "Today" with a data-built standfirst (last session, last and next trading
  * run), then Waiting for you first whenever orders wait, the setup band
  * while first-run steps are left (one line under the portfolio once there
  * is a portfolio and a follow), the overview (the value as the one big figure, its curve and the facts with
- * your paper days), Waiting for you while tickets wait (F1), then the day as
- * one clock-ordered tape: price check, signals, runs, waiting tickets,
- * fills, halts, Now and the next run. Holdings and the strategies I follow
- * come after, and the market's breadth last. Someone with nothing yet sees
- * their next step instead of empty cards. Admins get the totals across
- * traders under their own portfolio (M3). Phones read the same order (F38).
+ * your paper days), Waiting for you while tickets wait (F1). Then what
+ * moved in what you hold and watch, and the day as one clock-ordered tape:
+ * price check, signals, runs, waiting tickets, fills, halts, Now and the
+ * next run. Beside them stand the markets: the exchanges you use, a few
+ * index charts, the headlines and the market's breadth. The holdings and
+ * the strategies I follow come last. Someone with nothing yet sees their
+ * next step instead of empty cards, then the markets. Admins get the totals
+ * across traders under their own portfolio (M3). Phones read the same order
+ * (F38). The markets parts load once the page is idle, from the answer the
+ * first screen already brought.
  */
 @Component({
   selector: 'app-home-page',
@@ -241,6 +253,10 @@ function runTime(at: string, now: number): string {
     WatchlistFilter,
     BreadthCard,
     BrokerSyncNote,
+    MovesSection,
+    ExchangesSection,
+    IndexCharts,
+    HeadlinesSection,
   ],
   template: `
     <app-page-header [title]="'Today' | t" [description]="dateLine()" [phoneLines]="4">
@@ -284,6 +300,19 @@ function runTime(at: string, now: number): string {
 
     @if (store.firstUse()) {
       <app-first-use />
+      @defer (on idle) {
+        <div class="start" [class.with-moves]="followsNames()">
+          <!-- No portfolio yet, but a watchlist: its moves are theirs already. -->
+          @if (followsNames()) {
+            <app-moves-section class="moves" *appSection />
+          }
+          <app-exchanges-section class="exchanges" *appSection />
+          <app-index-charts class="indices" *appSection />
+          <app-headlines-section class="news" lead *appSection />
+        </div>
+      } @placeholder {
+        <div class="start-space" aria-hidden="true"></div>
+      }
     } @else {
       <div class="today">
         <app-portfolio-card *appSection />
@@ -291,18 +320,28 @@ function runTime(at: string, now: number): string {
         @if (session.isAdmin()) {
           <app-totals-card *appSection />
         }
-        <app-signals-card *appSection />
-        <div class="cols">
-          <div class="section-stack">
+        <div class="day">
+          @defer (on idle) {
+            <app-moves-section class="moves" *appSection />
+          } @placeholder {
+            <div class="moves moves-space" aria-hidden="true"></div>
+          }
+          <app-signals-card class="tape" *appSection />
+          <!-- The markets around it. Nothing trades on it: late to load. -->
+          <div class="section-stack side">
+            @defer (on idle) {
+              <app-exchanges-section *appSection />
+              <app-index-charts *appSection />
+              <app-headlines-section *appSection />
+              <app-breadth-card *appSection />
+            } @placeholder {
+              <div class="side-space" aria-hidden="true"></div>
+            }
+          </div>
+          <div class="section-stack own">
             <app-holdings-section *appSection />
             <app-strategies-card *appSection />
           </div>
-          <!-- Context only, nothing trades on it: below the day, and late to load. -->
-          @defer (on idle) {
-            <app-breadth-card *appSection />
-          } @placeholder {
-            <div class="breadth-space" aria-hidden="true"></div>
-          }
         </div>
       </div>
     }
@@ -323,11 +362,81 @@ function runTime(at: string, now: number): string {
     .today > .setup-line {
       margin-top: calc(-1 * var(--space-4));
     }
-    .today > .cols {
+    .day {
       margin-top: var(--space-4);
     }
-    .breadth-space {
-      min-height: 12rem;
+    .start,
+    .start-space {
+      margin-top: var(--section-gap);
+    }
+    /* One column up to 1280 px, as the tape needs its width. From there what
+       is yours stands on the left and the markets beside it. The last row
+       takes up the difference, so no gap opens inside either column. */
+    .day,
+    .start {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--section-gap) var(--column-gap);
+      align-items: start;
+    }
+    /* Between a phone and that width the markets stand two by two. */
+    @include bp.from-tablet {
+      @include bp.below-wide {
+        .side {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: var(--section-gap) var(--space-7);
+          align-items: start;
+        }
+      }
+    }
+    @include bp.from-wide {
+      .day {
+        grid-template: 'moves side' auto 'tape side' auto 'own side' 1fr / minmax(0, 1fr) 380px;
+      }
+      .moves {
+        grid-area: moves;
+      }
+      .tape {
+        grid-area: tape;
+      }
+      .side {
+        grid-area: side;
+      }
+      .own {
+        grid-area: own;
+      }
+    }
+    @include bp.from-desktop {
+      .start {
+        grid-template: 'indices exchanges' auto 'news exchanges' 1fr / minmax(0, 1fr) 380px;
+      }
+      .start.with-moves {
+        grid-template-areas:
+          'moves exchanges'
+          'indices exchanges'
+          'news exchanges';
+        grid-template-rows: auto auto 1fr;
+      }
+      .start > .moves {
+        grid-area: moves;
+      }
+      .exchanges {
+        grid-area: exchanges;
+      }
+      .indices {
+        grid-area: indices;
+      }
+      .news {
+        grid-area: news;
+      }
+    }
+    /* Room for the late parts, so what is under them does not jump far. */
+    .moves-space,
+    .start-space {
+      min-height: 26rem;
+    }
+    .side-space {
+      min-height: 60rem;
     }
     .waiting:not(:empty),
     .retired:not(:empty),
@@ -360,10 +469,26 @@ export class HomePage {
 
   constructor() {
     this.store.need('portfolio', 'follows', 'runs', 'waiting');
+    // A follow changed elsewhere shows within seconds (REQ-QUAL-LIFT-5).
+    liveReads('follows', () => [this.store.subs]);
+    // Its sections load later, but the answer comes with the first screen.
+    this.store.need('markets');
   }
 
   /** The strategy switches stay fresh too (UX-12). */
   protected readonly strategiesAuto = autoRefresh(() => [this.store.subs], {
+    triggers: [this.day.runsPassed],
+  });
+
+  /** Someone without a portfolio can still watch names. */
+  protected readonly followsNames = computed(() => {
+    const markets = this.store.markets;
+    return markets.hasValue() && markets.value().held + markets.value().watched > 0;
+  });
+
+  /** New closes and headlines arrive with the data updates, and after a trading run. */
+  protected readonly marketsAuto = autoRefresh(() => [this.store.markets], {
+    everyMs: MARKETS_REFRESH_MS,
     triggers: [this.day.runsPassed],
   });
 

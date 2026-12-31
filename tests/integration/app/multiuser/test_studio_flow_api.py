@@ -49,7 +49,9 @@ class _Caller:
         return self.send("POST", path, status, revision=revision, edits=list(edits))
 
     def backtest(self, draft_id: str) -> dict[str, Any]:
-        job = self.send("POST", f"{DRAFTS}/{draft_id}/backtests", 202, **WINDOW)
+        return self.done(self.send("POST", f"{DRAFTS}/{draft_id}/backtests", 202, **WINDOW))
+
+    def done(self, job: dict[str, Any]) -> dict[str, Any]:
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             job = self.send("GET", f"/api/jobs/{job['id']}")
@@ -57,7 +59,7 @@ class _Caller:
                 assert job["status"] == "succeeded", job["error"]
                 return job
             time.sleep(0.05)
-        raise AssertionError("the backtest did not finish")
+        raise AssertionError("the job did not finish")
 
 
 def _stored(settings, draft_id: str) -> dict[str, Any]:
@@ -239,6 +241,56 @@ def test_a_rule_spec_sent_to_blocks_changes_the_blocks(alice):
     assert _ids(flow) == _ids(start) and flow["view"]["slow"]["x"] == 5
 
 
+def test_a_rule_spec_sent_to_an_old_draft_changes_the_same_document(alice, settings):
+    """REQ-FLOW-DOC-1: the API and MCP write the document the map and the
+    steps read, also on a draft nobody opened as blocks yet."""
+    draft_id = alice.draft()
+    alice.edit(draft_id, {"op": "set_view", "id": "slow", "view": {"x": 5}})
+    spec = json.loads(json.dumps(TREND)) | {
+        "tunables": [{"path": "indicators[1].period", "low": 20, "high": 40}]
+    }
+    spec["indicators"][1]["period"] = 30
+    after = alice.send("PATCH", f"{DRAFTS}/{draft_id}", spec=spec)
+    flow = alice.flow(draft_id)
+    assert after["format"] == flow["format"] == "blocks"
+    assert flow["view"]["slow"]["x"] == 5
+    slow = next(b for b in flow["document"]["blocks"] if b["id"] == "slow")
+    assert (slow["set"]["period"], slow["try"]) == (30, {"period": [20, 40]})
+    assert after["spec"] == flow["check"]["rules"]
+    # the same rules sent again, as after a lost answer, change nothing
+    stored = _stored(settings, draft_id)
+    again = alice.send("PATCH", f"{DRAFTS}/{draft_id}", spec=spec, base_revision=1)
+    assert again["revision"] == after["revision"] and _stored(settings, draft_id) == stored
+
+
+def test_unfinished_rules_stay_rules_until_blocks_can_hold_them(alice):
+    draft_id = alice.draft()
+    after = alice.send("PATCH", f"{DRAFTS}/{draft_id}", spec={"version": 1, "indicators": "soon"})
+    assert after["format"] == "rules" and after["spec"]["indicators"] == "soon"
+
+
+def test_the_lab_tries_the_values_marked_on_a_block(alice):
+    """REQ-STRAT-STUDIO-20, from the block to the trials."""
+    draft_id = alice.draft()
+    mark = {"op": "set_try", "id": "fast", "field": "period", "low": 3, "high": 8}
+    saved = alice.edit(draft_id, mark)
+    assert saved["check"]["ready"]
+    assert saved["undo"] == [mark | {"low": None, "high": None}]
+    job = alice.send(
+        "POST",
+        f"{DRAFTS}/{draft_id}/lab-runs",
+        202,
+        **WINDOW,
+        budget=4,
+        survival_tests=["deflated_sharpe"],
+        hypothesis="Winners keep winning for months",
+        premortem="Chop",
+    )
+    result = alice.done(job)["result"]
+    assert result["n_trials_run"] == 4
+    assert 3 <= result["best_params"]["spec"]["indicators"][0]["period"] <= 8
+
+
 def test_a_rule_spec_never_drops_a_block(alice):
     draft_id = alice.draft()
     alice.edit(draft_id, {"op": "add_block", "block": {"id": "idea", "kind": "decide.when"}})
@@ -336,8 +388,8 @@ def test_the_catalogue_has_every_block_with_bounds_and_both_languages(alice):
     period = blocks["measure.rsi"]["settings"][0]
     assert period["type"] == "whole" and (period["minimum"], period["maximum"]) == (2, 1000)
     assert period["default"] == 14 and period["label"]["el"]
-    assert found["types"][0]["id"] == "names" and len(found["types"]) == 7
-    assert found["limits"] == {"blocks": 100, "connections": 250, "bytes": 524288}
+    assert found["types"][0]["id"] == "names" and len(found["types"]) == 9
+    assert found["limits"] == {"blocks": 100, "connections": 250, "bytes": 524288, "tries": 3}
     assert {b["question"] for b in found["blocks"]} == {q["id"] for q in found["questions"]}
 
     def texts(value: Any):
@@ -449,7 +501,8 @@ def test_a_strategy_made_of_blocks_tests_and_goes_on_trial_through_the_same_rout
             row = state.sql("SELECT class_path, params_json FROM strategies WHERE id = ?", [sid])
         stored.append((row[0]["class_path"], json.loads(row[0]["params_json"])["spec"]))
     assert stored[0][0] == stored[1][0] == RULE_STRATEGY_CLASS_PATH
-    words = {"name", "description", "hypothesis"}
+    # and the versions of its blocks, which only a strategy made of blocks keeps
+    words = {"name", "description", "hypothesis", "blocks", "off"}
     as_rules_spec, as_blocks_spec = (
         validate_spec(spec).model_dump(exclude=words) for _, spec in stored
     )
@@ -487,6 +540,8 @@ def test_templates_are_titled_by_idea_with_when_they_fail_in_both_languages(alic
         "Ride the trend",
         "Buy a new high",
         "Good companies at a fair price",
+        "Move to the strongest each month",
+        "Buy only in a rising market",
     ]
     for t in templates:
         assert all(t[k]["en"] and t[k]["el"] for k in ("name", "idea", "fails", "other_side"))

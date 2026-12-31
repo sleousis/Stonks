@@ -63,7 +63,7 @@ The alert names the browser and the network kind, never the address. It links to
 
 A deputy can stop all trading while the owner is away, and nothing else (decision OPS12). An admin names one on the People page, or with `stonks users set-role --role deputy`. The name lives in the app only.
 
-- **Can:** read the health answer and report, what is down and the trading stops, press Stop trading for every portfolio (it also cancels the orders working at the broker, and pressing again sends the cancels again), and keep their own sign-in, second factor and data rights.
+- **Can:** read the health answer and report, what is down and the trading stops, press Stop trading for every portfolio (it also cancels the orders working at the broker, and pressing again sends the cancels again), and keep their own sign-in, second factor and data rights. When an admin asked for a practice, they can stop that one paper portfolio and say what was unclear (`/api/deputy-practice`), never one that trades real money.
 - **Cannot:** everything else. `DEPUTY_ROUTES` in `api/deps.py` is the whole list, and any other route answers 403, reads included. A test walks every route, so a new one is closed to the deputy until someone adds it there. No API tokens and no Telegram commands.
 - **Starting again** is an admin's: `POST /api/halts/{id}/resume`.
 - **Console:** one page, `/deputy`. Every other address leads there.
@@ -179,7 +179,7 @@ A token's MCP tool groups (`toolsets`) are not a boundary. They only pick which 
 
 A browser `EventSource` cannot send a header. So it asks `POST /api/jobs/{id}/stream-token` for a short token and puts it in the URL. The token opens that one job's stream for a few minutes. It names the user who asked for it and stops working if that user is disabled. The API logs the path only, and Caddy's access log replaces the `token` query value with `REDACTED`.
 
-The console event stream (`GET /api/console/events`) needs no URL token: the console reads it with `fetch`, which sends the session cookie or the API token as a header. An event names a topic only (`halts`, `tickets`, `drafts`), never a row. The console then reads that topic through the normal API, with the person's own permissions.
+The console event stream (`GET /api/console/events`) needs no URL token: the console reads it with `fetch`, which sends the session cookie or the API token as a header. An event names a topic only (`halts`, `tickets`, `drafts`, `follows`), never a row. Its version is a digest, so it shows no count, name or time. `follows` moves for the person's own follows only, never for another person's. The console then reads that topic through the normal API, with the person's own permissions.
 
 `GET /api/console/first-screen` answers Today's first reads over one connection. The list of routes is closed and lives on the server. Each one is the ordinary route, called in process with the caller's own credential, so its permission and portfolio checks run as always.
 
@@ -345,6 +345,7 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 - Keys a provider refuses at connect are never stored. Errors are scrubbed of every credential value before they are logged, stored or shown.
 - eToro: the public API key and the user key travel only in the `x-api-key` and `x-user-key` headers, never in a URL, and request headers are never logged. Stonks keeps only the account id from eToro's profile answer, never the name or birth date it also returns.
 - eToro's terms say keys may not be shared. Each person connects their own keys, for their own account only. Give a key Read permission unless the account should trade, and an expiry date. If a key leaks, delete it in eToro, tell eToro within 24 hours and disconnect it in Stonks.
+- Crypto exchanges: a key that can move money out is refused, and every key is asked about again each day ([crypto exchanges](design/crypto-exchanges.md)). Only listed endpoints can be called, so no code path can withdraw. The exchange library logs nothing, and its errors reach a log as our own sentence and the exchange's code.
 
 ## Email unsubscribe links
 

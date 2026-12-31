@@ -96,7 +96,8 @@ uv run stonks halts clear ID --reason "..."    # circuit-breaker or operational 
 uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod] | months --portfolio ID   # broker vs ledger drift, months checked against the statement
 uv run stonks halts drill [--json-out F --portfolio ID --no-record]   # kill switch dry run: scratch state, simulated broker, run recorded for the stage gates
 uv run stonks live soak-report --portfolio ID [--days 20 --strict]   # paper soak summary
-uv run stonks record declare|list|show|seal|correct|verify|timestamps|stamp   # declared and sealed records of a portfolio, outside timestamps (docs/operations.md)
+uv run stonks record declare|list|show|seal|correct|verify|timestamps|stamp|progress|reports   # declared and sealed records of a portfolio, outside timestamps (docs/operations.md)
+uv run stonks record preview ID --label L --out DIR | publishing show|legal-check|data-agreement|switch   # public files and the install's gate, never publishes (docs/public-records.md)
 uv run stonks live reconcile --portfolio ID    # sync open orders with the broker now (read only)
 uv run stonks pnl [--since YYYY-MM-DD] [--strategy <shadow-id>] [--portfolio ID]
 uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]
@@ -114,11 +115,14 @@ uv run stonks telegram link-code|status|unlink --user E | poll [--once]
 uv run stonks tax gains|dividends|pack --year Y [--portfolio ID] | lots [--as-of D] | settings [--preview] | files [ID] | rebuild --year Y   # tax CSVs, see docs/tax.md
 uv run stonks ingest fx [--pairs EURUSD,GBPUSD --since ...]   # FX rates into the lake, default: the pairs the portfolios need
 uv run stonks ingest borrow [--markets usa,uk]   # IBKR short stock files into borrow_rates
+uv run stonks raw-trades status | plan|fetch TICKER --start D --end D   # raw trades and quotes of a few tickers (docs/raw-trades.md)
 uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_holdings (look-through, docs/look-through.md)
 uv run stonks ingest edgar --tickers AAPL.US [--kinds filings,insiders,holdings --filers CIK]   # SEC filings, needs [sources.edgar] user_agent
 uv run stonks cash-flows record|list|reverse ID --user E --portfolio ID   # deposits and withdrawals (TWR, MWR); reverse corrects a mistake with a linked entry
 uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID [--confirm] | save-mapping NAME | mappings | map SYMBOL TICKER | presets   # CSV statements (23.17), DEGIRO presets
-uv run stonks assistant eval [--base-url URL --model M] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
+uv run stonks chat [--continue | --chat ID] [--model M]   # talk to the assistant in the terminal, the console's own chats (docs/assistant.md)
+uv run stonks ask "QUESTION" [--json --read-only --chat ID]   # one question, reads a pipe, exit 4 = waits for a yes in the console
+uv run stonks assistant eval [--base-url URL --model M] [--resume FILE] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
 
 # Servers
 uv run stonks serve              # REST API + built console on 127.0.0.1:8000
@@ -126,7 +130,7 @@ uv run stonks mcp                # MCP server over the running API
 
 # Operations
 uv run stonks schedule run|next|runs|run-now JOB|check|metrics
-uv run stonks backup backup|verify|restore|list|prune
+uv run stonks backup backup|verify|restore|undo-restore|list|prune   # undo-restore: put the data back after a restore that was cut off
 uv run stonks settings list|set KEY VALUE|reset KEY --reason "..."   # console-editable system settings (overrides on TOML)
 uv run stonks ops restart|drain --reason "..." [--deadline MIN --checkpoint-jobs] | status | cancel   # restart the running app, nothing killed (docs/deploy.md)
 uv run stonks starter install|list   # three simple strategies On trial and a small universe
@@ -189,7 +193,7 @@ The owner's words: "Use /impeccable for everything, even the strategy studio des
 - **Production tick.** `production/tick.py` `run_tick` has three phases: signals (`ranker.py`, once per active strategy), portfolios (one book per portfolio from its paper, approve and auto subscriptions via `load_tick_plan`), then model books (`shadow.py`) and tick hooks. Risk rules are registered in `production/rules/` and set under `[production.risk.rules.*]`. Halts (`production/halts.py`, `risk_halts`) cover the kill switch, circuit breaker, operational halt, runaway, broker drift and intraday loss. Live books add tickets, a submit window, reconcile checks (`execution/drift.py`) and stage gates (`production/live/`).
 - **Accounts.** `accounts/` has users with roles (viewer, trader, admin), portfolios and subscriptions with modes `notify`, `paper`, `approve`, `auto`. A promotion subscribes `pf_default` to the strategy (`accounts/default_book.py`). `BookSpec` merges only tighten limits.
 - **Brokers.** `execution/brokers/` holds `simulated` (default), `alpaca`, `ibkr/` and `etoro/`. `connections/` is the `BrokerConnection` seam for account sync and auto trading. `route_policy.py` lists aggregator routes a broker's terms forbid. DEGIRO is CSV import only (`connections/statement_presets/`).
-- **Intraday (off by default).** `streaming/` turns `StreamingSource` ticks into 1m bars. `engine/` is the event engine on the same `DecisionStep` and `build_orders`, with crash recovery from the ledger. `backtest/intraday.py` runs the same driver. See `docs/design/intraday.md`.
+- **Intraday (off by default).** `streaming/` turns `StreamingSource` ticks into 1m bars. `raw_trades/` keeps every trade and quote of at most 20 chosen tickers for backtest fills and charts of seconds. `engine/` is the event engine on the same `DecisionStep` and `build_orders`, with crash recovery from the ledger. `backtest/intraday.py` runs the same driver. See `docs/design/intraday.md`.
 - **Settings.** `config.py` plus `config/default.toml` and env overrides. Many blocks own their settings model in a local `settings.py`. Console overrides (`config_overrides/`, `settings_overrides` table) lay over TOML and are re-read every 2 s by `AppContext.settings`. They never hold secrets.
 - **Other blocks.** `features/` (helper toolkit and the `Forecaster` and `VolForecaster` seams, `docs/forecasting.md`), `options/` (research only, `docs/design/options.md`), `notify/` and `telegram/` (per-user routing and channels), `assistant/` (local-LLM agent over the MCP tools, drafts orders only; the agentic chat runs turns on the server with an AG-UI event log, queue, skills, attachments and widget shapers, `docs/assistant.md`, `docs/design/assistant-chat.md`), `tax/`, `fx/`, `journal/`, `insights/`, `scheduling/` (built-in scheduler with exchange calendars), `ops/` (backup and restore), `security/` (AES-GCM with keys from `STONKS_SECRET_KEYS`).
 - **Deploy.** `Dockerfile`, `deploy/` (Compose profiles), `infra/` (Terraform), `.github/workflows/`. Release steps: `CONTRIBUTING.md` and `docs/release-1.0.md`.
@@ -208,7 +212,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 
 ## Conventions to match
 
-- Settings are pydantic models (`config.py`, `config/default.toml`, env overrides); never long kwarg lists. Some blocks own their settings models (`scheduling/config.py`, `ops/config.py`, `ingest/quality_config.py`, `ingest/ensure_settings.py`, `ingest/backfill/settings.py`, `connections/settings.py`, `notify/settings.py`, `production/rules/settings.py`, `factors/settings.py`, `streaming/settings.py`, `engine/settings.py`, `production/intraday_pnl_settings.py`, `production/live/settings.py`, `execution/brokers/ibkr/settings.py`, `portfolio/settings.py`, `lab/offload/settings.py`, `screener/settings.py`, `lifecycle/settings.py`, `assistant/settings.py`, `telegram/settings.py`).
+- Settings are pydantic models (`config.py`, `config/default.toml`, env overrides); never long kwarg lists. Some blocks own their settings models (`scheduling/config.py`, `ops/config.py`, `ingest/quality_config.py`, `ingest/ensure_settings.py`, `ingest/backfill/settings.py`, `connections/settings.py`, `notify/settings.py`, `production/rules/settings.py`, `factors/settings.py`, `raw_trades/settings.py`, `streaming/settings.py`, `engine/settings.py`, `production/intraday_pnl_settings.py`, `production/live/settings.py`, `execution/brokers/ibkr/settings.py`, `portfolio/settings.py`, `lab/offload/settings.py`, `screener/settings.py`, `lifecycle/settings.py`, `assistant/settings.py`, `telegram/settings.py`).
 - ABCs, Protocols and registries are the seams for new behavior (see the third-party rule above).
 - Logging via `stonks.logging.get_logger(name)` (structlog JSON). Cross-block actions carry a `run_id` / `tick_id` so logs correlate.
 - Free-tier EODHD only returns EOD prices; the fundamentals endpoint returns a text error. Live fundamentals tests skip on that signal, never fail.

@@ -84,6 +84,8 @@ from stonks.ingest.schemas import (
 from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
+    RateLimitedError,
+    SourceUnavailableError,
     UnsupportedCapabilityError,
     UnsupportedIntervalError,
 )
@@ -107,7 +109,11 @@ class YahooLookbackError(YahooDataSourceError):
     """The requested window starts before Yahoo's intraday lookback limit."""
 
 
-class YahooRateLimitError(YahooDataSourceError):
+class YahooUnreachableError(YahooDataSourceError, SourceUnavailableError):
+    """Yahoo did not answer after all retries."""
+
+
+class YahooRateLimitError(YahooDataSourceError, RateLimitedError):
     """Yahoo kept rate-limiting after all retries."""
 
 
@@ -395,11 +401,12 @@ class YahooDataSource(DataSource):
     Unsupported (raise :class:`YahooUnsupportedOperationError`, which the
     pipeline soft-fails): :meth:`fetch_fundamentals`, :meth:`list_tickers`.
     :meth:`fetch_macro_indicator` serves the series in :data:`MACRO_SERIES`
-    and nothing for any other pair.
+    and refuses any other pair.
     """
 
     source_id = "yahoo"
     events_fill_gaps_only = True
+    serves_parts = frozenset({"profile", "splits", "dividends"})
 
     def __init__(
         self,
@@ -480,7 +487,7 @@ class YahooDataSource(DataSource):
         country = country_iso.upper()
         symbol = MACRO_SERIES.get((country, indicator))
         if symbol is None:
-            return []
+            raise YahooUnsupportedOperationError(f"Yahoo Finance has no {indicator} for {country}")
         frame = _clean_ohlcv(self._history(symbol, interval="1d", period="max"))
         if frame.empty:
             return []
@@ -688,7 +695,7 @@ class YahooDataSource(DataSource):
                     # 4xx (unknown symbol, bad request): retrying won't help.
                     raise YahooDataSourceError(f"{symbol}: HTTP {status}: {exc}") from exc
                 if attempt >= self._max_retries:
-                    error_cls = YahooRateLimitError if rate_limited else YahooDataSourceError
+                    error_cls = YahooRateLimitError if rate_limited else YahooUnreachableError
                     kind = "rate limited" if rate_limited else "transport error"
                     raise error_cls(
                         f"{symbol}: {kind} after {attempt + 1} attempts: {exc}"

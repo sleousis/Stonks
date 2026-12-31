@@ -34,7 +34,11 @@ export const ALERT_CATEGORIES: readonly {
   admins?: true;
 }[] = [
   { value: 'signal', label: msg('Signals'), hint: msg('What your strategies want to trade') },
-  { value: 'price_alert', label: msg('Price alerts'), hint: msg('Your rules on daily closes') },
+  {
+    value: 'price_alert',
+    label: msg('Price alerts'),
+    hint: msg('Your rules on daily closes, and on real-time prices when you have them'),
+  },
   {
     value: 'event_alert',
     label: msg('Upcoming events'),
@@ -1032,7 +1036,7 @@ export class NotificationPrefs {
     }
     this.quietError.set(null);
     if (await this.save(() => this.api.setQuietHours({ start, end }))) {
-      this.toasts.success(`Quiet from ${start} until ${end}.`);
+      this.toasts.success(t('Quiet from {start} until {end}.', { start, end }));
     }
   }
 

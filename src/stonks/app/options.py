@@ -5,11 +5,13 @@ Reads stored chains with our implied vol and Greeks (the
 strategies and structures, draws a structure's expiry payoff, and runs an
 options backtest with its validation as a background job.
 
-Research only: nothing here places an order or writes to the lake. The
-job writes its own row and one trial ledger run with its manifest
+The job writes its own row and one trial ledger run with its manifest
 (:mod:`stonks.options.reproduce`), so the deflated Sharpe counts every run
 of a strategy and ``stonks lab verify`` can rerun it. The result shows buy
 and hold of the underlyings beside it (:mod:`stonks.options.benchmark`).
+A validated backtest also leaves its result as evidence
+(``option_backtests``), which a strategy needs before it may trade real
+money (REQ-LEAD-OPT-2). Nothing here places an order or writes to the lake.
 """
 
 from __future__ import annotations
@@ -383,7 +385,12 @@ class OptionsBacktestRequest(BaseModel):
     underlyings: list[str] = Field(min_length=1, max_length=MAX_UNDERLYINGS)
     start: date
     end: date
-    cash: float = Field(default=100_000.0, gt=0, le=1e10)
+    cash: float = Field(
+        default=100_000.0,
+        gt=0,
+        le=1e10,
+        description="Starting cash, in the currency the underlyings are priced in.",
+    )
     params: dict[str, Any] = Field(default_factory=dict[str, Any])
     #: Also run the validation checks (out of sample, deflated Sharpe,
     #: wider fills, missing quote days, doubled fees).
@@ -404,7 +411,7 @@ class OptionsBacktestRequest(BaseModel):
 
 class EquityPointView(BaseModel):
     date: date
-    value: float
+    value: float = Field(description="In the `currency` of the curve's owner: the backtest.")
 
 
 class OptionsBenchmarkView(BaseModel):
@@ -1062,7 +1069,37 @@ class OptionsService:
             ]
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> OptionsBacktestView:
-        return self.run_backtest(OptionsBacktestRequest.model_validate(params), progress=ctx)
+        request = OptionsBacktestRequest.model_validate(params)
+        view = self.run_backtest(request, progress=ctx)
+        self._keep_evidence(request, view, ctx.job_id)
+        return view
+
+    def _keep_evidence(
+        self, request: OptionsBacktestRequest, view: OptionsBacktestView, job_id: str
+    ) -> None:
+        """A validated backtest is one of the things a strategy needs before
+        real money (REQ-LEAD-OPT-2), so it outlives its job."""
+        from stonks.options.live.evidence import record_backtest
+
+        if view.verdict == "not_run":
+            return
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT owner_id FROM jobs WHERE id = ?", [job_id])
+            record_backtest(
+                state,
+                strategy=request.strategy,
+                params=request.params or None,
+                underlyings=request.underlyings,
+                start=request.start,
+                end=request.end,
+                verdict=view.verdict,
+                sources=view.sources,
+                real_quote_days=view.real_quote_days,
+                sharpe=view.sharpe,
+                final_return=view.final_return,
+                owner_id=rows[0]["owner_id"] if rows else None,
+                job_id=job_id,
+            )
 
 
 class _OptionsLedgerRun:

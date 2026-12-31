@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, get_args
 
 import pandas as pd
 from pydantic import BaseModel, Field, computed_field
 
+from stonks.app.assistant_names import company_names
+from stonks.app.chart_freshness import chart_freshness
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.market_breadth import (
@@ -34,6 +37,7 @@ from stonks.scheduling.freshness import Freshness, SessionFreshness
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import volume_in_todays_shares
 from stonks.store.listings import listed_on
+from stonks.store.stream_bars import final_bars_only
 
 _log = get_logger(__name__)
 
@@ -52,6 +56,12 @@ class InstrumentView(BaseModel):
     is_delisted: bool | None
     #: `common_stock`, `etf`, `fund`, ... (equities only), to tell funds from stocks.
     security_type: str | None = None
+
+
+class InstrumentNames(BaseModel):
+    """What people call a few tickers: ``{"AAPL.US": "Apple Inc"}``."""
+
+    names: dict[str, str]
 
 
 class ListingView(BaseModel):
@@ -114,6 +124,9 @@ class BarSeries(BaseModel):
     #: The exchange's own time zone (``America/New_York``), so an intraday
     #: bar's time can show there too; null when no calendar knows it.
     exchange_time_zone: str | None = None
+    #: Daily bars while the newest bar's session is still open: the previous
+    #: session's close, which the day change runs from (REQ-UX-DATA-4).
+    day_change_since: UtcDatetime | None = None
     adjusted: bool = Field(
         default=False,
         description="True: open, high, low and close are split- and dividend-adjusted "
@@ -208,6 +221,12 @@ class MarketDataService:
         with self._ctx.lake() as lake:
             return history_coverage(lake, bar_index_ready=_bar_index_ready(lake))
 
+    def names(self, tickers: Sequence[str]) -> InstrumentNames:
+        """What people call these tickers, for the ones the lake can name."""
+        asked = sorted({t.strip().upper() for t in tickers if t.strip()})
+        with self._ctx.lake() as lake:
+            return InstrumentNames(names=company_names(lake, asked))
+
     def instruments(
         self,
         *,
@@ -279,8 +298,13 @@ class MarketDataService:
         end: date | datetime | None = None,
         limit: int = DEFAULT_BAR_LIMIT,
         adjusted: bool = False,
+        now: datetime | None = None,
+        live: bool = True,
     ) -> BarSeries:
-        """Bars of one series. ``adjusted`` scales open, high, low and
+        """Bars of one series. ``live=False`` leaves out the minutes the live
+        stream wrote until the vendor's final ones replace them after the
+        close, for someone who may not see its live prices
+        (REQ-LEAD-LIVE-9). ``adjusted`` scales open, high, low and
         close by ``adj_close / close``, so splits and dividends do not show as
         jumps (P13), and the volume of daily and longer bars by the later
         splits. The series says which it holds."""
@@ -290,12 +314,13 @@ class MarketDataService:
         lo = day_start(start) if start is not None else datetime(1900, 1, 1)
         hi = day_end(end) if end is not None else datetime(2200, 1, 1)
         with self._ctx.lake() as lake:
+            final = "" if live else final_bars_only(lake, iv)
             # newest ``limit + 1`` rows, so we can tell whether we truncated
             df = lake.sql(
                 f"""
                 SELECT timestamp, open, high, low, close, adj_close, volume
-                  FROM {bars_relation(lake, [ticker], iv)}
-                 WHERE ticker = ? AND interval = ? AND timestamp BETWEEN ? AND ?
+                  FROM {bars_relation(lake, [ticker], iv)} b
+                 WHERE ticker = ? AND interval = ? AND timestamp BETWEEN ? AND ?{final}
                  ORDER BY timestamp DESC LIMIT ?
                 """,
                 [ticker, iv.code, lo, hi, limit + 1],
@@ -306,6 +331,11 @@ class MarketDataService:
             if adjusted and not iv.is_intraday:  # intraday bars carry no adjusted close
                 df = volume_in_todays_shares(lake, ticker, df, df["timestamp"])
         bars = _bar_views(df, adjusted=adjusted)
+        since = None
+        if iv.code == "1d" and bars:
+            since = chart_freshness(
+                ticker, asset_class, bars[-1].timestamp.date(), now or SYSTEM_CLOCK.now()
+            ).day_change_since
         return BarSeries(
             ticker=ticker,
             interval=iv.code,
@@ -313,6 +343,7 @@ class MarketDataService:
             truncated=truncated,
             currency=currency,
             exchange_time_zone=exchange_zone(ticker, asset_class),
+            day_change_since=since,
             adjusted=adjusted,
         )
 

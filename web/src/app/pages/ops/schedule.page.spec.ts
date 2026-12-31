@@ -22,6 +22,7 @@ import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { DeputyPracticeCard } from './deputy-practice-card';
 import { KeyLocationsCard } from './key-locations-card';
 import {
   DUE_GRACE_MS,
@@ -40,6 +41,9 @@ import {
 @Component({ selector: 'app-key-locations-card', template: '' })
 class KeysStub {}
 
+@Component({ selector: 'app-deputy-practice-card', template: '' })
+class PracticeStub {}
+
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 const SIMULATED: BrokerInfo = {
@@ -47,12 +51,16 @@ const SIMULATED: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: false,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 const ALPACA_LIVE: BrokerInfo = {
   kind: 'alpaca',
   paper: false,
   allow_live: true,
   credentials_configured: true,
+  real_money_books: 0,
+  trades_real_money: true,
 };
 
 const SCHEDULE: ScheduleView = {
@@ -249,8 +257,8 @@ describe('SchedulePage', () => {
       ],
     });
     TestBed.overrideComponent(SchedulePage, {
-      remove: { imports: [KeyLocationsCard] },
-      add: { imports: [KeysStub] },
+      remove: { imports: [DeputyPracticeCard, KeyLocationsCard] },
+      add: { imports: [PracticeStub, KeysStub] },
     });
     http = TestBed.inject(HttpTestingController);
     const signingIn = TestBed.inject(SessionService).load();

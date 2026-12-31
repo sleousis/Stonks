@@ -3,12 +3,13 @@ import {
   Component,
   computed,
   inject,
-  linkedSignal,
   resource,
   signal,
+  viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import { InsightsService } from '../../api/insights.service';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -46,11 +47,13 @@ import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
+import { UnconfirmedCash } from '../../shared/ui/unconfirmed-cash';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { leftOutTexts, otherNotes } from './unpriced';
+import { ValueChange } from './value-change';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
@@ -142,6 +145,7 @@ const SHADES = [
     TableCell,
     HelpTip,
     MonthlyReturns,
+    UnconfirmedCash,
     UpdatedAgo,
     LoadingState,
     AsOf,
@@ -152,6 +156,7 @@ const SHADES = [
     LookThroughPanel,
     PartialNote,
     StaleNote,
+    ValueChange,
   ],
   templateUrl: './insights.page.html',
   styleUrl: './insights.page.scss',
@@ -171,8 +176,8 @@ export class InsightsPage {
   private readonly bookParams = computed(() =>
     this.book() === 'ready' ? { portfolio: this.portfolioCtx.selectedId() } : undefined,
   );
-  /** The portfolio the look-through panel reads, once a book is ready. */
-  protected readonly lookThroughFor = computed(() =>
+  /** The portfolio the panels with their own data read, once a book is ready. */
+  protected readonly shownBook = computed(() =>
     this.book() === 'ready' ? (this.portfolioCtx.selectedId() ?? 'default') : null,
   );
   /** How fresh the broker figures of the shown portfolio are (REQ-EXEC-CONN-12). */
@@ -191,7 +196,7 @@ export class InsightsPage {
     params: () => this.bookParams(),
     loader: () => this.insightsApi.agreement(),
   });
-  /** The P&L series: its stale marker, cost split and corrected days (REQ-PORT-PNL-13, 15, 19). */
+  /** The P&L series: its stale marker and corrected days (REQ-PORT-PNL-13, 19). */
   protected readonly pnl = resource({
     params: () => this.bookParams(),
     loader: () => this.portfolioApi.pnl(),
@@ -201,10 +206,12 @@ export class InsightsPage {
     loader: () => this.insightsApi.totals(),
   });
 
-  protected readonly historyOffset = linkedSignal({
-    source: () => this.portfolioCtx.selectedId(),
-    computation: () => 0,
-  });
+  protected readonly historyOffset = queryPage(
+    'history-page',
+    HISTORY_PAGE,
+    this.portfolioCtx.selectedId,
+    () => this.portfolioCtx.settled(),
+  );
   protected readonly history = resource({
     params: () =>
       this.book() === 'ready'
@@ -220,12 +227,11 @@ export class InsightsPage {
   protected readonly historyPage = keepLatest(this.history, this.portfolioCtx.selectedId);
   protected readonly historyPageSize = HISTORY_PAGE;
 
-  protected readonly auto = autoRefresh(() => [
-    this.insights,
-    this.agreement,
-    this.history,
-    this.pnl,
-  ]);
+  private readonly valueChange = viewChild(ValueChange);
+  protected readonly auto = autoRefresh(() => {
+    const why = this.valueChange();
+    return [this.insights, this.agreement, this.history, this.pnl, ...(why ? [why.change] : [])];
+  });
 
   protected readonly dimensions = DIMENSIONS;
   protected readonly dimension = signal<AllocationDimension>('asset_class');
@@ -344,18 +350,9 @@ export class InsightsPage {
     t('Holdings in {currencies} are left out: no exchange rate converts them.', {
       currencies: missing.join(', '),
     });
-  protected readonly costs = computed(() =>
-    this.pnl.hasValue() && (this.pnl.value().rows ?? []).length > 1
-      ? (this.pnl.value().costs ?? null)
-      : null,
-  );
   protected readonly corrections = computed(() =>
     this.pnl.hasValue() ? (this.pnl.value().corrections ?? []) : [],
   );
-  /** A cost as the negative change it made ("-$2.00"), never "-$0.00". */
-  protected cost(value: number): string {
-    return this.signedMoney(value ? -value : 0);
-  }
   /** "4 Dec: 10,110.00 became 10,105.00 (a trading run)." */
   protected correctionLine(fix: PnlCorrectionView): string {
     const values = {

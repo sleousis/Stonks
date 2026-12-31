@@ -6,7 +6,7 @@
 </app-page-header>
 
 @if (quote(); as q) {
-  <p class="quote" [attr.aria-label]="'Last close and change' | t">
+  <p class="quote" [attr.aria-label]="'Latest price and change' | t">
     <span class="price headline-figure"
       >{{ q.whole }}<span class="minor">{{ q.cents }}</span></span
     >
@@ -24,6 +24,7 @@
         }}</span></span
       >
     }
+    <app-live-price class="price-age" part="age" [ticker]="symbol()" />
   </p>
 }
 
@@ -254,6 +255,7 @@
       <details class="bars-table">
         <summary>{{ 'Prices as a table' | t }}</summary>
         <app-data-table
+          urlKey="prices"
           [caption]="'Daily prices of {ticker}, newest first' | t: { ticker: symbol() }"
           [rows]="barTable()"
           [columns]="barColumns"
@@ -420,6 +422,7 @@
             </p>
           } @else {
             <app-data-table
+              urlKey="fills"
               [caption]="'Your fills of {ticker}' | t: { ticker: symbol() }"
               [rows]="fills()"
               [columns]="fillColumns"
@@ -445,6 +448,7 @@
             </p>
           } @else {
             <app-data-table
+              urlKey="signals"
               [caption]="'Strategy signals for {ticker}' | t: { ticker: symbol() }"
               [rows]="signals()"
               [columns]="signalColumns"

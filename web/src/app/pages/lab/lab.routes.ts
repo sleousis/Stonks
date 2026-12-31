@@ -1,6 +1,7 @@
 import type { Routes } from '@angular/router';
 
 import { msg } from '../../core/i18n/translate';
+import { confirmUnsavedChanges } from '../../core/router/unsaved-changes';
 
 export default [
   {
@@ -45,9 +46,27 @@ export default [
     loadComponent: () => import('./factors/factors.page').then((m) => m.FactorsPage),
   },
   {
+    // Before :factorId, which would take "bench" as a factor.
+    path: 'factors/bench',
+    title: msg('Compare factors'),
+    loadComponent: () => import('./factors/bench/factor-bench.page').then((m) => m.FactorBenchPage),
+  },
+  {
     path: 'factors/:factorId',
     title: msg('Lab factor'),
     loadComponent: () => import('./factors/factor-detail.page').then((m) => m.FactorDetailPage),
+  },
+  {
+    path: 'rankings',
+    title: msg('Rankings'),
+    loadComponent: () => import('./rankings/rankings.page').then((m) => m.RankingsPage),
+  },
+  {
+    // `new` is a ranking not saved yet.
+    path: 'rankings/:rankingId',
+    title: msg('Ranking'),
+    canDeactivate: [confirmUnsavedChanges],
+    loadComponent: () => import('./rankings/ranking.page').then((m) => m.RankingPage),
   },
   {
     path: 'forecasters',

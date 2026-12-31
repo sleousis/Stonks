@@ -75,11 +75,15 @@ from stonks.backtest.report import (
     periods_per_year,
 )
 from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.core.cancel import checkpoint
 from stonks.core.clock import FakeClock
 from stonks.core.corporate_actions import CorporateActionsProvider, Split
 from stonks.core.entries import OpenLots, naive_utc
 from stonks.core.interval import Interval
+from stonks.core.progress import NOOP, StepHandle
+from stonks.core.progress import step as progress_step
 from stonks.core.protocols import Strategy
+from stonks.core.timing import measure, timed
 from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.engine.driver import BarClose, DriverStats, EventDriver
 from stonks.engine.sessions import NO_HALTS, HaltTable, SessionRules
@@ -201,12 +205,19 @@ class IntradayBacktester:
         self._schedule = CorporateActionSchedule(self._corporate_actions.load([]))
         self._membership: MemberSpans | None = None
         self._exposure: list[ExposurePoint] = []
+        self._simulating: StepHandle = NOOP
+        self._day = -1
         #: Margin-call closes and recall covers queued in the run.
         self.forced_orders: list[Order] = []
 
     # ---- the run -----------------------------------------------------------------
 
     def run(self) -> BacktestReport:
+        with measure() as clock:  # REQ-LEAD-SPEED-6
+            report = self._run()
+        return replace(report, timing=clock.split())
+
+    def _run(self) -> BacktestReport:
         self._reset()
         config = self._config
         broker_short = bool(getattr(self._broker, "allow_short", False))
@@ -256,7 +267,9 @@ class IntradayBacktester:
         self._broker.set_interval(config.interval)
         driver.register(self._on_bar_close, name="fills", priority=-10)
         driver.register(step, name=step.name)
-        self.driver_stats = driver.run(list(config.universe))
+        with progress_step("simulate", "Simulating", total=self._days(), unit="day") as simulating:
+            self._simulating = simulating
+            self.driver_stats = driver.run(list(config.universe))
         if self.driver_stats.total_handler_errors:
             raise RuntimeError(
                 f"intraday backtest handlers failed: {self.driver_stats.handler_errors}"
@@ -264,14 +277,15 @@ class IntradayBacktester:
         if self._pending:
             _log.debug("unfilled_orders_at_end", count=len(self._pending))
         classes: set[AssetClass] = {asset_classes.get(t, "equity") for t in self._traded}
-        report = compute_report(
-            ",".join(s.id for s in self._strategies),
-            self._equity_dates,
-            self._equity,
-            periods_per_year=periods_per_year(config.interval, classes),
-            corporate_actions=self._applied,
-            sessions_per_year=calendar_for_universe(classes).sessions_per_year,
-        )
+        with timed("reporting"):
+            report = compute_report(
+                ",".join(s.id for s in self._strategies),
+                self._equity_dates,
+                self._equity,
+                periods_per_year=periods_per_year(config.interval, classes),
+                corporate_actions=self._applied,
+                sessions_per_year=calendar_for_universe(classes).sessions_per_year,
+            )
         if not config.allow_short:
             return report
         return replace(
@@ -283,6 +297,11 @@ class IntradayBacktester:
             ),
         )
 
+    def _days(self) -> int:
+        """The calendar days of the window: what the progress counts."""
+        start, end = self._config.window()
+        return max((end - start).days, 1)
+
     # ---- handlers ------------------------------------------------------------------
 
     def _priced_book(self) -> Portfolio:
@@ -292,8 +311,13 @@ class IntradayBacktester:
         return portfolio
 
     def _on_bar_close(self, event: BarClose) -> None:
-        """Fills at this bar's opens, then marks and equity at its closes."""
+        """Fills at this bar's opens, then marks and equity at its closes.
+        A cancelled job stops here, within one bar (REQ-ADV-XC-6)."""
+        checkpoint()
         as_of = (event.at - event.interval.to_timedelta()).astimezone(UTC).replace(tzinfo=None)
+        if (day := (event.at - self._config.window()[0]).days) != self._day:
+            self._day = day
+            self._simulating.update(done=max(day, 0), detail=as_of.date().isoformat())
         self._broker.accrue(as_of)
         self._apply_corporate_actions(event, as_of)
         if self._pending:
@@ -389,6 +413,7 @@ class IntradayBacktester:
         self.forced_orders.extend(forced.values())
         self._pending = [o for o in self._pending if o.ticker not in forced] + list(forced.values())
 
+    @timed("filling")
     def _fill(self, event: BarClose, as_of: datetime) -> list[Order]:
         bars = {b.ticker: b for b in event.bars if b.open > 0}
         self._broker.set_prices(

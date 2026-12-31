@@ -95,7 +95,9 @@ ROUTE_READS: tuple[RouteRead, ...] = (
         "get_broker",
         "/api/brokers",
         "The broker trading runs trade through: kind (simulated/alpaca), paper, "
-        "allow_live and whether credentials are configured (keys are never shown). Read-only.",
+        "allow_live and whether credentials are configured (keys are never shown). "
+        "trades_real_money says whether a trading run now sends real-money orders, through it "
+        "or a portfolio's own broker (real_money_books counts those). Null: unknown. Read-only.",
     ),
     RouteRead(
         "list_sources",
@@ -246,6 +248,76 @@ def register(t: ToolContext) -> None:
                 "start": iso(start),
                 "end": iso(end),
                 "limit": limit,
+            },
+        )
+
+    @server.tool(annotations=READ)
+    async def get_filed_accounts(
+        ticker: Ticker,
+        quarters: Annotated[int, Field(ge=1, le=40, description="most quarters")] = 2,
+        years: Annotated[int, Field(ge=1, le=20, description="most years")] = 1,
+        as_of: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD: only what was filed by that day; default today"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """A US company's last twelve months, basic ratios, quarters and years
+        from its own SEC filings. ``trailing_year`` is the last twelve months.
+        Each figure names its ``filings``, and ``worked_out`` marks one Stonks
+        worked out from other filed figures. Payments are negative. A line
+        that is not there could not be read without a guess, so never fill it
+        in yourself. ``missing`` and ``note`` say why there is nothing."""
+        return await t.get(
+            f"/api/market/instruments/{seg(ticker)}/filed-accounts",
+            {"quarters": quarters, "years": years, "as_of": iso(as_of)},
+        )
+
+    @server.tool(annotations=READ)
+    async def get_filing_text(
+        ticker: Ticker,
+        form: Annotated[
+            str,
+            Field(
+                max_length=20,
+                description="the newest filing of this form: 10-K (year), 10-Q (quarter), 8-K (news)",
+            ),
+        ] = "10-K",
+        accession_number: Annotated[
+            str | None, Field(description="this exact filing instead, e.g. 0000320193-25-000079")
+        ] = None,
+        section: Annotated[
+            str | None,
+            Field(
+                max_length=40,
+                description="item number: 1A risk factors, 7 management's discussion, "
+                "2.02 earnings; for a 10-Q also the part, e.g. Part II, Item 1A",
+            ),
+        ] = None,
+        find: Annotated[
+            str | None, Field(max_length=100, description="only passages that hold these words")
+        ] = None,
+        offset: Annotated[int, Field(ge=0, description="next_offset of the last answer")] = 0,
+        limit: Annotated[int, Field(ge=1, le=8, description="most passages")] = 4,
+        as_of: Annotated[
+            IsoDate | None,
+            Field(description="YYYY-MM-DD: only a filing made by that day; default today"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """What a US company wrote in its own SEC filing, as passages to
+        quote. Quote ``text`` word for word, name the form, the filing date
+        and the section, and give the ``link``. Without ``section`` it lists
+        the ``sections`` of the filing. ``missing`` and ``note`` say why there
+        is nothing. Press releases attached to an 8-K are not in it."""
+        return await t.get(
+            f"/api/market/instruments/{seg(ticker)}/filing-text",
+            {
+                "form": form,
+                "accession_number": accession_number,
+                "section": section,
+                "find": find,
+                "offset": offset,
+                "limit": limit,
+                "as_of": iso(as_of),
             },
         )
 

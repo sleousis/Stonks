@@ -208,6 +208,7 @@ const LIVE_MS = 3_000;
           </h2>
         </div>
         <app-data-table
+          urlKey="phases"
           [caption]="'Each phase of the backfill: parts done, failed, to retry and left' | t"
           [rows]="v.phases"
           [columns]="columns()"
@@ -489,6 +490,21 @@ export class BackfillPage {
         label: msg('To retry'),
         format: 'integer',
         measure: true,
+        priority: 3,
+        group: msg('Parts'),
+      },
+      {
+        key: 'refresh_left',
+        label: msg('To fetch again'),
+        format: 'integer',
+        measure: true,
+        priority: 3,
+        group: msg('Parts'),
+      },
+      {
+        key: 'fetched_at',
+        label: msg('Last fetched'),
+        format: 'date',
         priority: 3,
         group: msg('Parts'),
       },

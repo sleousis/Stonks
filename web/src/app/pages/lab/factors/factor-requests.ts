@@ -160,6 +160,8 @@ export interface FactorRunForm {
   suite: FactorSuite;
   budget: number | null;
   hypothesis: string;
+  /** How it could fail. Only a run with one can go on trial afterwards (P1). */
+  premortem: string;
 }
 
 /**
@@ -180,6 +182,7 @@ export function defaultFactorRunForm(
     suite: 'quick',
     budget: 20,
     hypothesis: factor?.hypothesis ?? '',
+    premortem: '',
   };
 }
 
@@ -198,6 +201,7 @@ export function factorRunErrors(
   if (f.hypothesis.trim().length < 10)
     e['hypothesis'] = t('Say why this factor should rank future returns before you test it.');
   if (f.hypothesis.length > 4000) e['hypothesis'] = t('At most 4000 characters.');
+  if (f.premortem.length > 4000) e['premortem'] = t('At most 4000 characters.');
   return e;
 }
 
@@ -222,6 +226,7 @@ export function buildFactorRunRequest(
     preset: f.suite,
     hypothesis: f.hypothesis.trim(),
   };
+  if (f.premortem.trim()) body.premortem = f.premortem.trim();
   const fields = basketFields(f.basket, watchlists);
   if (fields.universe_id) body.universe_id = fields.universe_id;
   else body.universe = fields.universe ?? [];
@@ -265,10 +270,26 @@ export function historyText(bars: number | null | undefined): string {
 /** Sets for research use only, hidden from the library until asked for. */
 export const RESEARCH_SETS: readonly string[] = ['alpha158'];
 
-/** A factor's human name: what it measures, first letter capitalised; the id when it has none (F59). */
-export function factorName(f: Pick<FactorView, 'id' | 'description'>): string {
-  const d = f.description?.trim();
+type Named = Pick<FactorView, 'id' | 'description'> & Partial<Pick<FactorView, 'kind'>>;
+
+/** A screener figure is described as "P/E: Market cap over net income.": its name, then what it measures. */
+function screenParts(f: Named): [string, string] | null {
+  const at = f.kind === 'screen' ? f.description.indexOf(': ') : -1;
+  return at < 0 ? null : [f.description.slice(0, at), f.description.slice(at + 2)];
+}
+
+/**
+ * A factor's human name, first letter capitalised: the screener's own name
+ * for a screener figure, else what it measures; the id when it has none (F59).
+ */
+export function factorName(f: Named): string {
+  const d = (screenParts(f)?.[0] ?? f.description ?? '').trim();
   return d ? d.charAt(0).toUpperCase() + d.slice(1) : f.id;
+}
+
+/** What a screener figure measures, for a page that has room; null when the name says it. */
+export function factorMeaning(f: Named): string | null {
+  return screenParts(f)?.[1] ?? null;
 }
 
 /** A family id in words: "low_vol" reads "Low vol". */

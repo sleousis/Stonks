@@ -22,6 +22,7 @@ from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.subscriptions import SubscriptionRepository
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
+from stonks.app.studio_flow import Text, off_names
 from stonks.auth.principal import Principal
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
@@ -47,6 +48,10 @@ class FollowNotes(BaseModel):
     word. Empty when there is nothing to say."""
 
     portfolios: list[PortfolioNotes]
+    off: list[Text] = Field(
+        default_factory=list,
+        description="Each stop, gate or other step its author switched off before the trial.",
+    )
 
 
 def follow_notes(context: AppContext, principal: Principal, strategy_id: str) -> FollowNotes:
@@ -57,6 +62,7 @@ def follow_notes(context: AppContext, principal: Principal, strategy_id: str) ->
             raise NotFoundError(f"no strategy with id {strategy_id!r}")
         if not has_own_sizes(handle.class_path, handle.params):
             return FollowNotes(portfolios=[])
+        off = off_names(_switched_off(handle.class_path, handle.params))
         others: dict[str, set[str]] = {}
         for sub in SubscriptionRepository(state).list_for_user(principal.scope):
             if sub.portfolio_id and sub.enabled and sub.mode.places_orders:
@@ -75,7 +81,19 @@ def follow_notes(context: AppContext, principal: Principal, strategy_id: str) ->
                         portfolio_id=portfolio.id, own_exits_ignored=not own, scores_differ=mixed
                     )
                 )
-        return FollowNotes(portfolios=out)
+        return FollowNotes(portfolios=out, off=off)
+
+
+def _switched_off(class_path: str, params: dict[str, Any]) -> list[str]:
+    """The kinds of block that were off when the rules went on trial, bare or
+    inside a wrapper (REQ-FLOW-WIRE-6)."""
+    inner: Any = class_path
+    while inner:
+        if inner == RULE_STRATEGY_CLASS_PATH:
+            spec = params.get("spec")
+            return [str(k) for k in (spec.get("off") or [])] if isinstance(spec, dict) else []
+        inner, params = params.get("inner_class_path"), params.get("inner_params") or {}
+    return []
 
 
 def has_own_sizes(class_path: str, params: dict[str, Any]) -> bool:

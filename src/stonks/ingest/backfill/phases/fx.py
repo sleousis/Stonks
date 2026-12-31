@@ -7,7 +7,12 @@ from collections.abc import Iterable, Sequence
 from datetime import timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
+from stonks.ingest.backfill.base import (
+    BackfillContext,
+    BackfillPhase,
+    Outcome,
+    pipeline_outcomes,
+)
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.state import Unit, UnitSpec
 
@@ -28,6 +33,7 @@ class FxPhase(BackfillPhase):
     order = 52
     title = "Currency pairs"
     batch_size = 20
+    refresh_after = timedelta(days=7)
 
     def listing_ttl(self, ctx: BackfillContext) -> timedelta | None:
         return timedelta(days=ctx.settings.symbols_relist_days)
@@ -40,7 +46,8 @@ class FxPhase(BackfillPhase):
             if pair is None or code.upper() in seen:
                 continue
             seen.add(code.upper())
-            yield UnitSpec(code.upper(), FOREX, priority=1 if listing.is_delisted else 0)
+            gone = listing.is_delisted
+            yield UnitSpec(code.upper(), FOREX, priority=1 if gone else 0, refresh=not gone)
 
     def estimate(self, unit: Unit) -> int:
         return 1
@@ -58,12 +65,4 @@ class FxPhase(BackfillPhase):
         pairs = [p for p in (pair_of(k) for k in results) if p is not None]
         pipeline = ctx.make_pipeline(ReplaySource(ctx.source.source_id, results))
         result = pipeline.run_fx_rates(pairs)
-        failed = set(result.failed)
-        error = f"the ingest pipeline could not store it (ingest run {result.run_id})"
-        # the pipeline names a failed pair by its log context, which holds the code
-        return {
-            k: Outcome(error=error)
-            if any(k in f for f in failed)
-            else Outcome(rows=len(results[k]))
-            for k in results
-        }
+        return pipeline_outcomes(result, results, {k: len(v) for k, v in results.items()})

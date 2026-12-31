@@ -26,7 +26,12 @@ from stonks.features.price_adjustment import volume_against_price
 from stonks.frames import columns
 from stonks.fx.units import price_scales, quote_scale
 from stonks.logging import get_logger
-from stonks.store.bars import bars_relation, prices_relation
+from stonks.store.bars import (
+    BarPartitionUnreadable,
+    bars_relation,
+    prices_relation,
+    read_without_damaged,
+)
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.production.prices")
@@ -57,22 +62,37 @@ def load_prices(
     *,
     max_staleness_days: int,
 ) -> PriceBook:
+    """Latest closes of ``universe`` and ``held``. A ticker whose bar file is
+    damaged has no price, so nothing opens it, and the others keep theirs. A
+    *held* one raises :class:`BarPartitionUnreadable`: a book valued without
+    its holding would be sized, and its loss limits judged, on a wrong total."""
     held_set = set(held)
     tickers = sorted(set(universe) | held_set)
     if not tickers:
         return PriceBook(prices={}, fresh=frozenset())
     oldest = as_of - timedelta(days=max_staleness_days)
     # Latest close per ticker in one grouped query (no N+1 LIMIT-1 queries).
-    df = lake.sql(
-        f"""
-        SELECT ticker, arg_max(close, date) AS close, arg_max(volume, date) AS volume,
-               max(date) AS date
-          FROM {prices_relation(lake, tickers)}
-         WHERE ticker = ANY(?) AND date <= ?
-         GROUP BY ticker
-        """,
-        [tickers, as_of],
+    df, damaged = read_without_damaged(
+        lake,
+        tickers,
+        "1d",
+        lambda names: lake.sql(
+            f"""
+            SELECT ticker, arg_max(close, date) AS close, arg_max(volume, date) AS volume,
+                   max(date) AS date
+              FROM {prices_relation(lake, names)}
+             WHERE ticker = ANY(?) AND date <= ?
+             GROUP BY ticker
+            """,
+            [names, as_of],
+        ),
     )
+    lost = [t for t in damaged if t in held_set]
+    if lost:
+        raise BarPartitionUnreadable(
+            f"the stored prices of {', '.join(lost)} are damaged and the position is held: "
+            "the next price update fetches them again"
+        )
     prices: dict[str, float] = {}
     volumes: dict[str, float] = {}
     fresh: set[str] = set()
@@ -116,24 +136,29 @@ def load_history(
     ``open, high, low, close, volume``. OHLC are scaled by
     ``adj_close / close`` (raw where either is missing) and volume divided
     by it, so ``close * volume`` is the dollar volume that traded. Tickers without
-    bars are absent. ``major_units`` (production) reads pence as pounds; a
-    backtest passes ``False`` to stay in the lake's units."""
+    bars, or with a damaged bar file, are absent. ``major_units`` (the default)
+    reads pence as pounds."""
     if not tickers or bars < 1:
         return {}
-    df = lake.sql(
-        f"""
-        SELECT b.ticker, CAST(b.timestamp AS DATE) AS date,
-               b.open, b.high, b.low, b.close, b.adj_close, b.volume, i.currency
-          FROM (
-            SELECT *, row_number() OVER (PARTITION BY ticker ORDER BY timestamp DESC) AS rn
-              FROM {bars_relation(lake, tickers, "1d")}
-             WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?
-          ) b
-          LEFT JOIN instruments i ON i.id = b.ticker
-         WHERE b.rn <= ?
-         ORDER BY b.ticker, b.timestamp
-        """,
-        [sorted(set(tickers)), day_start(as_of + timedelta(days=1)), bars],
+    df, _ = read_without_damaged(
+        lake,
+        sorted(set(tickers)),
+        "1d",
+        lambda names: lake.sql(
+            f"""
+            SELECT b.ticker, CAST(b.timestamp AS DATE) AS date,
+                   b.open, b.high, b.low, b.close, b.adj_close, b.volume, i.currency
+              FROM (
+                SELECT *, row_number() OVER (PARTITION BY ticker ORDER BY timestamp DESC) AS rn
+                  FROM {bars_relation(lake, names, "1d")}
+                 WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?
+              ) b
+              LEFT JOIN instruments i ON i.id = b.ticker
+             WHERE b.rn <= ?
+             ORDER BY b.ticker, b.timestamp
+            """,
+            [names, day_start(as_of + timedelta(days=1)), bars],
+        ),
     )
     if df.empty:
         return {}

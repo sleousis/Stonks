@@ -26,10 +26,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 
+from stonks.i18n import translated
+from stonks.i18n.reader import reader_language
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
@@ -226,6 +228,12 @@ class QueuedMailer(TransactionalMailer):
         if box is None:
             raise RuntimeError("account emails need STONKS_SECRET_KEYS")
         now = _iso(self._clock())
+        language = reader_language(state, user_id) if user_id is not None else None
+        email = replace(
+            email,
+            subject=translated("emails", email.subject, language),
+            body=translated("emails", email.body, language),
+        )
         state.execute(
             "INSERT INTO account_emails (user_id, purpose, to_address, subject, body_sealed,"
             " next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",

@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, PhasePreview
@@ -104,13 +105,22 @@ def make_pipeline_factory(
     adjustment_tolerance: float,
     *,
     clock: Callable[[], datetime] | None = None,
+    state_path: str | Path | None = None,
 ) -> Callable[[DataSource], IngestPipeline]:
     """Pipelines over replayed rows: the usual quality checks, no fallback
     source (it would refetch from another vendor) and no alerts (a run of
-    days would send one per batch)."""
+    days would send one per batch). Tickers that moved to another source for
+    good (``state_path`` holds the moves) are left out: the daily price jobs
+    store them."""
     from stonks.scheduling.calendar import TickerSessionCalendar
 
     checker = BarQualityChecker(quality, calendar=TickerSessionCalendar())
+
+    def left_out(source_id: str) -> dict[str, Any]:
+        from stonks.ingest.source_moves import moved_tickers
+
+        assert state_path is not None
+        return dict.fromkeys(moved_tickers(state_path, source_id))
 
     def make(source: DataSource) -> IngestPipeline:
         return IngestPipeline(
@@ -121,6 +131,7 @@ def make_pipeline_factory(
             notifier=None,
             clock=clock,
             adjustment_tolerance=adjustment_tolerance,
+            moved=None if state_path is None else left_out,
         )
 
     return make
@@ -250,6 +261,12 @@ class PhaseStatus:
     rows: int
     #: Calls the remaining units should take (``None``: not listed yet).
     calls_left: int | None
+    #: When a unit of the phase was last fetched (``None``: never).
+    fetched_at: datetime | None = None
+    #: Units among the remaining ones that are waiting to be fetched again.
+    refresh_left: int = 0
+    #: Days after which the phase fetches a unit again (``None``: never).
+    refresh_days: float | None = None
 
     @property
     def remaining(self) -> int:
@@ -285,9 +302,11 @@ class BackfillStatus:
 def _average_cost(
     phase: BackfillPhase, done: int, calls: int, settings: BackfillSettings, now: datetime
 ) -> float:
+    fresh = phase.eta_cost(settings, now.date())
     if done > 0 and calls > 0:
-        return calls / done
-    return phase.eta_cost(settings, now.date())
+        # the calls of a unit fetched several times add up
+        return calls / done if phase.refresh_after is None else min(calls / done, fresh)
+    return fresh
 
 
 def backfill_status(
@@ -312,6 +331,7 @@ def backfill_status(
     )
     for phase in shown:
         s = summary.get(phase.phase_id)
+        every = phase.refresh_interval(settings)
         if s is None or s.listed_at is None:
             rows.append(PhaseStatus(phase.phase_id, phase.title, False, 0, 0, 0, 0, 0, 0, None))
             continue
@@ -328,6 +348,9 @@ def backfill_status(
                 calls=s.calls,
                 rows=s.rows,
                 calls_left=round(per_unit * s.remaining),
+                fetched_at=s.fetched_at,
+                refresh_left=s.refresh_left,
+                refresh_days=every.total_seconds() / 86_400 if every is not None else None,
             )
         )
     return BackfillStatus(

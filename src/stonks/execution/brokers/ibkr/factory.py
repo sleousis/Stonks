@@ -18,6 +18,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
+from pathlib import Path
 from typing import Any, Literal, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
@@ -45,6 +46,7 @@ from stonks.execution.brokers.ibkr.shared_sessions import ClientFactory, shared
 from stonks.execution.brokers.ibkr.statements import statement_source
 from stonks.execution.drift import BrokerStatement
 from stonks.execution.fx_conversion import FxConversionSettings, FxFunding
+from stonks.fx.stored import RateLookup, stored_rate_lookup
 from stonks.options.live.gate import gate_lookup
 from stonks.store.state import SqliteState
 
@@ -89,6 +91,7 @@ def endpoint_for(config: IbkrBrokerConfig, gateway: IbkrGatewayConfig, role: Rol
         client_id=getattr(config.client_ids, role),
         connect_timeout=probe_timeout if health else config.connect_timeout_seconds,
         request_timeout=probe_timeout if health else config.request_timeout_seconds,
+        snapshot_timeout=config.snapshot_timeout_seconds,
         reconnect_deadline=0.0 if health else config.reconnect_deadline_seconds,
         readonly=health or role == "stream",
     )
@@ -221,10 +224,14 @@ FX_CONVERSION_ACTION = "broker.fx_conversion"
 
 
 def fx_funding_for(
-    state: SqliteState, portfolio_id: str, settings: FxConversionSettings
+    state: SqliteState,
+    portfolio_id: str,
+    settings: FxConversionSettings,
+    fallback_rate: RateLookup | None = None,
 ) -> FxFunding | None:
     """The conversion before a buy for ``portfolio_id`` when its account
     profile says ``fx_policy = convert`` (REQ-EXEC-SAFE-16), else ``None``.
+    ``fallback_rate`` sizes it while IBKR has no quote for the pair.
     Each conversion is an ``audit_log`` row, which is never pruned
     (REQ-EXEC-ORD-11)."""
     from stonks.accounts.audit import AuditLog
@@ -245,7 +252,12 @@ def fx_funding_for(
             details=details,
         )
 
-    return FxFunding(base_currency=profile.base_currency, settings=settings, record=record)
+    return FxFunding(
+        base_currency=profile.base_currency,
+        settings=settings,
+        fallback_rate=fallback_rate,
+        record=record,
+    )
 
 
 def connect_ibkr(
@@ -262,6 +274,7 @@ def connect_ibkr(
     borrow_fees: BorrowSource | None = None,
     option_event_reader: Callable[[], Sequence[IbOptionEvent]] | None = None,
     statement_reader: Callable[[], Sequence[BrokerStatement]] | None = None,
+    lake_path: str | Path | None = None,
 ) -> IbkrBroker:
     """``account_type`` defaults to the gateway's. A margin account may
     short: its broker checks each opening sell against IBKR's locate
@@ -277,6 +290,10 @@ def connect_ibkr(
     ``statement_reader`` reads the account's statements, for fills that
     happened while Stonks was off for days. It defaults to the Flex query
     when one is configured (``[brokers.ibkr.flex]``).
+
+    ``lake_path`` names the lake whose stored rates size a currency
+    conversion while IBKR has no quote for the pair. Every broker that may
+    buy passes it. Without it such a buy is refused.
 
     The gateway session is shared with every other broker of this process
     on the same client id (``shared_sessions.py``). Closing the broker gives
@@ -350,7 +367,12 @@ def connect_ibkr(
             else None
         ),
         fx_funding=(
-            fx_funding_for(state, served, config.orders.fx_conversion)
+            fx_funding_for(
+                state,
+                served,
+                config.orders.fx_conversion,
+                stored_rate_lookup(lake_path, clock) if lake_path is not None else None,
+            )
             if state is not None and served is not None
             else None
         ),

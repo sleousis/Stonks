@@ -177,7 +177,7 @@ def test_e2e_10_failing_tool(browse, stack, viewport):
 
 
 def _ask_alert(page: Page, mark: str) -> None:
-    send(page, f"Alert me above 500 {mark}")
+    send(page, f"Alert me when AAA.US is above 500 {mark}")
     expect(confirm_card(page)).to_be_visible(timeout=20_000)
 
 

@@ -62,6 +62,35 @@ def cli_principal(context: Any, user: str | None) -> Any:
     )
 
 
+def own_rankings(text: str, user: str | None = None) -> str:
+    """``text`` (one factor, or a list of them) with each saved ranking
+    system of ``user`` (default: the owner) written out whole, so a command
+    needs no person after this (REQ-LEAD-RANK-2)."""
+    from stonks.factors.ranking_ref import RANKING_PREFIX
+
+    if RANKING_PREFIX not in text:
+        return text
+    from stonks.app.ranking import RankingService
+
+    context = cli_common.shell_context()
+    owner = cli_principal(context, user).user_id
+    return RankingService(context).freeze_list(owner, text)
+
+
+def own_params(params: dict[str, Any], user: str | None = None) -> dict[str, Any]:
+    """Strategy ``params`` with each saved ranking system they name written
+    out whole, as the app does when a test starts (REQ-LEAD-RANK-6)."""
+    from stonks.factors.ranking_ref import RANKING_PREFIX
+
+    if not any(isinstance(v, str) and RANKING_PREFIX in v for v in params.values()):
+        return params
+    from stonks.app.ranking import RankingService
+
+    context = cli_common.shell_context()
+    owner = cli_principal(context, user).user_id
+    return RankingService(context).pin_params(owner, params)
+
+
 def _service() -> tuple[Any, Any]:
     from stonks.app.calendars import CalendarService
 

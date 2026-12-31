@@ -22,6 +22,7 @@ def test_the_cost_model_gives_spread_and_fees_in_money():
     assert est.fees == pytest.approx(1.0)
     assert est.total == pytest.approx(2.0)
     assert est.model == "cost_model"
+    assert est.taxes == 0.0
 
 
 def test_a_sell_costs_the_same_way_round():

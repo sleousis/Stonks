@@ -173,7 +173,10 @@ def run(
                 state=state,
                 settings=cfg,
                 make_pipeline=make_pipeline_factory(
-                    lake, settings.ingest.quality, settings.ensure.adjustment_tolerance
+                    lake,
+                    settings.ingest.quality,
+                    settings.ensure.adjustment_tolerance,
+                    state_path=settings.state.path,
                 ),
                 phases=split_csv(phases) or None,
                 exchanges=split_csv(exchanges) or None,
@@ -293,6 +296,9 @@ def status(
                 "calls": p.calls,
                 "rows": p.rows,
                 "calls_left": p.calls_left,
+                "fetched_at": p.fetched_at.isoformat() if p.fetched_at else None,
+                "refresh_left": p.refresh_left,
+                "refresh_days": p.refresh_days,
             }
             for p in report.phases
         ],
@@ -314,7 +320,7 @@ def status(
 
 def _print_status(view: dict[str, Any]) -> None:
     table = Table(title="backfill")
-    for column in ("phase", "done", "failed", "retry", "left", "calls", "calls left"):
+    for column in ("phase", "done", "failed", "retry", "left", "calls", "calls left", "last"):
         # phase ids and "not listed yet" stay on one line on a narrow terminal
         table.add_column(
             column,
@@ -323,7 +329,7 @@ def _print_status(view: dict[str, Any]) -> None:
         )
     for p in view["phases"]:
         if not p["listed"]:
-            table.add_row(p["phase"], "", "", "", "not listed yet", "", "")
+            table.add_row(p["phase"], "", "", "", "not listed yet", "", "", "")
             continue
         table.add_row(
             p["phase"],
@@ -333,6 +339,7 @@ def _print_status(view: dict[str, Any]) -> None:
             f"{p['remaining']:,}",
             f"{p['calls']:,}",
             f"{p['calls_left'] or 0:,}",
+            (p.get("fetched_at") or "")[:10],
         )
     console.print(table)
     today = view["today"]

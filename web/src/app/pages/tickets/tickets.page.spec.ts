@@ -17,6 +17,7 @@ import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeTax } from '../../../testing/fake-tax';
 import { book } from '../../../testing/portfolio-fixtures';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { APPROVED_AS_SUGGESTED } from './ticket-actions';
 import { TicketsPage } from './tickets.page';
@@ -46,6 +47,7 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
     rules: [{ rule: 'max_weight_per_ticker', reason: 'cut to 10% of the book' }],
     hold: 'approve_mode',
     status: 'awaiting_approval',
+    sends_to: 'broker',
     submit_after: '2026-03-18T13:10:00Z',
     expires_at: '2026-03-18T13:28:00Z',
     decided_by: null,
@@ -148,7 +150,7 @@ describe('TicketsPage', () => {
     expect(cards[0].querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
     expect(button(el, 'Approve all 2')).toBeTruthy();
     expect(el.querySelector('.head-note')!.textContent).toContain(
-      'Each ticket goes to your broker in the window before the next open.',
+      'What you approve is sent shortly before the next open.',
     );
   });
 
@@ -300,7 +302,24 @@ describe('TicketsPage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelectorAll('article.ticket').length).toBe(1);
-    expect(success).toHaveBeenCalledWith(expect.stringContaining('before the open'));
+    expect(success).toHaveBeenCalledWith(expect.stringContaining('It goes to your broker'));
+  });
+
+  it('shows the most an options strategy can lose, and which strategy asked', async () => {
+    const el = await render([
+      ticket({
+        strategy_id: null,
+        option_strategy: 'cash_secured_put',
+        worst_loss: { amount: 180, currency: 'USD', eur: 163.64, covered_by: 'cash' },
+      }),
+      MSFT,
+    ]);
+    const [option, stock] = [...el.querySelectorAll('article.ticket')];
+    expect(option.querySelector('[data-testid="worst-loss"]')!.textContent).toContain(
+      '€163.64, covered by cash',
+    );
+    expect(option.textContent).toContain('Suggested by Cash secured put');
+    expect(stock.querySelector('[data-testid="worst-loss"]')).toBeNull();
   });
 
   it('sends one approval for a double click while the code check runs', async () => {
@@ -557,5 +576,26 @@ describe('TicketsPage', () => {
     const el = await render([ticket()]);
     expect(el.textContent).toContain('No access');
     expect(el.textContent).not.toContain('AAPL.US');
+  });
+
+  it('an order decided elsewhere leaves the list within seconds (REQ-QUAL-LIFT-5)', async () => {
+    const el = await render([ticket(), MSFT]);
+    expect(el.querySelectorAll('article.ticket').length).toBe(2);
+    serverSaysMoved('tickets');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/tickets')).flush(
+      page([ticket({ status: 'approved' }), MSFT]),
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('article.ticket').length).toBe(1);
+
+    // A suggested order is its own read: only that one is asked for.
+    serverSaysMoved('drafts');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/orders/drafts')).flush(page([draft()]));
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('AAA.US');
   });
 });

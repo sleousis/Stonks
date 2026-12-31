@@ -325,6 +325,7 @@ def test_broker_info_defaults_to_simulated_without_keys(client):
         "allow_live": False,
         "credentials_configured": False,
         "real_money_books": 0,
+        "trades_real_money": False,
     }
     # the alpaca status route only applies when alpaca is the configured broker
     assert client.get("/api/brokers/alpaca/status", headers=AUTH).status_code == 409
@@ -350,7 +351,7 @@ def test_alpaca_status_with_a_fake_connection(settings, seeded):
     from stonks.execution.brokers.base import BrokerAccount, MarketClock
 
     class FakeAlpaca:
-        def fetch_account(self):
+        def fetch_trading_status(self):
             return BrokerAccount(
                 cash=100.0, equity=150.0, buying_power=200.0, currency="USD", status="ACTIVE"
             )

@@ -10,6 +10,7 @@ The shell and the API are two ways to the same work. This page says which comman
 |---|---|
 | `stonks algos clear` | `DELETE /api/portfolios/{portfolio_id}/execution-algos` |
 | `stonks algos set` | `PUT /api/portfolios/{portfolio_id}/execution-algos` |
+| `stonks ask` | `POST /api/assistant/conversations`, `PATCH /api/assistant/conversations/{conversation_id}`, `DELETE /api/assistant/conversations/{conversation_id}`, `PUT /api/assistant/conversations/{conversation_id}/seen`, `POST /api/assistant/conversations/{conversation_id}/messages`, `DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}`, `POST /api/assistant/turns/{turn_id}/stop` |
 | `stonks audit statements` | `POST /api/ingest/runs` |
 | `stonks backup backup` | `POST /api/backups` |
 | `stonks backup offsite drill` | `POST /api/schedule/{job}/run-now` |
@@ -20,9 +21,17 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks calendars refresh` | `POST /api/calendars/refresh` |
 | `stonks cash-flows record` | `POST /api/portfolios/{portfolio_id}/cash-flows` |
 | `stonks cash-flows reverse` | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` |
+| `stonks chat` | `POST /api/assistant/conversations`, `PATCH /api/assistant/conversations/{conversation_id}`, `DELETE /api/assistant/conversations/{conversation_id}`, `PUT /api/assistant/conversations/{conversation_id}/seen`, `POST /api/assistant/conversations/{conversation_id}/messages`, `POST /api/assistant/conversations/{conversation_id}/queue/return`, `POST /api/assistant/conversations/{conversation_id}/queue/release`, `POST /api/assistant/turns/{turn_id}/stop`, `POST /api/assistant/turns/{turn_id}/resume` |
 | `stonks data quarantine release` | `POST /api/data/quarantine/{bar_id}/release` |
+| `stonks data source decide` | `POST /api/source-moves/{move_id}/decide` |
+| `stonks data source move` | `POST /api/source-moves` |
+| `stonks factors bench` | `POST /api/factors/bench` |
 | `stonks factors ranking delete` | `DELETE /api/factors/rankings/{ranking_id}` |
 | `stonks factors ranking save` | `POST /api/factors/rankings` |
+| `stonks factors ranking-model delete` | `DELETE /api/factors/ranking-models/{model_id}` |
+| `stonks factors ranking-model save` | `POST /api/factors/ranking-models` |
+| `stonks factors ranking-model train` | `POST /api/factors/ranking-models/{model_id}/train` |
+| `stonks factors ranktest` | `POST /api/factors/rank-tests` |
 | `stonks halts clear` | `POST /api/halts/{halt_id}/clear` |
 | `stonks halts kill` | `POST /api/halts/kill` |
 | `stonks halts resume` | `POST /api/halts/{halt_id}/resume` |
@@ -41,6 +50,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks ingest backfill start` | `POST /api/ingest/backfill/start` |
 | `stonks ingest borrow` | `POST /api/ingest/runs` |
 | `stonks ingest edgar` | `POST /api/ingest/runs` |
+| `stonks ingest europe` | `POST /api/ingest/runs` |
 | `stonks ingest fundamentals` | `POST /api/ingest/runs` |
 | `stonks ingest funds` | `POST /api/ingest/runs` |
 | `stonks ingest fx` | `POST /api/ingest/runs` |
@@ -56,6 +66,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks lab sweep` | `POST /api/lab/sweeps` |
 | `stonks lab verify` | `POST /api/lab/verify` |
 | `stonks live rehearsal record` | `POST /api/portfolios/{portfolio_id}/live/rehearsals` |
+| `stonks live stage check-orders` | `POST /api/portfolios/{portfolio_id}/live/order-checks` |
 | `stonks live stage demote` | `POST /api/portfolios/{portfolio_id}/live/stage/demote` |
 | `stonks live stage promote` | `POST /api/portfolios/{portfolio_id}/live/stage/promote` |
 | `stonks ops cancel` | `POST /api/ops/drain/cancel` |
@@ -63,14 +74,29 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks ops restart` | `POST /api/ops/drain` |
 | `stonks options backtest` | `POST /api/options/backtests` |
 | `stonks options ingest` | `POST /api/ingest/runs` |
+| `stonks options paper-day` | `POST /api/options/runs/evaluate` |
+| `stonks options paper-start` | `POST /api/options/runs` |
+| `stonks options paper-stop` | `POST /api/options/runs/{run_id}/stop` |
 | `stonks orders cancel` | `POST /api/orders/{client_id}/cancel` |
 | `stonks orders change` | `POST /api/orders/{client_id}/change` |
 | `stonks orders place` | `POST /api/orders/manual` |
 | `stonks plan confirm` | `POST /api/planner/confirm` |
+| `stonks plans change` | `PUT /api/plans/{plan_id}`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans create` | `POST /api/plans` |
+| `stonks plans end` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans pause` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans resume` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
+| `stonks plans run` | `POST /api/plans/run` |
+| `stonks plans skip` | `POST /api/plans/{plan_id}/actions`, `POST /api/plans/{plan_id}/drafts` |
 | `stonks price-alerts create` | `POST /api/price-alerts` |
 | `stonks price-alerts delete` | `DELETE /api/price-alerts/{alert_id}` |
 | `stonks price-alerts run` | `POST /api/price-alerts/evaluate` |
+| `stonks raw-trades fetch` | `POST /api/raw-trades/fetch` |
 | `stonks reconcile run` | `POST /api/schedule/{job}/run-now` |
+| `stonks record publishing data-agreement` | `POST /api/records/publishing/checks` |
+| `stonks record publishing legal-check` | `POST /api/records/publishing/checks` |
+| `stonks record publishing switch` | `PUT /api/records/publishing/switch` |
+| `stonks record timestamps` | `PUT /api/records/{record_id}/timestamps` |
 | `stonks registry promote` | `POST /api/strategies/{strategy_id}/promote` |
 | `stonks registry reject` | `POST /api/strategies/{strategy_id}/versions/{version}/reject` |
 | `stonks registry retire` | `POST /api/strategies/{strategy_id}/retire` |
@@ -124,11 +150,11 @@ The shell and the API are two ways to the same work. This page says which comman
 |---|---|
 | `stonks assistant eval` | It is a developer check. `--record` writes a file of the source code. |
 | `stonks backup offsite fetch` | It writes a backup to a folder on the server. |
+| `stonks backup offsite setup` | It marks a disk or a share of the server, by hand and once. |
 | `stonks backup restore-snapshot` | It fills a new data folder on the server before an app runs there. |
+| `stonks backup undo-restore` | Stonks does not start on the folder before it ran. |
 | `stonks db init` | The app migrates both databases itself when it starts. |
-| `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
 | `stonks factors rank-gap` | It only counts its two runs in the ledger. The app has no job for it yet. |
-| `stonks factors ranktest` | It only counts its test in the ledger. The app has no rank test job yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks ideas run` | It tests the shipped ideas on a copy of the lake. The results are files of the source code. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
@@ -138,7 +164,6 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks record declare` | The app has no page for declared records yet. The operator declares one. |
 | `stonks record seal` | The app seals every record itself after each session. |
 | `stonks record stamp` | The app sends the due timestamps itself every hour. |
-| `stonks record timestamps` | The operator decides whether a hash leaves the server. |
 | `stonks security rewrap` | It needs the old and the new master key, which only the server has. |
 | `stonks serve` | It is the app. |
 | `stonks telegram poll` | The app runs the bot itself. |
@@ -163,25 +188,25 @@ A dash means no command: the console, MCP or another program calls the route.
 | `DELETE /api/assistant/attachments/{attachment_id}` | - |
 | `PUT /api/assistant/briefings/prefs` | - |
 | `POST /api/assistant/briefings/run` | - |
-| `POST /api/assistant/conversations` | - |
-| `DELETE /api/assistant/conversations/{conversation_id}` | - |
-| `PATCH /api/assistant/conversations/{conversation_id}` | - |
+| `POST /api/assistant/conversations` | `stonks ask`, `stonks chat` |
+| `DELETE /api/assistant/conversations/{conversation_id}` | `stonks ask`, `stonks chat` |
+| `PATCH /api/assistant/conversations/{conversation_id}` | `stonks ask`, `stonks chat` |
 | `POST /api/assistant/conversations/{conversation_id}/actions/{action_id}` | - |
 | `PUT /api/assistant/conversations/{conversation_id}/active-version` | - |
 | `POST /api/assistant/conversations/{conversation_id}/answer-now` | - |
 | `POST /api/assistant/conversations/{conversation_id}/btw` | - |
 | `PUT /api/assistant/conversations/{conversation_id}/choice` | - |
 | `POST /api/assistant/conversations/{conversation_id}/legacy-messages` | - |
-| `POST /api/assistant/conversations/{conversation_id}/messages` | - |
+| `POST /api/assistant/conversations/{conversation_id}/messages` | `stonks ask`, `stonks chat` |
 | `POST /api/assistant/conversations/{conversation_id}/purge` | - |
-| `POST /api/assistant/conversations/{conversation_id}/queue/release` | - |
-| `POST /api/assistant/conversations/{conversation_id}/queue/return` | - |
-| `DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}` | - |
+| `POST /api/assistant/conversations/{conversation_id}/queue/release` | `stonks chat` |
+| `POST /api/assistant/conversations/{conversation_id}/queue/return` | `stonks chat` |
+| `DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}` | `stonks ask` |
 | `PATCH /api/assistant/conversations/{conversation_id}/queue/{item_id}` | - |
 | `DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | - |
 | `POST /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | - |
 | `POST /api/assistant/conversations/{conversation_id}/restore` | - |
-| `PUT /api/assistant/conversations/{conversation_id}/seen` | - |
+| `PUT /api/assistant/conversations/{conversation_id}/seen` | `stonks ask`, `stonks chat` |
 | `DELETE /api/assistant/conversations/{conversation_id}/share` | - |
 | `POST /api/assistant/conversations/{conversation_id}/share` | - |
 | `POST /api/assistant/conversations/{conversation_id}/summarize` | - |
@@ -207,12 +232,17 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/assistant/skills/import` | - |
 | `DELETE /api/assistant/skills/{skill_id}` | - |
 | `PUT /api/assistant/skills/{skill_id}` | - |
+| `POST /api/assistant/tasks` | - |
+| `PUT /api/assistant/tasks/pause` | - |
+| `DELETE /api/assistant/tasks/{task_id}` | - |
+| `PUT /api/assistant/tasks/{task_id}` | - |
+| `POST /api/assistant/tasks/{task_id}/run` | - |
 | `POST /api/assistant/turns/{turn_id}/continue` | - |
 | `POST /api/assistant/turns/{turn_id}/keep-going` | - |
 | `POST /api/assistant/turns/{turn_id}/refresh` | - |
-| `POST /api/assistant/turns/{turn_id}/resume` | - |
+| `POST /api/assistant/turns/{turn_id}/resume` | `stonks chat` |
 | `POST /api/assistant/turns/{turn_id}/retry` | - |
-| `POST /api/assistant/turns/{turn_id}/stop` | - |
+| `POST /api/assistant/turns/{turn_id}/stop` | `stonks ask`, `stonks chat` |
 | `POST /api/assistant/warm` | - |
 | `POST /api/auth/access/end` | - |
 | `POST /api/auth/alert-email/confirm` | - |
@@ -274,8 +304,10 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/connections/portal` | - |
 | `POST /api/connections/sync` | - |
 | `DELETE /api/connections/{connection_id}` | - |
+| `POST /api/connections/{connection_id}/key-check` | - |
 | `POST /api/connections/{connection_id}/link` | - |
 | `POST /api/connections/{connection_id}/sync` | - |
+| `POST /api/connections/{connection_id}/withdrawal-off` | - |
 | `POST /api/controls-review/sign-off` | - |
 | `POST /api/data/quarantine/{bar_id}/release` | `stonks data quarantine release` |
 | `DELETE /api/demo` | - |
@@ -288,23 +320,40 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/deploy/notice` | - |
 | `POST /api/deploys/commands` | - |
 | `POST /api/deploys/rollback` | - |
+| `POST /api/deputy-practice/arrange` | - |
+| `POST /api/deputy-practice/call-off` | - |
+| `POST /api/deputy-practice/finish` | - |
+| `POST /api/deputy-practice/start` | - |
+| `POST /api/deputy-practice/stop` | - |
+| `POST /api/factors/bench` | `stonks factors bench` |
 | `POST /api/factors/check` | - |
+| `POST /api/factors/rank-tests` | `stonks factors ranktest` |
+| `POST /api/factors/ranking-models` | `stonks factors ranking-model save` |
+| `DELETE /api/factors/ranking-models/{model_id}` | `stonks factors ranking-model delete` |
+| `POST /api/factors/ranking-models/{model_id}/train` | `stonks factors ranking-model train` |
 | `POST /api/factors/rankings` | `stonks factors ranking save` |
 | `DELETE /api/factors/rankings/{ranking_id}` | `stonks factors ranking delete` |
 | `PATCH /api/factors/rankings/{ranking_id}` | - |
+| `POST /api/factors/rankings/{ranking_id}/explain` | - |
+| `POST /api/factors/rankings/{ranking_id}/explain/jobs` | - |
 | `POST /api/factors/rankings/{ranking_id}/scores` | - |
+| `POST /api/factors/rankings/{ranking_id}/scores/jobs` | - |
 | `POST /api/factors/sources` | - |
 | `POST /api/factors/tearsheets` | - |
 | `POST /api/factors/values` | - |
 | `POST /api/factors/values/jobs` | - |
+| `POST /api/filing-review` | - |
+| `PUT /api/filing-review/figures/{figure_id}` | - |
 | `POST /api/halts/kill` | `stonks halts kill` |
 | `POST /api/halts/strategy-stops` | - |
 | `POST /api/halts/strategy-stops/{stop_id}/resume` | - |
 | `POST /api/halts/{halt_id}/clear` | `stonks halts clear` |
 | `POST /api/halts/{halt_id}/resume` | `stonks halts resume` |
 | `POST /api/health/price-check/run` | - |
+| `POST /api/health/real-money-records/run` | - |
 | `POST /api/health/run` | `stonks health` |
 | `POST /api/health/sample-check/run` | - |
+| `POST /api/health/trial-reruns/run` | - |
 | `POST /api/ideas/recheck` | - |
 | `POST /api/ingest/backfill/pause` | `stonks ingest backfill pause` |
 | `POST /api/ingest/backfill/resume` | `stonks ingest backfill resume` |
@@ -312,7 +361,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ingest/backfill/start` | `stonks ingest backfill run`, `stonks ingest backfill start` |
 | `POST /api/ingest/backfill/topup` | - |
 | `POST /api/ingest/jobs/{job_id}/cancel` | - |
-| `POST /api/ingest/runs` | `stonks ingest prices`, `stonks ingest fundamentals`, `stonks ingest metadata`, `stonks ingest intraday`, `stonks ingest macro`, `stonks ingest tvl`, `stonks ingest fx`, `stonks ingest borrow`, `stonks ingest funds`, `stonks ingest edgar`, `stonks ingest aggregate`, `stonks ingest all-intervals`, `stonks audit statements`, `stonks options ingest` |
+| `POST /api/ingest/runs` | `stonks ingest prices`, `stonks ingest fundamentals`, `stonks ingest metadata`, `stonks ingest intraday`, `stonks ingest macro`, `stonks ingest tvl`, `stonks ingest fx`, `stonks ingest borrow`, `stonks ingest funds`, `stonks ingest edgar`, `stonks ingest europe`, `stonks ingest aggregate`, `stonks ingest all-intervals`, `stonks audit statements`, `stonks options ingest` |
 | `POST /api/insights/together` | - |
 | `POST /api/jobs/{job_id}/cancel` | - |
 | `POST /api/jobs/{job_id}/stream-token` | - |
@@ -336,6 +385,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/lab/worker/jobs/{job_id}/release` | - |
 | `POST /api/lab/worker/register` | - |
 | `POST /api/lab/worker/stop` | - |
+| `POST /api/live-prices/access` | - |
 | `POST /api/market/indices/{index_id}/fetch` | - |
 | `POST /api/model-versions/retrain` | `stonks registry retrain` |
 | `DELETE /api/notifications/alert-email` | - |
@@ -364,6 +414,9 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ops/retention` | `stonks retention run` |
 | `POST /api/options/backtests` | `stonks options backtest` |
 | `POST /api/options/payoff` | - |
+| `POST /api/options/runs` | `stonks options paper-start` |
+| `POST /api/options/runs/evaluate` | `stonks options paper-day` |
+| `POST /api/options/runs/{run_id}/stop` | `stonks options paper-stop` |
 | `POST /api/orders/drafts` | - |
 | `POST /api/orders/drafts/{draft_id}/approve` | - |
 | `POST /api/orders/drafts/{draft_id}/recheck` | - |
@@ -380,12 +433,19 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/people/{user_id}/unlock` | - |
 | `POST /api/planner/confirm` | `stonks plan confirm` |
 | `POST /api/planner/plan` | - |
-| `POST /api/plans` | - |
-| `POST /api/plans/run` | - |
-| `PUT /api/plans/{plan_id}` | - |
-| `POST /api/plans/{plan_id}/actions` | - |
+| `POST /api/plans` | `stonks plans create` |
+| `POST /api/plans/preview` | - |
+| `POST /api/plans/run` | `stonks plans run` |
+| `PUT /api/plans/{plan_id}` | `stonks plans change` |
+| `POST /api/plans/{plan_id}/actions` | `stonks plans pause`, `stonks plans resume`, `stonks plans skip`, `stonks plans end` |
+| `POST /api/plans/{plan_id}/dates/{due_date}/answer` | - |
 | `POST /api/plans/{plan_id}/dates/{due_date}/catch-up` | - |
 | `POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}` | - |
+| `POST /api/plans/{plan_id}/dates/{due_date}/money` | - |
+| `POST /api/plans/{plan_id}/drafts` | `stonks plans change`, `stonks plans pause`, `stonks plans resume`, `stonks plans skip`, `stonks plans end` |
+| `POST /api/plans/{plan_id}/drafts/{draft_id}/apply` | - |
+| `POST /api/plans/{plan_id}/drafts/{draft_id}/discard` | - |
+| `POST /api/plans/{plan_id}/whole-fund` | - |
 | `POST /api/portfolios` | - |
 | `DELETE /api/portfolios/{portfolio_id}` | - |
 | `PATCH /api/portfolios/{portfolio_id}` | - |
@@ -393,10 +453,15 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | `stonks cash-flows reverse` |
 | `DELETE /api/portfolios/{portfolio_id}/execution-algos` | `stonks algos clear` |
 | `PUT /api/portfolios/{portfolio_id}/execution-algos` | `stonks algos set` |
+| `DELETE /api/portfolios/{portfolio_id}/intraday` | - |
+| `PUT /api/portfolios/{portfolio_id}/intraday` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/account-profile` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/allocation` | - |
 | `POST /api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/options/approval` | - |
+| `POST /api/portfolios/{portfolio_id}/live/options/documents` | - |
+| `POST /api/portfolios/{portfolio_id}/live/options/strategy` | - |
+| `POST /api/portfolios/{portfolio_id}/live/order-checks` | `stonks live stage check-orders` |
 | `PUT /api/portfolios/{portfolio_id}/live/path/steps/{step}` | - |
 | `POST /api/portfolios/{portfolio_id}/live/preview` | - |
 | `POST /api/portfolios/{portfolio_id}/live/rehearsals` | `stonks live rehearsal record` |
@@ -412,25 +477,39 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/price-alerts/evaluate` | `stonks price-alerts run` |
 | `DELETE /api/price-alerts/{alert_id}` | `stonks price-alerts delete` |
 | `PATCH /api/price-alerts/{alert_id}` | - |
+| `POST /api/price-alerts/{alert_id}/restore` | - |
 | `DELETE /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions/status` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
+| `POST /api/push/subscriptions/{device_id}/restore` | - |
+| `POST /api/raw-trades/fetch` | `stonks raw-trades fetch` |
+| `POST /api/raw-trades/plan` | - |
+| `POST /api/records/publishing/checks` | `stonks record publishing legal-check`, `stonks record publishing data-agreement` |
+| `PUT /api/records/publishing/switch` | `stonks record publishing switch` |
+| `POST /api/records/{record_id}/publish` | - |
+| `PUT /api/records/{record_id}/timestamps` | `stonks record timestamps` |
+| `POST /api/records/{record_id}/withdraw` | - |
 | `POST /api/retirement-choices/{choice_id}/answer` | - |
 | `PUT /api/risk/limits` | - |
 | `POST /api/schedule/{job}/run-now` | `stonks schedule`, `stonks backup offsite push`, `stonks backup offsite drill`, `stonks reconcile run` |
 | `POST /api/screener/alerts/evaluate` | `stonks screener alerts-run` |
 | `POST /api/screener/jobs` | - |
+| `POST /api/screener/ranges` | - |
 | `POST /api/screener/run` | - |
 | `POST /api/screener/screens` | `stonks screener save` |
 | `DELETE /api/screener/screens/{screen_id}` | `stonks screener delete` |
 | `PATCH /api/screener/screens/{screen_id}` | - |
 | `DELETE /api/screener/screens/{screen_id}/alert` | `stonks screener alert-delete` |
 | `PUT /api/screener/screens/{screen_id}/alert` | `stonks screener alert` |
+| `POST /api/screener/screens/{screen_id}/alert/restore` | - |
+| `POST /api/screener/screens/{screen_id}/restore` | - |
 | `POST /api/screener/size` | - |
 | `POST /api/screener/universes` | `stonks screener universe` |
 | `PUT /api/settings/system/{key}` | `stonks settings set` |
 | `POST /api/settings/system/{key}/reset` | `stonks settings reset` |
+| `POST /api/source-moves` | `stonks data source move` |
+| `POST /api/source-moves/{move_id}/decide` | `stonks data source decide` |
 | `POST /api/starter/install` | `stonks starter install` |
 | `POST /api/statement-imports` | `stonks imports commit` |
 | `POST /api/statement-imports/mappings` | `stonks imports save-mapping` |
@@ -459,10 +538,12 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/duplicate` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
 | `POST /api/studio/drafts/{draft_id}/estimate` | - |
+| `POST /api/studio/drafts/{draft_id}/export` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/edits` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/values` | - |
 | `POST /api/studio/drafts/{draft_id}/flow/values/fetch` | - |
 | `POST /api/studio/drafts/{draft_id}/lab-runs` | - |
+| `POST /api/studio/drafts/{draft_id}/lockbox` | - |
 | `POST /api/studio/drafts/{draft_id}/practice-end` | - |
 | `POST /api/studio/drafts/{draft_id}/quick-test` | - |
 | `POST /api/studio/drafts/{draft_id}/register` | - |
@@ -470,6 +551,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/validate` | - |
 | `POST /api/studio/first-visit` | - |
 | `POST /api/studio/flow/check` | - |
+| `POST /api/studio/imports` | - |
 | `POST /api/studio/spec/validate` | - |
 | `POST /api/subscriptions` | - |
 | `PATCH /api/subscriptions/{subscription_id}` | - |
@@ -497,5 +579,6 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/watchlists` | - |
 | `DELETE /api/watchlists/{watchlist_id}` | - |
 | `PATCH /api/watchlists/{watchlist_id}` | - |
+| `POST /api/watchlists/{watchlist_id}/restore` | - |
 | `POST /api/watchlists/{watchlist_id}/tickers` | - |
 | `POST /api/whats-new/seen` | - |

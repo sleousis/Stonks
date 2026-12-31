@@ -8,7 +8,9 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 
 from stonks.accounts.audit import AuditLog
@@ -16,20 +18,24 @@ from stonks.app.live_record import build_record_view
 from stonks.core.clock import FixedClock
 from stonks.core.protocols import SurvivalReport
 from stonks.core.types import Portfolio as Book
+from stonks.insights.return_gap import PARTS, SessionSplit
 from stonks.production.live.expectation import (
     ExpectedStrategy,
     build_expectation,
     freeze_expectation,
     frozen_expectations,
 )
+from stonks.production.live.gap_sessions import store_gap_days
 from stonks.production.live.gates import GateDay, record_gate_day
 from stonks.production.live.record import (
     NO_EXPECTATION,
     NO_GATE_DAY,
     NO_LIVE,
+    NO_START_RATE,
     BacktestReplay,
     compute_record_day,
     first_live_day,
+    lake_backtest_runner,
     record_days,
     record_series,
     session_returns,
@@ -37,6 +43,7 @@ from stonks.production.live.record import (
 )
 from stonks.production.live.record_events import record_events
 from stonks.production.live.stages import change_stage
+from stonks.store.lake import DuckDBLake
 
 PF = "pf_default"
 D1, D2, D3 = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)
@@ -158,15 +165,70 @@ def test_the_backtest_replay_runs_the_frozen_versions_from_the_first_live_book(s
         seen["loaded"] = (s.strategy_id, s.version)
         return object()
 
-    def run(strategies, weights, book, first, day):
-        seen["book"], seen["window"] = book, (first, day)
+    def run(strategies, weights, book, first, day, currency):
+        seen["book"], seen["window"], seen["currency"] = book, (first, day), currency
         return [D1, D2, D3], [1000.0, 1010.0, 999.9]
 
     got = BacktestReplay(load, run).returns(state, PF, D1, D3)
     assert seen["loaded"] == ("mom", 3)
     assert seen["book"] == Book(cash=500.0, positions={"SPY.US": 2.0})
     assert seen["window"] == (D1, D3)
+    base = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [PF])[0]
+    assert seen["currency"] == base["base_currency"]
     assert got[D2] == pytest.approx(0.01) and got[D3] == pytest.approx(999.9 / 1010 - 1)
+
+
+def test_the_replay_never_counts_a_holding_without_a_rate_as_nothing(state, tmp_path):
+    """The book is in one currency and holds a share in another. With no rate
+    on its first day the share would count as 0 and then jump to its value."""
+    lake = DuckDBLake(tmp_path / "lake.duckdb")
+    lake.migrate()
+    lake.upsert_prices(
+        pd.DataFrame(
+            {
+                "ticker": "SPY.US",
+                "date": [D1, D2, D3],
+                "open": 100.0,
+                "high": 100.0,
+                "low": 100.0,
+                "close": 100.0,
+                "adj_close": 100.0,
+                "volume": 1000,
+            }
+        )
+    )
+    lake.con.execute(
+        "INSERT INTO instruments (id, asset_class, currency) VALUES ('SPY.US', 'equity', 'USD')"
+    )
+
+    def rate(day):
+        lake.con.execute(
+            "INSERT INTO fx_rates (base_currency, quote_currency, observation_date, rate, source)"
+            " VALUES ('EUR', 'USD', ?, 1.25, 'test')",
+            [day],
+        )
+
+    run = lake_backtest_runner(lake, ["SPY.US"])
+    book = Book(cash=500.0, positions={"SPY.US": 2.0})
+    never = SimpleNamespace(
+        id="never",
+        applicable_asset_classes=("equity",),
+        estimate_return=lambda *a: None,
+        decide=lambda *a: [],
+    )
+    rate(D2)
+    assert run([never], [1.0], book, D1, D3, "EUR") == NO_START_RATE
+
+    state.execute("UPDATE portfolios SET base_currency = 'EUR' WHERE id = ?", [PF])
+    _to_live(state)
+    _snapshot(state, D1, 500.0, {"SPY.US": 2.0})
+    _expect(state)
+    assert BacktestReplay(lambda s: never, run).returns(state, PF, D1, D3) == NO_START_RATE
+
+    rate(D1)
+    _, curve, _ = run([never], [1.0], book, D1, D3, "EUR")
+    assert curve == pytest.approx([660.0] * 3)
+    lake.close()
 
 
 def test_the_backtest_replay_says_why_it_cannot_run(state):
@@ -315,6 +377,22 @@ def test_the_view_draws_growth_of_one_with_the_tests_range_and_a_gap_sentence(st
     assert view.phrase == "too_early" and view.phrase_words == "Too early to tell"
     assert view.proof.words == "Not proof yet"
     assert view.expectation is not None and view.expectation.yearly_return_low == -0.10
+
+
+def test_the_view_splits_each_months_gap_by_cause_newest_first(state):
+    _to_live(state, D1)
+    parts = dict.fromkeys(PARTS, 0.0)
+    rows = [
+        SessionSplit(day=D2, value=10_000.0, gap=-30.0, parts=parts | {"costs": -30.0}),
+        SessionSplit(day=date(2027, 1, 4), value=10_000.0, gap=-60.0,
+                     parts=parts | {"unexplained": -60.0}),
+    ]  # fmt: skip
+    store_gap_days(state, PF, rows)
+    january, december = build_record_view(state, PF).gap_months
+    assert (january.month, january.gap_bps, january.verdict) == ("2027-01", -60.0, "Not explained")
+    assert (december.month, december.verdict) == ("2026-12", "Explained")
+    assert [p.part for p in december.parts] == list(PARTS)
+    assert {p.part: p.bps for p in december.parts}["costs"] == pytest.approx(-30.0)
 
 
 def test_a_portfolio_that_never_traded_real_money_has_an_empty_record(state):

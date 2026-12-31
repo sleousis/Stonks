@@ -6,7 +6,9 @@
 - **Request limits** (REQ-LAB-PERF-1, REQ-LAB-SWEEP-6): at most 1,000
   tickers and 30 years of daily bars (2 years intraday) per run, and at
   most 50 strategies and 500 tickers per sweep, refused in words before
-  any job starts.
+  any job starts. A rank test, and a backtest or lab run of a strategy that
+  ranks its whole universe (:func:`ranks_universe`), takes 5,000 tickers on
+  daily bars (owner LEAD8).
 - **Fairness cap** (REQ-LAB-PAR-5): each person runs at most 2 lab jobs and
   queues at most 10 more; admins are exempt (``app/lab_fairness.py``).
 - **Lockbox** (P7, REQ-LAB-DATA-12): the last 12 months before today are
@@ -20,6 +22,7 @@ Everything here is pure: no state, no lake.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,6 +36,7 @@ __all__ = [
     "check_sweep_limits",
     "hypothesis_problem",
     "lockbox_start",
+    "ranks_universe",
     "says_too_little",
 ]
 
@@ -44,6 +48,7 @@ LAB_JOB_KINDS: tuple[str, ...] = (
     "lab_sweep",
     "studio_backtest",
     "studio_lab_run",
+    "studio_lockbox",
     "options_backtest",
 )
 
@@ -60,6 +65,9 @@ class LabLimitSettings(BaseModel):
 
     #: Tickers in one lab run or backtest.
     max_tickers: int = Field(default=1_000, ge=1, le=1_000_000)
+    #: Tickers in one rank test, or in one run or backtest of a strategy that
+    #: ranks its universe, on daily bars (owner LEAD8).
+    max_ranking_tickers: int = Field(default=5_000, ge=1, le=1_000_000)
     #: Longest window of daily (or longer) bars, in years.
     max_window_years_daily: float = Field(default=30.0, gt=0, le=200)
     #: Longest window of intraday bars, in years.
@@ -113,6 +121,12 @@ def hypothesis_problem(hypothesis: str | None, premortem: str | None) -> str | N
     return None
 
 
+def ranks_universe(strategy: Any) -> bool:
+    """Whether ``strategy`` (a class or an instance) says it ranks its whole
+    universe, so a run of it is a ranking backtest (owner LEAD8)."""
+    return bool(getattr(strategy, "ranks_universe", False))
+
+
 def _years(days: int) -> str:
     years = days / _DAYS_PER_YEAR
     return f"{years:.0f}" if abs(years - round(years)) < 0.05 else f"{years:.1f}"
@@ -125,13 +139,19 @@ def check_request_limits(
     start: date,
     end: date,
     n_tickers: int,
+    ranking: bool = False,
 ) -> None:
     """Raise ``ValueError`` with a plain reason when a run or backtest asks
-    for more tickers or a longer window than ``limits`` allow."""
-    if n_tickers > limits.max_tickers:
+    for more tickers or a longer window than ``limits`` allow. ``ranking``: a
+    rank test or a ranking backtest, which takes more tickers on daily bars."""
+    wide = ranking and not intraday
+    most = max(limits.max_tickers, limits.max_ranking_tickers) if wide else limits.max_tickers
+    if n_tickers > most:
+        what = "a rank test or a ranking backtest" if wide else "a lab run or backtest"
+        hint = " (more names are for daily bars only)" if ranking and intraday else ""
         raise ValueError(
-            f"{n_tickers:,} tickers is more than the {limits.max_tickers:,} a lab run or "
-            "backtest takes: pick a smaller universe or split the run"
+            f"{n_tickers:,} tickers is more than the {most:,} {what} takes{hint}: "
+            "pick a smaller universe or split the run"
         )
     years = limits.max_window_years_intraday if intraday else limits.max_window_years_daily
     longest = int(years * _DAYS_PER_YEAR)

@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  input,
   linkedSignal,
   resource,
   signal,
@@ -74,6 +75,15 @@ export function rowsToTargets(
   const total = out.reduce((sum, o) => sum + o.weight, 0);
   if (total > 1 + 1e-9) return t('The weights add up to more than 100%.');
   return out;
+}
+
+/** The rows of `?targets=VWCE.XETRA:80,EUNA.XETRA:20` (a plan's rebalance opens here). */
+export function targetsFromAddress(text: string | null | undefined): Omit<TargetRow, 'id'>[] {
+  return (text ?? '')
+    .split(',')
+    .map((part) => part.trim().split(':'))
+    .filter(([ticker, weight]) => ticker && Number(weight) > 0)
+    .map(([ticker, weight]) => ({ ticker: ticker.toUpperCase(), weight }));
 }
 
 /** "Targets add up to 80%. 20% stays in cash." */
@@ -337,6 +347,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           <p class="note">{{ n }}</p>
         }
         <app-data-table
+          urlKey="trades"
           [caption]="'Planned trades' | t"
           [rows]="pl.lines"
           [columns]="columns"
@@ -347,7 +358,8 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           <input
             class="input reason"
             [attr.aria-label]="'Why you rebalance' | t"
-            [placeholder]="'Why you rebalance' | t"
+            aria-required="true"
+            [placeholder]="'Why you rebalance (needed)' | t"
             name="reason"
             [(ngModel)]="reason"
           />
@@ -667,7 +679,14 @@ export class RebalancePage {
   protected readonly sources = SOURCES;
   protected readonly source = signal<Source>('targets');
   private nextRow = 1;
-  protected readonly rows = signal<TargetRow[]>([{ id: 0, ticker: '', weight: '' }]);
+  /** Targets from the address, when a plan's suggested rebalance opens here (REQ-LEAD-BUY-6). */
+  readonly targets = input<string>();
+  protected readonly rows = linkedSignal<TargetRow[]>(() => {
+    const given = targetsFromAddress(this.targets());
+    return given.length
+      ? given.map((row) => ({ ...row, id: this.nextRow++ }))
+      : [{ id: 0, ticker: '', weight: '' }];
+  });
   protected readonly total = computed(() => totalLine(this.rows()));
   protected readonly holdingsBusy = signal(false);
   protected strategyId = '';
@@ -699,7 +718,10 @@ export class RebalancePage {
     loader: ({ params }) => this.api.parents(params),
   });
   protected readonly ownSetting = computed(
-    () => this.settings.value()?.items.find((s) => !s.strategy_id) ?? null,
+    () =>
+      (this.settings.hasValue() ? this.settings.value() : undefined)?.items.find(
+        (s) => !s.strategy_id,
+      ) ?? null,
   );
   /** The form starts from the stored setting, so Save on an untouched form keeps it. */
   protected readonly algo = linkedSignal<AlgoChoice>(

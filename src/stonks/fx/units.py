@@ -4,15 +4,15 @@ Some markets quote in a minor unit. EODHD sends London prices in pence,
 and the lake keeps them as sent, marked by the instrument's currency
 (``GBX``). Brokers and cash work in the major unit (pounds). Production
 reads prices through :func:`price_scales` so every order's decision price,
-limit, stop and sizing is in the major unit. Research keeps the lake's
-units: a backtest prices, fills and values in one unit, so returns are the
-same.
+limit, stop and sizing is in the major unit. A backtest does the same, and
+converts other currencies into its own (:mod:`stonks.fx.account`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 import pandas as pd
@@ -140,3 +140,50 @@ def money_units(lake: Any, tickers: Iterable[str]) -> MoneyUnits:
         currencies={t: c for t, c in currencies.items() if t in wanted},
         scales={t: s for t, s in scales.items() if t in wanted},
     )
+
+
+@dataclass(frozen=True)
+class Mark:
+    """The latest close of one ticker, in the major unit."""
+
+    price: float
+    #: The day of that close.
+    day: date
+    #: The ISO code of :attr:`price`, ``None`` when the lake has none.
+    currency: str | None = None
+
+
+def latest_marks(
+    lake: Any,
+    tickers: Iterable[str],
+    as_of: date | None = None,
+    *,
+    units: MoneyUnits | None = None,
+) -> dict[str, Mark]:
+    """Each ticker's latest daily close (on or before ``as_of``) in the major
+    unit, the one read every figure in money marks a holding with. A day with
+    no close is skipped, so the day is always the price's own. A ticker with
+    no close is left out. ``units``: the tickers' :func:`money_units` when
+    the caller has them already."""
+    from stonks.store.bars import prices_relation
+
+    names = sorted({t for t in tickers if t})
+    if not names:
+        return {}
+    known = units if units is not None else money_units(lake, names)
+    until, params = ("", [names]) if as_of is None else (" AND date <= ?", [names, as_of])
+    df = lake.sql(
+        "SELECT ticker, max(date) AS day, arg_max(close, date) AS close"
+        f" FROM {prices_relation(lake, names)}"
+        f" WHERE ticker = ANY(?) AND close IS NOT NULL{until} GROUP BY ticker",
+        params,
+    )
+    days = df["day"].to_numpy(dtype="datetime64[D]").tolist()
+    return {
+        str(t): Mark(
+            price=known.price(str(t), float(close)),
+            day=day,
+            currency=known.currency(str(t)),
+        )
+        for t, day, close in zip(df["ticker"], days, df["close"], strict=True)
+    }

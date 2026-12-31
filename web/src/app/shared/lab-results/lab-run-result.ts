@@ -7,6 +7,7 @@ import { MISSING, formatDate, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { humanize } from '../ui/param-form/param-spec';
+import { rankingParam } from '../ranking-param';
 import { strategyDisplayName, strategyKindName } from '../strategy-names';
 import { splitMetrics } from '../metrics';
 import { HelpTip } from '../ui/help-tip';
@@ -17,6 +18,7 @@ import { FlowResult } from './flow-result';
 import { EvidenceSection } from './evidence-section';
 import { PreflightIssues } from './preflight-issues';
 import { TestCheckNote } from './test-check-note';
+import { TimeSplitLine } from './time-split-line';
 import { neededReports, testHint, testLabel, testReason } from './survival-tests';
 import {
   type Figure,
@@ -107,7 +109,7 @@ export function heldUp(r: Pick<LabRunView, 'verdict' | 'robustness'>): boolean {
 
 function paramText(v: unknown): string {
   if (typeof v === 'number') return formatNumber(v);
-  if (typeof v === 'string') return v;
+  if (typeof v === 'string') return rankingParam(v) ?? v;
   return JSON.stringify(v);
 }
 
@@ -134,6 +136,7 @@ function paramText(v: unknown): string {
     StatTile,
     StatusPill,
     TestCheckNote,
+    TimeSplitLine,
     TranslatePipe,
   ],
   template: `
@@ -263,6 +266,7 @@ function paramText(v: unknown): string {
           <strong>{{ 'How the search ran:' | t }}</strong> {{ r.search_note }}
         </p>
       }
+      <app-time-split-line [timing]="r.timing" />
 
       <section aria-labelledby="best-params-title">
         <h3 id="best-params-title">{{ 'Best settings' | t }}</h3>

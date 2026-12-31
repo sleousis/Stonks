@@ -76,6 +76,7 @@ const GROUPINGS: readonly SegmentOption<ResultsBy>[] = [
         <app-first-trade [message]="'Results show once a trade closes.' | t" />
       } @else {
         <app-data-table
+          urlKey="results"
           [caption]="'Results by {group}' | t: { group: byLabel().toLowerCase() }"
           [rows]="results.value().groups"
           [columns]="columns()"

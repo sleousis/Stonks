@@ -25,9 +25,10 @@ from __future__ import annotations
 import statistics
 from collections import Counter
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.store.state import SqliteState
 
@@ -306,7 +307,7 @@ def soak_report(
     portfolio's paper twin, else left out."""
     if days < 1:
         raise ValueError("days must be at least 1")
-    end = end or datetime.now(UTC).date()
+    end = end or SYSTEM_CLOCK.now().date()
     window = _window(state, portfolio_id, days, end)
     start_s = window[0] if window else end.isoformat()
     end_s = end.isoformat()

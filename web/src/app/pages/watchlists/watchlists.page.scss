@@ -1,5 +1,13 @@
 @use 'breakpoints' as bp;
 
+// The latest price over its age, in one column.
+.last-price {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
 .main,
 .side {
   display: grid;
@@ -108,4 +116,15 @@
 
 .more-quotes {
   margin: var(--space-3) 0 0;
+}
+
+// "since Mon 22:00" under a day change that is still running.
+.day {
+  display: inline-grid;
+  justify-items: end;
+}
+
+.since {
+  color: var(--muted);
+  font-size: var(--text-xs);
 }

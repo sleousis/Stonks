@@ -106,6 +106,9 @@ class StreamHealth:
     #: The tickers subscribed (after the symbol cap) and the cap itself.
     tickers: list[str] = field(default_factory=list)
     symbol_limit: int | None = None
+    #: Subscriptions in use, as the vendor counts them: a ticker with trades
+    #: and quotes counts twice (REQ-LEAD-LIVE-3).
+    symbols: int = 0
     #: Tickers refused because the cap was reached (REQ-ADV-STREAM-17).
     symbols_refused: list[str] = field(default_factory=list)
     #: Ticks stamped too far ahead of the clock, dropped (REQ-ADV-STREAM-20).
@@ -114,6 +117,9 @@ class StreamHealth:
     #: (a full disk), with the reason (REQ-ADV-STREAM-18).
     recording: RecordingState = "off"
     recording_error: str | None = None
+    #: Tickers that miss minutes of the running session, with what is
+    #: missing (``streaming/gaps.py``). Nothing opens on them.
+    marked: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
 
     def note_error(self, problem: StreamProblem, text: str) -> None:
         """Keep the last error: its kind and its raw text."""
@@ -184,13 +190,14 @@ class StreamHealth:
             "delayed_only": self.delayed_only,
             "tickers": list(self.tickers),
             "symbols": {
-                "subscribed": len(self.tickers),
+                "subscribed": self.symbols or len(self.tickers),
                 "limit": self.symbol_limit,
                 "refused": len(self.symbols_refused),
             },
             "symbols_refused": list(self.symbols_refused),
             "future_ticks": self.future_ticks,
             "recording": {"state": self.recording, "error": self.recording_error},
+            "marked": list(self.marked),
         }
 
     @classmethod
@@ -232,10 +239,12 @@ class StreamHealth:
             live_events=int(data.get("live_events") or 0),
             tickers=[str(t) for t in data.get("tickers") or []],
             symbol_limit=int(limit) if limit is not None else None,
+            symbols=int(symbols.get("subscribed") or 0),
             symbols_refused=[str(t) for t in data.get("symbols_refused") or []],
             future_ticks=int(data.get("future_ticks") or 0),
             recording=rec_state if rec_state in RECORDING_STATES else "off",
             recording_error=recording.get("error"),
+            marked=[dict(m) for m in data.get("marked") or []],
         )
         health.events.update({str(k): int(v) for k, v in (data.get("events") or {}).items()})
         health.gaps_total.update(
@@ -345,7 +354,12 @@ def stream_metric_families(health: StreamHealth) -> list[MetricFamily]:
             "counter",
             health.future_ticks,
         ),
-        one("stonks_stream_symbols", "Symbols subscribed.", "gauge", len(health.tickers)),
+        one(
+            "stonks_stream_symbols",
+            "Subscriptions in use, trades and quotes counted apart as the vendor does.",
+            "gauge",
+            health.symbols or len(health.tickers),
+        ),
         one(
             "stonks_stream_symbol_limit",
             "The most symbols the stream subscribes (0 for no limit).",
@@ -357,6 +371,12 @@ def stream_metric_families(health: StreamHealth) -> list[MetricFamily]:
             "Symbols refused because the limit was reached.",
             "gauge",
             len(health.symbols_refused),
+        ),
+        one(
+            "stonks_stream_marked_symbols",
+            "Symbols with missing minutes in the running session. Nothing opens on them.",
+            "gauge",
+            len(health.marked),
         ),
         one(
             "stonks_stream_recording_stopped",

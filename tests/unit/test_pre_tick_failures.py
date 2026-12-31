@@ -38,6 +38,7 @@ def state(tmp_path):
 def _stub_runtime(monkeypatch, plan_for):
     runtime = SimpleNamespace(settings=None, notifier=None, broker_factory=None, plan_for=plan_for)
     monkeypatch.setattr(app_ticks, "request_universe", lambda *a, **k: ["UP.US"])
+    monkeypatch.setattr(app_ticks, "own_lists", lambda *a, **k: {})
     monkeypatch.setattr(app_ticks, "build_tick_runtime", lambda *a, **k: runtime)
 
 

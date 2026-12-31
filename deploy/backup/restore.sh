@@ -46,7 +46,7 @@ restic restore "$snap" --host stonks --target /restore/snapshot
 # snapshot without the state DB or the lake before touching anything.
 if ! compose run --rm --no-deps -T --user 0 -v "stonks_restore:/restore:ro" api \
 	python -m stonks.ops restore-snapshot /restore/snapshot --data-dir /data; then
-	log "restore refused or failed; /data is unchanged (restart with: docker compose up -d)"
+	log "restore refused or failed; the message above says whether /data is as before (restart with: docker compose up -d). Stonks does not start on a half restored folder"
 	exit 1
 fi
 docker run --rm -v "$(data_path):/data" "$ALPINE_IMAGE" chown -R 10001:10001 /data

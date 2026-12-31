@@ -135,12 +135,13 @@ Server sizes and limits are in [Capacity and cost](docs/capacity.md). For the fu
 | **Simulated broker** | The default. Paper trading with no account. |
 | **Interactive Brokers** | Live trading, staged from paper to small live amounts. |
 | **eToro** | Through its official API. |
+| **Kraken** | Reads coins and cash with a key that cannot withdraw. No real buys yet. |
 | **DEGIRO** | CSV statement import only. |
 | **Alerts** | Web Push, email, Telegram and your own webhook. |
 
 ## Documentation
 
-**For traders.** [Guides and glossary](https://github.com/sleousis/Stonks/wiki) · [Accessibility](https://sleousis.github.io/Stonks/accessibility.html) · [Without a broker](docs/without-a-broker.md) · [Strategies](docs/strategies/README.md) · [Journal](docs/journal.md) · [Tax](docs/tax.md)
+**For traders.** [Guides and glossary](https://github.com/sleousis/Stonks/wiki) · [Accessibility](https://sleousis.github.io/Stonks/accessibility.html) · [Without a broker](docs/without-a-broker.md) · [Strategies](docs/strategies/README.md) · [TradingView scripts](docs/tradingview.md) · [Journal](docs/journal.md) · [Tax](docs/tax.md)
 
 **For operators.** [Deploy](docs/deploy.md) · [Operations](docs/operations.md) · [Capacity and cost](docs/capacity.md) · [Backfill](docs/backfill.md) · [Security](docs/security.md)
 

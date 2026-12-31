@@ -18,6 +18,7 @@ from stonks.mcp.tools.common import (
     JOB,
     JOB_OPEN_WORLD,
     READ,
+    AccountCurrency,
     BarInterval,
     Benchmark,
     Confirm,
@@ -62,6 +63,8 @@ RESULT_ROUTES: dict[str, str] = {
     "tick": "/api/ticks/jobs/{id}/result",
     "signal_ic": "/api/lab/signal-ic/{id}/result",
     "factor_tearsheet": "/api/factors/tearsheets/{id}/result",
+    "factor_bench": "/api/factors/bench/{id}/result",
+    "factor_rank_test": "/api/factors/rank-tests/{id}/result",
     "factor_values": "/api/factors/values/jobs/{id}/result",
     "screen_run": "/api/screener/jobs/{id}/result",
     "lab_ensure": "/api/lab/ensure/{id}/result",
@@ -241,6 +244,14 @@ def register(t: ToolContext) -> None:
             ),
         ] = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
+        fill_from: Annotated[
+            Literal["bars", "trades"],
+            Field(
+                description="trades: fill from stored trades and quotes where there are some "
+                "(intraday intervals only), beside the same test on bars alone"
+            ),
+        ] = "bars",
     ) -> dict[str, Any]:
         """Queue a backtest of one strategy over typed tickers (universe) or a
         stored universe (universe_id) and a date window. Returns the job. Use
@@ -262,6 +273,8 @@ def register(t: ToolContext) -> None:
                 "fee_per_trade": fee_per_trade,
                 "cost_model": cost_model,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
+                "fill_from": fill_from,
             }
         )
         return await t.post("/api/lab/backtests", body)
@@ -318,6 +331,7 @@ def register(t: ToolContext) -> None:
         ] = None,
         test_options: TestOptions = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
         embargo_bars: EmbargoBars = None,
         heatmap: Annotated[
             HeatmapOptions | None,
@@ -361,6 +375,7 @@ def register(t: ToolContext) -> None:
                 "mcpt": mcpt.body() if mcpt else None,
                 "test_options": test_options,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
                 "embargo_bars": embargo_bars,
                 "heatmap": heatmap.body() if heatmap else None,
             }
@@ -406,6 +421,7 @@ def register(t: ToolContext) -> None:
         ] = 0,
         cost_model: LabCostModel = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
         embargo_bars: EmbargoBars = None,
         preflight: Preflight = None,
         strict_preflight: StrictPreflight = None,
@@ -437,6 +453,7 @@ def register(t: ToolContext) -> None:
                 "seed": seed,
                 "cost_model": cost_model,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
                 "embargo_bars": embargo_bars,
                 "preflight": preflight,
                 "strict_preflight": strict_preflight,
@@ -540,7 +557,9 @@ def register(t: ToolContext) -> None:
                 "facts",
                 "aggregate",
                 "all_intervals",
+                "europe",
                 "statement_audit",
+                "stream_final",
                 "estimates",
             ],
             Field(
@@ -613,7 +632,7 @@ def register(t: ToolContext) -> None:
         ] = None,
     ) -> dict[str, Any]:
         """Queue a market-data update into the lake from the configured vendor,
-        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. ``estimates`` refreshes the analyst estimates of ``tickers``, or of the index stocks due this week. Returns
+        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. ``stream_final`` puts the vendor's final minute bars in place of the streamed ones. ``estimates`` refreshes the analyst estimates of ``tickers``, or of the index stocks due this week. Returns
         the job; use wait_for_job for the outcome."""
         body = drop_none(
             {

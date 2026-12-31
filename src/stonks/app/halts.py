@@ -21,9 +21,14 @@ down the cancels that could not be sent show on the halt
 (``cancels_pending``) and the ``halt_cancels`` job sends them when the
 gateway answers again (``production.halt_cancels``, REQ-EXEC-HALT-10).
 Parent orders Stonks works in slices stop at once, with what they filled
-(REQ-EXEC-ALGO-10). Engaging writes the state store only and never opens
-the lake, so it works while the lake, the lab, the data vendor and the
-model server are down (REQ-QUAL-RES-11, REQ-PORT-HALT-25). Every log line
+(REQ-EXEC-ALGO-10). Each portfolio's route (the system broker of the
+default portfolio, or the portfolio's own broker connection) is opened and
+cancelled on its own worker, so one route that does not answer never holds
+the others back: after :data:`ROUTE_SECONDS` its working orders are queued
+for the ``halt_cancels`` job (REQ-LEAD-BRK-8). Engaging writes the state
+store only and never opens the lake, so it works while the lake, the lab,
+the data vendor and the model server are down (REQ-QUAL-RES-11,
+REQ-PORT-HALT-25). Every log line
 of a halt action carries its ``run_id`` (REQ-PORT-CC-5). Pending order drafts
 are held, not cancelled, and resume gives them back the time they had left
 (REQ-UX-SAFE-4). Engaging, resuming and clearing each write an ``audit_log``
@@ -53,11 +58,15 @@ Other users' portfolios and halts read as missing (404), never forbidden.
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import json
+import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -406,6 +415,16 @@ def _is_admin(scope: Scope) -> bool:
 #: working orders (simulated books fill inside the tick).
 BrokerLookup = Callable[[str], object | None]
 
+#: How long the kill switch waits for all routes together before it queues
+#: the working orders of a route that has not answered (REQ-LEAD-BRK-8).
+ROUTE_SECONDS = 30.0
+#: The most portfolios cancelled side by side. High on purpose: several
+#: portfolios at one silent broker must not hold every worker.
+ROUTE_WORKERS = 32
+#: How long the press waits, once the results are in, for the brokers to be
+#: closed, so the next caller finds their gateway session given back.
+CLOSE_SECONDS = 5.0
+
 
 def settings_brokers(context: AppContext) -> BrokerLookup:
     """The broker of each portfolio as manual orders open it
@@ -437,6 +456,36 @@ def _closed_together() -> Iterator[list[object]]:
             close_broker(broker)
 
 
+class _Press:
+    """What the workers of one press share."""
+
+    def __init__(self, pressed: float) -> None:
+        self._pressed = pressed
+        self._lock = threading.Lock()
+        #: Seconds from the press to the first answer of any broker.
+        self.first: float | None = None
+        #: The press has moved on. A worker still busy starts nothing new.
+        self.over = threading.Event()
+
+    def answered(self) -> None:
+        with self._lock:
+            if self.first is None:
+                self.first = time.monotonic() - self._pressed
+
+
+@dataclass
+class _Route:
+    """One portfolio's worker and what it found, set before ``done``.
+    ``summary`` stays ``None`` when there is nothing to record, and
+    ``broke`` says the worker could not tell."""
+
+    portfolio_id: str
+    done: threading.Event
+    summary: CancelSummary | None = None
+    broke: bool = False
+    closed: Future[None] | None = None
+
+
 def _logged_run[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     """Run a halt action inside its own ``run_id`` log context, so every
     line it writes, from any module, carries it (REQ-PORT-CC-5)."""
@@ -459,9 +508,16 @@ def _check(who: Who, permission: Permission, allowed: bool, message: str) -> Non
 
 
 class HaltService:
-    def __init__(self, context: AppContext, *, brokers: BrokerLookup | None = None) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        *,
+        brokers: BrokerLookup | None = None,
+        route_seconds: float = ROUTE_SECONDS,
+    ) -> None:
         self._context = context
         self._brokers = brokers or settings_brokers(context)
+        self._route_seconds = route_seconds
 
     @contextmanager
     def _state(self) -> Iterator[SqliteState]:
@@ -573,6 +629,50 @@ class HaltService:
             self._cancel_working(state, scope, halt, ip, pressed)
             # Pending order drafts are held, not cancelled: they cannot be
             # approved and do not expire while this halt is on (REQ-UX-SAFE-4).
+            return self._view(state, halt, _today(), scope)
+
+    def engage_practice(
+        self, who: Principal, portfolio_id: str, *, reason: str, ip: str | None = None
+    ) -> HaltView:
+        """The deputy's yearly practice (REQ-OPS-ABS-6): the same stop on the
+        one paper portfolio an admin arranged. A deputy has no other way to a
+        single portfolio, and one that trades real money is refused."""
+        pressed = time.monotonic()
+        scope = _scope(who)
+        _check(
+            who,
+            Permission.TRADING_STOP,
+            Role(scope.role) is Role.DEPUTY,
+            "only the deputy practises",
+        )
+        with self._state() as state:
+            if portfolio_trades_real_money(state, self._context.settings, portfolio_id):
+                raise ValidationError("a practice never stops a real-money portfolio")
+            with state.transaction():
+                halt, created = trip_halt(
+                    state,
+                    "kill",
+                    reason=reason,
+                    actor=scope.actor,
+                    scope="portfolio",
+                    portfolio_id=portfolio_id,
+                    halt="all",
+                    on=_today(),
+                )
+                if not created and halt.halt == "buys":
+                    halt = escalate_halt(state, halt.id, actor=scope.actor, reason=reason)
+                AuditLog(state).record(
+                    scope.actor,
+                    "kill_switch.engage",
+                    "risk_halt",
+                    str(halt.id),
+                    portfolio_id=portfolio_id,
+                    details={"scope": "portfolio", "reason": reason, "practice": True},
+                    ip=ip,
+                )
+            if created:
+                notify_trip(state, halt)
+            self._cancel_working(state, scope, halt, ip, pressed)
             return self._view(state, halt, _today(), scope)
 
     @_logged_run
@@ -887,113 +987,90 @@ class HaltService:
         covers (only opening orders for a reduce-only ``buys`` halt: buys and
         short sales, never covers, BE-12), and stop its sliced parents.
         Runs on every engage, so pressing again retries a cancel that
-        failed. A broker that cannot be reached queues every working order
-        of that portfolio for the ``halt_cancels`` job (REQ-EXEC-HALT-10),
-        and one that cannot cancel leaves them to a person, so nothing left
-        working goes unsaid. A gateway that is down is asked once, not once
-        per order. Each result goes to the audit trail as it comes, and the
-        time from the press (``pressed``, monotonic) to the first answer of
-        the broker is kept against :data:`FIRST_CANCEL_SECONDS`
-        (REQ-PORT-HALT-9). A portfolio with nothing working and no send in
-        flight needs no broker, so none is opened for it. One with a send in
-        flight comes last, so waiting for it never delays another one's
-        cancels (REQ-EXEC-HALT-12). Never raises."""
-        with _closed_together() as opened:
-            self._cancel_covered(state, scope, halt, ip, pressed, opened)
-
-    def _cancel_covered(
-        self,
-        state: SqliteState,
-        scope: Scope,
-        halt: Halt,
-        ip: str | None,
-        pressed: float,
-        opened: list[object],
-    ) -> None:
-        from stonks.execution.brokers.base import ensure_broker_ready
-        from stonks.execution.cancel import (
-            CancelResult,
-            CancelSummary,
-            cancel_working_orders,
-            sweep_after_sends,
-            working_order_ids,
-        )
+        failed. Each portfolio's route runs on its own worker with its own
+        state connection, side by side (REQ-LEAD-BRK-8). A route that cannot
+        be reached, or has not answered after ``route_seconds``, queues
+        every working order of that portfolio for the ``halt_cancels`` job
+        (REQ-EXEC-HALT-10), and one that cannot cancel leaves them to a
+        person, so nothing left working goes unsaid. A gateway that is down
+        is asked once, not once per order. Each result goes to the audit
+        trail as it comes, and the time from the press (``pressed``,
+        monotonic) to the first answer of a broker is kept against
+        :data:`FIRST_CANCEL_SECONDS` (REQ-PORT-HALT-9). A portfolio with
+        nothing working and no send in flight needs no broker, so none is
+        opened for it. One with a send in flight starts last, so waiting for
+        it never delays another one's cancels (REQ-EXEC-HALT-12). The
+        brokers are closed together, after the last route answered: those on
+        one gateway share its session, and IBKR may refuse an id that comes
+        back at once. Never raises."""
+        from stonks.execution.cancel import CancelSummary, working_order_ids
         from stonks.production.send_lock import sending_elsewhere
 
-        first: float | None = None
         reduce_only = halt.halt == "buys"
         covered = covered_portfolios(state, halt)
-        covered.sort(key=lambda pid: sending_elsewhere(state, pid))
-        for portfolio_id in covered:
-            broker: object | None = None
-            fallback = False
-            cancelled: Sequence[str] = ()
-            left = functools.partial(
-                working_order_ids, state, portfolio_id, openings_only=reduce_only
-            )
-            trail = CancelTrail(state, scope.actor, halt.id, portfolio_id, ip)
-
-            def on_result(client_id: str, result: CancelResult, trail: CancelTrail = trail) -> None:
-                nonlocal first
-                if first is None:
-                    first = time.monotonic() - pressed
-                trail.result(client_id, result)
-
+        # never raises, and says no when it cannot tell
+        busy = {pid: sending_elsewhere(state, pid) for pid in covered}
+        routes: list[_Route] = []
+        for pid in sorted(covered, key=lambda p: busy[p]):
+            # The halt is on, so a send that starts now stops itself. One in
+            # flight was looked for first: its order may land after this.
             try:
-                # The halt is on, so a send that starts now stops itself. One in
-                # flight is looked for first: its order may land after ``left``.
-                if not sending_elsewhere(state, portfolio_id) and not left():
-                    _stop_parents(state, None, portfolio_id, halt)
-                    continue
-                try:
-                    broker = self._brokers(portfolio_id)
-                    if broker is None:
-                        continue
-                    opened.append(broker)
-                    ensure_broker_ready(broker)
-                except Exception as exc:
-                    _log.error(
-                        "kill_switch.broker_unavailable", portfolio_id=portfolio_id, error=str(exc)
-                    )
-                    summary = CancelSummary(failed=tuple(left()), unreachable=True)
-                    trail.not_reached(list(summary.failed))
-                else:
-                    fallback = _may_cancel_all(halt, covered, broker)
-                    summary = cancel_working_orders(
-                        broker,
-                        state,
-                        portfolio_id=portfolio_id,
-                        openings_only=reduce_only,
-                        global_fallback=fallback,
-                        on_start=trail.start,
-                        on_result=on_result,
-                    )
-                cancelled = summary.cancelled  # on record even if the next sweep breaks
-                if summary.unreachable:
-                    broker = None  # not asked again, here nor for the slices
-                if summary.unsupported:  # nothing here can cancel: a person does
-                    summary = CancelSummary(failed=tuple(left()), unsupported=True)
-                _stop_parents(state, broker, portfolio_id, halt)
-                if not summary.unsupported:
-                    # a send in flight during the press: wait for it, sweep again
-                    summary = sweep_after_sends(
-                        broker,
-                        state,
-                        summary,
-                        portfolio_id=portfolio_id,
-                        openings_only=reduce_only,
-                        global_fallback=fallback,
-                        on_start=trail.start,
-                        on_result=on_result,
-                    )
-                    if summary.unreachable:
-                        broker = None
-                    # a parent that send started while the press waited
-                    _stop_parents(state, broker, portfolio_id, halt)
-            except Exception as exc:
-                _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
-                summary = CancelSummary(cancelled=tuple(cancelled), failed=tuple(left()))
-            self._record_cancels(state, scope, halt, portfolio_id, summary, ip, first)
+                idle = not busy[pid] and not working_order_ids(
+                    state, pid, openings_only=reduce_only
+                )
+            except Exception as exc:  # its worker looks again
+                _log.error("kill_switch.cancel_failed", portfolio_id=pid, error=str(exc))
+                idle = False
+            if not idle:
+                routes.append(_Route(pid, threading.Event()))
+            else:
+                _stop_parents(state, None, pid, halt)
+        if not routes:
+            return
+        press = _Press(pressed)
+        #: Set once every route answered (or the time is up): close now.
+        close_now = threading.Event()
+        if len(routes) > ROUTE_WORKERS:
+            close_now.set()  # a worker that waited would hold a queued route back
+        pool = ThreadPoolExecutor(
+            max_workers=min(len(routes), ROUTE_WORKERS), thread_name_prefix="kill-route"
+        )
+        for route in routes:
+            # a copy of this context, so the worker's log lines carry the
+            # halt's run_id too (REQ-PORT-CC-5)
+            run = contextvars.copy_context().run
+            route.closed = pool.submit(
+                run, self._cancel_route, route, scope.actor, halt, covered, ip, press, close_now
+            )
+        until = time.monotonic() + self._route_seconds
+        for route in routes:
+            route.done.wait(max(0.0, until - time.monotonic()))
+        answered = [route for route in routes if route.done.is_set()]
+        press.over.set()
+        close_now.set()
+        # a late route ends in the background and the ledger shows what it
+        # did, nothing waits for it here
+        pool.shutdown(wait=False, cancel_futures=True)
+        wait([r.closed for r in answered if r.closed is not None], timeout=CLOSE_SECONDS)
+        first = press.first
+        for route in routes:
+            pid = route.portfolio_id
+            summary = route.summary
+            try:
+                if route.broke or route not in answered:
+                    if not route.broke:
+                        _log.error(
+                            "kill_switch.route_timeout",
+                            portfolio_id=pid,
+                            seconds=self._route_seconds,
+                        )
+                    _stop_parents(state, None, pid, halt)
+                    left = working_order_ids(state, pid, openings_only=reduce_only)
+                    summary = CancelSummary(failed=tuple(left), unreachable=True)
+                if summary is not None:
+                    self._record_cancels(state, scope, halt, pid, summary, ip, first)
+            except Exception as exc:  # the other portfolios still get their rows
+                _log.error("kill_switch.record_failed", portfolio_id=pid, error=str(exc))
         if first is not None:
             log = _log.warning if first > FIRST_CANCEL_SECONDS else _log.info
             log(
@@ -1002,6 +1079,123 @@ class HaltService:
                 seconds=round(first, 3),
                 target_seconds=FIRST_CANCEL_SECONDS,
             )
+
+    def _cancel_route(
+        self,
+        route: _Route,
+        actor: str,
+        halt: Halt,
+        covered: list[str],
+        ip: str | None,
+        press: _Press,
+        close_now: threading.Event,
+    ) -> None:
+        """One portfolio's cancels, on this worker's own state connection.
+        The broker is opened and closed here too: a state connection stays
+        in the thread that opened it. Never raises."""
+        with _closed_together() as opened:
+            try:
+                with self._context.state() as state:
+                    route.summary = self._cancel_portfolio(
+                        state, route.portfolio_id, actor, halt, covered, ip, press, opened
+                    )
+            except Exception as exc:
+                route.broke = True  # the press queues what still works
+                _log.error(
+                    "kill_switch.cancel_failed", portfolio_id=route.portfolio_id, error=str(exc)
+                )
+            route.done.set()
+            close_now.wait(self._route_seconds)
+
+    def _cancel_portfolio(
+        self,
+        state: SqliteState,
+        portfolio_id: str,
+        actor: str,
+        halt: Halt,
+        covered: list[str],
+        ip: str | None,
+        press: _Press,
+        opened: list[object],
+    ) -> CancelSummary | None:
+        """``None`` when the portfolio trades at no broker."""
+        from stonks.execution.brokers.base import ensure_broker_ready
+        from stonks.execution.cancel import (
+            CancelResult,
+            CancelSummary,
+            cancel_working_orders,
+            sweep_after_sends,
+            working_order_ids,
+        )
+
+        reduce_only = halt.halt == "buys"
+        broker: object | None = None
+        fallback = False
+        cancelled: Sequence[str] = ()
+        left = functools.partial(working_order_ids, state, portfolio_id, openings_only=reduce_only)
+        trail = CancelTrail(state, actor, halt.id, portfolio_id, ip)
+
+        def on_result(client_id: str, result: CancelResult) -> None:
+            press.answered()
+            trail.result(client_id, result)
+
+        try:
+            try:
+                broker = self._brokers(portfolio_id)
+                if broker is None:
+                    return None
+                opened.append(broker)
+                ensure_broker_ready(broker)
+            except Exception as exc:
+                _log.error(
+                    "kill_switch.broker_unavailable", portfolio_id=portfolio_id, error=str(exc)
+                )
+                summary = CancelSummary(failed=tuple(left()), unreachable=True)
+                trail.not_reached(list(summary.failed))
+            else:
+                if press.over.is_set():  # queued for the retry job already
+                    return None
+                fallback = _may_cancel_all(halt, covered, broker)
+                summary = cancel_working_orders(
+                    broker,
+                    state,
+                    portfolio_id=portfolio_id,
+                    openings_only=reduce_only,
+                    global_fallback=fallback,
+                    on_start=trail.start,
+                    on_result=on_result,
+                )
+            cancelled = summary.cancelled  # on record even if the next sweep breaks
+            if press.over.is_set():
+                # The press queued the rest. The halt may be lifted by now, so
+                # a second sweep could take orders placed after it.
+                return summary
+            if summary.unreachable:
+                broker = None  # not asked again, here nor for the slices
+            if summary.unsupported:  # nothing here can cancel: a person does
+                summary = CancelSummary(failed=tuple(left()), unsupported=True)
+            _stop_parents(state, broker, portfolio_id, halt)
+            if not summary.unsupported:
+                # a send in flight during the press: wait for it, sweep again
+                summary = sweep_after_sends(
+                    broker,
+                    state,
+                    summary,
+                    portfolio_id=portfolio_id,
+                    openings_only=reduce_only,
+                    global_fallback=fallback,
+                    on_start=trail.start,
+                    on_result=on_result,
+                )
+                if summary.unreachable:
+                    broker = None
+                if not press.over.is_set():
+                    # a parent that send started while the press waited
+                    _stop_parents(state, broker, portfolio_id, halt)
+            return summary
+        except Exception as exc:
+            _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
+            return CancelSummary(cancelled=tuple(cancelled), failed=tuple(left()))
 
     def _record_cancels(
         self,

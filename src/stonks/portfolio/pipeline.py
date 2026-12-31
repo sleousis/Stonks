@@ -24,6 +24,8 @@ Step 4 has two routes:
 - every other constructor: the target weights are diffed against the book
   with the no-trade buffer (:func:`~stonks.portfolio.orders.orders_from_targets`).
   A held ticker no strategy targets any more is sold, so exits need no owner.
+  A strategy with a separate sell rank (``band_scores``, REQ-LEAD-RANK-12)
+  still targets the names it owns until they fall below that rank.
 
 The result carries the target book and, per ticker, each strategy's share of
 it (``attribution``), so P&L can be attributed per strategy per portfolio.
@@ -81,7 +83,7 @@ import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 import pandas as pd
 
@@ -111,6 +113,7 @@ from stonks.portfolio.unscored import (
     unscored_holdings,
     without_closes,
 )
+from stonks.production.asked_price import with_asked
 from stonks.production.prices import drop_stale_opens
 from stonks.production.risk import RiskAdjustment, RiskContext, RiskResult, apply_risk
 from stonks.strategies.soft_fail import ScoreFailure
@@ -173,6 +176,9 @@ class MarketView:
     currencies: Mapping[str, str] = field(default_factory=dict)
     #: FX rates known at ``as_of``; the caller loads none dated later (P12).
     fx: FxRates | None = None
+    #: The day whose rates to read when it is not ``as_of``: a decision
+    #: inside a day knows only the rate of the day before.
+    fx_day: date | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -414,7 +420,11 @@ def _single_winner(
     if strategies is None:
         raise ValueError("the single_winner route needs the strategies that decide")
     decider = strategies(winner)
-    decided = decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
+    decided = [
+        # a limit the strategy set itself is not the price band's
+        with_asked(o) if o.order_type == "limit" else o
+        for o in decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
+    ]
     if book.allow_short:
         decided = _split_at_zero(decided, book.portfolio, _supports_short(decider))
     keep = unscored_holdings(
@@ -430,7 +440,7 @@ def _single_winner(
     )
     room_cuts = _room_cuts(decided, proposed, book.portfolio)
     kept, stale = _drop_stale(proposed, market, book.portfolio)
-    kept, unrated, fx_cuts = _drop_unrated(kept, fx, book.portfolio)
+    kept, unrated, fx_cuts = drop_unrated(kept, fx, book.portfolio)
     risk, lots = _risk_and_lots(kept, book, market, book.risk_overrides.get(winner))
     # Orders a risk rule created (e.g. a max_holding forced sell) keep the
     # rule's client id and no strategy; the winner's own orders take its ids.
@@ -474,6 +484,7 @@ def _from_targets(
         if book.unscored:
             return _hold_all(TargetBook(), book, market)
         return PipelineResult(orders=[], target_book=TargetBook(), reason="no_signals")
+    signals = _with_sell_band(signals, book, market, strategies)
     shorting = book.allow_short and _any_shorts(signals, strategies)
     if shorting:
         constructor = _long_short(book.construction)
@@ -533,7 +544,7 @@ def _from_targets(
             )
         )
     kept, stale = _drop_stale(owned, market, book.portfolio)
-    kept, unrated, fx_cuts = _drop_unrated(kept, fx, book.portfolio)
+    kept, unrated, fx_cuts = drop_unrated(kept, fx, book.portfolio)
     risk, lots = _risk_and_lots(kept, book, market)
     return PipelineResult(
         orders=list(risk.orders),
@@ -552,6 +563,37 @@ def _from_targets(
         fx_missing=unrated,
         held_unscored=still_held(keep, risk.orders, book.portfolio.positions),
     )
+
+
+def _with_sell_band(
+    signals: dict[str, dict[str, float]],
+    book: BookInput,
+    market: MarketView,
+    strategies: Callable[[str], Decider] | None,
+) -> dict[str, dict[str, float]]:
+    """``signals`` plus, for a strategy with a separate sell rank, its score
+    of each held name it owns that left the top slice and is still inside
+    the band. A name nobody of the book's strategies owns is never added, so
+    nothing is bought from the band."""
+    if strategies is None:
+        return signals
+    out = dict(signals)
+    for sid, scores in signals.items():
+        band_scores = getattr(strategies(sid), "band_scores", None)
+        if not callable(band_scores):
+            continue
+        band = cast(dict[str, float], band_scores(market.as_of))
+        kept = {
+            t: band[t]
+            for t, quantity in book.portfolio.positions.items()
+            if quantity > 0
+            and t in band
+            and t not in scores
+            and book.prior_attribution.get(t, {}).get(sid)
+        }
+        if kept:
+            out[sid] = {**scores, **kept}
+    return out
 
 
 # ---- helpers ---------------------------------------------------------------------
@@ -728,7 +770,8 @@ def _book_fx(
         *(o.ticker for o in orders),
     ]
     decision_date = market.as_of.date() if isinstance(market.as_of, datetime) else market.as_of
-    return book_fx(market.currencies, tickers, book.currency, market.fx, decision_date)
+    day = market.fx_day or decision_date
+    return book_fx(market.currencies, tickers, book.currency, market.fx, day)
 
 
 def _in_book_currency(
@@ -747,6 +790,8 @@ def _in_book_currency(
     if portfolio.entries is not None:
         entries = {t: e.converted(fx.rate(t) or 1.0) for t, e in portfolio.entries.items()}
         portfolio = replace(portfolio, entries=entries)
+    units = {t: portfolio.unit(t) * (fx.rate(t) or 1.0) for t in market.prices}
+    portfolio = replace(portfolio, price_units=units)
     return replace(book, portfolio=portfolio, risk_context=context), market
 
 
@@ -783,7 +828,7 @@ def orders_to_native(orders: Sequence[Order], fx: BookFx) -> list[Order]:
     return out
 
 
-def _drop_unrated(
+def drop_unrated(
     orders: Sequence[Order], fx: BookFx | None, portfolio: Portfolio
 ) -> tuple[list[Order], dict[str, str], list[RiskAdjustment]]:
     """Opening orders on tickers with no FX rate into the book's currency,

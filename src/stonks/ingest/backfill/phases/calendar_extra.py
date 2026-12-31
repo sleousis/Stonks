@@ -8,12 +8,21 @@ from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
-from stonks.ingest.backfill.phases.calendars import month_window
+from stonks.ingest.backfill.base import (
+    BackfillContext,
+    BackfillPhase,
+    Outcome,
+    pipeline_outcome,
+)
+from stonks.ingest.backfill.phases.calendars import month_step, month_window
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import Unit, UnitSpec
 from stonks.ingest.pipeline import LISTING_CALENDAR_KINDS, ListingCalendarKind
+
+#: How far before its last fetch a refresh starts: the vendor adds and
+#: corrects events for some weeks after their day.
+_OVERLAP = timedelta(days=31)
 
 
 class CalendarExtraPhase(BackfillPhase):
@@ -21,6 +30,7 @@ class CalendarExtraPhase(BackfillPhase):
     order = 44
     title = "IPO and split calendars"
     batch_size = 2
+    refresh_after = timedelta(days=7)
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         for kind in LISTING_CALENDAR_KINDS:
@@ -35,7 +45,12 @@ class CalendarExtraPhase(BackfillPhase):
         return float(max(1, months))
 
     def fetch(self, ctx: BackfillContext, unit: Unit) -> tuple[date, date, list[Any]]:
-        begin = date.fromisoformat(unit.cursor) if unit.cursor else ctx.settings.calendar_start
+        if unit.cursor:
+            begin = date.fromisoformat(unit.cursor)
+        elif unit.fetched_at is not None:
+            begin = unit.fetched_at.date() - _OVERLAP  # a refresh
+        else:
+            begin = ctx.settings.calendar_start
         start, end = month_window(begin, ctx.today)
         if unit.key == "ipos":
             rows = list(ctx.source.fetch_ipo_calendar(start, end))
@@ -51,11 +66,6 @@ class CalendarExtraPhase(BackfillPhase):
             kind: ListingCalendarKind = unit.key  # type: ignore[assignment]
             pipeline = ctx.make_pipeline(ReplaySource(ctx.source.source_id, {kind: rows}))
             result = pipeline.run_listing_calendars(start, end, kinds=[kind])
-            if result.tickers_failed:
-                out[unit.key] = Outcome(error=f"ingest run {result.run_id} failed")
-            elif end >= ctx.today:
-                out[unit.key] = Outcome(rows=len(rows))
-            else:
-                nxt = (end + timedelta(days=1)).isoformat()
-                out[unit.key] = Outcome(rows=len(rows), finished=False, cursor=nxt)
+            step = month_step(len(rows), end, ctx.today)
+            out[unit.key] = pipeline_outcome(result, kind, len(rows), stored=step)
         return out

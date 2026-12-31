@@ -14,7 +14,9 @@ All runs use seeded, synthetic data in a temp folder. Nothing touches the networ
 uv run python -m tools.benchmark storage --tickers 200 --years 10
 uv run python -m tools.benchmark tick                 # 1, 5, 20 strategies, then 5 and 20 portfolios
 uv run python -m tools.benchmark lab --workers 1      # quick, standard, promotion
+uv run python -m tools.benchmark sweep                # 256 tasks of a second, on 1 and on 16 processes
 uv run --with psutil python -m tools.benchmark api --seconds 15
+uv run python -m tools.benchmark prices --seconds 60   # real-time prices on 20 open pages, and page reads beside them
 uv run python -m tools.benchmark memory               # the API idle and with a lab run
 uv run python -m tools.load_target                    # the load target
 uv run python -m tools.benchmark all --out benchmark.json   # everything
@@ -35,6 +37,8 @@ uv run python -m tools.benchmark swing                # investments_swing, class
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
 uv run python -m tools.benchmark tick-reads           # signal phase of 20 strategies on 100 tickers, with a read counter
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
+uv run python -m tools.benchmark reads --aged        # the same on a state file with a year of use in it
+uv run python -m tools.benchmark aged                 # the reads behind Today on a year-old state, and the daily clean-up (warns only)
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)
 uv run python -m tools.benchmark books-large          # journal, tax and behaviour reads with 50,000 fills, against 5 s (warns only)
 uv run python -m tools.benchmark password             # one password hash, against 0.2 to 0.5 s (warns only)
@@ -42,6 +46,7 @@ uv run python -m tools.benchmark actions              # kill switch, ticket appr
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 uv run python -m tools.release_bench --report release-bench.md   # the release benchmark on the home PC (warns only)
+uv run python -m tools.backup_load --url URL --token TOKEN   # a backup of the full lake, with the health and order pages read meanwhile
 uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
 uv run python -m tools.benchmark engine                 # every engine book's decision step per minute bar close, 500 tickers, against 5 s (warns only)
 ```
@@ -67,6 +72,10 @@ So 5,000 tickers over 20 years (100,000 ticker-years) take about 1.2 GB in Parqu
 
 The state DB grows by 2 to 4 KB per strategy per tick, plus about 2 KB per extra portfolio. 20 portfolios following 5 strategies added about 70 KB per tick, under 20 MB a year.
 
+### A year of use
+
+A state file gains about 750 trading runs, 130,000 scheduler runs and tens of thousands of notifications a year. `tools.benchmark aged` writes that into a fresh state (338 MB) in about 4 seconds, then times the reads behind Today, the schedule and the audit log. Every read takes under 20 ms on it, against a budget of 100 ms. The daily clean-up of 2,500 old notifications holds the file for at most 0.09 s at a time. Measured on 2026-12-31 on a busy machine.
+
 ### Engine decision step
 
 Every book's decision step for one minute bar close, the budget of `[engine] decision_budget_seconds` (REQ-ADV-ENGINE-13). 500 tickers on two sessions of random-walk minute bars, a minute momentum strategy that reads each ticker through the decision's point-in-time view, and 3 books that build orders through the construction pipeline. 60 bar closes timed, the lake read afresh at each one as a live run does.
@@ -76,6 +85,18 @@ Every book's decision step for one minute bar close, the budget of `[engine] dec
 | 500 | 3 | 1.50 s | 1.67 s | 1.75 s | 5 s |
 
 Measured on the home PC on 2026-12-15. Over the budget the section prints a warning and still exits 0.
+
+### Real-time prices on open pages
+
+20 signed-in people, each with 50 symbols on an open page, every symbol trading once a second, and the common pages read beside it (REQ-LEAD-LIVE-6). The time runs from the vendor's send to the arrival at the page.
+
+| Case | p50 | p95 | p99 or max | Target |
+|------|-----|-----|------------|--------|
+| A price reaches an open page | 0.27 s | 0.51 s | 1.55 s max | p95 under 2 s |
+| Page reads while prices stream | 41 ms | 127 ms | 552 ms p99 | p95 under 150 ms, p99 under 500 ms |
+| The same reads with no prices, same hour | 42 ms | 145 ms | 324 ms p99 | the same |
+
+Measured on the home PC on 2026-12-28 with other work running. The p99 of the reads is just over its target and needs a run on a quiet PC. Two things keep the reads fast: all open consoles share one read of the console versions, and who may see the prices is read once for everyone.
 
 ### Tick
 
@@ -112,7 +133,21 @@ These rows are one process from start to end. Earlier rows here were lower becau
 
 With pools of 4 processes for the survival tests, the same promotion run took 82 s. The target is under 120 s on 4 processes (REQ-QUAL-PERF-6). On 2026-12-13 it took 119.4 s while other heavy work ran on the PC, so it has no margin left and needs a new reading on an idle machine. The quick and standard runs were no faster with a pool, because starting it costs as much as it saves. The pool pays off once one task takes seconds.
 
+The rows above are from before every preset ran the look-ahead check (REQ-LAB-SURV-18). It adds this to a quick run, measured with and without it on 2026-12-28, one process, while other work ran on the PC:
+
+| Strategy | Tickers x days | Trials | Quick run without | Quick run with |
+|----------|----------------|--------|-------------------|----------------|
+| momentum | 10 x 500 | 10 | 1.6 s | 2.2 to 2.5 s |
+| momentum | 100 x 1,250 | 10 | 16.7 s | 22.7 s |
+| learning_ranker (trains a model) | 10 x 500 | 5 | 910 s | 956 s |
+
+The added time is the same in every preset, so it is a small part of a standard or promotion run. It depends on tickers and history, not on trials. A strategy that learns is trained twice on each of its 2 days, so its check costs about four fits plus the scoring.
+
 Run time grows with tickers, bars and trials. A promotion run on 100 tickers over 5 years with 50 trials is more than 100 times the work of the promotion row, many hours on one core (estimate). Give lab work several cores.
+
+### A sweep on many processes
+
+`tools.benchmark sweep` runs the same 256 backtests of at least one second each on 1 process and then on 16, through the lab's own pool. It reports both times, the speedup, whether every score is the same, and the lowest free memory while the pool ran. The target is 10 times faster on 16 processes with free memory above `[lab.parallel] memory_reserve_gb` (REQ-LEAD-SPEED-7). It has no figure here yet: it has to run on the reference PC with nothing else running, takes about 5 minutes and uses every core.
 
 ### Memory and API latency
 
@@ -196,6 +231,8 @@ Measured on the same PC, best of several runs.
 | Quick test, RSI template | 20 names, 1,260 daily bars | 3.0 to 3.5 s, 4.5 to 5.0 s with the indicator memo alone, 20 to 62 s bar by bar | under 10 s (REQ-FLOW-SPEED-3) |
 | Flow check and compile | 40 blocks | p95 0.7 to 1.2 ms | part of opening within 2 s (REQ-FLOW-SPEED-6) |
 | A 40-block flow ready to edit | The console in Chromium, files cached from the sign-in | 0.79 to 1.08 s on a desktop, 1.98 to 2.22 s on a phone with a 4x slower CPU over Fast 4G | 2 s on a desktop, 3 s on a phone (REQ-FLOW-SPEED-6) |
+| Connecting on a 100-block map | Chromium on the development PC, at p75 | 72 to 143 frames a second with its graphics card on a 144 Hz clock, the same with a 4x slower CPU. 60 without a graphics card, the most it can draw | 50 on a desktop, 30 on a tablet (REQ-FLOW-SPEED-4) |
+| Zooming a 100-block map | The same | 141 to 143 frames a second with its graphics card, 60 without. With a 4x slower CPU 29 to 72, the first zoom being the slowest, was 21 to 36 | 50 on a desktop, 30 on a tablet (REQ-FLOW-SPEED-4). No real tablet measured |
 | Ticks and health with previews non-stop | 30 names, 10 tick jobs, 3,000 `/api/health` calls, 2 people changing the day every 250 ms | tick -4% to +2%, health p95 +2% to +3% (3.1 to 3.2 ms) | under 10% each (REQ-FLOW-LIVE-7) |
 | Lab permutation sample (MCPT, vs_random, stress) | 10 names, 500 daily bars, momentum, one process | 0.17 to 0.18 s, was 0.98 to 1.09 s | under 0.5 s a sample (performance plan row 3) |
 
@@ -307,6 +344,18 @@ For each release the owner runs `uv run python -m tools.release_bench --report r
 - **Calibrated.** Times are divided by the same calibration run as the slowdown gate. Memory and bytes are compared as they are. Changes under 50 ms, 5 ms of latency or 15 MB are ignored.
 - **Baseline.** One entry per machine under `local-<system>`. With no entry the run passes with a notice. After a release that is meant to be slower, or on a new PC, run it with `--update` and commit the file. `--input FILE` judges a stored `tools.benchmark all` run instead of measuring again.
 
+## Full lake on the home PC
+
+Not measured yet (REQ-OPS-PERF-8, REQ-OPS-PERF-10). The owner runs these on the PC that holds the full lake, with the app running and an admin's API token:
+
+```bash
+uv run python -m tools.backup_load --url http://127.0.0.1:8001 --token $STONKS_API_TOKEN   # backup size and time, health and order pages during it
+uv run stonks backup offsite drill          # restore time from the bucket
+uv run python -m tools.release_bench --report release-bench.md
+```
+
+The first one starts a normal backup, reads `GET /api/health` and `GET /api/orders` until it ends and prints a table to paste here. It exits 1 when the backup takes over 1 hour, a page's p95 is over 500 ms or a read fails.
+
 ## Weekly speed check
 
 The benchmarks above run on small, made-up lakes. The weekly speed check times the reads Stonks does most on the real, full-size lake, so a slowdown that only shows at full size is seen within a week (REQ-OPS-PERF-13).
@@ -356,6 +405,43 @@ Optional Compose profiles need memory on top of the rows above ([deploy.md](depl
 - Paper and live gateways at once want the 8 GB size.
 - The model server does not fit a small VM. Run it on a home server with 16 to 32 GB RAM or a GPU, or point `STONKS_AI_BASE_URL` at a model endpoint elsewhere.
 - A home mini PC with 16 GB RAM (Intel N100 class) holds the core, both gateways and a lab worker.
+
+## What live trading costs a month
+
+The full monthly bill for one trader, with market data included. Prices come from each company's own page, read on 2026-12-25, without VAT. They change, so read the page before you pay.
+
+| What you pay for | Needed for | Price a month | Page |
+|---|---|---|---|
+| Stonks | Everything | Free | |
+| EODHD All-in-one | Prices, statements, news and calendars | USD 99.99, or USD 999.90 a year | [eodhd.com/pricing](https://eodhd.com/pricing) |
+| EODHD end of day plan | Daily prices only, in place of the plan above | USD 19.99, or USD 199.00 a year | [eodhd.com/pricing](https://eodhd.com/pricing) |
+| Interactive Brokers account | Stocks and options at IBKR | Free. Each order has a fee, see below | [Commissions](https://www.interactivebrokers.ie/en/pricing/commissions-home.php) |
+| IBKR live US stock quotes ("US Securities Snapshot and Futures Value Bundle") | Checking an order's price against a live quote | USD 10.00. Free in a month with USD 30 of commissions | [Market data](https://www.interactivebrokers.ie/en/pricing/market-data-pricing.php) |
+| IBKR live US option quotes ("OPRA Top of Book") | Live options | USD 1.50. Free in a month with USD 20 of commissions | [Market data](https://www.interactivebrokers.ie/en/pricing/market-data-pricing.php) |
+| eToro account and its prices | Stocks at eToro | Free. Each order has a fee, see below | [eToro fees](https://www.etoro.com/trading/fees/) |
+| Your own PC | Running Stonks at home | The power it uses | |
+| A small rented server | Running Stonks in the cloud | From about EUR 5.50 to 6, see [Recommended sizes](#recommended-sizes) | [Hetzner cloud](https://www.hetzner.com/cloud/) |
+
+Added up, at home and with no commission discount:
+
+| Setup | A month |
+|---|---|
+| No broker, daily prices from the free source | 0 |
+| eToro stocks, EODHD All-in-one | USD 99.99 |
+| IBKR stocks, EODHD All-in-one | USD 109.99 |
+| IBKR stocks and options, EODHD All-in-one | USD 111.49 |
+| IBKR stocks and options and eToro stocks, EODHD All-in-one | USD 111.49 |
+
+- **Live stock quotes at IBKR are optional.** Without them IBKR sends late prices. Stonks marks them as delayed, never counts them as live, and allows a smaller price gap on the order.
+- **Live options need the option quotes.** Stonks never prices a live option order from a late quote.
+- **The IBKR prices are for a private person.** IBKR also wants at least USD 500 in the account, on top of the fees, before it turns a subscription on. A quote for a market outside the US is a separate subscription.
+- **Options history is extra.** EODHD sells US options data as a separate subscription. Only option research needs it, see [options](design/options.md).
+- **Coins are not in the table.** Stonks cannot place an order at a crypto exchange yet.
+
+Fees per order come on top and depend on how much you trade:
+
+- IBKR, US stocks, tiered: USD 0.0035 a share, at least USD 0.35 an order. Euro area stocks, tiered: 0.05% of the trade, at least EUR 1.25 an order. Exchange and clearing fees are extra.
+- eToro, stocks: USD 1 or 2 to open and again to close, by country and exchange. Taking money out of a USD account costs USD 5, and changing currency costs extra.
 
 ## Limits
 

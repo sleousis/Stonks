@@ -77,6 +77,22 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
             }
         ),
     ),
+    "plans": (
+        "regular investing plans: a set amount into a mix or a followed strategy on a"
+        " schedule. List, try, create, change, pause, skip, end and replay them",
+        frozenset(
+            {
+                "list_plans",
+                "get_plan",
+                "list_plan_dates",
+                "replay_plan",
+                "get_plan_rebalance",
+                "create_plan",
+                "change_plan",
+                "set_plan_state",
+            }
+        ),
+    ),
     "journal": (
         "your trade journal and tax: trade costs, round trips, the P&L calendar, playbooks,"
         " tax settings, the tax year and exchange rates",
@@ -95,12 +111,15 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "market": (
-        "market data: coverage, catalog, charts, watchlists, the price stream and engine status",
+        "market data: a US company's accounts from its SEC filings with the last twelve months"
+        " and ratios, the text of a filing to quote such as its risk factors, coverage, catalog, charts, watchlists, the price stream and engine status",
         frozenset(
             {
                 "get_coverage",
                 "get_catalog",
                 "get_chart",
+                "get_filed_accounts",
+                "get_filing_text",
                 "get_watchlist",
                 "create_watchlist",
                 "update_watchlist",
@@ -228,6 +247,7 @@ GROUP_CATEGORIES: dict[str, str] = {
     "studio": "studio",
     "halts": "risk",
     "risk": "risk",
+    "plans": "plans",
     "price_alerts": "alerts",
     "notifications": "alerts",
     "screen_alerts": "alerts",
@@ -431,6 +451,9 @@ REVIEWED_WRITES: dict[str, str] = {
     "mark_notifications_read": "the person's own feed; asks first so halt alerts stay seen",
     "engage_kill_switch": "an admin may stop trading for everyone; asks every time",
     "draft_order": "places nothing: the person approves the order in the web app",
+    "create_plan": "the person's own plan, as reminders or on paper; no real order; asks first",
+    "change_plan": "the person's own plan; with real money it only writes a draft; asks first",
+    "set_plan_state": "the person's own plan; with real money it only writes a draft; asks first",
 }
 
 #: Writes that ask every time, whatever the person said before.
@@ -744,6 +767,7 @@ LABELS: dict[str, str] = {
     "list_portfolios": "List your portfolios",
     "get_pnl": "Read your profit and loss",
     "get_insights": "Read portfolio insights",
+    "get_value_change": "Read why the value changed",
     "list_portfolio_snapshots": "Read portfolio history",
     "get_strategy_agreement": "Check which strategies agree",
     "get_moves_together": "Check what moves together",
@@ -758,6 +782,14 @@ LABELS: dict[str, str] = {
     "get_journal_breakdown": "Read results by group",
     "list_playbooks": "Read your playbooks",
     "list_cash_flows": "Read deposits and withdrawals",
+    "list_plans": "List your plans",
+    "get_plan": "Read a plan",
+    "list_plan_dates": "Read a plan's past dates",
+    "replay_plan": "Replay a plan over past prices",
+    "get_plan_rebalance": "Work out a plan's rebalance",
+    "create_plan": "Create a plan",
+    "change_plan": "Change a plan",
+    "set_plan_state": "Pause, resume, skip or end a plan",
     "get_tax_settings": "Read tax settings",
     "get_fx_rate": "Look up an exchange rate",
     "list_orders": "List orders",
@@ -769,6 +801,8 @@ LABELS: dict[str, str] = {
     "get_company_insiders": "Read insider trades",
     "get_company_analysts": "Read analyst ratings and estimates",
     "get_company_holders": "Read the largest holders",
+    "get_filed_accounts": "Read accounts from SEC filings",
+    "get_filing_text": "Read an SEC filing",
     "get_coverage": "Check data coverage",
     "get_catalog": "Read the data catalog",
     "get_chart": "Read a chart",
@@ -854,6 +888,7 @@ EXTERNAL_TOOLS: frozenset[str] = frozenset(
         "list_news",
         "get_filings",
         "list_filings",
+        "get_filing_text",
         "get_statement_text",
         "search_my_chats",
     }
@@ -1315,6 +1350,9 @@ _VERBS: dict[str, str] = {
     "cancel_job": "Cancel job",
     "create_watchlist": "Create watchlist",
     "update_watchlist": "Change watchlist",
+    "create_plan": "Create plan",
+    "change_plan": "Change plan",
+    "set_plan_state": "Change plan",
     "run_lab": "Start lab run",
     "run_sweep": "Start sweep",
     "start_research": "Start research",
@@ -1394,6 +1432,9 @@ _CHANGES: dict[str, tuple[str, str | None, str | None]] = {
     "create_watchlist": ("Created watchlist {name}", "/watchlists", None),
     "update_watchlist": ("Changed a watchlist", "/watchlists", None),
     "draft_order": ("Suggested an order for {ticker}", "/tickets", None),
+    "create_plan": ("Created a plan", "/plans", None),
+    "change_plan": ("Changed a plan, or left a draft of it", "/plans", None),
+    "set_plan_state": ("Changed a plan, or left a draft of it", "/plans", None),
 }
 
 
@@ -1438,8 +1479,21 @@ _CREATES: dict[str, str] = {
     "run_lab": "job",
     "run_sweep": "job",
     "run_signal_ic": "job",
+    "run_draft_backtest": "job",
+    "run_draft_lab": "job",
+    "verify_lab_results": "job",
+    "get_factor_values": "job",
+    "get_ranking_scores": "job",
+    "explain_ranking_score": "job",
+    "run_screen": "job",
+    "start_research": "job",
     "create_watchlist": "watchlist",
 }
+#: Reads that answer at once, or start a job when the work is too slow for
+#: one call. Only their ``job`` counts: an ``id`` beside it names something else.
+_JOB_WHEN_SLOW: frozenset[str] = frozenset(
+    {"get_factor_values", "get_ranking_scores", "explain_ranking_score", "run_screen"}
+)
 CREATED_KINDS: frozenset[str] = frozenset(_CREATES.values())
 
 
@@ -1451,6 +1505,8 @@ def created_object(name: str, result: Any) -> tuple[str, str] | None:
         return None
     # A confirmed lab run answers {"applied": true, "job": {...}}.
     inner = result.get("job")
+    if name in _JOB_WHEN_SLOW and not isinstance(inner, Mapping):
+        return None
     oid = inner.get("id") if isinstance(inner, Mapping) else result.get("id")
     if not isinstance(oid, str) or not oid:
         return None

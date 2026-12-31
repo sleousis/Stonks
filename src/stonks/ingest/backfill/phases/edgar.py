@@ -13,11 +13,14 @@ are read.
 The SEC asks every client to name itself, so the phase skips with a clear
 message until ``[sources.edgar] user_agent`` (or
 ``STONKS_EDGAR_USER_AGENT``) holds a name and a contact address. A ticker
-EDGAR does not list is done with nothing stored."""
+EDGAR does not list is done with nothing stored.
+
+A refresh asks for the reports filed since the last fetch, a week over."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from datetime import timedelta
 from typing import Any
 
 from stonks.ingest.backfill.base import (
@@ -26,6 +29,7 @@ from stonks.ingest.backfill.base import (
     Outcome,
     instrument_priority,
     instrument_rows,
+    pipeline_outcome,
 )
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.state import Unit, UnitSpec
@@ -36,6 +40,9 @@ SOURCE = "edgar"
 FILER = "13F:"
 #: Unit keys of delisted companies start with this, then ``<CIK>:<ticker>``.
 DELISTED = "D:"
+#: How far before its last fetch a refresh asks again: a report can show up
+#: in EDGAR's lists days after its filing date.
+OVERLAP = timedelta(days=7)
 _KINDS = ("common_stock", "adr", "preferred_stock")
 
 
@@ -44,6 +51,7 @@ class EdgarPhase(BackfillPhase):
     order = 70
     title = "SEC filings, insider trades and 13F holdings (free)"
     batch_size = 4
+    refresh_after = timedelta(days=7)
     metered = False
 
     def ready(self, ctx: BackfillContext) -> str | None:
@@ -64,7 +72,7 @@ class EdgarPhase(BackfillPhase):
 
             for ticker, cik in delisted_us_ciks(ctx.lake).items():
                 key = f"{DELISTED}{cik}:{ticker}"
-                yield UnitSpec(key, "US", instrument_priority("common_stock", True))
+                yield UnitSpec(key, "US", instrument_priority("common_stock", True), refresh=False)
         for cik in ctx.settings.edgar_filers:
             digits = cik.strip()
             if digits.isdigit():
@@ -75,9 +83,13 @@ class EdgarPhase(BackfillPhase):
 
     def fetch(self, ctx: BackfillContext, unit: Unit) -> dict[str, list[Any]]:
         source = ctx.source_for(SOURCE)
+        # a refresh reads the reports filed since, not twenty years of them,
+        # unless the company had none stored yet
+        known = unit.fetched_at if unit.rows else None
+        since = (known - OVERLAP).date() if known is not None else None
         if unit.key.startswith(FILER):
             cik = unit.key[len(FILER) :]
-            return {f"holdings:{cik}": list(source.fetch_institutional_holdings(cik))}
+            return {f"holdings:{cik}": list(source.fetch_institutional_holdings(cik, since=since))}
         gone = delisted_unit(unit.key)
         if gone is not None:
             ticker, cik = gone
@@ -86,9 +98,9 @@ class EdgarPhase(BackfillPhase):
         out: dict[str, list[Any]] = {}
         kinds = set(ctx.settings.edgar_kinds)
         if "filings" in kinds:
-            out[f"filings:{unit.key}"] = list(source.fetch_filings(unit.key))
+            out[f"filings:{unit.key}"] = list(source.fetch_filings(unit.key, since=since))
         if "insiders" in kinds:
-            out[f"insiders:{unit.key}"] = list(source.fetch_insider_filings(unit.key))
+            out[f"insiders:{unit.key}"] = list(source.fetch_insider_filings(unit.key, since=since))
         if "facts" in kinds:
             out[f"facts:{unit.key}"] = list(source.fetch_filed_facts(unit.key))
         return out
@@ -99,7 +111,7 @@ class EdgarPhase(BackfillPhase):
         out: dict[str, Outcome] = {}
         for unit, results in fetched:
             pipeline = ctx.make_pipeline(ReplaySource(SOURCE, results))
-            failed: list[int] = []
+            problems: list[str] = []
             for key in results:
                 kind, _, name = key.partition(":")
                 if kind == "holdings":
@@ -110,13 +122,11 @@ class EdgarPhase(BackfillPhase):
                     result = pipeline.run_filed_facts([name])
                 else:
                     result = pipeline.run_insider_filings([name])
-                if result.tickers_failed:
-                    failed.append(result.run_id)
+                error = pipeline_outcome(result, name, 0).error
+                if error is not None:
+                    problems.append(f"{kind}: {error}")
             rows = sum(len(v) for v in results.values())
-            if failed:
-                out[unit.key] = Outcome(error=f"ingest runs {failed} could not store it")
-            else:
-                out[unit.key] = Outcome(rows=rows)
+            out[unit.key] = Outcome(error="; ".join(problems)) if problems else Outcome(rows=rows)
         return out
 
 

@@ -39,6 +39,8 @@ const MARGIN: MarginView = {
     max_day_trades: 3,
     window_days: 5,
     day_trades_remaining: 2,
+    rule: 'pattern_day_trader',
+    confirmed: true,
   },
   latest_check: {
     checked_at: '2026-09-28T15:00:00Z',
@@ -61,6 +63,20 @@ describe('margin words', () => {
     expect(pdtText(MARGIN)).toContain('at most 3 day trades in 5 trading days. 2 left now.');
     expect(pdtText({ pdt: { ...MARGIN.pdt, applies: false } })).toBeNull();
     expect(pdtText({ pdt: { ...MARGIN.pdt, day_trades_remaining: null } })).toContain('no count');
+  });
+
+  it('asks for the rule of the broker while nobody recorded it', () => {
+    expect(pdtText(MARGIN)).not.toContain('account profile');
+    expect(pdtText({ pdt: { ...MARGIN.pdt, confirmed: false } })).toContain(
+      'Record what your broker applies in the account profile.',
+    );
+  });
+
+  it('counts no day trades under the new margin rule', () => {
+    const under = (rule: 'intraday_margin' | 'none') =>
+      pdtText({ pdt: { ...MARGIN.pdt, applies: false, rule } });
+    expect(under('intraday_margin')).toContain('Day trades are not counted.');
+    expect(under('none')).toContain('none');
   });
 
   it('names each level plainly', () => {

@@ -68,6 +68,18 @@
       {{ duplicating() ? ('Copying…' | t) : ('Duplicate' | t) }}
     </button>
     @if (isRule()) {
+      <button
+        actions
+        id="draft-export-button"
+        type="button"
+        class="btn export-btn"
+        [attr.aria-expanded]="exporting()"
+        (click)="exporting.set(!exporting())"
+      >
+        {{ 'Export' | t }}
+      </button>
+    }
+    @if (isRule()) {
       <div actions class="undo-bar" role="group" [attr.aria-label]="'Undo and redo' | t">
         <button
           type="button"
@@ -148,6 +160,10 @@
         </button>
       </div>
     </form>
+  }
+
+  @if (exporting() && isRule()) {
+    <app-draft-export [draftId]="d.id" [ensureSaved]="ensureSaved" (closed)="closeExport()" />
   }
 
   @if (first() && isRule()) {
@@ -276,6 +292,9 @@
         />
       }
     } @else {
+      @if (flow.check()?.upgrades?.length) {
+        <app-block-upgrades [draftId]="d.id" [readonly]="!canLab()" />
+      }
       <app-flow-build [readonly]="!canLab()" />
 
       <section *appSection class="page-section try" aria-labelledby="try-title">
@@ -434,6 +453,7 @@
         (goTo)="goTo($event)"
         [specInterval]="spec()?.interval ?? '1d'"
         [specTickers]="spec()?.universe?.tickers ?? null"
+        [ownList]="spec()?.universe?.universe_id ?? null"
         [assetClass]="spec()?.universe?.asset_classes?.[0] ?? 'equity'"
         [hypothesis]="hypothesis()"
         (hypothesisChange)="setHypothesis($event)"
@@ -450,6 +470,15 @@
       [ensureSaved]="ensureSaved"
       (changed)="onDraftChanged($event)"
     />
+    @if (d.kind === 'rule') {
+      <app-tradingview-script
+        class="after-ship"
+        from="draft"
+        [itemId]="d.id"
+        [version]="d.revision ?? null"
+        [ready]="ensureSaved"
+      />
+    }
   </div>
 
   <!-- Edits save on their own. This shows only when a save failed. -->

@@ -32,6 +32,7 @@ import { IngestPanel } from './ingest-panel';
 import { IngestRunsPanel } from './ingest-runs-panel';
 import { HistoryPanel } from './history-panel';
 import { OptionStoragePanel } from './option-storage-panel';
+import { RawTradesPanel } from './raw-trades-panel';
 import { DataJobsPanel } from './data-jobs-panel';
 import { DataTabs } from './data-tabs';
 import { priceFreshnessLine } from './freshness';
@@ -66,6 +67,7 @@ const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }]
     IngestRunsPanel,
     HistoryPanel,
     OptionStoragePanel,
+    RawTradesPanel,
     DataJobsPanel,
     DataTabs,
   ],
@@ -121,6 +123,14 @@ export class DataPage {
   /** The newest data updates, as the updates table last read them unfiltered. */
   protected readonly recent = signal<IngestRunView[] | null>(null);
   protected readonly last = computed(() => this.recent()?.[0] ?? null);
+  /**
+   * The freshness line and the last update are read (or could not be). The
+   * panels below load after it. A read that hangs holds them back for three
+   * seconds at most, see the template.
+   */
+  protected readonly firstViewIn = computed(
+    () => this.recent() !== null && !['idle', 'loading'].includes(this.daily.status()),
+  );
   /** Recent updates where some tickers failed: their bad bars are set aside. */
   protected readonly troubled = computed(
     () =>

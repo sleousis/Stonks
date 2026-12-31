@@ -33,7 +33,7 @@ still exit it when nothing is picked.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -43,6 +43,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.core.stream import StreamBar
+from stonks.core.timing import timed
 from stonks.core.types import Order, Portfolio
 from stonks.engine.driver import BarClose
 from stonks.engine.sessions import (
@@ -106,6 +107,10 @@ class StepDecision:
     #: Tickers closed in full by the flatten window.
     flattened: list[str] = field(default_factory=list)
     result: PipelineResult | None = None
+    #: What the book held when it decided, and what each position cost.
+    portfolio: Portfolio | None = None
+    #: The strategy that owned the holdings' exit when it decided.
+    exit_owner: str | None = None
 
 
 class DecisionStep:
@@ -179,7 +184,7 @@ class DecisionStep:
         #: The names a strategy that ranks sees, besides the tickers it
         #: declares: the universe, and the caller's benchmark (REQ-PORT-TICK-25).
         self._listed = list(self.universe if listed is None else listed)
-        self._pit = PitSession(lake, listed=self._listed)
+        self._pit = PitSession(lake, listed=self._listed, traded=self.universe)
         self._marks: dict[str, float] = {}
         self._last_bar: dict[str, datetime] = {}
         #: Tickers whose latest bar was delayed.
@@ -218,6 +223,14 @@ class DecisionStep:
         self._fill_seq += 1
         self._fill_owner[book_id][ticker] = (self._fill_seq, strategy_id)
 
+    def take_over(self, book_id: str, tickers: Iterable[str], owner: str | None) -> None:
+        """``owner`` owns the exit of the holdings in ``tickers`` and nobody
+        else does (``None``: nobody). A replay without fills of its own says
+        so before each decision."""
+        self._fill_owner[book_id].clear()
+        for ticker in tickers:
+            self.record_fill(book_id, ticker, owner)
+
     # ---- the handler -----------------------------------------------------------------
 
     def observe(self, event: BarClose) -> datetime:
@@ -240,7 +253,7 @@ class DecisionStep:
         at = self.observe(event)
         as_of = (at - self.interval.to_timedelta()).replace(tzinfo=None)
         if self.fresh_reads:
-            self._pit = PitSession(self.lake, listed=self._listed)
+            self._pit = PitSession(self.lake, listed=self._listed, traded=self.universe)
         view = self._pit.at(as_of, decision_interval=self.interval)
         from stonks.strategies._common import decision_interval, strategy_view
 
@@ -261,6 +274,7 @@ class DecisionStep:
 
     # ---- internals -------------------------------------------------------------------
 
+    @timed("scoring")
     def _signals(
         self, as_of: datetime, views: Mapping[str, PointInTimeLake]
     ) -> tuple[dict[str, dict[str, float]], dict[str, ScoreFailure]]:
@@ -289,6 +303,7 @@ class DecisionStep:
             out[sid] = scores
         return out, unscored
 
+    @timed("orders")
     def _decide_book(
         self,
         book: StepBook,
@@ -362,7 +377,9 @@ class DecisionStep:
         flattened: list[str] = []
         if book.sessions is not None:
             orders, dropped, flattened = self._gate(book, book.sessions, orders, portfolio, at)
-        return StepDecision(book.id, at, as_of, orders, dropped, flattened, result)
+        held = replace(portfolio, positions=dict(portfolio.positions))
+        owner = self._exit_owner(book.id, held.positions)
+        return StepDecision(book.id, at, as_of, orders, dropped, flattened, result, held, owner)
 
     def _gate(
         self,

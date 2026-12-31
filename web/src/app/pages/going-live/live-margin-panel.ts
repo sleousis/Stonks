@@ -22,9 +22,16 @@ export function marginMeter(v: Pick<MarginView, 'account'>): number {
   return Math.min(Math.max(use, 0), 1);
 }
 
-/** The pattern day trader state in one line, or null when it does not bind. */
+/**
+ * The day trading rule that holds for the account in one line, or null for
+ * a cash account and for the old count while it does not bind.
+ */
 export function pdtText(v: Pick<MarginView, 'pdt'>): string | null {
   const p = v.pdt;
+  if (p.rule === 'intraday_margin') {
+    return t('Your broker applies the intraday margin rule. Day trades are not counted.');
+  }
+  if (p.rule === 'none') return t('Your broker applies none to this account.');
   if (!p.applies) return null;
   const left =
     p.day_trades_remaining == null
@@ -35,7 +42,10 @@ export function pdtText(v: Pick<MarginView, 'pdt'>): string | null {
     max: p.max_day_trades,
     days: p.window_days,
   });
-  return `${rule} ${left}`;
+  const why = p.confirmed
+    ? ''
+    : ` ${t('This is the old rule. Record what your broker applies in the account profile.')}`;
+  return `${rule} ${left}${why}`;
 }
 
 /**

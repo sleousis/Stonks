@@ -18,12 +18,28 @@ from stonks.strategies.flow.base import Block
 @cache
 def block_registry() -> dict[str, Block]:
     """``kind -> block``, in the order of the Add list."""
-    found = discover_instances(_blocks, Block, "kind", what="block kind")
+    found = discover_instances(
+        _blocks, Block, "kind", what="block kind", accept=lambda cls: not cls.superseded
+    )
     return dict(sorted(found.items(), key=lambda kv: (kv[1].question.place, kv[1].place, kv[0])))
 
 
-def get_block(kind: str) -> Block | None:
-    return block_registry().get(kind)
+@cache
+def _versions(newest: type[Block]) -> tuple[Block, ...]:
+    return tuple(cls() for cls in (newest, *newest.earlier))
+
+
+def block_versions(kind: str) -> tuple[Block, ...]:
+    """Every version of a kind Stonks can still run, newest first."""
+    newest = block_registry().get(kind)
+    return () if newest is None else _versions(type(newest))
+
+
+def get_block(kind: str, version: int | None = None) -> Block | None:
+    """The block of a kind: the newest, or the ``version`` asked for."""
+    if version is None:
+        return block_registry().get(kind)
+    return next((b for b in block_versions(kind) if b.version == version), None)
 
 
 def plain_text(text: str) -> str:

@@ -1,8 +1,8 @@
 """Factor tools (roadmap 22.2, 22.3, 22.8): read the factor library, check
 a formula, read factor values at a date (all read only), queue a factor
-tear sheet (a research job that writes nothing), and keep your own ranking
-systems (REQ-LEAD-RANK-1). Deleting a ranking system needs
-``confirm=true``; without it the tool returns a preview."""
+tear sheet, a rank test or a factor bench (research jobs), and keep your own ranking systems
+(REQ-LEAD-RANK-1) and trained ranking models (REQ-LEAD-RANK-18). Deleting
+one needs ``confirm=true``; without it the tool returns a preview."""
 
 # No ``from __future__ import annotations`` (see common.py).
 
@@ -34,7 +34,8 @@ FactorRef = Annotated[
         min_length=1,
         max_length=2000,
         description="a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula "
-        "such as '$close / Ref($close, 20) - 1'",
+        "such as '$close / Ref($close, 20) - 1', or one of your ranking systems (rks_..., "
+        "or one version of it, rks_...@3)",
     ),
 ]
 Universe = Annotated[
@@ -55,6 +56,7 @@ RANKING_DELETE = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
 )
 _RANKINGS = "/api/factors/rankings"
+_MODELS = "/api/factors/ranking-models"
 
 
 def register(t: ToolContext) -> None:
@@ -63,10 +65,15 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def list_factors(
         family: Annotated[str | None, Field(description="e.g. momentum, value, kbar")] = None,
-        set: Annotated[str | None, Field(description="alpha158, classic or fundamentals")] = None,
+        set: Annotated[
+            str | None, Field(description="alpha158, classic, fundamentals, screen, ...")
+        ] = None,
         kind: Annotated[
-            Literal["expression", "fundamental"] | None,
-            Field(description="only formulas (expression) or only fundamentals scores"),
+            Literal["expression", "fundamental", "screen"] | None,
+            Field(
+                description="only formulas (expression), only factors on statements "
+                "(fundamental) or only the screener's price metrics (screen)"
+            ),
         ] = None,
     ) -> dict[str, Any]:
         """The factor library: every factor with its family, direction,
@@ -177,6 +184,99 @@ def register(t: ToolContext) -> None:
         )
         return await t.post("/api/factors/tearsheets", body)
 
+    @server.tool(annotations=JOB)
+    async def run_rank_test(
+        factor: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=2000,
+                description="a library factor id, a formula, or one of your ranking system ids "
+                "(rks_...)",
+            ),
+        ],
+        start: IsoDate,
+        end: IsoDate,
+        universe: Universe = None,
+        universe_id: UniverseId = None,
+        interval: BarInterval = "1d",
+        n_buckets: Annotated[Literal[5, 10, 20], Field(description="how many buckets")] = 10,
+        every_bars: Annotated[int, Field(ge=1, le=252, description="decide every N bars")] = 21,
+        benchmark: Annotated[str, Field(description="a ticker, EW, auto or none")] = "auto",
+        cash: Annotated[float, Field(gt=0, description="starting money of each bucket")] = 1e6,
+        currency: Annotated[
+            str | None,
+            Field(
+                pattern=r"^[A-Z]{3}$",
+                description="what cash is counted in; refused when the names trade in another",
+            ),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Queue a rank test: the names in buckets by the factor or ranking
+        system on each decision bar, each bucket a book after costs. Up to
+        5,000 names on daily bars. It counts as a trial. Returns the job; use
+        wait_for_job for the result. Research only: places no order."""
+        body = drop_none(
+            {
+                "factor": factor,
+                "universe": universe,
+                "universe_id": universe_id,
+                "start": iso(start),
+                "end": iso(end),
+                "interval": interval,
+                "n_buckets": n_buckets,
+                "every_bars": every_bars,
+                "benchmark": benchmark,
+                "cash": cash,
+                "currency": currency,
+            }
+        )
+        return await t.post("/api/factors/rank-tests", body)
+
+    @server.tool(annotations=JOB)
+    async def run_factor_bench(
+        start: IsoDate,
+        end: IsoDate,
+        factors: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=8000,
+                description="comma-separated factor sets, ids, formulas and ranking systems, or "
+                "all for the whole library",
+            ),
+        ] = "classic,fundamentals,published,setups",
+        universe: Universe = None,
+        universe_id: UniverseId = None,
+        interval: BarInterval = "1d",
+        horizon: Annotated[
+            int, Field(ge=1, le=504, description="the bars ahead each factor is tested on")
+        ] = 21,
+        q: Annotated[
+            float, Field(gt=0, lt=1, description="the share of false finds to accept")
+        ] = 0.1,
+    ) -> dict[str, Any]:
+        """Queue a factor bench: many factors scored on one universe at once,
+        each labelled alive, reversed, dead or n/a after a false discovery
+        control, with its score by horizon and year, its yearly return before
+        and after costs, and the factors that make the same bet. The window
+        ends the day before the lockbox, and every factor counts as a trial.
+        Returns the job; use wait_for_job for the result. Research only:
+        places no order."""
+        body = drop_none(
+            {
+                "factors": factors,
+                "universe": universe,
+                "universe_id": universe_id,
+                "start": iso(start),
+                "end": iso(end),
+                "interval": interval,
+                "horizon": horizon,
+                "q": q,
+            }
+        )
+        return await t.post("/api/factors/bench", body)
+
     @server.tool(annotations=READ)
     async def list_ranking_systems() -> dict[str, Any]:
         """Your ranking systems, oldest first: weighted trees of factors."""
@@ -196,11 +296,19 @@ def register(t: ToolContext) -> None:
         name: Annotated[
             str, Field(min_length=1, max_length=80, description="its name, unique among yours")
         ],
-        spec: RankingTree,
+        spec: Annotated[
+            RankingTree | None, Field(description="the tree; left out with copy_of: the same tree")
+        ] = None,
+        copy_of: Annotated[
+            str | None,
+            Field(description="one of your ranking system ids this is a copy of"),
+        ] = None,
     ) -> dict[str, Any]:
         """Save a ranking system under a name, unique per person: up to 50
-        factors or formulas with weights, groups and directions."""
-        return await t.post(_RANKINGS, {"name": name, "spec": spec})
+        factors, formulas or ranking models (rkm_...) with weights, groups
+        and directions. Rank tests of a copy count with the original's."""
+        body = drop_none({"name": name, "spec": spec, "copy_of": copy_of})
+        return await t.post(_RANKINGS, body)
 
     @server.tool(annotations=EDIT)
     async def update_ranking_system(
@@ -218,9 +326,21 @@ def register(t: ToolContext) -> None:
             ),
         ] = None,
     ) -> dict[str, Any]:
-        """Rename one of your ranking systems, replace its tree, or both."""
+        """Rename one of your ranking systems, replace its tree, or both. A
+        changed tree becomes the next version. Strategies keep the version
+        they were tested with."""
         body = drop_none({"name": name, "spec": spec})
         return await t.patch(f"{_RANKINGS}/{seg(ranking_id)}", body)
+
+    @server.tool(annotations=READ)
+    async def list_ranking_versions(
+        ranking_id: Annotated[
+            str, Field(description="a ranking system id from list_ranking_systems")
+        ],
+    ) -> dict[str, Any]:
+        """Every version of one of your ranking systems with its tree, newest
+        first, and the strategies that hold one."""
+        return await t.get(f"{_RANKINGS}/{seg(ranking_id)}/versions")
 
     @server.tool(annotations=RANKING_DELETE)
     async def delete_ranking_system(
@@ -237,7 +357,7 @@ def register(t: ToolContext) -> None:
             return preview(
                 action="delete_ranking_system",
                 target=current,
-                warnings=["the ranking system is removed for good"],
+                warnings=["the ranking system and its versions are removed for good"],
             )
         await t.delete(f"{_RANKINGS}/{rid}")
         return applied(deleted=ranking_id)
@@ -254,6 +374,88 @@ def register(t: ToolContext) -> None:
         """Each universe name's score from 0 (worst) to 100 (best) with one
         of your ranking systems, known at the close of as_of, best first,
         with how many of its factors each name lacked. Research only, not a
-        signal."""
+        signal. A big universe runs as a job instead: the answer then holds
+        ``job``, and wait_for_job returns the scores."""
         body = drop_none({"as_of": iso(as_of), "universe": universe, "universe_id": universe_id})
-        return await t.post(f"{_RANKINGS}/{seg(ranking_id)}/scores", body)
+        path = f"{_RANKINGS}/{seg(ranking_id)}/scores"
+        return await t.post_or_job(path, body, f"{path}/jobs")
+
+    @server.tool(annotations=READ)
+    async def explain_ranking_score(
+        ranking_id: Annotated[
+            str, Field(description="a ranking system id from list_ranking_systems")
+        ],
+        ticker: Ticker,
+        as_of: IsoDate,
+        universe: Universe = None,
+        universe_id: UniverseId = None,
+    ) -> dict[str, Any]:
+        """Why one name has its score with one of your ranking systems: each
+        factor's value, rank, weight, evidence grade and filing date, and the
+        part of the score it adds (score_part, they add up to the score). A
+        big universe runs as a job instead, as in get_ranking_scores."""
+        body = drop_none(
+            {
+                "ticker": ticker,
+                "as_of": iso(as_of),
+                "universe": universe,
+                "universe_id": universe_id,
+            }
+        )
+        path = f"{_RANKINGS}/{seg(ranking_id)}/explain"
+        return await t.post_or_job(path, body, f"{path}/jobs")
+
+    @server.tool(annotations=READ)
+    async def list_ranking_models() -> dict[str, Any]:
+        """Your trained ranking models with their recipe and dated versions.
+        Use a model's id as a factor in a ranking system."""
+        return items(await t.get(_MODELS, params={"limit": 500}))
+
+    @server.tool(annotations=WRITE)
+    async def create_ranking_model(
+        name: Annotated[
+            str, Field(min_length=1, max_length=80, description="its name, unique among yours")
+        ],
+        recipe: Annotated[
+            dict[str, Any],
+            Field(
+                description="what it learns from: factors (sets, ids or formulas, comma-separated), "
+                "universe or universe_id, first_cutoff, last_cutoff, every_months, train_years "
+                "and horizon_bars (the bars ahead it learns to rank)"
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """Save a ranking model's recipe. Nothing is trained yet: use
+        train_ranking_model next."""
+        return await t.post(_MODELS, {"name": name, "recipe": recipe})
+
+    @server.tool(annotations=JOB)
+    async def train_ranking_model(
+        model_id: Annotated[str, Field(description="a ranking model id from list_ranking_models")],
+        through: Annotated[
+            IsoDate | None, Field(description="move the last cutoff to this day first")
+        ] = None,
+    ) -> dict[str, Any]:
+        """Queue the training of the versions a ranking model still misses,
+        one per cutoff. A past date is only ever scored by a version whose
+        data ended a label length before it. Use wait_for_job."""
+        body = drop_none({"through": None if through is None else iso(through)})
+        return await t.post(f"{_MODELS}/{seg(model_id)}/train", body)
+
+    @server.tool(annotations=RANKING_DELETE)
+    async def delete_ranking_model(
+        model_id: Annotated[str, Field(description="a ranking model id from list_ranking_models")],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
+        """Delete one of your ranking models and its trained versions.
+        Refused while a ranking system uses it. Without confirm=true returns
+        a preview."""
+        mid = seg(model_id)
+        if not confirm:
+            return preview(
+                action="delete_ranking_model",
+                target=await t.get(f"{_MODELS}/{mid}"),
+                warnings=["the model and its trained versions are removed for good"],
+            )
+        await t.delete(f"{_MODELS}/{mid}")
+        return applied(deleted=model_id)

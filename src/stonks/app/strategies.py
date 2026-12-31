@@ -25,6 +25,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.plain_errors import ASK_ADMIN
+from stonks.app.ranking import RankingService
 from stonks.app.reasons import LongReason
 from stonks.app.serialize import FiniteFloat, UtcText, finite, to_jsonable
 from stonks.app.strategy_access import (
@@ -663,6 +664,16 @@ class StrategyService:
         # allow-list, which only gates class paths sent by clients.
         return type(self._load_registered(ref.strategy_id or ""))
 
+    def pinned[R: BaseModel](self, request: R, owner_id: str | None) -> R:
+        """``request`` with every ranking system its strategy names written
+        out whole, so what is tested is what later trades
+        (REQ-LEAD-RANK-6). Another person's system is a 404."""
+        ref: StrategyRef = request.strategy  # type: ignore[attr-defined]
+        params = RankingService(self._ctx).pin_params(owner_id, ref.params)
+        if params == ref.params:
+            return request
+        return request.model_copy(update={"strategy": ref.model_copy(update={"params": params})})
+
     def resolve(self, ref: StrategyRef) -> Strategy:
         """Instantiate the strategy a ref points at. Registered ids load
         through the registry (restoring fitted state); class paths must be
@@ -721,8 +732,10 @@ class StrategyService:
             limit_source=limit[1] if limit else None,
             quit_multiple=settings.quit_multiple,
             auto_demote_setting=setting,
-            followed_with_real_money=followed_with_real_money(state, strategy_id),
-            auto_demote=auto_demotes(state, strategy_id, settings),
+            followed_with_real_money=followed_with_real_money(
+                state, strategy_id, self._ctx.settings
+            ),
+            auto_demote=auto_demotes(state, strategy_id, settings, self._ctx.settings),
         )
 
     def _summary(

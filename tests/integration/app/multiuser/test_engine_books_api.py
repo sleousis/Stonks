@@ -51,7 +51,7 @@ def test_each_person_sees_their_own_book_and_an_admin_all(books, client, people)
     [view] = one["items"]
     assert view["tickers"] == ["AAPL.US"]
     assert (view["running"], view["delayed_data"], view["stopped"]) == (False, False, False)
-    assert one["engine_enabled"] is False
+    assert one["engine_enabled"] is True
 
 
 def test_a_trader_stops_their_own_book(books, client, people, settings):

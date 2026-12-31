@@ -1,13 +1,58 @@
 import type { HaltView } from '../../api/models';
 import type { TicketView } from '../../api/tickets.service';
 import { activeFormat, browserFormat } from '../../core/format/format';
-import { deciderWords, holdWords, ticketStatusDetail, ticketStatusLook } from './ticket-words';
+import { activeLanguage } from '../../core/i18n/language';
+import { loadGreek } from '../../core/i18n/translate';
+import {
+  deciderWords,
+  destinationWords,
+  fromPlan,
+  holdWords,
+  planCostText,
+  sharedTicketDetail,
+  ticketSourceWords,
+  ticketStatusDetail,
+  ticketStatusLook,
+} from './ticket-words';
 
 describe('holdWords', () => {
   it('says why a ticket waits, live option orders included', () => {
     expect(holdWords('options')).toContain('every option order waits for your approval');
     expect(holdWords('hard_to_borrow')).toContain('hard to borrow');
     expect(holdWords(null)).toBeNull();
+  });
+});
+
+describe('a ticket a plan made', () => {
+  const plan = { reason: { plan_id: 'pln_1' } } as unknown as TicketView;
+  const strategy = { reason: {} } as unknown as TicketView;
+
+  it('names the plan, never a strategy', () => {
+    expect(fromPlan(plan)).toBe(true);
+    expect(holdWords('approve_mode', true)).toBe('You approve each buy of this plan.');
+    expect(holdWords('approve_mode')).toBe('You approve each trade of this strategy.');
+  });
+
+  it('says where the tickets come from', () => {
+    expect(ticketSourceWords([strategy])).toBe('From strategies you follow');
+    expect(ticketSourceWords([plan])).toBe('From your plans');
+    expect(ticketSourceWords([plan, strategy])).toBe('From your strategies and plans');
+  });
+});
+
+describe('what a plan ticket costs (REQ-LEAD-COST-1)', () => {
+  const cost = { currency: 'EUR', commission: 1.25, conversion: 0, share: 0.005, warn: false };
+
+  it('gives the money and the share of the buy, and the part for changing money', () => {
+    expect(planCostText({ plan_cost: null })).toBeNull();
+    expect(planCostText({ plan_cost: cost })).toMatch(
+      /^Costs about .*1\.25, 0\.50% of this buy\.$/,
+    );
+    const both = planCostText({
+      plan_cost: { ...cost, conversion: 1.75, share: 0.012, warn: true },
+    })!;
+    expect(both).toMatch(/3\.00, 1\.20% of this buy\. .*1\.75 of it is for changing money\./);
+    expect(both).toContain('That is above 1%.');
   });
 });
 
@@ -25,6 +70,8 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
       decided_by: null,
       decision_reason: null,
       status_reason: null,
+      sends_to: 'broker',
+      submit_after: '2026-01-05T14:10:00Z',
       expires_at: '2026-01-05T14:30:00Z',
       submitted_at: null,
       ...over,
@@ -46,7 +93,7 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
 
   it('approved: goes to the broker before the open', () => {
     expect(ticketStatusDetail(ticket({ status: 'approved' }))).toBe(
-      'Approved. It goes to your broker before the open.',
+      'Approved. It goes to your broker before 2026-01-05 14:30.',
     );
   });
 
@@ -59,12 +106,12 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
     // A buys-only breaker does not hold a sell.
     const buys = { ...kill, kind: 'drawdown', halt: 'buys' } as HaltView;
     expect(ticketStatusDetail(ticket({ status: 'approved', side: 'sell' }), [buys])).toBe(
-      'Approved. It goes to your broker before the open.',
+      'Approved. It goes to your broker before 2026-01-05 14:30.',
     );
     // A halt on another portfolio does not hold it.
     const other = { ...kill, portfolio_id: 'pf_side' } as HaltView;
     expect(ticketStatusDetail(t, [other])).toBe(
-      'Approved. It goes to your broker before the open.',
+      'Approved. It goes to your broker before 2026-01-05 14:30.',
     );
   });
 
@@ -95,12 +142,12 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
       ticketStatusDetail(
         ticket({ status: 'approved', decided_by: 'user:usr_1', decided_source: 'telegram' }),
       ),
-    ).toBe('Approved in Telegram. It goes to your broker before the open.');
+    ).toBe('Approved in Telegram. It goes to your broker before 2026-01-05 14:30.');
     expect(
       ticketStatusDetail(
         ticket({ status: 'approved', decided_by: 'user:usr_1', decided_source: 'console' }),
       ),
-    ).toBe('Approved. It goes to your broker before the open.');
+    ).toBe('Approved. It goes to your broker before 2026-01-05 14:30.');
     expect(
       ticketStatusDetail(
         ticket({
@@ -120,5 +167,59 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
     expect(
       ticketStatusDetail(ticket({ status: 'failed', status_reason: 'Insufficient margin' })),
     ).toBe('Refused by the broker: Insufficient margin');
+  });
+
+  it('gives the broker reason in the console language (REQ-LEAD-BRK-9)', async () => {
+    await loadGreek();
+    activeLanguage.set('el');
+    const status_reason = 'The broker does not offer this.';
+    expect(ticketStatusDetail(ticket({ status: 'failed', status_reason }))).toBe(
+      'Ο χρηματιστής την αρνήθηκε: Ο χρηματιστής δεν το προσφέρει.',
+    );
+    activeLanguage.set('en');
+  });
+});
+
+describe('where an approved ticket goes (REQ-EXEC-TKT-20)', () => {
+  beforeEach(() => activeFormat.set({ locale: 'en-GB', timeZone: 'UTC', dateStyle: 'iso' }));
+  afterEach(() => activeFormat.set(browserFormat()));
+
+  const at = (sends_to: TicketView['sends_to'], over: Partial<TicketView> = {}): TicketView =>
+    ({
+      status: 'approved',
+      sends_to,
+      submit_after: '2026-01-05T14:10:00Z',
+      expires_at: '2026-01-05T14:30:00Z',
+      decided_by: 'user:usr_1',
+      ...over,
+    }) as TicketView;
+  const before = Date.parse('2026-01-05T09:00:00Z');
+
+  it('names the place and the time', () => {
+    expect(destinationWords(at('broker'), before)).toBe(
+      'It goes to your broker around 2026-01-05 14:10.',
+    );
+    expect(destinationWords(at('broker_paper'), before)).toBe(
+      "It goes to your broker's paper account around 2026-01-05 14:10.",
+    );
+    expect(destinationWords(at('none'), before)).toBe(
+      'This portfolio has no broker connected, so nothing is sent unless you connect one before 2026-01-05 14:30.',
+    );
+  });
+
+  it('never says a ticket goes to a broker that will not get it', () => {
+    for (const status of ['approved', 'expired'] as const) {
+      const words = [
+        ticketStatusDetail(at('none', { status })) ?? '',
+        sharedTicketDetail(at('none', { status })),
+      ];
+      for (const w of words) expect(w).not.toMatch(/goes to (your|the) broker/);
+    }
+  });
+
+  it('says an approved ticket that ran out was approved', () => {
+    expect(ticketStatusDetail(at('none', { status: 'expired' }))).toBe(
+      'Approved, but not sent by 2026-01-05 14:30, so it expired. Nothing was sent.',
+    );
   });
 });

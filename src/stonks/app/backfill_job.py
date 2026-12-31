@@ -20,7 +20,9 @@ run`` on a thread of its own, and shares the lake like this:
 Pause stops it after the batch in flight is stored; resume carries on from
 ``backfill_units``. What it was doing (running, paused, finished) is kept in
 ``backfill_app.json`` next to the state database, so an app restart brings
-it back as it was. ``[ingest.backfill] run_in_app`` turns it on, and
+it back as it was. A run that ends by itself while its wish still says
+running (a database error, a lake writer that stayed busy) starts again
+after a pause that grows from one minute to thirty. ``[ingest.backfill] run_in_app`` turns it on, and
 ``auto_start`` starts it when the app starts.
 
 It pauses itself when the lake's disk falls below the floor of the
@@ -44,7 +46,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
@@ -75,6 +77,11 @@ _log = get_logger("stonks.app.backfill_job")
 CONTROL_FILE = "backfill_app.json"
 #: Longest wait for the backfill thread to store its batch when the app stops.
 STOP_TIMEOUT_SECONDS = 60.0
+#: The pause before a run that ended by itself starts again: the first one,
+#: doubled each time it ends again, up to the longest. A run that lasted
+#: longer than the longest pause starts the count over.
+RESTART_FIRST_SECONDS = 60.0
+RESTART_MAX_SECONDS = 1800.0
 #: How long a status request waits for fresh per phase counts before it
 #: answers with the last ones read (P49).
 STATUS_WAIT_SECONDS = 2.0
@@ -98,6 +105,9 @@ BACKFILL_ACTOR = "service:backfill"
 APP_ACTOR = "service:app"
 _AUDIT_TARGET = "backfill"
 BackfillAction = Literal["backfill.start", "backfill.pause", "backfill.resume", "backfill.retry"]
+
+#: What starting again would not cure: a person has to change something.
+_SETUP_ERRORS = (ConfigurationError, ValidationError, ConflictError)
 
 RunState = Literal["off", "idle", "running", "pausing", "paused", "finished", "stopped", "failed"]
 _Desired = Literal["running", "paused", "finished"]
@@ -172,6 +182,13 @@ class BackfillPhaseView(BaseModel):
     rows: int
     #: Calls the remaining units should take (``None``: not listed yet).
     calls_left: int | None
+    #: When a part of the phase was last fetched (``None``: never).
+    fetched_at: UtcDatetime | None = None
+    #: How many of the remaining parts are waiting to be fetched again.
+    refresh_left: int = 0
+    #: Days after which the phase fetches a part again (``None``: it is
+    #: fetched once).
+    refresh_days: float | None = None
 
 
 class BackfillPreviewView(BaseModel):
@@ -308,6 +325,13 @@ class BackfillJobService:
         #: (``drain``, CD-47), a backup or a restore (REQ-OPS-XC-14). It
         #: starts again when the last one lets go.
         self._holds: set[str] = set()
+        #: The restart that waits for its moment, and that moment (``None``:
+        #: it follows as soon as the stopped run has ended).
+        self._restart: threading.Timer | None = None
+        self._restart_at: datetime | None = None
+        self._restarts = 0
+        #: The app is stopping: nothing starts again.
+        self._closing = False
 
     def use_source(
         self,
@@ -343,28 +367,103 @@ class BackfillJobService:
             raise ConflictError(f"the backfill cannot run: {problem}")
         with self._ctx.state() as state:
             self._audit(state, actor, action, reason, request.model_dump(exclude_none=True))
+        with self._lock:
+            self._restarts = 0
         self._start(request)
         return self.status()
 
-    def _start(self, request: BackfillStartRequest) -> None:
-        """Launch the run thread. Reads no store: crash recovery and the
+    def _start(
+        self, request: BackfillStartRequest, *, planned: threading.Timer | None = None
+    ) -> None:
+        """Launch the run thread, for the restart ``planned`` only while it
+        still stands. Reads no store: crash recovery and the
         rest run on the backfill's own thread, so app startup never waits
         on them (P49)."""
         check_start(self._ctx.settings, request)
         with self._lock:
+            if planned is not None and self._restart is not planned:
+                return  # cancelled, held or replaced meanwhile
             if self._alive():
                 raise ConflictError("the backfill is already running")
+            self._cancel_restart()
             self._save("running", request)
             self._launch(request)
+
+    # ---- starting again ----------------------------------------------------------------
+
+    def _wanted(self) -> bool:
+        saved = self._load()
+        return saved is not None and saved.desired == "running"
+
+    def _cancel_restart(self) -> bool:
+        """Drop the restart that waits (the caller holds ``_lock``).
+        Returns whether there was one."""
+        timer, self._restart, self._restart_at = self._restart, None, None
+        if timer is None:
+            return False
+        timer.cancel()
+        return True
+
+    def _restart_after(self, seconds: float) -> None:
+        """Start again in ``seconds``, unless the app stops, someone holds
+        the backfill or it is not wanted any more (the caller holds
+        ``_lock``)."""
+        self._cancel_restart()
+        if self._closing or self._holds or not self._wanted():
+            return
+        timer = threading.Timer(seconds, lambda: self._start_again(timer))
+        timer.name, timer.daemon = "stonks-backfill-restart", True
+        self._restart = timer
+        if seconds > 0:
+            self._restart_at = self._clock() + timedelta(seconds=seconds)
+            _log.info("backfill_job.restart_planned", seconds=seconds)
+        timer.start()
+
+    def _restart_later(self) -> None:
+        """Start again after the next, longer pause (the caller holds
+        ``_lock``)."""
+        pause = min(RESTART_FIRST_SECONDS * 2**self._restarts, RESTART_MAX_SECONDS)
+        self._restarts = min(self._restarts + 1, 16)
+        self._restart_after(pause)
+
+    def _start_again(self, timer: threading.Timer) -> None:
+        """The timer's end: wait for the old run to be really over, then
+        start from the saved wish. Never raises."""
+        self.wait()
+        with self._lock:
+            saved = self._load()
+            request = self._request or (saved.request if saved else None)
+        try:
+            self._start(request or BackfillStartRequest(), planned=timer)
+        except Exception as exc:
+            self._start_failed(exc, "backfill_job.restart_failed")
+
+    def _start_failed(self, exc: Exception, event: str) -> None:
+        """A start nobody waits for failed: say so, and try again later
+        unless the setup is what is wrong."""
+        _log.error(event, error=str(exc))
+        with self._lock:
+            if self._alive():
+                return  # someone else started it
+            self._state, self._error = "failed", str(exc)
+            self._cancel_restart()
+            if not isinstance(exc, _SETUP_ERRORS):
+                self._restart_later()
+
+    def _restart_note(self) -> str | None:
+        """When it starts again by itself (the caller holds ``_lock``)."""
+        at = self._restart_at
+        return None if at is None else f"It starts again by itself at {at:%H:%M} UTC."
 
     def pause(self, *, actor: str = APP_ACTOR, reason: str | None = None) -> BackfillStatusView:
         with self._lock:
             paused = not self._alive() and self._state == "paused"
             if not paused:
-                if not self._alive():
+                alive = self._alive()
+                if not self._cancel_restart() and not alive:
                     raise ConflictError("the backfill is not running")
                 self._stop.set()
-                self._state = "pausing"
+                self._state = "pausing" if alive else "paused"
                 self._save("paused", self._request)
         if not paused:
             # after the stop: a state database that cannot take the row must
@@ -503,6 +602,8 @@ class BackfillJobService:
         cfg = self._ctx.settings.ingest.backfill
         if not cfg.run_in_app:
             return
+        with self._lock:
+            self._closing = False
         saved = self._load()
         desired = saved.desired if saved else None
         request = saved.request if saved else None
@@ -519,14 +620,14 @@ class BackfillJobService:
             try:
                 self._start(request or BackfillStartRequest())
             except Exception as exc:  # logged, the app goes on
-                with self._lock:
-                    self._state, self._error = "failed", str(exc)
-                _log.error("backfill_job.autostart_failed", error=str(exc))
+                self._start_failed(exc, "backfill_job.autostart_failed")
 
     def stop_hosted(self, timeout: float = STOP_TIMEOUT_SECONDS) -> None:
         """At app stop: end the run after its batch in flight, keeping what
         it was doing so the next start resumes it."""
         with self._lock:
+            self._closing = True
+            self._cancel_restart()
             thread = self._thread
             if thread is None or not thread.is_alive():
                 return
@@ -554,13 +655,14 @@ class BackfillJobService:
     def hold(self, holder: str) -> bool:
         """Stop the run after its batch in flight for ``holder`` (``drain``,
         ``backup``, ``restore``), keeping the wish ``running``. Returns
-        whether the backfill was running, or already held by another
-        holder: then :meth:`release` must follow. A backfill that was not
+        whether the backfill was running, about to start again, or already
+        held by another holder: then :meth:`release` must follow. A backfill that was not
         running stays as it was (REQ-OPS-XC-14)."""
         with self._lock:
+            pending = self._cancel_restart()
             if self._alive():
                 self._stop.set()
-            elif not self._holds:
+            elif not self._holds and not pending:
                 return False
             self._holds.add(holder)
         _log.info("backfill_job.held", holder=holder)
@@ -576,22 +678,8 @@ class BackfillJobService:
             self._holds.discard(holder)
             if self._holds:
                 return
+            self._restart_after(0.0)
         _log.info("backfill_job.released", holder=holder)
-
-        def again() -> None:
-            self.wait(STOP_TIMEOUT_SECONDS)
-            with self._lock:
-                if self._holds:
-                    return
-            saved = self._load()
-            if saved is None or saved.desired != "running":
-                return
-            try:
-                self._start(self._request or saved.request or BackfillStartRequest())
-            except Exception as exc:  # logged; the next start tries again
-                _log.error("backfill_job.restart_failed", error=str(exc))
-
-        threading.Thread(target=again, name="stonks-backfill-undrain", daemon=True).start()
 
     def wait(self, timeout: float | None = None) -> bool:
         """Wait for the run to end; ``True`` once nothing runs."""
@@ -609,10 +697,20 @@ class BackfillJobService:
         return self._report.peek()
 
     def failure(self) -> str | None:
-        """Why the last run ended with an error, until the next one starts
-        (``None``: it did not). Memory only."""
+        """Why the backfill does not run although it should: the last run
+        ended with an error, or ended by itself and starts again later
+        (``None``: neither). Memory only."""
         with self._lock:
-            return (self._error or "unknown error") if self._state == "failed" else None
+            if self._alive():
+                return None
+            note = self._restart_note()
+            if self._state == "failed":
+                why = self._error or "unknown error"
+            elif note is not None:
+                why = self._detail or "it stopped by itself"
+            else:
+                return None
+            return why if note is None else f"{why.rstrip('.')}. {note}"
 
     def status(self) -> BackfillStatusView:
 
@@ -633,6 +731,9 @@ class BackfillJobService:
                 "detail": self._activity if alive and self._detail is None else self._detail,
                 "error": self._error,
             }
+            note = self._restart_note()
+            if note is not None and not alive:
+                run["detail"] = f"{self._detail}. {note}" if self._detail else note
             done, failed, calls = self._counts
         budget = (request.budget if request else None) or cfg.daily_budget
         today_at = self._clock()
@@ -691,6 +792,9 @@ class BackfillJobService:
                     calls=p.calls,
                     rows=p.rows,
                     calls_left=p.calls_left,
+                    fetched_at=p.fetched_at,
+                    refresh_left=p.refresh_left,
+                    refresh_days=p.refresh_days,
                 )
                 for p in report.phases
             ],
@@ -747,6 +851,7 @@ class BackfillJobService:
         _log.info("backfill_job.started", phases=request.phases, exchanges=request.exchanges)
 
     def _work(self, request: BackfillStartRequest, stop: threading.Event) -> None:
+        began = time.monotonic()
         try:
             report = self._run(request, stop)
         except Exception as exc:
@@ -758,6 +863,8 @@ class BackfillJobService:
             with self._lock:
                 self._state, self._error = "failed", storage_failure(exc) or message
                 self._stopped_at = self._clock()
+                if not isinstance(exc, _SETUP_ERRORS):
+                    self._ended_by_itself(began)
             self._progress.end("failed")
             return
         with self._lock:
@@ -770,6 +877,8 @@ class BackfillJobService:
             elif report.stopped == "stopped":
                 saved = self._load()
                 self._state = "paused" if saved and saved.desired == "paused" else "stopped"
+                if not stop.is_set():
+                    self._ended_by_itself(began)
             else:
                 self._state = "finished"
                 self._save("finished", request)
@@ -779,6 +888,13 @@ class BackfillJobService:
         early = report.stopped in ("stopped", "disk")
         self._progress.end("cancelled" if early else "succeeded")
         _log.info("backfill_job.ended", stopped=report.stopped, detail=report.detail)
+
+    def _ended_by_itself(self, began: float) -> None:
+        """The run ended though nobody asked it to: plan the next one (the
+        caller holds ``_lock``)."""
+        if time.monotonic() - began > RESTART_MAX_SECONDS:
+            self._restarts = 0
+        self._restart_later()
 
     def _beat(self, detail: str) -> None:
         """The run's heartbeat: what it does now, shown as ``detail``, and
@@ -869,6 +985,7 @@ class BackfillJobService:
                         settings.ingest.quality,
                         settings.ensure.adjustment_tolerance,
                         clock=self._clock,
+                        state_path=settings.state.path,
                     ),
                     phases=phases,
                     exchanges=request.exchanges or None,
@@ -947,7 +1064,7 @@ class BackfillJobService:
             elif waited >= limit:
                 given_up = (
                     f"the lake writer stayed busy for {waited / 60:.0f} minutes "
-                    "(another job holds the lake_write lane); resume to try again"
+                    "(another job holds the lake_write lane)"
                 )
             if given_up is not None:
                 release.set()  # a hold that starts from now returns at once

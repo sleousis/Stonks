@@ -24,18 +24,30 @@ import { PortfolioService } from '../../api/portfolio.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
-import { formatMoney, formatNumber, formatPrice, formatQuantity } from '../../core/format/format';
+import { LargeOrderService } from '../../core/confirm/large-order.service';
+import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPrice,
+  formatQuantity,
+  roundPrice,
+} from '../../core/format/format';
+import { LivePricesService } from '../../core/live/live-prices.service';
+import { LivePrice } from '../../shared/ui/live-price';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { haltBlockedText } from '../../core/halts/halt-view';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerClause } from '../../shared/broker-words';
 import { AlertPrices } from '../../shared/ui/alert-prices';
 import { ErrorState } from '../../shared/ui/states';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { priceLimitWords } from '../../shared/order-type';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EarningsWarningLine } from './earnings-warning';
 import {
@@ -48,7 +60,7 @@ import {
 import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
 import { costsLine } from '../../shared/ui/order-costs';
-import { brokerCostLines, brokerQuoteLine } from './broker-preview';
+import { bookLines, brokerCostLines, brokerQuoteLine } from './broker-preview';
 import { type HasUnsavedChanges, warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 type Side = 'buy' | 'sell';
@@ -149,24 +161,34 @@ export function typeText(r: ManualOrderResult): string {
   if (r.order_type === 'limit') return t('Limit at {price}', { price: money(r.limit_price) });
   return r.live ? t('Market, at the next price') : t('Market, fills at the last close');
 }
+
+/**
+ * Why a paper limit order would only be refused (REQ-EXEC-MAN-21), said
+ * before anything is placed. Null when it fills, or when a broker decides.
+ */
+export function wontFillText(r: ManualOrderResult): string | null {
+  if (r.fills_now !== false) return null;
+  const close = formatPrice(r.reference_price, r.currency);
+  const price = formatPrice(
+    roundPrice(r.reference_price, r.currency, r.side === 'buy' ? 'up' : 'down'),
+    r.currency,
+  );
+  return r.side === 'buy'
+    ? t(
+        'This would not fill. Your limit is below the last close, {close}, and a paper order fills at the last close or not at all. Set it to {price} or higher.',
+        { close, price },
+      )
+    : t(
+        'This would not fill. Your limit is above the last close, {close}, and a paper order fills at the last close or not at all. Set it to {price} or lower.',
+        { close, price },
+      );
+}
 const RISK_MODES: SegmentOption<RiskMode>[] = [
   { value: 'percent', label: msg('Percent of portfolio') },
   { value: 'amount', label: msg('Amount') },
 ];
 
 /** An optional positive price field: null when empty, NaN when not a price. */
-/** The whole amount a trader types to confirm a large order: "12345". */
-export function largeAmountText(notional: number): string {
-  return String(Math.round(notional));
-}
-
-/** Why an order is large, as one sentence: "It is 15% of the portfolio, above 10% of its value." */
-export function largeReasonText(reasons: readonly string[]): string {
-  if (!reasons.length) return t('It is much larger than usual.');
-  const text = reasons.join(', and ');
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
-}
-
 function optionalPrice(raw: string): number | null {
   if (!raw.trim()) return null;
   const n = Number(raw);
@@ -219,6 +241,8 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     lines.push({ label: t('Asked for'), value: formatQuantity(r.requested_quantity) });
   }
   lines.push({ label: t('Type'), value: typeText(r) });
+  const worst = priceLimitWords(r);
+  if (worst && r.fills_now === null) lines.push({ label: t('Price limit'), value: worst });
   if (r.time_in_force) {
     lines.push({
       label: t('Works'),
@@ -248,8 +272,8 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     }),
   });
   // Every ticket, paper included, says what the order should cost (REQ-UX-MONEY-8).
-  lines.push(costsLine(r.estimated_costs?.total ?? null, currency));
-  return [...lines, ...brokerCostLines(r)];
+  lines.push(costsLine(r.estimated_costs?.total ?? null, currency, r.estimated_costs?.taxes));
+  return [...lines, ...bookLines(r), ...brokerCostLines(r)];
 }
 
 /**
@@ -281,6 +305,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     EarningsWarningLine,
     TaxPreviewPanel,
     TickerInput,
+    LivePrice,
   ],
   template: `
     <div class="layout">
@@ -377,6 +402,18 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               }
             </div>
           </div>
+          @if (latest(); as p) {
+            <p class="now">
+              <app-live-price [ticker]="tickerField()" [withChange]="true" />
+              @if (p.state !== 'close' && p.close !== null) {
+                <!-- A paper order fills at this one, so it stays in sight. -->
+                <span class="last-close">{{
+                  'Last close {price} on {day}'
+                    | t: { price: price(p.close, p.currency), day: day(p.closeOn) }
+                }}</span>
+              }
+            </p>
+          }
           <app-earnings-warning [ticker]="tickerField()" />
 
           <div class="field">
@@ -459,7 +496,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               } @else {
                 <span id="mo-limit-hint" class="hint">
                   {{
-                    'A paper portfolio fills at the last close, and only when that close is at or better than this. Otherwise the order is refused.'
+                    'A paper order fills at the last close or not at all. It does not wait for your price.'
                       | t
                   }}
                 </span>
@@ -575,9 +612,12 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
           </fieldset>
 
           <div class="field">
-            <label for="mo-reason">{{ 'Why this trade' | t }}</label>
+            <label for="mo-reason"
+              >{{ 'Why this trade' | t }} <span class="muted">{{ '(needed)' | t }}</span></label
+            >
             <textarea
               id="mo-reason"
+              aria-required="true"
               class="input"
               rows="2"
               maxlength="500"
@@ -590,7 +630,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               <span id="mo-reason-error" class="hint error">{{ e }}</span>
             } @else {
               <span id="mo-reason-hint" class="hint">{{
-                'Kept with the order and in your journal.' | t
+                'A few words, 3 letters or more. Kept with the order and in your journal.' | t
               }}</span>
             }
           </div>
@@ -668,6 +708,19 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
           }
           @if (failure(); as f) {
             <p class="failure callout" data-tone="loss" role="alert">{{ f }}</p>
+          }
+          @if (wontFill()) {
+            <div class="result callout" data-tone="warn" role="alert">
+              <p>
+                {{
+                  'Nothing was placed. This limit would not fill, so the order would be refused.'
+                    | t
+                }}
+              </p>
+              <a class="text-link" routerLink="/notifications/price-alerts">{{
+                'Get an alert when the price gets there' | t
+              }}</a>
+            </div>
           }
 
           @if (placed(); as r) {
@@ -814,6 +867,20 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
       margin: 0;
       font-size: var(--text-md);
       font-weight: var(--weight-semibold);
+    }
+    /* The latest price of the picked ticker, read before the size is typed. */
+    .now {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-1) var(--space-4);
+      margin: calc(-1 * var(--space-2)) 0 0;
+      font-size: var(--text-md);
+    }
+    .last-close {
+      color: var(--muted);
+      font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums;
     }
     .label {
       color: var(--ink-2);
@@ -996,6 +1063,7 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);
   private readonly confirm = inject(ConfirmService);
+  private readonly largeOrders = inject(LargeOrderService);
   private readonly toasts = inject(ToastService);
 
   /** Query params that prefill the ticket. */
@@ -1048,6 +1116,8 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   protected readonly refusal = signal<OrderRefusal | null>(null);
   protected readonly failure = signal<string | null>(null);
   protected readonly placed = signal<ManualOrderResult | null>(null);
+  /** The check said this paper limit order would not fill, so nothing was placed. */
+  protected readonly wontFill = signal(false);
   private key = newKey();
 
   /** Real money: the list says so, or the server's check of this order did. */
@@ -1158,6 +1228,8 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   }
 
   constructor() {
+    // The price shows once there is one, so the page asks for it, not the row.
+    this.prices.watch(computed(() => [this.tickerField()]));
     // A check, a size or a refusal was for the portfolio picked then:
     // another one picked clears them, and the typed ticket stays (REQ-UX-SHELL-14).
     let before: string | null = null;
@@ -1299,6 +1371,9 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   }
 
   protected readonly price = formatPrice;
+  protected readonly day = formatDate;
+  private readonly prices = inject(LivePricesService);
+  protected readonly latest = this.prices.of(this.tickerField);
   /** A price or amount typed here: in the instrument's currency once a check named it. */
   private typedPrice(v: number, price = true): string {
     const close = this.lastClose();
@@ -1312,6 +1387,7 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     this.key = newKey();
     this.overrideId.set(null);
     this.serverErrors.set({});
+    this.wontFill.set(false);
     this.preview.set(null);
     this.refusal.set(null);
     this.failure.set(null);
@@ -1381,6 +1457,14 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     }
     const checked = await this.check();
     if (!checked) return;
+    const unmet = wontFillText(checked);
+    if (unmet) {
+      // Placing it could only be refused, so the ticket stays open on the limit.
+      this.serverErrors.set({ limit: unmet });
+      this.wontFill.set(true);
+      this.host.nativeElement.querySelector<HTMLElement>('#mo-limit')?.focus();
+      return;
+    }
     // The server's check says whether the book trades real money; the picker
     // may not know (its list failed, or no default is picked).
     if (checked.live && !live) {
@@ -1413,8 +1497,11 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     });
     if (!ok) return;
     // REQ-PORT-PRE-14: a large order needs its amount typed back.
-    const confirmAmount = await this.confirmLarge(checked);
-    if (confirmAmount === false) return;
+    let confirmAmount: number | null = null;
+    if (checked.large_order) {
+      confirmAmount = await this.largeOrders.ask(checked.large_order);
+      if (confirmAmount === null) return;
+    }
     const request = this.request();
     if (!request) return;
     const body = confirmAmount === null ? request : { ...request, confirm_amount: confirmAmount };
@@ -1446,33 +1533,6 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  /**
-   * The fat-finger check (REQ-PORT-PRE-14): an order above 10% of the
-   * portfolio or 5 times the trader's usual order asks a second time, with
-   * the amount typed back in the portfolio currency. Returns the amount to
-   * send, null when the order is not large, or false when the trader stops.
-   */
-  private async confirmLarge(r: ManualOrderResult): Promise<number | false | null> {
-    const large = r.large_order;
-    if (!large) return null;
-    const whole = largeAmountText(large.notional);
-    const value = formatMoney(large.notional, { currency: large.currency });
-    const ok = await this.confirm.confirm({
-      // REQ-EXEC-MAN-14: the size in shares is named too.
-      title: large.quantity
-        ? t('This order is for {quantity} shares, worth {value}', {
-            quantity: formatQuantity(large.quantity),
-            value,
-          })
-        : t('This order is worth {value}', { value }),
-      message: `${largeReasonText(large.reasons)} ${t('Type {amount} to place it.', { amount: whole })}`,
-      confirmLabel: t('Place this large order'),
-      tone: 'danger',
-      typedConfirmation: whole,
-    });
-    return ok ? Math.round(large.notional) : false;
   }
 
   /**
@@ -1565,7 +1625,7 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     if (r.status === 'rejected') {
       return t('Order for {ticker} was rejected: {reason}.', {
         ticker: r.ticker,
-        reason: r.reason ?? t('no reason given'),
+        reason: brokerClause(r.reason) ?? t('no reason given'),
       });
     }
     return t('Placed the order for {quantity} {ticker}. It is working.', values);

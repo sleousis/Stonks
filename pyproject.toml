@@ -12,7 +12,7 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
     "typer>=0.29.5",
-    "python-dotenv>=1.2.4",
+    "python-dotenv>=1.2.5",
     "yfinance>=1.9.0",
     "alpaca-py>=0.45.0",
     "fastapi>=0.168.5",
@@ -44,6 +44,8 @@ dependencies = [
     "pypdf>=7.4.2",
     "webauthn>=3.1.0",
     "psutil>=7.2",
+    "ccxt==4.5.98",  # crypto exchanges, pinned: read the changes before a bump (docs/design/crypto-exchanges.md)
+    "prompt-toolkit>=3.0.52",
 ]
 
 [project.optional-dependencies]
@@ -92,6 +94,14 @@ dev = [
     "pytest-xdist>=3.9.0",
     "ruff>=0.17.8",
 ]
+
+# ccxt pins every package it can use to one exact version, which would hold
+# back idna, propcache and others for the whole app. Stonks only uses its
+# plain synchronous client, which needs these four.
+[[tool.uv.dependency-metadata]]
+name = "ccxt"
+version = "4.5.98"
+requires-dist = ["requests>=2.32", "certifi", "cryptography", "typing-extensions"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

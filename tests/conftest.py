@@ -114,6 +114,12 @@ def _code_strategies_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_disk_questions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A health report must not ask Windows about this PC's disks."""
+    monkeypatch.setattr("stonks.ops.disk_encryption.read_disk", lambda _path: None)
+
+
+@pytest.fixture(autouse=True)
 def _forget_log_secrets() -> Iterator[None]:
     """A test that configures logging with its settings' secrets (some are
     short words such as ``test``) must not scrub them from the next test's
@@ -182,6 +188,10 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # ``stonks serve`` delivers alerts on its own thread by default. API
     # tests keep the deliveries they queued unless they ask for it.
     monkeypatch.setattr("stonks.scheduling.delivery.SERVE_DELIVERY_ENABLED", False)
+    # It also runs real-time prices by default (REQ-LEAD-LIVE-1). An API test has
+    # no data key, so its app would only tell the admin that prices are end
+    # of day.
+    monkeypatch.setattr("stonks.app.stream_host.SERVE_STREAM_ENABLED", False)
     # A command run in process scrubs its configured secrets from every log
     # line from then on. Each test starts with none, so a short test token
     # ("test") never masks the next test's own log lines.

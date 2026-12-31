@@ -24,6 +24,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.ingest.ensure import RateLimiter
 from stonks.ingest.sources.base import ApiUsage
 from stonks.logging import get_logger
@@ -103,7 +104,7 @@ class CallBudget:
         self._run_cap = run_cap
         self._check_every = timedelta(seconds=usage_check_seconds)
         self._margin = reset_margin
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
         self._limiter = RateLimiter(requests_per_minute / 60.0, clock=monotonic, sleep=sleep)
         self._lock = threading.RLock()
         self._local = threading.local()

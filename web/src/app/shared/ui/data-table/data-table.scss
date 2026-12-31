@@ -40,7 +40,10 @@
 }
 
 // Wide tables scroll inside this box on tablets; the page never scrolls sideways.
+// It holds its absolutely placed content (visually hidden words) too: without
+// a position of its own, those stick out of the box and widen the page.
 .table-wrap {
+  position: relative;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 
@@ -89,6 +92,18 @@ th {
   font-weight: var(--weight-medium);
   letter-spacing: normal;
   white-space: nowrap;
+}
+
+// A ticker with its instrument's name under it and Watch after it.
+.ticker-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+.ticker-main {
+  min-width: 0;
 }
 
 // Figures: mono, tabular.
@@ -354,14 +369,15 @@ tr.open td {
 }
 
 // The detail band: the next row, sunk, no shadow, groups of label and value.
-.detail-row td {
+// Its own cell only: a table inside the band keeps its rows and labels.
+.detail-row > td {
   height: auto;
   padding: var(--space-4) var(--space-4) var(--space-5);
   background: var(--sunk);
   white-space: normal;
 }
 
-tbody tr.detail-row:hover td {
+tbody tr.detail-row:hover > td {
   background: var(--sunk);
 }
 
@@ -790,7 +806,7 @@ tr.skeleton td {
         content: none;
       }
 
-      td {
+      > td {
         display: block;
         margin: 0;
         padding: var(--space-3);

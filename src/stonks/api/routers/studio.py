@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Body, HTTPException, Query, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
@@ -43,6 +43,7 @@ from stonks.app.studio import (
     FirstVisit,
     PracticeEndUpdate,
     QuickTestRequest,
+    RegisterDraftRequest,
     RuleTemplateView,
     SpecValidateRequest,
     StudioCapabilities,
@@ -50,6 +51,13 @@ from stonks.app.studio import (
     TrialCheckView,
     ValidateRequest,
     studio_service,
+)
+from stonks.app.studio_files import (
+    ExportPreview,
+    ExportRequest,
+    ImportedDraft,
+    ImportRequest,
+    StrategyFile,
 )
 from stonks.app.studio_flow import (
     BlockCatalogue,
@@ -60,7 +68,10 @@ from stonks.app.studio_flow import (
     SavedFlow,
     StrategyFlow,
 )
+from stonks.app.studio_lockbox import LockboxCheckView, LockboxRequest
+from stonks.app.studio_tradingview import TradingViewScript
 from stonks.app.studio_values import FlowValues, FlowValuesRequest
+from stonks.app.studio_versions import BlockUpgrade, VersionComparison
 from stonks.auth import Permission, Principal, require
 
 router = APIRouter(
@@ -170,6 +181,34 @@ def strategy_flow(strategy_id: str, services: ServicesDep) -> StrategyFlow:
     """The rules of a registered strategy as blocks, to read only. A strategy
     that is not made of rules answers 422."""
     return _call(services, lambda s: s.flow.of_strategy(strategy_id))
+
+
+@router.get(
+    "/strategies/{strategy_id}/tradingview",
+    response_model=TradingViewScript,
+    operation_id="getStrategyTradingView",
+)
+def strategy_tradingview(strategy_id: str, services: ServicesDep) -> TradingViewScript:
+    """The rules of a registered strategy as a TradingView script (Pine), with
+    what the script leaves out. `script` is null and `refused` says why when
+    the rules have no honest form there. Nothing is sent to TradingView. A
+    strategy written in Python answers 422."""
+    return _call(services, lambda s: s.tradingview.of_strategy(strategy_id))
+
+
+@router.get(
+    "/drafts/{draft_id}/tradingview",
+    response_model=TradingViewScript,
+    operation_id="getDraftTradingView",
+)
+def draft_tradingview(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> TradingViewScript:
+    """Your draft, as it is saved, as a TradingView script (Pine), with what
+    the script leaves out. `script` is null and `refused` says why when the
+    rules have no honest form there. Nothing is sent to TradingView. A draft
+    that is not finished, or is written in Python, answers 422."""
+    return _call(services, lambda s: s.tradingview.of_draft(draft_id, principal))
 
 
 @router.get("/drafts", response_model=Page[Draft], operation_id="listDrafts")
@@ -572,11 +611,139 @@ def start_lab_run(
     operation_id="registerDraft",
     dependencies=needs(Permission.STRATEGY_TRIAL),
 )
-def register_draft(draft_id: str, services: ServicesDep, principal: PrincipalDep) -> Draft:
+def register_draft(
+    draft_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: Annotated[RegisterDraftRequest | None, Body()] = None,
+) -> Draft:
     """Put the draft's strategy On trial (``shadow``). Only the draft's owner
-    (or an admin) may: another user's draft is a 404."""
+    (or an admin) may: another user's draft is a 404. A strategy that chooses
+    from your private universe needs its id in ``open_lists``, your yes to
+    everyone seeing it."""
     _guard_code(services, principal, draft_id)
-    return _call(services, lambda s: s.register_draft(draft_id, actor=principal.actor))
+    said = body.open_lists if body is not None else []
+    return _call(
+        services,
+        lambda s: s.register_draft(
+            draft_id, actor=principal.actor, open_lists=said, user_id=principal.user_id
+        ),
+    )
+
+
+# ---- the final check (REQ-FLOW-HONEST-8) ------------------------------------------
+
+
+@router.get(
+    "/drafts/{draft_id}/lockbox",
+    response_model=LockboxCheckView,
+    operation_id="getDraftLockbox",
+)
+def draft_lockbox(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> LockboxCheckView:
+    """The one final check of a strategy on the months its tests keep back:
+    what is missing before it can run, how often you opened these months, and
+    the answer in words once it ran."""
+    return _call(services, lambda s: s.lockbox.view(draft_id, principal))
+
+
+@router.post(
+    "/drafts/{draft_id}/lockbox",
+    **JOB_CREATED,
+    operation_id="openDraftLockbox",
+    dependencies=needs(Permission.LOCKBOX_OPEN),
+)
+def open_draft_lockbox(
+    draft_id: str,
+    body: LockboxRequest,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+) -> Job:
+    """Do the final check: once per strategy, with its copies and versions,
+    and only by the person who made it, in a signed-in browser. 409 when the
+    strategy is no longer at ``revision``. The job's result is the answer."""
+    return accepted(_call(services, lambda s: s.lockbox.open(draft_id, body, principal)), response)
+
+
+# ---- versions (REQ-FLOW-VER-3, -4) --------------------------------------------------
+
+
+@router.get(
+    "/drafts/{draft_id}/compare",
+    response_model=VersionComparison,
+    operation_id="compareDraftVersions",
+)
+def compare_draft_versions(
+    draft_id: str,
+    services: ServicesDep,
+    principal: OptionalPrincipalDep,
+    first: Annotated[int, Query(ge=1, description="The number of one version.")],
+    second: Annotated[int, Query(ge=1, description="The number of the other one.")],
+) -> VersionComparison:
+    """Two versions of a rule draft: what changed, in words, and the newest
+    backtest of each with how often the strategy was checked by then."""
+    return _call(services, lambda s: s.versions.compare(draft_id, first, second, principal))
+
+
+@router.get(
+    "/drafts/{draft_id}/upgrades",
+    response_model=list[BlockUpgrade],
+    operation_id="listDraftUpgrades",
+)
+def list_draft_upgrades(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> list[BlockUpgrade]:
+    """Blocks with a newer version of their maths, each with the buy signals
+    that would change. It shows no result, so it counts as no check."""
+    return _call(services, lambda s: s.versions.upgrades(draft_id, principal))
+
+
+# ---- files (REQ-FLOW-SHARE-1, -3) ---------------------------------------------------
+
+
+@router.get(
+    "/drafts/{draft_id}/export", response_model=ExportPreview, operation_id="previewDraftExport"
+)
+def preview_draft_export(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> ExportPreview:
+    """What a file of the draft would hold, to look at before it is made."""
+    return _call(services, lambda s: s.files.preview(draft_id, principal))
+
+
+@router.post(
+    "/drafts/{draft_id}/export",
+    response_model=StrategyFile,
+    operation_id="exportDraft",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def export_draft(
+    draft_id: str, body: ExportRequest, services: ServicesDep, principal: PrincipalDep
+) -> StrategyFile:
+    """The draft as one JSON file. It never holds versions, results or
+    account data, and a private universe goes only as its number of names."""
+    return _call(services, lambda s: s.files.export(draft_id, body, principal))
+
+
+@router.post(
+    "/imports",
+    response_model=ImportedDraft,
+    status_code=201,
+    operation_id="importDraft",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def import_draft(
+    body: ImportRequest, services: ServicesDep, principal: PrincipalDep
+) -> ImportedDraft:
+    """A new draft of yours from a strategy file. Results in the file are
+    ignored. A file that does not prove how often it was checked says
+    "Earlier checks unknown"."""
+    return _call(
+        services,
+        lambda s: s.files.bring_in(body, owner_id=principal.user_id, actor=principal.actor),
+    )
 
 
 @router.post(

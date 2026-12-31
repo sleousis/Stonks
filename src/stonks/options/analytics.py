@@ -81,7 +81,10 @@ def analyze(
     dividend_yield: float = 0.0,
     model_name: str | None = None,
     market: PricingMarket | None = None,
+    with_greeks: bool = True,
 ) -> QuoteAnalytics:
+    """The quote's vol, Greeks and mark. ``with_greeks=False`` leaves the
+    Greeks out for a caller that reads only the vol or the mark."""
     mark = quote.mark
     spot = spot or quote.underlying_price
     contract = quote.contract
@@ -105,7 +108,8 @@ def analyze(
         iv = model.implied_vol(base, mark)
     if iv is None:
         return QuoteAnalytics(None, None, mark, _unsolved_reason(quote, spot, model, base))
-    return QuoteAnalytics(iv, model.greeks(base.with_vol(iv)), mark)
+    greeks = model.greeks(base.with_vol(iv)) if with_greeks else None
+    return QuoteAnalytics(iv, greeks, mark)
 
 
 def shown_iv(a: QuoteAnalytics) -> tuple[float | None, IvReason | None]:

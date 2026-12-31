@@ -8,6 +8,11 @@ export default [
     loadComponent: () => import('./plans.page').then((m) => m.PlansPage),
   },
   {
+    path: 'new',
+    title: msg('New plan'),
+    loadComponent: () => import('./plan-setup.page').then((m) => m.PlanSetupPage),
+  },
+  {
     path: ':id',
     title: msg('Plan'),
     loadComponent: () => import('./plan.page').then((m) => m.PlanPage),

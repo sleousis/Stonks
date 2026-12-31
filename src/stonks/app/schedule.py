@@ -96,26 +96,39 @@ class RunNowView(BaseModel):
     status: str = "started"
 
 
-#: Why a job has nothing to do on this install: the intraday engine is off,
-#: live options are off, no IB Gateway is set up, no portfolio trades at a
-#: broker, no broker connection exists, no strategy learns from data, or
-#: off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
-#: Run now.
+#: Why a job has nothing to do on this install: intraday trading or real-time
+#: prices are off, no portfolio trades during the day, the app checks price
+#: alerts itself as prices come in, live options are off,
+#: no IB Gateway is set up, no portfolio trades at a broker, no broker
+#: connection exists, no strategy learns from data, or off-machine backup is
+#: not set up. The job still fires and skips. The console groups it apart and
+#: offers no Run now.
 JobOffReason = Literal[
     "engine_off",
-    "streaming_off",
+    "live_prices_off",
+    "no_intraday_portfolio",
+    "checked_in_app",
     "options_off",
     "no_gateway",
     "no_live_portfolio",
     "no_connections",
     "no_learning_strategies",
+    "no_option_strategies",
     "offsite_off",
 ]
 
 #: Jobs that trade: a restart never falls inside one or just before one
 #: (docs/design/auto-deploy.md section 12.5).
 TRADING_ACTIONS = frozenset(
-    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "engine_start"}
+    {
+        "tick",
+        "live_submit",
+        "live_stops",
+        "algo_slices",
+        "options_live",
+        "options_strategies",
+        "engine_start",
+    }
 )
 
 #: Jobs that need ``[backup.offsite]`` on. The restore drill is not one:
@@ -133,6 +146,7 @@ _LIVE_ACTIONS = frozenset(
         "live_margin",
         "algo_slices",
         "halt_cancels",
+        "options_live",
     }
 )
 
@@ -437,6 +451,8 @@ class ScheduleService:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._services: Any = None
         self._inflight: set[str] = set()
+        #: The schedulers of the Run now runs at work (a restart waits for them).
+        self._manual: list[Any] = []
         self._guard = threading.Lock()
         self.handle: SchedulerHandle | None = None
         #: Serve's own notification delivery worker (``None``: not running).
@@ -509,6 +525,16 @@ class ScheduleService:
             return None
         actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
         return next((name for name in running if actions.get(name) in TRADING_ACTIONS), None)
+
+    def schedulers(self) -> list[Any]:
+        """The hosted scheduler and those of the Run now runs at work: what a
+        restart waits for. Empty when another process hosts the scheduler,
+        since nobody here would start a paused run again."""
+        hosted = getattr(self.handle, "scheduler", None)
+        if hosted is None:
+            return []
+        with self._guard:
+            return [hosted, *self._manual]
 
     # ---- hosting ------------------------------------------------------------------
 
@@ -731,6 +757,10 @@ class ScheduleService:
                     )
                 if "model_retrain" in actions:
                     facts["learning"] = self._has_learning_strategy(state)
+                if "options_strategies" in actions:
+                    from stonks.options.live.strategies import day_runs
+
+                    facts["option_strategies"] = bool(day_runs(state))
         except Exception as exc:
             _log.warning("schedule.install_facts_failed", error_type=type(exc).__name__)
         return facts
@@ -755,16 +785,22 @@ class ScheduleService:
         self, action: str, facts: dict[str, bool], params: Mapping[str, Any] | None = None
     ) -> JobOffReason | None:
         settings = self._ctx.settings
-        if (
-            action == "price_alerts"
-            and (params or {}).get("intraday")
-            and not settings.streaming.enabled
-        ):
-            return "streaming_off"
-        if action in ("engine_start", "engine_stop") and not settings.engine.enabled:
-            return "engine_off"
-        if action == "options_live" and not settings.production.options.live:
-            return "options_off"
+        if action in ("engine_start", "engine_stop"):
+            if not settings.engine.enabled:
+                return "engine_off"
+            if not settings.streaming.enabled:
+                return "live_prices_off"
+            if not settings.engine.books:
+                return "no_intraday_portfolio"
+        if action == "stream_final" and not settings.streaming.enabled:
+            return "live_prices_off"
+        if action == "price_alerts" and (params or {}).get("intraday"):
+            if not settings.streaming.enabled:
+                return "live_prices_off"
+            if settings.streaming.run_in_app:
+                return "checked_in_app"
+        if action == "options_live" and not facts.get("live_portfolio", True):
+            return "no_live_portfolio" if settings.production.options.live else "options_off"
         if (
             action in ("broker_health", "ibkr_reauth_reminder", "ingest_borrow")
             and not settings.brokers.ibkr.gateways
@@ -776,6 +812,8 @@ class ScheduleService:
             return "no_connections"
         if action == "model_retrain" and not facts.get("learning", True):
             return "no_learning_strategies"
+        if action == "options_strategies" and not facts.get("option_strategies", True):
+            return "no_option_strategies"
         if action in _OFFSITE_ACTIONS and not settings.backup.offsite.enabled:
             return "offsite_off"
         return None
@@ -904,6 +942,8 @@ class ScheduleService:
         from stonks.notify import notifier_from_settings
         from stonks.scheduling.scheduler import Scheduler
 
+        hosted = getattr(self.handle, "scheduler", None)
+        scheduler: Scheduler | None = None
         try:
             store = self._store()
             store.migrate()
@@ -914,13 +954,26 @@ class ScheduleService:
                 notifier=notifier_from_settings(self._ctx.settings),
                 config=self.config,
                 executor=InProcessExecutor(
-                    self._services, timeout_seconds=self.config.job_timeout_minutes * 60
+                    self._services,
+                    timeout_seconds=self.config.job_timeout_minutes * 60,
+                    reruns=hosted is not None,
                 ),
             )
+            with self._guard:
+                self._manual.append(scheduler)
+            if hosted is not None and hosted.held:
+                scheduler.hold()
             scheduler.run_one(spec, fire)
+            if hosted is not None:
+                # It gave way to a restart: the hosted scheduler goes on.
+                for paused in scheduler.paused:
+                    hosted.adopt(paused)
         except Exception as exc:  # run_one records job failures; this is wiring
             _log.error("schedule.run_now_failed", job=spec.name, error_type=type(exc).__name__)
         finally:
+            with self._guard:
+                if scheduler in self._manual:
+                    self._manual.remove(scheduler)
             self._release(spec.name)
 
     def _release(self, job: str) -> None:

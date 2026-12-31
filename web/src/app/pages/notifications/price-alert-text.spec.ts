@@ -1,5 +1,11 @@
 import type { PriceAlertView } from '../../api/models';
-import { checkTimeText, distanceToLevel, lastPrice, levelText } from './price-alert-text';
+import {
+  checkTimeText,
+  conditionText,
+  distanceToLevel,
+  lastPrice,
+  levelText,
+} from './price-alert-text';
 
 function alert(over: Partial<PriceAlertView> = {}): PriceAlertView {
   return {
@@ -58,6 +64,15 @@ describe('price alert figures', () => {
     );
   });
 
+  it('says when it is checked during the day too', () => {
+    expect(checkTimeText(alert({ check_minutes_after_close: 40, checked_during_day: true }))).toBe(
+      'While the market is open, and on the close 40 min after it',
+    );
+    expect(
+      checkTimeText(alert({ check_minutes_after_close: null, checked_during_day: true })),
+    ).toBe('While the market is open');
+  });
+
   it('writes the level as a price, or the move and its window', () => {
     expect(levelText(alert())).toMatch(/^(US)?\$250\.00$/);
     expect(levelText(alert({ condition: 'moves_pct', level: null, pct: 8, window_days: 5 }))).toBe(
@@ -65,6 +80,23 @@ describe('price alert figures', () => {
     );
     expect(levelText(alert({ condition: 'moves_pct', level: null, pct: 3, window_days: 1 }))).toBe(
       '3% in 1 day',
+    );
+  });
+});
+
+describe('event alerts (REQ-NOTIF-EVENT-3)', () => {
+  const event = (days_ahead: number) =>
+    alert({ condition: 'earnings_within', level: null, days_ahead, last_seen: {} });
+
+  it('say the event and its lead time, with no level or distance', () => {
+    expect(conditionText(event(7))).toBe('Reports earnings within 7 days');
+    expect(conditionText({ ...event(1), condition: 'ex_dividend_within' })).toBe(
+      'Goes ex-dividend within 1 day',
+    );
+    expect(levelText(event(7))).toBe('7 days ahead');
+    expect(distanceToLevel(event(7))).toBeNull();
+    expect(checkTimeText({ ...event(7), check_minutes_after_close: 40 })).toBe(
+      'Against the calendar, 40 min after the session close',
     );
   });
 });

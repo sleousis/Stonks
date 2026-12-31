@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { SwUpdate } from '@angular/service-worker';
 import { Subject } from 'rxjs';
@@ -60,6 +61,15 @@ describe('AppUpdateService', () => {
     expect(sw.checkForUpdate).toHaveBeenCalledTimes(3);
   });
 
+  it('stops asking once the console is gone', () => {
+    start();
+    TestBed.resetTestingModule();
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(UPDATE_CHECK_MS);
+    expect(sw.checkForUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing without a service worker', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: SwUpdate, useValue: { isEnabled: false } }],
@@ -97,6 +107,17 @@ describe('AppUpdateService', () => {
     await vi.advanceTimersByTimeAsync(RELOAD_NOTICE_MS + RELOAD_RETRY_MS);
     expect(reload).not.toHaveBeenCalled();
     document.body.innerHTML = '';
+    await vi.advanceTimersByTimeAsync(RELOAD_RETRY_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits while a feature keeps unsaved work, whatever page is on screen', async () => {
+    const unsaved = signal(true);
+    start().holdWhile(unsaved);
+    versionUpdates.next({ type: 'VERSION_READY' });
+    await vi.advanceTimersByTimeAsync(RELOAD_NOTICE_MS + RELOAD_RETRY_MS);
+    expect(reload).not.toHaveBeenCalled();
+    unsaved.set(false);
     await vi.advanceTimersByTimeAsync(RELOAD_RETRY_MS);
     expect(reload).toHaveBeenCalledTimes(1);
   });

@@ -19,6 +19,7 @@ from stonks.core.protocols import SurvivalReport
 from stonks.core.types import Portfolio
 from stonks.execution.brokers import AlpacaBroker
 from stonks.execution.brokers.base import BrokerError
+from stonks.execution.refusals import SENTENCES
 from stonks.production.settings_builder import build_tick_runtime
 from stonks.production.tick import TickSettings, run_tick
 from stonks.registry.store import StrategyRegistry
@@ -448,7 +449,7 @@ def test_submit_error_leaves_the_row_pending_for_the_next_reconcile(env):
     from tests.unit.test_alpaca_broker import api_error
 
     _, state, _, sid, client, _, _ = env
-    client.submit_errors.append(api_error(403, 40310000, "forbidden"))
+    client.submit_errors.append(api_error(403, 0, "forbidden."))
     result = _tick(env)
 
     assert result.status == "partial"
@@ -458,13 +459,36 @@ def test_submit_error_leaves_the_row_pending_for_the_next_reconcile(env):
     assert row["status"] == "pending"
 
 
+def test_a_second_leg_waits_while_the_first_has_no_answer(env, monkeypatch):
+    """REQ-LEAD-BRK-4: a flip from long to short is two orders for one
+    share. When the first gets no answer the second never goes out."""
+    from dataclasses import replace
+
+    _, state, _, _, client, _, _ = env
+    real = tick_mod._drop_open_order_conflicts
+
+    def two_legs(st, orders, log, portfolio_id=None):
+        kept, conflicts = real(st, orders, log, portfolio_id=portfolio_id)
+        return [*kept, *(replace(o, client_id=f"{o.client_id}#2") for o in kept)], conflicts
+
+    monkeypatch.setattr(tick_mod, "_drop_open_order_conflicts", two_legs)
+    client.submit_errors.append(requests.Timeout("read timeout"))
+    result = _tick(env)
+    [row] = _orders(state)  # the second leg has no row: the next run decides again
+    assert row["state"] == "unknown"
+    assert len(client.submitted) == 1
+    assert result.status == "partial"
+    raw = state.sql("SELECT summary_json FROM tick_runs WHERE id = ?", [result.tick_id])[0][0]
+    assert json.loads(raw)["unknown_held"] == ["UP.US"]
+
+
 def test_pre_trade_rejection_records_its_reason(env):
     _, state, _, _, client, _, _ = env
     client.account = {"cash": "10000", "currency": "USD", "status": "ACCOUNT_CLOSED"}
     _tick(env)
     [row] = _orders(state)
     assert row["status"] == "rejected"
-    assert "ACCOUNT_CLOSED" in row["status_reason"]
+    assert row["status_reason"] == SENTENCES["account_blocked"]
 
 
 def test_the_second_risk_pass_never_places_a_forced_sell_twice(env):
@@ -591,7 +615,7 @@ def test_be24_a_sync_failure_after_submit_leaves_the_row_pending_for_the_next_ti
     def broken_sync(*args, **kwargs):
         raise BrokerError("order lookup failed")
 
-    monkeypatch.setattr(tick_mod, "reconcile_order", broken_sync)
+    monkeypatch.setattr("stonks.execution.send.reconcile_order", broken_sync)
     result = _tick(env)
     assert result.status == "ok" and result.orders_placed == 1
     [row] = _orders(state)

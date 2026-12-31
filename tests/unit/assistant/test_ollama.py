@@ -154,10 +154,11 @@ def test_probe_when_down_is_unreachable_not_raising():
 def test_warm_loads_with_an_empty_generate():
     fake = FakeOllama()
     probe = OllamaProbe("http://x", transport=fake.transport())
-    assert run(lambda: probe.warm(MODEL, "30m"))
+    assert run(lambda: probe.warm(MODEL, "30m", num_ctx=32768))
     path, body = fake.requests[-1]
-    assert path == "/api/generate" and body == {"model": MODEL, "keep_alive": "30m"}
-    assert MODEL in fake.loaded
+    assert path == "/api/generate" and "prompt" not in body
+    assert body == {"model": MODEL, "keep_alive": "30m", "options": {"num_ctx": 32768}}
+    assert fake.loaded[MODEL]["context_length"] == 32768
 
 
 def test_version_compare():
@@ -175,10 +176,30 @@ def test_gemma_style_tool_text_runs_through_the_chat_loop(tmp_path):
 
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid)
+            tid, _ = h.start(cid, "how is AAPL.US doing?")
             await h.runtime.wait(tid)
 
     run(go)
     assert h.bridge.calls == [("get_bars", {"ticker": "AAPL.US"})]
     text = "".join(w["delta"] for w in h.wire(cid) if w["type"] == "TEXT_MESSAGE_CONTENT")
     assert text == "Prices read." and "<tool_call>" not in json.dumps(h.wire(cid))
+
+
+def test_the_digest_of_an_idle_model_comes_from_the_list():
+    """The real ``/api/show`` sends none and ``/api/ps`` lists loaded models
+    only, so a new pull stayed unseen until the model was loaded (CHAT-OBS-9)."""
+    fake = FakeOllama(models={MODEL: {"capabilities": []}}, tag_digests={MODEL: "d2"})
+    info = run(
+        lambda: OllamaProbe("http://ollama.lan:11434", transport=fake.transport()).info(MODEL)
+    )
+    assert info.installed and not info.loaded
+    assert info.digest == "d2"
+
+
+def test_a_name_without_a_tag_finds_its_latest_digest():
+    fake = FakeOllama(models={"own": {"capabilities": []}}, listed_as={"own": "own:latest"})
+    fake.tag_digests = {"own": "d3"}
+    info = run(
+        lambda: OllamaProbe("http://ollama.lan:11434", transport=fake.transport()).info("own")
+    )
+    assert info.digest == "d3"

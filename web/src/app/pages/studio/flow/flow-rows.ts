@@ -9,6 +9,8 @@ export interface SideOption {
   /** The value written into the row: an input name. */
   side: string;
   label: string;
+  /** The block it reads, when one is there. */
+  from?: string;
 }
 
 /** The deepest nesting a rule may have, as in a version 1 spec. */

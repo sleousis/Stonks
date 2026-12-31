@@ -224,3 +224,119 @@ def test_a_plan_without_a_rate_is_refused(client, settings, people):
     r = client.post("/api/planner/plan", json=body, headers=people["alice"]["headers"])
     assert r.status_code == 422, r.text
     assert "no FX rate from USD to EUR" in r.text
+
+
+DRAWDOWN = {"rules": {"drawdown_scaling": {"schedule": [[0.1, 0.5], [0.3, 0.0]]}}}
+
+
+def _linked_account(settings, people, *, own_value: float, cash: float, broker_cash: float):
+    """A portfolio on a linked account that also holds the owner's own FLAT
+    shares (nothing in the ledger says the book bought them). Its equity
+    curve records the whole account."""
+    from stonks.core.types import Portfolio
+    from stonks.store.lake import DuckDBLake
+    from tests.unit.test_manual_orders import WorkingBroker
+
+    lake = DuckDBLake(settings.lake.path)
+    [row] = lake.sql(
+        "SELECT arg_max(close, date) AS c FROM prices WHERE ticker = 'FLAT.US'"
+    ).to_dict("records")
+    lake.close()
+    with SqliteState(settings.state.path) as state:
+        scope = Scope(user_id=people["alice"]["id"], role=people["alice"]["role"])
+        pf = (
+            PortfolioRepository(state)
+            .create(scope, name="Linked", kind="broker", initial_cash=cash, risk_policy=DRAWDOWN)
+            .id
+        )
+        state.execute(
+            "INSERT INTO portfolio_snapshots (as_of, taken_at, cash, positions_json, total_value,"
+            " portfolio_id) VALUES ('2026-03-31', '2026-03-31T21:00:00+00:00', ?, '{}', ?, ?)",
+            [cash, cash + own_value, pf],
+        )
+    broker = WorkingBroker()
+    shares = own_value / float(row["c"])
+    broker.portfolio = Portfolio(cash=broker_cash, positions={"FLAT.US": shares})
+    return pf, broker
+
+
+def _confirm(client, person, pf: str, weight: float = 0.05):
+    body = {"portfolio_id": pf, "source": "targets", "reason": "rebalance",
+            "targets": [{"ticker": "UP.US", "weight": weight}]}  # fmt: skip
+    return client.post("/api/planner/confirm", json=body, headers=person["headers"])
+
+
+def test_the_owners_own_shares_are_no_drawdown(client, settings, people):
+    """100,000 in the account, 60,000 of it the owner's own shares: nothing
+    was lost, so the drawdown rule leaves the planned buy alone."""
+    pf, broker = _linked_account(
+        settings, people, own_value=60_000.0, cash=40_000.0, broker_cash=40_000.0
+    )
+    _services_with_brokers(client, {pf: broker})
+    r = _confirm(client, people["alice"], pf)
+    assert r.status_code == 200, r.text
+    assert not [n for n in r.json()["plan"]["notes"] if "drawdown" in n]
+    assert r.json()["written"] == 1
+
+
+def test_a_real_loss_of_a_linked_account_still_stops_the_buys(client, settings, people):
+    pf, broker = _linked_account(
+        settings, people, own_value=20_000.0, cash=80_000.0, broker_cash=40_000.0
+    )  # 100,000 before, 60,000 now
+    _services_with_brokers(client, {pf: broker})
+    r = _confirm(client, people["alice"], pf)
+    assert r.status_code == 409 and "drawdown 40.00%" in r.text
+
+
+def test_the_rules_read_a_foreign_plan_at_one_conversion(client, settings, people):
+    """A 10% cap of a EUR book holds 10% of its value in a USD stock, not
+    twice that because the price was converted a second time."""
+    from tests.unit.test_manual_orders import WorkingBroker
+
+    pf = _euro_book_holding_dollars(settings, people, rate=2.0)
+    with SqliteState(settings.state.path) as state:
+        scope = Scope(user_id=people["alice"]["id"], role=people["alice"]["role"])
+        PortfolioRepository(state).set_risk_policy(scope, pf, {"max_weight_per_ticker": 0.1})
+    _services_with_brokers(client, {pf: WorkingBroker(cash=50_000.0)})
+    r = _confirm(client, people["alice"], pf, weight=0.5)
+    assert r.status_code == 200, r.text
+    alice = people["alice"]["headers"]
+    [ticket] = client.get(f"/api/tickets?portfolio_id={pf}", headers=alice).json()["items"]
+    euros = ticket["quantity"] * ticket["reference_price"] / 2.0
+    assert 4_500.0 < euros <= 5_000.0 + 1e-6
+
+
+def test_a_plans_buys_meet_the_rules_at_one_conversion(client, settings, people):
+    """REQ-LEAD-PLAN-3: a regular investing plan's buy at a broker is judged
+    as a planned trade is, in the share's own currency, and written once."""
+    from tests.unit.test_manual_orders import WorkingBroker
+
+    pf = _euro_book_holding_dollars(settings, people, rate=2.0)
+    with SqliteState(settings.state.path) as state:
+        scope = Scope(user_id=people["alice"]["id"], role=people["alice"]["role"])
+        PortfolioRepository(state).set_risk_policy(scope, pf, {"max_weight_per_ticker": 0.1})
+    _services_with_brokers(client, {pf: WorkingBroker(cash=50_000.0)})
+    day = today(SYSTEM_CLOCK)
+    buy: dict = {"plan_id": "p1", "due": day, "as_of": day, "reason": "monthly", "ask": True}
+    execution = client.app.state.services.execution
+    first = execution.plan_buys(pf, {"UP.US": ("invest:p1:1", 1_000.0)}, **buy)
+    again = execution.plan_buys(pf, {"UP.US": ("invest:p1:1", 1_000.0)}, **buy)
+    assert first["UP.US"].ticket_id is not None
+    assert again["UP.US"].ticket_id == first["UP.US"].ticket_id
+    alice = people["alice"]["headers"]
+    [ticket] = client.get(f"/api/tickets?portfolio_id={pf}", headers=alice).json()["items"]
+    euros = ticket["quantity"] * ticket["reference_price"] / 2.0
+    assert 4_500.0 < euros <= 5_000.0 + 1e-6
+    # nobody set a limit on a plan's buy (REQ-EXEC-ORD-16)
+    assert (ticket["asked_order_type"], ticket["asked_limit_price"]) == ("market", None)
+
+
+def test_a_plans_buys_leave_the_owners_own_shares_out_of_the_drawdown(client, settings, people):
+    pf, broker = _linked_account(
+        settings, people, own_value=60_000.0, cash=40_000.0, broker_cash=40_000.0
+    )
+    _services_with_brokers(client, {pf: broker})
+    made = client.app.state.services.execution.plan_buys(
+        pf, {"UP.US": ("invest:p2:1", 5.0)}, plan_id="p2", due=today(SYSTEM_CLOCK),
+        as_of=today(SYSTEM_CLOCK), reason="monthly", ask=True)  # fmt: skip
+    assert made["UP.US"].shares == 5.0 and made["UP.US"].reason is None

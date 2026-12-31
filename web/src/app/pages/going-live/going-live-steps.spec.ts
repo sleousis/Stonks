@@ -74,6 +74,7 @@ function health(...portfolios: PortfolioBrokerView[]): GatewayHealthView {
 const STAGE: LiveStageView = {
   portfolio_id: 'pf_b',
   stage: 'broker_paper',
+  path: ['sim_paper', 'gateway_readonly', 'broker_paper', 'live_small', 'live_scale'],
   next_stage: 'live_small',
   real_money: false,
   history: [],

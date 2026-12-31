@@ -40,7 +40,7 @@ describe('the step list model', () => {
     const block = (id: string) => d.blocks!.find((b) => b.id === id)!;
     expect(sentenceOf(block('rsi14'), d, CATALOGUE)).toBe('Over the last 14 days.');
     expect(sentenceOf(block('buy'), d, CATALOGUE)).toBe(
-      'How hard it fell or rose is under 30 and Price is over Average price.',
+      '“How hard it fell or rose” is under 30 and “Price” is over “Average price”.',
     );
     expect(sentenceOf(block('hold'), d, CATALOGUE)).toContain('at most');
     expect(sentenceOf(block('size'), d, CATALOGUE)).toContain('100%');
@@ -95,7 +95,7 @@ describe('the step list model', () => {
 
   it('says how it sells, and "Never sells by its own rule" with no rule and no stop (REQ-FLOW-STEP-5)', () => {
     const d = doc();
-    expect(sellsWords(d)).toBe('Sells when the sell rule says yes, or after a fall of 8%.');
+    expect(sellsWords(d)).toBe('Sells when the sell rule says yes or after a fall of 8%.');
     const hold = d.blocks!.find((b) => b.id === 'hold')!;
     delete hold.in!['sell'];
     delete hold.set!['stop_loss'];

@@ -291,6 +291,32 @@ def test_a_rate_refusal_is_a_rate_limit_not_a_failure(status):
         source.fetch_filings("AAPL.US")
 
 
+def test_a_403_for_one_page_is_told_from_a_client_edgar_refuses():
+    """The SEC answers 403 for a client that goes too fast, one it does not
+    accept and a page it does not give out. Only the last is about the page."""
+    from stonks.ingest.sources.base import RateLimitedError, is_transient
+    from stonks.ingest.sources.edgar import EdgarPageRefusedError
+
+    class _Refuses(_Session):
+        def __init__(self, needle: str) -> None:
+            super().__init__()
+            self.needle = needle
+
+        def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+            if self.needle in url:
+                self.calls.append((url, headers))
+                return _Response(403, b"")
+            return super().get(url, headers, timeout)
+
+    page = _Refuses("CIK0000789019")
+    with pytest.raises(EdgarPageRefusedError, match=r"CIK0000789019\.json only") as refused:
+        _source(page).fetch_filings("MSFT.US")
+    assert not is_transient(refused.value)
+
+    with pytest.raises(RateLimitedError, match="user_agent"):
+        _source(_Refuses("https://")).fetch_filings("MSFT.US")
+
+
 # ---- REQ-DATA-SRC-10: name, contact, pace, and the skip message -------------------
 
 
@@ -449,3 +475,190 @@ def test_a_report_after_the_xml_date_is_read_whatever_its_name():
     assert form4_has_xml(filing(date(2003, 6, 30), "edgar.htm"))
     assert form4_has_xml(filing(date(2026, 1, 5), "form4"))
     assert not form4_has_xml(filing(date(2026, 1, 5), None))
+
+
+# ---- a server that starts to refuse in the middle of a company ---------------------
+
+
+class _ManyReports(_Session):
+    """AAPL with eight Form 4 reports and a manager with eight 13F reports,
+    all in the recorded layout. After ``good`` documents the server answers
+    ``then`` to every document."""
+
+    def __init__(self, good: int = 99, then: int = 503) -> None:
+        super().__init__()
+        self.good = good
+        self.then = then
+        self.documents = 0
+
+    def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+        self.calls.append((url, headers))
+        if "/submissions/" in url:
+            holdings = "0001067983" in url
+            recent = {
+                "accessionNumber": [f"0000000001-26-{i:06d}" for i in range(8)],
+                "form": ["13F-HR" if holdings else "4"] * 8,
+                "filingDate": [f"2026-0{i + 1}-15" for i in range(8)],
+                "acceptanceDateTime": [f"2026-0{i + 1}-15T21:00:00.000Z" for i in range(8)],
+                "reportDate": ["2025-12-31"] * 8,
+                "items": [""] * 8,
+                "primaryDocument": ["form4.xml"] * 8,
+            }
+            body = {"cik": "1", "name": "A Co", "filings": {"recent": recent, "files": []}}
+            return _Response(200, json.dumps(body).encode())
+        if "/Archives/" not in url:
+            return _Response(200, (FIX / ROUTES[url]).read_bytes())
+        self.documents += 1
+        if self.documents > self.good:
+            return _Response(self.then, b"")
+        if url.endswith("index.json"):
+            items = {"directory": {"item": [{"name": "56757.xml", "type": "text.gif"}]}}
+            return _Response(200, json.dumps(items).encode())
+        name = "infotable_0001193125-26-352200.xml"
+        if url.endswith("form4.xml"):
+            name = "form4_0001140361-26-037584.xml"
+        return _Response(200, (FIX / name).read_bytes())
+
+
+def _insiders(source: EdgarDataSource) -> list[Any]:
+    return list(source.fetch_insider_filings("AAPL.US"))
+
+
+def _holdings(source: EdgarDataSource) -> list[Any]:
+    return list(source.fetch_institutional_holdings("1067983"))
+
+
+@pytest.mark.parametrize("fetch", [_insiders, _holdings])
+@pytest.mark.parametrize("status", [403, 429, 500, 503])
+def test_a_server_that_refuses_half_way_never_returns_half_the_reports(fetch, status):
+    from stonks.ingest.sources.base import RateLimitedError, SourceUnavailableError
+    from stonks.ingest.sources.edgar import EdgarPageRefusedError
+
+    assert len({r.filing_date for r in fetch(_source(_ManyReports()))}) == 8
+    session = _ManyReports(good=4, then=status)
+    # after a 403 the pages every client may read still answer here
+    expected = {403: EdgarPageRefusedError, 429: RateLimitedError}.get(
+        status, SourceUnavailableError
+    )
+    with pytest.raises(expected):
+        fetch(_source(session))
+    # one refused document with its retries, not one for every report left
+    assert session.documents <= 4 + 4
+
+
+@pytest.mark.parametrize("fetch", [_insiders, _holdings])
+def test_a_report_edgar_does_not_have_costs_only_itself(fetch):
+    session = _ManyReports(good=4, then=404)
+    rows = fetch(_source(session))
+    assert 0 < len({r.filing_date for r in rows}) < 8
+
+
+def _cover(kind: str | None, number: int | None = None, flag: str = "true") -> bytes:
+    """A 13F cover page in EDGAR's layout, with made-up values."""
+    info = f"<amendmentInfo><amendmentType>{kind}</amendmentType></amendmentInfo>" if kind else ""
+    no = f"<amendmentNo>{number}</amendmentNo>" if number is not None else ""
+    return (
+        '<?xml version="1.0"?><edgarSubmission xmlns="http://www.sec.gov/edgar/thirteenffiler">'
+        f"<formData><coverPage><isAmendment>{flag}</isAmendment>{no}{info}"
+        "</coverPage></formData></edgarSubmission>"
+    ).encode()
+
+
+@pytest.mark.parametrize(
+    ("form", "cover", "expected"),
+    [
+        ("13F-HR", _cover(None, flag="false"), ("original", None)),
+        ("13F-HR/A", _cover("RESTATEMENT", 1), ("restatement", 1)),
+        ("13F-HR/A", _cover("NEW HOLDINGS", 2), ("new_holdings", 2)),
+        # the form type and the cover page disagree in some filings, both ways
+        ("13F-HR", _cover("NEW HOLDINGS", 1), ("new_holdings", 1)),
+        ("13F-HR/A", _cover(None, flag="false"), ("unspecified", None)),
+        ("13F-HR/A", _cover("SOMETHING ELSE", 3), ("unspecified", 3)),
+        ("13F-HR/A", None, ("unspecified", None)),
+        ("13F-HR", None, ("original", None)),
+    ],
+)
+def test_the_cover_page_says_what_a_13f_report_does(form, cover, expected):
+    from stonks.ingest.sources.edgar import report_role
+
+    assert report_role(form, cover) == expected
+
+
+def test_a_13f_report_carries_the_role_of_its_cover_page(monkeypatch):
+    class _WithCover(_Session):
+        def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+            if url.endswith("/000119312526352200/primary_doc.xml"):
+                return _Response(200, _cover("RESTATEMENT", 1))
+            return super().get(url, headers, timeout)
+
+    rows = _source(_WithCover()).fetch_institutional_holdings("1067983", since=date(2026, 8, 1))
+    assert {(r.report_role, r.amendment_number) for r in rows} == {("restatement", 1)}
+    # a cover page EDGAR does not have costs nothing: the form type decides
+    rows = _source().fetch_institutional_holdings("1067983", since=date(2026, 8, 1))
+    assert len(rows) == 3 and {r.report_role for r in rows} == {"original"}
+
+
+ARCHIVE = "https://www.sec.gov/Archives/edgar/data/320193/000032019326000001"
+
+
+def _filing(url: str | None) -> Any:
+    from stonks.ingest.filing_schemas import CorporateFilingRow
+
+    return CorporateFilingRow(
+        accession_number="0000320193-26-000001",
+        ticker="AAPL.US",
+        issuer_cik="0000320193",
+        form="10-K",
+        filing_date=date(2026, 1, 30),
+        known_at=datetime(2026, 1, 30, 21),
+        url=url,
+    )
+
+
+class _Document(_Session):
+    def __init__(self, body: bytes) -> None:
+        super().__init__()
+        self.body = body
+
+    def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+        self.calls.append((url, headers))
+        return _Response(200, self.body)
+
+
+def test_the_main_document_of_a_filing_is_read_as_text():
+    session = _Document("<p>Securities. Caf\u00e9 \u201csales\u201d</p>".encode())
+    source = _source(session)
+    assert "Caf\u00e9" in source.fetch_filing_document(_filing(f"{ARCHIVE}/a10-k.htm"))
+    assert session.calls[0][1]["User-Agent"] == AGENT
+    old = _source(_Document("<p>Securities. \u201csales\u201d</p>".encode("cp1252")))
+    assert "\u201csales\u201d" in old.fetch_filing_document(_filing(f"{ARCHIVE}/a10-k.htm"))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        None,
+        "https://example.org/Archives/edgar/data/320193/000032019326000001/a.htm",
+        "https://www.sec.gov/files/320193/000032019326000001/a.htm",
+        f"{ARCHIVE}/../../../../a.htm",
+        f"{ARCHIVE}/%2e%2e/a.htm",
+        f"{ARCHIVE}/a.htm?x=1",
+        f"{ARCHIVE}/a.pdf",
+        f"{ARCHIVE}/a.txt",
+    ],
+)
+def test_only_a_page_of_the_archive_is_asked_for(url):
+    from stonks.ingest.sources.edgar import EdgarNoTextError
+
+    session = _Document(b"")
+    with pytest.raises(EdgarNoTextError):
+        _source(session).fetch_filing_document(_filing(url))
+    assert session.calls == []
+
+
+def test_every_source_of_the_process_shares_one_pace():
+    """The SEC counts requests per address, and the backfill, an ingest job
+    and a person reading a filing each hold their own source."""
+    one, two = EdgarDataSource(user_agent=AGENT), EdgarDataSource(user_agent=AGENT)
+    assert one._pace is two._pace
+    assert _source()._pace is not one._pace  # a test clock keeps its own

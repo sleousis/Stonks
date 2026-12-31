@@ -9,12 +9,17 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { SavedScreenView, ScreenAlertSet, ScreenAlertView } from '../../api/models';
+import type {
+  SavedScreenView,
+  ScreenAlertEventView,
+  ScreenAlertSet,
+  ScreenAlertView,
+} from '../../api/models';
 import { ScreenerService } from '../../api/screener.service';
 import { SessionService } from '../../core/auth/session.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatDateTime } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
+import { undoDelete } from '../../core/notify/undo';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { msg, t } from '../../core/i18n/translate';
@@ -50,9 +55,10 @@ export function alertBody(when: string): ScreenAlertSet {
 
 /**
  * Screen alerts (roadmap 23.17): a saved screen runs after each data
- * refresh and notifies you about names that newly match, through your
- * notification channels. Notify only: nothing trades. Shown under your
- * saved screens on the screener page.
+ * refresh and notifies you about names that newly match, and about names
+ * that drop out when you ask for it, through your notification channels.
+ * Notify only: nothing trades. Shown under your saved screens on the
+ * screener page.
  */
 @Component({
   selector: 'app-screen-alerts',
@@ -114,6 +120,20 @@ export function alertBody(when: string): ScreenAlertSet {
                       'The last run failed: {error}' | t: { error: (e | t) }
                     }}</span>
                   }
+                  @if (a) {
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        [checked]="a.notify_dropped"
+                        [disabled]="!canEdit() || busy() === s.id"
+                        (change)="setDropped(s, a, $any($event.target))"
+                      />
+                      <span
+                        >{{ 'Also tell me when names drop out' | t
+                        }}<span class="visually-hidden"> ({{ s.name }})</span></span
+                      >
+                    </label>
+                  }
                 </div>
                 <div class="alert-actions">
                   <label class="visually-hidden" [for]="'alert-when-' + s.id">{{
@@ -159,19 +179,22 @@ export function alertBody(when: string): ScreenAlertSet {
         <app-permission-note permission="notifications.manage" />
 
         @if (events.hasValue() && events.value().items.length) {
-          <h3 class="events-title">{{ 'New names found' | t }}</h3>
+          <h3 class="events-title">{{ 'What your alerts found' | t }}</h3>
           <ul class="events">
             @for (e of events.value().items; track e.id) {
               <li>
                 <span class="num when">{{ day(e.as_of) }}</span>
                 <span class="event-text"
                   ><strong>{{ e.screen_name || ('A deleted screen' | t) }}</strong>
-                  <span class="tickers">
-                    @for (t of e.tickers; track t) {
-                      <span class="ticker-tag">{{ t }}</span>
-                    }
-                  </span></span
-                >
+                  @for (group of names(e); track group.label) {
+                    <span class="tickers">
+                      <span class="group">{{ group.label | t }}</span>
+                      @for (ticker of group.tickers; track ticker) {
+                        <span class="ticker-tag">{{ ticker }}</span>
+                      }
+                    </span>
+                  }
+                </span>
               </li>
             }
           </ul>
@@ -267,7 +290,14 @@ export function alertBody(when: string): ScreenAlertSet {
     .tickers {
       display: flex;
       flex-wrap: wrap;
+      align-items: baseline;
       gap: var(--space-1);
+    }
+    /* New or Dropped out, in one narrow column so the tickers line up. */
+    .group {
+      min-width: 6.5rem;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
     }
     @include bp.phone {
       .alert {
@@ -285,7 +315,6 @@ export function alertBody(when: string): ScreenAlertSet {
 export class ScreenAlerts {
   private readonly api = inject(ScreenerService);
   private readonly session = inject(SessionService);
-  private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
 
   /** Your saved screens (the page loads them). */
@@ -293,7 +322,7 @@ export class ScreenAlerts {
 
   protected readonly weekdays = WEEKDAYS;
   protected readonly intro = msg(
-    "A saved screen can tell you when new names start to match. It runs after each data refresh. The first run only notes today's matches. Choose where alerts go in",
+    "A saved screen can tell you when new names start to match, and when names drop out. It runs after each data refresh. The first run only notes today's matches. Choose where alerts go in",
   );
   protected readonly busy = signal<string | null>(null);
   protected readonly alerts = resource({ loader: () => this.api.alerts() });
@@ -307,12 +336,25 @@ export class ScreenAlerts {
     return cadenceLabel(a);
   }
 
+  /** The names an alert reported, new ones first, then the ones that left. */
+  protected names(e: ScreenAlertEventView): { label: string; tickers: readonly string[] }[] {
+    return [
+      { label: msg('New'), tickers: e.tickers },
+      { label: msg('Dropped out'), tickers: e.dropped ?? [] },
+    ].filter((group) => group.tickers.length > 0);
+  }
+
   protected day(value: string): string {
     return formatDate(value);
   }
 
   protected moment(value: string): string {
     return formatDateTime(value);
+  }
+
+  /** Read the alerts again, after a screen came back. */
+  reload(): void {
+    this.alerts.reload();
   }
 
   /** Whether the saved screen has an alert, so deleting it can say so. */
@@ -342,16 +384,50 @@ export class ScreenAlerts {
     }
   }
 
+  protected async setDropped(
+    screen: SavedScreenView,
+    alert: ScreenAlertView,
+    box: HTMLInputElement,
+  ): Promise<void> {
+    const on = box.checked;
+    this.busy.set(screen.id);
+    try {
+      await this.api.setAlert(screen.id, {
+        cadence: alert.cadence,
+        weekday: alert.weekday,
+        enabled: alert.enabled,
+        notify_dropped: on,
+      });
+      this.toasts.success(
+        on
+          ? t('{name} also tells you about names that drop out.', { name: screen.name })
+          : t('{name} tells you about new names only.', { name: screen.name }),
+      );
+      this.alerts.reload();
+    } catch {
+      // The error interceptor already showed the API's message. Put the box back.
+      box.checked = !on;
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** At once, with Undo (REQ-UX-SAFE-9): the names it knows come back too. */
   protected async remove(screen: SavedScreenView): Promise<void> {
-    const ok = await this.confirm.confirm({
-      title: t('Remove the alert on {name}?', { name: screen.name }),
-      message: t('The screen stays. A new alert starts again from the names that match then.'),
-      confirmLabel: t('Remove alert'),
-    });
-    if (!ok) return;
     this.busy.set(screen.id);
     try {
       await this.api.deleteAlert(screen.id);
+      const name = t('The alert on {name}', { name: screen.name });
+      this.toasts.success(
+        t('Removed the alert on {name}.', { name: screen.name }),
+        undefined,
+        undoDelete(
+          this.toasts,
+          name,
+          () => this.api.restoreAlert(screen.id),
+          () => this.alerts.reload(),
+        ),
+      );
       this.alerts.reload();
     } catch {
       // The error interceptor already showed the API's message.

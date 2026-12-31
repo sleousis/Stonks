@@ -54,6 +54,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#lab">lab</a></li>
     <li><a href="#lab-worker">lab-worker</a></li>
     <li><a href="#live">live</a></li>
+    <li><a href="#live-prices">live-prices</a></li>
     <li><a href="#market">market</a></li>
     <li><a href="#model-versions">model-versions</a></li>
     <li><a href="#notifications">notifications</a></li>
@@ -68,7 +69,9 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#portfolio">portfolio</a></li>
     <li><a href="#price-alerts">price-alerts</a></li>
     <li><a href="#push">push</a></li>
+    <li><a href="#raw-trades">raw trades</a></li>
     <li><a href="#reconcile">reconcile</a></li>
+    <li><a href="#records">records</a></li>
     <li><a href="#requests">requests</a></li>
     <li><a href="#retirement-choices">retirement-choices</a></li>
     <li><a href="#risk">risk</a></li>
@@ -89,6 +92,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#tca">tca</a></li>
     <li><a href="#telegram">telegram</a></li>
     <li><a href="#ticks">ticks</a></li>
+    <li><a href="#today">today</a></li>
     <li><a href="#universes">universes</a></li>
     <li><a href="#watchlists">watchlists</a></li>
     <li><a href="#whats-new">whats-new</a></li>
@@ -300,6 +304,11 @@ export TOKEN=stk_...</code></pre>
   <p>Set <code>$PORTFOLIO_ID</code> first.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/portfolios/$PORTFOLIO_ID/live/path" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="live-prices">live-prices</h2>
+  <h3>Get Live Price Access</h3>
+  <p><code>GET /api/live-prices/access</code>. It needs the <code>settings.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/live-prices/access" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="market">market</h2>
   <h3>Get Breadth</h3>
   <p><code>GET /api/market/breadth</code>. It needs the <code>data.read</code> permission.</p>
@@ -326,9 +335,9 @@ export TOKEN=stk_...</code></pre>
   <pre tabindex="0"><code>curl -s "$STONKS/api/ops/logs" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="options">options</h2>
-  <h3>List Strategies</h3>
-  <p><code>GET /api/options/strategies</code>. It needs the <code>data.read</code> permission.</p>
-  <pre tabindex="0"><code>curl -s "$STONKS/api/options/strategies" \
+  <h3>List Option Runs</h3>
+  <p><code>GET /api/options/runs</code>. It needs the <code>data.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/options/runs" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="orders">orders</h2>
   <h3>Place a paper order</h3>
@@ -415,10 +424,20 @@ export TOKEN=stk_...</code></pre>
   <p><code>GET /api/push/vapid-key</code>. Any signed-in user may call it.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/push/vapid-key" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="raw-trades">raw trades</h2>
+  <h3>Get Raw Trades</h3>
+  <p><code>GET /api/raw-trades</code>. It needs the <code>operations.run</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/raw-trades" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="reconcile">reconcile</h2>
   <h3>List Reconcile Reports</h3>
   <p><code>GET /api/reconcile/reports</code>. It needs the <code>data.read</code> permission.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/reconcile/reports" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="records">records</h2>
+  <h3>Get Publishing</h3>
+  <p><code>GET /api/records/publishing</code>. It needs the <code>data.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/records/publishing" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="requests">requests</h2>
   <h3>What became of a POST, by its Idempotency-Key</h3>
@@ -520,6 +539,11 @@ export TOKEN=stk_...</code></pre>
   <h3>List Ticks</h3>
   <p><code>GET /api/ticks</code>. Any signed-in user may call it.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/ticks" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="today">today</h2>
+  <h3>Get Today Markets</h3>
+  <p><code>GET /api/today/markets</code>. It needs the <code>data.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/today/markets" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="universes">universes</h2>
   <h3>List Universes</h3>

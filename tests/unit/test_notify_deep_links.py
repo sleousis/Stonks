@@ -42,6 +42,8 @@ PASS_THROUGHS = {
     ("src/stonks/notify/channels.py", "message.deep_link"),  # a Message into the webhook body
     # A What's new note's page, not a notification: tools/whats_new.py checks it against the menu.
     ("src/stonks/app/whats_new.py", "n.link"),
+    # A quoted passage in the SEC archive, not a notification: test_filing_text.py checks it.
+    ("src/stonks/app/filing_text.py", "passage_link(filing.url or '', p.text)"),
     # An invite's one-time sign-up link, not a notification: the API hands it
     # to the admin once (REQ-UX-HELP-8), and test_invites.py checks its page.
     ("src/stonks/api/routers/auth.py", "invite.url"),
@@ -50,6 +52,9 @@ PASS_THROUGHS = {
     ("src/stonks/notify/service.py", "link if isinstance(link, str) else None"),  # stored row
     ("src/stonks/notify/worker.py", "note['deep_link']"),  # the outbox row
     ("src/stonks/production/tick.py", "deep_link"),  # an argument, written by its callers
+    # A page an assistant answer already links to, not a notification: the
+    # terminal prints it, and link_of keeps only a path of the console.
+    ("src/stonks/terminal/events.py", "link_of(page) if isinstance(page, Mapping) else ''"),
 }
 
 

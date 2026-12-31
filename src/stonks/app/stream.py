@@ -97,8 +97,9 @@ class StreamHealthView(BaseModel):
     delayed_events: int = 0
     #: The source sent delayed data and nothing live.
     delayed_only: bool = False
-    #: Symbols subscribed, the configured cap and how many were refused
-    #: for it (REQ-ADV-STREAM-17).
+    #: Subscriptions in use as the vendor counts them (a ticker with trades
+    #: and quotes counts twice, REQ-LEAD-LIVE-3), the configured cap and how
+    #: many tickers were refused for it (REQ-ADV-STREAM-17).
     symbols: int = 0
     symbol_limit: int | None = None
     symbols_refused: int = 0
@@ -201,14 +202,26 @@ INTRADAY_PNL_OFF = (
 
 
 STREAMING_OFF = (
-    "Price streams are turned off, which is the default. Prices come from the daily and "
-    "intraday ingest."
+    "Real-time prices are turned off, so prices come from the daily and intraday ingest. An admin "
+    "turns them on with Real-time prices on in System settings."
 )
-STREAMING_ON = "Price streams are turned on. They run inside the intraday engine."
+STREAMING_ON = "Real-time prices are turned on."
+#: What the app's real-time prices do now (``StreamHostService.state``).
+LIVE_PRICES_NOTES: dict[str, str] = {
+    "live": (
+        "Real-time prices come in for what the holder of the data key trades, holds and watches."
+    ),
+    "no_symbols": (
+        "Real-time prices are on and start with the first order, holding, price alert or watchlist."
+    ),
+    "no_key": "This install has no key for real-time prices, so prices are end of day.",
+    "not_included": "The data plan of this install has no real-time prices, so prices are end of day.",
+    "failed": "The real-time prices failed and start again by themselves. Daily prices still work.",
+}
 
 ENGINE_OFF = (
-    "The intraday engine is turned off, which is the default, so nothing trades during the day. "
-    "The daily trading run does not need it. An admin turns it on with Intraday engine on in "
+    "Intraday trading is turned off for this install, so nothing trades during the day. "
+    "The daily trading run does not need it. An admin turns it on with Intraday trading on in "
     "System settings."
 )
 _NOTES: dict[str, str] = {
@@ -236,8 +249,7 @@ def engine_note(state: str, *, books: int, problem: str | None = None) -> str:
             return f"The engine will not start. {problem}"
         if books == 0:
             return (
-                "The engine is on but has no intraday portfolio to trade. Add one to the server "
-                "configuration ([[engine.books]])."
+                "No portfolio trades during the day. Set one up on the page of a paper portfolio."
             )
     return _NOTES[state]
 
@@ -332,7 +344,7 @@ def stream_health_view(
         ),
         delayed_events=h.delayed_events,
         delayed_only=h.delayed_only,
-        symbols=len(h.tickers),
+        symbols=h.symbols or len(h.tickers),
         symbol_limit=h.symbol_limit,
         symbols_refused=len(h.symbols_refused),
         tickers=list(h.tickers) if admin else None,
@@ -446,12 +458,15 @@ class StreamService:
         clock: Callable[[], datetime] | None = None,
         calendar_for: CalendarFor = get_calendar,
         hosted: Callable[[], tuple[StreamHealth | None, bool]] | None = None,
+        live_prices: Callable[[], str] | None = None,
     ) -> None:
         self._ctx = ctx
         self._clock = clock or (lambda: datetime.now(UTC))
         self._calendar_for = calendar_for
         #: The in-app stream's health and whether it runs (``StreamHostService``).
         self._hosted = hosted
+        #: What the app's real-time prices do now (``StreamHostService.state``).
+        self._live_prices = live_prices
 
     def status(self, principal: Principal) -> StreamStatusView:
         require(principal, Permission.READ)
@@ -490,7 +505,7 @@ class StreamService:
             engine_note=engine_note(state, books=len(engine.books), problem=problem),
             engine_problem=problem,
             streaming_enabled=settings.enabled,
-            streaming_note=STREAMING_ON if settings.enabled else STREAMING_OFF,
+            streaming_note=self._streaming_note(settings.enabled),
             source=settings.source,
             deadman_minutes=monitor.deadman_minutes,
             stale_after_seconds=monitor.stale_after_seconds,
@@ -498,6 +513,12 @@ class StreamService:
             intraday_pnl=self._pnl_view(),
             app_stream=self._app_stream(now, admin),
         )
+
+    def _streaming_note(self, enabled: bool) -> str:
+        if not enabled:
+            return STREAMING_OFF
+        state = self._live_prices() if self._live_prices is not None else ""
+        return LIVE_PRICES_NOTES.get(state, STREAMING_ON)
 
     def _app_stream(self, now: datetime, admin: bool) -> StreamHealthView | None:
         if self._hosted is None:

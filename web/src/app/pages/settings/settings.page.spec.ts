@@ -4,7 +4,13 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import type { BrokerInfo, CostModelPreset, DataSourceInfo, MeView } from '../../api/models';
+import type {
+  BrokerInfo,
+  CostModelPreset,
+  DataSourceInfo,
+  MeView,
+  PublishingView,
+} from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { FeatureFlagsService } from '../../core/features/feature-flags.service';
@@ -19,6 +25,8 @@ const BROKER: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: false,
+  real_money_books: 0,
+  trades_real_money: false,
 };
 const SOURCES: DataSourceInfo[] = [
   { id: 'eodhd', configured: true, default: true, detail: null, licence: 'personal' },
@@ -35,7 +43,7 @@ const COSTS: CostModelPreset[] = [
     name: 'realistic',
     description:
       "Fees and spreads like a retail broker's, by asset class. An order of shares or bonds pays " +
-      "at least 1 in the price's currency, never more than 1% of the order. Large orders also " +
+      "at least 1 in the share's currency, never more than 1% of the order. Large orders also " +
       'move the price.',
     settings: {
       default: { fee_bps: 1, half_spread_bps: 2, fee_flat: 0, fee_min: 1 },
@@ -45,6 +53,17 @@ const COSTS: CostModelPreset[] = [
     },
   },
 ];
+
+/** Whether this install may publish records: off, as it ships. */
+const PUBLISHING: PublishingView = {
+  open: false,
+  switch_on: false,
+  blockers: [{ code: 'legal_check', text: 'x' }],
+  legal_check: null,
+  data_agreement: null,
+  index_allowed: false,
+  base_url: '',
+};
 
 describe('SettingsPage', () => {
   let fixture: ComponentFixture<SettingsPage>;
@@ -82,6 +101,7 @@ describe('SettingsPage', () => {
     fixture.detectChanges();
     if (label === 'System') {
       (await nextRequest(http, '/api/settings/system')).flush({ items: [] });
+      (await nextRequest(http, '/api/records/publishing')).flush(PUBLISHING);
     }
     await tick();
     fixture.detectChanges();
@@ -189,6 +209,7 @@ describe('SettingsPage', () => {
     (await nextRequest(http, '/api/sources')).flush(SOURCES);
     (await nextRequest(http, '/api/lab/cost-models')).flush(COSTS);
     (await nextRequest(http, '/api/settings/system')).flush({ items: [] });
+    (await nextRequest(http, '/api/records/publishing')).flush(PUBLISHING);
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('System settings');
@@ -318,7 +339,33 @@ describe('SettingsPage', () => {
     expect(text).toContain('Crypto');
     // Alpaca status is only asked for when the broker is Alpaca.
     expect(text).not.toContain('Alpaca connection');
+    http.expectOne('/api/live-prices/access').flush({
+      source: 'eodhd',
+      key_holder: 'Ada',
+      answer: null,
+      everyone: false,
+      can_be_shared: true,
+    });
     http.verify();
+  });
+
+  it('names a live Interactive Brokers account, never a simulated one', async () => {
+    await setup(ADMIN, {
+      ...BROKER,
+      kind: 'ibkr',
+      paper: false,
+      allow_live: true,
+      trades_real_money: true,
+    });
+    await open('System');
+    const broker = el.querySelector('[aria-labelledby="broker-title"]')!.textContent ?? '';
+    expect(broker).toContain('Interactive Brokers');
+    expect(broker).toContain('Live');
+    expect(broker).not.toContain('Simulated');
+    // the keys it reports are Alpaca's
+    expect(broker).not.toContain('Credentials');
+    expect(el.textContent).toContain('Interactive Brokers on a live account.');
+    expect(el.textContent).not.toContain('paper money only');
   });
 
   it('checks the Alpaca connection only when the broker is Alpaca', async () => {

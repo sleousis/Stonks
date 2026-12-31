@@ -34,11 +34,10 @@ from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
 from stonks.features.momentum import is_quarter_rebalance_day, trailing_return_skip
 from stonks.portfolio.orders import orders_from_targets
-from stonks.strategies._common import LakeBarCaches
+from stonks.strategies._common import LakeBarCaches, is_fresh
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
-    is_fresh,
     lake_universe,
     parse_universe,
     session_cutoff,
@@ -187,7 +186,7 @@ class LongShortMomentum(BaseStrategy):
     ) -> list[Order]:
         day, _ = session_cutoff(as_of)
         months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months):
+        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
             return []
         shorts = self.supports_short
         longs = [t for r, t in my_picks if r > 0]

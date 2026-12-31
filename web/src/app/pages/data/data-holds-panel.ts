@@ -19,6 +19,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { keepLoaded, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState } from '../../shared/ui/states';
+import { TickerName } from '../../shared/ticker/ticker-name';
 
 type HoldReason = HeldOrderView['reason'];
 
@@ -27,6 +28,7 @@ export const HOLD_REASON: Readonly<Record<HoldReason, string>> = {
   stale_price: msg('No fresh price'),
   price_gap: msg('Two price sources disagree'),
   quarantine: msg('The newest price failed our checks'),
+  not_trading: msg('No longer trading'),
   backup_source: msg('The newest price came from a backup source'),
   source_gone: msg('Our price source gave no new prices'),
 };
@@ -56,7 +58,7 @@ export function haltTickers(h: DataHaltView): string {
 @Component({
   selector: 'app-data-holds-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, ModeStamp, ErrorState, RefreshNote],
+  imports: [TickerName, TranslatePipe, ModeStamp, ErrorState, RefreshNote],
   template: `
     @if (shown() ? null : holds.error(); as err) {
       <app-error-state
@@ -94,6 +96,7 @@ export function haltTickers(h: DataHaltView): string {
             @for (o of v.held_orders; track o.ticker) {
               <li>
                 <strong class="ticker">{{ o.ticker }}</strong>
+                <app-ticker-name inline [ticker]="o.ticker" />
                 <span>{{ reason[o.reason] | t }}</span>
                 <ul class="books" [attr.aria-label]="'Portfolios' | t">
                   @for (b of o.books; track b.portfolio_id) {

@@ -7,10 +7,13 @@ and ``.../economic-events-data-api``):
 - ``GET /calendar/earnings?from&to&symbols&fmt=json``: ``{"earnings": [{code,
   report_date, date, before_after_market, currency, actual, estimate,
   difference, percent}]}``. ``date`` is the fiscal period end.
-- ``GET /calendar/dividends?filter[date_from]&filter[date_to]&filter[symbol]
-  &page[limit]&page[offset]``: ``{"data": [{date, symbol}], "links":
-  {"next"}}``. Always JSON. Only the ex-date and symbol are documented;
-  amounts and other dates are read when present.
+- ``GET /calendar/dividends``: ``{"data": [{date, symbol}], "links":
+  {"next"}}``, paged by ``page[limit]`` and ``page[offset]``. It needs
+  ``filter[symbol]`` (with ``filter[date_from]`` and ``filter[date_to]`` as
+  bounds) or ``filter[date_eq]``, one exact day. A window without a symbol is
+  answered with HTTP 422, so the whole market is asked a day at a time.
+  Always JSON. Only the ex-date and symbol are documented; amounts and other
+  dates are read when present.
 - ``GET /economic-events?from&to&country&limit&offset&fmt=json``: a list of
   ``{type, comparison, period, country, date, actual, previous, estimate,
   change, change_percentage}``. ``country`` is ISO alpha-2 and ``date`` is
@@ -40,6 +43,7 @@ from stonks.ingest.sources.eodhd import (
     _log_unknown_vendor_value,
     _parse_date,
 )
+from stonks.ingest.sources.paging import Page, PageLimitError, read_pages
 
 #: Tickers per ``/calendar/earnings`` request (keeps the URL short).
 EARNINGS_SYMBOLS_PER_CALL = 50
@@ -204,27 +208,31 @@ def fetch_earnings(
 
 
 def _dividend_pages(get: Getter, params: dict[str, str]) -> list[DividendEventRow]:
-    out: list[DividendEventRow] = []
-    offset = 0
-    while True:
+    def page(offset: int) -> Page[DividendEventRow]:
         payload = get(
             "/calendar/dividends",
             {**params, "page[limit]": str(PAGE_LIMIT), "page[offset]": str(offset)},
         )
-        page = list(parse_dividend_calendar(payload))
-        out.extend(page)
-        if len(_dividend_items(payload)) < PAGE_LIMIT:
-            return out
-        offset += PAGE_LIMIT
+        return Page(rows=list(parse_dividend_calendar(payload)), items=_dividend_items(payload))
+
+    return list(read_pages(page, what="the dividend calendar", limit=PAGE_LIMIT))
 
 
 def fetch_dividends(
     get: Getter, start: date, end: date, tickers: Sequence[str] | None
 ) -> list[DividendEventRow]:
-    base = {"filter[date_from]": start.isoformat(), "filter[date_to]": end.isoformat()}
-    if tickers is None:
-        return _dividend_pages(get, base)
+    """Dividend dates from ``start`` to ``end``: one call a day for the whole
+    market, or one a ticker, whichever takes fewer calls for ``tickers``."""
     out: list[DividendEventRow] = []
+    days = (end - start).days + 1
+    if tickers is None or len(tickers) > days:
+        wanted = None if tickers is None else set(tickers)
+        for i in range(days):
+            day = (start + timedelta(days=i)).isoformat()
+            rows = _dividend_pages(get, {"filter[date_eq]": day})
+            out.extend(r for r in rows if wanted is None or r.ticker in wanted)
+        return out
+    base = {"filter[date_from]": start.isoformat(), "filter[date_to]": end.isoformat()}
     for ticker in tickers:
         out.extend(_dividend_pages(get, {**base, "filter[symbol]": ticker}))
     return out
@@ -245,18 +253,42 @@ def fetch_economic(
     targets: list[str | None] = [c.strip().upper() for c in countries] if countries else [None]
     for country in targets:
         for lo, hi in _windows(start, end):
-            params = {"from": lo.isoformat(), "to": hi.isoformat(), "fmt": "json"}
-            if country:
-                params["country"] = country
-            offset = 0
-            while offset <= ECONOMIC_MAX_OFFSET:
-                payload = get(
-                    "/economic-events",
-                    {**params, "limit": str(PAGE_LIMIT), "offset": str(offset)},
-                )
-                page = list(parse_economic_events(payload))
-                out.extend(page)
-                if not isinstance(payload, list) or len(payload) < PAGE_LIMIT:
-                    break
-                offset += PAGE_LIMIT
+            out.extend(_economic_events(get, lo, hi, country))
     return out
+
+
+def _economic_events(
+    get: Getter, start: date, end: date, country: str | None
+) -> list[EconomicEventRow]:
+    """The events of ``start`` to ``end``. The endpoint gives out only its
+    first pages, so days with more events than that are asked for in halves."""
+    params = {"from": start.isoformat(), "to": end.isoformat(), "fmt": "json"}
+    if country:
+        params["country"] = country
+
+    def page(offset: int) -> Page[EconomicEventRow]:
+        payload = get(
+            "/economic-events", {**params, "limit": str(PAGE_LIMIT), "offset": str(offset)}
+        )
+        return Page(
+            rows=list(parse_economic_events(payload)),
+            items=payload if isinstance(payload, list) else (),
+        )
+
+    try:
+        return list(
+            read_pages(
+                page,
+                what=f"economic events from {start} to {end}",
+                limit=PAGE_LIMIT,
+                max_pages=ECONOMIC_MAX_OFFSET // PAGE_LIMIT + 1,
+            )
+        )
+    except PageLimitError:
+        if start >= end:
+            raise
+    middle = start + (end - start) // 2
+    return [
+        *_economic_events(get, start, middle, country),
+        *_economic_events(get, middle + timedelta(days=1), end, country),
+    ]

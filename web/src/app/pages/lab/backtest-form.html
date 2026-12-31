@@ -68,6 +68,11 @@
           <span class="error">{{ e }}</span>
         }
       </div>
+      <app-account-currency-field
+        idPrefix="bt"
+        [value]="form().accountCurrency"
+        (picked)="patch({ accountCurrency: $event })"
+      />
       <div class="field">
         <label for="bt-rebalance">{{ 'Rebalance every' | t }}</label>
         <input
@@ -95,6 +100,30 @@
         [errors]="errors()"
         (patch)="patch($event)"
       />
+      @if (intraday()) {
+        <div class="field span-2">
+          <label for="bt-fill-from">{{ 'Fill orders from' | t }}</label>
+          <select
+            id="bt-fill-from"
+            class="input"
+            aria-describedby="bt-fill-from-hint"
+            (change)="patch({ fillFrom: $any($event.target).value })"
+          >
+            <option value="bars" [selected]="form().fillFrom === 'bars'">
+              {{ 'The bars' | t }}
+            </option>
+            <option value="trades" [selected]="form().fillFrom === 'trades'">
+              {{ 'Stored trades, then the bars' | t }}
+            </option>
+          </select>
+          <span class="hint" id="bt-fill-from-hint">{{
+            form().fillFrom === 'trades'
+              ? ('Fills at real trades on days that are stored. The result shows how many did, next to the same test on bars alone.'
+                | t)
+              : ('Each fill is estimated from the bar it happens in.' | t)
+          }}</span>
+        </div>
+      }
     </div>
   </fieldset>
 

@@ -3,7 +3,7 @@
 Every alpaca-py type stays inside this module: the client is created with
 ``raw_data=True`` so responses are plain JSON dicts, and everything leaving
 the adapter is one of our types (``Portfolio``, ``Fill``,
-``BrokerOrderState``, ``BrokerAccount``, ``MarketClock``) or one of our
+``BrokerOrderState``, ``LiveAccountState``, ``MarketClock``) or one of our
 exceptions (``BrokerError`` & co).
 
 Idempotency: ``Order.client_id`` is sent as Alpaca's ``client_order_id``.
@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import math
 import time
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
@@ -43,13 +44,17 @@ from alpaca.trading.enums import OrderSide as AlpacaSide
 from alpaca.trading.enums import QueryOrderStatus, TimeInForce
 from alpaca.trading.requests import GetOrdersRequest, LimitOrderRequest, MarketOrderRequest
 
+from stonks.core.finite import finite_number
 from stonks.core.types import Fill, Order, OrderStatus, Portfolio
 from stonks.execution.brokers.alpaca_http import DEFAULT_TIMEOUT_SECONDS, bound_requests
 from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
     QTY_EPSILON,
     BrokerAccount,
     BrokerError,
+    BrokerOpenOrder,
     BrokerOrderState,
+    LiveAccountState,
     LiveTradingRefusedError,
     MarketClock,
     OrderRejectedError,
@@ -71,8 +76,15 @@ _log = get_logger("stonks.execution.brokers.alpaca")
 MAX_CLIENT_ORDER_ID_LEN = 128
 # Alpaca accepts up to 9 decimal places for fractional equity quantities.
 _EQUITY_QTY_INCREMENT = Decimal("0.000000001")
+#: Alpaca's code on a 403 that refuses an order (not enough buying power or
+#: shares, a wash trade), unlike a 403 for the keys.
+_REFUSED_CODE = 40310000
 _DUPLICATE_CODE = 40010001
 _OPEN_ORDERS_LIMIT = 500
+# The US pattern day trader rule: a margin account under this equity may make
+# this many day trades in five business days.
+_DAY_TRADE_RULE_EQUITY = 25_000.0
+_DAY_TRADES_ALLOWED = 3
 MAX_BACKOFF_SECONDS = 30.0
 
 _STATUS_MAP: dict[str, OrderStatus] = {
@@ -94,6 +106,10 @@ class _NotFound(Exception):
     pass
 
 
+class _Refused(Exception):
+    """Alpaca answered an order with 403 and :data:`_REFUSED_CODE`."""
+
+
 class _Unprocessable(Exception):
     pass
 
@@ -112,6 +128,9 @@ class AlpacaBroker:
         holds=False,
         why_not="it can only send market and limit orders there, not stop orders",
     )
+    #: ``OrderLookupScope``: Alpaca finds an order by client id whatever its
+    #: status, and its fills live on the order (REQ-LEAD-BRK-4).
+    order_lookup_covers = frozenset(LOOKUP_PLACES)
 
     def __init__(
         self,
@@ -244,9 +263,13 @@ class AlpacaBroker:
 
     # ---- account, market clock, order management ----------------------------
 
-    def fetch_account(self) -> BrokerAccount:
-        raw = self._call("get_account", self._client.get_account)
-        return _to_account(raw)
+    def fetch_account(self) -> LiveAccountState:
+        return _to_live_account(self._call("get_account", self._client.get_account))
+
+    def fetch_trading_status(self) -> BrokerAccount:
+        """The balances with Alpaca's own flags: is the account active, is
+        trading blocked."""
+        return _to_account(self._call("get_account", self._client.get_account))
 
     def get_market_clock(self) -> MarketClock:
         raw = self._call("get_clock", self._client.get_clock)
@@ -257,16 +280,11 @@ class AlpacaBroker:
             next_close=_require_ts(raw, "next_close"),
         )
 
-    def list_open_orders(self) -> list[BrokerOrderState]:
+    def open_orders(self) -> list[BrokerOpenOrder]:
+        """Every working order in the account, those placed by hand too."""
         request = GetOrdersRequest(status=QueryOrderStatus.OPEN, limit=_OPEN_ORDERS_LIMIT)
         raws = self._call("get_orders", self._client.get_orders, request)
-        states: list[BrokerOrderState] = []
-        for raw in raws:
-            try:
-                states.append(self._to_state(raw))
-            except UnsupportedTickerError:
-                _log.warning("alpaca.open_order.unsupported", symbol=raw.get("symbol"))
-        return states
+        return [_to_open_order(self._to_state(raw)) for raw in raws]
 
     def cancel_order(self, client_id: str) -> bool:
         """Cancel one working order by our client_id. Returns False when the
@@ -282,7 +300,7 @@ class AlpacaBroker:
         _log.info("alpaca.order.cancelled", client_id=client_id)
         return True
 
-    def cancel_all_orders(self) -> int:
+    def cancel_all(self) -> int:
         """Cancel every open order on the account; returns how many Alpaca
         accepted for cancellation."""
         responses: list[Any] = self._call("cancel_orders", self._client.cancel_orders) or []
@@ -295,11 +313,15 @@ class AlpacaBroker:
     def _ensure_account_can_trade(self) -> None:
         if self._account_ok:
             return
-        account = self.fetch_account()
+        account = self.fetch_trading_status()
         if account.trading_blocked:
-            raise OrderRejectedError("Alpaca account is blocked from trading")
+            raise OrderRejectedError(
+                "Alpaca account is blocked from trading", reason="account_blocked"
+            )
         if not account.can_trade:
-            raise OrderRejectedError(f"Alpaca account status is {account.status!r}, not ACTIVE")
+            raise OrderRejectedError(
+                f"Alpaca account status is {account.status!r}, not ACTIVE", reason="account_blocked"
+            )
         self._account_ok = True
 
     def _asset(self, symbol: str) -> dict[str, Any]:
@@ -326,7 +348,8 @@ class AlpacaBroker:
         if qty > available + QTY_EPSILON:
             raise OrderRejectedError(
                 f"sell of {qty} {order.ticker} exceeds the available position of {available}; "
-                "refusing to open a short"
+                "refusing to open a short",
+                reason="not_enough_shares",
             )
 
     def _ensure_shortable(self, order: Order, symbol: str) -> None:
@@ -335,15 +358,22 @@ class AlpacaBroker:
         if not self.allow_short:
             raise OrderRejectedError(
                 f"short sale of {order.ticker} refused: short selling is off "
-                "(brokers.alpaca.allow_short)"
+                "(brokers.alpaca.allow_short)",
+                reason="short_off",
             )
         if is_crypto_ticker(order.ticker):
-            raise OrderRejectedError(f"{order.ticker}: Alpaca does not short crypto")
+            raise OrderRejectedError(
+                f"{order.ticker}: Alpaca does not short crypto", reason="short_off"
+            )
         asset = self._asset(symbol)
         if not asset.get("shortable", False):
-            raise OrderRejectedError(f"{order.ticker} is not shortable at Alpaca")
+            raise OrderRejectedError(
+                f"{order.ticker} is not shortable at Alpaca", reason="no_short"
+            )
         if not asset.get("easy_to_borrow", False):
-            raise OrderRejectedError(f"{order.ticker} is hard to borrow at Alpaca")
+            raise OrderRejectedError(
+                f"{order.ticker} is hard to borrow at Alpaca", reason="no_short"
+            )
 
     # ---- internals ----------------------------------------------------------
 
@@ -352,14 +382,15 @@ class AlpacaBroker:
         """Checks that need no API call; returns the Alpaca symbol."""
         symbol = to_alpaca_symbol(order.ticker)
         if len(order.client_id) > MAX_CLIENT_ORDER_ID_LEN:
-            raise BrokerError(
+            raise OrderRejectedError(
                 f"client_id longer than {MAX_CLIENT_ORDER_ID_LEN} chars is not accepted "
                 f"by Alpaca: {order.client_id!r}"
             )
         if order.order_type not in ("market", "limit"):
-            raise BrokerError(
+            raise OrderRejectedError(
                 f"order_type {order.order_type!r} is not supported by the Alpaca broker "
-                "(market and limit only; stop orders need a stop price)"
+                "(market and limit only; stop orders need a stop price)",
+                reason="order_type",
             )
         return symbol
 
@@ -378,6 +409,14 @@ class AlpacaBroker:
                     "but the order could not be fetched"
                 ) from None
             return raw
+        except _Refused as exc:
+            # a retry after a lost answer can be refused because the first
+            # try holds the money: the order is only refused when Alpaca
+            # does not have it
+            raw = self._fetch_order(order.client_id)
+            if raw is not None:
+                return raw
+            raise OrderRejectedError(f"Alpaca rejected order {order.client_id!r}: {exc}") from None
         except _Unprocessable as exc:
             raise OrderRejectedError(f"Alpaca rejected order {order.client_id!r}: {exc}") from None
 
@@ -388,7 +427,9 @@ class AlpacaBroker:
         crypto = is_crypto_ticker(order.ticker)
         asset = self._asset(symbol)
         if not asset.get("tradable", False) or str(asset.get("status", "")).lower() != "active":
-            raise OrderRejectedError(f"{order.ticker} is not tradable at Alpaca")
+            raise OrderRejectedError(
+                f"{order.ticker} is not tradable at Alpaca", reason="not_offered"
+            )
         # Short sales are whole shares only.
         fit_asset = {**asset, "fractionable": False} if _is_short_sale(order) else asset
         qty = _fit_quantity(order, fit_asset, crypto)
@@ -404,7 +445,9 @@ class AlpacaBroker:
         if order.order_type == "market":
             return MarketOrderRequest(**common), qty
         if order.limit_price is None:
-            raise OrderRejectedError(f"limit order {order.client_id!r} has no limit price")
+            raise OrderRejectedError(
+                f"limit order {order.client_id!r} has no limit price", reason="incomplete"
+            )
         limit_price = _fit_limit_price(float(order.limit_price), asset, crypto, order.side)
         return LimitOrderRequest(limit_price=limit_price, **common), qty
 
@@ -436,7 +479,7 @@ class AlpacaBroker:
         return BrokerOrderState(
             client_id=raw["client_order_id"],
             broker_order_id=str(raw["id"]),
-            ticker=from_alpaca_symbol(raw["symbol"], asset_class=raw.get("asset_class")),
+            ticker=_ticker_of(raw),
             side="buy" if str(raw["side"]).lower() == "buy" else "sell",
             status=map_status(str(raw["status"]), filled_qty),
             quantity=float(raw.get("qty") or 0.0),
@@ -473,6 +516,8 @@ class AlpacaBroker:
                     raise _NotFound(message) from None
                 if status == 422:
                     raise _Unprocessable(message) from None
+                if op == "submit_order" and status == 403 and code == _REFUSED_CODE:
+                    raise _Refused(message) from None
                 retryable = status is not None and (status == 429 or status >= 500)
                 error = f"alpaca {op} failed (HTTP {status}): {message}"
             except (requests.ConnectionError, requests.Timeout) as exc:
@@ -503,6 +548,16 @@ def fill_time(raw: dict[str, Any]) -> datetime:
     return _parse_ts(raw.get("filled_at")) or _parse_ts(raw.get("updated_at")) or datetime.now(UTC)
 
 
+def _ticker_of(raw: dict[str, Any]) -> str:
+    """The order's ticker, or Alpaca's own symbol when it is not one of ours
+    (an option, say). The order is there either way, so reading it must never
+    look like a refusal."""
+    try:
+        return from_alpaca_symbol(raw["symbol"], asset_class=raw.get("asset_class"))
+    except UnsupportedTickerError:
+        return str(raw["symbol"])
+
+
 def _is_short_sale(order: Order) -> bool:
     return order.side == "sell" and order.position_effect == "open"
 
@@ -522,7 +577,8 @@ def _fit_quantity(order: Order, asset: dict[str, Any], crypto: bool) -> float:
     if fitted <= 0 or fitted < minimum:
         raise OrderRejectedError(
             f"quantity {order.quantity} of {order.ticker} is below the minimum tradable "
-            f"size {minimum} (increment {increment})"
+            f"size {minimum} (increment {increment})",
+            reason="too_small",
         )
     if fitted != qty:
         _log.info(
@@ -574,6 +630,70 @@ def _to_account(raw: dict[str, Any]) -> BrokerAccount:
         trading_blocked=blocked,
         pattern_day_trader=bool(raw.get("pattern_day_trader", False)),
     )
+
+
+def _to_live_account(raw: dict[str, Any]) -> LiveAccountState:
+    """Alpaca's account as every broker states one. No cash or no equity is
+    an error: a rule must never read it as an empty account."""
+
+    def need(key: str) -> float:
+        value = finite_number(raw.get(key))
+        if value is None:
+            raise BrokerError(f"Alpaca reported no {key} for the account")
+        return value
+
+    cash, equity = need("cash"), need("equity")
+    currency = str(raw.get("currency") or "USD")
+    multiplier = finite_number(raw.get("multiplier"))
+    margin = multiplier is not None and multiplier > 1
+    initial = finite_number(raw.get("initial_margin")) or 0.0
+    maintenance = finite_number(raw.get("maintenance_margin")) or 0.0
+    # what a cash account may spend without waiting: the settled part
+    spendable = finite_number(raw.get("non_marginable_buying_power"))
+    settled = cash if spendable is None else min(cash, spendable)
+    day_trades = finite_number(raw.get("daytrade_count"))
+    counted = margin and day_trades is not None and equity < _DAY_TRADE_RULE_EQUITY
+    return LiveAccountState(
+        equity=equity,
+        cash=cash,
+        settled_cash=settled,
+        available_funds=equity - initial if margin else settled,
+        buying_power=finite_number(raw.get("buying_power")) or 0.0,
+        currency=currency,
+        account_type="margin" if margin else "cash",
+        excess_liquidity=equity - maintenance if margin else None,
+        day_trades_remaining=(
+            max(0, _DAY_TRADES_ALLOWED - int(day_trades))
+            if counted and day_trades is not None
+            else None
+        ),
+        initial_margin=initial,
+        maintenance_margin=maintenance,
+        cash_by_currency={currency: cash},
+        account_id=str(raw["account_number"]) if raw.get("account_number") else None,
+        reported_type=None if multiplier is None else ("margin" if margin else "cash"),
+    )
+
+
+def _to_open_order(state: BrokerOrderState) -> BrokerOpenOrder:
+    return BrokerOpenOrder(
+        broker_order_id=state.broker_order_id,
+        client_id=None if _is_uuid(state.client_id) else state.client_id,
+        ticker=state.ticker,
+        side=state.side,
+        quantity=state.quantity,
+        filled_quantity=state.filled_quantity,
+        state=state.state,
+    )
+
+
+def _is_uuid(client_id: str) -> bool:
+    """An order placed by hand gets a plain UUID from Alpaca as its client
+    id. Ours always say more."""
+    try:
+        return str(uuid.UUID(client_id)) == client_id.lower()
+    except ValueError:
+        return False
 
 
 def _parse_ts(value: Any) -> datetime | None:

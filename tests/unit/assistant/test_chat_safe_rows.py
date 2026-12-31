@@ -15,7 +15,6 @@ import pytest
 from pydantic import ValidationError
 
 from stonks.assistant import catalog, honesty, skills
-from stonks.assistant.chat_loop import EXTERNAL_WRITE, UNRESOLVED
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.prompt import SYSTEM_PROMPT, chat_system_prompt
 from stonks.assistant.tools import (
@@ -27,6 +26,7 @@ from stonks.assistant.tools import (
     _AsPrincipal,
     assistant_principal,
 )
+from stonks.assistant.turn.words import EXTERNAL_WRITE, UNRESOLVED
 
 from .chat_support import FakeBridge, harness, run
 
@@ -363,7 +363,7 @@ def test_chat_safe_9_an_unnamed_owner_is_refused_and_a_named_one_is_flagged(tmp_
     bridge = SafeBridge()
     h = harness(tmp_path, model, bridge=bridge, turn_kw={"cross_user": cross_user})
     cid = h.conversation()
-    tid = _turn(h, cid, "look")
+    tid = _turn(h, cid, "look at $X NAMED")
     assert [n for n, _ in bridge.calls] == ["get_bars"]
     rows = {r["tool"]: r for r in h.store.audit_rows(turn_ids=[tid])}
     assert rows["get_portfolio"]["status"] == "not_run"

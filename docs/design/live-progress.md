@@ -77,6 +77,7 @@ A node's `fraction`:
 3. A node with no children and a `total`: `done / total`, capped at 0.99 until the node finishes.
 4. A node with no children and no `total`: 0 while running.
 5. A legacy call `ctx.progress(f, message)` sets a floor on the root: `root.fraction = max(rolled_up, f)`, and `message` becomes the root's `detail`. With no steps at all the tree is just the root, so old handlers behave exactly as today.
+6. While the job runs, `root.fraction` is never below the highest value a snapshot already showed. A step that runs again or a later plan makes the sum smaller, and the bar waits. A stage that repeats the same work (a robustness test with several periods) counts its repeats (`run_tasks`), so its bar moves with the work.
 
 Parents plan their children up front with weights (`plan`), so the overall percent does not jump when a later stage starts. Weights are estimates of cost, not promises. Section 4 gives the defaults.
 
@@ -211,7 +212,8 @@ Labels below are the strings reporters pass. Weights are relative to siblings.
 | `lab_ensure`, `universe_ensure`, universe refresh kinds (`app/universes.py`) | "Finding members" (indeterminate), "Checking coverage" (`unit` ticker), "Fetching" (`DataEnsurer.ensure`, `total` = tickers with gaps, `unit` ticker, `detail` the ticker and range), "Writing" (`unit` batch). |
 | `ingest` (`app/ingest.py`, `ingest/pipeline.py`) | "Listing tickers" when by exchange, then "Fetching" `unit` ticker with `detail` the ticker, then "Checking quality" and "Writing" `unit` batch. Failed tickers stay soft fails and show in `detail` ("3 failed so far"). |
 | `signal_ic` (`app/signals.py`, `lab/signal_eval.py`) | "Scoring signals" `unit` date or ticker through `run_tasks`. |
-| `factor_tearsheet` (`app/factors.py`) | "Computing the factor" `unit` date, "Building the tearsheet". Factor bench runs from the CLI today; when it becomes a job it reports "Benchmarking" `unit` factor. |
+| `factor_tearsheet` (`app/factors.py`) | "Computing the factor" `unit` date, "Building the tearsheet". |
+| `factor_bench` (`app/factors.py`) | "Finding the names", "Reading prices", "Scoring the factors" `unit` factor, "Comparing the factors". |
 | `screen_run` (`app/screener.py`) | Its existing fraction callback becomes a "Screening" step with `unit` ticker. |
 | `lab_verify` (`app/lab_verify.py`) | "Verifying" `unit` run, each run's rescore inside. |
 | `model_retrain` (`app/model_versions.py`, `lifecycle/retrain.py`) | "Retraining" `unit` model through `run_tasks`. |
@@ -329,7 +331,7 @@ The live channel stays SSE with the existing 1 s poll fallback in `JobsService`.
 | Clock skew between server and browser | n/a | The client computes "ago" against the server time sent with each event (`server_time` on `JobEvent` and `Job`), not the browser clock. | Major |
 | Progress write hits `database is locked` | n/a | Writer skips this tick and retries; never blocks the handler. | Major |
 | A handler calls legacy `ctx.progress` and steps | n/a | Floor rule (2.2 point 5). The floor never pulls the bar backwards. | Minor |
-| Fraction goes backwards (a later plan adds work) | n/a | The displayed overall percent never decreases while running: the console holds the highest value seen and the server caps leaf fractions at 0.99. | Minor |
+| Fraction goes backwards (a later plan adds work) | n/a | The overall percent never decreases while running: the server (2.2 point 6) and the console both hold the highest value seen, and the server caps leaf fractions at 0.99. | Minor |
 | Remote worker loses its lease | Job requeued | `progress_json` is cleared with `progress`; the console shows queued again. | Minor |
 
 ## 9. Copy deck

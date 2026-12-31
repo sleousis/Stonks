@@ -14,6 +14,7 @@ cd web && npm ci                  # Node 22+
 - **Tests first.** Write a failing test, then the code. `uv run pytest -n auto` and `cd web && npm test` must pass.
 - **Lint and format.** `uv run ruff check . && uv run ruff format .`, `cd web && npm run lint && npm run format`. To run ruff on every commit, `uvx pre-commit install` once (`.pre-commit-config.yaml`).
 - **Generated files.** After changing API routes or MCP tools, regenerate them (see [CLAUDE.md](CLAUDE.md), Commands) and commit the result.
+- **Broker adapters.** After changing one, run `uv run python -m tools.broker_conformance` and commit the record it writes. Without a new record that broker only reads ([docs/broker-routes.md](docs/broker-routes.md#keeping-it-current)).
 - **Requirements.** A change in behaviour updates its rows in [docs/requirements](docs/requirements/README.md) in the same pull request. `uv run python -m tools.requirements_check` checks the rows and prints the totals per area. The totals are not stored in git, so there is no table to refresh.
 - **No secrets.** Keys and tokens live in `.env`, never in code, config or tests. Push protection blocks known secret formats.
 - **A stall or crash fix ships with its test.** The test breaks the same part again (a held lock, a full disk, a vendor or model that does not answer) and proves the app still serves. Reuse the faults in `tests/faults/harness.py` ([docs/testing.md](docs/testing.md#breaking-one-part-on-purpose)). A route over a slow source goes through `bounded` in `src/stonks/api/slow_reads.py`, and `tests/faults/test_slow_sources.py` stalls every one of them.
@@ -179,6 +180,7 @@ Before the tag, work through this checklist:
   uv run python -m tools.release_bench --report release-bench.md
   ```
 
+- [ ] The roadmap, handbook and deck match the app: `uv run python -m tools.pages_outside` lists each one that is behind and what it does not show yet. After refreshing one, record it with `--refreshed <page>` and commit `docs/pages-outside.toml`.
 - [ ] The [accessibility statement](docs/site/accessibility.html) still lists the right gaps, with a new review date.
 - [ ] The API is still quick on the home PC with the full lake: Today reads in p95 under 300 ms, health under 50 ms, a job start under 500 ms. The check only warns, it never blocks the release (owner decision API13). It starts one dry-run tick of one ticker; `--no-job` leaves it out.
 

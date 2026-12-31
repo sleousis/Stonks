@@ -3,16 +3,21 @@ results (``app.lab_outcome``)."""
 
 from __future__ import annotations
 
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 from stonks.app.serialize import FiniteFloat, UtcDatetime
 from stonks.backtest.benchmark import BenchmarkResult
 from stonks.backtest.costs_paid import CostSource, CostsPaid
+from stonks.backtest.market_taxes import TaxGap
 
 
 class EquityPoint(BaseModel):
     timestamp: UtcDatetime
-    value: float
+    value: float = Field(
+        description="An amount in the `currency` of the result, or a fraction in a drawdown curve."
+    )
 
 
 class BenchmarkStatsView(BaseModel):
@@ -59,6 +64,36 @@ class BenchmarkStatsView(BaseModel):
         )
 
 
+class MarketTaxRateView(BaseModel):
+    """A market tax's rate from the day it started."""
+
+    since: date
+    bps: float = Field(description="The rate in basis points of the trade, 50 for 0.5%.")
+    source: str = Field(description="The official page the rate was read from.")
+
+
+class MarketTaxPaidView(BaseModel):
+    """What one market took as tax from a backtest's trades."""
+
+    name: str = Field(description="The tax, such as uk_stamp_duty.")
+    label: str = Field(description="Its name in English.")
+    country: str = Field(description="The country of the companies it covers, as an ISO code.")
+    amount: FiniteFloat = Field(description="The money it took.")
+    currency: str | None = Field(description="Of amount, null when it is not known.")
+    rates: list[MarketTaxRateView] = Field(description="The rates that were charged, oldest first.")
+
+
+class MarketTaxGapView(BaseModel):
+    """A traded ticker whose tax rests on something the data lacks."""
+
+    ticker: str
+    reason: TaxGap = Field(
+        description="company_unknown: nothing says where the company is based, so no tax was "
+        "charged. size_unknown: small companies are spared and this one's value is not known, so "
+        "it was charged. kind_unknown: nothing says it is a share, so it was charged."
+    )
+
+
 class BacktestCostsView(BaseModel):
     """What a backtest's trades cost and which fee rules priced them."""
 
@@ -76,11 +111,24 @@ class BacktestCostsView(BaseModel):
     )
     currency: str | None = Field(
         default=None,
-        description="The currency of every amount here, the same as the result's. Null when the "
-        "basket mixes currencies or one is unknown.",
+        description="The currency of every amount here, the same as the result's. Null when "
+        "a ticker's currency is unknown.",
     )
     total: FiniteFloat = Field(description="Everything the trades cost.")
     fees: FiniteFloat = Field(description="Commissions, percentage fees and regulatory fees.")
+    taxes: list[MarketTaxPaidView] = Field(
+        default=[],
+        description="Taxes markets took on the trades, such as UK stamp duty, largest first. "
+        "They are in the total and not in the fees.",
+    )
+    tax_gaps: list[MarketTaxGapView] = Field(
+        default=[], description="Traded tickers whose tax rests on something the data lacks."
+    )
+    conversion: FiniteFloat = Field(
+        default=0.0,
+        description="What changing currency took, for shares that trade in another one than the "
+        "test's money. It is in the total and not in the fees.",
+    )
     spread_and_impact: FiniteFloat = Field(
         description="What the spread and the price impact of the orders took."
     )
@@ -97,6 +145,19 @@ class BacktestCostsView(BaseModel):
             currency=currency,
             total=paid.total,
             fees=paid.fees,
+            taxes=[
+                MarketTaxPaidView(
+                    name=t.tax.name,
+                    label=t.tax.label,
+                    country=t.tax.country,
+                    amount=t.amount,
+                    currency=currency,
+                    rates=[MarketTaxRateView(**r.model_dump()) for r in t.rates],
+                )
+                for t in paid.taxes
+            ],
+            tax_gaps=[MarketTaxGapView(ticker=t, reason=r) for t, r in paid.tax_gaps],
+            conversion=paid.conversion,
             spread_and_impact=paid.spread_and_impact,
             share_of_start=paid.share_of_start,
         )

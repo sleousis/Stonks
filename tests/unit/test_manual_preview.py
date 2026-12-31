@@ -4,13 +4,20 @@ power and the latest quote (REQ-EXEC-MAN-11, REQ-EXEC-MAN-12)."""
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
 
+from stonks.app.manual_preview import broker_preview_view
 from stonks.core.types import Order
-from stonks.execution.brokers.base import LiveAccountState, MarginPreview, Quote
+from stonks.execution.brokers.base import (
+    BookLevel,
+    LiveAccountState,
+    MarginPreview,
+    OrderBook,
+    Quote,
+)
 from stonks.production.live.context import LiveContext
 from stonks.production.manual_preview import NO_WHAT_IF, WHAT_IF_FAILED, broker_preview
 from tests.unit.test_manual_orders import WorkingBroker, lake  # noqa: F401 - a fixture
@@ -139,3 +146,70 @@ def test_no_quote_is_no_quote(lake):  # noqa: F811
 def test_the_brokers_warning_is_kept(lake):  # noqa: F811
     out = _preview(WhatIfBroker(replace(ANSWER, warning="Order size is small")), lake)
     assert out.warning == "Order size is small"
+
+
+# ---- market depth (REQ-LEAD-TICK-5) -------------------------------------------------
+
+
+class DepthBroker(WhatIfBroker):
+    """A broker whose login has market depth."""
+
+    def __init__(self, book: OrderBook | Exception | None) -> None:
+        super().__init__(ANSWER)
+        self.book = book
+        self.depth_asked: list[list[str]] = []
+
+    def depth(self, tickers: Any) -> dict[str, OrderBook]:
+        self.depth_asked.append(list(tickers))
+        if isinstance(self.book, Exception):
+            raise self.book
+        return {} if self.book is None else {self.book.ticker: self.book}
+
+
+def _book(age: float = 0.0) -> OrderBook:
+    return OrderBook(
+        "UP.US",
+        bids=(BookLevel(100.9, 50.0),),
+        asks=(BookLevel(101.1, 3.0), BookLevel(101.2, 50.0)),
+        as_of=datetime.now(UTC) - timedelta(seconds=age),
+    )
+
+
+def test_the_order_is_filled_through_the_book(lake):  # noqa: F811
+    broker = DepthBroker(_book())
+    out = _preview(broker, lake)
+    assert out.depth is not None
+    assert out.depth.spread == pytest.approx(0.2)
+    assert out.depth.average_price == pytest.approx((3 * 101.1 + 2 * 101.2) / 5)
+    assert out.depth.levels == 2
+    assert broker.depth_asked == [["UP.US"]]
+    assert out.commission == 1.0  # the broker's own cost stays
+
+
+@pytest.mark.parametrize(
+    "book", [None, _book(age=6.0), RuntimeError("down")], ids=["none", "old", "error"]
+)
+def test_without_a_book_of_now_the_normal_cost_line_stays(lake, book):  # noqa: F811
+    if isinstance(book, OrderBook):
+        book = _book(age=6.0)
+    out = _preview(DepthBroker(book), lake)
+    assert out.depth is None
+    assert (out.commission, out.note) == (1.0, None)
+
+
+def test_a_broker_without_depth_is_not_asked(lake):  # noqa: F811
+    assert _preview(WhatIfBroker(ANSWER), lake).depth is None
+
+
+def test_a_waiting_stop_is_not_priced_from_the_book_of_now(lake):  # noqa: F811
+    stop = replace(ORDER, order_type="stop", stop_price=110.0)
+    out = broker_preview(DepthBroker(_book()), stop, _live(), lake, currency="USD", as_of=DAY)
+    assert out.depth is None
+
+
+def test_the_view_carries_the_book_in_the_ticker_s_currency(lake):  # noqa: F811
+    lake.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'UP.US'")
+    view = broker_preview_view(_preview(DepthBroker(_book()), lake))
+    assert view.depth is not None
+    assert (view.depth.currency, view.depth.levels, view.depth.beyond) == ("USD", 2, 0)
+    assert broker_preview_view(_preview(DepthBroker(None), lake)).depth is None

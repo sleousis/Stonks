@@ -32,14 +32,13 @@ from pydantic import ValidationError
 from stonks.core.options import parse_occ_symbol
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.ingest.sources.base import DataSourceError, UnsupportedCapabilityError
+from stonks.ingest.sources.paging import MAX_PAGES, Page, read_pages
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.ingest.sources.eodhd_options")
 
 EOD_PATH = "/mp/unicornbay/options/eod"
 PAGE_LIMIT = 1000
-#: Guard against a vendor that never stops paging.
-MAX_PAGES = 500
 
 _RIGHTS = {"call": "call", "put": "put", "c": "call", "p": "put"}
 
@@ -125,8 +124,9 @@ def parse_eod_row(underlying: str, attributes: dict[str, Any]) -> OptionQuoteRow
         return None
 
 
-def parse_eod_page(underlying: str, payload: Any) -> tuple[list[OptionQuoteRow], int, bool]:
-    """``(rows, rows_on_page, has_more)`` of one page. Raises
+def parse_eod_page(underlying: str, payload: Any) -> tuple[list[OptionQuoteRow], int, bool | None]:
+    """``(rows, rows_on_page, has_more)`` of one page (``None``: the vendor
+    does not say). Raises
     :class:`DataSourceError` for a body that is not an options page."""
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         raise DataSourceError(f"unexpected EODHD options payload for {underlying!r}")
@@ -146,11 +146,12 @@ def parse_eod_page(underlying: str, payload: Any) -> tuple[list[OptionQuoteRow],
     links = payload.get("links") or {}
     total = meta.get("total")
     offset = int(meta.get("offset") or 0)
+    more: bool | None = None
     if isinstance(total, int | float):
-        has_more = offset + len(data) < total
-    else:
-        has_more = bool(links.get("next"))
-    return rows, len(data), has_more and len(data) > 0
+        more = offset + len(data) < total
+    elif "next" in links:
+        more = bool(links["next"])
+    return rows, len(data), more if data else False
 
 
 def fetch_option_quotes(
@@ -161,19 +162,24 @@ def fetch_option_quotes(
     until: date | None = None,
 ) -> Iterator[OptionQuoteRow]:
     """Every page of the EOD endpoint for ``underlying`` in ``[since,
-    until]``. ``get(url, params)`` is the source's retrying JSON getter."""
+    until]``. ``get(url, params)`` is the source's retrying JSON getter.
+    Raises :class:`DataSourceError` when the vendor holds more pages than
+    ``MAX_PAGES``: the rows past it were never read, so the load is not
+    complete. Ask for fewer days at a time."""
     params: dict[str, str] = {"filter[underlying_symbol]": vendor_symbol(underlying)}
     if since is not None:
         params["filter[tradetime_from]"] = since.isoformat()
     if until is not None:
         params["filter[tradetime_to]"] = until.isoformat()
     url = f"{base_url}{EOD_PATH}"
-    offset = 0
-    for _ in range(MAX_PAGES):
-        page = get(url, {**params, "page[offset]": str(offset), "page[limit]": str(PAGE_LIMIT)})
-        rows, count, has_more = parse_eod_page(underlying, page)
-        yield from rows
-        if not has_more:
-            return
-        offset += count
-    _log.warning("eodhd.options.page_limit_reached", underlying=underlying, pages=MAX_PAGES)
+
+    def page(offset: int) -> Page[OptionQuoteRow]:
+        paging = {"page[offset]": str(offset), "page[limit]": str(PAGE_LIMIT)}
+        payload = get(url, {**params, **paging})
+        rows, _count, more = parse_eod_page(underlying, payload)
+        return Page(rows=rows, items=payload["data"], more=more)
+
+    what = (
+        f"EODHD option quotes for {underlying!r} from {since or 'the start'} to {until or 'today'}"
+    )
+    yield from read_pages(page, what=what, limit=PAGE_LIMIT, max_pages=MAX_PAGES)

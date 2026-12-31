@@ -1,4 +1,6 @@
 import { Component, signal } from '@angular/core';
+import { activeLanguage } from '../core/i18n/language';
+import { loadGreek } from '../core/i18n/translate';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
@@ -88,7 +90,7 @@ describe('navigation', () => {
       ]);
       expect(group(el, 'Strategies')).toEqual([
         'Strategies',
-        'Build',
+        'Strategy Studio',
         'Lab',
         'Universes',
         'Assistant',
@@ -148,7 +150,7 @@ describe('navigation', () => {
 
     it('a viewer does not see Schedule, nor the build tools or Universes', () => {
       const labels = all(render(VIEWER));
-      for (const hidden of ['Schedule', 'People', 'Build', 'Lab', 'Universes']) {
+      for (const hidden of ['Schedule', 'People', 'Strategy Studio', 'Lab', 'Universes']) {
         expect(labels).not.toContain(hidden);
       }
       expect(labels).toContain('Strategies');
@@ -239,6 +241,30 @@ describe('navigation', () => {
       fixture.detectChanges();
       expect(el.querySelector('nav')!.getAttribute('aria-label')).toBe('Trade pages');
       expect(el.querySelector('a[aria-current="page"]')!.textContent).toContain('Orders');
+    });
+
+    it('names the tabs in Greek, the counted one too', async () => {
+      me.set(TRADER);
+      waiting.set(3);
+      await loadGreek();
+      activeLanguage.set('el');
+      try {
+        const fixture = TestBed.createComponent(WorkspaceTabs);
+        await go('/orders');
+        fixture.detectChanges();
+        const el = fixture.nativeElement as HTMLElement;
+        const nav = el.querySelector('nav')!.getAttribute('aria-label')!;
+        const orders = el.querySelector('a[href="/orders"]')!;
+        expect(orders.getAttribute('aria-label')).toBe('Εντολές, 3 δελτία περιμένουν');
+        for (const said of [nav, orders.getAttribute('title')!]) expect(said).toMatch(/[Α-ω]/);
+        expect(nav).not.toMatch(/pages|Trade/);
+        expect(orders.getAttribute('title')).not.toContain('Shortcut');
+        waiting.set(1);
+        fixture.detectChanges();
+        expect(orders.getAttribute('aria-label')).toBe('Εντολές, 1 δελτίο περιμένει');
+      } finally {
+        activeLanguage.set('en');
+      }
     });
 
     it('hints the go-to shortcut on tabs and switcher links (old nav.ts:136)', async () => {

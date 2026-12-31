@@ -49,6 +49,13 @@ export const LAB_SECTIONS: readonly LabSection[] = [
     what: msg('Measures that rank stocks, and how well each ranked them.'),
   },
   {
+    path: '/lab/rankings',
+    label: msg('Rankings'),
+    exact: false,
+    more: true,
+    what: msg('Weigh factors into one score and trade the best names.'),
+  },
+  {
     path: '/lab/forecasters',
     label: msg('Forecasting models'),
     exact: false,

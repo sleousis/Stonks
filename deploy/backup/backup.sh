@@ -109,7 +109,7 @@ if [ "$services_stopped" = 0 ] &&
 fi
 
 if [ "$app_backup" = 1 ]; then
-	restic backup "${tags[@]}" --host stonks /data/backups
+	restic backup "${tags[@]}" --host stonks --exclude /data/backups/offsite/work /data/backups
 else
 	[ "$whole" = 1 ] || exit 1
 	if [ "$services_stopped" = 0 ] && ! writers_stopped; then

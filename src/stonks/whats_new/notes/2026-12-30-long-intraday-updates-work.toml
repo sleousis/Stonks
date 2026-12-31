@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Years of intraday prices load in one update"
+el = "Χρόνια ενδοημερήσιων τιμών σε μία ενημέρωση"
+
+[body]
+en = "An intraday update over a long period used to fail, because the data provider only answers for a limited period at a time. It now asks piece by piece and keeps every piece that arrived. An update that fails for every ticker is now shown as failed, with the reason."
+el = "Μια ενδοημερήσια ενημέρωση για μεγάλο διάστημα αποτύγχανε, επειδή ο πάροχος δεδομένων απαντά μόνο για περιορισμένο διάστημα κάθε φορά. Τώρα ζητά τα δεδομένα κομμάτι κομμάτι και κρατά όσα έφτασαν. Επίσης, μια ενημέρωση που αποτυγχάνει για όλα τα σύμβολα εμφανίζεται πλέον ως αποτυχημένη, με τον λόγο."

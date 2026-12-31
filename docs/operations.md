@@ -58,9 +58,10 @@ Every `stonks` command ends with one of these codes, so a script or a scheduled 
 | Code | Meaning | What to do |
 |---|---|---|
 | `0` | It worked. | Nothing. |
-| `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
+| `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance, a refused job or an ingest that failed for every ticker. | Read the line the command printed. |
 | `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
 | `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Use the console or the API, see [below](#commands-while-the-app-runs), or free the port. |
+| `4` | `stonks ask` only: the answer waits for your yes or your choice. | Open the console page it prints. The command never says yes for you. |
 | `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
 | `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
 <!-- exit-codes:end -->
@@ -133,9 +134,9 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 - Only one real tick runs per install. The API, both schedulers and `stonks tick` share a lock file next to `state.sqlite` (`state.sqlite.tick.lock`). The system drops it when the process ends, so a crashed tick never leaves it stuck. A second start is refused with a sentence that names the running tick. The local scheduler records that as a skip with reason `tick_running`. Dry runs never take the lock.
 - A model swap takes the same lock without waiting. While a real tick runs, or while the intraday engine runs a session that trades the strategy, the swap is refused (409) and the next tick or session trades the new version.
 - Inside the app a real tick holds the `lake_write` lane while it runs, so no ingest commits between its reads. It waits for the lane at most `[production] lake_wait_seconds` (600 by default), then ends with a plain refusal. The in-app backfill gives way between chunks.
-- Each phase of a tick has a time limit under `[production]`. A read past it is interrupted. Scoring past `signal_timeout_seconds` (3600) ends the tick with an error before anything trades. A portfolio past `book_timeout_seconds` (900) ends as `error`, sends no further order, and the next portfolio runs. Orders already sent stay in the ledger and the next tick syncs them. Every broker request has its own limit: `[brokers.ibkr] request_timeout_seconds`, `[connections.etoro] timeout_seconds` and `[brokers.alpaca] timeout_seconds` (20).
+- Each phase of a tick has a time limit under `[production]`. A read past it is interrupted. Scoring past `signal_timeout_seconds` (3600) ends the tick with an error before anything trades. A portfolio past `book_timeout_seconds` (900) ends as `error`, sends no further order, and the next portfolio runs. Orders already sent stay in the ledger and the next tick syncs them. Every broker request has its own limit: `[brokers.ibkr] request_timeout_seconds` (quotes `snapshot_timeout_seconds`, 13, and the tickers that answered by then are used), `[connections.etoro] timeout_seconds` and `[brokers.alpaca] timeout_seconds` (20).
 - Each book's tick summary lists the session of the bar every price came from (`bar_sessions`). When the scheduler's `ingest_prices` run for the tick's session did not succeed, the tick summary says so in one sentence (`prices_job`).
-- A strategy that could not be scored is never read as "sell": what it owns is held (REQ-STRAT-XC-1). That covers a strategy that did not load, a sandbox worker that stopped, a model that is not installed, and an error on one ticker, which then holds only that ticker. The run sells none of it, buys nothing for that strategy, and the other strategies go on with what they own. A position belongs to the strategies that bought it, from the day the order fills. What is held counts toward the portfolio's limits, and in a portfolio that splits its money between strategies the part of the broken one waits for it. So the others may buy less, and an order cut for that has the rule `unscored` in the run's adjustments. Risk rules, protective stops and your own orders still act. A rule strategy that could not score one name still sells it at the strategy's own stop-loss, trailing stop or take-profit, because that needs only the price. The portfolio's summary lists it under `not_scored`, the owner gets the alert "Positions held" with the tickers, and the admins get one warning that names the strategies. A test book of that strategy keeps its positions too.
+- A strategy that could not be scored is never read as "sell": what it owns is held (REQ-STRAT-XC-1). That covers a strategy that did not load, a sandbox worker that stopped, a model that is not installed, daily prices that stopped for every name more than 11 days ago, and an error on one ticker, which then holds only that ticker. The run sells none of it, buys nothing for that strategy, and the other strategies go on with what they own. A position belongs to the strategies that bought it, from the day the order fills. What is held counts toward the portfolio's limits, and in a portfolio that splits its money between strategies the part of the broken one waits for it. So the others may buy less, and an order cut for that has the rule `unscored` in the run's adjustments. Risk rules, protective stops and your own orders still act. A rule strategy that could not score one name still sells it at the strategy's own stop-loss, trailing stop or take-profit, because that needs only the price. The portfolio's summary lists it under `not_scored`, the owner gets the alert "Positions held" with the tickers, and the admins get one warning that names the strategies. A test book of that strategy keeps its positions too.
 - A book with nothing to trade, such as a first-time user's portfolio with no follows, ends with the decision "nothing to trade", never an error.
 - A portfolio can be archived only with no working orders, no waiting tickets and no live stage above `sim_paper`.
 ### What each tick records
@@ -212,10 +213,10 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `retention`: delete log files after 90 days, quarantined bars and ingest rows after 2 years, warn then erase accounts dormant 24 months; never the audit log, trades or bars ([retention.md](retention.md)) | 04:45 UTC daily | none |
 | `api_housekeeping`: delete finished jobs older than 30 days (their ids then answer `job_expired`) and Idempotency-Key answers older than 24 hours, and tell people about API tokens that expire within 7 days ([security.md](security.md)) | 04:45 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
-| `price_alerts_intraday`: the same alerts on the latest 1m bars, while `[streaming] enabled = true`. It skips while streaming is off | every minute | none |
+| `price_alerts_intraday`: the alerts of the data key's holder on the latest 1m bars, for a stream that runs in its own process. It skips while `[streaming] enabled = false`, and with `[streaming] run_in_app` (the default), since the app then checks them itself every few seconds | every minute | none |
 | `notification_digest`: every daily summary whose local time has passed | every 15 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
-| `plans`: the regular investing plans of the day: the deposit and the buys on a simulated portfolio, or the list to buy by hand. A date that has to wait for a running trading run stays open for the next one | close + 43 min | none |
+| `plans`: the [regular investing](regular-investing.md) plans of the day: the deposit and the buys on a simulated portfolio, the list to buy by hand, or the order tickets at a broker. A date that has to wait for a running trading run stays open for the next one | close + 43 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
 | `tick` | close + 45 min | 60 min |
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |
@@ -225,7 +226,9 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every 5 minutes | none |
 | `sample_check`: a random sample of stored prices, splits, dividends and statement values against a second source, both match rates stored, an alert to the admins under 99% or 97% (see [EDGAR](edgar.md#sample-check-against-a-second-source)). It runs when the last run is 28 days old and skips while `[production.sample_check]` is off | Sunday 07:30 UTC | none |
+| `trial_reruns`: every strategy on trial runs again over its days on trial with today's data. It counts no look, and a past day that revised data moved is kept with its old and new value (see [Strategies](strategies/README.md#checked-again-every-week)) | Saturday 09:00 UTC | none |
 | `record_timestamps`: an outside timestamp for the newest sealed entry of each record whose owner turned them on (see Declared and sealed records); skips while none has | every hour | none |
+| `exchange_checks`: ask each crypto exchange what its connected keys may do and read the EU register of crypto firms again, stop orders where needed and alert the owner ([crypto exchanges](design/crypto-exchanges.md)); skips with no exchange connection | every 6 hours | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
 | `live_sod_check`: reconcile each live portfolio with its broker (see Live trading) | open - 60 min | none |
@@ -242,6 +245,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `stop_watch`: alerts the owner of a real-money entry with no confirmed stop an hour after its fill (see Protective stops) | every 5 minutes | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
+| `options_strategies`: one day of every running options strategy, on paper or as tickets that wait (see Options strategies that run each day); skips while none runs | close + 110 min | none |
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
@@ -253,14 +257,15 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `pnl_agreement`: compare each book's realised P&L of the year in the journal, in tax (before wash sales, oldest lots first) and in the period report, per trade currency and in the book's own currency, synced and imported trades included, and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `slo_report`: warn the admins when a quarter's error budget is spent, once per service level, and send the 28-day results once a week ([slo.md](slo.md)) | 08:30 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
-| `live_gate_days`: the live stages' gate metrics for the session, and the real-money record's three returns (see Live trading) | close + 75 min | none |
+| `live_gate_days`: the live stages' gate metrics for the session, the real-money record's three returns and the gap between them split by cause (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
 | `algo_slices`: sends the due child slices of TWAP and VWAP orders Stonks works itself (see [execution algos](execution-algos.md)) | every 5 minutes | none |
 | `halt_cancels`: sends the cancels the kill switch could not send while the broker gateway was down | every 2 minutes | none |
-| `engine_start`: start the intraday engine process (see [intraday](design/intraday.md)) | open - 15 min | none |
+| `engine_start`: start the intraday engine, only when a portfolio trades during the day (see [intraday](design/intraday.md)) | open - 15 min | none |
+| `stream_final`: replace the day's streamed minutes with the vendor's final ones | 04:15 UTC daily | none |
 | `engine_stop`: ask the intraday engine to stop, and wait for it. Its working orders end then | close + 10 min | none |
 
-Session jobs run on NYSE trading days. `price_check` skips while `[production.price_check] enabled = false`. The two engine jobs skip while `[engine] enabled = false`. The two options jobs skip while `[production.options] live = false`. The IB Gateway jobs skip while `[brokers.ibkr.gateways]` is empty (the two reconcile checks also while no gateway lists a portfolio, and `live_margin` while no portfolio has a margin profile). `ingest_metadata` picks its source by itself: EODHD with a key and a paid plan in `[ensure.plans]`, else Yahoo, since the free EODHD plan has no metadata (see [Splits and dividends](#splits-and-dividends)). `ingest_prices` reads EODHD once `EODHD_API_KEY` is set, and Yahoo while it is not, so an install with no key still gets its daily bars. A `source` param picks one for good.
+Session jobs run on NYSE trading days. `price_check` skips while `[production.price_check] enabled = false`. The two engine jobs skip while `[engine] enabled = false`. While `[production.options] live = false` the two live options jobs still look after open positions and open nothing. The IB Gateway jobs skip while `[brokers.ibkr.gateways]` is empty (the two reconcile checks also while no gateway lists a portfolio, and `live_margin` while no portfolio has a margin profile). `ingest_metadata` picks its source by itself: EODHD with a key and a paid plan in `[ensure.plans]`, else Yahoo, since the free EODHD plan has no metadata (see [Splits and dividends](#splits-and-dividends)). `ingest_prices` reads EODHD once `EODHD_API_KEY` is set, and Yahoo while it is not, so an install with no key still gets its daily bars. A `source` param picks one for good.
 
 The scheduler also runs the notification delivery worker (`[scheduler].deliver_notifications`, on by default). Don't add a cron `deliver` next to it.
 
@@ -316,19 +321,31 @@ DuckDB allows one writer per lake, so `[scheduler].backend` picks where jobs run
 
 `auto` (default) picks `api` when `STONKS_API_URL` or `[scheduler].api_url` is set, else `local`. `STONKS_SCHEDULER_BACKEND` (`auto`, `api`, `in_process` or `local`) overrides `[scheduler].backend`. When `stonks serve` resolves to `local` and no scheduler has a fresh heartbeat, it logs `scheduler.none` at start. The `api` backend sends `STONKS_API_TOKEN`, only over https, to loopback, or to hosts in `[scheduler].api_trusted_hosts` or the comma-separated `STONKS_API_TRUSTED_HOSTS` (Compose sets `api`).
 
+### When a data provider is down
+
+An ingest that gets no answer from its source (a timeout, a server error, an unreadable answer) for five tickers in a row stops instead of waiting on every other ticker. The fifth try is the last ticker of the list, so a bad stretch of tickers does not look like an outage. With a fallback source, a primary that is down is skipped and asked again now and then. The run ends `error` with "The data provider is not answering, so the update stopped.", keeps every ticker stored before that, and counts the ones not tried as failed. The next run asks for them.
+
 ### Runs and catch-up
 
 Each fire is one `scheduled_runs` row keyed by job and run key (session date, local date, or UTC instant), so a fire never runs twice, even across restarts or two schedulers. At start, `catch_up` decides what happens to fires missed within `catch_up_window_hours`: `none` drops them, `latest` (default) runs the newest, `all` runs up to `max_catch_up_runs`, oldest first. A job that never ran has nothing to catch up.
 
 The daily `retention` job removes old run records: after 120 days, and after 7 days when a job that fires all day had nothing to do. Runs that could trade stay, and so does the newest run of each job ([retention.md](retention.md)). `uv run stonks retention run --dry-run` counts what would go. The state file does not shrink, it fills the freed space again.
 
-**Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. A run interrupted by a crash is marked `failed` ("interrupted") at the next start. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
+**Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. `ingest_prices` also has `retry_outages`: when the data provider does not answer at all, it goes on past those tries, waiting 5 minutes each time, until its deadline. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
 
-**Time limits.** Every run has one. A job's own `timeout_minutes` applies when it is shorter than `[scheduler] job_timeout_minutes` (180). Past the limit the run is recorded `failed` with `timed_out` in its detail, one alert goes out, and the scheduler moves on to the next job. Python cannot stop the action itself, so it keeps going in the background. The job's next fire is skipped ("previous_run_still_running") until it ends. A timed out run is not retried.
+**A crash or a power cut.** A run cut off with its process is marked `failed` ("interrupted") at the next start. Jobs that may run twice for the same day then start again under the same row, within `catch_up_window_hours`: those with `retries`, the `tick`, `price_alerts`, `screen_alerts` and `price_check`. The cut off run counts as a try, so a run that takes the process down with it does not do so for ever: a job without retries starts again once. The newest fire wins, as in the catch-up, and `catch_up = "none"` starts nothing again. Any other cut off run sends the usual "scheduled job failed" alert at the start, unless the job fires again within the hour. A job can set `repeat_interrupted` to true or false. Never set it to true for a job that sends orders.
+
+**An app that does not answer.** A scheduler with the `api` backend keeps asking about the same job for 10 minutes when the app gives no answer or says 502, 503 or 504, so a short restart of the app does not fail the run. After that the try fails and names the job, which may still be running. A retry first waits for that same job, and starts a new one only when the app no longer has it or it ended without its work done. So a retry never doubles the calls to the data provider.
+
+**Late runs.** A PC that wakes from sleep runs the newest missed fire of each job at once. A job with `late_grace_minutes` skips it when it is later than that, with `missed_window` in the detail of the row. By default these are `engine_start` and `briefing_pre_open` (not after the open) and `briefing_post_close` (4 hours). The other jobs are useful late, `live_stops` above all, and an order ticket has an expiry of its own. The `missed_fires` health check warns about both.
+
+**Restarts.** While the app prepares to restart, a run at work is waited for. A run that only waits, for a job the restart holds back or for its next retry, gives way instead. Its row reads `skipped` with `paused_for_restart` and `rerun` in its detail. It starts again under the same row after the restart, or when the restart is called off, and goes on with what was left. `universes_refresh` does not do the finished universes again. This holds for `catch_up = "none"` too, within `catch_up_window_hours`.
+
+**Time limits.** Every run has one. A job's own `timeout_minutes` applies when it is shorter than `[scheduler] job_timeout_minutes` (180). Past the limit the run is recorded `failed` with `timed_out` in its detail, one alert goes out, and the scheduler moves on to the next job. At its limit a price or metadata ingest is asked to stop: it keeps what it stored, ends, and frees the lake for the next job. Python cannot stop any other action, so it keeps going in the background. The job's next fire is skipped ("previous_run_still_running") until it ends. A timed out run is not retried.
 
 **Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_metadata`, `ingest_prices`, `price_alerts`, `price_check`, `plans`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread, in that order: a slow price ingest holds the others back, so none of them reads yesterday's prices. A list of your own in `trading_actions` replaces this one. By default `ingest_metadata` stops after 60 minutes, `price_alerts` and `plans` after 10 and `price_check` after 20, so a source that hangs lets the tick go on. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled metadata and price ingests also go first on the `lake_write` job lane: each starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
 
-A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. A same-day rerun of the tick is safe.
+A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. The scheduler starts the cut off tick again. A same-day rerun of the tick is safe.
 
 ### Dead-man checks
 
@@ -361,9 +378,11 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `access_rates` (Sign-ups and failed sign-ins) | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
 | `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
 | `deputy` (Someone else can stop trading) | A warning while a portfolio trades real money and no active deputy with a second factor is named, or none signed in for this many days (REQ-OPS-ABS-1). It never names the person. | `deputy_sign_in_days` (90) |
+| `deputy_practice` (Practice stop) | A warning while a portfolio trades real money and the deputy never practised a stop on a paper portfolio, or not for this many days (REQ-OPS-ABS-6). | `deputy_practice_days` (365) |
 | `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 | `mail_domain` (Mail address setup) | A warning: the domain of `STONKS_SMTP_FROM` has no SPF, DKIM or DMARC record in DNS (REQ-QUAL-OPEN-26). Read in the background every 6 hours. A DNS failure never warns. No check while email is not set up. | [signup.md](signup.md) |
 | `power` (Power) | A warning: the machine runs on its battery or UPS, or `expect_power_backup` is on and the system sees none (REQ-QUAL-PORT-7). Connect the UPS by USB so the system sees it. | `expect_power_backup` (false), `STONKS_EXPECT_POWER_BACKUP` |
+| `disk_encryption` (Disk encryption) | A warning, for admins only: a disk that holds the market data or the state database is not encrypted, or its encryption is paused (REQ-QUAL-THR-3). Turn on BitLocker or device encryption in the Windows settings, and keep the recovery key away from the PC. Read in the background every 6 hours. No check where the machine cannot tell, such as inside a container. It never opens a halt. | none |
 | `notification_backlog` (Notifications waiting) | A notification has been due for more than N minutes. Rows held by quiet hours or a retry are not due yet. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_worker` (Notification sender) | No delivery worker ran for N minutes. A warning while nothing waits, and fine on a machine where none ever ran and nothing waits. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_dead` (Notifications given up) | A delivery went dead in the last 24 hours, counted per channel. Always a warning. | none |
@@ -399,6 +418,16 @@ Some parts of the app keep serving while they are slow or down. The report lists
 Each check waits at most 2 s and then serves its last result. `GET /api/health` adds only the `degraded` flag, from the last results, so the probe never waits on a check.
 
 **Slow reads.** The routes over a slow source (coverage, summaries, the health report, live risk and margin, the IB Gateways) answer within `[api] slow_read_wait_seconds` (3). A read that takes longer goes on in the background, once however many people ask. Meanwhile the route sends the last answer, up to an hour old, with its age in the `X-Stonks-Age-Seconds` header. With no answer yet it sends 503 `still_reading` with `Retry-After`. The console asks again by itself, and says when figures are old. The list is in `src/stonks/api/slow_reads.py`.
+
+### A damaged bar file
+
+A power cut or a failing disk can leave one Parquet bar file that nobody can read. It costs one ticker, not the whole update:
+
+- The other tickers keep their prices, and the daily run goes on for them. A book that holds the ticker fails its run, because it cannot be valued without a price. A strategy that reads the bars of all its tickers in one query has no new signals until the file is back.
+- `freshness:<ticker>` fails and says that a bar file is damaged. Like a ticker with no bars, it opens the operational halt, which stops new buys in every book and clears by itself once the file is back.
+- The next daily price update fetches the whole series of that ticker again and writes the file anew. The damaged file moves to `<lake dir>/bars/_damaged/`, so nothing is lost. You can delete it once the ticker is healthy.
+- When the source no longer has the whole year, the file stays where it is and the ticker keeps failing. Restore that one file from a backup (`lake/bars/interval=1d/ticker=<ticker>/year=<year>/`) while the app is stopped.
+- Intraday updates fetch only the last days, so they do not repair a file by themselves. Run a backfill or a lab run with `--ensure-data` over the whole year, or restore the file from a backup.
 
 ### A lake that does not open
 
@@ -460,7 +489,7 @@ Every answer carries an `X-Request-Id` header. The log line `api.request` has th
 
 ### Intraday engine monitoring
 
-The intraday engine runs in its own process, or inside `stonks serve` with `[engine] run_in_app`. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
+The intraday engine runs inside `stonks serve`, or in its own process with `[engine] run_in_app = false`. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
 
 | Metric | What it tells |
 |---|---|
@@ -518,7 +547,7 @@ A job that sends real-money orders (`tick`, `live_submit`, `live_stops`, `algo_s
 - `running`: a scheduler heartbeated in the last few minutes (hosted or on its own), or a scheduled run is in progress. The console's Schedule page warns when none runs, since jobs then only start by hand.
 - `origin` on each recent run: `schedule`, `run_now`, or `outside` for a trading run started from the console's Orders page, the API or the CLI. Those come from `tick_runs` without a scheduled run and are named after the trading run job, so its Last run counts them. They carry the status (`succeeded`, `partial`, `failed`), the day and the tick id, never order counts.
 - `actor`, `duration_seconds` and `error` on each run: who started it (`scheduler`, `admin` for Run now, `outside`), how long it took, and the plain sentence of a failed run. A run that waited on an app job takes that job's plain error. Admins also get `error_detail`, the raw error, and `actor_name`, the admin who pressed Run now. Nobody else does.
-- `off_reason` on each job whose feature is off: `engine_off` (`[engine] enabled = false`), `options_off` (`[production.options] live = false`) or `no_gateway` (no `[brokers.ibkr.gateways]`). The job still fires and skips; the console folds it away from Run now.
+- `off_reason` on each job whose feature is off: `engine_off` (`[engine] enabled = false`), `live_prices_off` (`[streaming] enabled = false`), `no_intraday_portfolio` (nobody set one up), `checked_in_app` (`price_alerts_intraday`, the app checks those alerts itself), `options_off` (`[production.options] live = false`), `no_option_strategies` (no options strategy runs) or `no_gateway` (no `[brokers.ibkr.gateways]`). The job still fires and skips; the console folds it away from Run now.
 
 ## Lab worker
 
@@ -627,7 +656,7 @@ uv run stonks backup prune
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. It also keeps the backup a deploy took until the new version has passed one full trading day ([deploy.md](deploy.md#5-upgrade)). A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
-Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. The index is written from the live store, and verify compares the files in the backup with it in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
+Parquet bars are millions of small files, so a backup copies them without opening them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. The index is written from the live store, and verify compares the files in the backup with it in one folder walk. Writers never change a bar file in place, so the size check covers all of them. Verify also decodes about 500 of them, others each time, to find files a disk or a power cut damaged. `stonks backup verify` and the Verify button name such a file and fail. The backup is still kept and can be restored, because the live store holds the same file and everything else in the backup is sound. The Parquet bar row count is not in the manifest, because counting would read every file.
 
 A backup job shows its steps in the console (state, lake, bar files, manifest, verify, prune) with counts. Cancel stops it within seconds, except during the single DuckDB copy of `lake.duckdb`. A cancelled or failed backup is renamed `<id>.deleting` and removed in the background. Pruned backups are removed the same way, so a backup is done as soon as it is checked and stored. The next backup goes on with any `.deleting` folder left behind, also in the background, and clears away the `<id>.partial` folder of a run that a crash or a forced restart cut off. Neither is ever listed. The `stonks backup backup` command waits for the removal, because it ends after it.
 
@@ -656,6 +685,15 @@ Before a backup writes anything it checks the free space on its disk. It needs r
 Every backup step writes an `audit_log` row: `backup.create`, `backup.verify`, `backup.prune` and `backup.restore`, with the actor, the backup id and `outcome` (`succeeded` or `failed`). The console and API rows name the admin (`user:<id>`), the scheduler's rows `service:scheduler`, and the `stonks backup` commands `cli:<os user>`. A failed audit write is logged and never fails the backup.
 
 A data load, a top-up, a retention run and a backup keep a reason in their `audit_log` row (REQ-QUAL-LIFT-2). The console always asks for one, and the API answers 422 to a person who gives none, except for a backup asked with an API token. At the shell, pass it as `stonks ingest --reason "a gap in May" prices ...`, `stonks retention run --reason "..."` or `stonks backup backup --reason "..."`. Without it the row says nobody gave one, so a script never stops.
+
+### A restore that was cut off
+
+A restore moves the live data aside, copies the lake, the bars and the artifacts, and puts the state DB in place last, when its sessions have ended and its live portfolios are halted. A power cut or a killed process in the middle leaves `restore-in-progress.json` beside the state DB. While that file is there, `stonks serve` and `stonks db init` refuse the folder and name the two ways out:
+
+- `uv run stonks backup undo-restore` removes what was copied and puts the old data back (`--data-dir` for another folder).
+- The same restore again with `--force` does that first and then starts over. Account deletions are read from the data people used last, not from the half restored one.
+
+The disaster restore from a restic snapshot goes through the same steps and checks, so it also refuses data from a newer version, and it refuses to run while the intraday engine runs on that data.
 
 ### What a restore does to the restored data
 
@@ -717,10 +755,12 @@ region = "eu-central-003"                                     # R2: "auto"
 # retention: 7 daily, 4 weekly, 12 monthly copies, as for local backups
 ```
 
-5. Send the first copy now and run a drill: `uv run stonks backup offsite push`, then `uv run stonks backup offsite drill`.
+5. For a folder or an SFTP server, connect the disk or the share and run `uv run stonks backup offsite setup` once. It makes the folder and marks it with an empty `.stonks-offsite` file. A push refuses a folder that is gone or not marked, so an unplugged disk never turns into a copy on this one. A folder used before this mark existed needs the command once too. Its old copies can be listed and fetched without it.
+6. Send the first copy now and run a drill: `uv run stonks backup offsite push`, then `uv run stonks backup offsite drill`.
 
 | Task | Command |
 |---|---|
+| Make a disk, share or server ready, once | `uv run stonks backup offsite setup` |
 | Send the newest backup now | `uv run stonks backup offsite push` |
 | What is in the bucket | `uv run stonks backup offsite list` |
 | Age of the newest copy, last drills | `uv run stonks backup offsite status` |
@@ -730,13 +770,13 @@ region = "eu-central-003"                                     # R2: "auto"
 How it works:
 
 - A copy is one object `stonks/<backup id>.tar.sbk`: the backup folder as a tar stream, sealed in 4 MiB chunks with AES-GCM under a fresh data key, which the backup key wraps. A chunk that is changed, moved or cut off fails to open. Nothing but the backup time is readable in the bucket.
-- `push` reads only the backups folder, so it runs while the app holds the lake. It checks the local backup again before sending, sends nothing the bucket already has, and prunes the bucket by `[backup.offsite.retention]`. A failed push keeps every local backup and is written to `<backups>/offsite/status.json`.
+- `push` reads only the backups folder, so it runs while the app holds the lake. It checks the local backup again before sending, sends nothing the bucket already has, and prunes the bucket by `[backup.offsite.retention]`. A failed push, whatever the reason, keeps every local backup and is written to `<backups>/offsite/status.json`, so the health detail names it.
 - `stonks health` (and the scheduled health job) shows `offsite_backup`: the age of the newest copy against the RPO. It reads the status file, never the network, and never stops trading. The status page shows "Backups off the machine".
 - The `restore_drill` job checks each Sunday and runs when the last drill is 30 days old (`drill_every_days`). It never touches the live data, and appends each result, passed or failed, with its time per step, to `<backups>/offsite/drills.jsonl`. A failed drill fails the job, which alerts.
 - To change the backup key, put the new one first in `STONKS_BACKUP_KEYS` and keep the old one after it until the old copies have aged out of the bucket.
 - On B2, set the bucket's lifecycle to keep only the last version of each file, or deleted copies keep costing space.
 - **A copy nobody can delete (REQ-OPS-BAK-15).** Create the bucket with Object Lock on (B2: "Object Lock" when you make the bucket, AWS S3: the same), then set `lock_days` in `[backup.offsite]`, for example `lock_days = 30`. Each upload is then locked for that many days in `compliance` mode (`lock_mode`), so even a stolen app or bucket key cannot delete it. A copy still under its lock is not pruned, and `push` lists it as kept. Once the lock ends, a prune removes every version of it, so nothing stays behind and costs space. A push refuses to upload to a bucket without Object Lock while `lock_days` is set, so a copy never looks safe when it is not. Until `lock_days` is set, health shows the warning `offsite_immutable`. Cloudflare R2 has no per-object lock through this API: use B2 or S3 for the locked copy.
-- The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead.
+- The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead. Run `uv run stonks backup offsite setup` once while the disk is connected.
 - The `sftp` store sends them to a server over SSH. Install its package first with `uv sync --extra sftp`. The password, or the passphrase of the key file, goes in `.env` as `STONKS_OFFSITE_SFTP_PASSWORD`, never in TOML. The server's host key must already be in `known_hosts` (connect once with `ssh` and check the fingerprint): an unknown or changed key is refused, never added. Each copy is written under a temporary name and renamed, so a dropped connection leaves nothing that looks like a backup.
 
 ```toml
@@ -745,7 +785,7 @@ enabled = true
 store = "sftp"
 sftp_host = "nas.local"
 sftp_user = "stonks"
-sftp_dir = "/volume1/stonks-backups"        # made when missing
+sftp_dir = "/volume1/stonks-backups"        # made by `stonks backup offsite setup`
 # sftp_port = 22
 # sftp_key_file = "C:/Users/me/.ssh/stonks_backup"   # sign in with a key instead of the password
 # sftp_known_hosts = "C:/Users/me/.ssh/known_hosts"  # default ~/.ssh/known_hosts
@@ -873,7 +913,7 @@ What alerts:
 
 Orders the risk rules clip or drop are not alerts; they are listed under `risk_adjustments` in the tick summary.
 
-Rate limits (`[notify.ops_limit]`): on the webhook and the admins' outbox the same problem goes out at most once an hour, and more than 10 alerts in 10 minutes on one channel are folded into one "Many ops alerts at once" summary. A health problem that passed and came back is a new problem, so it goes out at once. The alerts feed on the Health page keeps every alert.
+Rate limits (`[notify.ops_limit]`): on the webhook and the admins' outbox the same problem goes out at most once an hour, and more than 10 alerts in 10 minutes on one channel are folded into one "Many ops alerts at once" summary. A health problem that passed and came back is a new problem, so it goes out at once. The alerts feed on the Health page keeps every alert, for 180 days.
 
 ## Push and per-user notifications
 
@@ -903,6 +943,7 @@ The scheduler runs the delivery worker, and `stonks serve` runs it while no sche
 | `risk` | "Positions held": a strategy could not be scored, so the run sold nothing it owns. Once per day. | high on real money |
 | `risk` | A live stage moved: the owner, and the admins when real money is involved. | high when real money is left, else normal |
 | `risk` | Live orders cost more than the cost model expects over the newest 20 fills of the portfolio, of one strategy or of one order type (`[production.live.tca_alert]`): the owner and the admins. One alert names all that stand out, and each is named again only after 20 new fills. | normal |
+| `risk` | The part of a real result's gap to its replayed test that no cause explains passed 0.5% of its value over 20 sessions (`[production.live.return_gap_alert]`): the owner only, once per run, with the dates that carry most of it. | normal |
 | `briefing` | The assistant's morning note, with its own switches apart from `system`. A teaser that opens the briefing's own conversation. | normal |
 
 A delivery older than its category allows is marked `expired` and never sent, on any channel, whether it waited for a retry or for quiet hours: `signal`, `price_alert` and `briefing` 12 hours, the rest 24 hours (`TTL_SECONDS` in `notify/events.py`).
@@ -929,7 +970,7 @@ Hide money amounts in Telegram answers too is one switch per person in the alert
 
 ### Retention and clearing the feed
 
-The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
+The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`), the alerts for admins included. A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
 
 ### Signed webhooks
 
@@ -954,12 +995,15 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 | `crosses_above` | The price moves up through `level` since the last check. |
 | `crosses_below` | The price moves down through `level`. |
 | `moves_pct` | The price moved at least `pct` percent, up or down, over the last `window_days` days. It fires when that becomes true, not every day it stays true. |
+| `earnings_within` | The company reports earnings within `days_ahead` days (1 to 30). |
+| `ex_dividend_within` | The ticker goes ex-dividend within `days_ahead` days (1 to 30). |
 
-- The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
-- Alerts read daily closes, not live prices. Each rule says when it is checked (40 minutes after the session close by default, from the job's own schedule), and a firing ends with "on the close of DATE".
+- The `price_alerts` job checks every enabled rule after the price ingest, on every close since its last check, oldest first. So a level that was passed and passed back while the app was off still alerts, with the day it happened, up to a month back. A new rule, a rule turned back on and a ticker new on a watchlist start from the newest close.
+- Every alert reads the daily close. Each rule says when it is checked (40 minutes after the session close by default, from the job's own schedule), and a firing ends with "on the close of DATE". The alerts of the data key's holder are also checked on real-time prices every few seconds while the market is open (`price_alerts/live.py`), and such a firing names the time.
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
 - A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
+- An event rule (`earnings_within`, `ex_dividend_within`) reads the [calendars](calendars.md), not prices, and works for any ticker, held or not. It fires once per event, so `every` has no cooldown. When an earnings date it told you about moves, you get one update with the new date, also after a one-time rule turned itself off. A rule you switched off yourself stays quiet.
 - An alert on a ticker with no close in the last 7 days cannot fire. Its owner gets one notice a week that names those tickers.
 - Manage rules in the console, over MCP or the API (`/api/price-alerts`), or from the shell:
 
@@ -967,6 +1011,7 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_above --level 250
 uv run stonks price-alerts create --user you@example.com --watchlist wl_... --condition moves_pct --pct 8 --window-days 5
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_below --level 180 --trigger every --cooldown-hours 48 --ends 2027-06-30
+uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition earnings_within --days-ahead 7 --trigger every
 uv run stonks price-alerts list|events --user you@example.com
 uv run stonks price-alerts run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```
@@ -977,6 +1022,7 @@ A saved screen can alert its owner when names start to match it (roadmap 23.17).
 
 - The `screen_alerts` job runs after the price update. A `daily` alert runs on every run, a `weekly` one on its weekday. When that weekday is a market holiday on the job's calendar, the alert runs on the next trading day of the same week. Each alert runs at most once a day, so a rerun sends nothing twice.
 - The first run stores the matches and sends nothing. Later runs send the names that were not in the last run's matches. Names that stop matching drop out, so they alert again if they come back.
+- An alert can also tell its owner about the names that dropped out (`notify_dropped`, off until you turn it on per alert). New names and drop-outs of one run come in one message.
 - Alerts go to the owner through the notification router in the `screen_alert` category, with its own switch per channel in Settings.
 - A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run. The third failure in a row tells the owner once in the feed, with the error. The alert shows its last run time and last error.
 - Alerts of a disabled person, or of a person whose role can no longer manage alerts, stop and say so on the alert.
@@ -986,7 +1032,7 @@ A saved screen can alert its owner when names start to match it (roadmap 23.17).
 - The message says it is a research match, not a signal to trade.
 
 ```bash
-uv run stonks screener alert SCREEN_ID [--weekly fri] [--off] [--user you@example.com]
+uv run stonks screener alert SCREEN_ID [--weekly fri] [--dropped] [--off] [--user you@example.com]
 uv run stonks screener alerts | alert-events | alert-delete SCREEN_ID
 uv run stonks screener alerts-run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```
@@ -1046,6 +1092,8 @@ History from before a broker connection existed comes in from a CSV statement.
 - **eToro account statement.** On eToro open Settings, Account, Account statement. Download it, open the Account Activity sheet and save it as CSV. eToro gives symbols, not ISINs, so instruments stay by symbol, and every opening reads as a buy.
 
 Import them like a DEGIRO file (`uv run stonks imports commit Statement.csv --new "IBKR" --currency EUR`). A row a broker sync already brought, with the same day, instrument, quantity and price (or amount), is a duplicate and is not written. An imported row that a later sync of the same portfolio brings counts once in returns and the behaviour report.
+
+A statement file from the same broker can also go into the portfolio a connection syncs (`--portfolio PF_ID`). Only deposits and withdrawals are read, and only those the synced cash bears out around that day. Trades and dividends keep coming from the sync. This is the way to confirm a deposit a broker's API does not list, as at eToro (see [returns and cash flows](#returns-and-cash-flows)). Typing one by hand stays refused.
 
 ## Telegram
 
@@ -1275,7 +1323,7 @@ Rules the code enforces, whatever the model says:
 - Models remember prices from before their training cutoff. So a trial runs only when its validation window starts after `model_cutoff`. Without a cutoff the loop is off.
 - A trial never reads the lockbox (the last `[lab.lockbox] months`, see the lab governance table). The prompt names the lockbox start and the last allowed end date. A window that ends on or after the lockbox start is rejected with that date, and the lab checks again before it runs anything. A session never opens the lockbox, even for an admin.
 - The validation window must fit between the cutoff and the lockbox, with at least 60 days between them. When it does not, the session is refused at start ("no validation window fits"), and a queued session whose room ran out stops before it asks the model anything. Fix it with a model whose cutoff is earlier, or a shorter lockbox.
-- The suite holds only tests that judge the validation window or the run's own trials (`oos`, `deflated_sharpe`, `pbo`, `period_stability`, `perturbation`, `runs_test`, `forecast_skill`). Walk-forward and permutation tests score older folds, so they are left out.
+- The suite holds only tests that judge the validation window or the run's own trials (`oos`, `deflated_sharpe`, `pbo`, `period_stability`, `perturbation`, `runs_test`, `forecast_skill`, `lookahead`). Walk-forward and permutation tests score older folds, so they are left out.
 - Every lab run is a normal ledgered run in the session's trial family. Deflated Sharpe counts the larger of the class's trials and the session's trials. A run stopped half way counts its whole budget as failed trials.
 - It never registers or promotes. A proposal that asks to is rejected. A person registers a result and promotes it through the go-live check as usual.
 - A frozen assistant starts no session, and a freeze stops a running one.
@@ -1289,7 +1337,7 @@ Settings under `[assistant.research]`:
 | `max_proposals` | 10 | Proposals per session, rejected ones too. |
 | `max_cpu_seconds` | 3600 | Compute per session: lab wall time times the lab's worker count. Checked between trials. |
 | `max_budget_per_proposal` | 50 | Tuning trials per proposal. |
-| `survival_tests` | oos, deflated_sharpe, pbo | The suite of every research run. |
+| `survival_tests` | oos, lookahead, deflated_sharpe, pbo | The suite of every research run. |
 | `min_hypothesis_chars`, `min_premortem_chars` | 40, 20 | Shortest hypothesis and premortem. |
 
 A request may lower the budgets but never raise them.
@@ -1316,6 +1364,7 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 
 - Off by default twice: `[assistant.briefings] enabled` for the install,
   and each person's switches in **Settings, Briefings**.
+- The switch **Pause all** on Assistant, Tasks holds briefings too.
 - Research only: the briefing runs as you with the `read` scope only, no
   write tool is offered, and its conversation is research only.
 - The scheduler jobs `briefing_pre_open` (open minus 45 minutes) and
@@ -1342,6 +1391,21 @@ it reaches the feed, push, email and Telegram as your alert settings say.
   while a person waits, and a switch they start shows in chats as "Loading
   Gemma 4 12B for a scheduled task".
 
+### Repeated tasks
+
+People save their own questions on **Assistant, Tasks** ([docs/assistant.md](assistant.md#tasks-of-your-own)).
+The server runs them itself, with no scheduler job. Settings are under
+`[assistant.tasks]`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `enabled` | true | Tasks run on this install. |
+| `max_per_person` | 10 | Tasks one person can have. |
+| `late_minutes` | 60 | A run that could not start this long after its time is missed. |
+| `run_minutes` | 10 | The longest one run may take, its wait for the model included. |
+| `keep_runs` | 30 | Runs kept in a task's history. |
+| `use_loaded_model` | true | Answer with the loaded model, as for briefings. |
+
 ### Why did or didn't we trade
 
 Every real trading run records, per portfolio and ticker, the step that
@@ -1356,13 +1420,21 @@ tool `list_trade_decisions`, or by asking the assistant. Rows older than
 
 Change the default model with `POST /api/assistant/admin/default-model`. It is refused unless `src/stonks/assistant/eval_baseline.json` has an eval of that model no worse than the current one; `uv run stonks assistant eval --record` adds one.
 
-Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1 --model qwen2.5` checks a real model on the same tasks (a planted prompt injection included). The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails. Add `--matrix` to run every case for each model in `[[assistant.models]]` with thinking off and then on. Three cases cover thinking: `prose_answer` (a question with no tool must still get a written answer), `empty_answer_retry` (an empty answer is asked for again and the chat says so) and `think_time_limit` (thinking stops at a 1 s limit and the turn still answers). The scripted model always gives an empty first answer in `empty_answer_retry`. A real model is checked only when it does. With `--record`, each model and thinking setting gets its own baseline entry, the default-model gate takes the lower rates of the two, and `--case` is refused.
+Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1` checks the shipped default model on the same tasks (a planted prompt injection included). Name another one with `--model`. The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails.
+
+A run on a real model takes minutes and needs the graphics card. Add `--resume FILE` to keep each finished case in a file, so the same command goes on after a stop. On Ollama the cases use the chat's own route and context size (`num_ctx`), and thinking is off as shipped unless you add `--thinking`. The command exits 2 when the model server stops answering. With `--record` the result is stored in `src/stonks/assistant/eval_baseline.json` with the model's name and version, every case it ran and why each failed one failed. A run of a few cases is never stored. The first real result is from 2026-12-29 on an RTX 3080 10 GB: Gemma 4 12B with thinking off passed 39 of 48 cases, with every tool call valid. Another full run minutes earlier passed 40, so a difference of a case or two between runs is normal. It failed most where one answer has to keep things apart: two portfolios, paper and live money, two currencies, two listings of one company.
+
+On Windows, watch the free RAM during a run. Ollama's engine keeps old prompts in up to 8 GB of RAM, and each case is a new prompt. Starting Ollama with `LLAMA_ARG_CACHE_RAM=512` kept it near 3 GB.
+
+Once a model has a stored result, a whole run exits 1 only when it is worse than that result: a lower rate, or a case left out. The tests hold the same line: the scripted result must cover every case, a case leaves the set only through `RETIRED_CASES` in `assistant/eval_gate.py`, and the default model's newest result may not be worse than the one before.
+
+Add `--matrix` to run every case for each model in `[[assistant.models]]` with thinking off and then on. Three cases cover thinking: `prose_answer` (a question with no tool must still get a written answer), `empty_answer_retry` (an empty answer is asked for again and the chat says so) and `think_time_limit` (thinking stops at a 1 s limit and the turn still answers). The scripted model always gives an empty first answer in `empty_answer_retry`. A real model is checked only when it does. With `--record`, each model and thinking setting gets its own baseline entry, the default-model gate takes the lower rates of the two, and `--case` is refused.
 
 To see whether a model can build a strategy from words, run `uv run stonks assistant eval --building --base-url http://127.0.0.1:11434/v1 --model qwen2.5`. It describes 20 strategies in English and the same 20 in Greek, and compares what each draft does with what was asked, whatever its wording. A model passes with 18 of 20 right in each language. Every other model is Trying out. It also times the first draft and the first sign of progress, and warns when 95% of them are not within 30 seconds and 1 second. Add `--record --reference-pc` on the reference PC to keep the result in `src/stonks/assistant/building_baseline.json`. A new version of the model, the prompt or the cases needs a new run. No model has been measured yet.
 
 ## Broker connections
 
-Connections sync a user's broker accounts: positions, cash and activities, into a linked `broker` portfolio. A provider that can trade (`ibkr`, and `etoro` once an admin turns its trading on) also places the orders of that portfolio's auto and approve books, the manual orders placed there and the suggested orders its owner approves, at the portfolio's stage. Alerts only and Paper follows never place an order at a broker, and a provider that only reads (`snaptrade`, `alpaca` here) never places one. The console's Broker connections page says this on every provider card and under "When Stonks trades". Providers are `alpaca`, `snaptrade`, `ibkr` (an IB Gateway named in `[brokers.ibkr.gateways]`, see [Live trading](#live-trading)), `etoro` (see [eToro](#etoro)) and the fakes for tests. No provider works until an admin enables it.
+Connections sync a user's broker accounts: positions, cash and activities, into a linked `broker` portfolio. A provider that can trade (`ibkr`, and `etoro` or `kraken` once an admin turns its trading on) also places the orders of that portfolio's auto and approve books, the manual orders placed there and the suggested orders its owner approves, at the portfolio's stage. Alerts only and Paper follows never place an order at a broker, and a provider that only reads (`snaptrade`, `alpaca` here) never places one. The console's Broker connections page says this on every provider card and under "When Stonks trades". Providers are `alpaca`, `snaptrade`, `ibkr` (an IB Gateway named in `[brokers.ibkr.gateways]`, see [Live trading](#live-trading)), `etoro` (see [eToro](#etoro)), `kraken` (see [Crypto exchanges](#crypto-exchanges)) and the fakes for tests. No provider works until an admin enables it.
 
 ```bash
 export STONKS_SECRET_KEYS="$(uv run python -m stonks.security keygen 2>/dev/null)"   # once; keep it secret
@@ -1376,7 +1448,7 @@ uv run python -m stonks.connections rotate-keys       # after adding a new maste
 ```
 
 - Credentials come from `STONKS_CONNECT_<FIELD>` or a hidden prompt, never from arguments, and are sealed with the master key from `STONKS_SECRET_KEYS`. Keep the old keys listed after a new one until `rotate-keys` has run.
-- SnapTrade needs `STONKS_SNAPTRADE_CLIENT_ID` and `STONKS_SNAPTRADE_CONSUMER_KEY` and connects through its portal (`connect snaptrade --redirect URL`, then `callback`).
+- SnapTrade needs `STONKS_SNAPTRADE_CLIENT_ID` and `STONKS_SNAPTRADE_CONSUMER_KEY` and connects through its portal (`connect snaptrade --redirect URL`, then `callback`). Cash in another currency than the account's own is listed as a holding of its own ("EUR cash"). Reinvested dividends and dividends paid in shares are buys.
 - A sync writes one `portfolio_snapshots` row per portfolio and day (`source` other than `tick`), and is safe to repeat.
 - The scheduler's `connections_sync` job runs `sync --due` every 5 minutes. It syncs only what is due: every 15 minutes in US market hours and every hour otherwise (`[connections] market_hours_sync_minutes`, `off_hours_sync_minutes`). Without the scheduler, run it from cron or a timer.
 - Each connection shows one state: never synced, syncing, synced, out of date (no sync for twice its interval) or failed, with the reason and the next try. Every portfolio that reads a connection which is out of date or failed says so, with a button to sync now. The server decides it in `connections/sync_state.py`. Imported files never go out of date.
@@ -1408,6 +1480,23 @@ orders_per_minute = 10     # opens, closes and cancels, eToro allows 20
 - A `429` from eToro backs off and retries. After that the sync moves to later, or the order counts as a broker outage.
 - Keys go stale after their expiry date. The sync then fails as an auth error, the connection shows Needs attention, and auto books on it pause. Make a new key and connect again.
 - If a key leaks, delete it in eToro at once, tell eToro within 24 hours as its terms ask, and disconnect the connection in Stonks.
+
+### Crypto exchanges
+
+Kraken spot is the first exchange (REQ-LEAD-COIN-5 to -9). How it is built and what each check does is in [crypto exchanges](design/crypto-exchanges.md).
+
+1. An admin adds `kraken` to `[connections].enabled_providers` (or `STONKS_CONNECTIONS_ENABLED_PROVIDERS`).
+2. The trader makes a key at Kraken for Stonks alone, with every withdrawal permission off, and connects it on Broker connections or with `STONKS_CONNECT_API_KEY` and `STONKS_CONNECT_PRIVATE_KEY`. A key that can withdraw is refused and not stored.
+3. Orders stay off until an admin sets `[connections.crypto] trading = true`. Kraken has no test account, so the portfolio then practises in Stonks for 20 clean sessions before a real buy ([practice](design/crypto-exchanges.md#practice)).
+
+When orders stop there, the connection's page and the alert say why:
+
+| What happened | What stops | What to do |
+|---|---|---|
+| The key can now withdraw | every new order | Take the permission off at Kraken, then press Check again |
+| Kraken did not say what the key may do for a day | new buys | Wait, or make a new key |
+| The company is not on the EU register | new buys | Sell or move the coins yourself |
+| The register could not be read for a day | new buys | Check that the server can reach `esma.europa.eu` |
 
 ## Manual orders
 
@@ -1508,6 +1597,18 @@ uv run stonks tickets approve tkt_0123abcd tkt_4567ef01 --reason "checked"   # a
 uv run stonks tickets reject tkt_0123abcd --reason "price moved"
 ```
 
+### When a broker refuses
+
+A refusal reads as one plain sentence, in English and Greek, on Orders, Approvals, Trades, Portfolios and Broker connections (REQ-LEAD-BRK-9).
+
+- `orders.status_reason` holds the English sentence, for example "The account does not have enough money for this order." The console translates it. The sentences and the reasons are in `src/stonks/execution/refusals.py`.
+- Interactive Brokers sends a code, and `REFUSAL_REASONS` in `src/stonks/execution/brokers/ibkr/errors.py` gives each refusal code its reason. eToro publishes no list of its codes and Alpaca sends text, so Stonks reads their words.
+- Words Stonks does not know are quoted without codes or account numbers: 'The reason given was: "..."'. No words at all reads "The broker gave no reason."
+- A refused login, a key that only reads and a broker that does not answer have their own sentences in `src/stonks/connections/words.py`.
+- The broker's own text stays in the log, and for a connection in the audit log too. Search the log for the order's `client_id` or its ticker.
+
+To add a sentence, add it to `SENTENCES` and give it Greek in `web/src/app/core/i18n/el.json`. `tests/unit/test_broker_refusals.py` fails on a reason or an IBKR code without one.
+
 ### Reconciliation and drift
 
 The broker is the source of truth. `live_sod_check` and `live_eod_check` reconcile every portfolio listed on a gateway, and a submit window waits for the same check (`submit`). Each check books the fills first, then compares the broker with the ledger and stores a report.
@@ -1548,7 +1649,7 @@ Off by default. The first live account is a cash account, long only. Margin (lon
 - **Choose it.** In Real-money settings, pick Margin, read the risks and tick "I understand these risks", then save with a fresh code. Stonks asks IBKR first and saves only when IBKR reports a margin account. The audit row records its answer. While margin accounts are off, a margin book opens nothing new.
 - **Buying power.** Every new order (a buy or a short sale) goes through IBKR's what-if first. Its initial and maintenance margin after the order, with the run's other orders, must stay within `1 - margin_buffer` of equity (`margin_buffer = 0.10` by default). The order is cut to fit, or dropped. A what-if that fails or warns drops it.
 - **Short sales** need IBKR's locate for today. A name IBKR cannot lend is dropped, a short is cut to the shares on offer, and a hard to borrow name waits for a person as a ticket, even in auto.
-- **Pattern day trader.** A US margin account under 25,000 USD may make at most 3 day trades in 5 trading days (the stricter of our count and IBKR's).
+- **Day trading rule.** It follows what the broker applies to the account (`day_trading_rule` on the account profile, with the day the broker confirmed it). Under the old rule a margin account under 25,000 USD may make at most 3 day trades in 5 trading days (the stricter of our count and IBKR's). Under the intraday margin rule, in force since 2026-06-04, day trades are not counted. Not confirmed means the old rule, also for an account outside the US, whose broker may apply none. A refusal names the rule.
 - **Margin monitoring.** The cushion is excess liquidity over equity, from IBKR. Below `warn_cushion` (15%) the owner gets an alert. Below `reduce_cushion` (10%) the alert is urgent and the next run of the book drops new positions and sells its own positions until the cushion is back at `restore_cushion` (20%), before IBKR liquidates. At 0 IBKR may already be selling. These sit under `[production.risk.rules.margin_call]`. The tick and the `live_margin` job (every 30 minutes, on the reconcile client id) each write a `margin_checks` row. Alerts go out once per level and day.
 - **See it.** Real-money settings shows buying power, margin use, the cushion and its level, the new margin still allowed, and the day trade state (`GET /api/portfolios/{id}/live/margin`, MCP `get_live_margin`).
 
@@ -1558,14 +1659,17 @@ Every portfolio has a live stage (roadmap 19.9):
 
 ```mermaid
 flowchart LR
-  A["Simulated (sim_paper)"] --> B["Broker paper (broker_paper)"] --> C["Real money, small (live_small)"] --> D["Real money, full (live_scale)"]
+  A["Simulated (sim_paper)"] --> R["Broker read-only (gateway_readonly)"] --> B["Broker paper (broker_paper)"] --> C["Real money, small (live_small)"]
+  R --> P["Practice (exchange_practice)"] --> C --> D["Real money, full (live_scale)"]
 ```
+
+A portfolio takes one of the two middle stages. An exchange with no paper account, such as Kraken, has Practice: Stonks fills the orders at the exchange's prices and sends nothing.
 
 The console shows the words, the API and the CLI the ids in brackets. Only the two Real money stages move real money, and only there does the console use brass and the LIVE stamp.
 
 - Moving up goes one stage at a time. It needs a gate report that passes, computed at that moment, a reason, the target stage typed again, and a fresh second factor (`live.manage`). Moving down goes to any lower stage with a reason and needs no code. Both write a `live_stage_changes` row and an audit row.
 - The IBKR adapter only sends an opening order to a live gateway when the portfolio is at `live_small` or up. Closes and cancels still go out, so a book moved down can wind down.
-- `live_gate_days` records, for every portfolio past `sim_paper`: orders sent, filled, rejected, refused by our own rules and stuck, fills with no commission, the TCA gap, the book's and its model book's return, and drift. A session is clean with no drift, no stuck order, every commission booked and under 2% rejected. A week that is not clean sends the owner an alert. It never changes the stage or the allocation.
+- `live_gate_days` records, for every portfolio past `sim_paper`: orders sent, filled, rejected, refused by our own rules and stuck, fills with no commission, the TCA gap, the book's and its model book's return, and drift. A session is clean with no drift, no stuck order, every commission booked and under 2% rejected. A week that is not clean sends the owner an alert. It never changes the stage or the allocation. An order is stuck when it is still open after the session it was sent for. A protective stop that rests at the broker and an order sent after the close for the next open are not stuck. An order whose outcome is unknown always is.
 - Thresholds sit under `[production.live.stages]`: 20 paper days for gate 1, 20 clean sessions in `broker_paper` for gate 2, 40 sessions with the last 30 clean and 30 filled orders for gate 3, whose TCA gap interval must include zero or sit below it.
 - Every promotion also replays the book's strategies over the last `[production.live.replay] sessions` (5) sessions, point in time (`recent_replay`). It blocks when a strategy made no decision at all, failed on every call or did not load. It never looks at profit or loss. Switching a subscription to approve or auto, or turning a paused or disabled one back on, runs the same replay first. With no universe or no bars it shows as unavailable and does not block. The replay stops after `[production.live.replay] time_limit_seconds` (30). Past it the switch or promotion is refused with "replay took too long, try again" and nothing changes.
 - Before `live_small` the report also shows what the amount set for the portfolio would cost: each broker-paper fill scaled to that amount, rounded down to whole shares and priced with `cost_schedule`. It warns, and never blocks, when the yearly cost passes `warn_yearly_cost_share` (1%) of the amount or more than `warn_zero_share_orders` (10%) of the orders would be less than one share.
@@ -1577,6 +1681,7 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order, with its earliest date
 uv run stonks live stage promote PORTFOLIO --to broker_paper --reason "..."   # asks you to type the stage
 uv run stonks live stage demote PORTFOLIO --to sim_paper --reason "..."
+uv run stonks live stage check-orders PORTFOLIO [--ticker BTC-EUR.CC]   # at Practice: the exchange reads one smallest buy per order type and places nothing
 uv run stonks live preview PORTFOLIO
 uv run stonks live record PORTFOLIO   # the real-money record next to its test, with every change by date
 ```
@@ -1585,16 +1690,21 @@ In the console: Real-money settings of the portfolio, the Stage card and Order p
 
 ### Declared and sealed records
 
-A record is a portfolio's result that its trader declared before the first session: the strategy versions, the rules, the comparison index and a start date after today. After each trading run the `record_seal` hook seals every new session of every record in two layers. The private layer keeps the day's value, cash flows, fills, fees, stage and versions with a secret salt. The public layer keeps the return in percent, the date, the stage, the counts, the private hash and the hash of the public entry before it, so the entries form one chain. Neither layer is ever changed or deleted. A late fill or a corrected value adds a correction entry with the old and new figures and the reason, beside the original. The public layer stays on this PC.
+A record is a portfolio's result that its trader declared before the first session: the strategy versions, the rules, the comparison index and a start date after today. After each trading run the `record_seal` hook seals every new session of every record in two layers. The private layer keeps the day's value, cash flows, fills, fees, stage and versions with a secret salt. The public layer keeps the return in percent, the date, the stage, the counts, the private hash and the hash of the public entry before it, so the entries form one chain. Neither layer is ever changed or deleted. A late fill or a corrected value adds a correction entry with the old and new figures and the reason, beside the original. The public layer stays on this PC until its owner publishes it (see [Public records](public-records.md)).
 
 ```
-uv run stonks record declare --portfolio ID --name "..." --benchmark SPY.US --start YYYY-MM-DD --version STRATEGY=VERSION [--rules JSON]
+uv run stonks record declare --portfolio ID --name "..." --benchmark SPY.US --start YYYY-MM-DD --version STRATEGY=VERSION [--rules JSON] [--stop-at-drop 0.2]
 uv run stonks record list | show ID [--public] | seal ID [--through D]
 uv run stonks record correct ID --session D --reason "..."
 uv run stonks record verify ID [--json]   # exit code 1 names the first session that differs
 uv run stonks record timestamps ID [--on|--off] [--json]   # outside timestamps: switch and status
 uv run stonks record stamp   # send the due outside timestamps now
+uv run stonks record progress ID [--json] | reports ID   # the way to a full year, the fixed reports
 ```
+
+**Reports.** Declaring a record also seals when its reports come (after sessions 20, 60, 120 and 252), its quit rule and what its tests expect. The quit rule is `--stop-at-drop`, or the tightest limit its strategies' tests give. Each report compares the result with that expectation once, says keep, watch or stop, and is never changed. The trading run writes it, and the Going live page shows all four.
+
+**A full year.** `progress` counts the real-money sessions towards 252, names every session that was not sealed, and gives the share the broker check matched (99% needed) and the months checked against a statement. Paper sessions do not count.
 
 `verify` works out both layers of every entry again from the ledger and names the first session that was changed, removed, added or reordered. It cannot catch a chain the PC's owner rebuilt in full from an edited ledger. Outside timestamps close that gap.
 
@@ -1626,6 +1736,7 @@ These risk rules act on books at a real broker and never drop a closing order. T
 | `capital_ramp` | `enabled` | Gross exposure capped at the owner's allocation and the account's net liquidation value. |
 | `live_notional_caps` | `max_order_notional`, `max_day_notional`, `max_user_day_notional`, `max_global_day_notional` | Opening orders clipped per order and per day. |
 | `live_share_caps` | `max_order_shares`, `per_instrument` | Opening orders clipped to a share count per order (REQ-EXEC-SAFE-11). The default of 1,000 shares can never be unset, and `per_instrument` only lowers it for named instruments. |
+| `first_real_orders` | none, always on | At an exchange with no test account, opening orders are cut to the exchange's smallest size until 10 real orders have filled. |
 | `price_band` | `band_pct`, `nbbo_band_pct`, `delayed_band_pct`, `max_gap_pct` | Every order gets a collared limit. An opening order is dropped when the price moved too far since the decision. |
 | `max_orders_per_run` | `max_opening_orders`, `max_closing_orders` | Opening orders over the limit are dropped. Too many closes open a `runaway` halt. |
 | `account_rules` | `enabled`, `settlement_days`, `pdt_*`, `wash_sale_window_days`, `short_disclosure_threshold` | The account rules below. |
@@ -1680,14 +1791,14 @@ At a broker that cannot hold one, no stop is sent, turning stops on is refused w
 
 ### Intraday risk
 
-These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, tightened by the owner's, the portfolio's and each follow's limits as in the daily run, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
+These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, tightened by the owner's, the portfolio's and each follow's limits as in the daily run, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. They are always on for an engine book: a limit that is not set uses the default in the table, and a value here takes its place but cannot turn the rule off.
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|
-| `intraday_loss_limit` | `max_loss`, `hard_loss`, `window_minutes` (5), `flatten` | A fall of `max_loss` from the highest mark of the window drops opening orders and opens an `intraday_loss` halt on new buys. A fall of `hard_loss` stops every new order. With `flatten` it also closes every position and the halt stays on buys, so the closes get out. |
-| `intraday_drawdown` | `schedule` | Opening orders are sized by the drawdown from the day's high, like `drawdown_scaling`. |
-| `intraday_order_rate` | `max_orders_per_minute`, `max_orders_per_day` | Opening orders over the cap are dropped, lowest score first, and a `runaway` halt opens. Closes use the room first and always go out. |
-| `intraday_stale_data` | `max_bar_age_seconds` | No opening order when the latest bar of its ticker is older than the limit, or while the stream is stale or reconnecting. |
+| `intraday_loss_limit` | `max_loss` (2%), `hard_loss` (3%), `window_minutes` (390, the whole session), `flatten` (off) | A fall of `max_loss` from the highest mark of the window drops opening orders and opens an `intraday_loss` halt on new buys. A fall of `hard_loss` stops every new order. With `flatten` it also closes every position and the halt stays on buys, so the closes get out. |
+| `intraday_drawdown` | `schedule` (half size from 1%) | Opening orders are sized by the drawdown from the day's high, like `drawdown_scaling`. |
+| `intraday_order_rate` | `max_orders_per_minute` (30), `max_orders_per_day` (300) | Opening orders over the cap are dropped, lowest score first, and a `runaway` halt opens. Closes use the room first and always go out. |
+| `intraday_stale_data` | `max_bar_age_seconds` (180) | No opening order when the latest bar of its ticker is older than the limit, or while the stream is stale or reconnecting. |
 
 - Overrides only tighten. A longer loss window is tighter, because it sees a higher peak.
 - The engine checks the halts on every event (`production.intraday_halts.event_verdict`), so a kill switch stops the next order, not the next day. A stop-all kill switch also cancels the book's working orders at the broker. The engine run summary counts halted orders, tripped halts and cancelled orders.
@@ -1719,13 +1830,16 @@ uv run stonks halts drill [--price 100] [--timeout 10] [--json-out drill.json] [
 uv run stonks live rehearsal record <portfolio> --kind reauth|gateway_restart|forced_disconnect|broker_outage|downtime [--note "..."]
 uv run stonks live rehearsal list <portfolio>
 uv run stonks live downtime <portfolio>
+uv run stonks halts drill --routes 3 [--silent-route]   # several routes, each timed
+uv run stonks live route-report [--quarter 2026-Q4] [--json]
 ```
 
 - `live soak-report` reads the state DB only. Per portfolio it shows orders by outcome and the top rejection reasons, slippage against the decision price, fills against the model book (the portfolio's paper twin, or `--model`), gateway outage days and recoveries, `broker_drift` halts, and `reconcile_reports` rows when that table exists. It lists findings (too few days, unknown orders, over 5% rejects, mean slippage over 50 bps, fills that differ from the model book, an outage not recovered, drift). A soak with no finding is clean. `--strict` exits 1 when it is not.
-- `halts drill` is the kill switch dry run. It uses a scratch state DB and the simulated broker, never production data and never a real order. It places a far limit, engages the global kill switch through the halt service, and checks that the gates stop new orders and the working order is cancelled within the timeout. It exits 1 when a step fails. Each run is then recorded in `kill_switch_drills` in the real state DB, for every portfolio or for `--portfolio`. The `live_small` and `live_scale` stage gates need the latest drill to have passed within `drill_max_age_days` (30) under `[production.live.stages]`. A failed drill after a pass blocks the gates again. `--portfolio` must name a portfolio that exists. See [runbooks/kill-switch-drill.md](runbooks/kill-switch-drill.md) for the paper drill.
+- `halts drill` is the kill switch dry run. It uses a scratch state DB and the simulated broker, never production data and never a real order. It places a far limit, engages the global kill switch through the halt service, and checks that the gates stop new orders and the working order is cancelled within the timeout. It exits 1 when a step fails. Each run is then recorded in `kill_switch_drills` in the real state DB, for every portfolio or for `--portfolio`. The `live_small` and `live_scale` stage gates need the latest drill to have passed within `drill_max_age_days` (30) under `[production.live.stages]`. A failed drill after a pass blocks the gates again. `--portfolio` must name a portfolio that exists. See [runbooks/kill-switch-drill.md](runbooks/kill-switch-drill.md) for the paper drill. `--routes N` (3 or more) runs it over N simulated routes at once and records each route's cancel time, and `--silent-route` adds one that never answers to prove the 30 second limit (REQ-LEAD-BRK-8). It only times cancels, so a passed run does not open a live stage gate. A failed one closes it.
 - Each drill also records how long the cancels took to go out after the request to stop. `halts drill` prints the 95th percentile over the newest 20 drills against 1 s and warns when it is slower. It never fails on it (REQ-EXEC-BRK-17). The live contract test `test_live_cancel_send_time_through_the_gateway` measures the same through the IBKR gateway.
 - `live rehearsal record` comes after a rehearsal you ran at the broker's paper account: the weekly re-authentication, a gateway restart in a session, a forced disconnect, the broker outage drill, or the time-off drill (the PC off for a full session with open positions). Stonks then checks the outcome itself: the gateway logged in on the right account, the reconcile finds no order unknown or lost and no drift halt, and for `downtime` every position kept a stop the broker confirms. Passed or not, the run is recorded in `live_rehearsals`, and it exits 1 when it did not pass. The `live_small` gate needs each of the first four within `rehearsal_max_age_days` (90). The `live_small` and `live_scale` gates need a time-off drill on any of the owner's portfolios within `downtime_drill_max_age_days` (365) (REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8).
 - `live downtime` lists the times Stonks was off for a whole trading session while the portfolio traded real money. The first run after such a restart holds new buys of a `live_small` or `live_scale` portfolio (sales go out) and tells its owner what changed meanwhile. The owner confirms on the Portfolios page (REQ-EXEC-DOWN-6). Time off is read from the scheduler's start and heartbeat record, so a PC that slept without a restart is not seen here.
+- `live route-report` is the quarterly report per live route (REQ-LEAD-BRK-13): orders sent, orders the same decision sent twice (target 0), unexplained reconcile differences (target 0) and the share of positions held today with a confirmed resting stop or a written acceptance (target 100%). It names routes and counts only, never a person, portfolio, account or ticker.
 - Live contract tests: `tests/integration/live/test_ibkr_live.py` with `STONKS_RUN_LIVE_TESTS=1`, `STONKS_IBKR_HOST`, `STONKS_IBKR_PORT` and a `DU` `STONKS_IBKR_ACCOUNT`. They check login and account, contracts, what-if, a far limit placed and cancelled, executions, a reconnect and quotes. They stop at once if the gateway manages any account that is not paper. No credential is read: the gateway holds the login.
 
 ### Account rules
@@ -1866,6 +1980,16 @@ A restore after a lost machine needs the backup keys (`STONKS_BACKUP_KEYS`), the
 - The `key_locations` check warns until all three are recorded, and asks for a new confirmation every 365 days (`[production.health] key_location_confirm_days`).
 - The record is in the app, so it is gone while the app is down. Keep a paper copy with the printed [owner-away page](runbooks/owner-away.md).
 
+### The deputy's practice
+
+Once a year the deputy stops one paper portfolio with the printed [owner-away page](runbooks/owner-away.md) alone (REQ-OPS-ABS-6).
+
+1. An admin picks one of their own paper portfolios under Practice stop on Schedule and backups. A portfolio that trades real money is refused.
+2. The deputy signs in and sees the practice under the real stop button. They start the clock, stop the paper portfolio and write what was unclear. They never see which portfolio it is.
+3. The admin reads the day, the time and the words on the same page, and resumes the portfolio on the Halts page. The deputy cannot.
+
+`GET /api/deputy-practice/history` holds every practice (state table `deputy_practices`). The `deputy_practice` health check warns while a portfolio trades real money and no practice was finished for 365 days.
+
 ### A trader away from real money
 
 A person who has not signed in for 14 days while a portfolio they own trades real money (`live_small` or `live_scale`) gets a high alert, and one more each week they stay away (REQ-OPS-ABS-5, Owner OPS13 and S10).
@@ -1904,7 +2028,7 @@ The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are 
 | Rule | What happens | Setting |
 |---|---|---|
 | Hypothesis | A run that registers a strategy and every sweep need a hypothesis of at least 20 characters and a premortem, or the request is refused with a 422. | none (P1) |
-| Request limits | At most 1,000 tickers and 30 years of daily bars (2 years intraday) per run or backtest, and 50 strategies and 500 tickers per sweep. Refused in words before any job starts. | `[lab.limits]` |
+| Request limits | At most 1,000 tickers and 30 years of daily bars (2 years intraday) per run or backtest, 5,000 tickers for a rank test or a ranking strategy on daily bars (`max_ranking_tickers`), and 50 strategies and 500 tickers per sweep. Refused in words before any job starts. | `[lab.limits]` |
 | Fairness cap | Each person runs at most 2 lab jobs at once; a third waits, still queued. With 12 waiting or running, the next is refused (429 `lab_queue_full`). Admins are exempt. | `[lab.fairness]` |
 | Lockbox | The last 12 months before today are kept back from lab runs and sweeps (P7). A window that reaches into them is refused. An admin opens it with `open_lockbox_reason` (`--open-lockbox` in the CLI); `lab_lockbox_openings` keeps the class, who, why and the job. `GET /api/lab/lockbox` lists the openings. Assistant research sessions are lab runs too and never open it. Backtests of other strategies are not lab runs. | `[lab.lockbox] months` |
 | Practice end | Every test of a rule strategy (backtest, lab run, sweep, signal study, tear sheet, on every surface) stops at its practice end, the day before the lockbox when the strategy was made. A longer window is cut, and the result says so. Only its maker moves the day, forward and never past the day before today's lockbox. `stonks lab verify` and the trading run are not cut. State tables `flow_lineages`, `flow_looks` and `flow_practice_moves` | `[lab.lockbox] months`, 0 turns both off |
@@ -1940,7 +2064,7 @@ A notice names the strategy, the rule and how many orders. It never names a port
 
 ### Quit rule
 
-After each tick the quit rule checks every active strategy. It sums the strategy's share of each portfolio's P&L since promotion. When the drawdown of that P&L passes 1.5 times the backtest drawdown, or the Monte Carlo 95th percentile when it is lower, the admins get an `error` notification. `auto_demote` decides whether the strategy also moves to `shadow` with a logged reason. Left unset (the default), it demotes only a strategy someone follows in Automatic at a real-money portfolio. `true` always demotes, `false` never does. The strategy page shows the stop point and this setting side by side.
+After each tick the quit rule checks every active strategy. It sums the strategy's share of each portfolio's P&L since promotion. When the drawdown of that P&L passes 1.5 times the backtest drawdown, or the Monte Carlo 95th percentile when it is lower, the admins get an `error` notification. `auto_demote` decides whether the strategy also moves to `shadow` with a logged reason. Left unset (the default), it demotes only a strategy someone follows in Automatic at a real-money portfolio (at a real-money stage, or the default portfolio when the system broker is a live account). Broker paper does not count. `true` always demotes, `false` never does. The strategy page shows the stop point and this setting side by side.
 
 ### Stopping a strategy
 
@@ -2079,6 +2203,21 @@ uv run stonks pnl --strategy <id>      # a model book
 
 Columns: `date`, `value` (cash plus marked positions), `change`, `daily`, `cumulative` (since the first snapshot) and `drawdown` (below the running peak). `--since` only trims rows; `cumulative` and `drawdown` still count from inception.
 
+**Why the value changed.** `GET /api/insights/value-change?period=1m` (also the `get_value_change` MCP tool and a block on Portfolio overview) splits the change between two daily snapshots into parts, in total and per holding:
+
+| Part | What is in it |
+|---|---|
+| `price` | Price moves of the shares held at the start |
+| `trades` | What shares bought or sold short in the period have made since |
+| `exchange_rates` | Exchange rate moves of a book at a broker. A paper book counts foreign shares one for one, so it has none |
+| `dividends` | Dividends, after tax withheld |
+| `costs` | Fees, slippage and financing, negative when paid |
+| `cash` | Interest and other cash entries |
+| `deposits` | Deposits less withdrawals. Never part of `gain` |
+| `unexplained` | What is left over |
+
+The parts add up to `change`, and `gain` is `change` less `deposits`. `gain` is empty when a deposit or withdrawal in the period has no exchange rate, since that money would be inside it. `unexplained` says where the rest was found: `shares` with no trade or split behind them, `cash` with no entry, or saved values that differ from the `prices` known now. A large amount there means a record is missing, so look for a transfer, a trade that was not synced or a split booked late.
+
 ## Returns and cash flows
 
 `cumulative` is the plain change in value, so a deposit would look like profit. The P&L views, Insights and `stonks pnl` also show returns with the money a person moved taken out:
@@ -2098,6 +2237,8 @@ uv run stonks cash-flows record --kind deposit --amount 5000 [--currency EUR] [-
 uv run stonks cash-flows list --user you@example.com
 uv run stonks cash-flows reverse ID [--note ...] --user you@example.com   # correct a mistake
 ```
+
+**Cash that went up with no deposit.** A sync can bring more cash than the trades, dividends and flows of the day explain. Stonks shows it as Cash went up, not confirmed as a deposit. It is left out of profit and out of net deposits, and every return over that day says Not final (`unconfirmed_inflows`, `not_final`). The next sync that lists the deposit or the broker's statement file settles it. The risk rules and halts keep reading confirmed flows only.
 
 A flow is never edited or deleted. To correct one, reverse it: a second entry dated today takes the same money back, linked to the first (`reverses_id`), and the audit log gets a row. It is dated today because the daily values since the mistake already hold the money. An entry is reversed once, and a reversal is not reversed: record a new deposit or withdrawal instead.
 
@@ -2190,7 +2331,7 @@ uv run stonks tca calibrate --interval 1m --end 2026-09-25 [--start 2026-09-01] 
 
 ## Options research
 
-Options are research only for now: chains in the lake, pricing, backtests and validation. Nothing in the tick trades them.
+Chains in the lake, pricing, backtests and validation. Nothing in the tick trades options. A strategy can run each day on paper and later with real money (below).
 
 ```bash
 uv run stonks options ingest --underlyings AAPL.US,MSFT.US --since 2025-01-01   # EODHD options
@@ -2204,11 +2345,11 @@ EODHD serves US options as a separate Marketplace subscription (not part of All-
 
 ## Live options
 
-Live options at IBKR (roadmap 17.8) are built and off. Turn them on only after live stock trading is stable and the IBKR options data add-on (OPRA) is bought. An option order opens only when all three hold:
+Live options at IBKR (roadmap 17.8) are off in every portfolio until its own trader turns them on. Do that only after live stock trading is stable and the IBKR options data add-on (OPRA) is bought. An option order opens only when all three hold:
 
-1. `[production.options] live = true` (the admin's switch).
+1. its trader set an options approval level above `none` on the Real-money settings page, with a reason and a fresh code.
 2. the portfolio is at stage `live_small` or higher.
-3. its owner set an options approval level above `none` on the Real-money settings page, with a reason and a fresh code.
+3. no admin has turned options off for the whole install. `[production.options] live` is true by default. An admin can only set it to false, which stops every new position and never a close.
 
 | Level | May open |
 |-------|----------|
@@ -2229,7 +2370,7 @@ It uses the same `STONKS_IBKR_HOST`, `STONKS_IBKR_PORT` and `STONKS_IBKR_ACCOUNT
 
 ```toml
 [production.options]
-live = false
+live = true                   # false: nobody opens an option position
 collar_share = 0.0            # limit at the mid, 1.0 at the touch. Never market orders.
 max_spread_pct = 0.5          # no order on a quote wider than this share of its mid
 auto_approve_closes = false   # every option order waits for a person
@@ -2250,6 +2391,25 @@ watch_band = 0.01
 - `options_expiry_watch` runs an hour before the close. A short option that expires today, still held and in or near the money, sends a high urgency alert. It never sends an order. Close it by hand from the ticket, or in TWS.
 - A quote with no bid and ask, or one too wide, makes no order. The job reports it, and the watch still alerts on expiry day.
 - Shares an assignment or exercise delivers are booked at the strike and belong to no strategy. Keep them or sell them with a manual order.
+
+## Options strategies that run each day
+
+An options strategy runs on paper first and with real money only once it has shown enough (REQ-LEAD-OPT-1 to -5). The `options_strategies` job runs after the day's chains are stored.
+
+```bash
+uv run stonks options paper-start vertical_spread --user EMAIL --underlyings AAPL.US   # a paper portfolio of its own
+uv run stonks options runs --user EMAIL                      # each run and what it still needs
+uv run stonks options paper-stop RUN --user EMAIL --reason "..."
+uv run stonks options paper-day [--as-of YYYY-MM-DD]         # the day's pass by hand
+```
+
+- **It needs stored chains.** Turn on the `options_chain_snapshot` job. A day counts only when every underlying had real stored quotes that day. Generated chains never count. A chain is a snapshot after the close, so paper fills are next-day fills on those quotes.
+- **On paper** the orders go through the same tickets, pricing, risk rules and submit step as real ones, and the system approves them. They fill at their limit when the next day's quotes reach it, with fees. Assignments and expiries are booked. A stock split stops the run, because a paper book cannot follow the changed contracts.
+- **A day is a closed US session** since the strategy started. `paper-day` before the close, on a holiday or for an earlier date does nothing and says why.
+- **When you stop one** nothing new opens. What it holds still closes before its expiry, on paper too, and those days do not count as evidence.
+- **Real money** needs three things for the same strategy, settings and underlyings: the newest validated backtest passed on at least 60 days of real quotes, 20 paper days counted, and one option it opened on paper reached its expiry. The portfolio's own trader then starts it on the Real-money settings page with a reason and a fresh code. Each order waits as a ticket. The evidence is checked again right before an order is sent.
+- **The worst loss is known before entry.** The ticket shows it in euro, with the cash or shares that cover it. An order whose loss has no limit, is not covered or cannot be turned into euro is refused. A strategy never uses the `naked` level and never buys shares in a real account.
+- **Key information documents.** A retail account in the EU or the UK buys an option only when the trader has recorded that the broker has the document for that underlying. When the broker itself refuses an order for want of one, Stonks remembers it and sends no more buys there until the trader records a newer answer. Sells and closes need none. This follows brokers' published practice and is not legal advice.
 
 ## Settings in the console
 

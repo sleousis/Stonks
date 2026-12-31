@@ -66,6 +66,48 @@ def test_several_feeds_merge_into_one_stream():
     assert ("AAPL.US", "QuoteTick") in kinds
 
 
+def test_symbols_change_on_the_open_connection():
+    """REQ-LEAD-LIVE-2: a change sends only the difference, on the same
+    connection, and opens or closes only the feeds it concerns."""
+    script = {"us": TRADES, "crypto": load_messages("eodhd_crypto")}
+    with FakeEodhdServer(script) as server:
+        src = source(server)
+        seen: list[str] = []
+        for ev in src.stream(["AAPL.US"]):
+            if isinstance(ev, Heartbeat):
+                if "BTC-USD.CC" in seen and "MSFT.US" in seen:
+                    src.close()
+                elif "MSFT.US" not in seen:
+                    assert src.resubscribe(["MSFT.US", "BTC-USD.CC"])
+                continue
+            seen.append(ev.ticker)
+        assert set(seen) == {"AAPL.US", "MSFT.US", "BTC-USD.CC"}
+        assert sorted(server.connects) == ["crypto", "us"]
+        assert server.changes == [("us", "unsubscribe", ["AAPL"]), ("us", "subscribe", ["MSFT"])]
+        # nothing after the change comes from the removed symbol
+        assert "AAPL.US" not in seen[seen.index("MSFT.US") :]
+
+
+def test_a_feed_without_symbols_is_closed():
+    with FakeEodhdServer({"us": TRADES, "crypto": []}) as server:
+        src = source(server)
+        changed = False
+        for ev in src.stream(["AAPL.US", "BTC-USD.CC"]):
+            if not isinstance(ev, Heartbeat):
+                continue
+            if changed:
+                src.close()
+            else:
+                changed = src.resubscribe(["AAPL.US"])
+                assert list(src._open_feeds) == ["us"]
+        assert server.changes == []
+
+
+def test_no_symbols_change_without_a_running_stream():
+    with FakeEodhdServer({"us": TRADES}) as server:
+        assert source(server).resubscribe(["AAPL.US"]) is False
+
+
 def test_heartbeats_when_the_feed_is_quiet():
     with FakeEodhdServer({"us": []}) as server:
         src = source(server, heartbeat_seconds=0.05)
@@ -106,7 +148,7 @@ def test_an_unreachable_server_is_a_disconnect_without_the_key():
 def test_no_streamable_ticker_is_a_config_error():
     src = EodhdStreamSource("k")
     with pytest.raises(StreamConfigError):
-        next(src.stream(["VOD.LSE"]))
+        next(src.stream(["SHOP.TO"]))
 
 
 def test_close_from_another_thread_ends_the_stream():

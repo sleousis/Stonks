@@ -325,7 +325,7 @@ After losing the server: create a new one (section 1), set `.env` and `backup.en
 /opt/stonks/deploy/backup/restore.sh            # latest; or pass a snapshot id
 ```
 
-It asks you to type `RESTORE` and keeps a local copy of the current data. Then `python -m stonks.ops restore-snapshot` brings back the state DB, the artifacts and the lake together. It moves the files already in `/data` aside as `<name>.pre-restore-<time>`, never deletes them, and checks that the users, strategies and orders row counts match the snapshot. A snapshot without the state DB or the lake is refused and nothing changes. Then it restarts and checks health.
+It asks you to type `RESTORE` and keeps a local copy of the current data. Then `python -m stonks.ops restore-snapshot` brings back the state DB, the artifacts and the lake together. It moves the files already in `/data` aside as `<name>.pre-restore-<time>`, never deletes them, and checks that the users, strategies and orders row counts match the snapshot. A snapshot without the state DB or the lake, or from a newer version, is refused and nothing changes. If the server stops in the middle, run the script again: it puts the old data back first and starts over. Then it restarts and checks health.
 
 The monthly restore test runs the same restore into a scratch folder and then `python -m stonks.ops check-restore`. It fails when the state DB is missing, empty or has fewer rows than the snapshot.
 
@@ -630,7 +630,7 @@ docker compose exec model-server ollama pull <model>
 - [Strata](operations.md#strata) runs mixture of experts models such as Qwen4 35B-A3B on a 10 GB card, natively on Windows. It has no Compose service here: run it on the host on `127.0.0.1:8091`, with a hidden scheduled task "Strata server" like the Ollama one. It needs about 13 GB of RAM beside the card, so check the WSL memory limit first. Keep Ollama as the fallback.
 - A host outside your LAN must be accepted by an admin before any chat text goes to it.
 - Chat attachments live under `data/assistant/attachments` next to the state file. Back up the `data` volume as usual.
-- The chat needs four Ollama settings. The `model-server` service sets them, and its healthcheck fails when one is missing:
+- The chat needs five Ollama settings. The `model-server` service sets them, and its healthcheck fails when one is missing:
 
   | Setting | Why |
   |---|---|
@@ -638,8 +638,9 @@ docker compose exec model-server ollama pull <model>
   | `OLLAMA_KV_CACHE_TYPE=q8_0` | Halves the context's memory, so 32k fits a 10 GB GPU |
   | `OLLAMA_NUM_PARALLEL=1` | One request at a time. Stonks queues the rest |
   | `OLLAMA_MAX_LOADED_MODELS=1` | Only one model sits on the GPU. Stonks switches models itself ([operations.md](operations.md#model-switching)) |
+  | `OLLAMA_CONTEXT_LENGTH=32768` | The window of requests that name none, such as briefings and research. Ollama's own default is 4k on a card under 24 GB. Keep it the same as `[assistant] num_ctx` |
 
-  A native Ollama (the Windows `Ollama server` task) needs the same four as user environment variables. Stonks cannot read them over the API, so check them by hand after an Ollama update. What Stonks does check: the status page warns when the model runs below 100% on the GPU, and health warns when two models are loaded.
+  A native Ollama (the Windows `Ollama server` task) needs the same five as user environment variables. Stonks cannot read them over the API, so check them by hand after an Ollama update. What Stonks does check: the status page warns when the model runs below 100% on the GPU, and health warns when two models are loaded.
 
 ### Restarting Ollama on a Windows PC
 
@@ -1198,7 +1199,7 @@ powershell -File "$env:LOCALAPPDATA\StonksDeploy\bin\restart-app.ps1" -Reason "s
 powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\uninstall.ps1 -RestoreAppTask
 ```
 
-**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told. One that fails its self-check never takes over, and admins are told that too.
+**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told. One that fails its self-check never takes over, and admins are told that too. A command that runs over its time limit is ended with everything it started. A deployer that shows no sign of life for 15 minutes (an hour inside a deploy step, plus the time limit of the command it runs) ends itself with exit code 5, the supervisor starts it again, and it goes on from its journal.
 
 **The deployer updates itself.** After a deploy that changes `src/stonks/autodeploy/` since the commit the deployer runs, the deployer self-checks the new release's copy, points `deployer.json` at it and exits with code 3. The supervisor starts the new copy at once. Between deploys the deployer also catches up with the running release once, so a hand-over missed earlier is made up. `stonks-deploy status` shows:
 

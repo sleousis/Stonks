@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -23,6 +23,7 @@ from stonks.autodeploy.contract import (
     Blocker,
     CommitRef,
     ControlCommand,
+    ControlOutcome,
     DeployerInfo,
     DeployNotice,
     DeployPhase,
@@ -64,6 +65,14 @@ from stonks.autodeploy.selfupdate import SelfUpdate
 from stonks.autodeploy.settings import DeploySettings, read_env_file
 from stonks.autodeploy.swap import Swapper
 from stonks.autodeploy.system import Machine
+from stonks.autodeploy.watchdog import (
+    DEPLOY_LIMIT_S,
+    IDLE_LIMIT_S,
+    Watchdog,
+    WatchedClock,
+    WatchedHttp,
+    WatchedShell,
+)
 
 WATCH_FILE = "watch.json"
 MIRROR_DIR = "mirror.git"
@@ -91,6 +100,11 @@ class Parts:
     inbox: Inbox
     selfupdate: SelfUpdate
     pipeline: Pipeline
+    watchdog: Watchdog = field(default_factory=Watchdog)
+
+
+#: Phases in which no deploy step runs.
+_BETWEEN_DEPLOYS = frozenset({"idle", "waiting_checks", "quiet", "deferred", "failed_down"})
 
 
 def _env(settings: DeploySettings) -> dict[str, str]:
@@ -108,8 +122,14 @@ def build_parts(
     http: Http | None = None,
     runner: AppRunner | None = None,
 ) -> Parts:
+    watchdog = Watchdog()
     machine = machine or Machine()
-    http = http or UrllibHttp()
+    machine = Machine(
+        clock=WatchedClock(machine.clock, watchdog),
+        shell=WatchedShell(machine.shell, watchdog),
+        probe=machine.probe,
+    )
+    http = WatchedHttp(http or UrllibHttp(), watchdog)
     env = _env(settings)
     clock, shell, probe = machine.clock, machine.shell, machine.probe
     app = AppClient(http, settings.app_url, env.get(DEPLOY_TOKEN_ENV), settings.app_timeout_seconds)
@@ -198,7 +218,13 @@ def build_parts(
         inbox=Inbox(home),
         selfupdate=selfupdate,
         pipeline=pipeline,
+        watchdog=watchdog,
     )
+
+
+def _verdict(record: HistoryRecord) -> tuple[ControlOutcome, str]:
+    ok = record.result in ("deployed", "rolled_back")
+    return "done" if ok else "failed", f"{record.result}: {record.reason or ''}".strip(": ")
 
 
 class Agent:
@@ -243,6 +269,9 @@ class Agent:
         self.write_state()
 
     def write_state(self) -> None:
+        idle = self.phase in _BETWEEN_DEPLOYS
+        self.p.watchdog.limit_s = IDLE_LIMIT_S if idle else DEPLOY_LIMIT_S
+        self.p.watchdog.beat()
         current = self.p.swapper.pointers.current()
         running = (
             RunningRelease(sha=current.sha, since=current.since, pr=current.pr, title=current.title)
@@ -336,6 +365,7 @@ class Agent:
         """Until a self-update (exit code 3) or a fatal error."""
         instance = InstanceLock(self.p.home, self.p.machine.probe)
         instance.acquire()
+        self.p.watchdog.start()
         try:
             write_app_env(self.p.home, self.s)
             self.recover()
@@ -349,17 +379,60 @@ class Agent:
                 self.clock.sleep(self.s.poll_seconds)
             return self.exit_code
         finally:
+            self.p.watchdog.stop()
             instance.release()
 
     def recover(self) -> None:
+        """Finish what a crash, a reboot or an error left open, and answer
+        the command that asked for it."""
         done = self.p.pipeline.recover()
         if done is not None:
             self._after(done)
+        self._answer_interrupted()
+
+    def _answer_interrupted(self) -> None:
+        """A Roll back or Restart that was cut off never runs again (CD-34):
+        its outcome is what the recovery made of it."""
+        inbox = self.p.inbox
+        claimed = inbox.claimed()
+        if claimed is None or self.p.journal.open_deploy() is not None:
+            return
+        command = next((c for c in inbox.pending() if c.id == claimed), None)
+        if command is None:  # answered already
+            inbox.unclaim()
+            return
+        ran = next(
+            (
+                r
+                for r in self.p.history.recent()
+                if r.kind == command.action
+                and r.actor == command.actor
+                and r.started_at >= command.at
+            ),
+            None,
+        )
+        now = self.clock.now()
+        if ran is not None:
+            inbox.complete(command, *_verdict(ran), now)
+            return
+        inbox.complete(
+            command,
+            "failed",
+            "the deployer stopped before it changed anything; send it again if you still want it",
+            now,
+        )
 
     def tick(self) -> None:
         now = self.clock.now()
         self.blockers = []
+        claimed = self.p.inbox.claimed()
+        if claimed is not None:
+            self.recover()
+            if self.exit_code is not None:
+                return
         for command in self.p.inbox.pending():
+            if command.id == claimed and self.p.inbox.claimed() == claimed:
+                continue  # cut off, and another process still holds the lock
             self.handle(command)
             if self.exit_code is not None:
                 return
@@ -741,7 +814,7 @@ class Agent:
     def handle(self, command: ControlCommand) -> None:
         now = self.clock.now()
         inbox = self.p.inbox
-        holder = self.p.lock.holder()
+        holder = self.p.lock.blocking(now)
         if command.action in ("deploy_now", "rollback", "restart") and holder is not None:
             busy = LockBusy(holder)
             inbox.complete(command, "refused", str(busy), now)
@@ -777,21 +850,17 @@ class Agent:
                 now,
             )
         elif command.action == "rollback":
+            inbox.claim(command)
             outcome = self.p.pipeline.manual_rollback(command.actor, command.reason)
             self._complete_with(command, outcome, now)
         elif command.action == "restart":
+            inbox.claim(command)
             outcome = self.p.pipeline.restart(command.actor, command.reason)
             self._complete_with(command, outcome, now)
 
     def _complete_with(self, command: ControlCommand, outcome: Outcome, now: datetime) -> None:
         if isinstance(outcome, Done):
-            ok = outcome.record.result in ("deployed", "rolled_back")
-            self.p.inbox.complete(
-                command,
-                "done" if ok else "failed",
-                f"{outcome.record.result}: {outcome.record.reason or ''}".strip(": "),
-                now,
-            )
+            self.p.inbox.complete(command, *_verdict(outcome.record), now)
             self._after(outcome)
         else:
             self.p.inbox.complete(command, "refused", outcome.reason, now)

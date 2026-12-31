@@ -57,7 +57,8 @@ pipe.run_macro_indicators(...)
 pipe.run_defi_tvl(...)
 ```
 
-- Every run opens an `ingest_runs` row and closes it with `tickers_ok`, `tickers_failed` and a status: `ok` (all passed, or an empty batch), `partial` (some failed), `error` (all failed).
+- Every run opens an `ingest_runs` row and closes it with `tickers_ok`, `tickers_failed` and a status: `ok` (all passed, or an empty batch), `partial` (some failed), `error` (all failed). An ingest job in the app whose run failed for every ticker ends as failed with the reason.
+- An intraday range longer than one vendor request may span (EODHD: 120 days of 1m, 600 of 5m, 7,200 of 1h) is fetched and stored one request at a time, oldest first (`ingest/spans.py`). If one fails, the ticker counts as failed and the bars before it stay.
 - A failing ticker is logged and counted. It never stops the run.
 - Writes are upserts, so a rerun is safe.
 - Bar runs validate every batch before it reaches the bar store (see [Data quality](#data-quality)) and store a summary in `ingest_runs.quality_json`.

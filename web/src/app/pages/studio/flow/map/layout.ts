@@ -81,6 +81,12 @@ function r1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+/** The path of a connection from a right edge to a left edge. */
+export function curve(sx: number, sy: number, tx: number, ty: number): string {
+  const dx = Math.max(BEND * 2, Math.abs(tx - sx) / 2);
+  return `M${r1(sx)} ${r1(sy)} C${r1(sx + dx)} ${r1(sy)} ${r1(tx - dx)} ${r1(ty)} ${r1(tx)} ${r1(ty)}`;
+}
+
 /**
  * How many steps inside its own lane lead to a block: 0 when it reads no
  * block of its lane. A loop (the server refuses them) counts as 0.
@@ -215,8 +221,7 @@ function wiresOf(blocks: FlowDocument['blocks'] & object, nodes: readonly MapNod
           `M${r1(sx)} ${r1(sy)} C${r1(sx + BEND)} ${r1(sy)} ${r1(sx + BEND)} ${r1(busY)} ${r1(sx + BEND * 2)} ${r1(busY)}` +
           ` L${r1(tx - BEND * 2)} ${r1(busY)} C${r1(tx - BEND)} ${r1(busY)} ${r1(tx - BEND)} ${r1(ty)} ${r1(tx)} ${r1(ty)}`;
       } else {
-        const dx = Math.max(BEND * 2, Math.abs(tx - sx) / 2);
-        d = `M${r1(sx)} ${r1(sy)} C${r1(sx + dx)} ${r1(sy)} ${r1(tx - dx)} ${r1(ty)} ${r1(tx)} ${r1(ty)}`;
+        d = curve(sx, sy, tx, ty);
       }
       wires.push({ from: from.id, to: to.id, input, d, end: { x: tx, y: r1(ty) }, over });
     });

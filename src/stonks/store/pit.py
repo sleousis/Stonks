@@ -74,6 +74,8 @@ import pandas as pd
 from stonks.calendars.known import known_moments
 from stonks.core.interval import Interval, decision_reach, known_through, visible_cutoff
 from stonks.core.timeutil import as_datetime
+from stonks.core.timing import timed
+from stonks.store.holdings_reports import standing_lines
 from stonks.store.insider_lines import REPLACED_BY, standing
 from stonks.store.statement_versions import (
     GRADE,
@@ -124,6 +126,13 @@ def _on_or_before(column: pd.Series, day: date) -> pd.Series:
     return (stamps.notna() & (stamps <= pd.Timestamp(day))).astype(bool)
 
 
+def _stamps(frame: pd.DataFrame, column: str) -> np.ndarray:
+    """``column`` as numpy timestamps, NaT where there is none."""
+    if frame.empty:  # a lake without the table gives a frame without columns
+        return np.empty(0, dtype="datetime64[us]")
+    return pd.to_datetime(pd.Series(frame[column]), errors="coerce").to_numpy("datetime64[us]")
+
+
 def _rows(frame: pd.DataFrame | None, mask: pd.Series) -> pd.DataFrame:
     if frame is None:
         return pd.DataFrame()
@@ -167,9 +176,18 @@ class PitSession:
     never reads the whole bar store (P49). :data:`WHOLE_LAKE`, the default,
     lists every name in the lake: code in ``src/`` always says which."""
 
-    def __init__(self, lake: Any, *, listed: Iterable[str] | None = WHOLE_LAKE) -> None:
+    def __init__(
+        self,
+        lake: Any,
+        *,
+        listed: Iterable[str] | None = WHOLE_LAKE,
+        traded: Iterable[str] | None = None,
+    ) -> None:
+        """``traded``: the names the run may trade, without the benchmark and
+        the tickers a strategy only reads. ``None``: not known."""
         self.lake = lake
         self.listed: tuple[str, ...] | None = _names(listed)
+        self.traded: tuple[str, ...] | None = _names(traded)
         self._cache: dict[Hashable, Any] = {}
         self._latest: dict[Hashable, tuple[Hashable, Any]] = {}
 
@@ -180,9 +198,11 @@ class PitSession:
         decision_interval: Interval | None = None,
         allow_raw: bool = False,
         listed: Iterable[str] | None = None,
+        traded: Iterable[str] | None = None,
     ) -> PointInTimeLake:
         """The view of this session's lake at a decision on ``as_of``.
-        ``listed`` names what this view lists instead of the session's."""
+        ``listed`` names what this view lists instead of the session's, and
+        ``traded`` what its strategy may trade."""
         return PointInTimeLake(
             self.lake,
             as_of,
@@ -190,11 +210,13 @@ class PitSession:
             allow_raw=allow_raw,
             session=self,
             listed=listed,
+            traded=traded,
         )
 
     def cached(self, key: Hashable, load: Callable[[], Any]) -> Any:
         if key not in self._cache:
-            self._cache[key] = load()
+            with timed("reading"):
+                self._cache[key] = load()
         return self._cache[key]
 
     def latest(self, slot: Hashable, state: Hashable, build: Callable[[], Any]) -> Any:
@@ -216,6 +238,7 @@ class PitSession:
 _READERS: Mapping[str, str] = {
     "get_bars": "get_bars",
     "get_prices": "get_prices",
+    "stream_coverage": "stream_coverage",
     "get_statement_history": "get_statement_history",
     "get_statements_as_of": "get_statements_as_of",
     "get_income_statement": "get_income_statement",
@@ -229,8 +252,9 @@ _READERS: Mapping[str, str] = {
     "get_defi_tvl": "get_defi_tvl",
     "get_insider_transactions": "get_insider_transaction_versions",
     "get_corporate_filings": "get_corporate_filings",
-    "get_institutional_holdings": "get_institutional_holdings",
+    "get_institutional_holdings": "get_institutional_holding_versions",
     "get_filed_facts": "get_filed_facts",
+    "get_european_facts": "get_european_facts",
     "statement_sources": "get_statement_versions",
     "statement_with_sources": "get_statement_versions",
     "get_earnings_calendar": "get_earnings_calendar",
@@ -262,6 +286,7 @@ class PointInTimeLake:
         allow_raw: bool = False,
         session: PitSession | None = None,
         listed: Iterable[str] | None = None,
+        traded: Iterable[str] | None = None,
     ) -> None:
         self._lake = lake
         self._as_of = as_datetime(as_of)
@@ -269,6 +294,7 @@ class PointInTimeLake:
         self._allow_raw = allow_raw
         self._session = session if session is not None else PitSession(lake, listed=listed)
         self._listed = self._session.listed if listed is None else _names(listed)
+        self._traded = self._session.traded if traded is None else _names(traded)
         self._reach = decision_reach(self._as_of, decision_interval)
         self._known = known_through(self._as_of, decision_interval)
         #: Filings carry no time of day, so one is used from the day after
@@ -306,6 +332,12 @@ class PointInTimeLake:
     def listed(self) -> tuple[str, ...] | None:
         """The names ``bar_tickers`` may list, ``None`` for the whole lake."""
         return self._listed
+
+    @property
+    def traded(self) -> tuple[str, ...] | None:
+        """The names the run may trade (what a score compares), or ``None``
+        when the run did not say."""
+        return self._traded
 
     def bar_cutoff(self, interval: Interval) -> datetime:
         """The latest visible stamp of an ``interval`` bar."""
@@ -358,6 +390,15 @@ class PointInTimeLake:
             mask &= stamps >= pd.Timestamp(as_datetime(start))
         return _rows(full, mask)
 
+    def _read_stream_coverage(
+        self, ticker: str, interval: Interval, start: Any, end: Any
+    ) -> dict[datetime, str]:
+        """What the streamed bars of a series cover, up to the last bar this
+        view may read."""
+        last = min(self.bar_cutoff(interval), as_datetime(end))
+        return self._lake.stream_coverage(ticker, interval, start, last)
+
+    @timed("reading")
     def _read_get_prices(self, ticker: str, start: Any, end: Any) -> pd.DataFrame:
         last = self.bar_cutoff(Interval.DAY_1).date()
         return self._lake.get_prices(ticker, start, last if end is None else min(_day(end), last))
@@ -397,19 +438,22 @@ class PointInTimeLake:
         then, and seen by then unless it is the first version."""
         if self._versioned():
             full = self._versions(statement, ticker, missing_filing_lag_days, True)
-            filed = _on_or_before(pd.Series(full["available_date"]), self._filed_by)
+            available, seen_at = self._cached(
+                ("history_stamps", statement, ticker, missing_filing_lag_days),
+                lambda: (_stamps(full, "available_date"), _stamps(full, KNOWN_AT)),
+            )
+            filed = available <= np.datetime64(self._filed_by)
+            facts = self._sec_facts(ticker)
 
             def known() -> pd.DataFrame:
-                picked = known_versions(full, self._reach, filed)
-                return picked.drop(columns=[GRADE], errors="ignore")
+                picked = known_versions(full, self._reach, pd.Series(filed))
+                picked = picked.drop(columns=[GRADE], errors="ignore")
+                return picked if facts is None else self._with_sec(statement, picked, facts.known())
 
-            facts = self._sec_facts(ticker)
-            if facts is None:
-                return known()
             return self._session.latest(
-                ("history_with_sec", statement, ticker, missing_filing_lag_days),
-                self._statement_state(full, filed, facts),
-                lambda: self._with_sec(statement, known(), facts.known()),
+                ("statement_history_known", statement, ticker, missing_filing_lag_days),
+                self._statement_state(filed, seen_at, facts),
+                known,
             ).copy()
         full = self._cached(
             ("statement_history", statement, ticker, missing_filing_lag_days),
@@ -419,6 +463,7 @@ class PointInTimeLake:
         )
         return _rows(full, _on_or_before(full["available_date"], self._filed_by))
 
+    @timed("reading")
     def _read_get_statements_as_of(
         self, statement: str, ticker: str, as_of: Any, **kwargs: Any
     ) -> pd.DataFrame:
@@ -479,16 +524,24 @@ class PointInTimeLake:
         filed in place of its values (REQ-LEAD-HIST-12), and, ``with_sources``,
         where each value came from."""
         full = self._versions(table, ticker, 90, False)
-        filed = self._filed(full)
+        filing, ends, seen_at = self._cached(
+            ("statement_stamps", table, ticker),
+            lambda: tuple(_stamps(full, c) for c in ("filing_date", "period_end", KNOWN_AT)),
+        )
+        # as _filed: filed before the decision day, and the period has ended
+        day_before = np.datetime64(self._filed_by - timedelta(days=1))
+        filed = (filing <= day_before) & (ends <= np.datetime64(self._filed_by))
         facts = self._sec_facts(ticker)
 
         def merge() -> tuple[pd.DataFrame, pd.DataFrame | None]:
-            return self._merge_known(table, full, filed, facts, with_sources=with_sources)
+            return self._merge_known(
+                table, full, pd.Series(filed), facts, with_sources=with_sources
+            )
 
-        if facts is None or with_sources:
+        if with_sources:
             return merge()
         merged, _ = self._session.latest(
-            ("statement_with_sec", table, ticker), self._statement_state(full, filed, facts), merge
+            ("statement_known", table, ticker), self._statement_state(filed, seen_at, facts), merge
         )
         return merged.copy(), None
 
@@ -516,16 +569,13 @@ class PointInTimeLake:
         return overlay_sec_figures(picked, figures, vendor_grades=grades, with_sources=with_sources)
 
     def _statement_state(
-        self, full: pd.DataFrame, filed: pd.Series, facts: _KnownFacts
+        self, filed: np.ndarray, seen_at: np.ndarray, facts: _KnownFacts | None
     ) -> tuple[bytes, ...]:
         """What a decision may read of one statement: the same state gives
-        the same merged rows, so a run merges once per filing."""
-        seen = pd.to_datetime(full[KNOWN_AT]) <= pd.Timestamp(self._reach)
-        return (
-            filed.to_numpy(dtype=bool).tobytes(),
-            seen.to_numpy(dtype=bool).tobytes(),
-            facts.mask.tobytes(),
-        )
+        the same rows, so a run picks and merges them once per filing or
+        new version, not once per decision."""
+        seen = seen_at <= np.datetime64(self._reach)
+        return (filed.tobytes(), seen.tobytes(), b"" if facts is None else facts.mask.tobytes())
 
     def _with_sec(self, table: str, rows: pd.DataFrame, facts: pd.DataFrame) -> pd.DataFrame:
         """``rows`` of the statement history with the SEC's figures as filed
@@ -559,8 +609,10 @@ class PointInTimeLake:
         return merged
 
     def _sec_facts(self, ticker: str) -> _KnownFacts | None:
-        """``ticker``'s figures as filed known at the decision, or ``None``
-        for a non-US name or a lake that holds none."""
+        """``ticker``'s figures as filed known at the decision, with the
+        quarters that follow from them, or ``None`` for a non-US name or a
+        lake that holds none."""
+        from stonks.store.filed_quarters import with_worked_out_quarters
         from stonks.store.statement_sources import us_listed
 
         if not us_listed(ticker) or not callable(getattr(self._lake, "get_filed_facts", None)):
@@ -575,7 +627,8 @@ class PointInTimeLake:
         if not self._cached(("filed_facts_any",), any_stored):
             return None
         full, stamps, by_day = self._cached(
-            ("filed_facts_of", ticker), lambda: _fact_stamps(self._lake.get_filed_facts([ticker]))
+            ("filed_facts_of", ticker),
+            lambda: _fact_stamps(with_worked_out_quarters(self._lake.get_filed_facts([ticker]))),
         )
         day, reach = np.datetime64(self._filed_by), np.datetime64(self._reach)
         mask = np.where(by_day, stamps <= day, stamps <= reach).astype(bool)
@@ -744,9 +797,20 @@ class PointInTimeLake:
         return full if full.empty else _rows(full, self._accepted(full))
 
     def _read_get_institutional_holdings(self, **kwargs: Any) -> pd.DataFrame:
+        """The holdings that stood at the decision's close: a restatement
+        counts from its acceptance, and what it replaces until then."""
         key = ("holdings", repr(sorted(kwargs.items())))
-        full = self._cached(key, lambda: self._lake.get_institutional_holdings(**kwargs))
-        return full if full.empty else _rows(full, self._accepted(full))
+        full = self._cached(key, lambda: self._lake.get_institutional_holding_versions(**kwargs))
+        if full.empty:
+            return standing_lines(full, full)
+        filers = sorted(set(full["filer_cik"]))
+        reports = self._cached(
+            ("holdings_reports", tuple(filers)),
+            lambda: self._lake.get_institutional_reports(filers),
+        )
+        return standing_lines(
+            _rows(full, self._accepted(full)), _rows(reports, self._accepted(reports))
+        )
 
     def _read_get_filed_facts(self, tickers: Any = None, *, line_items: Any = None) -> pd.DataFrame:
         """Filed statement figures whose filing was accepted by the
@@ -766,6 +830,18 @@ class PointInTimeLake:
             pd.Series(full["filing_date"]), self._filed_by - timedelta(days=1)
         )
         return _rows(full, (~dated & self._accepted(full)) | by_filing)
+
+    def _read_get_european_facts(self, tickers: Any = None) -> pd.DataFrame:
+        """Yearly figures of EU and UK companies whose report the European
+        filings index had added before the decision's day
+        (REQ-LEAD-HIST-14)."""
+        key = ("european_facts", tuple(tickers) if tickers is not None else None)
+        full = self._cached(key, lambda: self._lake.get_european_facts(tickers))
+        if full.empty:
+            return full
+        # known_at is a day, not a time: that day's own decision is the first
+        known = pd.to_datetime(full["known_at"])
+        return _rows(full, known <= pd.Timestamp(self._filed_by))
 
     # ---- earnings reports -------------------------------------------------------
 
@@ -805,10 +881,12 @@ class PointInTimeLake:
     def _read_members_as_of(self, universe_id: str, as_of: Any) -> list[str]:
         return self._read_members_between(universe_id, as_of, as_of)
 
+    @timed("reading")
     def _read_members_between(self, universe_id: str, start: Any, end: Any) -> list[str]:
         # a window reaching past the decision reads as the decision day
         return self._lake.members_between(universe_id, self._clamp_day(start), self._clamp_day(end))
 
+    @timed("reading")
     def _read_get_universe_membership(
         self, universe_id: str | None = None, tickers: list[str] | None = None
     ) -> pd.DataFrame:
@@ -829,6 +907,7 @@ class PointInTimeLake:
     def _read_get_asset_classes(self, tickers: list[str]) -> dict[str, str]:
         return self._lake.get_asset_classes(tickers)
 
+    @timed("reading")
     def _read_instrument_sectors(self, tickers: list[str]) -> pd.DataFrame:
         return self._lake.instrument_sectors(tickers)
 
@@ -848,6 +927,7 @@ class PointInTimeLake:
 
     # ---- raw SQL -------------------------------------------------------------------
 
+    @timed("reading")
     def _read_sql(self, query: str, params: list[Any] | None = None) -> pd.DataFrame:
         if not self._allow_raw:
             raise PointInTimeViolation(

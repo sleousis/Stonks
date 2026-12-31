@@ -61,7 +61,8 @@ def list_screen_alert_events(
     page: PageDep,
     screen_id: Annotated[str | None, Query(max_length=64)] = None,
 ) -> Page[ScreenAlertEventView]:
-    """When your screens found new names, newest first."""
+    """When your screens found new names, or names dropped out of one that
+    reports it, newest first."""
     return services.screen_alerts.events(
         principal, screen_id=screen_id, limit=page.limit, offset=page.offset
     )
@@ -138,6 +139,20 @@ def delete_screen_alert(
     """Remove the alert (the screen stays)."""
     services.screen_alerts.delete(principal, screen_id)
     return Response(status_code=204)
+
+
+@router.post(
+    "/screens/{screen_id}/alert/restore",
+    response_model=ScreenAlertView,
+    operation_id="restoreScreenAlert",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def restore_screen_alert(
+    screen_id: ScreenId, services: ServicesDep, principal: PrincipalDep
+) -> ScreenAlertView:
+    """Undo a removed alert within 15 minutes: it still knows the names it
+    found. 404 when there is nothing to undo."""
+    return services.screen_alerts.restore(principal, screen_id)
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).

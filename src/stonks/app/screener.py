@@ -44,13 +44,17 @@ from stonks.app.errors import (
 )
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.last_known import SingleFlight
+from stonks.app.ranking import RankingService
 from stonks.app.serialize import UtcDatetime
+from stonks.app.undo import put_back
 from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.core.text import one_line
 from stonks.core.timebox import TimeLimitExceeded, time_limit
+from stonks.factors.ranking_ref import FrozenRanking
+from stonks.factors.registry import resolve_factor
 from stonks.ingest.data_dependencies import (
     KINDS,
     DataKind,
@@ -67,12 +71,16 @@ from stonks.screener import (
     run_screen,
 )
 from stonks.screener.cache import ScreenCache, cache_key, data_stamp
-from stonks.screener.engine import Progress, candidates
+from stonks.screener.data import reads_statements
+from stonks.screener.engine import MetricRanges, Progress, candidates, metric_ranges
+from stonks.screener.factor_metric import FACTOR_PREFIX, ranking_ref_of
 from stonks.screener.metrics.base import MetricGroup, MetricUnit
 from stonks.screener.settings import ScreenerSettings
+from stonks.screener.spec import MAX_FILTERS, known_metric
 from stonks.store.busy import is_lock_busy
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from stonks.store.undo import delete_for_undo
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 
 #: Most saved screens one person may keep.
@@ -142,6 +150,23 @@ class ScreenRunRequest(BaseModel):
         if (self.spec is None) == (self.screen_id is None):
             raise ValueError("give either spec or screen_id")
         return self
+
+
+class MetricRangesRequest(BaseModel):
+    """Which metrics to measure over the candidates of ``spec``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Where to look. Its metric filters are not applied.
+    spec: ScreenSpec = Field(default_factory=ScreenSpec)
+    metrics: list[str] = Field(min_length=1, max_length=MAX_FILTERS)
+    #: The day to read (default today).
+    as_of: date | None = None
+
+    @field_validator("metrics")
+    @classmethod
+    def _known(cls, v: list[str]) -> list[str]:
+        return [known_metric(m) for m in dict.fromkeys(v)]
 
 
 class ScreenSize(BaseModel):
@@ -271,6 +296,7 @@ class ScreenerService:
         self._ctx = context
         self._universes = universes
         self._runner = runner
+        self._rankings = RankingService(context)
         self._clock = clock
         settings = self._settings()
         self._cache = ScreenCache(settings.cache_seconds, settings.cache_entries)
@@ -349,6 +375,27 @@ class ScreenerService:
             use_job=not over and count > settings.job_threshold,
         )
 
+    def ranges(
+        self, principal: Principal, request: MetricRangesRequest, *, bounded: bool = False
+    ) -> MetricRanges:
+        """The lowest and highest value of each metric among the candidates,
+        as a hint next to a filter (REQ-UNIV-SCR-20). 422 over the candidate
+        cap, ``bounded`` as in :meth:`run`."""
+        require(principal, Permission.READ)
+        asked = ScreenRunRequest(spec=request.spec, as_of=request.as_of)
+        spec, as_of = self._resolve(principal, asked)
+        cap = self._settings().max_candidates
+        with self._ctx.lake() as lake:
+            try:
+                with self._limit(lake, _RUN_AS_JOB if bounded else None):
+                    return metric_ranges(lake, spec, request.metrics, as_of, max_candidates=cap)
+            except KeyError as exc:
+                raise NotFoundError(str(exc.args[0]) if exc.args else str(exc)) from None
+            except TooManyCandidates as exc:
+                raise ValidationError(str(exc)) from None
+            except TimeLimitExceeded:
+                raise NeedsJobError(_RUN_AS_JOB) from None
+
     def submit(self, principal: Principal, request: ScreenRunRequest) -> Job:
         """Queue the screen as a background job with progress. The spec is
         fixed at submit time (a saved screen is read now, as its owner)."""
@@ -364,7 +411,32 @@ class ScreenerService:
         if spec.base_currency is None:
             spec = spec.model_copy(update={"base_currency": self.default_currency(principal)})
         self._check_universe(principal, spec)
-        return spec, request.as_of or self._today()
+        return self._pinned(principal, spec), request.as_of or self._today()
+
+    def _pinned(self, principal: Principal, spec: ScreenSpec) -> ScreenSpec:
+        """``spec`` with each ranking system it names written out whole, at
+        its newest version unless the spec names one (REQ-LEAD-RANK-2). A
+        version the spec already holds stays, whatever became of the system.
+        Held text comes from the caller too, so its factors are checked like
+        a saved system's."""
+        rename: dict[str, str] = {}
+        rankings: dict[str, str] = {}
+        for metric in spec.shown_metrics():
+            named = ranking_ref_of(metric)
+            if named is None:
+                continue
+            ref = metric.removeprefix(FACTOR_PREFIX)
+            text = self._rankings.freeze(
+                principal.user_id, spec.rankings.get(ref, ref), standalone=True
+            )
+            frozen = FrozenRanking.read(text)
+            assert frozen is not None  # freeze wrote it
+            ref = frozen.ref
+            rename[metric] = f"{FACTOR_PREFIX}{ref}"
+            rankings[ref] = text
+        if not rankings and not spec.rankings:
+            return spec
+        return spec.with_metrics(rename, rankings)
 
     def _check_universe(self, principal: Principal, spec: ScreenSpec | None) -> None:
         """A screen may only range over a universe the person can see: a
@@ -439,6 +511,8 @@ class ScreenerService:
         try:
             with self._ctx.lake() as lake:
                 kinds: set[DataKind] = set(kinds_for_metrics(result.metrics))
+                if any(reads_statements(resolve_factor(t)) for t in spec.rankings.values()):
+                    kinds.add("fundamentals")
                 if spec.universe_id is not None and spec.universe_id in index_universe_ids(lake):
                     kinds.add("index_membership")
                 ordered: list[DataKind] = [k for k in KINDS if k in kinds]
@@ -506,23 +580,16 @@ class ScreenerService:
     def create(self, principal: Principal, body: SavedScreenCreate) -> SavedScreenView:
         require(principal, Permission.PORTFOLIO_MANAGE)
         self._check_universe(principal, body.spec)
+        spec = self._pinned(principal, body.spec)
         now = iso_now()
         sid = f"scr_{secrets.token_hex(6)}"
         with self._ctx.state() as state, state.transaction():
-            count = int(
-                state.sql("SELECT COUNT(*) FROM screens WHERE owner_id = ?", [principal.user_id])[
-                    0
-                ][0]
-            )
-            if count >= MAX_SCREENS:
-                raise ConflictError(
-                    f"you can keep at most {MAX_SCREENS} saved screens. Delete one first"
-                )
+            self._check_room(state, principal)
             self._check_name(state, principal, body.name, None)
             state.execute(
                 "INSERT INTO screens (id, owner_id, name, spec_json, created_at, updated_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
-                [sid, principal.user_id, body.name, _spec_json(body.spec), now, now],
+                [sid, principal.user_id, body.name, _spec_json(spec), now, now],
             )
             return _view(self._owned(state, principal, sid))
 
@@ -531,10 +598,11 @@ class ScreenerService:
     ) -> SavedScreenView:
         require(principal, Permission.PORTFOLIO_MANAGE)
         self._check_universe(principal, body.spec)
+        spec = None if body.spec is None else self._pinned(principal, body.spec)
         with self._ctx.state() as state, state.transaction():
             row = dict(self._owned(state, principal, screen_id))
             name = body.name if body.name is not None else row["name"]
-            spec_json = _spec_json(body.spec) if body.spec is not None else row["spec_json"]
+            spec_json = _spec_json(spec) if spec is not None else row["spec_json"]
             if name != row["name"]:
                 self._check_name(state, principal, name, screen_id)
             state.execute(
@@ -547,7 +615,21 @@ class ScreenerService:
         require(principal, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state, state.transaction():
             self._owned(state, principal, screen_id)
-            state.execute("DELETE FROM screens WHERE id = ?", [screen_id])
+            delete_for_undo(state, principal.user_id, "screen", screen_id, table="screens")
+
+    def restore(self, principal: Principal, screen_id: str) -> SavedScreenView:
+        """Put a screen you just deleted back, with its alert (REQ-UX-SAFE-9)."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state, state.transaction():
+            self._check_room(state, principal)
+            put_back(
+                state,
+                principal,
+                "screen",
+                screen_id,
+                taken="you have a new screen with this name. Rename it, then undo again",
+            )
+            return _view(self._owned(state, principal, screen_id))
 
     # ---- save as a universe ------------------------------------------------------------
 
@@ -560,6 +642,7 @@ class ScreenerService:
         if spec.universe_id == request.universe_id:
             raise ValidationError("a screen universe cannot start from itself")
         self._check_universe(principal, spec)
+        spec = self._pinned(principal, spec)
         warnings: list[str] = []
         description = request.description or (f"screen {saved.name!r}" if saved else None)
         if request.mode == "rule":
@@ -618,6 +701,16 @@ class ScreenerService:
         return ScreenUniverseView(universe=universe, refresh_job=job, warnings=warnings)
 
     # ---- helpers -------------------------------------------------------------------------
+
+    @staticmethod
+    def _check_room(state: SqliteState, principal: Principal) -> None:
+        count = state.sql("SELECT COUNT(*) FROM screens WHERE owner_id = ?", [principal.user_id])[
+            0
+        ][0]
+        if int(count) >= MAX_SCREENS:
+            raise ConflictError(
+                f"you can keep at most {MAX_SCREENS} saved screens. Delete one first"
+            )
 
     @staticmethod
     def _owned(state: SqliteState, principal: Principal, screen_id: str) -> sqlite3.Row:

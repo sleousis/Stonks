@@ -122,6 +122,45 @@ def test_a_trader_approves_a_suggested_order(browse, stack, viewport):
     v.guard.assert_clean()
 
 
+def test_a_large_suggested_order_asks_for_its_amount(browse, stack, viewport):
+    """REQ-PORT-PRE-14: approving asks for the amount. Stopping there leaves
+    the suggestion waiting, typing it places the order."""
+    v = _trader(browse, stack, "large-draft", viewport)
+    page = v.page
+    order = {"ticker": "AAA.US", "side": "buy", "quantity": 1, "reason": "e2e large"}
+    for _ in range(5):  # the trader's usual order is one share
+        placed = v.api("POST", "/api/orders/manual", data=order)
+        assert placed.status == 200, placed.text()
+    large = order | {"quantity": 10, "retry_key": f"e2e-{uuid.uuid4().hex[:12]}"}
+    made = v.api("POST", "/api/orders/drafts", data=large)
+    assert made.status == 201, made.text()
+    v.guard.expect_refusal(409, r"/api/orders/drafts/[^/]+/approve$", "the amount is asked for")
+
+    v.go("/orders/approvals")
+    card = page.locator("app-suggested-orders article.ticket", has_text="e2e large")
+    dialog = page.get_by_role("dialog")
+
+    def approve() -> None:
+        card.get_by_role("button", name="Approve the suggested order for AAA.US").click()
+        dialog.get_by_role("button", name="Approve and place").click()
+        expect(dialog).to_contain_text("times your usual order")
+
+    approve()
+    v.check_page("large-suggested-order")
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(card).to_contain_text("Waiting for you")
+
+    approve()
+    place = dialog.get_by_role("button", name="Place this large order")
+    expect(place).to_be_disabled()
+    amount = re.search(r"Type (\d+) to place it", dialog.inner_text())
+    assert amount is not None, dialog.inner_text()
+    dialog.get_by_role("textbox").fill(amount.group(1))
+    place.click()
+    expect(page.get_by_text("Nothing waits for you")).to_be_visible()
+    v.guard.assert_clean()
+
+
 def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     v = _trader(browse, stack, "price-alerts", viewport)
     page = v.page
@@ -165,7 +204,11 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     # Change and Delete sit in the row's detail.
     row.get_by_role("button", name=f"Details for Dip {viewport}").click()
     page.get_by_role("button", name=f"Delete Dip {viewport}").click()
-    page.get_by_role("dialog").get_by_role("button", name="Delete alert").click()
+    expect(alerts.filter(has_text=f"Dip {viewport}")).to_have_count(0)
+    # Undo puts it back as it was (REQ-UX-SAFE-9), then it goes for good.
+    page.get_by_role("button", name="Undo").click()
+    expect(alerts.filter(has_text=f"Dip {viewport}")).to_have_count(1)
+    page.get_by_role("button", name=f"Delete Dip {viewport}").click()
     expect(alerts.filter(has_text=f"Dip {viewport}")).to_have_count(0)
     rules = v.api("GET", "/api/price-alerts").json()["items"]
     assert [r["condition"] for r in rules] == ["moves_pct"]

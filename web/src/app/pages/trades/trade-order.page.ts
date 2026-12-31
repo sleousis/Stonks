@@ -17,6 +17,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerWords } from '../../shared/broker-words';
 import { DateTimePipe, MoneyPipe, QtyPipe } from '../../shared/format.pipes';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -35,6 +36,7 @@ import { ValueText } from '../../shared/ui/value-text';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
+import { TickerName } from '../../shared/ticker/ticker-name';
 
 const NOTE_MAX = 4000;
 
@@ -55,6 +57,7 @@ interface CostLine {
   selector: 'app-trade-order-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TickerName,
     GuardedSection,
     PrivateTextPipe,
     TranslatePipe,
@@ -102,6 +105,7 @@ export class TradeOrderPage {
   });
   /** The Orders table's words and tones for the order's status. */
   protected readonly statusView = orderStatusView;
+  protected readonly words = brokerWords;
 
   protected readonly entry = computed<JournalEntryView | null>(() =>
     this.order.hasValue() ? this.order.value() : null,

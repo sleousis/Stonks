@@ -15,12 +15,14 @@ import {
 import {
   HELD_POSITIONS_LINE,
   type PromotionSteps,
+  brokerName,
   demoteOptions,
   followerBooks,
   haltLine,
   isGoLiveRefusal,
   recordBooks,
   promoteThroughGate,
+  tradesRealMoney,
 } from './governance';
 import { StatusChangeDialog } from './ui/status-change-dialog';
 
@@ -208,6 +210,8 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     paper,
     allow_live: true,
     credentials_configured: true,
+    real_money_books: 0,
+    trades_real_money: !paper,
   });
 
   beforeEach(async () => {
@@ -331,6 +335,34 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(isHoldDialog(el)).toBe(false);
   });
 
+  it('asks for the typed name when the followers could not be counted and a portfolio trades real money', async () => {
+    for (const books of [1, null]) {
+      const { form } = await open(
+        {
+          ...alpaca(true),
+          real_money_books: books,
+          trades_real_money: books === null ? null : true,
+        },
+        { golive: () => Promise.reject(new ApiError(500, 'Server error', 'boom')) },
+      );
+      const ticket = form.querySelector('.ticket')!;
+      expect(ticket.querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
+      expect(ticket.textContent).toContain('Real-money portfolios');
+      expect(ticket.textContent).toContain('Could not be read');
+      expect(form.textContent).toContain('treat this approval as real money');
+      expect(form.textContent).not.toContain('No real money moves');
+      expect(isHoldDialog(el)).toBe(false);
+    }
+  });
+
+  it('stays PAPER when the check could not run but nothing trades real money', async () => {
+    const { form } = await open(alpaca(true), {
+      golive: () => Promise.reject(new ApiError(500, 'Server error', 'boom')),
+    });
+    expect(form.querySelector('.ticket app-mode-stamp')!.textContent).toContain('PAPER');
+    expect(form.textContent).toContain('No real money moves');
+  });
+
   it('says an open halt stays in force when approving (REQ-STRAT-XA-4)', async () => {
     const halt = {
       kind: 'kill',
@@ -364,6 +396,37 @@ describe('promoteThroughGate ticket (UX-03)', () => {
       reason: 'Board approved the early start',
       override: true,
     });
+  });
+});
+
+describe('the one real-money answer of the system broker', () => {
+  const broker = (extra: Partial<BrokerInfo>): BrokerInfo => ({
+    kind: 'simulated',
+    paper: true,
+    allow_live: false,
+    credentials_configured: false,
+    real_money_books: 0,
+    trades_real_money: false,
+    ...extra,
+  });
+
+  it('is yes for a live broker, a real-money portfolio or an answer that could not be read', () => {
+    expect(tradesRealMoney(broker({}))).toBe(false);
+    expect(tradesRealMoney(broker({ kind: 'ibkr' }))).toBe(false);
+    expect(tradesRealMoney(broker({ kind: 'ibkr', paper: false, trades_real_money: true }))).toBe(
+      true,
+    );
+    expect(tradesRealMoney(broker({ real_money_books: 1, trades_real_money: true }))).toBe(true);
+    expect(tradesRealMoney(broker({ real_money_books: null, trades_real_money: null }))).toBe(true);
+  });
+
+  it('names each broker by its proper name', () => {
+    expect(brokerName(broker({}))).toBe('Simulated, paper money');
+    expect(brokerName(broker({ kind: 'alpaca' }))).toBe('Alpaca paper account');
+    expect(brokerName(broker({ kind: 'ibkr' }))).toBe('Interactive Brokers paper account');
+    expect(brokerName(broker({ kind: 'ibkr', paper: false }))).toBe(
+      'Interactive Brokers live account',
+    );
   });
 });
 

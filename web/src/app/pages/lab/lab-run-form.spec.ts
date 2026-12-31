@@ -92,7 +92,11 @@ describe('LabRunFormView', () => {
     await create();
     expect(el.querySelector('.suite-list [title]')).toBeNull();
     const chips = [...el.querySelectorAll<HTMLButtonElement>('.suite-list button.chip')];
-    expect(chips.map((c) => c.textContent!.trim())).toEqual(['Out of sample', 'Period stability']);
+    expect(chips.map((c) => c.textContent!.trim())).toEqual([
+      'Out of sample',
+      'No peeking ahead',
+      'Period stability',
+    ]);
     expect(chips[0].getAttribute('aria-expanded')).toBe('false');
     expect(el.querySelector('.chip-hint')).toBeNull();
     chips[0].click();
@@ -102,10 +106,10 @@ describe('LabRunFormView', () => {
     expect(hint.textContent).toContain('Guards against settings that only fit the past');
     expect(chips[0].getAttribute('aria-controls')).toBe(hint.id);
     // A second tap closes it; another chip swaps it.
-    chips[1].click();
+    chips[2].click();
     fixture.detectChanges();
     expect(el.querySelector('.chip-hint')!.textContent).toContain('one lucky stretch');
-    chips[1].click();
+    chips[2].click();
     fixture.detectChanges();
     expect(el.querySelector('.chip-hint')).toBeNull();
   });
@@ -169,12 +173,12 @@ describe('LabRunFormView', () => {
     );
   });
 
-  it('offers all 26 robustness tests for a custom suite, each with what it guards against', async () => {
+  it('offers all 28 robustness tests for a custom suite, each with what it guards against', async () => {
     await create();
     el.querySelector<HTMLInputElement>('input[name="lr-suite"][value="custom"]')!.click();
     fixture.detectChanges();
     const items = [...el.querySelectorAll('ul.tests > li')];
-    expect(items).toHaveLength(26);
+    expect(items).toHaveLength(28);
     for (const li of items)
       expect(li.querySelector('.check-hint')!.textContent).toMatch(
         /Guards against|For information/,

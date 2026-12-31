@@ -68,7 +68,6 @@ from stonks.core.timeutil import as_datetime, day_start
 from stonks.core.types import Fill, Order, OrderSide, Portfolio
 from stonks.execution.brokers.base import (
     OrderCanceller,
-    OrderRejectedError,
     OrderStateSource,
     close_broker,
     refuses_stops,
@@ -78,12 +77,16 @@ from stonks.execution.order_state import (
     can_transition,
     current_state,
     mark_unknown,
+    unknown_tickers,
     write_state,
 )
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order
+from stonks.execution.send import send_one
 from stonks.logging import get_logger
+from stonks.production import send_lock as send_locks
 from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.ledger import ledger_columns
+from stonks.production.live.practice import own_fills
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
 from stonks.production.share_basis import order_in_new_shares, share_basis
 from stonks.store.bars import bars_relation
@@ -109,6 +112,8 @@ CANCEL_WORDS: Mapping[str, str] = {
     "duplicate": "another stop already protects the position",
 }
 
+#: Why a position has no stop while an order for its share is ``unknown``.
+NO_ANSWER_YET = "another order for it has no answer from the broker yet"
 #: Why a position gets no stop while the splits cannot be read.
 SPLITS_UNREAD = "a split may have changed it and the data was not readable"
 
@@ -441,6 +446,7 @@ def load_ledger_fills(
         manual = " AND 1 = 0" if by_hand else ""
     else:
         manual = f" AND o.origin {'=' if by_hand else '<>'} 'manual'"
+    manual += own_fills(state, portfolio_id)
     rows = state.sql(
         "SELECT f.order_client_id, o.strategy_id, f.ticker, o.side, f.quantity, f.price,"
         " f.split_factor, f.filled_at"
@@ -691,51 +697,66 @@ def send_stop_plan(
     Every order goes through the state machine and is synced by client id
     right after. A failure leaves the row for reconciliation and never
     raises. A broker that cannot hold a stop gets no new one, so the ledger
-    keeps no order it was always going to refuse."""
-    from stonks.production.tick import _record_order
+    keeps no order it was always going to refuse.
 
+    No new stop goes out for a share that has an order with no answer yet
+    (REQ-LEAD-BRK-4): that order may have sold the shares already. A stop
+    that was to be replaced then keeps working. The next sync, after
+    reconciliation, does the rest."""
     cancelled: list[str] = []
     placed: list[str] = []
     failed: list[str] = []
+    unprotected = list(plan.unprotected)
+    kept = len(plan.keep)
+    waiting = unknown_tickers(state, portfolio_id)
+    #: held shares whose old stop still works, or may
+    stopped: set[str] = set()
     for c in plan.cancel:
-        if _cancel_at_broker(state, broker, c, clock):
+        if c.reason == "resized" and c.stop.ticker in waiting and c.stop.state != "unknown":
+            kept += 1
+            stopped.add(c.stop.ticker)
+        elif _cancel_at_broker(state, broker, c, clock):
             cancelled.append(c.stop.client_id)
         else:
             failed.append(c.stop.client_id)
+            stopped.add(c.stop.ticker)
     refused = refuses_stops(broker)
-    unprotected = list(plan.unprotected)
     if refused is not None:
         unprotected += [(o.ticker, str(refused.sentence)) for o in plan.place]
-    for order in plan.place if refused is None else ():
-        cid = order.client_id
-        existing = current_state(state, cid)
-        if existing is not None and existing not in ("rejected", "cancelled"):
-            continue  # sent before (a crash after the send)
-        with state.transaction():
-            _record_order(state, order, status="pending", portfolio_id=portfolio_id)
-        try:
-            broker.place_order(order)  # type: ignore[attr-defined]
-        except OrderRejectedError as exc:
-            _log.warning("stops.rejected", client_id=cid, error=str(exc))
-            write_state(state, cid, "rejected", reason=str(exc)[:500], clock=clock)
-            failed.append(cid)
-            continue
-        except Exception as exc:
-            _log.warning("stops.no_answer", client_id=cid, error=str(exc))
-            mark_unknown(state, cid, f"submit outcome unknown: {exc}"[:500], clock=clock)
-            failed.append(cid)
-            continue
-        write_state(state, cid, "submitted", clock=clock)
-        placed.append(cid)
-        if isinstance(broker, OrderStateSource):
-            try:
-                reconcile_order(broker, state, cid, reject_unknown=False)
-            except Exception as exc:
-                _log.warning("stops.sync_failed", client_id=cid, error=str(exc))
+    to_place = plan.place if refused is None else ()
+    # One wait for another sender, however many stops: a stop never waits for
+    # good, it goes out even while another send holds the portfolio. The
+    # caller decided what a halt does to it.
+    wait = send_locks.SEND_WAIT_SECONDS if to_place else 0.0
+    with send_locks.send_lock(state, portfolio_id, wait=wait):
+        for order in to_place:
+            cid = order.client_id
+            existing = current_state(state, cid)
+            if existing is not None and existing not in ("rejected", "cancelled"):
+                continue  # sent before (a crash after the send)
+            if order.ticker in unknown_tickers(state, portfolio_id):
+                _log.warning("stops.held_by_unknown", client_id=cid)
+                if order.ticker not in stopped:
+                    unprotected.append((order.ticker, NO_ANSWER_YET))
+                continue
+            result = send_one(
+                state,
+                cast("Broker", broker),
+                order,
+                portfolio_id=portfolio_id,
+                clock=clock,
+                resend="ended",
+                wait=0.0,
+                without_lock=True,
+            )
+            if result.outcome == "sent":
+                placed.append(cid)
+            elif result.outcome != "known":
+                failed.append(cid)
     sync = StopSync(
         placed=tuple(placed),
         cancelled=tuple(cancelled),
-        kept=len(plan.keep),
+        kept=kept,
         failed=tuple(failed),
         unprotected=tuple(unprotected),
     )
@@ -1000,7 +1021,7 @@ def sweep_paper_stops(
     filled, for the caller to record with the run's snapshot
     (:func:`write_as_filled`)."""
     from stonks.backtest.simulated_broker import SimulatedBroker
-    from stonks.production.paper_fills import load_open_bars
+    from stonks.production.paper_fills import load_open_bars, session_time
 
     if lake is None or not stops_recorded(state):
         return []
@@ -1042,7 +1063,12 @@ def sweep_paper_stops(
         )
         for f in broker.trigger_resting():
             factor = factors[f.ticker]
-            fill = replace(f, quantity=f.quantity / factor, price=f.price * factor)
+            fill = replace(
+                f,
+                quantity=f.quantity / factor,
+                price=f.price * factor,
+                filled_at=session_time(f.ticker, bar_day),
+            )
             order = replace(by_id[f.order_client_id], quantity=f.quantity)
             out.append((order_in_new_shares(order, 1.0 / factor), fill))
             _log.info(

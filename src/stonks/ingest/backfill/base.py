@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, ClassVar
@@ -107,6 +107,11 @@ class BackfillPhase(ABC):
     #: How long a listing stays good; ``None``: list again on every run
     #: (cheap phases that read the lake).
     relist_after: ClassVar[timedelta | None] = None
+    #: How old a fetched unit may get before the phase fetches it again, for
+    #: data that goes on changing (``None``: once is enough). The one rule
+    #: for keeping a phase current. ``[ingest.backfill] refresh_days`` can
+    #: change it, and ``UnitSpec.refresh`` leaves a unit out.
+    refresh_after: ClassVar[timedelta | None] = None
     #: ``False``: the phase reads a free source with its own rate limit, not
     #: the metered vendor. It spends no budget, so it also runs while the
     #: day's budget is used up (until the reset).
@@ -153,6 +158,13 @@ class BackfillPhase(ABC):
         del lake
         return None
 
+    def refresh_interval(self, settings: BackfillSettings) -> timedelta | None:
+        """:attr:`refresh_after`, or what the settings say (0 days: never)."""
+        days = settings.refresh_days.get(self.phase_id)
+        if self.refresh_after is None or days is None:
+            return self.refresh_after
+        return timedelta(days=days) if days else None
+
     def ready(self, ctx: BackfillContext) -> str | None:
         """Why the phase cannot run now (``None``: it can)."""
         del ctx
@@ -168,12 +180,29 @@ def exchange_of(ticker: str) -> str | None:
     return suffix.upper() if dot and base else None
 
 
+def passed_day(key: str) -> bool:
+    """Whether ``key`` ends in a day (``usa:2026-10-12``). Phases that fetch
+    today's file used to list one unit a day. Such a unit still waiting is
+    done with nothing fetched, as the unit without a day fetches the file."""
+    try:
+        date.fromisoformat(key.rpartition(":")[2])
+    except ValueError:
+        return False
+    return True
+
+
 def pipeline_outcomes(
-    result: IngestRunResult, keys: Collection[str], rows: dict[str, int]
+    result: IngestRunResult,
+    keys: Collection[str],
+    rows: Mapping[str, int],
+    *,
+    stored: Callable[[str], Outcome] | None = None,
 ) -> dict[str, Outcome]:
-    """Outcomes of a pipeline run over ``keys``: the units the pipeline
-    could not store get an error naming the run, and the error itself when
-    no vendor explains it (REQ-DATA-ING-7)."""
+    """Outcomes of a pipeline run over ``keys`` (the names the pipeline
+    gives its units): the units the pipeline could not store get an error
+    naming the run, and the error itself when no vendor explains it
+    (REQ-DATA-ING-7). ``stored`` makes the outcome of a unit that was
+    stored, for a phase whose units have a next step."""
     failed = set(result.failed)
     generic = f"the ingest pipeline could not store it (ingest run {result.run_id})"
 
@@ -181,9 +210,18 @@ def pipeline_outcomes(
         detail = result.unexpected_errors.get(key)
         return generic if detail is None else f"{detail} (ingest run {result.run_id})"
 
-    return {
-        k: Outcome(error=error(k)) if k in failed else Outcome(rows=rows.get(k, 0)) for k in keys
-    }
+    done = stored or (lambda key: Outcome(rows=rows.get(key, 0)))
+    return {k: Outcome(error=error(k)) if k in failed else done(k) for k in keys}
+
+
+def pipeline_outcome(
+    result: IngestRunResult, name: str, rows: int, *, stored: Outcome | None = None
+) -> Outcome:
+    """:func:`pipeline_outcomes` of a run with the one unit ``name``."""
+    done = stored or Outcome(rows=rows)
+    # a failed run whose unit goes by another name must not read as stored
+    key = result.failed[0] if result.failed else name
+    return pipeline_outcomes(result, [key], {}, stored=lambda _: done)[key]
 
 
 def instrument_rows(

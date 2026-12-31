@@ -33,11 +33,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.duck import registered
 
@@ -258,7 +258,7 @@ def find_flags(
 ) -> pd.DataFrame:
     """Every flag the checks raise, without writing anything."""
     scope = "" if tickers is None else f"AND s.ticker IN (SELECT ticker FROM {_SCOPE})"
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = SYSTEM_CLOCK.now().replace(tzinfo=None)
     frames: list[pd.DataFrame] = []
     with registered(lake.con, _SCOPE, pd.DataFrame({"ticker": list(tickers or [])}, dtype=object)):
         for check in checks:

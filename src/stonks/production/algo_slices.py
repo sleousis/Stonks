@@ -23,7 +23,9 @@ working parent:
    open or grow, and its exits go on, as at submit (REQ-EXEC-TKT-6).
    :func:`stop_strategy_parents` does it the moment the stop is made;
 3. sends each planned slice whose time has come, unless the book stopped
-   (a paused portfolio or a disabled owner holds the slice);
+   (a paused portfolio or a disabled owner holds the slice) or an order for
+   the same share has no answer from the broker yet (REQ-LEAD-BRK-4: the
+   slice waits for the pass that settles it);
 4. skips the planned slices still unsent at the window end;
 5. moves the parent to the state its children add up to
    (:func:`parent_state_of`), through the same :data:`TRANSITIONS`.
@@ -54,13 +56,13 @@ from stonks.execution.algos.base import ChildSlice, get_algo, window_of
 from stonks.execution.brokers.base import (
     ExecutionSource,
     OrderCanceller,
-    OrderRejectedError,
     OrderState,
     OrderStateSource,
     close_broker,
 )
-from stonks.execution.order_state import TERMINAL, can_transition, mark_unknown, write_state
+from stonks.execution.order_state import TERMINAL, can_transition, unknown_tickers
 from stonks.execution.reconcile import reconcile_order, reconcile_orders
+from stonks.execution.send import send_one
 from stonks.logging import get_logger
 from stonks.production.halts import active_halts
 from stonks.store.state import SqliteState
@@ -487,11 +489,15 @@ def _work_with(
                 continue
             if now < due:
                 continue
-            if not running:
+            # read before each send: a slice of this pass may have gone unknown
+            if not running or parent.ticker in unknown_tickers(state, portfolio_id):
                 held += 1
                 continue
             child = child_order(parent, ChildSlice(int(piece["seq"]), int(piece["quantity"]), due))
             outcome = send_child(state, broker, child, portfolio_id=portfolio_id, clock=clock)
+            if outcome is None:
+                held += 1  # still planned: the next pass sends it or stops it
+                continue
             _set_slice(state, cid, int(piece["seq"]), "sent", now, None if outcome else "refused")
             sent += outcome
             failed += not outcome
@@ -661,7 +667,7 @@ def _reconcile_children(
         return
     marks = ",".join("?" for _ in parents)
     rows = state.sql(
-        "SELECT s.child_client_id FROM algo_slices s JOIN orders o"
+        "SELECT s.child_client_id, o.state FROM algo_slices s JOIN orders o"
         " ON o.client_id = s.child_client_id"
         f" WHERE s.parent_client_id IN ({marks}) AND s.status = 'sent'"
         " AND o.status IN ('pending', 'partially_filled')",
@@ -669,7 +675,15 @@ def _reconcile_children(
     )
     for row in rows:
         try:
-            reconcile_order(broker, state, row["child_client_id"], now=now, reject_unknown=False)
+            # one sent in an earlier pass with no answer holds the slices
+            # after it, so it is settled here: found, or proven absent
+            reconcile_order(
+                broker,
+                state,
+                row["child_client_id"],
+                now=now,
+                reject_unknown=row["state"] == "unknown",
+            )
         except Exception as exc:
             _log.warning(
                 "algo_slices.child_reconcile_failed",
@@ -680,34 +694,18 @@ def _reconcile_children(
 
 def send_child(
     state: SqliteState, broker: Broker, child: Order, *, portfolio_id: str, clock: Clock
-) -> bool:
-    """Send one child order: committed ``pending``, sent, ``submitted``.
-    A refusal marks it ``rejected``, no answer ``unknown`` (reconciliation
-    settles it, it is never sent twice). Returns whether it went out."""
-    from stonks.production.tick import _record_order
-
+) -> bool | None:
+    """Send one child order (:func:`~stonks.execution.send.send_one`).
+    Returns whether it went out (an order nobody answered for may have, and
+    is never sent twice), or ``None`` when it was not tried: another send
+    held the portfolio, or a halt came into force."""
     cid = child.client_id
     if state.sql("SELECT 1 FROM orders WHERE client_id = ?", [cid]):
         return True  # sent before a crash: reconciliation follows it
-    with state.transaction():
-        _record_order(state, child, status="pending", portfolio_id=portfolio_id)
-    try:
-        broker.place_order(child)
-    except OrderRejectedError as exc:
-        _log.warning("algo_slices.child_rejected", client_id=cid, error=str(exc))
-        write_state(state, cid, "rejected", reason=str(exc)[:500], clock=clock)
-        return False
-    except Exception as exc:
-        _log.warning("algo_slices.child_no_answer", client_id=cid, error=str(exc))
-        mark_unknown(state, cid, f"submit outcome unknown: {exc}"[:500], clock=clock)
-        return True
-    write_state(state, cid, "submitted", clock=clock)
-    if isinstance(broker, OrderStateSource):
-        try:
-            reconcile_order(broker, state, cid, reject_unknown=False)
-        except Exception as exc:
-            _log.warning("algo_slices.child_sync_failed", client_id=cid, error=str(exc))
-    return True
+    result = send_one(
+        state, broker, child, portfolio_id=portfolio_id, clock=clock, halts_on=today(clock)
+    )
+    return None if result.held else result.outcome != "rejected"
 
 
 def cancel_parent(
