@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "You get an email before an unused account is deleted"
+el = "Λαμβάνετε email πριν διαγραφεί ένας λογαριασμός που δεν χρησιμοποιείται"
+
+[body]
+en = "If you don't use your account for two years, Stonks emails you 30 days before it deletes the account, even when your email alerts are off. Sign in within those 30 days and your account stays. If Stonks can't email you, it keeps your account."
+el = "Αν δεν χρησιμοποιήσετε τον λογαριασμό σας για δύο χρόνια, το Stonks σας στέλνει email 30 ημέρες πριν τον διαγράψει, ακόμη κι αν έχετε κλείσει τις ειδοποιήσεις με email. Συνδεθείτε μέσα σε αυτές τις 30 ημέρες και ο λογαριασμός σας μένει. Αν το Stonks δεν μπορεί να σας στείλει email, κρατά τον λογαριασμό σας."

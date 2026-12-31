@@ -45,7 +45,7 @@ address leaves the queue once it is sent.
 from __future__ import annotations
 
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -214,10 +214,41 @@ class AccountErasure:
             self._erase(user_id, actor=actor, by=by, ip=ip, replay=replay, reason=reason)
         except ErasureIncomplete as exc:
             # inside a caller's transaction, which still has to roll back,
-            # the caller does this (AccountDeletion.run_due)
+            # the caller does this (:meth:`erase_each`)
             if not self._state.con.in_transaction:
                 self.keep_due(user_id, exc, actor=actor, ip=ip, close=replay)
             raise
+
+    def erase_each(
+        self, user_ids: Iterable[str], *, still: Callable[[str], bool], actor: str, by: str
+    ) -> dict[str, int]:
+        """Erase several accounts for a daily job. ``still`` is asked again
+        inside the write lock: a sign-in may have just kept the account. One
+        that is refused (a live portfolio) or that fails is logged, waits
+        for the next run and never stops the others."""
+        counts = {"erased": 0, "blocked": 0, "failed": 0}
+        for user_id in user_ids:
+            try:
+                with self._state.transaction():
+                    if not still(user_id):
+                        continue
+                    self.erase(user_id, actor=actor, by=by)
+                counts["erased"] += 1
+            except ErasureIncomplete as exc:
+                counts["blocked"] += 1
+                self.keep_due(user_id, exc, actor=actor)
+            except ErasureRefused as exc:
+                counts["blocked"] += 1
+                _log.warning("account.deletion_blocked", user_id=user_id, code=exc.code)
+            except (ConflictError, NotFoundError):
+                counts["blocked"] += 1
+                _log.warning("account.deletion_failed", user_id=user_id)
+            except Exception as exc:
+                counts["failed"] += 1
+                _log.error(
+                    "account.deletion_failed", user_id=user_id, error_type=type(exc).__name__
+                )
+        return counts
 
     def keep_due(
         self,

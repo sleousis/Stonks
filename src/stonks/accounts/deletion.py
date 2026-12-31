@@ -21,10 +21,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from stonks.accounts.audit import AuditLog
-from stonks.accounts.erasure import AccountErasure, ErasureIncomplete, ErasureRefused
+from stonks.accounts.erasure import AccountErasure, ErasureIncomplete
 from stonks.accounts.hooks.base import EraseContext
 from stonks.accounts.users import UserRepository
-from stonks.app.errors import ConflictError, NotFoundError
+from stonks.app.errors import NotFoundError
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -135,34 +135,12 @@ class AccountDeletion:
                 "SELECT id FROM users WHERE deletion_due_at <= ? ORDER BY deletion_due_at", [now]
             )
         ]
-        erased = blocked = failed = 0
         erasure = AccountErasure(
             self._state, clock=self._clock, data_dir=self._data_dir, mailer=self._mailer
         )
-        for user_id in ids:
-            try:
-                # Asked again inside the write lock: a sign-in may have just
-                # cancelled it.
-                with self._state.transaction():
-                    if not self._still_due(user_id, now):
-                        continue
-                    erasure.erase(user_id, actor=CLEANUP_ACTOR, by="self")
-                erased += 1
-            except ErasureIncomplete as exc:
-                blocked += 1
-                erasure.keep_due(user_id, exc, actor=CLEANUP_ACTOR)
-            except ErasureRefused as exc:
-                blocked += 1
-                _log.warning("account.deletion_blocked", user_id=user_id, code=exc.code)
-            except (ConflictError, NotFoundError):
-                blocked += 1
-                _log.warning("account.deletion_failed", user_id=user_id)
-            except Exception as exc:  # one account never stops the others
-                failed += 1
-                _log.error(
-                    "account.deletion_failed", user_id=user_id, error_type=type(exc).__name__
-                )
-        return {"erased": erased, "blocked": blocked, "failed": failed}
+        return erasure.erase_each(
+            ids, still=lambda uid: self._still_due(uid, now), actor=CLEANUP_ACTOR, by="self"
+        )
 
     def _still_due(self, user_id: str, now: str) -> bool:
         return bool(

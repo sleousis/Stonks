@@ -49,6 +49,7 @@ from stonks.accounts.access_requests import AccessRequest, AccessRequests, settl
 from stonks.accounts.consents import ConsentService, ConsentStatus
 from stonks.accounts.credential import Credential
 from stonks.accounts.deletion import AccountDeletion
+from stonks.accounts.dormancy import is_dormant, newest_token_use
 from stonks.accounts.models import UiLanguage, stored_role
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
@@ -1892,13 +1893,7 @@ class AuthService:
             for r in state.sql("SELECT * FROM api_tokens WHERE revoked_at IS NULL")
             if _stale_token(r, now)
         )
-        token_use = {
-            r["user_id"]: r["used"]
-            for r in state.sql(
-                "SELECT user_id, MAX(last_used_at) AS used FROM api_tokens"
-                " WHERE last_used_at IS NOT NULL GROUP BY user_id"
-            )
-        }
+        token_use = newest_token_use(state)
         cutoff = now - timedelta(days=self.settings.dormant_days)
         return [
             UserAuthInfo(
@@ -1907,7 +1902,7 @@ class AuthService:
                 mfa_locked=factor[u.id]["mfa_locked_at"] is not None,
                 stale_tokens=stale[u.id],
                 last_token_used_at=token_use.get(u.id),
-                dormant=_dormant(u, token_use.get(u.id), cutoff),
+                dormant=is_dormant(u, token_use, cutoff),
                 invited=bool(factor[u.id]["no_password"])
                 and u.status == "active"
                 and u.email is not None,
@@ -2466,17 +2461,6 @@ def _stale_token(row: Any, now: datetime) -> bool:
 
 
 _TOOLSET = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-
-
-def _dormant(user: User, token_used: str | None, cutoff: datetime) -> bool:
-    """No sign-in and no token use since ``cutoff``; an account newer than
-    that is never dormant. A disabled or deleted account is not counted."""
-    if user.status != "active" or user.deleted:
-        return False
-    seen = [_parse(t) for t in (user.last_login_at, token_used, user.created_at)]
-    aware = [t if t.tzinfo else t.replace(tzinfo=UTC) for t in seen if t is not None]
-    newest = max(aware, default=None)
-    return newest is not None and newest < cutoff
 
 
 def _toolsets(raw: str | None) -> tuple[str, ...] | None:

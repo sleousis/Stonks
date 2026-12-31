@@ -15,6 +15,7 @@ from stonks.retention.settings import RetentionSettings
 
 if TYPE_CHECKING:
     from stonks.notify.events import Event
+    from stonks.signup.mailer import TransactionalMailer
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
@@ -47,6 +48,8 @@ class RetentionContext:
     dry_run: bool = False
     #: Sends a notification (the router in production).
     publish: Callable[[Event], None] | None = None
+    #: Sends account emails, which go out whatever the alert settings say.
+    mailer: TransactionalMailer | None = None
     #: The ``[assistant]`` settings, which say how long chats are kept.
     assistant: Any = None
 

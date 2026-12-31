@@ -17,6 +17,7 @@ from stonks.retention import RetentionContext, RetentionSettings, retention_rule
 from stonks.retention.base import PROTECTED_TABLES, months_before
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from tests.fakes.signup import FakeMailer
 from tests.integration.auth.helpers import add_user
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -43,7 +44,7 @@ def lake(tmp_path):
     lk.close()
 
 
-def _run(db, *, lake=None, now=NOW, dry_run=False, published=None, **settings):
+def _run(db, *, lake=None, now=NOW, dry_run=False, published=None, mailer=None, **settings):
     with SqliteState(db) as state:
         ctx = RetentionContext(
             settings=RetentionSettings(**settings),
@@ -53,6 +54,7 @@ def _run(db, *, lake=None, now=NOW, dry_run=False, published=None, **settings):
             data_dir=Path(db).parent,
             dry_run=dry_run,
             publish=(published.append if published is not None else None),
+            mailer=mailer or FakeMailer(),
         )
         return run_retention(ctx)
 
@@ -392,6 +394,81 @@ def test_signing_in_after_the_warning_keeps_the_account(db):
     report = _run(db, now=NOW + timedelta(days=40))
     assert _counts(report, "dormant_accounts")["erased"] == 0
     assert _user(db, uid)["deleted_at"] is None
+
+
+def _sleeper(db, email="sleepy@example.com", role=Role.TRADER):
+    uid = add_user(db, email, role)
+    old = _iso(NOW - timedelta(days=800))
+    _set(db, uid, last_login_at=old, created_at=old)
+    return uid
+
+
+def test_the_warning_is_an_email_whatever_the_alert_settings_say(db):
+    uid = _sleeper(db)
+    mailer, published = FakeMailer(), []
+    _run(db, mailer=mailer, published=published)
+    [mail] = mailer.sent
+    assert (mail.user_id, mail.to, mail.email.purpose) == (uid, "sleepy@example.com", "security")
+    assert "within 30 days" in mail.email.body
+    assert published[0].skip_channels == ("email",)  # one email, not two
+
+    _run(db, mailer=mailer, now=NOW + timedelta(days=31))
+    assert _user(db, uid)["deleted_at"] is not None
+    assert mailer.sent[-1].email.subject == "Your Stonks account was deleted"
+    assert mailer.sent[-1].to == "sleepy@example.com"
+
+
+def test_an_account_nobody_can_warn_is_kept(db):
+    uid = _sleeper(db)
+    for days in (0, 31, 62):
+        report = _run(db, mailer=FakeMailer(works=False), now=NOW + timedelta(days=days))
+        counts = _counts(report, "dormant_accounts")
+        assert (counts["warned"], counts["not_warned"], counts["erased"]) == (0, 1, 0)
+    assert _user(db, uid)["dormant_warned_at"] is None
+    # the 30 days start with the first email that goes out
+    _run(db, now=NOW + timedelta(days=63))
+    assert _counts(_run(db, now=NOW + timedelta(days=92)), "dormant_accounts")["erased"] == 0
+    assert _counts(_run(db, now=NOW + timedelta(days=94)), "dormant_accounts")["erased"] == 1
+
+
+def test_a_disabled_account_is_neither_warned_nor_erased(db):
+    uid = _sleeper(db)
+    _run(db)
+    _set(db, uid, status="disabled")
+    counts = _counts(_run(db, now=NOW + timedelta(days=31)), "dormant_accounts")
+    assert counts["dormant"] == 0 and _user(db, uid)["deleted_at"] is None
+
+
+def test_using_an_api_token_keeps_the_account(db):
+    uid = _sleeper(db)
+    _run(db)
+    with SqliteState(db) as state:
+        state.execute(
+            "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at,"
+            " last_used_at) VALUES ('tok_1', ?, 'script', 'h', '[]', ?, ?)",
+            [uid, _iso(NOW - timedelta(days=700)), _iso(NOW + timedelta(days=5))],
+        )
+    counts = _counts(_run(db, now=NOW + timedelta(days=31)), "dormant_accounts")
+    assert counts["dormant"] == 0 and _user(db, uid)["deleted_at"] is None
+
+
+def test_an_error_on_one_dormant_account_leaves_the_others_to_go(db, monkeypatch):
+    from stonks.accounts.erasure import AccountErasure
+
+    first, second = _sleeper(db, "one@example.com"), _sleeper(db, "two@example.com")
+    _run(db)
+    erase = AccountErasure.erase
+
+    def flaky(self, user_id, **kw):
+        if user_id == first:
+            raise RuntimeError("disk full")
+        return erase(self, user_id, **kw)
+
+    monkeypatch.setattr(AccountErasure, "erase", flaky)
+    counts = _counts(_run(db, now=NOW + timedelta(days=31)), "dormant_accounts")
+    assert (counts["erased"], counts["failed"]) == (1, 1)
+    assert _user(db, first)["deleted_at"] is None
+    assert _user(db, second)["deleted_at"] is not None
 
 
 def test_dry_run_neither_warns_nor_erases(db):
