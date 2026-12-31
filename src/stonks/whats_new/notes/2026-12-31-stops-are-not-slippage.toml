@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "A stop that sells no longer looks like a trading cost"
+el = "Ένα stop που πουλά δεν μοιάζει πια με κόστος συναλλαγής"
+
+[body]
+en = "When a protective stop sold, the whole fall in price was counted as slippage. Now the fall counts as the market's move, and only the small gap between your stop and the price you got is a cost. Your past cost figures change too, but your value and your profit or loss stay the same."
+el = "Όταν πουλούσε ένα προστατευτικό stop, όλη η πτώση της τιμής μετρούσε ως ολίσθηση. Τώρα η πτώση μετρά ως κίνηση της αγοράς, και κόστος είναι μόνο η μικρή διαφορά ανάμεσα στο stop και στην τιμή που πήρατε. Αλλάζει και το κόστος του παρελθόντος, αλλά η αξία και το κέρδος ή η ζημία σας μένουν ίδια."

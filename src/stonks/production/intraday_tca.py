@@ -296,7 +296,11 @@ def _context(raw: Any) -> dict[str, Any]:
 
 
 def is_intraday_order(row: Mapping[str, Any]) -> bool:
-    """Whether an ``orders`` row is an intraday order (see the module doc)."""
+    """Whether an ``orders`` row is an intraday order (see the module doc).
+    The protective stop of a daily position is none, although the job that
+    places it has no run id either."""
+    if row.get("protective"):
+        return False
     code = _context(row.get("decision_context_json")).get("interval")
     if code:
         try:

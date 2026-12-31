@@ -2294,6 +2294,8 @@ The summary shows implementation shortfall in basis points of the traded value a
 
 An order with no decision price (a manual order placed while prices were stale, or an imported trade) has no shortfall. The journal keeps its row with the reason, and the summary leaves it out and says how many it left out.
 
+A protective stop is measured from its trigger, on the day it filled. The fall from the entry to the stop is what the market did, so it is never counted as a cost. When the price opened beyond the stop, the gap is `delay` and only the rest is `impact`. A stop that was cancelled or still waits costs nothing and stays out of the summary. Rows from older versions read the same way. Nothing stored is rewritten.
+
 ### Execution quality by month
 
 The journal's Costs view, `GET /api/tca/quality` and `stonks tca quality` show one month by order type: limit on open, limit with a price collar (Stonks set the limit), a limit a person set, stop, each algo, and market. A month with real-money orders shows only those, and says how many paper orders it left out.
@@ -2306,7 +2308,7 @@ Orders are weighed in the portfolio's base currency. An order whose currency has
 
 An edit to an order note keeps the earlier text (`journal_note_versions`, append-only). A note edited before this was kept starts with the text it had then.
 
-The next session's open and close arrive a day later. The tick fills them in after every run, and `stonks tca refresh` does it by hand. For an external broker the arrival price is that next open. For a paper book it is the open it filled at, before costs.
+The next session's open and close arrive a day later. The tick fills them in after every run, and `stonks tca refresh` does it by hand. For an external broker the arrival price is that next open. For a paper book it is the open it filled at, before costs. A protective stop arrives at its trigger, or at the open when the price gapped through it.
 
 The go-live report shows the strategy's live shortfall next to the modelled cost. The same numbers are in the API under `/api/tca` and in the MCP tools `tca_summary`, `trade_journal` and `order_tca`. A trader only sees the orders of their own portfolios and edits only their own notes.
 
