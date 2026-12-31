@@ -31,6 +31,7 @@ from stonks.price_alerts.evaluate import (
     load_rules,
     look,
     minute_stamp,
+    price_rules,
     settle,
     split_factors,
 )
@@ -97,7 +98,7 @@ class LivePriceAlerts:
         with self._open_state() as state:
             rules = [
                 r
-                for r in load_rules(state, today)
+                for r in price_rules(load_rules(state, today))
                 if r.owner_id in people and any(t in latest for t in r.tickers)
             ]
             if not rules:

@@ -61,7 +61,7 @@ from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.features.vol_forecast import GarchVol
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import data_tickers, scoring_window
-from stonks.lab.parallel import PortableLake, PortableStrategy, run_tasks
+from stonks.lab.parallel import PortableLake, PortableStrategy, fresh_copy, run_tasks
 from stonks.lab.scratch_lake import ScratchLake
 from stonks.lab.survival.permutation import _coarser_intervals, _history_bars
 from stonks.logging import get_logger
@@ -166,14 +166,6 @@ def squeeze_bars(bars: pd.DataFrame, start: int, jump: float, n_bars: int) -> pd
             values[start:] = values[start:] * factor
             out[column] = values
     return out
-
-
-def _fresh(strategy: Strategy) -> Strategy:
-    """A copy of ``strategy`` from its saved state (no carried memo)."""
-    handle = PortableStrategy(strategy)
-    clone = PortableStrategy.__new__(PortableStrategy)
-    clone.__setstate__(handle.__getstate__())
-    return clone.strategy
 
 
 @dataclass(frozen=True)
@@ -350,7 +342,7 @@ class StressTest:
                 # both runs read back-adjusted bars, so they differ only by the squeeze
                 with scratch.sample(frames, interval, coarser) as lake:
                     dataset = dataclasses.replace(context, lake=lake)
-                    return run_backtest(_fresh(strategy), dataset, window, lake=lake)
+                    return run_backtest(fresh_copy(strategy), dataset, window, lake=lake)
 
             return self._squeeze_runs(backtest, history)
 

@@ -42,6 +42,10 @@ _STAMP_TABLES: tuple[tuple[str, str | None], ...] = (
     ("market_cap_history", "date"),
     ("dividends", "ex_date"),
     ("stock_splits", "date"),
+    ("earnings_calendar_versions", "known_at"),
+    ("dividend_calendar_versions", "known_at"),
+    ("calendar_withdrawals", "withdrawn_at"),
+    ("calendar_withdrawals", "relisted_at"),
     ("instrument_sector_versions", "known_at"),
     ("fx_rates", "observation_date"),
 )
@@ -49,7 +53,8 @@ _STAMP_TABLES: tuple[tuple[str, str | None], ...] = (
 
 def data_stamp(lake: DuckDBLake) -> str:
     """A short text that changes when bars, statements, market caps,
-    dividends, splits, sector labels or FX rates are written (REQ-UNIV-SCR-13).
+    dividends, splits, calendar events, sector labels or FX rates are written
+    (REQ-UNIV-SCR-13).
     Row counts and the newest stamp of each table: whole-table aggregates
     DuckDB answers from its column statistics, so it stays cheap."""
     parts: list[Any] = []

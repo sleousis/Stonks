@@ -76,6 +76,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol, cast, runtime_checkable
 
 import numpy as np
@@ -190,6 +191,9 @@ class BarQuote:
     gap_bars: float | None = None
     #: Whether this bar is in a later session than the decision.
     new_session: bool | None = None
+    #: When the bar starts (UTC), to find its stored trades
+    #: (``stonks.backtest.tick_fills``). ``None`` when unknown.
+    start: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -200,6 +204,9 @@ class FillDecision:
     price: float | None
     carry: float = 0.0
     reason: str | None = None
+    #: Half the quoted spread in bps, when a quote gave it: the cost model
+    #: charges it in place of its own guess.
+    half_spread_bps: float | None = None
 
     @classmethod
     def none(cls, reason: str, carry: float = 0.0) -> FillDecision:

@@ -90,9 +90,10 @@ class StoredBooks:
         )
         return _row(rows[0]) if rows else None
 
-    def running(self) -> list[StoredBook]:
+    def running(self, source: str = "eodhd") -> list[StoredBook]:
         """The books to trade: turned on, on an active simulated portfolio
-        of an active person who may use the live prices they trade on."""
+        of an active person who may use the live prices they trade on, which
+        come from ``source`` (``[streaming] source``)."""
         from stonks.streaming.access import may_use_live
 
         rows = self._state.sql(
@@ -103,7 +104,7 @@ class StoredBooks:
         )
         out: list[StoredBook] = []
         for r in rows:
-            if not may_use_live(self._state, r["owner_id"]):
+            if not may_use_live(self._state, r["owner_id"], source):
                 continue
             try:
                 out.append(_row(r))
@@ -145,20 +146,20 @@ class StoredBooks:
         return bool(cur.rowcount)
 
 
-def load_stored_books(state_path: Path | str) -> list[EngineBookSettings]:
+def load_stored_books(state_path: Path | str, source: str = "eodhd") -> list[EngineBookSettings]:
     """The stored books to trade, or none when the state file does not
     exist yet (never creates it) or predates them."""
     path = Path(state_path)
     if str(path) == ":memory:" or not path.exists():
         return []
     with SqliteState(path) as state:
-        return read_stored_books(state)
+        return read_stored_books(state, source)
 
 
-def read_stored_books(state: SqliteState) -> list[EngineBookSettings]:
+def read_stored_books(state: SqliteState, source: str = "eodhd") -> list[EngineBookSettings]:
     """:func:`load_stored_books` over an open state store."""
     try:
-        stored = StoredBooks(state).running()
+        stored = StoredBooks(state).running(source)
     except sqlite3.OperationalError as exc:  # before migration 171
         if "no such" not in str(exc):  # a busy file is not "none stored"
             raise
@@ -193,4 +194,4 @@ def merge_books(settings: Any, stored: Iterable[EngineBookSettings]) -> Any:
 def with_stored_books(settings: Any) -> Any:
     """``settings`` with the console's intraday portfolios (for entry
     points that load the settings once)."""
-    return merge_books(settings, load_stored_books(settings.state.path))
+    return merge_books(settings, load_stored_books(settings.state.path, settings.streaming.source))

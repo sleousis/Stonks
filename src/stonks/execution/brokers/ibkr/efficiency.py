@@ -59,7 +59,7 @@ EfficiencyStatus = Literal["ok", "near", "over"]
 _NEW_YORK = ZoneInfo("America/New_York")
 #: Optional client calls, copied onto the wrapper so a runtime protocol
 #: check (``IbShortableClient``, ``IbOptionDataClient``) still sees them.
-OPTIONAL_CALLS = ("shortability", "option_params", "option_snapshots", "option_events")
+OPTIONAL_CALLS = ("shortability", "depth", "option_params", "option_snapshots", "option_events")
 
 
 def broker_day(when: datetime) -> date:
