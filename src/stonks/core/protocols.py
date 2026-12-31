@@ -157,6 +157,10 @@ class Tuner(Protocol):
     ) -> TunerResult: ...
 
 
+#: How the note of a test that could not run begins. The console reads it too.
+NOT_RUN_NOTE = "not run:"
+
+
 @dataclass(frozen=True)
 class SurvivalReport:
     test_id: str
@@ -172,6 +176,12 @@ class SurvivalReport:
     #: fails: :func:`survived` leaves it out, and every count of passed tests
     #: does too. ``passed`` is True then, so it never reads as a failure.
     not_needed: bool = False
+
+    @property
+    def not_run(self) -> bool:
+        """The machine ended the test before it had an answer. It does not
+        count as passed, and it is no evidence against the strategy."""
+        return not self.passed and self.notes.startswith(NOT_RUN_NOTE)
 
 
 def needed(reports: Iterable[SurvivalReport]) -> list[SurvivalReport]:

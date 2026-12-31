@@ -27,9 +27,23 @@ Nested pools are forbidden: inside a worker, :func:`run_tasks` always
 runs in-process (a task that tunes runs its inner tuner serially).
 
 ``checkpoint`` (a callable run in the parent before each task in-process,
-and after each result on the pool path) is the cooperative-cancellation
-hook: whatever it raises stops the run, pending tasks are cancelled and
-the exception propagates.
+and after each result and a few times a second on the pool path) is the
+cooperative-cancellation hook: whatever it raises stops the run, tasks not
+started are dropped and the exception propagates. A cancel
+(:class:`~stonks.core.cancel.Cancelled`, or Ctrl+C) also reaches the tasks
+under way: the workers' own ``core.cancel.checkpoint`` raises, so a backtest
+ends at its next bar, and a worker still busy after ``_STOP_GRACE_SECONDS``
+is ended. Anything else (a park for a restart, a task that failed) lets the
+tasks under way finish, and their results are kept.
+
+A worker process the system ends (short memory) does not lose the run: the
+finished results stay and the rest runs once more on half the workers. When
+that pool breaks too, :class:`WorkersLost` says that the run was short of
+resources, which is no word about the strategy. A ``setup`` that raises
+reaches the caller as its own error.
+
+A worker ends itself when the process that started it is gone, so a crash or
+a kill of the app leaves none behind.
 
 Lake access from workers goes through a :class:`LakeSnapshot`: a
 ticker- and window-scoped DuckDB file (the universe plus every ticker the
@@ -39,7 +53,9 @@ worker), so workers never contend with the API or ingest for the lake's
 write lock, and the data behind the run cannot change under it. A
 snapshot lives only as long as the run that built it (never reused, so
 never stale) and is deleted after the pool has shut down, when no worker
-holds the file any more (Windows cannot delete open files). When the
+holds the file any more (Windows cannot delete open files). A lock file in the directory is held for
+that long, so the sweep of leftovers never takes a live run's data, however
+long the run is. When the
 source keeps its bars in Parquet (roadmap 10.4) the snapshot file holds
 everything but the bars, and the universe's bar partitions are hard-linked
 (copied across volumes) into ``<snapshot dir>/bars``: workers read the
@@ -99,11 +115,14 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor
-from contextlib import contextmanager
+from concurrent.futures import wait as wait_futures
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from datetime import date, timedelta
+from multiprocessing.connection import wait as wait_sentinels
 from pathlib import Path
 from typing import Any
 
@@ -111,17 +130,20 @@ import numpy as np
 import pandas as pd
 
 from stonks import memory
+from stonks.core.cancel import Cancelled, bind_cancellation
 from stonks.core.cancel import checkpoint as job_checkpoint
 from stonks.core.progress import WorkerMessage, WorkerReporter, current, step, tracking
 from stonks.core.protocols import Strategy
+from stonks.core.resources import WorkersLost
 from stonks.core.timing import TimeSplit, measure, merge, waiting
-from stonks.lab.lake_copy import copy_universe_lake
+from stonks.lab.lake_copy import copy_universe_lake, drop_tables
 from stonks.lab.parallel_settings import MAX_AUTO_WORKERS as MAX_AUTO_WORKERS
 from stonks.lab.parallel_settings import ParallelSettings as ParallelSettings
 from stonks.lab.scratch_lake import ScratchLake
 from stonks.logging import get_logger
 from stonks.store.bars import ParquetBarStore, bars_relation
 from stonks.store.duck import registered
+from stonks.store.filelock import FileLock
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.lab.parallel")
@@ -131,10 +153,22 @@ MAX_WORKERS_ENV = "STONKS_LAB_MAX_WORKERS"
 #: Thread-count variables pinned in workers (unless already set).
 _THREAD_ENV = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
 
+#: How often the parent runs the checkpoint while it waits for a result.
+_POLL_SECONDS = 0.25
+#: What a worker under way gets to stop by itself after a cancel.
+_STOP_GRACE_SECONDS = 5.0
+#: The stop flag the workers read: start no further task, or stop now.
+_FINISH_HELD, _STOP_NOW = 1, 2
+#: What stops tasks under way (see the module doc).
+_STOPS = (Cancelled, KeyboardInterrupt, SystemExit)
+
 # Per-worker state set by ``_init_worker`` (one value per worker process).
 _WORKER_STATE: Any = None
 # True in pool workers: ``run_tasks`` then never starts a nested pool.
 _IN_WORKER = False
+#: The run's stop flag in a worker (shared memory), and what ``setup`` raised.
+_WORKER_STOP: Any = None
+_WORKER_SETUP_ERROR: BaseException | None = None
 #: The running lab run's worker cap (``None`` outside a capped run).
 _RUN_MAX_WORKERS: ContextVar[int | None] = ContextVar("stonks_lab_run_max_workers", default=None)
 
@@ -284,9 +318,9 @@ def run_tasks[T, R](
     :func:`task_seeds`. ``checkpoint`` is the cancellation hook (see the
     module doc). ``on_result(i, result)`` runs in this process as each
     result arrives, in task order, so a caller can keep finished work even
-    when a later task, or a cancel, stops the run. A pool that stops early
-    waits for the tasks its workers already hold, and those results reach
-    ``on_result`` too.
+    when a later task, or a cancel, stops the run. Results that finished out
+    of order before the stop reach ``on_result`` too (see the module doc for
+    which tasks under way still finish).
 
     ``done`` holds results known before the call (a run a restart parked),
     by task index: those tasks count as finished and do not run, every other
@@ -431,46 +465,181 @@ def _run_planned[T, R](
         return results
     bridge = _Bridge.open(counter) if counter is not None else None
     try:
-        with (
-            waiting(),  # the workers time their own tasks (REQ-LEAD-SPEED-6)
-            pinned_thread_env(blas),
-            ProcessPoolExecutor(
-                max_workers=workers,
-                mp_context=multiprocessing.get_context("spawn"),
-                initializer=_init_worker,
-                initargs=(setup, payload, bridge.queue if bridge is not None else None),
-            ) as pool,
-        ):
-            futures: dict[int, Future[_Timed[R]]] = {}
-            for i, (task, seed) in enumerate(zip(tasks, seeds, strict=True)):
-                if i in known:
-                    continue
-                name = counter.names[i] if counter is not None else None
-                offset = counter.offset if counter is not None else 0
-                future = pool.submit(_call, task_fn, task, seed, offset + i, name)
-                if bridge is not None:
-                    future.add_done_callback(bridge.on_done(i))
-                futures[i] = future
-            reported = -1
-            try:
-                out = dict(known)
-                for i, future in futures.items():
-                    out[i] = _take(future)
-                    reported = i
-                    if on_result is not None:
-                        on_result(i, out[i])
-                    if checkpoint is not None:
-                        checkpoint()
-                return [out[i] for i in range(len(tasks))]
-            except BaseException:
-                for future in futures.values():
-                    future.cancel()
-                if on_result is not None:
-                    _report_finished(futures, reported, on_result)
-                raise
+        return _PoolRun(
+            task_fn, tasks, seeds, setup, payload, blas, checkpoint, on_result, known, bridge
+        ).run(workers)
     finally:
         if bridge is not None:
             bridge.close()
+
+
+class _PoolRun[T, R]:
+    """One :func:`run_tasks` call on worker processes: its results so far and
+    what ``on_result`` has seen of them (module doc for the stop rules)."""
+
+    def __init__(
+        self,
+        task_fn: Callable[[Any, T], R],
+        tasks: list[T],
+        seeds: list[int | None],
+        setup: Callable[[Any], Any] | None,
+        payload: Any,
+        blas: int,
+        checkpoint: Callable[[], None],
+        on_result: Callable[[int, R], None] | None,
+        known: dict[int, R],
+        bridge: _Bridge | None,
+    ) -> None:
+        self._task_fn = task_fn
+        self._tasks = tasks
+        self._seeds = seeds
+        self._setup = setup
+        self._payload = payload
+        self._blas = blas
+        self._checkpoint = checkpoint
+        self._on_result = on_result
+        self._bridge = bridge
+        self._out: dict[int, R] = dict(known)
+        self._unreported = [i for i in range(len(tasks)) if i not in known]
+
+    def run(self, workers: int) -> list[R]:
+        try:
+            try:
+                self._round(workers)
+            except BrokenProcessPool as exc:
+                left = len(self._tasks) - len(self._out)
+                fewer = max(1, workers // 2)
+                _log.warning(
+                    "parallel.worker_lost", left=left, workers=workers, retry=fewer, error=str(exc)
+                )
+                if left:
+                    self._checkpoint()
+                    self._round(fewer)
+        except BrokenProcessPool as exc:
+            self._report_finished()
+            raise WorkersLost(
+                "the worker processes were stopped twice, most likely because memory ran out"
+            ) from exc
+        except BaseException:
+            self._report_finished()
+            raise
+        self._report_in_order()
+        return [self._out[i] for i in range(len(self._tasks))]
+
+    def _round(self, workers: int) -> None:
+        """Every task without a result, on a fresh pool. Its finished
+        results are in ``_out`` however it ends."""
+        context = multiprocessing.get_context("spawn")
+        # Shared memory without a lock: a worker that dies while it reads the
+        # flag can never block the others or this process.
+        stop = context.RawValue("b", 0)
+        bridge = self._bridge
+        futures: dict[int, Future[_Timed[R]]] = {}
+        with (
+            waiting(),  # the workers time their own tasks (REQ-LEAD-SPEED-6)
+            pinned_thread_env(self._blas),
+            ProcessPoolExecutor(
+                max_workers=workers,
+                mp_context=context,
+                initializer=_init_worker,
+                initargs=(
+                    self._setup,
+                    self._payload,
+                    bridge.queue if bridge is not None else None,
+                    stop,
+                ),
+            ) as pool,
+        ):
+            try:
+                for i, (task, seed) in enumerate(zip(self._tasks, self._seeds, strict=True)):
+                    if i in self._out:
+                        continue
+                    key, name = bridge.step_of(i) if bridge is not None else (i, None)
+                    future = pool.submit(_call, self._task_fn, task, seed, key, name)
+                    if bridge is not None:
+                        future.add_done_callback(bridge.on_done(i))
+                    futures[i] = future
+                for i, future in futures.items():
+                    while wait_futures([future], timeout=_POLL_SECONDS).not_done:
+                        self._checkpoint()
+                    self._out[i] = _take(future)
+                    self._report_in_order()
+                    self._checkpoint()
+            except BrokenProcessPool:
+                self._collect(futures)
+                raise
+            except BaseException as exc:
+                cancel = self._wind_down(pool, futures, stop, now=isinstance(exc, _STOPS))
+                self._collect(futures)
+                if cancel is not None:
+                    raise cancel from exc
+                raise
+
+    def _wind_down(
+        self, pool: ProcessPoolExecutor, futures: Mapping[int, Future[Any]], stop: Any, *, now: bool
+    ) -> BaseException | None:
+        """End a round early. ``now``: the tasks under way stop too, else
+        they finish. Returns the cancel that came in while they did."""
+        stop.value = _STOP_NOW if now else _FINISH_HELD
+        held = [f for f in futures.values() if not f.cancel() and not f.done()]
+        cancel: BaseException | None = None
+        deadline = time.monotonic() + _STOP_GRACE_SECONDS
+        while held:
+            held = list(wait_futures(held, timeout=_POLL_SECONDS).not_done)
+            if stop.value == _STOP_NOW:
+                if held and time.monotonic() >= deadline:
+                    _log.warning("parallel.workers_ended", tasks=len(held))
+                    _end_workers(pool)
+                    break
+                continue
+            try:
+                self._checkpoint()
+            except _STOPS as exc:
+                cancel = exc
+                stop.value = _STOP_NOW
+                deadline = time.monotonic() + _STOP_GRACE_SECONDS
+            except BaseException:  # the reason it already stops (a park)
+                continue
+        return cancel
+
+    def _collect(self, futures: Mapping[int, Future[_Timed[R]]]) -> None:
+        """Keep every result that finished, in whatever order."""
+        for i, future in futures.items():
+            if i in self._out or not future.done() or future.cancelled():
+                continue
+            if future.exception() is None:
+                self._out[i] = _take(future)
+
+    def _report_in_order(self) -> None:
+        while self._unreported and self._unreported[0] in self._out:
+            i = self._unreported.pop(0)
+            if self._on_result is not None:
+                self._on_result(i, self._out[i])
+
+    def _report_finished(self) -> None:
+        """Hand ``on_result`` what finished past a task that did not, once
+        the run stops early."""
+        for i in self._unreported:
+            if self._on_result is None or i not in self._out:
+                continue
+            try:
+                self._on_result(i, self._out[i])
+            except BaseException as exc:  # the first error is the one to raise
+                _log.debug("parallel.late_result_lost", task=i, error=str(exc))
+        self._unreported = []
+
+
+def _end_workers(pool: ProcessPoolExecutor) -> None:
+    """Kill the pool's processes (``ProcessPoolExecutor`` has a public call
+    for it only from Python 3.14 on)."""
+    processes: Mapping[int, Any] = getattr(pool, "_processes", None) or {}
+    for process in list(processes.values()):
+        with suppress(Exception):
+            process.kill()
+
+
+class _NotStarted(Exception):
+    """A worker took a task after the run was stopped, and left it."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -486,21 +655,6 @@ def _take[R](future: Future[_Timed[R]]) -> R:
     done = future.result()
     merge(done.timing)
     return done.result
-
-
-def _report_finished[R](
-    futures: Mapping[int, Future[_Timed[R]]], reported: int, on_result: Callable[[int, R], None]
-) -> None:
-    """Hand ``on_result`` the tasks after ``reported`` that still finished:
-    the workers complete what they hold before the pool closes, so that work
-    is done and only its report is missing."""
-    for i, future in futures.items():
-        if i <= reported or future.cancelled():
-            continue
-        try:
-            on_result(i, _take(future))
-        except BaseException as exc:  # the first error is the one to raise
-            _log.debug("parallel.late_result_lost", task=i, error=str(exc))
 
 
 @contextmanager
@@ -536,17 +690,49 @@ def _blas_limit(threads: int) -> Iterator[None]:
 
 def mark_worker() -> None:
     """Mark this process as a worker: :func:`run_tasks` never starts a pool
-    in it (nested pools are forbidden, see the module doc)."""
+    in it (nested pools are forbidden, see the module doc), and it ends when
+    the process that started it is gone."""
     global _IN_WORKER
     _IN_WORKER = True
+    _end_with_parent()
 
 
-def _init_worker(setup: Callable[[Any], Any] | None, payload: Any, reports: Any = None) -> None:
-    global _WORKER_STATE, _IN_WORKER, _WORKER_REPORTER
-    _IN_WORKER = True
+def _end_with_parent() -> None:
+    """Watch the parent process from a thread and end this one with it. A
+    pool worker waits on a queue it holds the write end of itself, so without
+    this it never sees that nobody will send it work any more."""
+    parent = multiprocessing.parent_process()
+    if parent is None:
+        return
+    sentinel = parent.sentinel
+
+    def watch() -> None:
+        wait_sentinels([sentinel])
+        os._exit(1)
+
+    threading.Thread(target=watch, name="parent-watch", daemon=True).start()
+
+
+def _init_worker(
+    setup: Callable[[Any], Any] | None, payload: Any, reports: Any = None, stop: Any = None
+) -> None:
+    global _WORKER_STATE, _WORKER_REPORTER, _WORKER_STOP, _WORKER_SETUP_ERROR
+    mark_worker()
+    _WORKER_STOP = stop
+    if stop is not None:
+        bind_cancellation(_check_stop)
     if reports is not None:
         _WORKER_REPORTER = WorkerReporter(reports.put, min_interval=_REPORT_INTERVAL)
-    _WORKER_STATE = setup(payload) if setup is not None else payload
+    try:
+        _WORKER_STATE = setup(payload) if setup is not None else payload
+    except BaseException as exc:  # told by the first task: here it only breaks the pool
+        _WORKER_SETUP_ERROR = exc
+
+
+def _check_stop() -> None:
+    """This worker's ``core.cancel`` check: the run was cancelled."""
+    if _WORKER_STOP.value == _STOP_NOW:
+        raise Cancelled("the run was stopped")
 
 
 def _call(
@@ -556,8 +742,15 @@ def _call(
     index: int = 0,
     name: str | None = None,
 ) -> _Timed[Any]:
-    with measure() as clock:
-        result = _call_reporting(task_fn, task, seed, index, name)
+    if _WORKER_STOP is not None and _WORKER_STOP.value:
+        raise _NotStarted
+    if _WORKER_SETUP_ERROR is not None:
+        raise _WORKER_SETUP_ERROR
+    try:
+        with measure() as clock:
+            result = _call_reporting(task_fn, task, seed, index, name)
+    finally:
+        _require_snapshots()
     return _Timed(result, clock.split())
 
 
@@ -620,15 +813,22 @@ class _Bridge:
     def queue(self) -> Any:
         return self._queue
 
+    def step_of(self, index: int) -> tuple[int, str]:
+        """The key and the label of a task's own step."""
+        return self._counter.offset + index, self._counter.names[index]
+
     def on_done(self, index: int) -> Callable[[Future[Any]], None]:
+        key, name = self.step_of(index)
+
         def done(future: Future[Any]) -> None:
             if future.cancelled():
                 return
+            error = future.exception()
+            if isinstance(error, BrokenProcessPool | _NotStarted):
+                return  # it did not run to an end: it may run again
             try:
-                if future.exception() is not None:
-                    # the worker may have died before it could say so
-                    key = self._counter.offset + index
-                    name = self._counter.names[index]
+                if error is not None:
+                    # the worker may have failed before it could say so
                     self._counter.handle.apply([WorkerMessage(key, (), "failed", 0, None, name)])
                 self._counter.handle.advance()
             except Exception as exc:  # progress never fails the run
@@ -678,11 +878,20 @@ class LakeSnapshot:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        # the system drops the lock when this process dies
+        self._lock = FileLock(path.parent / _SNAPSHOT_LOCK, timeout=0)
 
     @classmethod
     def build(
-        cls, source: DuckDBLake, universe: Sequence[str], *, end: date | None = None
+        cls,
+        source: DuckDBLake,
+        universe: Sequence[str],
+        *,
+        end: date | None = None,
+        leave_out: Iterable[str] = (),
     ) -> LakeSnapshot:
+        """``leave_out``: tables no reader of the snapshot needs
+        (``lab.lake_copy``)."""
         tickers = list(universe)
         if not tickers:
             raise ValueError("a lake snapshot needs a non-empty universe")
@@ -691,7 +900,8 @@ class LakeSnapshot:
         directory = Path(tempfile.mkdtemp(prefix=_SNAPSHOT_PREFIX))
         snapshot = cls(directory / "snapshot.duckdb")
         try:
-            with copy_universe_lake(source, tickers) as scoped:
+            snapshot._lock.acquire()  # held until close: no sweep takes it
+            with copy_universe_lake(source, tickers, leave_out=leave_out) as scoped:
                 if isinstance(source.bar_store, ParquetBarStore):
                     # Workers read the universe's bar partitions directly:
                     # hard-linked (or copied) next to the snapshot file, so
@@ -721,6 +931,7 @@ class LakeSnapshot:
     def close(self) -> None:
         """Delete the snapshot directory. Retries briefly: on Windows a
         worker that just exited may release its handle a moment late."""
+        self._lock.release()
         directory = self.path.parent
         for attempt in range(20):
             if not directory.exists():
@@ -742,22 +953,70 @@ class LakeSnapshot:
 
 
 _SNAPSHOT_PREFIX = "stonks-snapshot-"
-#: Snapshot directories older than this are leftovers of a killed run
-#: (a live run's snapshot is younger than any lab run is long).
+#: The file in a snapshot directory its run holds locked while it lives.
+_SNAPSHOT_LOCK = "in-use.lock"
+#: Snapshot directories older than this are leftovers of a killed run, unless
+#: a run still holds the lock (a long sweep, or a PC that slept in one).
 _STALE_SNAPSHOT_SECONDS = 86_400
 
 
 def _sweep_stale_snapshots() -> None:
     """Delete snapshot directories a hard-killed run left in the temp dir.
-    Best effort: one still open elsewhere is skipped."""
+    Best effort: one a run still uses is skipped."""
     cutoff = time.time() - _STALE_SNAPSHOT_SECONDS
     for directory in Path(tempfile.gettempdir()).glob(f"{_SNAPSHOT_PREFIX}*"):
         try:
-            if directory.is_dir() and directory.stat().st_mtime < cutoff:
-                shutil.rmtree(directory)
-                _log.info("lab.snapshot.stale_removed", path=str(directory))
+            if not directory.is_dir() or directory.stat().st_mtime >= cutoff:
+                continue
+            if _snapshot_in_use(directory):
+                continue
+            shutil.rmtree(directory)
+            _log.info("lab.snapshot.stale_removed", path=str(directory))
         except OSError:
             continue
+
+
+def _snapshot_in_use(directory: Path) -> bool:
+    lock_file = directory / _SNAPSHOT_LOCK
+    if not lock_file.exists():
+        return False
+    try:
+        with FileLock(lock_file, timeout=0):
+            return False
+    except TimeoutError:
+        return True
+
+
+#: The snapshot files (and bar folders) this worker process reads.
+_WORKER_SNAPSHOTS: set[Path] = set()
+
+
+class SnapshotLost(RuntimeError):
+    """The data of a running lab run is gone from the disk."""
+
+
+def open_snapshot(path: str | Path) -> DuckDBLake:
+    """A read-only connection to the snapshot at ``path``. In a worker every
+    task then checks that the files are still there: missing bar files read
+    as an empty market, never as an error."""
+    path = Path(path)
+    lake = DuckDBLake(path, read_only=True)
+    if _IN_WORKER:
+        bars = path.parent / "bars"
+        _WORKER_SNAPSHOTS.update({path, bars} if bars.is_dir() else {path})
+    return lake
+
+
+def _require_snapshots() -> None:
+    gone = [p for p in _WORKER_SNAPSHOTS if not _still_there(p)]
+    if gone:
+        raise SnapshotLost(f"the run's data snapshot was deleted while it ran: {gone[0]}")
+
+
+def _still_there(path: Path) -> bool:
+    """A snapshot file, or a bars folder that still holds files (Windows can
+    leave empty folders behind)."""
+    return path.is_file() or any(path.glob("interval=*/ticker=*/year=*/*.parquet"))
 
 
 def _copy_bars(
@@ -788,20 +1047,23 @@ class DatasetSpec:
     def open(self) -> Any:
         """The dataset on a new read-only connection to the snapshot (the
         caller closes ``.lake``; worker processes keep it for life)."""
-        lake = DuckDBLake(self.snapshot_path, read_only=True)
+        lake = open_snapshot(self.snapshot_path)
         lake.con.execute("SET threads = 1")
         return dataclasses.replace(self.dataset, lake=lake)
 
 
 @contextmanager
-def dataset_snapshot(dataset: Any, extra_tickers: Sequence[str] = ()) -> Iterator[Any]:
+def dataset_snapshot(
+    dataset: Any, extra_tickers: Sequence[str] = (), *, leave_out: Iterable[str] = ()
+) -> Iterator[Any]:
     """Yield what to ship to workers for ``dataset``: a :class:`DatasetSpec`
     over a fresh :class:`LakeSnapshot` (bars up to ``dataset.end``) when
     ``dataset`` is a dataclass holding a ``DuckDBLake``; ``dataset`` itself
     otherwise. The snapshot holds ``lab.dataset.data_tickers(dataset)``
     (universe, reference tickers, benchmark) plus ``extra_tickers`` (for
     example a strategy's ``data_tickers()``), so a pooled run reads the
-    same data as the serial one (RS-01). The snapshot is deleted on exit,
+    same data as the serial one (RS-01), without the ``leave_out`` tables
+    (``lab.lake_copy.unread_tables``). The snapshot is deleted on exit,
     so leave the block only after the pool has shut down."""
     lake = getattr(dataset, "lake", None)
     if not (dataclasses.is_dataclass(dataset) and isinstance(lake, DuckDBLake)):
@@ -811,7 +1073,7 @@ def dataset_snapshot(dataset: Any, extra_tickers: Sequence[str] = ()) -> Iterato
 
     end = getattr(dataset, "end", None)
     tickers = data_tickers(dataset, extra_tickers)
-    with LakeSnapshot.build(lake, tickers, end=end) as snapshot:
+    with LakeSnapshot.build(lake, tickers, end=end, leave_out=leave_out) as snapshot:
         yield DatasetSpec(dataclasses.replace(dataset, lake=None), snapshot.path)
 
 
@@ -864,23 +1126,29 @@ def fresh_copy(strategy: Strategy) -> Strategy:
 
 class PortableLake:
     """A lake's ``universe`` tables (no ``bars``) that can cross into a
-    worker process, where they become a private in-memory lake."""
+    worker process, where they become a private in-memory lake. ``leave_out``
+    tables stay behind (``lab.lake_copy.unread_tables``)."""
 
-    def __init__(self, lake: DuckDBLake, universe: Sequence[str]) -> None:
+    def __init__(
+        self, lake: DuckDBLake, universe: Sequence[str], *, leave_out: Iterable[str] = ()
+    ) -> None:
         if not universe:
             raise ValueError("PortableLake needs a non-empty universe")
         self.lake = lake
         self.universe = list(universe)
+        self._leave_out = sorted(leave_out)
         self._owned = False
         self._frames: dict[str, pd.DataFrame] | None = None
         self._scratch: ScratchLake | None = None
 
-    def scratch(self) -> ScratchLake:
+    def scratch(self, *, raw: bool = False) -> ScratchLake:
         """The scratch lake for samples on modified bars (MCPT, vs_random,
-        stress), built from this handle's lake on first use and kept until
+        stress, and with ``raw`` ones the perturbation test), built from this handle's lake on first use and kept until
         :meth:`close`: one per worker process, never pickled."""
         if self._scratch is None:
-            self._scratch = ScratchLake(self.lake, self.universe)
+            self._scratch = ScratchLake(
+                self.lake, self.universe, leave_out=self._leave_out, raw=raw
+            )
         return self._scratch
 
     def close(self) -> None:
@@ -894,21 +1162,29 @@ class PortableLake:
 
     def __getstate__(self) -> dict[str, Any]:
         if self._frames is None:
-            with copy_universe_lake(self.lake, self.universe) as snapshot:
+            with copy_universe_lake(
+                self.lake, self.universe, leave_out=self._leave_out
+            ) as snapshot:
                 self._frames = {
                     table: snapshot.con.execute(f'SELECT * FROM "{table}"').fetchdf()
                     for table in _base_tables(snapshot)
                 }
             self._frames = {t: f for t, f in self._frames.items() if not f.empty}
-        return {"universe": self.universe, "frames": self._frames}
+        return {
+            "universe": self.universe,
+            "frames": self._frames,
+            "leave_out": self._leave_out,
+        }
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.universe = state["universe"]
         self._frames = state["frames"]
+        self._leave_out = state["leave_out"]
         self._scratch = None
         lake = DuckDBLake(Path(":memory:"))
         try:
             lake.migrate()
+            drop_tables(lake, self._leave_out)
             for table, frame in self._frames.items():
                 cols = ", ".join(f'"{c}"' for c in frame.columns)
                 with registered(lake.con, "_handle_src", frame):

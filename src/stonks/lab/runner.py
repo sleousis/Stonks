@@ -56,6 +56,7 @@ from stonks.core.protocols import (
     Tuner,
     survived,
 )
+from stonks.core.resources import WORKERS_LOST_MESSAGE, WorkersLost
 from stonks.core.timing import RunClock, TimeSplit, measure
 from stonks.ingest.redact import format_exception
 from stonks.lab.dataset import LabDataset
@@ -623,11 +624,12 @@ class LabRunner:
         if not isinstance(exc, Exception) or _asked_to_stop():
             return LAB_RUN_STOPPED_MESSAGE, None
         secrets = configured_secrets(self._settings) if isinstance(self._settings, Settings) else []
-        message = (
-            LAB_RUN_TUNING_FAILED_MESSAGE
-            if isinstance(exc, TuningFailed)
-            else LAB_RUN_CRASH_MESSAGE
-        )
+        if isinstance(exc, TuningFailed):
+            message = LAB_RUN_TUNING_FAILED_MESSAGE
+        elif isinstance(exc, WorkersLost):
+            message = WORKERS_LOST_MESSAGE
+        else:
+            message = LAB_RUN_CRASH_MESSAGE
         return message, format_exception(exc, secrets)
 
     def _lease_seconds(self) -> float:

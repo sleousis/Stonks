@@ -11,7 +11,8 @@ Long loops (the backtest bar loop, a sweep's tasks) call
 :func:`checkpoint` so a cancel, or the memory guard, stops a running job
 within one step instead of only at the next tuning trial. Outside a job it
 does nothing. Like :mod:`stonks.core.progress`, the binding is a
-``ContextVar`` and does not cross into other threads or processes.
+``ContextVar`` and does not cross into other threads or processes (the
+lab's worker pool binds a check of its own in each worker).
 Standard library only.
 """
 
@@ -40,6 +41,12 @@ def cancellation(check: Callable[[], None]) -> Generator[None]:
         yield
     finally:
         _CHECK.reset(token)
+
+
+def bind_cancellation(check: Callable[[], None]) -> None:
+    """Bind ``check`` for the rest of this context: for a worker process,
+    whose whole life is one block."""
+    _CHECK.set(check)
 
 
 def checkpoint() -> None:

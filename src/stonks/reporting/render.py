@@ -144,7 +144,7 @@ def _strategy_section(panel: StrategyPanel) -> str:
         (
             [
                 _e(r.test_id),
-                "not needed" if r.not_needed else _badge(r.passed),
+                "not needed" if r.not_needed else "not run" if r.not_run else _badge(r.passed),
                 _e(", ".join(f"{k}={_num(v)}" for k, v in sorted(r.metrics.items()))),
                 _e(r.notes),
             ]
