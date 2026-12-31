@@ -114,3 +114,18 @@ def test_no_copy_of_a_fitted_strategy_whose_worker_is_gone(code):
     type(strategy)._host.session.close()
     with pytest.raises(SandboxError):
         copy.deepcopy(strategy)
+
+
+def test_a_failed_copy_never_hands_a_later_book_a_forgetful_one(code, monkeypatch):
+    strategy = _fitted(code(CODE))
+    pool = StrategyPool(registry=None, lake=None)  # type: ignore[arg-type]
+    pool.add(SignalSet(as_of=DAY, scores={"s": {}}, instances={"s": strategy}))
+    pool.expect("s", 3)
+
+    def lost(self: Any, strategy_id: str, instance: Any) -> Any:
+        raise SandboxError("the fitted state is gone")
+
+    monkeypatch.setattr(StrategyPool, "_fork", lost)
+    for _ in range(3):  # the registry is not asked for a fresh instance
+        with pytest.raises(SandboxError):
+            pool.checkout("s")
