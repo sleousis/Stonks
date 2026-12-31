@@ -20,7 +20,9 @@ from stonks.execution.brokers.alpaca import AlpacaBroker
 from stonks.execution.brokers.base import (
     BrokerAccount,
     BrokerError,
+    BrokerOpenOrder,
     BrokerOrderState,
+    LiveAccountState,
     LiveTradingRefusedError,
     MarketClock,
     OrderRejectedError,
@@ -63,7 +65,12 @@ def raw_order(
 
 class FakeClient:
     def __init__(self) -> None:
-        self.account = {"cash": "1000.50", "currency": "USD", "status": "ACTIVE"}
+        self.account = {
+            "cash": "1000.50",
+            "equity": "1000.50",
+            "currency": "USD",
+            "status": "ACTIVE",
+        }
         self.positions: list[dict] = []
         self.orders: dict[str, dict] = {}
         self.submitted: list = []
@@ -569,7 +576,7 @@ def test_account_checked_once_per_instance(broker, client):
 # ---- account, clock, order management ------------------------------------------------
 
 
-def test_fetch_account(broker, client):
+def test_trading_status(broker, client):
     client.account = {
         "cash": "1000.5",
         "equity": "2500",
@@ -579,7 +586,7 @@ def test_fetch_account(broker, client):
         "trading_blocked": False,
         "pattern_day_trader": True,
     }
-    acct = broker.fetch_account()
+    acct = broker.fetch_trading_status()
     assert isinstance(acct, BrokerAccount)
     assert acct.cash == pytest.approx(1000.5)
     assert acct.equity == pytest.approx(2500)
@@ -589,6 +596,50 @@ def test_fetch_account(broker, client):
     assert acct.pattern_day_trader is True
 
 
+ACCOUNT = {
+    "account_number": "PA1",
+    "cash": "1000.5",
+    "non_marginable_buying_power": "600.25",
+    "equity": "2500",
+    "buying_power": "1000.5",
+    "initial_margin": "900",
+    "maintenance_margin": "500",
+    "multiplier": "1",
+    "daytrade_count": 2,
+    "currency": "USD",
+    "status": "ACTIVE",
+}
+
+
+def test_a_cash_account_reads_as_a_live_account(broker, client):
+    client.account = dict(ACCOUNT)
+    account = broker.fetch_account()
+    assert isinstance(account, LiveAccountState)
+    assert (account.equity, account.cash, account.settled_cash) == (2500.0, 1000.5, 600.25)
+    assert account.available_funds == 600.25  # the rest has not settled
+    assert account.account_type == account.reported_type == "cash"
+    assert account.day_trades_remaining is None and account.excess_liquidity is None
+    assert account.cash_in("USD") == 1000.5 and account.cash_in("EUR") == 0.0
+
+
+def test_a_margin_account_reads_its_margin_and_day_trades(broker, client):
+    client.account = dict(ACCOUNT, multiplier="4")
+    account = broker.fetch_account()
+    assert account.account_type == account.reported_type == "margin"
+    assert (account.available_funds, account.excess_liquidity) == (1600.0, 2000.0)
+    assert (account.initial_margin, account.maintenance_margin) == (900.0, 500.0)
+    assert account.day_trades_remaining == 1
+    client.account = dict(ACCOUNT, multiplier="4", equity="30000")
+    assert broker.fetch_account().day_trades_remaining is None  # over the rule's limit
+
+
+@pytest.mark.parametrize("missing", ["cash", "equity"])
+def test_an_account_without_its_figures_is_an_error_not_a_zero(broker, client, missing):
+    client.account = {**ACCOUNT, missing: None}
+    with pytest.raises(BrokerError, match=missing):
+        broker.fetch_account()
+
+
 def test_market_clock(broker):
     clock = broker.get_market_clock()
     assert isinstance(clock, MarketClock)
@@ -596,12 +647,18 @@ def test_market_clock(broker):
     assert clock.next_close == datetime(2026, 1, 5, 21, 0, tzinfo=UTC)
 
 
-def test_list_open_orders_returns_our_types(broker, client):
+def test_open_orders_name_ours_and_those_placed_by_hand(broker, client):
     broker.place_order(order(cid="a"))
     broker.place_order(order(cid="b", ticker="BTC-USD.CC", quantity=0.01))
-    open_orders = broker.list_open_orders()
-    assert {o.client_id for o in open_orders} == {"a", "b"}
-    assert all(isinstance(o, BrokerOrderState) for o in open_orders)
+    by_hand = "904837e3-3b76-47ec-b432-046db621571b"  # Alpaca's own id for it
+    client.orders[by_hand] = raw_order(by_hand, symbol="AAPL240119C00100000")
+    open_orders = broker.open_orders()
+    assert all(isinstance(o, BrokerOpenOrder) for o in open_orders)
+    assert {(o.client_id, o.ticker) for o in open_orders} == {
+        ("a", "AAPL.US"),
+        ("b", "BTC-USD.CC"),
+        (None, "AAPL240119C00100000"),
+    }
     assert client.last_orders_filter.status.value == "open"
 
 
@@ -619,10 +676,10 @@ def test_cancel_unknown_or_terminal_order_returns_false(broker, client):
     assert broker.cancel_order("f") is False
 
 
-def test_cancel_all_orders(broker, client):
+def test_cancel_all(broker, client):
     broker.place_order(order(cid="a"))
     broker.place_order(order(cid="b"))
-    assert broker.cancel_all_orders() == 2
+    assert broker.cancel_all() == 2
 
 
 # ---- self-review hardening ---------------------------------------------------------

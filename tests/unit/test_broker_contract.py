@@ -6,18 +6,25 @@ breaks the contract fails here and not in a trading day.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
-from stonks.core.types import Order
+from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.core.types import Order, Portfolio
 from stonks.execution.brokers.alpaca import MAX_CLIENT_ORDER_ID_LEN, AlpacaBroker
 from stonks.execution.brokers.base import (
+    CAPABILITIES,
     BrokerError,
+    BrokerOpenOrder,
+    BrokerOrderState,
+    LiveAccountState,
     OrderRejectedError,
     UnsupportedTickerError,
+    broker_capabilities,
 )
 from stonks.execution.brokers.ibkr.broker import IbkrBroker
 from tests.fakes.etoro_server import FakeEtoro
@@ -107,3 +114,45 @@ def test_an_order_alpaca_holds_is_never_read_as_refused():
     broker = AlpacaBroker(client, retry_backoff_seconds=0.0, sleep=lambda s: None)
     state = broker.get_order_state("c-1")
     assert state is not None and state.ticker == "AAPL240119C00100000"
+
+
+# ---- a claimed capability answers with its own type ---------------------------------------
+
+#: What each capability that can be read without a real order returns.
+_READS: dict[str, tuple[Callable[[Any], Any], type]] = {
+    "order_state": (lambda b: b.get_order_state("c-1"), BrokerOrderState),
+    "cancel": (lambda b: b.cancel_order("nothing-here"), bool),
+    "global_cancel": (lambda b: b.cancel_all(), int),
+    "account": (lambda b: b.fetch_account(), LiveAccountState),
+    "executions": (lambda b: b.executions(datetime(2026, 1, 1, tzinfo=UTC)), Sequence),
+    "quotes": (lambda b: b.quotes(["AAPL.US"]), Mapping),
+    "open_orders": (lambda b: b.open_orders(), Sequence),
+}
+_ELSEWHERE = {"what_if", "borrow", "prefund"}  # need an account of their own kind
+
+
+def test_every_capability_is_covered_here_or_named():
+    assert set(_READS) | _ELSEWHERE == {name for name, _ in CAPABILITIES}
+
+
+@pytest.mark.parametrize("name", [*sorted(ADAPTERS), "simulated"])
+def test_a_claimed_capability_returns_the_type_it_promises(name):
+    """The capability check looks at method names only, so a method with
+    another answer passes it and breaks its reader."""
+    broker = SimulatedBroker(Portfolio(cash=1000.0)) if name == "simulated" else None
+    if broker is None:
+        broker = ADAPTERS[name]().broker
+        broker.place_order(buy())
+    claimed = broker_capabilities(broker)
+    for capability, (read, promised) in _READS.items():
+        if capability in claimed:
+            answer = read(broker)
+            assert isinstance(answer, promised), (name, capability, answer)
+    if "open_orders" in claimed:
+        assert all(isinstance(o, BrokerOpenOrder) for o in broker.open_orders())
+
+
+def test_a_broker_with_an_account_says_everything_a_real_book_reads():
+    for name, build in ADAPTERS.items():
+        have = broker_capabilities(build().broker)
+        assert {"account", "open_orders", "order_state", "cancel"} <= have, name

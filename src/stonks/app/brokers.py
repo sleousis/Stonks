@@ -31,7 +31,7 @@ _log = get_logger("stonks.app.brokers")
 class AccountSource(Protocol):
     """The two read-only calls a status check makes."""
 
-    def fetch_account(self) -> Any: ...
+    def fetch_trading_status(self) -> Any: ...
 
     def get_market_clock(self) -> Any: ...
 
@@ -191,7 +191,7 @@ class BrokerService:
             )
         try:
             broker = self._connect(settings)
-            account = broker.fetch_account()
+            account = broker.fetch_trading_status()
             clock = broker.get_market_clock()
         except Exception as exc:
             error = redact_secrets(f"{type(exc).__name__}: {exc}", self._secrets())
