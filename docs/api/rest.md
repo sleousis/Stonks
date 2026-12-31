@@ -7767,6 +7767,7 @@ The closes of the stock shown after the day, up to the practice end.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `almost_same_as` | [StrategyTwin](#strategytwin) \| null | no |  |
+| `approved_by_override` | boolean | no |  |
 | `book_trades` | integer | yes |  |
 | `class_path` | string | yes |  |
 | `figures` | [StrategyFigures](#strategyfigures) | yes |  |
@@ -15724,6 +15725,7 @@ Over the days shown, the block that said yes for none of the names.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `applicable_asset_classes` | list[string] | yes |  |
+| `approved_by_override` | boolean | no | Approved without a passing approval check, by an override with a reason. |
 | `author` | string \| null | no |  |
 | `can_manage` | boolean | no |  |
 | `class_path` | string | yes |  |
@@ -15747,7 +15749,7 @@ Over the days shown, the block that said yes for none of the names.
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
 | `status_history` | list[[StatusChangeView](#statuschangeview)] | yes |  |
-| `status_label` | string | no | The status in the console's words: On trial, Approved or Retired. |
+| `status_label` | string | no | The status in the console's words: On trial, Approved, Approved by override or Retired. |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `updated_at` | string | yes |  |
 
@@ -15764,7 +15766,7 @@ How to read the result figures of one strategy.
 | `source` | "backtest" \| "paper" \| "live" | no | Where the return was earned: backtest, paper (no real money) or live. |
 | `stale` | boolean | no | Older than one trading day. |
 | `stale_reason` | "run_failed" \| "book_failed" \| "halted" \| "data_missing" \| "no_run" \| null | no | Why they are old, when known. |
-| `too_early` | boolean | no | On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio. |
+| `too_early` | boolean | no | Fewer days on its test book than min_days, whatever its status: say 'Day N of at least M', never the return or a ratio such as the Sharpe. |
 | `trials` | integer \| null | no | Lab trials run on its class before it was registered. |
 | `unavailable` | boolean | no | The figures could not be worked out for this strategy. |
 | `unavailable_detail` | string \| null | no | Why they are unavailable (admins only). |
@@ -15927,6 +15929,7 @@ How many registered strategies are in each lifecycle status.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `applicable_asset_classes` | list[string] | yes |  |
+| `approved_by_override` | boolean | no | Approved without a passing approval check, by an override with a reason. |
 | `class_path` | string | yes |  |
 | `code_identity` | object \| null | no | The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded. |
 | `created_at` | string | yes |  |
@@ -15942,7 +15945,7 @@ How many registered strategies are in each lifecycle status.
 | `review` | [StrategyReviewView](#strategyreviewview) | no | The periodic review: next date and whether it is due (approved only). |
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
-| `status_label` | string | no | The status in the console's words: On trial, Approved or Retired. |
+| `status_label` | string | no | The status in the console's words: On trial, Approved, Approved by override or Retired. |
 | `updated_at` | string | yes |  |
 
 ### StrategyTarget

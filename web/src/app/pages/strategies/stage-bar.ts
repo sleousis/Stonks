@@ -7,6 +7,7 @@ import type { GoLiveReport, StrategyStatus } from '../../api/models';
 import { type CheckRow, checkRow } from '../../shared/golive-checks';
 import {
   LIFECYCLE,
+  OVERRIDE_WORD,
   STAGES,
   type Stage,
   readyToApprove,
@@ -28,14 +29,16 @@ export function approvedLine(
 ): string {
   const values = { passed: checks?.passed ?? 0, total: checks?.total ?? 0 };
   const count = checks ? ` ${t('{passed} of {total} checks pass.', values)}` : '';
-  if (override) return `${t('Approved by a member with an override.')}${count}`;
+  if (override) {
+    return `${t('A member approved it without a passing approval check.')}${count}`;
+  }
   if (checks && checks.passed < checks.total) {
     return `${t('Passed the approval check when approved.')} ${t(
       '{passed} of {total} checks pass now.',
       values,
     )}`;
   }
-  return t('Passed the approval check. People can follow it.');
+  return t('Passed the approval check. It trades for the people who follow it.');
 }
 
 /**
@@ -67,7 +70,7 @@ export function approvedLine(
           >
             <span class="dot" aria-hidden="true"></span>
             <span class="stage-text">
-              <span class="stage-label">{{ s.label | t }}</span>
+              <span class="stage-label">{{ labelOf(s.id, s.label) | t }}</span>
               <span class="stage-detail">{{ detailOf(s.id, s.detail) | t }}</span>
             </span>
           </li>
@@ -313,7 +316,7 @@ export class StageBar {
   readonly report = input<GoLiveReport | null>(null);
   /** Steps only: no frame, next step or checks. */
   readonly compact = input(false, { transform: (v: boolean | '') => v !== false });
-  /** Approved with an override rather than a passing check (from its status history). */
+  /** Approved with an override rather than a passing check (from the server). */
   readonly override = input(false);
   /** How many approval checks pass now, for the Approved step's line. */
   readonly checkCount = input<{ passed: number; total: number } | null>(null);
@@ -326,7 +329,7 @@ export class StageBar {
   protected readonly checks = computed<CheckRow[]>(() => {
     const r = this.report();
     if (!r || this.status() !== 'shadow') return [];
-    return r.checks.map((c) => checkRow(c, this.strategyId()));
+    return r.checks.map((c) => checkRow(c, this.strategyId(), r.source));
   });
   protected readonly failing = computed(() => this.checks().filter((c) => !c.passed));
   /** A measured bad result among them; otherwise the fold reads Not yet (F51). */
@@ -336,6 +339,13 @@ export class StageBar {
   protected state(id: Stage) {
     if (this.stopped()) return id === 'retired' ? 'current' : 'todo';
     return stageState(id, this.current());
+  }
+
+  /** An approval by override is named as one, in the ladder too (U-14). */
+  protected labelOf(id: Stage, label: string): string {
+    return id === 'approved' && this.status() === 'active' && this.override()
+      ? OVERRIDE_WORD
+      : label;
   }
 
   /**
@@ -348,7 +358,8 @@ export class StageBar {
     if (id === 'approved' && this.status() === 'active') {
       return approvedLine(this.override(), this.checkCount());
     }
-    if (id === 'approved') return t('After it passes the approval check. People can follow it.');
+    if (id === 'approved')
+      return t('After it passes the approval check. Then it trades for the people who follow it.');
     return detail;
   }
 
@@ -374,7 +385,7 @@ export class StageBar {
       case 'approved':
         return {
           text: t(
-            'Approved: people can follow it. Real money moves only in a portfolio at a real-money stage, never because of this status.',
+            'It trades for the people who follow it. Real money moves only in a portfolio at a real-money stage, never because of this status.',
           ),
         };
       default:

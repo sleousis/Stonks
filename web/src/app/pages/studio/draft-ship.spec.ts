@@ -14,6 +14,7 @@ import {
   goLiveReport,
   isHoldDialog,
 } from '../../../testing/status-dialog';
+import { flowSummary } from '../../../testing/flow-fixtures';
 import { makeDraft } from '../../../testing/studio-fixtures';
 import { DraftShip } from './draft-ship';
 
@@ -55,9 +56,10 @@ describe('DraftShip', () => {
   }
 
   const TRIAL_CHECK = '/api/studio/drafts/draft_abc123/trial-check';
+  const JOBS = '/api/studio/drafts/draft_abc123/jobs';
 
   afterEach(() => {
-    controller.match((r) => r.url === TRIAL_CHECK);
+    controller.match((r) => r.url === TRIAL_CHECK || r.url === JOBS);
     controller.verify();
   });
 
@@ -96,6 +98,65 @@ describe('DraftShip', () => {
     req.flush(registered('shadow'));
     await tick();
     expect(emitted.at(-1)?.strategy_status).toBe('shadow');
+  });
+
+  it('reads what the newest test found, which its list leaves out (U-18)', async () => {
+    setup(makeDraft());
+    const job = {
+      id: 'job_q',
+      kind: 'backtest',
+      status: 'succeeded',
+      progress: 1,
+      params: {},
+      created_at: '2026-12-31T06:00:00Z',
+      finished_at: '2026-12-31T06:01:00Z',
+      result: null,
+    };
+    (await nextRequest(controller, JOBS)).flush({
+      backtest: { job, request: {}, rules_changed: false, quick: { names: 4, own: [], years: 5 } },
+      lab_run: null,
+    });
+    const summary = flowSummary();
+    (await nextRequest(controller, '/api/jobs/job_q')).flush({
+      ...job,
+      result: {
+        summary: {
+          ...summary,
+          verdict: { ...summary.verdict, code: 'too_few' },
+          next: { ...summary.next, code: 'longer' },
+        },
+      },
+    });
+    await tick(2);
+    fixture.detectChanges();
+    const stand = el.querySelector('.stand')!;
+    expect(stand.textContent).toContain('Too few trades to judge.');
+    expect(stand.textContent).toContain('Quick test');
+    expect(buttonNamed(LIFECYCLE.paper.label).classList).not.toContain('btn-primary');
+  });
+
+  it('carries the test verdict and what to do first, before the button (U-18)', async () => {
+    setup(makeDraft());
+    const went: string[] = [];
+    fixture.componentInstance.goTo.subscribe((tab) => went.push(tab));
+    (await nextRequest(controller, JOBS)).flush({ backtest: null, lab_run: null });
+    await tick(2);
+    fixture.detectChanges();
+    const stand = el.querySelector('.stand')!;
+    expect(stand.textContent).toContain('It has not been tested yet.');
+    expect(stand.textContent).toContain('Run a test first.');
+    // The test is the main button. The trial stays there, and stays allowed.
+    expect(buttonNamed(LIFECYCLE.paper.label).classList).not.toContain('btn-primary');
+    expect(buttonNamed(LIFECYCLE.paper.label).disabled).toBe(false);
+    buttonNamed('Test it first').click();
+    expect(went).toEqual(['test']);
+    buttonNamed(LIFECYCLE.paper.label).click();
+    await tick();
+    expect(confirm.mock.calls[0][0].points[0]).toBe('It has not been tested yet.');
+    (await nextRequest(controller, '/api/studio/drafts/draft_abc123/register', 'POST')).flush(
+      registered('shadow'),
+    );
+    await tick();
   });
 
   it('lists what everyone will see and opens a private list only after a yes (REQ-FLOW-SHARE-3, REQ-FLOW-SAFE-4)', async () => {

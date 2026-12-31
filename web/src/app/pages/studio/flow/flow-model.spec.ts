@@ -57,7 +57,7 @@ describe('the step list model', () => {
     size.kind = 'size.stop';
     size.set = { risk: 0.02 };
     expect(sentenceOf(size, d, CATALOGUE)).toBe(
-      'A name that hits its stop costs 2% of the money, with at most 25% in one.',
+      'A stock that hits its stop costs 2% of the money, with at most 25% in one.',
     );
   });
 

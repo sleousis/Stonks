@@ -49,14 +49,11 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from stonks.core.json_safe import json_safe
 from stonks.core.protocols import Strategy, SurvivalReport
+from stonks.features.forward_returns import all_stamps, forward_returns_on
 from stonks.lab.dataset import scoring_window
-from stonks.lab.signal_eval import (
-    forward_returns_from_bars,
-    sampled_timeline,
-    scores_on,
-    window_bars,
-)
+from stonks.lab.signal_eval import scores_on, window_bars
 from stonks.logging import get_logger
 from stonks.stats.bootstrap import stationary_bootstrap_indices
 
@@ -119,9 +116,7 @@ class EventStudyResult:
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON-ready data; NaN becomes ``None``."""
-        from stonks.lab.signal_eval import _clean
-
-        return _clean(dataclasses.asdict(self))
+        return json_safe(dataclasses.asdict(self))
 
     def metrics(self) -> dict[str, float]:
         out = {"n_events": float(self.n_events), "holding_bars": float(self.holding_bars)}
@@ -236,10 +231,10 @@ def event_study(
     holding, source = _holding_bars(strategy, dataset, window, holding_bars)
     hs = tuple(sorted({int(h) for h in horizons} | {holding}))
     bars = window_bars(dataset, window)
-    timeline = sampled_timeline(bars, 1)
+    timeline = all_stamps(bars.values())
     tickers = list(bars)
     scores = scores_on(strategy, dataset, bars, timeline, max_workers=max_workers)
-    fwd = forward_returns_from_bars(bars, hs, timeline, tickers)
+    fwd = forward_returns_on(bars, hs, timeline, tickers)
     classes = _asset_classes(dataset, tickers)
 
     # per ticker, on its own bars: event rows (timeline positions), all rows

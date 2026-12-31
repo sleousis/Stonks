@@ -618,7 +618,7 @@ class Services:
             ranking_models=RankingModelService(context, runner),
             options=OptionsService(context, runner, portfolio),
             option_strategies=OptionStrategyService(context),
-            calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
+            calendars=CalendarService(context, runner, after_refresh=calendar_push.submit_all),
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
             instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),

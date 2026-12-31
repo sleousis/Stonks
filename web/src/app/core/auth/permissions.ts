@@ -138,6 +138,7 @@ export function denial(me: MeView | null, permission: Permission): string | null
   const rule = POLICY[permission];
   if (!me) return t('Sign in to do this.');
   if (!rule.roles.includes(me.role)) {
+    if (rule.roles.includes('viewer')) return t('Your role only stops trading.');
     return rule.roles.includes('trader') ? t('Traders and admins only.') : t('Admins only.');
   }
   if (!me.scopes.some((s) => rule.scopes.includes(s))) {

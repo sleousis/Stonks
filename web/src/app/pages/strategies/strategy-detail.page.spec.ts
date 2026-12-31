@@ -1,5 +1,5 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, input, signal } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -53,6 +53,7 @@ class FollowPanelStub {
   readonly author = input<string | null>(null);
   readonly status = input<string | null>(null);
   readonly trialDaysNeeded = input<number | null>(null);
+  readonly changed = output<void>();
 }
 
 /** The record card has its own spec; here only which records show. */
@@ -748,31 +749,63 @@ describe('StrategyDetailPage', () => {
     expect(labels).toEqual([LIFECYCLE.paper.label]);
   });
 
-  it('shows the LIVE stamp by the title of an approved strategy on a real broker', async () => {
+  /** The reader's own follow of this strategy, and the portfolio it trades. */
+  const OWN = { strategy_id: DETAIL.id, portfolio_id: 'pf_real', mode: 'auto', enabled: true };
+  const REAL_BOOK = { id: 'pf_real', name: 'Real', trading: 'live', live_stage: 'live_small' };
+
+  it('shows the LIVE stamp when your default portfolio trades it at a real broker', async () => {
     await load({ ...DETAIL, status: 'active' }, HISTORY, { broker: REAL });
+    // Not known yet: no stamp at all rather than a wrong one (U-03).
+    expect(el.querySelector('app-page-header app-mode-stamp')).toBeNull();
+    await recordReads([OWN], [REAL_BOOK]);
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('LIVE');
     // Its trial figures stay simulated, whatever its followers trade (REQ-QUAL-COMP-2).
     expect(el.querySelector('app-disclaimer')!.textContent).toContain('simulated with paper money');
   });
 
-  it('stamps LIVE when a follower portfolio is at a real-money stage (STRAT-UI-4)', async () => {
+  it('stamps LIVE when your own portfolio trades it with real money (STRAT-UI-4)', async () => {
     const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
     await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });
-    await recordReads([], []);
+    await recordReads([OWN], [REAL_BOOK]);
     const stamp = el.querySelector('app-page-header .title-meta app-mode-stamp .stamp')!;
     expect(stamp.getAttribute('data-mode')).toBe('live');
     expect(el.querySelector('app-page-header .title-meta')!.textContent).toContain(
-      'Followers trade real money.',
+      'You follow it with real money.',
     );
   });
 
-  it('never stamps PAPER when the followers could not be counted and a portfolio trades real money', async () => {
+  it("stamps PAPER for a reader with pretend money, and names others' real money in words (U-03)", async () => {
+    const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
+    await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });
+    await recordReads(
+      [{ ...OWN, portfolio_id: 'pf_paper', mode: 'paper' }],
+      [{ id: 'pf_paper', name: 'Main', trading: 'paper', live_stage: 'sim_paper' }],
+    );
+    const meta = el.querySelector('app-page-header .title-meta')!;
+    expect(meta.querySelector('.stamp')!.getAttribute('data-mode')).toBe('paper');
+    expect(meta.textContent).toContain('Some members use it with real money.');
+  });
+
+  it('shows no stamp when your own portfolios cannot be read, never a wrong one', async () => {
+    await load({ ...DETAIL, status: 'active' }, HISTORY, { broker: REAL });
+    const fail = { status: 503, statusText: 'Unavailable' };
+    (await nextRequest(controller, '/api/subscriptions')).flush({}, fail);
+    (await nextRequest(controller, '/api/portfolios')).flush({}, fail);
+    await settle();
+    expect(el.querySelector('app-page-header app-mode-stamp')).toBeNull();
+  });
+
+  it('never stamps PAPER on a guess: no stamp when nothing could be counted or read', async () => {
     await load({ ...DETAIL, status: 'active' }, HISTORY, {
       golive: null,
       broker: { ...SIMULATED, real_money_books: 1, trades_real_money: true },
     });
+    const fail = { status: 503, statusText: 'Unavailable' };
+    (await nextRequest(controller, '/api/subscriptions')).flush({}, fail);
+    (await nextRequest(controller, '/api/portfolios')).flush({}, fail);
+    await settle();
     const meta = el.querySelector('app-page-header .title-meta')!;
-    expect(meta.querySelector('.stamp')!.getAttribute('data-mode')).toBe('live');
+    expect(meta.querySelector('.stamp')).toBeNull();
     expect(meta.textContent).toContain('Could not read whether its followers trade real money.');
     expect(meta.textContent).not.toContain('Tested on its own paper book.');
   });

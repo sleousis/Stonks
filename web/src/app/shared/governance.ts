@@ -105,6 +105,25 @@ export function recordBooks(
 }
 
 /**
+ * One of the reader's own portfolios trades `strategyId` with real money: an
+ * Approve each trade or Automatic follow that is on, in a portfolio that
+ * trades live. A portfolio the list does not hold counts as live, so real
+ * money of the reader's own is never hidden.
+ */
+export function tradesYourRealMoney(
+  strategyId: string,
+  follows: readonly (FollowRef & { enabled?: boolean })[],
+  books: readonly BookRef[],
+): boolean {
+  return follows.some((f) => {
+    if (f.strategy_id !== strategyId || f.enabled === false) return false;
+    if (f.mode !== 'approve' && f.mode !== 'auto') return false;
+    const book = books.find((b) => b.id === f.portfolio_id);
+    return !book || book.trading === 'live';
+  });
+}
+
+/**
  * The caller's portfolios that trade `strategyId` (alerts-only follows left
  * out), each with its PAPER or LIVE stamp and follow mode (STRAT-GATE-12).
  * A portfolio missing from `books` keeps a plain name and a PAPER stamp: the
@@ -423,7 +442,7 @@ export function demoteOptions(action: 'pause' | 'stop', name: string): StatusCha
   return {
     title: t('Put {name} back on trial?', { name }),
     message: t(
-      'People can no longer follow it for trades. Its test book keeps deciding on every run. Positions it already holds are not closed.',
+      'It stops trading for the people who follow it on Paper or above, and Alerts only goes on. Its test book keeps deciding on every run. Positions it already holds are not closed.',
     ),
     confirmLabel: t(LIFECYCLE.pause.label),
     minReason: 1,

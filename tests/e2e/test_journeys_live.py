@@ -20,6 +20,7 @@ from playwright.sync_api import expect
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.store.state import SqliteState
+from tests.e2e.conftest import open_fold
 from tests.e2e.stack import Person, Stack
 from tests.e2e.test_journeys_account import answer_step_up_if_asked
 
@@ -84,6 +85,8 @@ def test_a_trader_sets_live_allocation_and_profile(browse, stack, viewport):
     page.get_by_role("link", name=f"Real-money settings of {name}").click()
     expect(page).to_have_url(re.compile(r"/going-live\?portfolio="))
     expect(page.get_by_role("heading", level=1)).to_have_text("Going live")
+    # The settings fold under the one list of steps (U-15).
+    open_fold(page, "settings")
     figure = page.get_by_test_id("allocation-figure")
     expect(figure).to_have_text("Not set")
     expect(page.get_by_text("No automatic steps.")).to_be_visible()
@@ -116,11 +119,11 @@ def test_a_trader_sets_live_allocation_and_profile(browse, stack, viewport):
     expect(safeguards).to_contain_text("Off")
     v.check_page("live settings saved")
 
-    # F52, F3: the checklist on the same page shows these two steps done.
-    steps = page.locator("ol.steps")
+    # F52, F3: the checklist on the same page folds these two away as done.
+    steps = page.locator(".done-steps ol.steps")
     expect(steps.locator("li[data-step='allocation'] .state")).to_have_text("Done")
     expect(steps.locator("li[data-step='profile'] .state")).to_have_text("Done")
-    expect(steps.locator("li[data-step='stage'] .state")).to_have_text("Not yet")
+    expect(page.locator("ol.open-steps li[aria-current='step'] .state")).to_have_text("Next step")
     v.check_page("going live checklist")
 
     v.go("/orders")

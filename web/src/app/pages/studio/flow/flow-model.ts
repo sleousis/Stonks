@@ -509,7 +509,7 @@ function settingsSentence(
       }
       if (block.kind === 'size.stop') {
         return t(
-          'A name that hits its stop costs {risk} of the money, with at most {most} in one.',
+          'A stock that hits its stop costs {risk} of the money, with at most {most} in one.',
           {
             risk: percent(Number(value('risk'))),
             most,
