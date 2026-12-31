@@ -10,12 +10,14 @@ from datetime import timedelta
 import pytest
 
 from stonks.config import RiskPolicy
-from stonks.production.manual import ManualOrderRefused, place_manual_order
+from stonks.production import send_lock
+from stonks.production.manual import ManualOrderBusy, ManualOrderRefused, place_manual_order
 from stonks.production.order_overrides import (
     OverrideRefused,
     grant_override,
     list_overrides,
 )
+from tests.integration.test_send_lock import held_elsewhere
 from tests.unit import test_manual_orders as base
 from tests.unit.test_manual_orders import NOW, _book, _order
 
@@ -85,6 +87,22 @@ def test_pre11_the_override_never_changes_the_limit(state, lake, tick, portfolio
     assert STRICT.max_weight_per_ticker == 0.10
     with pytest.raises(ManualOrderRefused, match="the risk rules"):
         place(state, lake, tick, portfolio_id, owner, ticker="FLAT.US")
+
+
+def test_pre11_an_order_held_by_another_send_does_not_use_it(
+    state, lake, tick, portfolio_id, owner, monkeypatch
+):
+    monkeypatch.setattr(send_lock, "SEND_WAIT_SECONDS", 0.1)
+    granted = grant(state, portfolio_id)
+    broker = base.WorkingBroker(cash=10_000.0)
+    book = _book(portfolio_id, owner, risk=STRICT, broker=broker)
+    order = _order(portfolio_id, owner, quantity=30.0, override_id=granted.id)
+    with held_elsewhere(state.path, portfolio_id), pytest.raises(ManualOrderBusy):
+        place_manual_order(state, lake, order, book, tick, now=NOW)
+    [unused] = list_overrides(state, portfolio_id)
+    assert unused.used_at is None and broker.orders == {}
+    # and the same call goes through once the other send has ended
+    assert place_manual_order(state, lake, order, book, tick, now=NOW).status == "pending"
 
 
 def test_pre11_a_preview_does_not_use_it(state, lake, tick, portfolio_id, owner):
