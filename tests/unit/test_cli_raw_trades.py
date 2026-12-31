@@ -76,7 +76,10 @@ def test_the_plan_is_shown_and_nothing_is_fetched(vendor) -> None:
     assert json.loads(_run("plan", *WEEK, "--json").output)["calls"] == 39
 
 
-def test_a_fetch_asks_first_and_then_fills_the_store(vendor, tmp_path) -> None:
+def test_a_fetch_asks_first_and_then_fills_the_store(vendor, tmp_path, monkeypatch) -> None:
+    nobody = _run("fetch", *WEEK)  # no terminal: a usage error, not a wait
+    assert nobody.exit_code == 2 and vendor.calls == 0
+    monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     declined = _run("fetch", *WEEK, input="n\n")
     assert declined.exit_code == 1 and vendor.calls == 0
 

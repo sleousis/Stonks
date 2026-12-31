@@ -122,8 +122,7 @@ def fetch(
         if not found.days:
             console.print("every day of this range is already here")
             return
-        if not yes and not typer.confirm("Fetch it now?"):
-            raise typer.Exit(1)
+        cli_common.confirm("Fetch it now?", yes=yes)
         result = service.run(asked)
     except AppError as exc:
         err_console.print(str(exc), markup=False)

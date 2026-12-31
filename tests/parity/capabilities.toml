@@ -3208,6 +3208,24 @@ cli = { limited = "the shell fetches bars with stonks universe ensure and ingest
 mcp = { limited = "agents fetch data through a lab run with ensure_data" }
 
 [[capability]]
+id = "live_prices.latest"
+domain = "data"
+title = "The latest price of the names on screen, with its age and venue (REQ-LEAD-LIVE-5)"
+routes = ["GET /api/live-prices"]
+console = "getLatestPrices"
+cli = { limited = "a price for the eye while a page is open, not a figure to work with" }
+mcp = { limited = "a price for the eye while a page is open, and the vendor's terms keep it to its reader" }
+
+[[capability]]
+id = "live_prices.access"
+domain = "ops"
+title = "Who sees the install's live prices, and the vendor's written answer (REQ-LEAD-LIVE-9)"
+routes = ["GET /api/live-prices/access", "POST /api/live-prices/access"]
+console = ["getLivePriceAccess", "recordLivePriceAnswer"]
+cli = { limited = "needs a fresh second factor, so an admin records it in System, Settings" }
+mcp = { limited = "needs a fresh second factor, so an admin records it in System, Settings" }
+
+[[capability]]
 id = "charts.compare"
 domain = "data"
 title = "Compare tickers on one scale, with drawdown and rolling Sharpe"
