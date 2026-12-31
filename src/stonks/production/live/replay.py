@@ -43,6 +43,9 @@ from stonks.strategies.soft_fail import is_ticker_failure
 
 _log = get_logger("stonks.production.live.replay")
 
+#: Why there is nothing to replay (shown, never blocking).
+NO_STRATEGY = "nothing to replay before a strategy trades here"
+NO_PRICES = "no prices to replay yet"
 #: The blocker of a replay that passed its time limit (REQ-ACCT-OPS-4).
 REPLAY_TIMEOUT = "replay took too long, try again"
 #: The clock the time limit reads (a seam for tests).
@@ -120,6 +123,10 @@ class ReplayReport:
         }
 
 
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
 def recent_sessions(lake: Any, universe: Sequence[str], as_of: date, n: int) -> list[date]:
     """The last ``n`` days on or before ``as_of`` with a daily bar for any
     ticker of ``universe``, oldest first."""
@@ -154,11 +161,11 @@ def replay_strategies(
 
     tickers = list(dict.fromkeys(universe))
     if not loaders or not tickers:
-        what = "no strategy" if not loaders else "no universe"
-        return ReplayReport(passed=None, detail=f"nothing to replay: {what}")
+        what = NO_STRATEGY if not loaders else NO_PRICES
+        return ReplayReport(passed=None, detail=what)
     days = recent_sessions(lake, tickers, as_of, sessions)
     if not days:
-        return ReplayReport(passed=None, detail="nothing to replay: no bars in the lake")
+        return ReplayReport(passed=None, detail=NO_PRICES)
     classes = lake.get_asset_classes(tickers)
     pit = PitSession(lake, listed=tickers if listed is None else listed)
     results: list[StrategyReplay] = []
@@ -215,7 +222,8 @@ def replay_strategies(
     blockers = report.blockers()
     passed = not blockers
     detail = (
-        f"{len(results)} strategies over {len(days)} sessions decided"
+        f"{_count(len(results), 'strategy', 'strategies')} replayed without a problem over"
+        f" {_count(len(days), 'session', 'sessions')}"
         if passed
         else "; ".join(blockers)
     )
@@ -255,7 +263,7 @@ def replay_check(
 ) -> ReplayReport:
     """The replay for ``strategy_ids`` loaded from ``registry``."""
     if not settings.enabled:
-        return ReplayReport(passed=None, detail="replay is off ([production.live.replay])")
+        return ReplayReport(passed=None, detail="the replay is switched off")
     loaders: dict[str, Callable[[], Any]] = {
         sid: (lambda sid=sid: registry.load(sid)) for sid in dict.fromkeys(strategy_ids)
     }

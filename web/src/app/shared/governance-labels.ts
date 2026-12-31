@@ -31,7 +31,7 @@ export const LIFECYCLE: Readonly<Record<LifecycleAction, LifecycleWords>> = {
   live: {
     label: msg('Approve'),
     target: 'active',
-    done: (name) => t('{name} is approved. People can follow it.', { name }),
+    done: (name) => t('{name} is approved. It trades for the people who follow it.', { name }),
   },
   pause: {
     label: msg('Back on trial'),
@@ -58,7 +58,7 @@ export const STAGES: readonly { id: Stage; label: string; detail: string }[] = [
   {
     id: 'approved',
     label: msg('Approved'),
-    detail: msg('Passed the approval check. People can follow it.'),
+    detail: msg('Passed the approval check. It trades for the people who follow it.'),
   },
   { id: 'retired', label: msg('Retired'), detail: msg('It no longer decides.') },
 ];
@@ -75,10 +75,32 @@ export function statusWord(status: string | null | undefined): string {
   return openWord(STATUS_WORDS, status);
 }
 
+/**
+ * An approval without a passing check has its own word, so "Approved" always
+ * means that it passed (U-14). The same words as the server's status_label.
+ */
+export const OVERRIDE_WORD = msg('Approved by override');
+
+/** A strategy's status in the words people see, an approval by override named as one. */
+export function strategyStatusWord(s: {
+  status: string;
+  approved_by_override?: boolean | null;
+}): string {
+  return s.status === 'active' && s.approved_by_override ? t(OVERRIDE_WORD) : statusWord(s.status);
+}
+
+/**
+ * The one rule for following a strategy on trial (U-14), said in the same
+ * words by the glossary, the follow choices, Get set up and Studio's Ship.
+ */
+export const ON_TRIAL_RULE = msg(
+  'You can follow it now: Alerts only sends its signals, and Paper starts to trade once it is approved.',
+);
+
 /** What each status means, in one plain sentence. */
 export const STATUS_MEANING: Readonly<Record<StrategyStatus, string>> = {
   shadow: msg('The system paper-tests it on its own test book every run.'),
-  active: msg('Approved: people can follow it.'),
+  active: msg('Approved: it trades for the people who follow it.'),
   retired: msg('It no longer decides.'),
 };
 

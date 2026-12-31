@@ -18,7 +18,7 @@ import { formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
-import { stageText } from '../../shared/live-stages';
+import { stageWords } from '../../shared/live-stages';
 import { BusyButton } from '../../shared/ui/busy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
@@ -35,6 +35,38 @@ export const LEVEL_OPTIONS: SegmentOption<OptionsLevel>[] = [
   { value: 'spreads', label: msg('Spreads') },
   { value: 'naked', label: msg('Naked') },
 ];
+
+/** The server's own sentences on this card (`options/live/gate.py`), listed for the translation. */
+export const OPTIONS_SENTENCES: readonly string[] = [
+  msg('No option order opens. Closes still go out.'),
+  msg('Covered calls, cash-secured puts, long calls and puts, protective puts.'),
+  msg('Everything in covered, plus verticals and iron condors.'),
+  msg('Everything in spreads, plus uncovered short puts. Naked calls stay refused.'),
+  msg("Live options trade US listed options only, whatever the account's region."),
+  msg('the options approval level is none'),
+  msg(
+    'no option quotes: the broker sent none, so its options market data (the IBKR options data add-on) may be missing',
+  ),
+  msg('real-money options are turned off for the whole install by an admin (System settings)'),
+  msg(
+    'This account is held in the EU (EU). Live options here still trade US listed options only: options listed on European exchanges, such as Eurex, are not supported.',
+  ),
+  msg(
+    'This account is held in the UK (UK). Live options here still trade US listed options only: options listed on European exchanges, such as Eurex, are not supported.',
+  ),
+];
+
+const BELOW_REAL_MONEY = /^the portfolio is at stage (\w+), not live_small or higher$/;
+
+/** Why options are off, with a stage id in console words. */
+export function optionsReason(raw: string): string {
+  const stage = BELOW_REAL_MONEY.exec(raw)?.[1];
+  return stage
+    ? t('the portfolio is at {stage}, below Real money, small', {
+        stage: t(stageWords(stage).label),
+      })
+    : t(raw);
+}
 
 /** "Real-money options: off" or "Real-money options: on", the card's headline. */
 export function optionsHeadline(view: Pick<OptionsLiveView, 'allowed'>): string {
@@ -87,7 +119,7 @@ export class LiveOptionsCard {
   protected readonly label = levelLabel;
   protected readonly dateTime = formatDateTime;
   /** A server reason with stage names in trader words. */
-  protected readonly plain = stageText;
+  protected readonly plain = optionsReason;
 
   protected readonly view = resource({
     params: () => ({ id: this.portfolioId() }),

@@ -74,6 +74,8 @@ ADMIN_PAGES = (
     "/insights/behaviour",
     "/insights/tax",
     "/going-live?portfolio=pf_default",
+    # What folds under the steps is swept open too (U-15).
+    "/going-live?portfolio=pf_default#limits",
     "/orders/new",
     "/going-live",
     "/connections",
@@ -172,8 +174,10 @@ VIEWER_PAGES = (
 
 
 def _trader_pages(stack: Stack) -> tuple[str, ...]:
-    """The trader's pages, with Going live for their own portfolio (F3)."""
-    return (*TRADER_PAGES, f"/going-live?portfolio={stack.trader_portfolio}")
+    """The trader's pages, with Going live for their own portfolio (F3), and
+    each fold of it open (U-15)."""
+    book = f"/going-live?portfolio={stack.trader_portfolio}"
+    return (*TRADER_PAGES, book, f"{book}#stage", f"{book}#record", f"{book}#limits")
 
 
 def _expect_live_settings_refusals(visit) -> None:

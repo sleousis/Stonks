@@ -49,7 +49,7 @@
         @if (v.reasons.length) {
           <ul class="reasons callout" [attr.aria-label]="'Why options are off' | t">
             @for (r of v.reasons; track r) {
-              <li>{{ plain(r) | t }}</li>
+              <li>{{ plain(r) }}</li>
             }
           </ul>
         }

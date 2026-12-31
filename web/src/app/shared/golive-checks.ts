@@ -2,7 +2,7 @@ import type { GoLiveCheckView, GoLiveReport, PromotionChecklistView } from '../a
 import { MISSING, formatMoney, formatNumber, formatPercent } from '../core/format/format';
 import { msg, t } from '../core/i18n/translate';
 import { toTraderWords } from './governance-labels';
-import { failReason } from './strategy-verdict';
+import { failReason, sinceApproval } from './strategy-verdict';
 
 export type GoLiveCheckName = GoLiveCheckView['name'];
 
@@ -79,13 +79,36 @@ function drawdown(v: number | null): string {
 /** The value of an open check that waits for data, never a red 0.00% (F51). */
 export const NOT_YET = msg('Not yet');
 
+const APPROVED_LABELS: Partial<Record<GoLiveCheckName, string>> = {
+  min_days: msg('Days traded since approval'),
+  min_trades: msg('Trades since approval'),
+  max_drawdown: msg('Worst drop since approval'),
+};
+
+const APPROVED_MEASURES: Partial<Record<GoLiveCheckName, string>> = {
+  min_days: msg('Distinct days with a value in the shared portfolio since it was approved.'),
+  min_trades: msg('Filled trades in the shared portfolio since it was approved.'),
+  max_drawdown: msg('Deepest fall from a high since it was approved.'),
+};
+
 /** A check's plain name in the console language. */
-export function checkName(name: GoLiveCheckName): string {
-  return CHECK_LABELS[name] ? t(CHECK_LABELS[name]) : name;
+export function checkName(name: GoLiveCheckName, source?: GoLiveReport['source']): string {
+  const label = (sinceApproval(source) && APPROVED_LABELS[name]) || CHECK_LABELS[name];
+  return label ? t(label) : name;
+}
+
+/** What a check measures, in one sentence. */
+function checkMeasure(name: GoLiveCheckName, source?: GoLiveReport['source']): string {
+  const text = (sinceApproval(source) && APPROVED_MEASURES[name]) || CHECK_MEASURES[name];
+  return text ? t(text) : '';
 }
 
 /** A check's value and limit as the gate compares them. */
-export function checkRow(c: GoLiveCheckView, strategyId?: string): CheckRow {
+export function checkRow(
+  c: GoLiveCheckView,
+  strategyId?: string,
+  source?: GoLiveReport['source'],
+): CheckRow {
   const failed = isFailedCheck(c);
   let value = MISSING;
   let limit = MISSING;
@@ -134,14 +157,16 @@ export function checkRow(c: GoLiveCheckView, strategyId?: string): CheckRow {
   if (!c.passed && !failed && MEASURED_CHECKS.has(c.name)) value = t(NOT_YET);
   return {
     name: c.name,
-    label: checkName(c.name),
+    label: checkName(c.name, source),
     passed: c.passed,
     failed,
-    measures: CHECK_MEASURES[c.name] ? t(CHECK_MEASURES[c.name]) : '',
+    measures: checkMeasure(c.name, source),
     value,
     limit,
-    detail: toTraderWords(c.detail),
-    fix: strategyId ? checkFix(c, strategyId) : null,
+    detail: sinceApproval(source)
+      ? toTraderWords(c.detail).replace(/ on trial\b/g, ' since approval')
+      : toTraderWords(c.detail),
+    fix: strategyId ? checkFix(c, strategyId, source) : null,
   };
 }
 
@@ -160,8 +185,15 @@ function labFix(strategyId: string, text: string, label: string): CheckFix {
 }
 
 /** The next step for a failing check, or null when it passes or only time and care help. */
-export function checkFix(c: GoLiveCheckView, strategyId: string): CheckFix | null {
+export function checkFix(
+  c: GoLiveCheckView,
+  strategyId: string,
+  source?: GoLiveReport['source'],
+): CheckFix | null {
   if (c.passed) return null;
+  if (sinceApproval(source) && (c.name === 'min_days' || c.name === 'min_trades')) {
+    return { text: t('This fills up by itself as it trades.') };
+  }
   const short = c.value != null && c.limit != null ? Math.ceil(c.limit - c.value) : null;
   switch (c.name) {
     case 'status':
@@ -233,7 +265,9 @@ export function checkFix(c: GoLiveCheckView, strategyId: string): CheckFix | nul
 }
 
 export function failingChecks(report: GoLiveReport): CheckRow[] {
-  return report.checks.filter((c) => !c.passed).map((c) => checkRow(c, report.strategy_id));
+  return report.checks
+    .filter((c) => !c.passed)
+    .map((c) => checkRow(c, report.strategy_id, report.source));
 }
 
 export interface ChecklistItem {
@@ -352,9 +386,9 @@ export function traderChecks(report: GoLiveReport): {
     .filter((c) => !c.passed)
     .map((c) => ({
       name: c.name,
-      label: checkName(c.name),
-      sentence: failReason(c),
-      fix: checkFix(c, report.strategy_id),
+      label: checkName(c.name, report.source),
+      sentence: failReason(c, report.source),
+      fix: checkFix(c, report.strategy_id, report.source),
       failed: isFailedCheck(c),
     }));
   return { failing, passed: shown.length - failing.length, total: shown.length };

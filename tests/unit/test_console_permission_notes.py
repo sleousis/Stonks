@@ -33,7 +33,6 @@ NO_NOTE_NEEDED = {
     "pages/orders/ticks.page.ts": "a jump link to the runner, which carries the note",
     "pages/settings/settings.page.ts": "the admins' System tab",
     "pages/tickets/suggested-orders.ts": "the Approvals page around it carries the note",
-    "shared/follow/follow-control.ts": "the follow panel and cards around it carry the note",
     "shared/ui/command-palette/command-palette.ts": "the palette hides what a role may not do "
     "(REQ-UX-NAV-8), and the chart's Watch button carries the note",
     "shared/ui/data-plan-note.ts": "itself a note, worded for an admin and for everyone else",

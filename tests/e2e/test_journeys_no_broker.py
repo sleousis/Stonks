@@ -156,6 +156,7 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
     expect(page.locator("#new-name")).to_have_value(name)
     page.get_by_role("button", name="Create draft").click()
     page.get_by_role("tab", name=re.compile("Test")).click()
+    page.locator("app-draft-test details.others > summary").click()
     # The starter set fills the field: clear it, then add ours.
     page.locator("app-draft-test").get_by_role("button", name="Clear all").click()
     add_tickers(page.locator("#t-tickers-input"), ["AAA.US", "BBB.US", "CCC.US"])
