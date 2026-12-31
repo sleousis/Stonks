@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import type { ProblemDetails } from '../../api/generated/types.gen';
 import { activeLanguage } from '../i18n/language';
 import { msg, t } from '../i18n/translate';
-import { ERROR_CODES } from './error-codes.gen';
+import { errorCode, errorCodesReady } from './error-codes';
 import { codeAction, nextStep, speaksApi, translatedWithNextStep } from './next-step';
 
 export interface FieldError {
@@ -332,7 +332,7 @@ export function stripIds(text: string): string {
  * and for a generic one, which says no more than its status.
  */
 export function codeCopy(code: string | null | undefined): string | null {
-  const info = code ? ERROR_CODES[code] : undefined;
+  const info = errorCode(code);
   if (!info || info.generic) return null;
   // A meaning about request headers says nothing on a screen.
   const meaning = speaksApi(info.meaning) ? t('Nothing was changed.') : t(info.meaning);
@@ -348,7 +348,10 @@ function plainMessage(raw: string, status: number, code: string | null, wait: nu
   const text = stripIds(raw);
   const bare = text.toLowerCase().replace(/[.!]+$/, '');
   if (!text || speaksApi(text) || BARE_STATUS.has(bare) || /^[a-z]+(?:_[a-z]+)+$/.test(bare)) {
-    return codeCopy(code ?? bare) ?? statusHint(status);
+    const copy = codeCopy(code ?? bare);
+    if (copy) return copy;
+    // Before the list of codes is here, say no more than is known.
+    return code && !errorCodesReady() ? nextStep(status, code, wait) : statusHint(status);
   }
   // A broker's refusal is a sentence of the catalogue, so it reads in Greek too.
   return translatedWithNextStep(text, nextStep(status, code, wait));
