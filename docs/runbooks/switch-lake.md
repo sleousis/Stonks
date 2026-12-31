@@ -96,7 +96,7 @@ uv run stonks backup backup
 
 | Process | Where to set it |
 |---------|-----------------|
-| `stonks serve` and every CLI command, started from `C:\Git\Stonks` | `.env` in `C:\Git\Stonks` (the CLI loads it) |
+| `stonks serve` and every CLI command of the checkout `C:\Git\Stonks` | `.env` in `C:\Git\Stonks` (the CLI loads it, from any working folder) |
 | The standalone scheduler (`stonks schedule run`) | Same `.env`. It reaches the lake through the API (`STONKS_API_URL`), but keeps its run records and its lock next to the state DB, so it needs the same folder |
 | The in-process scheduler | Nothing extra: `stonks serve` hosts it |
 | A Windows task or shortcut that starts serve or the scheduler | Its own environment, if it does not start from `C:\Git\Stonks` |
