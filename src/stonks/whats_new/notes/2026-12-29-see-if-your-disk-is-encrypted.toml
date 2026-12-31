@@ -1,0 +1,11 @@
+kind = "new"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "See if your disks are encrypted"
+el = "Δείτε αν οι δίσκοι σας είναι κρυπτογραφημένοι"
+
+[body]
+en = "The Health page now tells you whether the disks that hold your data are encrypted. If one is not, it says how to turn encryption on in Windows. On a computer that cannot tell, the line does not appear."
+el = "Η σελίδα Υγεία σας λέει πλέον αν οι δίσκοι που κρατούν τα δεδομένα σας είναι κρυπτογραφημένοι. Αν κάποιος δεν είναι, εξηγεί πώς να ενεργοποιήσετε την κρυπτογράφηση στα Windows. Αν ο υπολογιστής δεν μπορεί να το διαπιστώσει, η γραμμή δεν εμφανίζεται."

@@ -3,7 +3,94 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { ClearHaltData, ClearHaltErrors, ClearHaltResponses, EngageKillSwitchData, EngageKillSwitchErrors, EngageKillSwitchResponses, GetHaltData, GetHaltErrors, GetHaltResponses, GetResumeChecksData, GetResumeChecksErrors, GetResumeChecksResponses, ListHaltsData, ListHaltsErrors, ListHaltsResponses, ListStrategyStopsData, ListStrategyStopsErrors, ListStrategyStopsResponses, ResumeKillSwitchData, ResumeKillSwitchErrors, ResumeKillSwitchResponses, ResumeStrategyData, ResumeStrategyErrors, ResumeStrategyResponses, StopStrategyData, StopStrategyErrors, StopStrategyResponses } from '../types.gen';
+import type { ArrangeDeputyPracticeData, ArrangeDeputyPracticeErrors, ArrangeDeputyPracticeResponses, CallOffDeputyPracticeData, CallOffDeputyPracticeErrors, CallOffDeputyPracticeResponses, ClearHaltData, ClearHaltErrors, ClearHaltResponses, EngageKillSwitchData, EngageKillSwitchErrors, EngageKillSwitchResponses, FinishDeputyPracticeData, FinishDeputyPracticeErrors, FinishDeputyPracticeResponses, GetDeputyPracticeData, GetDeputyPracticeErrors, GetDeputyPracticeResponses, GetHaltData, GetHaltErrors, GetHaltResponses, GetResumeChecksData, GetResumeChecksErrors, GetResumeChecksResponses, ListDeputyPracticesData, ListDeputyPracticesErrors, ListDeputyPracticesResponses, ListHaltsData, ListHaltsErrors, ListHaltsResponses, ListStrategyStopsData, ListStrategyStopsErrors, ListStrategyStopsResponses, ResumeKillSwitchData, ResumeKillSwitchErrors, ResumeKillSwitchResponses, ResumeStrategyData, ResumeStrategyErrors, ResumeStrategyResponses, StartDeputyPracticeData, StartDeputyPracticeErrors, StartDeputyPracticeResponses, StopDeputyPracticeData, StopDeputyPracticeErrors, StopDeputyPracticeResponses, StopStrategyData, StopStrategyErrors, StopStrategyResponses } from '../types.gen';
+
+/**
+ * Get Deputy Practice
+ *
+ * The deputy: whether a practice waits, and how far it is.
+ */
+export const getDeputyPractice = <ThrowOnError extends boolean = false>(options?: Options<GetDeputyPracticeData, ThrowOnError>): RequestResult<GetDeputyPracticeResponses, GetDeputyPracticeErrors, ThrowOnError> => (options?.client ?? client).get<GetDeputyPracticeResponses, GetDeputyPracticeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/deputy-practice',
+    ...options
+});
+
+/**
+ * Arrange Deputy Practice
+ *
+ * Ask the deputy to practise on one of your paper portfolios. A
+ * portfolio that trades real money is refused.
+ */
+export const arrangeDeputyPractice = <ThrowOnError extends boolean = false>(options: Options<ArrangeDeputyPracticeData, ThrowOnError>): RequestResult<ArrangeDeputyPracticeResponses, ArrangeDeputyPracticeErrors, ThrowOnError> => (options.client ?? client).post<ArrangeDeputyPracticeResponses, ArrangeDeputyPracticeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/deputy-practice/arrange',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Call Off Deputy Practice
+ *
+ * End the practice that waits. A stop it already made stays on.
+ */
+export const callOffDeputyPractice = <ThrowOnError extends boolean = false>(options?: Options<CallOffDeputyPracticeData, ThrowOnError>): RequestResult<CallOffDeputyPracticeResponses, CallOffDeputyPracticeErrors, ThrowOnError> => (options?.client ?? client).post<CallOffDeputyPracticeResponses, CallOffDeputyPracticeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/deputy-practice/call-off',
+    ...options
+});
+
+/**
+ * Finish Deputy Practice
+ *
+ * The deputy: say what was unclear, which ends the practice.
+ */
+export const finishDeputyPractice = <ThrowOnError extends boolean = false>(options: Options<FinishDeputyPracticeData, ThrowOnError>): RequestResult<FinishDeputyPracticeResponses, FinishDeputyPracticeErrors, ThrowOnError> => (options.client ?? client).post<FinishDeputyPracticeResponses, FinishDeputyPracticeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/deputy-practice/finish',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Deputy Practices
+ *
+ * Every practice, newest first: the day, the seconds from the start to
+ * the stop and what was unclear.
+ */
+export const listDeputyPractices = <ThrowOnError extends boolean = false>(options?: Options<ListDeputyPracticesData, ThrowOnError>): RequestResult<ListDeputyPracticesResponses, ListDeputyPracticesErrors, ThrowOnError> => (options?.client ?? client).get<ListDeputyPracticesResponses, ListDeputyPracticesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/deputy-practice/history',
+    ...options
+});
+
+/**
+ * Start Deputy Practice
+ *
+ * The deputy: begin, which starts the clock. It stops nothing yet.
+ */
+export const startDeputyPractice = <ThrowOnError extends boolean = false>(options?: Options<StartDeputyPracticeData, ThrowOnError>): RequestResult<StartDeputyPracticeResponses, StartDeputyPracticeErrors, ThrowOnError> => (options?.client ?? client).post<StartDeputyPracticeResponses, StartDeputyPracticeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/deputy-practice/start',
+    ...options
+});
+
+/**
+ * Stop Deputy Practice
+ *
+ * The deputy: stop the practice's paper portfolio, and no other.
+ */
+export const stopDeputyPractice = <ThrowOnError extends boolean = false>(options?: Options<StopDeputyPracticeData, ThrowOnError>): RequestResult<StopDeputyPracticeResponses, StopDeputyPracticeErrors, ThrowOnError> => (options?.client ?? client).post<StopDeputyPracticeResponses, StopDeputyPracticeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/deputy-practice/stop',
+    ...options
+});
 
 /**
  * List Halts

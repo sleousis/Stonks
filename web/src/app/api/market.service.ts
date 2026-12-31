@@ -13,6 +13,7 @@ import {
   getPriceFreshness,
   listCoverage,
   listIndices,
+  getInstrumentNames,
   getInstrumentOverview,
   listInstruments,
   startIndexFetch,
@@ -114,6 +115,11 @@ export class MarketService {
   /** How far back prices, delisted names and statements go per market (REQ-LEAD-HIST-7). */
   historyCoverage() {
     return unwrap(getHistoryCoverage());
+  }
+
+  /** What people call these tickers. Silent: a missing name is not an error. */
+  names(tickers: string[]) {
+    return unwrap(getInstrumentNames({ query: { tickers }, headers: SILENT_HEADERS }));
   }
 
   /** The instrument page's facts next to the chart (REQ-UNIV-MKT-9). */

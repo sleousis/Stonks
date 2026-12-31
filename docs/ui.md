@@ -2078,15 +2078,30 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 
 Every page and section is to list its states, each with a test
 (REQ-UX-STATE-1). The shared states are `shared/ui/states.ts` (loading,
-slow, failed with retry, empty, stale with its as-of time, partial). The
-pages below have their inventory written. A state that cannot happen on a
-page says so.
+slow, failed with retry, empty, stale with its as-of time, partial).
+[states.md](states.md) lists every page with the test for each state. A new
+page adds its row there, or `tests/unit/test_state_inventory.py` fails. The
+pages below have a longer row. A state that cannot happen on a page says so.
 
 | Page | First use | Empty | Loading, slow | Partial, stale | Error | No access | Offline | Success |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Help (`/help/glossary`) | Same as success: the page is built in, no data to load | "No term matches" (`glossary.page.spec.ts`) | None: no request | None | None | Open to every signed-in role (`help.routes.ts`) | Works: no request | Tasks, five steps, glossary (`glossary.page.spec.ts`) |
 | Help task (`/help/tasks/<id>`) | Same as success | An unknown task says so and lists the others (`help-task.page.spec.ts`) | None: no request | None | None | Open to every signed-in role | Works: no request | Steps, action, words (`help-task.page.spec.ts`) |
 | Create account (`/signup`) | The form (`signup.page.spec.ts`) | None | The form shows while the config loads | Closed while open keeps the typed values (`signup.page.spec.ts`) | Field and form errors, rate limit (`signup.page.spec.ts`) | Closed sign-up replaces the form (`signup.page.spec.ts`) | The send fails with a plain error and keeps the values (`signup.page.spec.ts`) | Goes to Check your email or Waiting (`signup.page.spec.ts`) |
+
+## Tickers and tables
+
+- A ticker column shows the instrument's name under the ticker and a Watch
+  button beside it (`shared/ticker/`). Names are asked for together, once
+  per page, and nothing shows until one is known. In a short list outside a
+  table, put `<app-ticker-name inline [ticker]="..." />` after the ticker.
+- Give every `<app-data-table>` a `urlKey`. Its sort, page, search and
+  filters then live in the address (`?orders-sort=price.desc`), so Back and
+  a copied link open the same view.
+- A delete that touches no money offers Undo (`core/notify/undo.ts`) through
+  a restore route on the server.
+- `/plans/new` is the short way to a regular investing plan: four screens,
+  the step in the address, at most 12 taps on a phone.
 
 ## Portfolio picker
 

@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { CreatePushSubscriptionData, CreatePushSubscriptionErrors, CreatePushSubscriptionResponses, DeletePushDeviceData, DeletePushDeviceErrors, DeletePushDeviceResponses, DeletePushSubscriptionData, DeletePushSubscriptionErrors, DeletePushSubscriptionResponses, GetPushSubscriptionStatusData, GetPushSubscriptionStatusErrors, GetPushSubscriptionStatusResponses, GetVapidKeyData, GetVapidKeyErrors, GetVapidKeyResponses, ListPushSubscriptionsData, ListPushSubscriptionsErrors, ListPushSubscriptionsResponses } from '../types.gen';
+import type { CreatePushSubscriptionData, CreatePushSubscriptionErrors, CreatePushSubscriptionResponses, DeletePushDeviceData, DeletePushDeviceErrors, DeletePushDeviceResponses, DeletePushSubscriptionData, DeletePushSubscriptionErrors, DeletePushSubscriptionResponses, GetPushSubscriptionStatusData, GetPushSubscriptionStatusErrors, GetPushSubscriptionStatusResponses, GetVapidKeyData, GetVapidKeyErrors, GetVapidKeyResponses, ListPushSubscriptionsData, ListPushSubscriptionsErrors, ListPushSubscriptionsResponses, RestorePushDeviceData, RestorePushDeviceErrors, RestorePushDeviceResponses } from '../types.gen';
 
 /**
  * Delete Push Subscription
@@ -74,6 +74,18 @@ export const getPushSubscriptionStatus = <ThrowOnError extends boolean = false>(
 export const deletePushDevice = <ThrowOnError extends boolean = false>(options: Options<DeletePushDeviceData, ThrowOnError>): RequestResult<DeletePushDeviceResponses, DeletePushDeviceErrors, ThrowOnError> => (options.client ?? client).delete<DeletePushDeviceResponses, DeletePushDeviceErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/push/subscriptions/{device_id}',
+    ...options
+});
+
+/**
+ * Restore Push Device
+ *
+ * Undo a removed device within 15 minutes. 404 when there is nothing to
+ * undo, or when push itself turned the device off.
+ */
+export const restorePushDevice = <ThrowOnError extends boolean = false>(options: Options<RestorePushDeviceData, ThrowOnError>): RequestResult<RestorePushDeviceResponses, RestorePushDeviceErrors, ThrowOnError> => (options.client ?? client).post<RestorePushDeviceResponses, RestorePushDeviceErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/push/subscriptions/{device_id}/restore',
     ...options
 });
 

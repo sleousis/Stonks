@@ -26,6 +26,7 @@ import {
   setStrategyMute,
   updateNotificationPreferences,
 } from './generated/sdk/notifications.gen';
+import { restorePushDevice } from './generated/sdk/push.gen';
 import {
   createPushSubscription,
   deletePushDevice,
@@ -82,6 +83,11 @@ export class NotificationsService {
   /** Remove another registered device by the id the device list shows. Silent. */
   async removePushDevice(id: string): Promise<void> {
     await unwrap(deletePushDevice({ path: { device_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  /** Undo a removed device. */
+  restorePushDevice(id: string) {
+    return unwrap(restorePushDevice({ path: { device_id: id } }));
   }
 
   /** `silent` skips error toasts (the bell menu and the Inbox's setup card). */

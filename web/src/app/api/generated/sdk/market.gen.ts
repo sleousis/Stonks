@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { GetBarsData, GetBarsErrors, GetBarsResponses, GetDataCoverageData, GetDataCoverageErrors, GetDataCoverageResponses, GetFiledAccountsData, GetFiledAccountsErrors, GetFiledAccountsResponses, GetFilingTextData, GetFilingTextErrors, GetFilingTextResponses, GetHistoryCoverageData, GetHistoryCoverageErrors, GetHistoryCoverageResponses, GetIndexMembersData, GetIndexMembersErrors, GetIndexMembersResponses, GetInstrumentOverviewData, GetInstrumentOverviewErrors, GetInstrumentOverviewResponses, GetMarketBreadthData, GetMarketBreadthErrors, GetMarketBreadthResponses, GetPriceFreshnessData, GetPriceFreshnessErrors, GetPriceFreshnessResponses, ListCoverageData, ListCoverageErrors, ListCoverageResponses, ListIndicesData, ListIndicesErrors, ListIndicesResponses, ListInstrumentsData, ListInstrumentsErrors, ListInstrumentsResponses, ListListingsData, ListListingsErrors, ListListingsResponses, StartIndexFetchData, StartIndexFetchErrors, StartIndexFetchResponses } from '../types.gen';
+import type { GetBarsData, GetBarsErrors, GetBarsResponses, GetDataCoverageData, GetDataCoverageErrors, GetDataCoverageResponses, GetFiledAccountsData, GetFiledAccountsErrors, GetFiledAccountsResponses, GetFilingTextData, GetFilingTextErrors, GetFilingTextResponses, GetHistoryCoverageData, GetHistoryCoverageErrors, GetHistoryCoverageResponses, GetIndexMembersData, GetIndexMembersErrors, GetIndexMembersResponses, GetInstrumentNamesData, GetInstrumentNamesErrors, GetInstrumentNamesResponses, GetInstrumentOverviewData, GetInstrumentOverviewErrors, GetInstrumentOverviewResponses, GetMarketBreadthData, GetMarketBreadthErrors, GetMarketBreadthResponses, GetPriceFreshnessData, GetPriceFreshnessErrors, GetPriceFreshnessResponses, ListCoverageData, ListCoverageErrors, ListCoverageResponses, ListIndicesData, ListIndicesErrors, ListIndicesResponses, ListInstrumentsData, ListInstrumentsErrors, ListInstrumentsResponses, ListListingsData, ListListingsErrors, ListListingsResponses, StartIndexFetchData, StartIndexFetchErrors, StartIndexFetchResponses } from '../types.gen';
 
 /**
  * Get Bars
@@ -109,6 +109,18 @@ export const startIndexFetch = <ThrowOnError extends boolean = false>(options: O
 export const getIndexMembers = <ThrowOnError extends boolean = false>(options: Options<GetIndexMembersData, ThrowOnError>): RequestResult<GetIndexMembersResponses, GetIndexMembersErrors, ThrowOnError> => (options.client ?? client).get<GetIndexMembersResponses, GetIndexMembersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/market/indices/{index_id}/members',
+    ...options
+});
+
+/**
+ * Get Instrument Names
+ *
+ * The name of each ticker, so a page shows "Apple Inc" and not only
+ * ``AAPL.US``. A ticker nobody named is left out.
+ */
+export const getInstrumentNames = <ThrowOnError extends boolean = false>(options: Options<GetInstrumentNamesData, ThrowOnError>): RequestResult<GetInstrumentNamesResponses, GetInstrumentNamesErrors, ThrowOnError> => (options.client ?? client).get<GetInstrumentNamesResponses, GetInstrumentNamesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/market/instrument-names',
     ...options
 });
 

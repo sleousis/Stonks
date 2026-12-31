@@ -8,6 +8,7 @@ import {
   getPriceAlertQuote,
   listPriceAlertEvents,
   listPriceAlerts,
+  restorePriceAlert,
   updatePriceAlert,
 } from './generated/sdk/price-alerts.gen';
 import type { PriceAlertCreate, PriceAlertUpdate } from './generated/types.gen';
@@ -38,6 +39,11 @@ export class PriceAlertsService {
 
   delete(id: string) {
     return unwrap(deletePriceAlert({ path: { alert_id: id } }));
+  }
+
+  /** Undo a delete: the alert comes back with its history. */
+  restore(id: string) {
+    return unwrap(restorePriceAlert({ path: { alert_id: id } }));
   }
 
   /** One page of firings, newest first. */

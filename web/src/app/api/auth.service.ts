@@ -56,6 +56,7 @@ import {
   verifyMfa,
   verifyPasskey,
 } from './generated/sdk/auth.gen';
+import type { LanguageRequest } from './generated/types.gen';
 import type {
   AccessEndRequest,
   MfaCodeRequest,
@@ -113,8 +114,10 @@ export class AuthService {
    * Keep the console language on the account (REQ-QUAL-I18N-9); null goes
    * back to the browser's. Silent: the switch has already happened here.
    */
-  setLanguage(language: 'en' | 'el' | null) {
-    return unwrap(setMyLanguage({ body: { language }, headers: SILENT_HEADERS }));
+  setLanguage(language: string | null) {
+    // The API answers which ones it keeps; the browser keeps any.
+    const body = { language } as LanguageRequest;
+    return unwrap(setMyLanguage({ body, headers: SILENT_HEADERS }));
   }
 
   /** Keep your region format for figures and dates on the account (REQ-QUAL-I18N-4). */

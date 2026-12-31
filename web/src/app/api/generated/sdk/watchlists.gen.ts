@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { AddWatchlistTickersData, AddWatchlistTickersErrors, AddWatchlistTickersResponses, CreateWatchlistData, CreateWatchlistErrors, CreateWatchlistResponses, DeleteWatchlistData, DeleteWatchlistErrors, DeleteWatchlistResponses, GetWatchlistData, GetWatchlistErrors, GetWatchlistResponses, ListWatchlistsData, ListWatchlistsErrors, ListWatchlistsResponses, UpdateWatchlistData, UpdateWatchlistErrors, UpdateWatchlistResponses } from '../types.gen';
+import type { AddWatchlistTickersData, AddWatchlistTickersErrors, AddWatchlistTickersResponses, CreateWatchlistData, CreateWatchlistErrors, CreateWatchlistResponses, DeleteWatchlistData, DeleteWatchlistErrors, DeleteWatchlistResponses, GetWatchlistData, GetWatchlistErrors, GetWatchlistResponses, ListWatchlistsData, ListWatchlistsErrors, ListWatchlistsResponses, RestoreWatchlistData, RestoreWatchlistErrors, RestoreWatchlistResponses, UpdateWatchlistData, UpdateWatchlistErrors, UpdateWatchlistResponses } from '../types.gen';
 
 /**
  * List Watchlists
@@ -66,6 +66,18 @@ export const updateWatchlist = <ThrowOnError extends boolean = false>(options: O
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Restore Watchlist
+ *
+ * Undo a delete within 15 minutes: the list comes back with the same id
+ * and the alerts that watch it. 404 when there is nothing to undo.
+ */
+export const restoreWatchlist = <ThrowOnError extends boolean = false>(options: Options<RestoreWatchlistData, ThrowOnError>): RequestResult<RestoreWatchlistResponses, RestoreWatchlistErrors, ThrowOnError> => (options.client ?? client).post<RestoreWatchlistResponses, RestoreWatchlistErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/watchlists/{watchlist_id}/restore',
+    ...options
 });
 
 /**

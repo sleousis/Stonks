@@ -1036,7 +1036,7 @@ export class NotificationPrefs {
     }
     this.quietError.set(null);
     if (await this.save(() => this.api.setQuietHours({ start, end }))) {
-      this.toasts.success(`Quiet from ${start} until ${end}.`);
+      this.toasts.success(t('Quiet from {start} until {end}.', { start, end }));
     }
   }
 

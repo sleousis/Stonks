@@ -60,6 +60,7 @@ from stonks.app.live_record import LiveRecordView
 from stonks.app.manual_orders import api_broker
 from stonks.app.order_costs import taxed_costs
 from stonks.app.portfolio import PortfolioView
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -226,7 +227,7 @@ class PdtView(BaseModel):
     confirmed: bool
     #: The old pattern day trader rule binds: a margin account under the threshold.
     applies: bool
-    equity_threshold: float
+    equity_threshold: float = Field(description="In US dollars: the rule is a US one.")
     max_day_trades: int
     window_days: int
     #: The broker's count (``None``: it sent none).
@@ -238,6 +239,10 @@ class MarginCheckView(BaseModel):
     source: Literal["tick", "monitor"]
     level: Literal["ok", "warn", "reduce", "call"]
     cushion: float | None
+    currency: str | None = Field(
+        default=None,
+        description="The currency of the account at the broker. Null while it cannot be read.",
+    )
     equity: float
     maintenance_margin: float
 
@@ -604,7 +609,7 @@ class AdjustmentView(BaseModel):
     reason: str
 
 
-class PreviewOrderView(BaseModel):
+class PreviewOrderView(Priced):
     client_id: str
     ticker: str
     side: str
@@ -944,6 +949,7 @@ class LiveService:
                 source=last.source,
                 level=last.level,
                 cushion=last.cushion,
+                currency=None if account is None else account.currency,
                 equity=last.equity,
                 maintenance_margin=last.maintenance_margin,
             ),
@@ -1437,7 +1443,9 @@ class LiveService:
             except PreviewError as exc:
                 raise ValidationError(str(exc)) from exc
             stamp = BookStamps(state, self._ctx.settings).get(portfolio_id)
-        return _preview_view(result, stamp)
+        view = _preview_view(result, stamp)
+        price_views(self._ctx, view.orders, portfolio_id=portfolio_id)
+        return view
 
     def check_orders(
         self,

@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Tables remember how you left them"
+el = "Οι πίνακες θυμούνται πώς τους αφήσατε"
+
+[body]
+en = "Sort a table or turn to another page, open something, and Back brings you to the same view. A copied link opens the same view too."
+el = "Ταξινομήστε έναν πίνακα ή αλλάξτε σελίδα, ανοίξτε κάτι, και το Πίσω σας φέρνει στην ίδια εικόνα. Ένας σύνδεσμος που αντιγράψατε ανοίγει κι αυτός την ίδια εικόνα."

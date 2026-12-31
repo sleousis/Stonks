@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { CreatePriceAlertData, CreatePriceAlertErrors, CreatePriceAlertResponses, DeletePriceAlertData, DeletePriceAlertErrors, DeletePriceAlertResponses, EvaluatePriceAlertsData, EvaluatePriceAlertsErrors, EvaluatePriceAlertsResponses, GetPriceAlertData, GetPriceAlertErrors, GetPriceAlertQuoteData, GetPriceAlertQuoteErrors, GetPriceAlertQuoteResponses, GetPriceAlertResponses, ListPriceAlertEventsData, ListPriceAlertEventsErrors, ListPriceAlertEventsResponses, ListPriceAlertsData, ListPriceAlertsErrors, ListPriceAlertsResponses, UpdatePriceAlertData, UpdatePriceAlertErrors, UpdatePriceAlertResponses } from '../types.gen';
+import type { CreatePriceAlertData, CreatePriceAlertErrors, CreatePriceAlertResponses, DeletePriceAlertData, DeletePriceAlertErrors, DeletePriceAlertResponses, EvaluatePriceAlertsData, EvaluatePriceAlertsErrors, EvaluatePriceAlertsResponses, GetPriceAlertData, GetPriceAlertErrors, GetPriceAlertQuoteData, GetPriceAlertQuoteErrors, GetPriceAlertQuoteResponses, GetPriceAlertResponses, ListPriceAlertEventsData, ListPriceAlertEventsErrors, ListPriceAlertEventsResponses, ListPriceAlertsData, ListPriceAlertsErrors, ListPriceAlertsResponses, RestorePriceAlertData, RestorePriceAlertErrors, RestorePriceAlertResponses, UpdatePriceAlertData, UpdatePriceAlertErrors, UpdatePriceAlertResponses } from '../types.gen';
 
 /**
  * List Price Alerts
@@ -106,4 +106,16 @@ export const updatePriceAlert = <ThrowOnError extends boolean = false>(options: 
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Restore Price Alert
+ *
+ * Undo a delete within 15 minutes: the alert comes back with its
+ * history. 404 when there is nothing to undo.
+ */
+export const restorePriceAlert = <ThrowOnError extends boolean = false>(options: Options<RestorePriceAlertData, ThrowOnError>): RequestResult<RestorePriceAlertResponses, RestorePriceAlertErrors, ThrowOnError> => (options.client ?? client).post<RestorePriceAlertResponses, RestorePriceAlertErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/price-alerts/{alert_id}/restore',
+    ...options
 });

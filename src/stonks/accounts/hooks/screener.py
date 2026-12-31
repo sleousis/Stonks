@@ -1,4 +1,5 @@
-"""Screens, screen alerts and watchlists."""
+"""Screens, screen alerts and watchlists, and what the person just deleted
+and can still put back."""
 
 from __future__ import annotations
 
@@ -14,4 +15,5 @@ class ScreenerHook(AccountDataHook):
         ("screen_alerts", "owner_id"),
         ("screens", "owner_id"),
         ("watchlists", "owner_id"),
+        ("undo_deletes", "user_id"),
     )

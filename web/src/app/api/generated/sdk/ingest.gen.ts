@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { CancelIngestData, CancelIngestErrors, CancelIngestResponses, DrawFilingReviewData, DrawFilingReviewErrors, DrawFilingReviewResponses, GetBackfillStatusData, GetBackfillStatusErrors, GetBackfillStatusResponses, GetBackfillTopupResultData, GetBackfillTopupResultErrors, GetBackfillTopupResultResponses, GetFilingReviewData, GetFilingReviewErrors, GetFilingReviewResponses, GetIngestResultData, GetIngestResultErrors, GetIngestResultResponses, ListBackfillFailedUnitsData, ListBackfillFailedUnitsErrors, ListBackfillFailedUnitsResponses, ListIngestRunsData, ListIngestRunsErrors, ListIngestRunsResponses, PauseBackfillData, PauseBackfillErrors, PauseBackfillResponses, PreviewBackfillPhaseData, PreviewBackfillPhaseErrors, PreviewBackfillPhaseResponses, ReadFilingFigureData, ReadFilingFigureErrors, ReadFilingFigureResponses, ResumeBackfillData, ResumeBackfillErrors, ResumeBackfillResponses, RetryBackfillData, RetryBackfillErrors, RetryBackfillResponses, StartBackfillData, StartBackfillErrors, StartBackfillResponses, StartBackfillTopupData, StartBackfillTopupErrors, StartBackfillTopupResponses, StartIngestData, StartIngestErrors, StartIngestResponses } from '../types.gen';
+import type { CancelIngestData, CancelIngestErrors, CancelIngestResponses, DecideSourceMoveData, DecideSourceMoveErrors, DecideSourceMoveResponses, DrawFilingReviewData, DrawFilingReviewErrors, DrawFilingReviewResponses, GetBackfillStatusData, GetBackfillStatusErrors, GetBackfillStatusResponses, GetBackfillTopupResultData, GetBackfillTopupResultErrors, GetBackfillTopupResultResponses, GetFilingReviewData, GetFilingReviewErrors, GetFilingReviewResponses, GetIngestResultData, GetIngestResultErrors, GetIngestResultResponses, ListBackfillFailedUnitsData, ListBackfillFailedUnitsErrors, ListBackfillFailedUnitsResponses, ListIngestRunsData, ListIngestRunsErrors, ListIngestRunsResponses, ListSourceMovesData, ListSourceMovesErrors, ListSourceMovesResponses, PauseBackfillData, PauseBackfillErrors, PauseBackfillResponses, PreviewBackfillPhaseData, PreviewBackfillPhaseErrors, PreviewBackfillPhaseResponses, ReadFilingFigureData, ReadFilingFigureErrors, ReadFilingFigureResponses, RequestSourceMoveData, RequestSourceMoveErrors, RequestSourceMoveResponses, ResumeBackfillData, ResumeBackfillErrors, ResumeBackfillResponses, RetryBackfillData, RetryBackfillErrors, RetryBackfillResponses, StartBackfillData, StartBackfillErrors, StartBackfillResponses, StartBackfillTopupData, StartBackfillTopupErrors, StartBackfillTopupResponses, StartIngestData, StartIngestErrors, StartIngestResponses } from '../types.gen';
 
 /**
  * Get Filing Review
@@ -232,6 +232,49 @@ export const listIngestRuns = <ThrowOnError extends boolean = false>(options?: O
 export const startIngest = <ThrowOnError extends boolean = false>(options: Options<StartIngestData, ThrowOnError>): RequestResult<StartIngestResponses, StartIngestErrors, ThrowOnError> => (options.client ?? client).post<StartIngestResponses, StartIngestErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/ingest/runs',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Source Moves
+ *
+ * Tickers that moved to another price source, or wait to, newest first.
+ */
+export const listSourceMoves = <ThrowOnError extends boolean = false>(options?: Options<ListSourceMovesData, ThrowOnError>): RequestResult<ListSourceMovesResponses, ListSourceMovesErrors, ThrowOnError> => (options?.client ?? client).get<ListSourceMovesResponses, ListSourceMovesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/source-moves',
+    ...options
+});
+
+/**
+ * Request Source Move
+ *
+ * Compare the last 60 shared sessions with the new source, then move
+ * the ticker. When a close differs by over 0.5 percent after adjustments,
+ * or fewer sessions are shared, the move is held for an admin.
+ */
+export const requestSourceMove = <ThrowOnError extends boolean = false>(options: Options<RequestSourceMoveData, ThrowOnError>): RequestResult<RequestSourceMoveResponses, RequestSourceMoveErrors, ThrowOnError> => (options.client ?? client).post<RequestSourceMoveResponses, RequestSourceMoveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/source-moves',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Decide Source Move
+ *
+ * Approve or refuse a held move, or end an active one.
+ */
+export const decideSourceMove = <ThrowOnError extends boolean = false>(options: Options<DecideSourceMoveData, ThrowOnError>): RequestResult<DecideSourceMoveResponses, DecideSourceMoveErrors, ThrowOnError> => (options.client ?? client).post<DecideSourceMoveResponses, DecideSourceMoveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/source-moves/{move_id}/decide',
     ...options,
     headers: {
         'Content-Type': 'application/json',

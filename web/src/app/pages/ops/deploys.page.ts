@@ -292,6 +292,7 @@ const MIN_REASON = 3;
             />
           } @else {
             <app-data-table
+              urlKey="deploys"
               [caption]="'The last 50 deploys, newest first' | t"
               [rows]="v.history"
               [columns]="columns"

@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { DeputyPracticeService } from '../../api/deputy-practice.service';
 import { HaltsService } from '../../api/halts.service';
 import type { HaltView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
@@ -32,6 +33,10 @@ describe('DeputyPage (REQ-OPS-ABS-1, REQ-OPS-ABS-2)', () => {
         provideRouter([]),
         { provide: KILL_ANSWER_MS, useValue: 20 },
         { provide: HaltsService, useValue: { kill } },
+        {
+          provide: DeputyPracticeService,
+          useValue: { current: () => Promise.resolve({ status: null }) },
+        },
         { provide: ConfirmService, useValue: { confirm } },
         { provide: SessionService, useValue: { logout: vi.fn(), me: () => null } },
         { provide: OutagesService, useValue: { outages: signal([]) } },

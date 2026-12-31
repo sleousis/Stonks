@@ -9,6 +9,7 @@ dollars.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -21,6 +22,14 @@ if TYPE_CHECKING:
     from stonks.app.context import AppContext
 
 _log = get_logger("app.price_currency")
+
+
+#: What a null currency means on a portfolio's own figures.
+BOOK_CURRENCY = (
+    "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio "
+    "that traded an instrument in another currency (its fills are not converted, so the amounts "
+    "are in no single currency), or while the currencies cannot be read."
+)
 
 
 class Priced(BaseModel):
@@ -92,6 +101,62 @@ def base_currencies(context: AppContext, portfolio_ids: Iterable[str]) -> dict[s
     with context.state() as state:
         rows = state.sql(f"SELECT id, base_currency FROM portfolios WHERE id IN ({marks})", ids)
     return {str(r["id"]): str(r["base_currency"]).upper() for r in rows if r["base_currency"]}
+
+
+def shared_currency(
+    context: AppContext, tickers: Iterable[str], *, default: str | None
+) -> str | None:
+    """The one currency the money of ``tickers`` is in, ``None`` when they
+    differ or the lake cannot say now. A ticker with no stored currency
+    trades in ``default``, and so does an empty list."""
+    wanted = {t for t in tickers if t}
+    if not wanted:
+        return default
+    found = _lookup(context, wanted)
+    if found is None:
+        return None
+    units = {found.get(t, default) for t in wanted}
+    return units.pop() if len(units) == 1 else None
+
+
+def book_currency(
+    context: AppContext, state: Any, portfolio_id: str, *, converted: bool = True
+) -> str | None:
+    """The currency of a portfolio's own daily values, or ``None`` when they
+    are in no single one.
+
+    A book at a broker is valued in its base currency. A simulated book
+    settles each fill in the instrument's currency and converts nothing
+    (docs/operations.md, currencies), so its cash and values are in the base
+    currency only while everything it traded is. ``converted=False`` is for
+    figures no book converts, such as the intraday marks.
+    """
+    rows = state.sql("SELECT kind, base_currency FROM portfolios WHERE id = ?", [portfolio_id])
+    if not rows or not rows[0]["base_currency"]:
+        return None
+    base = str(rows[0]["base_currency"]).upper()
+    if converted and rows[0]["kind"] == "broker":
+        return base
+    traded = _traded(state, portfolio_id)
+    return base if shared_currency(context, traded, default=base) == base else None
+
+
+def _traded(state: Any, portfolio_id: str) -> set[str]:
+    """Every ticker the book filled an order in or holds now."""
+    from stonks.production.ledger import ledger_filter
+
+    where, params = ledger_filter(state, "fills", portfolio_id)
+    out = {
+        str(r["ticker"])
+        for r in state.sql(f"SELECT DISTINCT ticker FROM fills WHERE {where}", params)
+    }
+    where, params = ledger_filter(state, "portfolio_snapshots", portfolio_id)
+    for r in state.sql(
+        f"SELECT positions_json FROM portfolio_snapshots WHERE {where} ORDER BY id DESC LIMIT 1",
+        params,
+    ):
+        out |= set(json.loads(r["positions_json"] or "{}"))
+    return out
 
 
 def model_book_currencies(

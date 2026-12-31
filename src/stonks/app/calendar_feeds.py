@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from pydantic import BaseModel
 
@@ -33,6 +33,7 @@ from stonks.calendars.ical import feed_text
 from stonks.calendars.models import DividendEvent, EarningsEvent
 from stonks.calendars.store import CalendarStore
 from stonks.calendars.tracking import tracked_tickers
+from stonks.core.clock import SYSTEM_CLOCK
 
 #: Where the feed is served; the token and ``.ics`` follow.
 FEED_PATH = "/api/calendar-feed/"
@@ -63,7 +64,7 @@ class CalendarFeedCreated(BaseModel):
 
 
 def _utcnow() -> datetime:
-    return datetime.now(UTC)
+    return SYSTEM_CLOCK.now()
 
 
 def _parse(value: str | None) -> datetime | None:

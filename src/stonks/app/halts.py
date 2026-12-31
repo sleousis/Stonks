@@ -631,6 +631,50 @@ class HaltService:
             # approved and do not expire while this halt is on (REQ-UX-SAFE-4).
             return self._view(state, halt, _today(), scope)
 
+    def engage_practice(
+        self, who: Principal, portfolio_id: str, *, reason: str, ip: str | None = None
+    ) -> HaltView:
+        """The deputy's yearly practice (REQ-OPS-ABS-6): the same stop on the
+        one paper portfolio an admin arranged. A deputy has no other way to a
+        single portfolio, and one that trades real money is refused."""
+        pressed = time.monotonic()
+        scope = _scope(who)
+        _check(
+            who,
+            Permission.TRADING_STOP,
+            Role(scope.role) is Role.DEPUTY,
+            "only the deputy practises",
+        )
+        with self._state() as state:
+            if portfolio_trades_real_money(state, self._context.settings, portfolio_id):
+                raise ValidationError("a practice never stops a real-money portfolio")
+            with state.transaction():
+                halt, created = trip_halt(
+                    state,
+                    "kill",
+                    reason=reason,
+                    actor=scope.actor,
+                    scope="portfolio",
+                    portfolio_id=portfolio_id,
+                    halt="all",
+                    on=_today(),
+                )
+                if not created and halt.halt == "buys":
+                    halt = escalate_halt(state, halt.id, actor=scope.actor, reason=reason)
+                AuditLog(state).record(
+                    scope.actor,
+                    "kill_switch.engage",
+                    "risk_halt",
+                    str(halt.id),
+                    portfolio_id=portfolio_id,
+                    details={"scope": "portfolio", "reason": reason, "practice": True},
+                    ip=ip,
+                )
+            if created:
+                notify_trip(state, halt)
+            self._cancel_working(state, scope, halt, ip, pressed)
+            return self._view(state, halt, _today(), scope)
+
     @_logged_run
     def resume_kill(
         self, who: Who, halt_id: int, request: ResumeRequest, *, ip: str | None = None

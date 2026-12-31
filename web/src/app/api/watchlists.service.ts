@@ -6,6 +6,7 @@ import {
   addWatchlistTickers,
   createWatchlist,
   deleteWatchlist,
+  restoreWatchlist,
   getWatchlist,
   listWatchlists,
   updateWatchlist,
@@ -40,5 +41,10 @@ export class WatchlistsService {
 
   delete(id: string) {
     return unwrap(deleteWatchlist({ path: { watchlist_id: id } }));
+  }
+
+  /** Undo a delete: the list comes back with the alerts that watch it. */
+  restore(id: string) {
+    return unwrap(restoreWatchlist({ path: { watchlist_id: id } }));
   }
 }

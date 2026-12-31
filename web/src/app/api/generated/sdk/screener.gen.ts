@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { CreateScreenData, CreateScreenErrors, CreateScreenResponses, DeleteScreenAlertData, DeleteScreenAlertErrors, DeleteScreenAlertResponses, DeleteScreenData, DeleteScreenErrors, DeleteScreenResponses, EvaluateScreenAlertsData, EvaluateScreenAlertsErrors, EvaluateScreenAlertsResponses, GetScreenAlertData, GetScreenAlertErrors, GetScreenAlertResponses, GetScreenAlertRunResultData, GetScreenAlertRunResultErrors, GetScreenAlertRunResultResponses, GetScreenData, GetScreenErrors, GetScreenJobResultData, GetScreenJobResultErrors, GetScreenJobResultResponses, GetScreenMetricRangesData, GetScreenMetricRangesErrors, GetScreenMetricRangesResponses, GetScreenResponses, ListScreenAlertEventsData, ListScreenAlertEventsErrors, ListScreenAlertEventsResponses, ListScreenAlertsData, ListScreenAlertsErrors, ListScreenAlertsResponses, ListScreenMetricsData, ListScreenMetricsErrors, ListScreenMetricsResponses, ListScreenPresetsData, ListScreenPresetsErrors, ListScreenPresetsResponses, ListScreensData, ListScreensErrors, ListScreensResponses, RunScreenData, RunScreenErrors, RunScreenResponses, SaveScreenAsUniverseData, SaveScreenAsUniverseErrors, SaveScreenAsUniverseResponses, SetScreenAlertData, SetScreenAlertErrors, SetScreenAlertResponses, SizeScreenData, SizeScreenErrors, SizeScreenResponses, SubmitScreenJobData, SubmitScreenJobErrors, SubmitScreenJobResponses, UpdateScreenData, UpdateScreenErrors, UpdateScreenResponses } from '../types.gen';
+import type { CreateScreenData, CreateScreenErrors, CreateScreenResponses, DeleteScreenAlertData, DeleteScreenAlertErrors, DeleteScreenAlertResponses, DeleteScreenData, DeleteScreenErrors, DeleteScreenResponses, EvaluateScreenAlertsData, EvaluateScreenAlertsErrors, EvaluateScreenAlertsResponses, GetScreenAlertData, GetScreenAlertErrors, GetScreenAlertResponses, GetScreenAlertRunResultData, GetScreenAlertRunResultErrors, GetScreenAlertRunResultResponses, GetScreenData, GetScreenErrors, GetScreenJobResultData, GetScreenJobResultErrors, GetScreenJobResultResponses, GetScreenMetricRangesData, GetScreenMetricRangesErrors, GetScreenMetricRangesResponses, GetScreenResponses, ListScreenAlertEventsData, ListScreenAlertEventsErrors, ListScreenAlertEventsResponses, ListScreenAlertsData, ListScreenAlertsErrors, ListScreenAlertsResponses, ListScreenMetricsData, ListScreenMetricsErrors, ListScreenMetricsResponses, ListScreenPresetsData, ListScreenPresetsErrors, ListScreenPresetsResponses, ListScreensData, ListScreensErrors, ListScreensResponses, RestoreScreenAlertData, RestoreScreenAlertErrors, RestoreScreenAlertResponses, RestoreScreenData, RestoreScreenErrors, RestoreScreenResponses, RunScreenData, RunScreenErrors, RunScreenResponses, SaveScreenAsUniverseData, SaveScreenAsUniverseErrors, SaveScreenAsUniverseResponses, SetScreenAlertData, SetScreenAlertErrors, SetScreenAlertResponses, SizeScreenData, SizeScreenErrors, SizeScreenResponses, SubmitScreenJobData, SubmitScreenJobErrors, SubmitScreenJobResponses, UpdateScreenData, UpdateScreenErrors, UpdateScreenResponses } from '../types.gen';
 
 /**
  * List Screen Alerts
@@ -234,6 +234,30 @@ export const setScreenAlert = <ThrowOnError extends boolean = false>(options: Op
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Restore Screen Alert
+ *
+ * Undo a removed alert within 15 minutes: it still knows the names it
+ * found. 404 when there is nothing to undo.
+ */
+export const restoreScreenAlert = <ThrowOnError extends boolean = false>(options: Options<RestoreScreenAlertData, ThrowOnError>): RequestResult<RestoreScreenAlertResponses, RestoreScreenAlertErrors, ThrowOnError> => (options.client ?? client).post<RestoreScreenAlertResponses, RestoreScreenAlertErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/screener/screens/{screen_id}/alert/restore',
+    ...options
+});
+
+/**
+ * Restore Screen
+ *
+ * Undo a delete within 15 minutes: the screen comes back with its alert.
+ * 404 when there is nothing to undo.
+ */
+export const restoreScreen = <ThrowOnError extends boolean = false>(options: Options<RestoreScreenData, ThrowOnError>): RequestResult<RestoreScreenResponses, RestoreScreenErrors, ThrowOnError> => (options.client ?? client).post<RestoreScreenResponses, RestoreScreenErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/screener/screens/{screen_id}/restore',
+    ...options
 });
 
 /**
