@@ -212,7 +212,8 @@ Labels below are the strings reporters pass. Weights are relative to siblings.
 | `lab_ensure`, `universe_ensure`, universe refresh kinds (`app/universes.py`) | "Finding members" (indeterminate), "Checking coverage" (`unit` ticker), "Fetching" (`DataEnsurer.ensure`, `total` = tickers with gaps, `unit` ticker, `detail` the ticker and range), "Writing" (`unit` batch). |
 | `ingest` (`app/ingest.py`, `ingest/pipeline.py`) | "Listing tickers" when by exchange, then "Fetching" `unit` ticker with `detail` the ticker, then "Checking quality" and "Writing" `unit` batch. Failed tickers stay soft fails and show in `detail` ("3 failed so far"). |
 | `signal_ic` (`app/signals.py`, `lab/signal_eval.py`) | "Scoring signals" `unit` date or ticker through `run_tasks`. |
-| `factor_tearsheet` (`app/factors.py`) | "Computing the factor" `unit` date, "Building the tearsheet". Factor bench runs from the CLI today; when it becomes a job it reports "Benchmarking" `unit` factor. |
+| `factor_tearsheet` (`app/factors.py`) | "Computing the factor" `unit` date, "Building the tearsheet". |
+| `factor_bench` (`app/factors.py`) | "Finding the names", "Reading prices", "Scoring the factors" `unit` factor, "Comparing the factors". |
 | `screen_run` (`app/screener.py`) | Its existing fraction callback becomes a "Screening" step with `unit` ticker. |
 | `lab_verify` (`app/lab_verify.py`) | "Verifying" `unit` run, each run's rescore inside. |
 | `model_retrain` (`app/model_versions.py`, `lifecycle/retrain.py`) | "Retraining" `unit` model through `run_tasks`. |

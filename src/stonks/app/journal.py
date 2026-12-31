@@ -405,8 +405,11 @@ class JournalTradeDetailView(_SleeveNamed):
     origin: Origin
     source: Source = "stonks"
     legs: list[JournalTradeView]
+    currency: str | None = Field(default=None, description="The currency of pnl: the instrument's.")
     pnl: float
-    pnl_base: float | None
+    pnl_base: float | None = Field(
+        description="pnl in the portfolio's base currency, null with no FX rate."
+    )
     tags: list[str]
     mistakes: list[str]
     playbook_id: str | None
@@ -474,8 +477,8 @@ class GroupStatsView(BaseModel):
     losses: int
     open: int
     win_rate: float | None
-    pnl: float
-    avg_pnl: float | None
+    pnl: float = Field(description="In the `base_currency` of the answer.")
+    avg_pnl: float | None = Field(description="In the `base_currency` of the answer.")
     avg_win: float | None
     avg_loss: float | None
     profit_factor: float | None
@@ -522,7 +525,7 @@ class CalendarBucketView(BaseModel):
     key: str
     start: date
     end: date
-    pnl: float
+    pnl: float = Field(description="In the `base_currency` of the answer.")
     trades: int
     wins: int
 
@@ -744,6 +747,7 @@ class JournalService:
             origin=first.origin,
             source=first.source,
             legs=views,
+            currency=views[0].currency,
             pnl=sum(t.pnl for t in legs),
             pnl_base=None if any(b is None for b in bases) else sum(b or 0.0 for b in bases),
             tags=list(ann.tags) if ann else [],

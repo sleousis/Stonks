@@ -8,10 +8,11 @@ backend opens the lake itself.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.retention.base import STORES, RetentionContext, RetentionReport, Store, run_retention
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ def run_retention_job(
     """Apply ``settings.retention`` (a full :class:`stonks.config.Settings`)."""
     from stonks.store.state import SqliteState
 
-    now = (clock or (lambda: datetime.now(UTC)))()
+    now = (clock or (lambda: SYSTEM_CLOCK.now()))()
     path = Path(settings.state.path)
     with SqliteState(path) as state:
         ctx = RetentionContext(

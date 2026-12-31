@@ -98,6 +98,7 @@ import { ScoreParts } from './score-parts';
           }}
         </p>
         <app-data-table
+          urlKey="names"
           [caption]="'Ranked list on {date}' | t: { date: date(v.as_of) }"
           [rows]="v.names"
           [columns]="columns()"

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "Compare many factors at once"
+el = "Συγκρίνετε πολλούς παράγοντες μαζί"
+
+[body]
+en = "Pick a group of factors and a list of shares, and see which ones really picked the better shares, year by year and after trading costs. It also shows which factors only repeat each other, so you do not make the same bet twice. Open the Lab, then Factors, and press Compare factors."
+el = "Επιλέξτε μια ομάδα παραγόντων και μια λίστα μετοχών και δείτε ποιοι διάλεξαν πραγματικά τις καλύτερες μετοχές, χρόνο με τον χρόνο και μετά τα κόστη συναλλαγών. Φαίνεται επίσης ποιοι παράγοντες απλώς επαναλαμβάνουν ο ένας τον άλλον, ώστε να μη βάζετε δύο φορές το ίδιο στοίχημα. Ανοίξτε το Εργαστήριο, μετά τους Παράγοντες, και πατήστε Σύγκριση παραγόντων."

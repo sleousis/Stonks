@@ -186,6 +186,7 @@ export const TICK_FILLS_LIMIT = 200;
             />
           } @else {
             <app-data-table
+              urlKey="risk"
               [caption]="'Orders the risk policy clipped or blocked' | t"
               [rows]="risks()"
               [columns]="riskColumns"
@@ -249,6 +250,7 @@ export const TICK_FILLS_LIMIT = 200;
             />
           } @else {
             <app-data-table
+              urlKey="fills"
               [caption]="'Fills for this trading run' | t"
               [rows]="fills.value().items"
               [columns]="fillColumns"
@@ -287,6 +289,7 @@ export const TICK_FILLS_LIMIT = 200;
             />
           } @else {
             <app-data-table
+              urlKey="books"
               [caption]="'How each test book did' | t"
               [rows]="shadows()"
               [columns]="shadowColumns"

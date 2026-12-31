@@ -4,7 +4,7 @@ import { AuthService } from '../../api/auth.service';
 import { SessionService } from '../auth/session.service';
 import { type Codec, readStored, writeStored } from '../storage/stored';
 import { type Language, activeLanguage, browserLanguage, isLanguage } from './language';
-import { loadGreek } from './translate';
+import { loadLanguage } from './translate';
 
 export const LANGUAGE_STORAGE_KEY = 'stonks.language';
 
@@ -63,7 +63,7 @@ export class LanguageService {
 
   /** Resolves once the active language's text is loaded (at once for English). */
   ready(): Promise<void> {
-    return activeLanguage() === 'el' ? loadGreek().catch(() => undefined) : Promise.resolve();
+    return loadLanguage(activeLanguage()).catch(() => undefined);
   }
 
   set(language: Language): void {
@@ -115,7 +115,7 @@ export class LanguageService {
 
   private apply(language: Language): void {
     // A failed load leaves the English text in place; the next switch retries.
-    if (language === 'el') void loadGreek().catch(() => undefined);
+    void loadLanguage(language).catch(() => undefined);
     activeLanguage.set(language);
     this.document.documentElement.lang = language;
   }

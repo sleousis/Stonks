@@ -3,12 +3,12 @@ import {
   Component,
   computed,
   inject,
-  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import type { ListQuarantinedBarsData, QuarantinedBarView } from '../../api/models';
 import { OperationsService } from '../../api/operations.service';
 import { msg, t } from '../../core/i18n/translate';
@@ -210,10 +210,12 @@ export class SetAsidePanel {
     () => !!(this.ticker() || this.reason() || this.start() || this.end()),
   );
   /** Back to the first page whenever a filter changes. */
-  protected readonly offset = linkedSignal({
-    source: () => [this.ticker(), this.reason(), this.start(), this.end()],
-    computation: () => 0,
-  });
+  protected readonly offset = queryPage('aside-page', SET_ASIDE_PAGE_SIZE, () => [
+    this.ticker(),
+    this.reason(),
+    this.start(),
+    this.end(),
+  ]);
 
   protected readonly bars = resource({
     params: () => ({

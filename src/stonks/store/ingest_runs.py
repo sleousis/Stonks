@@ -31,6 +31,7 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.processes import owner_alive, parse_owner
 
@@ -116,7 +117,7 @@ def recover_interrupted_ingest_runs(lake: DuckDBLake, *, now: datetime | None = 
     on a read-only lake. Returns the closed ids."""
     if getattr(lake, "read_only", False):
         return []
-    clock = now or datetime.now(UTC)
+    clock = now or SYSTEM_CLOCK.now()
     rows = lake.con.execute(
         "SELECT id, owner, started_at, heartbeat_at FROM ingest_runs"
         " WHERE status = 'running' ORDER BY id"

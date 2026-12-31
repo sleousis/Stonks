@@ -200,9 +200,9 @@ class PreviewLotView(BaseModel):
     quantity: float
     acquired: date
     holding_period: Literal["short", "long"]
-    cost_basis: float
-    proceeds: float
-    gain: float
+    cost_basis: float = Field(description="In the `currency` of the preview.")
+    proceeds: float = Field(description="In the `currency` of the preview.")
+    gain: float = Field(description="In the `currency` of the preview.")
     wash_sale_disallowed: float
     matching: Matching = Field(
         default="lot",

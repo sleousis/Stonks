@@ -194,6 +194,10 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         [("POST", "/api/factors/rank-tests", {"factor": "rks_1", "universe": ["AAPL.US"]})],
     ),
     (
+        "factors bench classic --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US",
+        [("POST", "/api/factors/bench", {"factors": "classic", "universe": ["AAPL.US"]})],
+    ),
+    (
         "factors ranking-model save ml --recipe recipe.json",
         [("POST", "/api/factors/ranking-models", {"name": "ml"})],
     ),
@@ -248,6 +252,16 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
     (
         "data quarantine release 7 --reason checked",
         [("POST", "/api/data/quarantine/7/release", {"reason": "checked"})],
+    ),
+    (
+        "data source move AAPL.US --to yahoo --reason checked",
+        [
+            (
+                "POST",
+                "/api/source-moves",
+                {"ticker": "AAPL.US", "to_source": "yahoo", "from_source": "eodhd"},
+            )
+        ],
     ),
     ("tick --dry-run --tickers AAPL.US", [("POST", "/api/ticks", {"dry_run": True})]),
     (
@@ -306,6 +320,7 @@ def answers(app, tmp_path) -> FakeApp:
             "checks": [{"name": "freshness", "ok": True, "detail": "fresh"}],
         },
         "/api/ops/retention": {"rules": [{"rule": "r", "status": "done", "counts": {"rows": 1}}]},
+        "/api/source-moves": {"status": "active", "detail": "60 sessions agree"},
         "/api/data/quarantine/7/release": {
             "ticker": "AAPL.US",
             "timestamp": "2026-01-02",
@@ -479,6 +494,7 @@ STATE_ONLY_GROUPS = {
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
     "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
     "ideas", "options runs", "options paper-start", "options paper-stop",
+    "data source list", "data source decide",
     # a folder of files, and the volumes for a guess when the lake is free
     "raw-trades",
 }  # fmt: skip

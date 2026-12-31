@@ -11,7 +11,7 @@ reads the newest check for Health and runs one on demand.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel
@@ -20,6 +20,7 @@ from stonks.app.context import AppContext
 from stonks.app.ownership import sees_all
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.production.price_check import (
     BrokerMarks,
@@ -179,7 +180,7 @@ class PriceCheckService:
     def run(self, as_of: date | None = None) -> PriceCheckRunView:
         """Run the configured price check now (the scheduled job). Trusted
         callers only: a systematic gap opens the operational halt."""
-        day = as_of or datetime.now(UTC).date()
+        day = as_of or SYSTEM_CLOCK.now().date()
         with self._ctx.state() as state, self._ctx.lake() as lake:
             report, reason = run_configured_price_check(self._ctx.settings, state, lake, day)
             if report is None:

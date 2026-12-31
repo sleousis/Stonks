@@ -17,15 +17,22 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from stonks.execution.brokers.base import UnsupportedTickerError
 from stonks.execution.brokers.etoro._json import integer, obj, rows
 from stonks.execution.brokers.etoro.client import EtoroClient
+from stonks.execution.brokers.etoro.rules import refuses_the_batch, reset_rules
 from stonks.execution.brokers.symbols import to_canonical_ticker
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.execution.brokers.etoro")
 
 _BATCH = 100
+#: Tickers in one search. Each may have a few spellings and match on several
+#: exchanges, and the answer is one page of :data:`_BATCH`.
+_TICKER_BATCH = 25
 
 #: eToro instrument types -> our normalized asset types (others: not covered).
 _KINDS: dict[str, str] = {"stocks": "equity", "etf": "etf", "crypto": "crypto"}
@@ -120,25 +127,61 @@ class InstrumentCatalog:
     def resolve(self, client: EtoroClient, ticker: str) -> EtoroInstrument:
         """The instrument our ``ticker`` trades as, or
         :class:`UnsupportedTickerError`."""
-        key = ticker.strip().upper()
-        pinned = self._overrides.get(key)
-        if pinned is not None:
-            inst = self.by_ids(client, [pinned])[pinned]
-            return EtoroInstrument(inst.id, inst.symbol, inst.type, inst.exchange, inst.name, key)
-        with self._lock:
-            known = self._by_ticker.get(key)
-            if known is not None:
-                return self._by_id[known]
-        candidates = _symbol_candidates(key)
-        if not candidates:
+        key = _key(ticker)
+        found = self._known(key) or self._ask(client, [key]).get(key)
+        if found is not None:
+            return found
+        if not _symbol_candidates(key):
             raise UnsupportedTickerError(f"{ticker} cannot be traded at eToro through Stonks")
-        rows = self._search(client, {"symbols": ",".join(candidates)})
-        for inst in self._to_instruments(client, rows):
-            with self._lock:
-                self._keep(inst)
-            if inst.ticker == key:
-                return inst
         raise UnsupportedTickerError(f"eToro lists no instrument for {ticker}")
+
+    def resolve_many(
+        self, client: EtoroClient, tickers: Iterable[str]
+    ) -> dict[str, EtoroInstrument]:
+        """The instrument of each of ``tickers``, asked for in batches. One
+        eToro does not list, or that cannot be read now, is left out."""
+        keys = {t: _key(t) for t in tickers}
+        found = {k: inst for k in set(keys.values()) if (inst := self._known(k)) is not None}
+        missing = sorted(set(keys.values()) - set(found))
+        for start in range(0, len(missing), _TICKER_BATCH):
+            found |= self._ask_batch(client, missing[start : start + _TICKER_BATCH])
+        return {t: found[k] for t, k in keys.items() if k in found}
+
+    def _known(self, key: str) -> EtoroInstrument | None:
+        """What this process has seen of ``key``. A pinned id counts only
+        once it was read."""
+        with self._lock:
+            iid = self._overrides.get(key, self._by_ticker.get(key))
+            inst = self._by_id.get(iid) if iid is not None else None
+        return replace(inst, ticker=key) if inst is not None else None
+
+    def _ask_batch(self, client: EtoroClient, keys: list[str]) -> dict[str, EtoroInstrument]:
+        """:meth:`_ask` that never raises. A batch eToro turns down is asked
+        one by one, so one ticker never costs the others theirs."""
+        try:
+            found = self._ask(client, keys)
+        except Exception as exc:
+            _log.info("etoro.instruments_unread", tickers=len(keys), error=type(exc).__name__)
+            if len(keys) == 1 or not refuses_the_batch(exc):
+                return {}
+            found = {}
+        if len(keys) > 1 and not found:
+            for key in keys:
+                found |= self._ask_batch(client, [key])
+        return found
+
+    def _ask(self, client: EtoroClient, keys: list[str]) -> dict[str, EtoroInstrument]:
+        """The instruments of ``keys`` from one search (and one for the
+        pinned ids among them)."""
+        if pinned := [i for k in keys if (i := self._overrides.get(k)) is not None]:
+            self.by_ids(client, pinned)
+        symbols = [s for k in keys if k not in self._overrides for s in _symbol_candidates(k)]
+        if symbols:
+            rows = self._search(client, {"symbols": ",".join(symbols)})
+            for inst in self._to_instruments(client, rows):
+                with self._lock:
+                    self._keep(inst)
+        return {k: inst for k in keys if (inst := self._known(k)) is not None}
 
     # ---- plumbing ------------------------------------------------------------------------
 
@@ -197,6 +240,10 @@ class InstrumentCatalog:
         return names
 
 
+def _key(ticker: str) -> str:
+    return ticker.strip().upper()
+
+
 def _symbol_candidates(ticker: str) -> list[str]:
     """The symbols eToro may list our ``ticker`` under."""
     base, _, suffix = ticker.rpartition(".")
@@ -228,9 +275,10 @@ def catalog_for(base_url: str, overrides: Mapping[str, int] | None = None) -> In
 
 
 def reset_catalogs() -> None:
-    """Forget every mapping (tests)."""
+    """Forget every mapping and trading rule (tests)."""
     with _CATALOGS_LOCK:
         _CATALOGS.clear()
+    reset_rules()
 
 
 __all__ = [

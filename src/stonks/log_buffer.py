@@ -19,6 +19,8 @@ from datetime import UTC, datetime
 from itertools import count
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
+
 __all__ = ["LOG_BUFFER", "BufferHandler", "LogBuffer", "keep_line"]
 
 #: How many lines of any level are kept.
@@ -40,7 +42,7 @@ class LogBuffer:
         self._problems: deque[tuple[int, str]] = deque(maxlen=max_problems)
         self._seq = count(1)
         self._lock = threading.Lock()
-        self.started_at = datetime.now(UTC)
+        self.started_at = SYSTEM_CLOCK.now()
 
     def add(self, line: str, level: str) -> None:
         with self._lock:
