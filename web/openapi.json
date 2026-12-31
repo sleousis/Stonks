@@ -38589,6 +38589,41 @@
         "title": "OrderDraftApproval",
         "type": "object"
       },
+      "OrderDraftApprove": {
+        "additionalProperties": false,
+        "description": "What an approval may carry.",
+        "properties": {
+          "confirm_amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the approval answers large_order_unconfirmed.",
+            "title": "Confirm Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "maxLength": 3,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency confirm_amount was typed in, as large_order named it. An amount in another currency than the portfolio's confirms nothing. Default: the portfolio's.",
+            "title": "Currency"
+          }
+        },
+        "title": "OrderDraftApprove",
+        "type": "object"
+      },
       "OrderDraftCreate": {
         "additionalProperties": false,
         "description": "An order to propose. The server prices it and checks it; a person\napproves it in the web app before anything is placed.",
@@ -122594,7 +122629,7 @@
     },
     "/api/orders/drafts/{draft_id}/approve": {
       "post": {
-        "description": "Place a pending draft as a manual order, through the kill switch,\nevery halt and every risk rule. Needs a fresh second factor.",
+        "description": "Place a pending draft as a manual order, through the kill switch,\nevery halt and every risk rule. Needs a fresh second factor. A large\norder answers 409 `large_order_unconfirmed` with the amount to type and\nkeeps waiting: approve it again with confirm_amount.",
         "operationId": "approveOrderDraft",
         "parameters": [
           {
@@ -122608,6 +122643,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OrderDraftApprove"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

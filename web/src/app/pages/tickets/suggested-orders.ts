@@ -18,6 +18,7 @@ import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
+import { LargeOrderService } from '../../core/confirm/large-order.service';
 import {
   formatAgo,
   formatDateTime,
@@ -408,6 +409,7 @@ export class SuggestedOrders {
   private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);
   private readonly confirm = inject(ConfirmService);
+  private readonly largeOrders = inject(LargeOrderService);
   private readonly toasts = inject(ToastService);
   private readonly dialog = viewChild.required(StatusChangeDialog);
 
@@ -518,7 +520,11 @@ export class SuggestedOrders {
     this.busy.set(d.id);
     this.setProblem(d.id, null);
     try {
-      const { order } = await this.api.approve(d.id);
+      const approved = await this.largeOrders.send((confirmAmount) =>
+        this.api.approve(d.id, confirmAmount),
+      );
+      if (!approved) return; // stopped at the large order: the suggestion keeps waiting
+      const { order } = approved;
       if (order.status === 'rejected') {
         // Approved, but the order did not trade (cash, a broker rejection).
         this.setProblem(

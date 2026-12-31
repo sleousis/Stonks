@@ -615,7 +615,7 @@ def test_be24_a_sync_failure_after_submit_leaves_the_row_pending_for_the_next_ti
     def broken_sync(*args, **kwargs):
         raise BrokerError("order lookup failed")
 
-    monkeypatch.setattr(tick_mod, "reconcile_order", broken_sync)
+    monkeypatch.setattr("stonks.execution.send.reconcile_order", broken_sync)
     result = _tick(env)
     assert result.status == "ok" and result.orders_placed == 1
     [row] = _orders(state)

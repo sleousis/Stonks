@@ -35,9 +35,18 @@ export class OrderDraftsService {
     return unwrap(createOrderDraft({ body }));
   }
 
-  /** The drafts page shows a refusal on the draft's own ticket. */
-  approve(id: string) {
-    return unwrap(approveOrderDraft({ path: { draft_id: id }, headers: MONEY_WRITE_HEADERS }));
+  /**
+   * The drafts page shows a refusal on the draft's own ticket.
+   * `confirmAmount`: a large order's amount typed back.
+   */
+  approve(id: string, confirmAmount: number | null = null) {
+    return unwrap(
+      approveOrderDraft({
+        path: { draft_id: id },
+        body: confirmAmount === null ? undefined : { confirm_amount: confirmAmount },
+        headers: MONEY_WRITE_HEADERS,
+      }),
+    );
   }
 
   /** Draft an expired or moved suggestion again at a fresh quote (CHAT-GENUI-10). */
