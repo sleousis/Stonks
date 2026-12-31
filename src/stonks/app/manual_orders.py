@@ -21,7 +21,6 @@ simulated fills on the Stonks ledger.
 from __future__ import annotations
 
 import dataclasses
-import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -31,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
-from stonks.accounts.book import tighter_of
+from stonks.accounts.book import effective_risk
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.book_stamp import MODE_DESCRIPTION, BookStamped
 from stonks.app.context import AppContext
@@ -785,16 +784,7 @@ class ManualOrdersService:
     def _risk(self, state: SqliteState, account: AccountPortfolio) -> Any:
         """The book's risk policy: the default, tightened by the owner's and
         the portfolio's own."""
-        row = state.sql(
-            "SELECT u.risk_policy_json FROM portfolios p"
-            " JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
-            [account.id],
-        )[0]
-        return tighter_of(
-            self._ctx.settings.production.risk,
-            json.loads(row["risk_policy_json"] or "{}") or None,
-            account.risk_policy,
-        )
+        return effective_risk(state, account.id, self._ctx.settings.production.risk)
 
     def scope_refusal(
         self, who: Who, portfolio_id: str | None, ticker: str, side: str, quantity: float
