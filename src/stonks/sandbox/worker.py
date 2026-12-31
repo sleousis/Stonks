@@ -178,6 +178,7 @@ class _Worker:
             "label_horizon_bars": int(inst.label_horizon_bars),
             "required_history_bars": int(inst.required_history_bars),
             "data_tickers": list(inst.data_tickers()),
+            "traded_tickers": list(inst.traded_tickers() or ()),
         }
 
     def _add(self, inst: Any) -> dict[str, Any]:

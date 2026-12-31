@@ -122,6 +122,11 @@ class _Host:
             self._dropped.append(iid)
 
 
+def _tickers(sent: Any) -> tuple[str, ...]:
+    """The names in a list the worker sent. Anything else is none."""
+    return tuple(t for t in (sent if isinstance(sent, list) else []) if isinstance(t, str) and t)
+
+
 class SandboxedStrategy(BaseStrategy):
     """Base of the proxy classes :func:`sandboxed_strategy_class` builds."""
 
@@ -160,10 +165,8 @@ class SandboxedStrategy(BaseStrategy):
             value = state.get(attr)
             if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                 setattr(self, attr, value)
-        tickers = state.get("data_tickers")
-        self._data_tickers = tuple(
-            t for t in (tickers if isinstance(tickers, list) else []) if isinstance(t, str) and t
-        )
+        self._data_tickers = _tickers(state.get("data_tickers"))
+        self._traded_tickers = _tickers(state.get("traded_tickers"))
 
     def _call(
         self,
@@ -253,7 +256,7 @@ class SandboxedStrategy(BaseStrategy):
         if isinstance(state, dict) and state.get("iid") == self._iid:
             tickers = state.get("data_tickers")
             if isinstance(tickers, list):
-                self._data_tickers = tuple(t for t in tickers if isinstance(t, str) and t)
+                self._data_tickers = _tickers(tickers)
 
     @property
     def retrainable(self) -> bool:
@@ -261,6 +264,9 @@ class SandboxedStrategy(BaseStrategy):
 
     def data_tickers(self) -> tuple[str, ...]:
         return self._data_tickers
+
+    def traded_tickers(self) -> tuple[str, ...]:
+        return self._traded_tickers
 
     def save(self, path: Path) -> None:
         files = self._call("save", {})
