@@ -36,7 +36,7 @@ from stonks.connections.sync_state import SyncState, sync_freshness
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
-from stonks.fx.units import instrument_currencies, latest_marks
+from stonks.fx.units import MoneyUnits, instrument_currencies, latest_marks, money_units
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_label
 from stonks.insights.returns import twr
@@ -53,6 +53,7 @@ from stonks.production.live.stamp import BookStamps
 from stonks.production.live.stop_support import stop_note
 from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
 from stonks.store.fills import AS_TRADED
+from stonks.store.lake import DuckDBLake
 
 #: Reporting currency when the held instruments don't agree on one (or the
 #: book is empty, or the lake has no currency for them).
@@ -495,6 +496,18 @@ class ConstructionView(BaseModel):
     method_changed: bool = False
 
 
+@dataclass(frozen=True)
+class HeldMarks:
+    """What values a set of holdings, by ticker."""
+
+    #: The latest price in the major currency unit and its day.
+    closes: dict[str, tuple[float, date]]
+    #: The ISO code of that price.
+    currencies: dict[str, str]
+    #: Units per contract, options only.
+    multipliers: dict[str, float]
+
+
 class PortfolioService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
@@ -894,15 +907,11 @@ class PortfolioService:
             return self._with_base(empty, portfolio_id)
         row = rows[0]
         holdings: dict[str, float] = json.loads(row["positions_json"])
-        options = [t for t in holdings if is_option_id(t)]
-        stocks = [t for t in holdings if t not in set(options)]
-        latest = self.latest_closes(stocks)
-        currencies = self.ticker_currencies(stocks)
-        multipliers: dict[str, float] = {}
-        if options:
-            marks, multipliers, option_ccy = self._option_marks(options)
-            latest.update(marks)
-            currencies.update(option_ccy)
+        marks = HeldMarks({}, {}, {})
+        if holdings:
+            with self._ctx.lake() as lake:
+                marks = self.held_marks(lake, list(holdings))
+        latest, currencies, multipliers = marks.closes, marks.currencies, marks.multipliers
         costs = self._average_costs(portfolio_id)
         cash = float(row["cash"])
 
@@ -1079,8 +1088,28 @@ class PortfolioService:
         with self._ctx.lake() as lake:
             return instrument_currencies(lake, tickers)
 
+    def held_marks(self, lake: DuckDBLake, tickers: Sequence[str]) -> HeldMarks:
+        """What values ``tickers``, stocks and options alike, from one open
+        lake: one book's holdings, or those of many books together."""
+        options = [t for t in tickers if is_option_id(t)]
+        stocks = [t for t in tickers if not is_option_id(t)]
+        units = money_units(lake, stocks) if stocks else MoneyUnits()
+        found = HeldMarks(
+            closes={
+                t: (m.price, m.day) for t, m in latest_marks(lake, stocks, units=units).items()
+            },
+            currencies=dict(units.currencies),
+            multipliers={},
+        )
+        if options:
+            marks, multipliers, currencies = self._option_marks(lake, options)
+            found.closes.update(marks)
+            found.currencies.update(currencies)
+            found.multipliers.update(multipliers)
+        return found
+
     def _option_marks(
-        self, contract_ids: list[str]
+        self, lake: DuckDBLake, contract_ids: list[str]
     ) -> tuple[dict[str, tuple[float, date]], dict[str, float], dict[str, str]]:
         """Each held option's latest quote mark (the mid, else the last trade)
         per share with its day, its multiplier and its currency. The
@@ -1088,13 +1117,12 @@ class PortfolioService:
         contract, else from the id; an unquoted contract stays unpriced."""
         multipliers = {cid: InstrumentBook().multiplier(cid) for cid in contract_ids}
         currencies: dict[str, str] = {}
-        with self._ctx.lake() as lake:
-            contracts = lake.sql(
-                "SELECT contract_id, multiplier, currency FROM option_contracts"
-                " WHERE contract_id = ANY(?)",
-                [contract_ids],
-            )
-            marks = option_marks(lake, contract_ids)
+        contracts = lake.sql(
+            "SELECT contract_id, multiplier, currency FROM option_contracts"
+            " WHERE contract_id = ANY(?)",
+            [contract_ids],
+        )
+        marks = option_marks(lake, contract_ids)
         for r in contracts.to_dict("records"):
             multipliers[str(r["contract_id"])] = float(r["multiplier"])
             if r["currency"]:

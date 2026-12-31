@@ -11,6 +11,8 @@ import pytest
 from stonks.accounts import PortfolioRepository, Role
 from stonks.accounts.models import DEFAULT_OWNER_ID
 from stonks.accounts.scope import Scope
+from stonks.auth.policy import ApiScope
+from stonks.auth.principal import Principal
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
@@ -63,3 +65,53 @@ def test_every_strategy_shares_one_read_of_a_holdings_bars(settings, services, m
     assert set(stances["UP.US"].values()) == {"agree"}
     assert set(stances["DOWN.US"].values()) == {"no_view"}  # buys risers only
     assert len(stances["UP.US"]) == 3
+
+
+def _admin() -> Principal:
+    return Principal.create(
+        user_id=DEFAULT_OWNER_ID,
+        kind="human",
+        role=Role.ADMIN,
+        scopes=ApiScope,
+        mfa_fresh=True,
+        via="session",
+    )
+
+
+def test_the_totals_open_the_lake_once_for_every_portfolio(settings, services, monkeypatch):
+    """More portfolios add no opened lake and no opened state."""
+    opened = {"lake": 0, "state": 0}
+    context = type(services.context)
+    for name in opened:
+        real = getattr(context, name)
+
+        def counted(self, *args, _name=name, _real=real, **kwargs):
+            opened[_name] += 1
+            return _real(self, *args, **kwargs)
+
+        monkeypatch.setattr(context, name, counted)
+
+    def read() -> tuple[float, dict[str, int]]:
+        opened.update(lake=0, state=0)
+        view = services.insights.totals(_admin())
+        assert not view.suppressed
+        return sum(s.value for s in view.asset_class), dict(opened)
+
+    settings.accounts.totals_currency = "USD"
+    first, few = read()
+    pids = [_book(settings, cash=1_000.0 + i) for i in range(6)]
+    alone = [services.insights.book(pid).total_value for pid in pids]
+    total, many = read()
+    assert many == few
+    assert total == pytest.approx(first + sum(alone))
+
+
+def test_a_book_of_cash_needs_no_lake(settings, services, monkeypatch):
+    pid = _book(settings, held={})
+
+    def closed(self):
+        raise RuntimeError("the lake is not open")
+
+    monkeypatch.setattr(type(services.context), "lake", closed)
+    assert services.insights.book(pid).total_value == 1_000.0
+    assert services.portfolio.current(pid).total_value == 1_000.0
