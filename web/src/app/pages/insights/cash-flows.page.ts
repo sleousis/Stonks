@@ -105,7 +105,8 @@ function rateText(rate: number): string {
             | t)
       "
     >
-      @if (book() === 'ready') {
+      <!-- There from the start: coming late it would push the tabs down. -->
+      @if (book() === 'ready' || book() === 'pending') {
         <app-export-button
           actions
           kind="cash-flows"

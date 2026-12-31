@@ -28,6 +28,7 @@ import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { HaltNote } from '../../shared/ui/halt-note';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PartialNote } from '../../shared/ui/states';
+import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import { BreadthCard } from './breadth-card';
 import { ExchangesSection } from './exchanges-section';
@@ -267,7 +268,7 @@ const MARKETS_REFRESH_MS = 5 * 60_000;
       [phoneLines]="4"
     >
       <app-last-run-note [run]="lastRunProblem()" />
-      @if (!store.firstUse()) {
+      @if (first.ready() && !store.firstUse()) {
         <app-watchlist-filter actions class="show" ariaLabel="Show fills and signals for" />
       }
     </app-page-header>
@@ -479,6 +480,7 @@ export class HomePage {
   protected readonly store = inject(HomeStore);
   protected readonly ctx = inject(PortfolioContextService);
   protected readonly day = inject(TradingDayService);
+  private readonly watchlists = inject(WatchlistContextService);
   /** Which run is next is read on the server's clock (REQ-UX-RESIL-10). */
   private readonly clock = inject(ServerClockService);
 
@@ -488,10 +490,13 @@ export class HomePage {
     liveReads('follows', () => [this.store.subs]);
     // Its sections load later, but the answer comes with the first screen.
     this.store.need('markets');
+    // The filter in the header stands on them, and it comes with the first view.
+    if (this.session.signedIn()) void this.watchlists.load();
   }
 
   /** What stands above the day, and what the standfirst says. */
   protected readonly opening = [
+    { status: this.watchlists.state },
     this.store.portfolio,
     this.store.pnl,
     this.store.subs,

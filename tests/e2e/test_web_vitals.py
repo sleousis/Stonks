@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import pytest
@@ -21,6 +22,7 @@ from tests.e2e.conftest import CONSOLE_EVENTS, Visit, serve_stack
 from tests.e2e.perf_check import MAIN_PAGES
 from tests.e2e.serve import MODEL_UP_ENV
 from tests.e2e.stack import Stack, scheduler_alive
+from tests.e2e.test_journeys_ux_shell import _tickets as wait_for_ok
 from tests.e2e.web_vitals import (
     FAST_4G,
     OBSERVER,
@@ -69,8 +71,11 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     """A healthy install: the scheduler checks in and the model answers. On the
     shared stack both are down, and the line that says so pushes every page.
     Nothing between the server and the browser is changed, so a page loads
-    here as it does for a person: Today's first screen comes in pieces."""
+    here as it does for a person: Today's first screen comes in pieces. Two
+    orders wait for the trader's OK, the tallest block that opens Today."""
     for built in serve_stack(tmp_path_factory, name="steady", env={MODEL_UP_ENV: "1"}):
+        closes = datetime.now(UTC) + timedelta(days=2)
+        wait_for_ok(built, built.trader_portfolio, ["AAA.US", "BBB.US"], closes=closes)
         with scheduler_alive(built):
             yield built
 

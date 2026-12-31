@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   type Signal,
+  ViewEncapsulation,
   afterNextRender,
   computed,
   effect,
@@ -46,6 +47,8 @@ const waiting = (read: FirstRead): boolean => read.status() === 'loading';
   selector: 'app-first-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LoadingState],
+  // It also sets the height of the page around it, which a scoped style cannot reach.
+  encapsulation: ViewEncapsulation.None,
   template: `
     @if (!ready()) {
       <app-loading-state class="hold" [label]="label()" [rows]="rows()" />
@@ -54,16 +57,22 @@ const waiting = (read: FirstRead): boolean => read.status() === 'loading';
   `,
   styles: `
     /* The content lays itself out as a child of the page, as without this. */
-    :host,
-    .content {
+    app-first-view,
+    app-first-view > .content {
       display: contents;
     }
-    .content[hidden] {
+    app-first-view > .content[hidden] {
       display: none;
     }
-    .hold {
+    app-first-view > .hold {
       display: block;
       min-height: 100dvh;
+    }
+    /* A short page keeps a window's height too. Without it the footer slides
+       up into view when the skeleton goes. */
+    :has(> app-first-view) {
+      min-height: calc(100dvh - var(--chrome-h) - var(--rail-h) - 1px - 28px);
+      align-content: start;
     }
   `,
 })

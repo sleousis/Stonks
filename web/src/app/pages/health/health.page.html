@@ -36,7 +36,7 @@
 <app-first-view
   #first
   [label]="'Loading the dashboard' | t"
-  [reads]="[report, strategyCounts, lastRun, failedTicks, failedIngest, version]"
+  [reads]="[report, schedule, strategyCounts, lastRun, failedTicks, failedIngest, version]"
 >
   <!-- An old report, or one the server could not renew, is marked (REQ-OPS-HLT-18). -->
   @if (staleNote(); as note) {
