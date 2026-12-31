@@ -102,6 +102,11 @@ class OutcomeUnknown(ProviderUnavailable):
     """An order or a cancel got no clear answer: it may have gone out."""
 
 
+class MarketPaused(ProviderUnavailable):
+    """The exchange answered that it takes no such order in this market
+    now. Nothing was placed."""
+
+
 class EndpointRefused(ProviderError):
     """Stonks asked for an endpoint or an order field the exchange's
     profile does not list. Nothing was sent."""
@@ -206,6 +211,21 @@ class LibraryClient:
                 self._load_markets()
             return {s: m for s, m in self._x.markets.items() if m.get("spot")}
 
+    def refresh_markets(self) -> dict[str, Any]:
+        """:meth:`markets`, read from the exchange now."""
+        with self._lock:
+            self._call("markets", "load_markets", (True,), {}, write=False)
+            self._share_markets()
+        return self.markets()
+
+    def coin(self, code: str) -> str:
+        """The library's name of an asset the exchange calls ``code``
+        (``BTC`` for Kraken's ``XXBT``)."""
+        with self._lock:
+            if not self._x.markets:
+                self._load_markets()
+            return str(self._x.safe_currency_code(code))
+
     def close(self) -> None:
         session = getattr(self._x, "session", None)
         if session is not None:
@@ -222,6 +242,10 @@ class LibraryClient:
                 self._x.set_markets(known[1], known[2])
                 return
         self._call("markets", "load_markets", (), {}, write=False)
+        self._share_markets()
+
+    def _share_markets(self) -> None:
+        name = self.profile.name
         if self._shared_markets:
             with _markets_lock:
                 _markets[name] = (self._clock(), list(self._x.markets.values()), self._x.currencies)
@@ -304,7 +328,7 @@ class LibraryClient:
         if isinstance(exc, ccxt.AuthenticationError):
             return ProviderAuthError(f"{name} refused the key{said}")
         if isinstance(exc, ccxt.OnMaintenance):
-            return ProviderUnavailable(f"{name} takes no orders in this market now{said}")
+            return MarketPaused(f"{name} takes no orders in this market now{said}")
         if isinstance(exc, ccxt.OperationFailed):
             if write:
                 return OutcomeUnknown(f"{name} gave no clear answer to this {op}{said}")
@@ -412,4 +436,11 @@ def _wipe(exchange: Any) -> None:
         setattr(exchange, name, None)
 
 
-__all__ = ["TAG_FIELDS", "EndpointRefused", "LibraryClient", "OutcomeUnknown", "reset_markets"]
+__all__ = [
+    "TAG_FIELDS",
+    "EndpointRefused",
+    "LibraryClient",
+    "MarketPaused",
+    "OutcomeUnknown",
+    "reset_markets",
+]

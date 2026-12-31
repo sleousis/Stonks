@@ -20,6 +20,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from stonks.accounts import AccountsError, NotFound, Role, Scope
+from stonks.accounts.coins import QUOTE_CURRENCIES
 from stonks.app.bulk import BulkFailure
 from stonks.app.context import AppContext
 from stonks.app.errors import (
@@ -90,6 +91,9 @@ class ConnectWithKeysRequest(BaseModel):
     provider: str = Field(min_length=1, max_length=64)
     fields: dict[str, SecretStr] = Field(max_length=16)
     label: str | None = Field(default=None, max_length=120)
+    #: For a crypto exchange: the only currency coins are bought and sold in
+    #: (one of the provider's ``coin_currencies``). Omitted: EUR.
+    coin_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
 
 
 class StartPortalRequest(BaseModel):
@@ -132,6 +136,11 @@ class ExchangeEntityView(BaseModel):
     #: The exchange documents no way to ask what a key may do, so the
     #: trader confirms in writing that withdrawal is off.
     confirm_withdrawal: bool
+    #: What a connection may trade coins in, the default first.
+    coin_currencies: list[str]
+    #: A permission to give the key besides trading, in the exchange's own
+    #: words, so deposits and withdrawals are read. Null: none.
+    history_permission: str | None
 
     @classmethod
     def of(cls, provider: str) -> ExchangeEntityView | None:
@@ -147,6 +156,8 @@ class ExchangeEntityView(BaseModel):
             checked_on=profile.entity.checked_on,
             keys_url=profile.keys_url,
             confirm_withdrawal=not profile.reports_permissions,
+            coin_currencies=list(QUOTE_CURRENCIES),
+            history_permission=profile.movements_permission,
         )
 
 
@@ -216,6 +227,10 @@ class ExchangeStateView(BaseModel):
     #: Permissions to take off the key, in the exchange's own words.
     remove: list[str]
     needs_confirmation: bool
+    #: The permission to add to the key, in the exchange's own words, so
+    #: Stonks finds deposits, withdrawals and coins bought elsewhere. Null
+    #: when nothing is missing.
+    history_permission: str | None
     confirmed_at: UtcDatetime | None
     #: ``listed``, ``left`` or ``unread``. Null before the first reading.
     register_outcome: Literal["listed", "left", "unread"] | None
@@ -544,7 +559,13 @@ class ConnectionsAppService:
 
         def connect() -> ConnectionView:
             with self._service() as svc:
-                record = svc.connect_with_keys(scope, request.provider, fields, label=request.label)
+                record = svc.connect_with_keys(
+                    scope,
+                    request.provider,
+                    fields,
+                    label=request.label,
+                    coin_currency=request.coin_currency,
+                )
                 return _view(svc, record)
 
         return self._upstream(request.provider, connect)

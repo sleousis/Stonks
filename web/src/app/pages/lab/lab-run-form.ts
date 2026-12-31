@@ -28,6 +28,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { paramFields, rangeText } from '../../shared/ui/param-form/param-spec';
 import { AccountCurrencyField } from './account-currency-field';
+import { CoinFeesField } from './coin-fees-field';
 import { BenchmarkField } from './benchmark-field';
 import {
   type BenchmarkForm,
@@ -50,6 +51,7 @@ import {
   suiteTests,
   suitesFromPresets,
   withUnresolved,
+  hasCoin,
 } from './lab-requests';
 import { LockboxNote } from './lockbox-note';
 import { longRunHint } from './long-run';
@@ -106,6 +108,7 @@ export const FREE_PARAMS_LIMIT = 5;
     StrategyPicker,
     WindowFields,
     AccountCurrencyField,
+    CoinFeesField,
     BenchmarkField,
     HelpTip,
     PermissionNote,
@@ -120,6 +123,7 @@ export const FREE_PARAMS_LIMIT = 5;
   styleUrl: './lab-form.scss',
 })
 export class LabRunFormView {
+  protected readonly hasCoin = hasCoin;
   readonly classes = input.required<readonly StrategyClassInfo[]>();
   readonly intervals = input<readonly IntervalInfo[]>([]);
   /** Stored universes a run may use instead of typed tickers. */

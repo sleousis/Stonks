@@ -1702,6 +1702,7 @@ These risk rules act on books at a real broker and never drop a closing order. T
 | `capital_ramp` | `enabled` | Gross exposure capped at the owner's allocation and the account's net liquidation value. |
 | `live_notional_caps` | `max_order_notional`, `max_day_notional`, `max_user_day_notional`, `max_global_day_notional` | Opening orders clipped per order and per day. |
 | `live_share_caps` | `max_order_shares`, `per_instrument` | Opening orders clipped to a share count per order (REQ-EXEC-SAFE-11). The default of 1,000 shares can never be unset, and `per_instrument` only lowers it for named instruments. |
+| `coin_currency` | the portfolio's Coins choice | An opening order for a coin priced in another currency than the portfolio's is dropped. It acts on paper books too. With nothing chosen it does nothing. |
 | `first_real_orders` | none, always on | At an exchange with no test account, opening orders are cut to the exchange's smallest size until 10 real orders have filled. |
 | `price_band` | `band_pct`, `nbbo_band_pct`, `delayed_band_pct`, `max_gap_pct` | Every order gets a collared limit. An opening order is dropped when the price moved too far since the decision. |
 | `max_orders_per_run` | `max_opening_orders`, `max_closing_orders` | Opening orders over the limit are dropped. Too many closes open a `runaway` halt. |

@@ -44,6 +44,7 @@ from stonks.core.types import Order
 from stonks.core.zones import DEFAULT_ZONE, moment_text
 from stonks.execution.borrow import BorrowSource, is_hard_to_borrow
 from stonks.execution.brokers.symbols import is_crypto_ticker as has_coin_suffix
+from stonks.execution.refusals import PAUSED_SENTENCES
 from stonks.logging import get_logger
 from stonks.production.live.settings import CryptoSubmitSettings, SubmitSettings
 from stonks.store.state import SqliteState
@@ -449,6 +450,25 @@ def set_ticket_status(
     if not cur.rowcount:
         raise IllegalTicketTransition(f"ticket {ticket_id} changed while it was updated")
     return get_ticket(state, ticket_id)
+
+
+def note_waiting(state: SqliteState, ticket_id: str, reason: str | None, *, now: datetime) -> None:
+    """Say on an approved ticket why it has not gone out yet, or that
+    nothing holds it any more (``None``). It stays approved, and the note is
+    its reason when it expires (REQ-LEAD-COIN-10)."""
+    if reason is None:
+        marks = ", ".join("?" for _ in PAUSED_SENTENCES)
+        state.execute(
+            "UPDATE order_tickets SET status_reason = NULL, updated_at = ?"
+            f" WHERE id = ? AND status = 'approved' AND status_reason IN ({marks})",
+            [_iso(now), ticket_id, *PAUSED_SENTENCES],
+        )
+        return
+    state.execute(
+        "UPDATE order_tickets SET status_reason = ?, updated_at = ?"
+        " WHERE id = ? AND status = 'approved' AND status_reason IS NOT ?",
+        [reason, _iso(now), ticket_id, reason],
+    )
 
 
 def decide_tickets(

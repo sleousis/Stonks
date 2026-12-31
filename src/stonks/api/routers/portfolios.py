@@ -30,6 +30,7 @@ from stonks.app.portfolio_access import (
     TradingScopeUpdate,
     TradingScopeView,
 )
+from stonks.app.portfolio_coins import CoinHandover, PortfolioCoinsUpdate, PortfolioCoinsView
 from stonks.app.risk_limits import PortfolioLimitsUpdate, PortfolioLimitsView, RiskLimitsService
 from stonks.app.subscriptions import SubscribeRequest, SubscriptionUpdate, SubscriptionView
 from stonks.auth import Permission
@@ -215,6 +216,52 @@ def set_trading_scope(
     orders you place yourself and rebalance plans. Closing a position always
     passes. Needs a ``reason``. A broker portfolio needs the trader role."""
     return services.portfolio_access.set_scope(principal, portfolio_id, body)
+
+
+@router.get(
+    "/{portfolio_id}/coins",
+    response_model=PortfolioCoinsView,
+    operation_id="getPortfolioCoins",
+    dependencies=needs(Permission.READ),
+)
+def get_coins(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> PortfolioCoinsView:
+    """The currency one of your portfolios trades coins in, the exchange
+    whose fees they pay, and at a connected exchange every coin the account
+    holds, with the part Stonks never sells because it did not buy it."""
+    return services.portfolio_coins.view(principal, portfolio_id)
+
+
+@router.put(
+    "/{portfolio_id}/coins",
+    response_model=PortfolioCoinsView,
+    operation_id="setPortfolioCoins",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def set_coins(
+    portfolio_id: PortfolioId,
+    body: PortfolioCoinsUpdate,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> PortfolioCoinsView:
+    """Choose the currency coins trade in and the exchange whose fees they
+    pay. 409 for a portfolio at a connected exchange: it follows that one."""
+    return services.portfolio_coins.update(principal, portfolio_id, body)
+
+
+@router.post(
+    "/{portfolio_id}/coins/handover",
+    response_model=PortfolioCoinsView,
+    operation_id="handOverPortfolioCoin",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def hand_over_coin(
+    portfolio_id: PortfolioId, body: CoinHandover, services: ServicesDep, principal: PrincipalDep
+) -> PortfolioCoinsView:
+    """Let the portfolio's strategies manage a coin Stonks did not buy, so
+    they may sell it, or take it back. 409 for more than the account holds."""
+    return services.portfolio_coins.hand_over(principal, portfolio_id, body)
 
 
 @router.get(

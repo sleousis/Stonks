@@ -27,14 +27,22 @@ export const OUTCOME_LABELS: Record<string, string> = {
   held: msg('Held'),
 };
 
+/** Why the broker's sizes dropped an order (REQ-LEAD-COIN-11). */
+const LOT_REASONS: Record<string, string> = {
+  below_min_quantity: msg('Below the smallest order the broker takes.'),
+  below_min_value: msg('Worth less than the smallest order the broker takes.'),
+};
+
 /** The rule and quantities, or the weights, as one short line. */
 export function decisionDetail(d: TradeDecisionView): string {
   const x = d.detail ?? {};
   if ((d.step === 'risk_rule' || d.step === 'lots') && x['original_quantity'] != null) {
-    return t('{from} to {to} shares', {
+    const change = t('{from} to {to} shares', {
       from: String(x['original_quantity']),
       to: String(x['adjusted_quantity']),
     });
+    const least = LOT_REASONS[String(x['reason'] ?? '')];
+    return least ? `${change}. ${t(least)}` : change;
   }
   if (d.step === 'buffer' && x['target_weight'] != null) {
     const now = x['current_weight'];

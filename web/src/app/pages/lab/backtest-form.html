@@ -68,6 +68,13 @@
           <span class="error">{{ e }}</span>
         }
       </div>
+      @if (hasCoin(form())) {
+        <app-coin-fees-field
+          idPrefix="bt"
+          [value]="form().coinFees"
+          (picked)="patch({ coinFees: $event })"
+        />
+      }
       <app-account-currency-field
         idPrefix="bt"
         [value]="form().accountCurrency"

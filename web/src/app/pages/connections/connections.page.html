@@ -227,7 +227,31 @@
             >{{ 'Make a key at {broker}' | t: { broker: p.display_name }
             }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
           >
+          @if (e.history_permission; as permission) {
+            {{
+              'Also turn on "{permission}", so Stonks sees deposits, withdrawals and coins you buy yourself.'
+                | t: { permission }
+            }}
+          }
         </p>
+        <div class="field">
+          <label [for]="'key-' + p.name + '-currency'">{{ 'Buy and sell coins in' | t }}</label>
+          <select
+            class="input"
+            [id]="'key-' + p.name + '-currency'"
+            [attr.aria-describedby]="'key-' + p.name + '-currency-hint'"
+            (change)="coinCurrency.set($any($event.target).value)"
+          >
+            @for (c of e.coin_currencies; track c) {
+              <option [value]="c" [selected]="c === coinCurrency()">{{ c }}</option>
+            }
+          </select>
+          <p class="hint" [id]="'key-' + p.name + '-currency-hint'">
+            {{
+              'The currency you keep at the exchange. It stays the same for this connection.' | t
+            }}
+          </p>
+        </div>
       }
       @for (f of p.credential_fields; track f) {
         <div class="field">

@@ -491,6 +491,13 @@
             [error]="errors()['benchmarkTicker'] ?? null"
             (patch)="patch($event)"
           />
+          @if (hasCoin(form())) {
+            <app-coin-fees-field
+              idPrefix="lr"
+              [value]="form().coinFees"
+              (picked)="patch({ coinFees: $event })"
+            />
+          }
           <app-account-currency-field
             idPrefix="lr"
             [value]="form().accountCurrency"

@@ -31,32 +31,39 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.brokers.base import (
     QTY_EPSILON,
+    BrokerError,
     BrokerOpenOrder,
     BrokerOrderState,
     BrokerUnavailableError,
     LiveAccountState,
     LookupPlace,
+    MarketState,
+    MarketStateSource,
     OrderRejectedError,
     Quote,
     StopSupport,
+    refuse_paused,
     stop_support_of,
 )
 from stonks.logging import get_logger
 
 if TYPE_CHECKING:
+    from stonks.portfolio.lots import InstrumentLot
     from stonks.store.state import SqliteState
 
 __all__ = [
     "MarketTerms",
     "PracticeBroker",
     "PracticeVenue",
+    "exchange_lots",
+    "on_steps",
     "open_practice_book",
     "smallest_order",
 ]
@@ -110,12 +117,37 @@ class PracticeVenue(Protocol):
         ...
 
 
-def _steps(value: float, step: float, rounding: str) -> float:
-    """``value`` on the grid of ``step``, in decimals so 0.1 stays 0.1."""
+def on_steps(value: float, step: float, rounding: str) -> float:
+    """``value`` on the grid of ``step``, in decimals so 0.1 stays 0.1. What
+    float sums leave after the twelfth place is noise, not a part of it."""
     if step <= 0:
         return value
     size = Decimal(str(step))
-    return float((Decimal(str(value)) / size).to_integral_value(rounding=rounding) * size)
+    return float(
+        (Decimal(str(round(value, 12))) / size).to_integral_value(rounding=rounding) * size
+    )
+
+
+def exchange_lots(venue: PracticeVenue, tickers: Sequence[str]) -> dict[str, InstrumentLot]:
+    """The current step and smallest order of each coin ``venue`` trades. A
+    coin it lists in no market, or gives no numbers for, is left out."""
+    from stonks.portfolio.lots import InstrumentLot
+
+    out: dict[str, InstrumentLot] = {}
+    for ticker in tickers:
+        try:
+            terms = venue.market_terms(ticker)
+        except BrokerError as exc:
+            _log.warning("practice.no_terms", ticker=ticker, error=str(exc))
+            continue
+        out[ticker] = InstrumentLot(
+            fractional=True,
+            step=terms.quantity_step or None,
+            min_quantity=terms.min_quantity or None,
+            min_notional=terms.min_cost or None,
+            exact=True,
+        )
+    return out
 
 
 def smallest_order(terms: MarketTerms, price: float, *, headroom: float = 0.10) -> float:
@@ -125,7 +157,7 @@ def smallest_order(terms: MarketTerms, price: float, *, headroom: float = 0.10) 
     if price <= 0 or not math.isfinite(price):
         raise ValueError("the smallest order needs a price")
     by_value = terms.min_cost * (1.0 + headroom) / price
-    size = _steps(max(terms.min_quantity, by_value), terms.quantity_step, ROUND_CEILING)
+    size = on_steps(max(terms.min_quantity, by_value), terms.quantity_step, ROUND_CEILING)
     return size if size > 0 else terms.quantity_step
 
 
@@ -210,15 +242,18 @@ class PracticeBroker:
         self._venue.check_rules(order)
         if self._row(order.client_id) is not None:
             return None  # a repeat is a no-op, as the Broker contract asks
+        if isinstance(self._venue, MarketStateSource):
+            refuse_paused(self._venue, order)  # practice waits where a real order would
         terms = self._venue.market_terms(order.ticker)
         quote = self._quote(order.ticker)
         ask, bid = quote
-        quantity = _steps(order.quantity, terms.quantity_step, ROUND_FLOOR)
+        quantity = on_steps(order.quantity, terms.quantity_step, ROUND_FLOOR)
         limit = None
         if order.order_type == "limit":
             if order.limit_price is None or order.limit_price <= 0:
                 raise OrderRejectedError("a limit order needs a price")
-            limit = _steps(order.limit_price, terms.price_step, ROUND_HALF_UP)
+            rounding = ROUND_FLOOR if order.side == "buy" else ROUND_CEILING
+            limit = on_steps(order.limit_price, terms.price_step, rounding)
         now_price = ask if order.side == "buy" else bid
         crosses = limit is None or _reached(order.side, limit, ask, bid)
         price = now_price if crosses or limit is None else limit
@@ -331,6 +366,16 @@ class PracticeBroker:
 
     def quotes(self, tickers: Sequence[str]) -> Mapping[str, Quote]:
         return self._venue.quotes(tickers)
+
+    def market_states(self, tickers: Sequence[str]) -> Mapping[str, MarketState]:
+        """The exchange's own answer: practice waits where it is closed."""
+        if not isinstance(self._venue, MarketStateSource):
+            return {}
+        return self._venue.market_states(tickers)
+
+    def lot_specs(self, tickers: Sequence[str]) -> Mapping[str, InstrumentLot]:
+        """The exchange's own steps and smallest orders."""
+        return exchange_lots(self._venue, tickers)
 
     def close(self) -> None:
         self._real.close()

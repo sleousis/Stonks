@@ -27,6 +27,10 @@ The rule, per order, for a whole-lot asset class:
   spends more cash or takes more risk than was decided;
 - an order below one lot is skipped.
 
+A crypto exchange takes nothing but its own steps and minimums, so its
+answers are ``exact``: a close of the whole position is rounded down and
+held to the smallest order as well (REQ-LEAD-COIN-11).
+
 Which profile a book uses:
 
 - backtests, the lab and paper books: ``[backtest.lots] profile``, one
@@ -63,7 +67,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -144,6 +148,9 @@ class InstrumentLot:
     step: float | None = None
     min_quantity: float | None = None
     min_notional: float | None = None
+    #: A close of the whole position is rounded and held to the smallest
+    #: order too. A crypto exchange refuses anything else (REQ-LEAD-COIN-11).
+    exact: bool = False
 
     def __post_init__(self) -> None:
         for name in ("step", "min_quantity", "min_notional"):
@@ -236,6 +243,10 @@ class LotSettings(BaseModel):
         return LotRule(LOT_PROFILES[name], dict(self.lot_sizes))
 
 
+#: The smallest order that dropped one: an amount, or a value.
+SkipReason = Literal["below_min_quantity", "below_min_value"]
+
+
 @dataclass(frozen=True)
 class LotChange:
     """One order the rule rounded (``sized > 0``) or skipped (``sized == 0``)."""
@@ -246,6 +257,8 @@ class LotChange:
     requested: float
     sized: float
     price: float
+    #: Why the order was dropped, when a smallest order of the broker did it.
+    reason: SkipReason | None = None
 
     @property
     def skipped(self) -> bool:
@@ -283,6 +296,9 @@ class LotResult:
             out["lot_skipped"] = skipped
         if rounded:
             out["lot_rounded"] = rounded
+        for c in self.changes:
+            if c.reason is not None:
+                out.setdefault(f"lot_{c.reason}", []).append(c.ticker)
         return out
 
 
@@ -324,22 +340,31 @@ class LotRule:
     ) -> float:
         """``quantity`` rounded down to what the broker takes; 0 when it is
         below the smallest order."""
+        return self.fit(ticker, asset_class, quantity, price)[0]
+
+    def fit(
+        self, ticker: str, asset_class: str | None, quantity: float, price: float | None
+    ) -> tuple[float, SkipReason | None]:
+        """:meth:`quantity`, and which smallest order dropped it."""
         spec = self.spec(ticker, asset_class)
         sized = quantity
+        # noise of the division, small enough that a coin never rounds up
+        noise = _EPS if not spec.exact else 1e-12 * max(1.0, quantity / (spec.step or 1.0))
         if spec.step is not None:
-            sized = round(math.floor(quantity / spec.step + _EPS) * spec.step, 12)
+            sized = round(math.floor(quantity / spec.step + noise) * spec.step, 12)
+        smallest = spec.min_quantity
+        if smallest is not None and sized < smallest - _EPS * min(1.0, smallest):
+            return 0.0, "below_min_quantity"
         if sized <= 0:
-            return 0.0
-        if spec.min_quantity is not None and sized < spec.min_quantity - _EPS:
-            return 0.0
+            return 0.0, None
         if (
             spec.min_notional is not None
             and price is not None
             and math.isfinite(price)
             and sized * price < spec.min_notional - _EPS
         ):
-            return 0.0
-        return sized
+            return 0.0, "below_min_value"
+        return sized, None
 
     def size(
         self,
@@ -362,11 +387,11 @@ class LotRule:
         for order in requested:
             spec = self.spec(order.ticker, asset_classes.get(order.ticker))
             plain = spec.step is None and spec.min_quantity is None and spec.min_notional is None
-            if plain or _closes_all(order, positions):
+            if plain or (not spec.exact and _closes_all(order, positions)):
                 out.append(order)
                 continue
             price = prices.get(order.ticker)
-            sized = self.quantity(
+            sized, why = self.fit(
                 order.ticker, asset_classes.get(order.ticker), order.quantity, price
             )
             if sized > 0 and abs(sized - order.quantity) <= _EPS * max(1.0, order.quantity):
@@ -381,6 +406,7 @@ class LotRule:
                     requested=order.quantity,
                     sized=max(sized, 0.0),
                     price=float(price) if price is not None and math.isfinite(price) else 0.0,
+                    reason=why,
                 )
             )
             if sized > 0:

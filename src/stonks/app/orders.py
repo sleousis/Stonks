@@ -206,7 +206,8 @@ def _filled(state: Any, client_ids: list[str]) -> dict[str, tuple[float, float]]
         return {}
     marks = ", ".join("?" for _ in client_ids)
     rows = state.sql(
-        "SELECT order_client_id AS cid, SUM(quantity) AS qty, SUM(quantity * price) AS notional"
+        "SELECT order_client_id AS cid, SUM(quantity + fee_units) AS qty,"
+        " SUM((quantity + fee_units) * price) AS notional"
         f" FROM fills WHERE order_client_id IN ({marks}) GROUP BY order_client_id",
         client_ids,
     )

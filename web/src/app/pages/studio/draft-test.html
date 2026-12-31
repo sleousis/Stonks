@@ -137,6 +137,9 @@
           (change)="initialCash.set(numberValue($any($event.target).value, 10000))"
         />
       </div>
+      @if (hasCoin()) {
+        <app-coin-fees-field idPrefix="t" [value]="coinFees()" (picked)="coinFees.set($event)" />
+      }
       <app-account-currency-field
         idPrefix="t"
         [value]="accountCurrency()"

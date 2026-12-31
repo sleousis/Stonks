@@ -308,7 +308,7 @@ class IntradayRouter:
         if current == "unknown" or not isinstance(self.broker, OrderCanceller):
             return None
         booked = self.state.sql(
-            "SELECT COALESCE(SUM(quantity), 0) AS qty FROM fills WHERE order_client_id = ?",
+            "SELECT COALESCE(SUM(quantity + fee_units), 0) AS qty FROM fills WHERE order_client_id = ?",
             [client_id],
         )[0]["qty"]
         self.broker.cancel_order(client_id)

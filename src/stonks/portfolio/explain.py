@@ -267,6 +267,7 @@ def _decide(
                 "side": lot.side,
                 "original_quantity": lot.requested,
                 "adjusted_quantity": lot.sized,
+                **({"reason": lot.reason} if lot.reason is not None else {}),
             },
         )
     if final:

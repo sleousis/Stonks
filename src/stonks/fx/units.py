@@ -10,6 +10,7 @@ converts other currencies into its own (:mod:`stonks.fx.account`).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -19,6 +20,7 @@ import pandas as pd
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx.rates import normalize_currency, quote_code
 
+_COIN = re.compile(r"^[A-Z0-9]+-([A-Z0-9]+)\.CC$")
 #: The bar columns that hold a price (the rest, such as volume, never scale).
 PRICE_COLUMNS = ("open", "high", "low", "close", "adj_close", "vwap")
 
@@ -48,11 +50,14 @@ def _stored_codes(lake: Any, tickers: Iterable[str]) -> dict[str, str]:
         "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
         [wanted],
     )
+    # a coin's name says what its price is in, whatever a vendor filed it
+    # under: a USD or stablecoin price is never a EUR one (REQ-LEAD-COIN-13)
+    named = {t: m.group(1) for t in wanted if (m := _COIN.match(t)) is not None}
     return {
         str(r["id"]): r["currency"].strip()
         for r in df.to_dict("records")
         if isinstance(r["currency"], str) and r["currency"].strip()
-    }
+    } | named
 
 
 def price_scales(lake: Any, tickers: Iterable[str]) -> dict[str, float]:

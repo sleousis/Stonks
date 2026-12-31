@@ -62,6 +62,8 @@ export const KRAKEN: ProviderView = {
     checked_on: '2026-12-25',
     keys_url: 'https://www.kraken.com/u/security/api',
     confirm_withdrawal: false,
+    coin_currencies: ['EUR', 'USD', 'GBP', 'CHF'],
+    history_permission: 'Query ledger entries',
   },
 };
 
@@ -75,6 +77,7 @@ export function exchangeState(over: Partial<ExchangeStateView> = {}): ExchangeSt
     key_checked_at: '2026-12-25T09:00:00Z',
     remove: [],
     needs_confirmation: false,
+    history_permission: null,
     confirmed_at: null,
     register_outcome: 'listed',
     register_checked_at: '2026-12-25T09:00:00Z',

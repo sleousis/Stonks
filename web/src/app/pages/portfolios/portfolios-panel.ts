@@ -18,6 +18,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate, formatMoney } from '../../core/format/format';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
+import { CoinsSheet } from './coins-sheet';
 import { IntradaySheet } from './intraday-sheet';
 import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
 import { PortfolioLimitsSheet } from './portfolio-limits-sheet';
@@ -101,6 +102,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
     Sheet,
     ShareSheet,
     TradingScopeSheet,
+    CoinsSheet,
     IntradaySheet,
     PortfolioLimitsSheet,
     EmptyState,
@@ -234,6 +236,15 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 >
                   {{ 'What it may trade' | t }}
                 </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
+                  [disabled]="!canPractise() || p.status === 'archived'"
+                  [attr.aria-label]="'Coins in {name}' | t: { name: p.name }"
+                  (click)="coinsSheet.open(p)"
+                >
+                  {{ 'Coins' | t }}
+                </button>
                 @if (!atBroker(p)) {
                   <button
                     type="button"
@@ -340,6 +351,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
     </section>
 
     <app-trading-scope-sheet #scopeSheet />
+    <app-coins-sheet #coinsSheet />
     <app-intraday-sheet #intradaySheet (changed)="intradayChanged.emit()" />
     <app-portfolio-limits-sheet #limitsSheet />
     <app-share-sheet #shareSheet />

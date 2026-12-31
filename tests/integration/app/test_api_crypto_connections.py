@@ -76,6 +76,65 @@ def test_the_provider_names_the_company_behind_it(client):
     assert by_name["fake"]["exchange"] is None
 
 
+def test_the_currency_is_chosen_at_connect_and_coins_can_be_handed_over(client, kraken):
+    """REQ-LEAD-COIN-1, -13 and -17 over the API."""
+    providers = client.get("/api/connections/providers", headers=AUTH).json()
+    offered = next(p for p in providers if p["name"] == "kraken")["exchange"]
+    assert offered["coin_currencies"][0] == "EUR"
+    assert offered["history_permission"] == "Query ledger entries"
+
+    body = _connect(client).json()
+    assert body["exchange"]["history_permission"] == "Query ledger entries"  # TRADING_KEY lacks it
+    accounts = client.get(f"/api/connections/{body['id']}/accounts", headers=AUTH).json()
+    rows = accounts["items"] if isinstance(accounts, dict) else accounts
+    url = f"/api/portfolios/{rows[0]['portfolio_id']}/coins"
+    synced = client.post(f"/api/connections/{body['id']}/sync", headers=AUTH)
+    assert synced.json()["status"] == "ok", synced.text
+
+    view = client.get(url, headers=AUTH).json()
+    assert (view["exchange"], view["quote_currency"], view["fee_exchange"]) == (
+        "Kraken", "EUR", "kraken",
+    )  # fmt: skip
+    (coin,) = view["holdings"]
+    assert (coin["ticker"], coin["outside"], coin["managed"]) == ("BTC-EUR.CC", 0.5, 0.0)
+    assert client.put(url, json={"quote_currency": "USD"}, headers=AUTH).status_code == 409
+
+    ask = {"ticker": "BTC-EUR.CC", "quantity": 0.5, "action": "adopt"}
+    over = client.post(f"{url}/handover", json=ask | {"quantity": 1}, headers=AUTH)
+    assert over.status_code == 409
+    (coin,) = client.post(f"{url}/handover", json=ask, headers=AUTH).json()["holdings"]
+    assert (coin["outside"], coin["adopted"]) == (0.0, 0.5)
+
+
+def test_a_paper_portfolio_chooses_and_a_test_of_a_coin_pays_that_exchange(client):
+    """REQ-LEAD-COIN-1: queued with the exchange of the caller's portfolio."""
+    from stonks.app.lab import BacktestRequest
+
+    names = [f["name"] for f in client.get("/api/lab/crypto-exchanges", headers=AUTH).json()]
+    assert {"kraken", "bitvavo_eur", "ibkr_crypto"} <= set(names)
+    url = "/api/portfolios/pf_default/coins"
+    assert client.get(url, headers=AUTH).json()["fee_exchange"] is None
+    saved = client.put(
+        url, json={"quote_currency": "EUR", "fee_exchange": "bitvavo_eur"}, headers=AUTH
+    )
+    assert saved.json()["fee_exchange"] == "bitvavo_eur"
+    assert client.put(url, json={"fee_exchange": "nobody"}, headers=AUTH).status_code == 409
+
+    lab = client.app.state.services.lab
+    base = {
+        "strategy": {"class_path": "stonks.strategies.examples.momentum:Momentum"},
+        "start": "2024-01-01", "end": "2025-01-01",
+    }  # fmt: skip
+    coin = BacktestRequest(universe=["BTC-EUR.CC"], **base)
+    assert lab.portfolio_fees(coin, DEFAULT_OWNER_ID).crypto_exchange == "bitvavo_eur"
+    share = BacktestRequest(universe=["AAPL.US"], **base)
+    assert lab.portfolio_fees(share, DEFAULT_OWNER_ID).crypto_exchange is None
+    flat = BacktestRequest(universe=["BTC-EUR.CC"], fee_per_trade=1.0, **base)
+    assert lab.portfolio_fees(flat, DEFAULT_OWNER_ID).crypto_exchange is None
+    named = BacktestRequest(universe=["BTC-EUR.CC"], crypto_exchange="kraken", **base)
+    assert lab.portfolio_fees(named, DEFAULT_OWNER_ID).crypto_exchange == "kraken"
+
+
 def test_a_key_that_can_withdraw_is_refused_with_what_to_remove(client, kraken):
     kraken.permissions = (*TRADING_KEY, "withdraw-funds")
     resp = _connect(client)

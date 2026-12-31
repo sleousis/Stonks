@@ -69,6 +69,7 @@ from typing import Any, Literal, cast, get_args
 from urllib.parse import quote
 
 from stonks.accounts.book import BookSpec
+from stonks.accounts.coins import coin_costs, coin_settings
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
 from stonks.accounts.models import Portfolio as AccountPortfolio
 from stonks.accounts.paper import ensure_paper_account, paper_account_id
@@ -1449,6 +1450,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     portfolio_id = book.portfolio_id
     scope = portfolio_id if run.scoped else None
     log = log.bind(portfolio_id=portfolio_id) if not book.legacy else log
+    # REQ-LEAD-COIN-1: its coins pay the fees of the exchange it uses
+    settings = replace(settings, costs=coin_costs(state, portfolio_id, settings.costs))
     universe = (
         list(book.spec.universe)
         if book.spec.universe is not None
@@ -1926,6 +1929,18 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             risk_context = replace(
                 risk_context, margin=margin, borrow=borrow or risk_context.borrow
             )
+    coins_in = coin_settings(state, portfolio_id).quote_currency
+    if coins_in is not None:  # REQ-LEAD-COIN-13
+        base = risk_context or RiskContext(
+            portfolio=portfolio,
+            prices=prices,
+            asset_classes=asset_classes,
+            policy=book.spec.risk,
+            portfolio_id=portfolio_id,
+            as_of=as_of,
+            allow_short=book.spec.allow_short,
+        )
+        risk_context = replace(base, coin_currency=coins_in)
     #: The broker's own borrow source (19.14), read once per book.
     located: BorrowSource | None = None
     if external or settings.paper_controls:

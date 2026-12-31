@@ -32,6 +32,9 @@ const LOOKS: Record<TicketStatus, TicketStatusLook> = {
   failed: { label: msg('Refused by the broker'), tone: 'negative', form: 'receipt' },
 };
 
+/** The server's reason for a ticket that ran out of time and nothing else. */
+const DEADLINE = 'not sent by the submit deadline';
+
 /** An approved ticket a halt holds back: nothing is sent until it ends. */
 const HELD: TicketStatusLook = { label: msg('Held'), tone: 'warn', form: 'lamp' };
 
@@ -200,19 +203,31 @@ export function ticketStatusDetail(
       return holdWords(ticket.hold, fromPlan(ticket)) ?? t('Waiting for you.');
     case 'approved': {
       const halt = haltHolding(halts, ticket, meId);
-      return halt
-        ? t('Held by {halt}. Nothing is sent until it ends.', { halt: haltKindText(halt.kind) })
-        : decidedWhere(ticket)
-          ? t('Approved {where}. It goes to your broker before the open.', {
-              where: decidedWhere(ticket),
-            })
-          : t('Approved. It goes to your broker before the open.');
+      if (halt)
+        return t('Held by {halt}. Nothing is sent until it ends.', {
+          halt: haltKindText(halt.kind),
+        });
+      // The exchange paused the market. Stonks asks again until the ticket expires.
+      if (ticket.status_reason)
+        return `${brokerWords(ticket.status_reason)} ${t('Stonks tries again until {time}.', {
+          time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
+        })}`;
+      return decidedWhere(ticket)
+        ? t('Approved {where}. It goes to your broker before the open.', {
+            where: decidedWhere(ticket),
+          })
+        : t('Approved. It goes to your broker before the open.');
     }
     case 'submitted':
       return ticket.submitted_at
         ? t('Sent to your broker {time}.', { time: formatDateTime(ticket.submitted_at) })
         : t('Sent to your broker.');
     case 'expired':
+      if (ticket.decided_at && ticket.status_reason && ticket.status_reason !== DEADLINE)
+        return t('Expired {time}. {why}', {
+          time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
+          why: brokerWords(ticket.status_reason),
+        });
       return t('Expired {time} without approval. Nothing was sent.', {
         time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
       });

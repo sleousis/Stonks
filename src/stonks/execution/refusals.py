@@ -53,6 +53,11 @@ RefusalReason = Literal[
     "stage_unknown",
     "not_recorded",
     "incomplete",
+    "market_paused",
+    "market_limit_only",
+    "market_sells_only",
+    "market_maintenance",
+    "market_unread",
 ]
 
 SENTENCES: Mapping[RefusalReason, str] = {
@@ -101,7 +106,20 @@ SENTENCES: Mapping[RefusalReason, str] = {
     ),
     "not_recorded": "Stonks could not save this order first, so it was not sent.",
     "incomplete": "The order was not complete, so it was not sent.",
+    "market_paused": "The exchange takes no new orders in this market for now. Nothing was sent.",
+    "market_limit_only": (
+        "The exchange takes only limit orders in this market for now. Nothing was sent."
+    ),
+    "market_sells_only": "The exchange takes only sells in this market for now. Nothing was sent.",
+    "market_maintenance": "The exchange is down for maintenance. Nothing was sent.",
+    "market_unread": ("The exchange did not say whether this market is open, so nothing was sent."),
 }
+
+#: The sentences of a market the exchange paused (REQ-LEAD-COIN-10). The
+#: order never left, so it may go out again under its own id.
+PAUSED_SENTENCES: frozenset[str] = frozenset(
+    words for reason, words in SENTENCES.items() if reason.startswith("market_")
+)
 
 #: The broker refused and said nothing.
 NO_REASON = "The broker gave no reason."
@@ -220,6 +238,7 @@ def _quote(raw: str | None) -> str:
 
 __all__ = [
     "NO_REASON",
+    "PAUSED_SENTENCES",
     "QUOTED_REASON",
     "QUOTE_MAX",
     "SENTENCES",

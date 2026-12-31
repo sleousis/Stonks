@@ -29,8 +29,10 @@ import {
   buildBacktestRequest,
   defaultBacktestForm,
   withUnresolved,
+  hasCoin,
 } from './lab-requests';
 import { AccountCurrencyField } from './account-currency-field';
+import { CoinFeesField } from './coin-fees-field';
 import { BenchmarkField } from './benchmark-field';
 import { CostField } from './cost-field';
 import { StrategyPicker } from './strategy-picker';
@@ -46,6 +48,7 @@ import { WindowFields } from './window-fields';
     ParamForm,
     WindowFields,
     AccountCurrencyField,
+    CoinFeesField,
     BenchmarkField,
     CostField,
     PermissionNote,
@@ -55,6 +58,7 @@ import { WindowFields } from './window-fields';
   styleUrl: './lab-form.scss',
 })
 export class BacktestFormView {
+  protected readonly hasCoin = hasCoin;
   readonly classes = input.required<readonly StrategyClassInfo[]>();
   readonly intervals = input<readonly IntervalInfo[]>([]);
   readonly costModels = input<readonly CostModelPreset[]>([]);

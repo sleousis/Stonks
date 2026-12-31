@@ -56,6 +56,8 @@ export interface CostForm {
 /** The one currency a test keeps its money in ('' = the server picks). */
 export interface CurrencyForm {
   accountCurrency: string;
+  /** The exchange whose fees coins pay ('' = the one of the person's portfolio). */
+  coinFees: string;
 }
 
 export interface BacktestForm extends WindowForm, BenchmarkForm, CurrencyForm, CostForm {
@@ -252,6 +254,7 @@ export function defaultBacktestForm(today?: Date): BacktestForm {
     benchmark: 'default',
     benchmarkTicker: '',
     accountCurrency: '',
+    coinFees: '',
   };
 }
 
@@ -293,6 +296,7 @@ export function defaultLabRunForm(today?: Date, lockboxStart?: string | null): L
     benchmark: 'default',
     benchmarkTicker: '',
     accountCurrency: '',
+    coinFees: '',
     universeId: '',
     ensureData: false,
   };
@@ -411,6 +415,16 @@ export function labCostFields(f: CostForm): Pick<LabRunRequest, 'cost_model'> {
   return f.cost === 'configured' || f.cost === 'flat' ? {} : { cost_model: f.cost };
 }
 
+/** Whether a test may trade coins: a list of its own can hold one. Flat costs replace every fee. */
+export function hasCoin(f: { tickers: string; universeId?: string; cost?: CostChoice }): boolean {
+  return f.cost !== 'flat' && (!!f.universeId || parseTickers(f.tickers).some(isCoin));
+}
+
+/** Whether a ticker is a coin (`BTC-EUR.CC`). */
+export function isCoin(ticker: string): boolean {
+  return ticker.trim().toUpperCase().endsWith('.CC');
+}
+
 /** One line under the cost field saying what the choice charges. */
 export function costHint(cost: CostChoice, presets: readonly CostModelPreset[]): string {
   if (cost === 'configured') return t('The fees and slippage your admin set up for backtests.');
@@ -508,6 +522,7 @@ export function buildBacktestRequest(
   const benchmark = benchmarkValue(f);
   if (benchmark) body.benchmark = benchmark;
   if (f.accountCurrency) body.account_currency = f.accountCurrency;
+  if (f.coinFees && hasCoin(f)) body.crypto_exchange = f.coinFees;
   return body;
 }
 
@@ -553,6 +568,7 @@ export function buildLabRunRequest(
   const benchmark = benchmarkValue(f);
   if (benchmark) body.benchmark = benchmark;
   if (f.accountCurrency) body.account_currency = f.accountCurrency;
+  if (f.coinFees && hasCoin(f)) body.crypto_exchange = f.coinFees;
 
   if (f.register) {
     if (f.registerIfPasses) body.register_if_passes = true;
@@ -671,6 +687,7 @@ export function formFromRequest(
   }
   const currency = r['account_currency'];
   if (str(currency) && /^[A-Z]{3}$/.test(currency)) f.accountCurrency = currency;
+  if (str(r['crypto_exchange'])) f.coinFees = r['crypto_exchange'];
   if (r['register_if_passes'] === true || r['register_strategy'] === true) {
     f.register = true;
     f.registerIfPasses = r['register_if_passes'] === true;

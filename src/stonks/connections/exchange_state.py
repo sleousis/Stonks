@@ -43,6 +43,10 @@ class ExchangeState:
     remove: tuple[str, ...]
     #: The exchange cannot be asked, and the trader has not confirmed yet.
     needs_confirmation: bool
+    #: The permission to add, so deposits, withdrawals and coins bought
+    #: outside Stonks are read, in the exchange's own words. ``None``: the
+    #: key has it (REQ-LEAD-COIN-17).
+    history_permission: str | None
     confirmed_at: datetime | None
     register_outcome: RegisterOutcome | None
     register_checked_at: datetime | None
@@ -91,6 +95,11 @@ def exchange_state(
         key_outcome=newest.outcome if newest is not None else None,
         key_checked_at=newest.checked_at if newest is not None else None,
         remove=answered.remove if answered is not None else (),
+        history_permission=(
+            profile.movements_permission
+            if answered is not None and profile.movements_missing(answered.permissions)
+            else None
+        ),
         needs_confirmation=not profile.reports_permissions and confirmed is None,
         confirmed_at=confirmed,
         register_outcome=reading.outcome if reading is not None else None,

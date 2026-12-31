@@ -31,6 +31,7 @@ from stonks.app.lab import (
 from stonks.app.lab_lockbox import LockboxView
 from stonks.app.lab_partial import LabRunPartial, lab_run_partial
 from stonks.app.lab_trials import LabRunTrials, lab_run_trials
+from stonks.app.portfolio_coins import CryptoFeesView, crypto_fee_views
 from stonks.app.sweep import SweepRequest, SweepResultView
 from stonks.auth import Permission, require
 from stonks.ingest.ensure import EnsureReport
@@ -218,6 +219,17 @@ def get_lab_ensure_result(
 def list_cost_models(services: ServicesDep) -> list[CostModelPreset]:
     """Transaction-cost presets a backtest request can name in ``cost_model``."""
     return services.lab.cost_models()
+
+
+@router.get(
+    "/crypto-exchanges",
+    response_model=list[CryptoFeesView],
+    operation_id="listCryptoExchangeFees",
+)
+def list_crypto_exchanges() -> list[CryptoFeesView]:
+    """The exchanges a request can name in ``crypto_exchange``, with the
+    first-tier fees its coins then pay."""
+    return crypto_fee_views()
 
 
 @router.get(

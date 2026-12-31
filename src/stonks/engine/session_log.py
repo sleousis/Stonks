@@ -194,6 +194,7 @@ def _book_out(book: StepBook) -> dict[str, Any]:
         "allow_short": book.allow_short,
         "sessions": book.sessions.model_dump(mode="json") if book.sessions else None,
         "tickers": sorted(book.tickers) if book.tickers is not None else None,
+        "coin_currency": book.coin_currency,
     }
 
 
@@ -210,6 +211,7 @@ def _book_in(raw: dict[str, Any]) -> StepBook:
         allow_short=raw["allow_short"],
         sessions=SessionRules.model_validate(raw["sessions"]) if raw["sessions"] else None,
         tickers=frozenset(raw["tickers"]) if raw["tickers"] is not None else None,
+        coin_currency=raw.get("coin_currency"),
     )
 
 

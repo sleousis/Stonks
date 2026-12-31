@@ -893,7 +893,7 @@ class ManualOrdersService:
 def _filled(state: SqliteState, client_id: str) -> float:
     """What has filled of an order so far."""
     rows = state.sql(
-        "SELECT COALESCE(SUM(quantity), 0) AS qty FROM fills WHERE order_client_id = ?",
+        "SELECT COALESCE(SUM(quantity + fee_units), 0) AS qty FROM fills WHERE order_client_id = ?",
         [client_id],
     )
     return float(rows[0]["qty"])

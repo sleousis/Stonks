@@ -15,13 +15,13 @@ from __future__ import annotations
 import re
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from stonks.connections.base import KeyReading, RateLimit
-from stonks.execution.brokers.base import LookupPlace
+from stonks.execution.brokers.base import LookupPlace, MarketStatus
 
 if TYPE_CHECKING:
     from stonks.execution.brokers.crypto.library import LibraryClient
@@ -76,6 +76,36 @@ class KeyInfo:
     account_ref: str | None = None
 
 
+@dataclass(frozen=True)
+class OrderFee:
+    """What one order paid so far (REQ-LEAD-COIN-12)."""
+
+    #: The whole fee in the quote currency, a part taken in the coin at the
+    #: price of the fill.
+    money: float = 0.0
+    #: The part the exchange took in the coin itself.
+    units: float = 0.0
+
+
+@dataclass(frozen=True)
+class Movement:
+    """One change of the account's balance (REQ-LEAD-COIN-17). A purchase
+    with the exchange's own buy button is two of them with one ``group``. Of
+    a trade only the row that says its fee was taken in the coin is needed,
+    and ``group`` is the trade's id."""
+
+    id: str
+    group: str
+    kind: Literal["deposit", "withdrawal", "reward", "swap", "trade", "transfer", "other"]
+    #: The coin or currency, by the library's name.
+    asset: str
+    #: Signed, the fee included: what the balance changed by.
+    amount: float
+    #: The part of it the exchange kept.
+    fee: float
+    at: datetime
+
+
 class ExchangeProfile(ABC):
     """One exchange. Every attribute without a default must be set."""
 
@@ -121,6 +151,15 @@ class ExchangeProfile(ABC):
     #: (REQ-LEAD-BRK-4), so a profile that says nothing keeps it unknown.
     lookup_covers: ClassVar[frozenset[LookupPlace]] = frozenset()
 
+    #: The order fields Stonks adds to every order, so the exchange takes its
+    #: fee in the quote currency where it offers the choice.
+    order_extras: ClassVar[Mapping[str, str]] = {}
+    #: The permission a key needs for :meth:`movements`, in the words of the
+    #: exchange's key page. ``None``: the exchange has no such list.
+    movements_permission: ClassVar[str | None] = None
+    #: The same permission as the exchange names it when asked about a key.
+    movements_key: ClassVar[str | None] = None
+
     @property
     def checks_orders(self) -> bool:
         return bool(self.check_only)
@@ -148,6 +187,42 @@ class ExchangeProfile(ABC):
                 if order.get("clientOrderId") == ref:
                     return order
         return None
+
+    def market_states(
+        self, client: LibraryClient, markets: Sequence[str]
+    ) -> dict[str, MarketStatus]:
+        """What each of ``markets`` takes now, read now (REQ-LEAD-COIN-10).
+        A market the exchange does not list, or says nothing about, is
+        ``unread``: silence is never taken for open."""
+        listed = client.refresh_markets()
+        said: dict[Any, MarketStatus] = {True: "open", False: "halted"}
+        return {m: said.get((listed.get(m) or {}).get("active"), "unread") for m in markets}
+
+    def order_fee(self, client: LibraryClient, order: Mapping[str, Any]) -> OrderFee:
+        """What ``order`` paid, from the library's reading of it."""
+        base, _, quote = str(order.get("symbol") or "").partition("/")
+        average = float(order.get("average") or order.get("price") or 0.0)
+        fees = order.get("fees") or [order.get("fee") or {}]
+        money = units = 0.0
+        for fee in fees:
+            cost = float(fee.get("cost") or 0.0)
+            if fee.get("currency") == quote:
+                money += cost
+            elif fee.get("currency") == base:
+                units += cost
+        return OrderFee(money + units * average, units)
+
+    @classmethod
+    def movements_missing(cls, permissions: Sequence[str]) -> bool:
+        """The key lacks the permission for :meth:`movements`. An exchange
+        that names no permissions is asked, and says no itself."""
+        return bool(permissions) and cls.movements_key not in (None, *permissions)
+
+    def movements(self, client: LibraryClient, since: datetime) -> list[Movement]:
+        """Everything since ``since`` that changed the balance: transfers in and out, rewards, purchases with the exchange's
+        own buy button, and trades whose fee was taken in the coin. Empty where
+        the exchange has no such list."""
+        return []
 
     def problem(self) -> str | None:
         """Why this profile cannot be used, or ``None``."""

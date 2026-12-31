@@ -202,6 +202,11 @@ class Credentials:
 # ---- value types ---------------------------------------------------------------
 
 
+#: The key in ``ProviderContext.extra`` of the currency a crypto exchange
+#: connection trades coins in (REQ-LEAD-COIN-13).
+COIN_CURRENCY = "coin_currency"
+
+
 @dataclass(frozen=True)
 class RateLimit:
     """Token buckets per provider: one shared by every connection of the app,

@@ -31,7 +31,7 @@ from stonks.execution.order_state import current_state, unknown_orders
 from stonks.execution.send import SendResult, send_one
 from stonks.logging import get_logger
 from stonks.options.live.orders import combo_from_legs, combo_size
-from stonks.production.tickets import Ticket, set_ticket_status
+from stonks.production.tickets import Ticket, note_waiting, set_ticket_status
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.submit_combos")
@@ -166,7 +166,9 @@ def settle_tickets(
     """Move the tickets of one sent order with it, in its transaction."""
     now = clock.now()
     for t in tickets:
-        if result.outcome == "rejected":
+        if result.paused:
+            note_waiting(state, t.id, result.reason, now=now)
+        elif result.outcome == "rejected":
             set_ticket_status(state, t.id, "failed", now=now, reason=result.reason)
         elif result.outcome == "unknown":
             set_ticket_status(state, t.id, "submitted", now=now, reason="outcome unknown")

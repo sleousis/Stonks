@@ -573,7 +573,7 @@ def _evidence(
 def _open_quantities(state: SqliteState, portfolio_id: str) -> list[OpenQuantity]:
     """What the portfolio's unfinished orders may still trade."""
     rows = state.sql(
-        "SELECT o.ticker, o.side, o.quantity, COALESCE(SUM(f.quantity), 0) AS filled"
+        "SELECT o.ticker, o.side, o.quantity, COALESCE(SUM(f.quantity + f.fee_units), 0) AS filled"
         " FROM orders o LEFT JOIN fills f ON f.order_client_id = o.client_id"
         " WHERE o.portfolio_id = ? AND o.status IN ('pending', 'partially_filled')"
         " GROUP BY o.client_id",

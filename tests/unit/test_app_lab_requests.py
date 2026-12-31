@@ -99,7 +99,7 @@ def test_ibkr_cost_presets_resolve_to_commission_schedules():
     from stonks.app.lab import lab_costs
 
     for name, schedule in (("ibkr_tiered", "ibkr_tiered"), ("ibkr_fixed", "ibkr_fixed")):
-        costs = lab_costs(None, _req(cost_model=name).cost_model)
+        costs = lab_costs(None, _req(cost_model=name))
         assert costs.for_asset_class("equity").commission == schedule
 
 
@@ -311,3 +311,21 @@ def test_the_lab_binds_its_own_registry_to_tests_that_compare_with_it():
     binds, registry = _Binds(), object()
     _bind_registry([binds, _Plain()], registry)  # type: ignore[list-item, arg-type]
     assert binds.bound is registry
+
+
+def test_a_test_pays_the_fees_of_the_exchange_it_names():
+    """REQ-LEAD-COIN-1."""
+    from stonks.app.lab import lab_costs
+    from stonks.backtest.costs import CostModelSettings
+    from stonks.config import Settings
+
+    settings = Settings()
+    named = lab_costs(settings, _req(crypto_exchange="ibkr_crypto"))
+    assert named == CostModelSettings.for_crypto_exchange(
+        "ibkr_crypto", base=settings.backtest.costs
+    )
+    assert named != settings.backtest.costs
+    zero = lab_costs(settings, _req(crypto_exchange="ibkr_crypto", cost_model="zero"))
+    assert zero == lab_costs(settings, _req(cost_model="zero"))
+    with pytest.raises(ValueError, match="unknown crypto exchange"):
+        _req(crypto_exchange="nobody")

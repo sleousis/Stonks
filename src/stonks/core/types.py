@@ -114,6 +114,12 @@ class Fill:
     #: The currency ``fee`` is in when it differs from the book's base
     #: currency (a commission report in another currency).
     fee_currency: str | None = None
+    #: The part of the fee taken in the coin itself, and which coin
+    #: (REQ-LEAD-COIN-12). ``fee`` is its value at the fill price. A buy
+    #: brings that much less than ``quantity`` and a sale takes that much more:
+    #: the ledger's ``fills.quantity`` is what the holding changed by.
+    fee_units: float = 0.0
+    fee_coin: str | None = None
 
     @property
     def signed_quantity(self) -> float:

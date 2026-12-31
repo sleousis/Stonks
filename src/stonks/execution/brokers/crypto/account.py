@@ -65,6 +65,15 @@ class CryptoAccount:
                 out[market.partition("/")[0]] = float(last)
         return out
 
+    def close_on(self, coin: str, day: date) -> float | None:
+        """The coin's close on ``day`` in the quote currency, ``None`` when
+        the exchange has none."""
+        start = int(datetime.combine(day, time.min, tzinfo=UTC).timestamp() * 1000)
+        rows = self.client.read(
+            "daily prices", "fetch_ohlcv", f"{coin}/{self.quote}", "1d", since=start, limit=2
+        )
+        return next((float(r[4]) for r in rows if r[0] == start and r[4]), None)
+
     def value(self, held: Holdings) -> float:
         """The coins at their last price. A missing price is an error, never
         a zero: a value that is too low looks like a loss."""

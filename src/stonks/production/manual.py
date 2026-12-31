@@ -64,6 +64,7 @@ from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.coins import coin_costs, coin_settings
 from stonks.backtest.costs import Trade
 from stonks.config import RiskPolicy
 from stonks.core.corporate_actions import CorporateActions
@@ -341,6 +342,8 @@ def place_manual_order(
     now = now or _utcnow()
     as_of = now.date()
     tick = tick.with_market_taxes(lake, [order.ticker], as_of)
+    # REQ-LEAD-COIN-1: its coins pay the fees of the exchange it uses
+    tick = replace(tick, costs=coin_costs(state, book.portfolio_id, tick.costs))
     client_id = (
         manual_client_id(book.portfolio_id, order.client_key)
         if order.replaces is None
@@ -807,13 +810,15 @@ def _check_lots(
     answers per instrument also sets the step and the smallest order
     (REQ-LEAD-BUY-7). Selling a whole long position is always allowed, so
     a fraction already held can be sold."""
-    if order.side == "sell" and held > 0 and abs(order.quantity - held) <= 1e-9 * max(1.0, held):
-        return
     asset_class = asset_classes.get(order.ticker)
     spec = rule.spec(order.ticker, asset_class)
-    if spec.step is not None:
+    whole = order.side == "sell" and held > 0
+    if whole and abs(order.quantity - held) <= 1e-9 * max(1.0, held):
+        if not spec.exact:
+            return
+    elif spec.step is not None:
         steps = order.quantity / spec.step
-        if abs(steps - round(steps)) > 1e-9:
+        if abs(steps - round(steps)) > 1e-9 * max(1.0, steps if spec.exact else 1.0):
             if not spec.fractional:
                 unit = "whole shares" if spec.step == 1.0 else f"whole lots of {spec.step:g}"
                 raise ManualOrderRefused(
@@ -823,9 +828,16 @@ def _check_lots(
             raise ManualOrderRefused(
                 f"{order.ticker} trades in steps of {spec.step:g} here", field="quantity"
             )
-    if rule.quantity(order.ticker, asset_class, order.quantity, price) <= 0:
+    sized, why = rule.fit(order.ticker, asset_class, order.quantity, price)
+    if sized <= 0:
+        least = ""
+        if why == "below_min_quantity" and spec.min_quantity is not None:
+            least = f", {spec.min_quantity:g}"
+        elif why == "below_min_value" and spec.min_notional is not None:
+            least = f", worth {spec.min_notional:g}"
         raise ManualOrderRefused(
-            f"{order.ticker} is below the smallest order this broker takes", field="quantity"
+            f"{order.ticker} is below the smallest order this broker takes{least}",
+            field="quantity",
         )
 
 
@@ -877,7 +889,8 @@ def book_risk_context(
             volumes=dict(volumes) if volumes is not None else None,
             portfolio_id=book.portfolio_id,
         )
-    if book.broker is None and not tick.paper_controls:
+    coins_in = coin_settings(state, book.portfolio_id).quote_currency  # REQ-LEAD-COIN-13
+    if book.broker is None and not tick.paper_controls and coins_in is None:
         return context
     context = context or RiskContext(
         portfolio=portfolio,
@@ -888,7 +901,9 @@ def book_risk_context(
         as_of=as_of,
         allow_short=book.allow_short,
     )
-    context = replace(context, outside_positions=outside)
+    context = replace(context, outside_positions=outside, coin_currency=coins_in)
+    if book.broker is None and not tick.paper_controls:
+        return context
     if book.broker is None:
         return replace(context, paper=paper_controls(state, book.portfolio_id, as_of))
     held = [t for t, q in portfolio.positions.items() if abs(q) > _QTY_EPS]
@@ -1657,7 +1672,8 @@ def _audit(
 
 def _filled_quantity(state: SqliteState, client_id: str) -> float:
     rows = state.sql(
-        "SELECT COALESCE(SUM(quantity), 0) AS q FROM fills WHERE order_client_id = ?", [client_id]
+        "SELECT COALESCE(SUM(quantity + fee_units), 0) AS q FROM fills WHERE order_client_id = ?",
+        [client_id],
     )
     return float(rows[0]["q"])
 

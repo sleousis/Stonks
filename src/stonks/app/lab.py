@@ -29,6 +29,8 @@ from pydantic import (
     model_validator,
 )
 
+from stonks.accounts.coins import coin_settings
+from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
 from stonks.app.deprecation import NotesDeprecatedFields
@@ -357,6 +359,18 @@ class _WindowRequest(BaseModel):
         return self
 
 
+def _known_crypto_exchange(name: str) -> str:
+    from stonks.backtest.crypto_fees import exchange_names
+
+    if name not in exchange_names():
+        raise ValueError(f"unknown crypto exchange {name!r}: choose from {exchange_names()}")
+    return name
+
+
+#: An exchange whose fees Stonks knows (``stonks.backtest.crypto_fees``).
+CryptoExchangeName = Annotated[str, Field(max_length=32), AfterValidator(_known_crypto_exchange)]
+
+
 class BacktestOptions(BaseModel):
     """Backtest settings shared by :class:`BacktestRequest` and the Studio's
     draft backtests."""
@@ -370,6 +384,14 @@ class BacktestOptions(BaseModel):
     #: settings; replaces the flat ``slippage_bps`` / ``fee_per_trade`` (set
     #: one or the other). With neither, the configured ``[backtest.costs]`` apply.
     cost_model: CostModelOption | None = None
+    #: Whose fees the coins in it pay (REQ-LEAD-COIN-1): one of your
+    #: portfolios (default: your first), whose exchange is looked up when
+    #: this is queued. With no exchange there the configured fee applies.
+    portfolio_id: str | None = Field(default=None, max_length=64)
+    #: That exchange, or one you name yourself (``GET
+    #: /api/lab/crypto-exchanges``). Kept with the result, so a rerun pays
+    #: the same fees.
+    crypto_exchange: CryptoExchangeName | None = None
     #: What the result is compared against (``BacktestResult.benchmark``).
     benchmark: BenchmarkSpec | None = None
     account_currency: AccountCurrency | None = None
@@ -378,6 +400,8 @@ class BacktestOptions(BaseModel):
     def _one_cost_source(self) -> Self:
         if self.cost_model is not None and (self.slippage_bps or self.fee_per_trade):
             raise ValueError("set cost_model or slippage_bps/fee_per_trade, not both")
+        if self.crypto_exchange is not None and (self.slippage_bps or self.fee_per_trade):
+            raise ValueError("set crypto_exchange or slippage_bps/fee_per_trade, not both")
         return self
 
 
@@ -626,6 +650,14 @@ class LabRunOptions(NotesDeprecatedFields):
     #: A preset from ``GET /api/lab/cost-models`` or explicit cost-model
     #: settings for every backtest of the run; default ``[backtest.costs]``.
     cost_model: CostModelOption | None = None
+    #: Whose fees the coins in it pay (REQ-LEAD-COIN-1): one of your
+    #: portfolios (default: your first), whose exchange is looked up when
+    #: this is queued. With no exchange there the configured fee applies.
+    portfolio_id: str | None = Field(default=None, max_length=64)
+    #: That exchange, or one you name yourself (``GET
+    #: /api/lab/crypto-exchanges``). Kept with the result, so a rerun pays
+    #: the same fees.
+    crypto_exchange: CryptoExchangeName | None = None
     #: What edge the strategy exploits and who pays for it (P1); recorded
     #: in the trial ledger before tuning and in the artifact's ``meta.json``.
     hypothesis: str | None = Field(default=None, max_length=4_000)
@@ -1067,15 +1099,26 @@ def job_started_by(state: Any, job_id: str) -> str | None:
     return starter("scheduler")
 
 
-def lab_costs(settings: Any, option: CostModelOption | None) -> CostModelSettings:
-    """The request's cost model, else the configured ``[backtest.costs]``."""
-    return _cost_settings(option) if option is not None else settings.backtest.costs
+def lab_costs(settings: Any, request: Any) -> CostModelSettings:
+    """The request's cost model, else the configured ``[backtest.costs]``,
+    with the crypto fees of its exchange (REQ-LEAD-COIN-1)."""
+    option = request.cost_model
+    costs = _cost_settings(option) if option is not None else settings.backtest.costs
+    return _exchange_costs(costs, request)
+
+
+def _exchange_costs(costs: CostModelSettings, request: Any) -> CostModelSettings:
+    """A run that was asked to cost nothing still costs nothing."""
+    exchange = getattr(request, "crypto_exchange", None)
+    if exchange is None or costs_are_zero(costs):
+        return costs
+    return CostModelSettings.for_crypto_exchange(exchange, base=costs)
 
 
 def taxed_lab_costs(settings: Any, request: Any, lake: Any) -> CostModelSettings:
     """:func:`lab_costs` with the market taxes of the request's names over
     its window (:mod:`stonks.backtest.tax_facts`)."""
-    costs = lab_costs(settings, request.cost_model)
+    costs = lab_costs(settings, request)
     if lake is None or not costs.market_taxes.enabled:
         return costs
     exempt = settings.backtest.costs.market_taxes.exempt
@@ -1154,7 +1197,7 @@ def execute_lab_run(
         flow,
         request,
         kind="lab_run",
-        costs=lab_costs(settings, request.cost_model),
+        costs=lab_costs(settings, request),
         sender=sender,
         keep_open=(JobParked,),
     ) as watch:
@@ -1326,7 +1369,7 @@ def _execute_lab_run(
                 interval=interval,
                 market=DEFAULT_BENCHMARK,
             ),
-            costs_off=costs_are_zero(lab_costs(settings, request.cost_model)),
+            costs_off=costs_are_zero(lab_costs(settings, request)),
             survived=result.verdict == "pass",
             on_trial=registered is not None,
             currency=validation.currency,
@@ -1802,7 +1845,7 @@ def counted_backtest(
         flow,
         request,
         kind="backtest",
-        costs=lab_costs(settings, request.cost_model),
+        costs=lab_costs(settings, request),
         sender=sender,
         keep_open=(JobParked,),
     ) as watch:
@@ -2112,6 +2155,33 @@ class LabService:
         strategy = self._strategies.resolve(ref)
         return fixed_params_of(strategy) if rule_inside(strategy) is not None else None
 
+    def portfolio_fees[R: BaseModel](self, request: R, owner_id: str | None) -> R:
+        """``request`` with the exchange of its portfolio written in, so the
+        job, its rerun and its check all pay the fees it was queued with
+        (REQ-LEAD-COIN-1). With no portfolio named it is the owner's first.
+        Unchanged for a test with no coin or with flat costs."""
+        fields: Any = request
+        flat = getattr(request, "slippage_bps", 0) or getattr(request, "fee_per_trade", 0)
+        tickers = [str(t).upper() for t in getattr(request, "universe", None) or []]
+        if fields.crypto_exchange is not None or flat:
+            return request
+        named = fields.portfolio_id
+        if named is None and tickers and not any(t.endswith(".CC") for t in tickers):
+            return request
+        with self._ctx.state() as state:
+            if named is not None:
+                rows = state.sql("SELECT id, owner_id FROM portfolios WHERE id = ?", [named])
+                if not rows or (owner_id is not None and rows[0]["owner_id"] != owner_id):
+                    raise NotFoundError(f"portfolio {named!r} not found")
+            else:
+                rows = state.sql(
+                    "SELECT id FROM portfolios WHERE owner_id = ? AND status = 'active'"
+                    " ORDER BY id != ?, created_at, id LIMIT 1",
+                    [owner_id, DEFAULT_PORTFOLIO_ID],
+                )
+            route = coin_settings(state, str(rows[0]["id"])).fee_route if rows else None
+        return request if route is None else request.model_copy(update={"crypto_exchange": route})
+
     def submit_backtest(
         self,
         request: BacktestRequest,
@@ -2124,6 +2194,7 @@ class LabService:
         draft finds its last backtest again, and so is ``extra`` (what made
         it a quick test)."""
         self.check_lab_quota(owner_id)
+        request = self.portfolio_fees(request, owner_id)
         _parse_interval(request.interval)
         request = self._strategies.pinned(request, owner_id)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
@@ -2206,6 +2277,7 @@ class LabService:
 
     def submit_lab_run(self, request: LabRunRequest, *, owner_id: str | None = None) -> Job:
         self.check_lab_quota(owner_id)
+        request = self.portfolio_fees(request, owner_id)
         _parse_interval(request.interval)
         request = self._strategies.pinned(request, owner_id)
         cls = self._strategies.strategy_class(request.strategy)
@@ -2465,6 +2537,7 @@ class LabService:
         from stonks.app.sweep import plan_sweep
 
         self.check_lab_quota(owner_id)
+        request = self.portfolio_fees(request, owner_id)
         _parse_interval(request.interval)
         self.check_request_limits(request, owner_id=owner_id)
         tickers = list(request.universe)
@@ -2617,12 +2690,12 @@ def _cost_rules(settings: Any, request: Any) -> CostRules:
     ``[backtest.costs]``."""
     option = request.cost_model
     if isinstance(option, CostModelSettings):
-        return CostRules("custom", option)
+        return CostRules("custom", _exchange_costs(option, request))
     if option is not None:
-        return CostRules("preset", _cost_settings(option), preset=option)
+        return CostRules("preset", _exchange_costs(_cost_settings(option), request), preset=option)
     if request.slippage_bps or request.fee_per_trade:
         return CostRules("flat", None)
-    return CostRules("configured", settings.backtest.costs)
+    return CostRules("configured", _exchange_costs(settings.backtest.costs, request))
 
 
 def _backtest_costs_zero(settings: Any, request: Any) -> bool:

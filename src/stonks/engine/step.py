@@ -90,6 +90,8 @@ class StepBook:
     #: ``None``: every universe ticker. With a sleeve the book decides only
     #: on its own tickers and never trades another sleeve's position.
     tickers: frozenset[str] | None = None
+    #: The only currency its coins trade in (REQ-LEAD-COIN-13), if one is set.
+    coin_currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -497,6 +499,7 @@ class DecisionStep:
             as_of=at.astimezone(UTC).date(),
             portfolio_id=book.portfolio_id,
             allow_short=book.allow_short,
+            coin_currency=book.coin_currency,
             intraday=self._intraday(book.id, at) if self._intraday is not None else None,
         )
 

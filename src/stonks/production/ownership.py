@@ -5,7 +5,8 @@ book bought. The book trades only its own:
 
 - **Owned** quantity per ticker is the book's net filled quantity in that
   portfolio (its fill ledger), carried through later splits
-  (``production.share_basis``). The account counts in today's shares, so
+  (``production.share_basis``), plus the coins from outside the trader
+  handed over (``production.coin_holdings``). The account counts in today's shares, so
   every reader has to say what it knows of the splits and for which day.
 - The book sees a **managed view** of the account: the account's cash plus,
   per ticker, the owned part of the holding (never more than the account
@@ -116,6 +117,13 @@ def _net_fills(
             continue
         qty = float(r["quantity"]) * basis.fill_factor(ticker, filled, moved=r["split_factor"])
         out[ticker] = out.get(ticker, 0.0) + (qty if r["side"] == "buy" else -qty)
+    if manual is not True:
+        # coins the trader handed over or moved out (REQ-LEAD-COIN-17)
+        from stonks.production.coin_holdings import changed_units
+
+        changes = changed_units(state, portfolio_id, before=before, until=until)
+        for ticker, qty in changes.items():
+            out[ticker] = out.get(ticker, 0.0) + qty
     return {t: q for t, q in out.items() if abs(q) > _EPS}
 
 

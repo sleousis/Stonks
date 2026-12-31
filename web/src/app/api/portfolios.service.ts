@@ -4,12 +4,15 @@ import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
   createPortfolio,
+  getPortfolioCoins,
   getPortfolioIntraday,
   getPortfolioRiskLimits,
   getPortfolioTradingScope,
+  handOverPortfolioCoin,
   listPortfolioShares,
   listPortfolios,
   renamePortfolio,
+  setPortfolioCoins,
   setPortfolioIntraday,
   setPortfolioRiskLimits,
   setPortfolioStatus,
@@ -19,8 +22,11 @@ import {
   unsharePortfolio,
 } from './generated/sdk.gen';
 import type {
+  CoinHandover,
   IntradayPlan,
   IntradaySetupView,
+  PortfolioCoinsUpdate,
+  PortfolioCoinsView,
   PortfolioCreate,
   PortfolioLimitsView,
   PortfolioShareView,
@@ -75,6 +81,20 @@ export class PortfoliosService {
 
   setScope(id: string, body: TradingScopeUpdate): Promise<TradingScopeView> {
     return unwrap(setPortfolioTradingScope({ path: { portfolio_id: id }, body }));
+  }
+
+  /** What a portfolio does with coins: currency, fees, coins from outside. Silent, like `scope`. */
+  coins(id: string): Promise<PortfolioCoinsView> {
+    return unwrap(getPortfolioCoins({ path: { portfolio_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  setCoins(id: string, body: PortfolioCoinsUpdate): Promise<PortfolioCoinsView> {
+    return unwrap(setPortfolioCoins({ path: { portfolio_id: id }, body }));
+  }
+
+  /** Let the strategies sell a coin from outside, or take it back. */
+  handOverCoin(id: string, body: CoinHandover): Promise<PortfolioCoinsView> {
+    return unwrap(handOverPortfolioCoin({ path: { portfolio_id: id }, body }));
   }
 
   /** Trading during the day on a paper portfolio: what is set up, or why it cannot. Silent, like `scope`. */

@@ -47,6 +47,7 @@ from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, NotFound
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.scope import Scope, owned_portfolio
 from stonks.connections.base import (
+    COIN_CURRENCY,
     AccountBalances,
     Activity,
     BrokerConnection,
@@ -311,9 +312,12 @@ class ConnectionService:
         *,
         label: str | None = None,
         link_accounts: bool = True,
+        coin_currency: str | None = None,
     ) -> ConnectionRecord:
         """Validate the keys against the provider (listing accounts), then
-        store them sealed. Refused keys are never stored."""
+        store them sealed. Refused keys are never stored. ``coin_currency``:
+        what a crypto exchange connection trades coins in (EUR by default),
+        kept as its account's currency (REQ-LEAD-COIN-13)."""
         _require_person(scope)
         cls = enabled_provider(self.config, provider)
         if cls.auth_flow != "api_key":
@@ -328,7 +332,8 @@ class ConnectionService:
                 refuse_unsafe(reading, cls.display_name, cls.keys_url)
             return reading, conn.accounts()
 
-        reading, accounts = self._with_provider(cls, credentials, connection_id, probe)
+        extra = _coin_extra(cls, coin_currency)
+        reading, accounts = self._with_provider(cls, credentials, connection_id, probe, extra)
         box = self._secret_box()
         now = self._clock()
         with self._state.transaction():
@@ -915,8 +920,11 @@ class ConnectionService:
             )
         }
         new = 0
+        fresh: list[Activity] = []
         for a in pf.activities:
-            new += a.provider_activity_id not in known
+            if a.provider_activity_id not in known:
+                new += 1
+                fresh.append(a)
             known.add(a.provider_activity_id)
             self._state.execute(
                 "INSERT INTO broker_activities (connection_id, portfolio_id, external_account_id,"
@@ -932,6 +940,10 @@ class ConnectionService:
                  a.settle_date.isoformat() if a.settle_date else None,
                  a.description, _iso(now)],
             )  # fmt: skip
+        if any(a.kind == "withdrawal" and a.ticker is not None for a in fresh):
+            from stonks.production.coin_holdings import book_withdrawals
+
+            book_withdrawals(self._state, pid, mapped, fresh, now)
         return PortfolioSyncResult(
             portfolio_id=pid,
             external_account_id=pf.target.account_id,
@@ -1198,8 +1210,20 @@ class ConnectionService:
             connection_id=connection_id,
             limiter=limiter_for(cls.provider, cls.rate_limit),
             transport=self._transports.get(cls.provider),
-            extra=dict(extra or {}),
+            extra={**self._chosen_currency(cls, connection_id), **(extra or {})},
         )
+
+    def _chosen_currency(self, cls: type[BrokerConnection], connection_id: str) -> dict[str, Any]:
+        """The currency a crypto exchange connection was made for. Read
+        here, because a sync fetches without the database."""
+        if cls.keys_url is None:
+            return {}
+        rows = self._state.sql(
+            "SELECT currency FROM broker_accounts WHERE connection_id = ?"
+            " ORDER BY first_seen_at LIMIT 1",
+            [connection_id],
+        )
+        return {COIN_CURRENCY: str(rows[0]["currency"])} if rows else {}
 
     def _with_provider(
         self,
@@ -1207,9 +1231,10 @@ class ConnectionService:
         credentials: Credentials,
         connection_id: str,
         fn: Callable[[BrokerConnection], Any],
+        extra: dict[str, Any] | None = None,
     ) -> Any:
         try:
-            conn = cls.open(credentials, self._context(cls, connection_id))
+            conn = cls.open(credentials, self._context(cls, connection_id, extra=extra))
             try:
                 return fn(conn)
             finally:
@@ -1353,6 +1378,18 @@ def _unexpected(provider: str, what: str, exc: BaseException) -> str:
     _log.error("connections.unexpected_error", provider=provider, action=what,
                error_type=type(exc).__name__)  # fmt: skip
     return f"{provider}: could not {what} (unexpected {type(exc).__name__})"
+
+
+def _coin_extra(cls: type[BrokerConnection], coin_currency: str | None) -> dict[str, Any]:
+    from stonks.accounts.coins import QUOTE_CURRENCIES
+
+    if coin_currency is None:
+        return {}
+    if cls.keys_url is None:
+        raise ConnectionsError(f"{cls.display_name} is no crypto exchange")
+    if coin_currency not in QUOTE_CURRENCIES:
+        raise ConnectionsError(f"coins trade in one of {', '.join(QUOTE_CURRENCIES)}")
+    return {COIN_CURRENCY: coin_currency}
 
 
 def _require_person(scope: Scope) -> None:

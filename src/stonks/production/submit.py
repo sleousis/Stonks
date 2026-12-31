@@ -69,6 +69,7 @@ from stonks.core.protocols import Broker
 from stonks.core.types import Order
 from stonks.execution.brokers.base import (
     BatchFunder,
+    MarketStateSource,
     NativeAlgoBroker,
     OrderRejectedError,
     OrderStateSource,
@@ -78,7 +79,7 @@ from stonks.execution.brokers.base import (
 )
 from stonks.execution.order_state import TERMINAL, current_state
 from stonks.execution.reconcile import never_arrived
-from stonks.execution.refusals import rejection_words
+from stonks.execution.refusals import SENTENCES, rejection_words
 from stonks.execution.send import SendResult, send_one
 from stonks.logging import get_logger
 from stonks.plans.guard import active_plans
@@ -108,6 +109,7 @@ from stonks.production.tickets import (
     Ticket,
     due_tickets,
     expire_due,
+    note_waiting,
     set_ticket_status,
     sync_submitted,
     ticket_calendar,
@@ -402,6 +404,13 @@ def _submit_with(
         **preopen_holds([t.order for t in stock_like], quotes, limit),
         **_not_trading_holds(stock_like, run, clock),
     }
+    paused = _market_holds(broker, stock_like)
+    if paused:
+        log.warning("submit.held_by_market", tickets=sorted(paused))
+        _alert_paused(state, portfolio_id, paused, clock, run.publish)
+    for ticket in stock_like:
+        # why it waits, or that nothing holds it any more
+        note_waiting(state, ticket.id, paused.get(ticket.id), now=clock.now())
     gapped = [t for t in sendable if t.client_id in reasons]
     if gapped:
         log.warning("submit.held_by_gap", tickets=[t.id for t in gapped])
@@ -438,10 +447,15 @@ def _submit_with(
 
     sent = failed = 0
     unfunded = _fund_plan_dates(
-        state, broker, [t for t in sendable if t.client_id not in reasons], stops_now, clock
+        state,
+        broker,
+        [t for t in sendable if t.client_id not in reasons and t.id not in paused],
+        stops_now,
+        clock,
     )
+    late_paused = 0
     for ticket in sendable:
-        if ticket.client_id in reasons:
+        if ticket.client_id in reasons or ticket.id in paused:
             continue
         if ticket.id in unfunded:
             failed += unfunded[ticket.id] == "failed"
@@ -455,6 +469,7 @@ def _submit_with(
         )
         sent += outcome == "sent"
         failed += outcome == "failed"
+        late_paused += outcome == "paused"
     for legs in combos:
         if _waits(legs):
             continue
@@ -467,7 +482,12 @@ def _submit_with(
         status,
         sent=sent,
         failed=failed,
-        held=held + len(gapped) + len(unknown_held) + halted_late,
+        held=held
+        + len(gapped)
+        + sum(1 for t in sendable if t.id in paused and t.client_id not in reasons)
+        + late_paused
+        + len(unknown_held)
+        + halted_late,
         gap_held=tuple(t.id for t in gapped),
         unknown_held=tuple(unknown_held),
         report_id=report_id,
@@ -568,6 +588,52 @@ def _not_trading_holds(tickets: Sequence[Ticket], run: _Run, clock: Clock) -> di
         return {}
     found = run.not_trading(sorted({t.ticker for t in opening}), clock.now())
     return {t.client_id: found[t.ticker] for t in opening if t.ticker in found}
+
+
+def _market_holds(broker: Broker, tickets: Sequence[Ticket]) -> dict[str, str]:
+    """The tickets whose market takes no such order now, buys and sells
+    alike, each with why (REQ-LEAD-COIN-10). They stay approved, and the
+    next pass of the same submit window asks again."""
+    if not tickets or not isinstance(broker, MarketStateSource):
+        return {}
+    states = broker.market_states(sorted({t.ticker for t in tickets}))
+    out: dict[str, str] = {}
+    for t in tickets:
+        found = states.get(t.ticker)
+        reason = found.refuses(t.order.side, t.order.order_type) if found is not None else None
+        if reason is not None:
+            out[t.id] = SENTENCES[reason]
+    return out
+
+
+def _alert_paused(
+    state: SqliteState,
+    portfolio_id: str,
+    paused: Mapping[str, str],
+    clock: Clock,
+    publish: Publish | None,
+) -> None:
+    """Tell the owner, once a day, that the exchange closed a market."""
+    from stonks.notify.events import Audience, Event
+    from stonks.notify.router import configured_router
+
+    event = Event(
+        category="risk",
+        level="warning",
+        urgency="high",
+        title="Coin orders held",
+        body=f"{counted(len(paused), 'coin order')} held at submit. "
+        f"{next(iter(paused.values()))} Stonks asks again until the send window closes. "
+        "Otherwise they expire and the next trading run decides afresh.",
+        audience=Audience.owner_of(portfolio_id),
+        dedupe_key=f"market_paused:{portfolio_id}:{today(clock).isoformat()}",
+        deep_link="/help/runbooks#refused-order",
+        portfolio_id=portfolio_id,
+    )
+    try:
+        (publish or configured_router(state).publish)(event)
+    except Exception as exc:
+        _log.error("submit.notify_failed", error=str(exc))
 
 
 def _with_lake_quotes(
@@ -698,7 +764,8 @@ def _option_close(ticket: Ticket) -> bool:
     return effect in (None, "close")
 
 
-SendOutcome = Literal["sent", "failed", "known"]
+#: ``paused``: the exchange closed the market a moment ago (REQ-LEAD-COIN-10).
+SendOutcome = Literal["sent", "failed", "known", "paused"]
 
 
 def _session_bounds(calendar: str, as_of: date) -> tuple[datetime, datetime]:
@@ -800,6 +867,8 @@ def _send(
             if is_option_id(ticket.ticker)
             else None,
         )
+        if result.paused:
+            return "paused"
         if result.outcome != "known":
             return "sent" if result.outcome == "sent" else "failed"
     set_ticket_status(state, ticket.id, "submitted", now=clock.now())

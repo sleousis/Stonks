@@ -13,7 +13,8 @@ manual orders, algo slices, protective stops and the intraday engine) calls
    leaves an order nobody knows of and two senders never send it twice,
 4. hands the order to the broker, and
 5. writes what came of it: ``submitted``, ``rejected`` with one plain
-   sentence (:mod:`stonks.execution.refusals`), or ``unknown`` when
+   sentence (:mod:`stonks.execution.refusals`; ``paused`` when only the
+   market is closed for it now), or ``unknown`` when
    nobody answered (reconciliation settles it, it is never sent twice). A
    reconcile that called the order never arrived meanwhile was wrong and is
    taken back first. One that already saw it at the broker is kept. Then
@@ -33,7 +34,12 @@ from typing import Literal
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.protocols import Broker
 from stonks.core.types import Order
-from stonks.execution.brokers.base import OrderRejectedError, OrderState, OrderStateSource
+from stonks.execution.brokers.base import (
+    MarketPausedError,
+    OrderRejectedError,
+    OrderState,
+    OrderStateSource,
+)
 from stonks.execution.order_state import (
     can_transition,
     current_state,
@@ -67,6 +73,9 @@ class SendResult:
     reason: str | None = None
     #: The sync right after the send booked a fill.
     fill_inserted: bool = False
+    #: The exchange has paused the market and nothing left (REQ-LEAD-COIN-10):
+    #: the same client id may go out again while its window is open.
+    paused: bool = False
 
     @property
     def held(self) -> bool:
@@ -130,7 +139,7 @@ def send_one(
         except OrderRejectedError as exc:
             log.warning("send.rejected", ticker=first.ticker, error=str(exc))
             why = rejection_words(exc)
-            result = SendResult("rejected", why)
+            result = SendResult("rejected", why, paused=isinstance(exc, MarketPausedError))
             _settle(state, orders, "rejected", why, clock, result, on_outcome)
             return result
         except Exception as exc:

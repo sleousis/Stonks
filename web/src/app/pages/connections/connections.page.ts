@@ -143,6 +143,8 @@ export class ConnectionsPage {
   /** Typed key values; cleared when the form closes. Never logged or echoed. */
   protected readonly keyValues = signal<Record<string, string>>({});
   protected readonly keyLabel = signal('');
+  /** What coins at a crypto exchange trade in; '' = the first one offered. */
+  protected readonly coinCurrency = signal('');
   protected readonly paper = signal(true);
   protected readonly keysSubmitted = signal(false);
   protected readonly busy = signal<string | null>(null);
@@ -237,6 +239,9 @@ export class ConnectionsPage {
         provider: p.name,
         fields,
         label: this.keyLabel().trim() || null,
+        ...(p.exchange
+          ? { coin_currency: this.coinCurrency() || p.exchange.coin_currencies[0] }
+          : {}),
       });
       this.toasts.success(t('Connected {broker}.', { broker: p.display_name }));
       this.resetKeys();
@@ -276,6 +281,7 @@ export class ConnectionsPage {
   private resetKeys(): void {
     this.keyValues.set({});
     this.keyLabel.set('');
+    this.coinCurrency.set('');
     this.paper.set(true);
     this.keysSubmitted.set(false);
   }

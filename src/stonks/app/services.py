@@ -70,6 +70,7 @@ from stonks.app.planner import ExecutionService
 from stonks.app.plans import PlanService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.portfolio_access import PortfolioAccessService
+from stonks.app.portfolio_coins import PortfolioCoinsService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
@@ -312,6 +313,7 @@ class Services:
     catalog: CatalogService
     portfolio: PortfolioService
     portfolio_access: PortfolioAccessService
+    portfolio_coins: PortfolioCoinsService
     strategies: StrategyService
     model_versions: ModelVersionService
     lab_verify: LabVerifyService
@@ -532,6 +534,7 @@ class Services:
             catalog=catalog,
             portfolio=portfolio,
             portfolio_access=PortfolioAccessService(context),
+            portfolio_coins=PortfolioCoinsService(context),
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
             lab_verify=lab_verify,

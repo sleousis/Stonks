@@ -121,6 +121,23 @@ describe('BacktestFormView', () => {
     expect(emitted[1].account_currency).toBe('EUR');
   });
 
+  it('asks whose fees coins pay only when the test has a coin (REQ-LEAD-COIN-1)', async () => {
+    await create();
+    el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    fixture.detectChanges();
+    setTickers(fixture, 'bt-tickers', ['AAPL.US']);
+    fixture.detectChanges();
+    expect(el.querySelector('#bt-coin-fees')).toBeNull();
+    setTickers(fixture, 'bt-tickers', ['BTC-EUR.CC']);
+    fixture.detectChanges();
+    expect(el.querySelector('#bt-coin-fees')).not.toBeNull();
+    submit();
+    expect(emitted[0]).not.toHaveProperty('crypto_exchange');
+    fixture.componentInstance['patch']({ coinFees: 'kraken' });
+    submit();
+    expect(emitted[1].crypto_exchange).toBe('kraken');
+  });
+
   it('blocks an incomplete form and says what to fix', async () => {
     await create();
     submit();

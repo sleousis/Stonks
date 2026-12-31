@@ -93,6 +93,18 @@ describe('ticket status in words (REQ-EXEC-TKT-15)', () => {
     );
   });
 
+  it('paused market: says why it waits and, once expired, why nothing went out (REQ-LEAD-COIN-10)', () => {
+    const why = 'The exchange is down for maintenance. Nothing was sent.';
+    const waiting = ticket({ status: 'approved', status_reason: why });
+    expect(ticketStatusDetail(waiting)).toContain(`${why} Stonks tries again until `);
+    expect(ticketStatusDetail(waiting, [kill])).toContain('Held by Stop trading.');
+    const over = { status: 'expired', decided_at: '2026-12-31T00:01:00Z' } as const;
+    expect(ticketStatusDetail(ticket({ ...over, status_reason: why }))).toContain(why);
+    expect(
+      ticketStatusDetail(ticket({ ...over, status_reason: 'not sent by the submit deadline' })),
+    ).not.toContain('submit deadline');
+  });
+
   it('held: names the halt that holds an approved ticket', () => {
     const t = ticket({ status: 'approved' });
     expect(ticketStatusLook('approved', true).label).toBe('Held');

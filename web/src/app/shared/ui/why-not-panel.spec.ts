@@ -49,6 +49,13 @@ describe('why not panel', () => {
     expect(text).toBe('10 to 8 shares');
   });
 
+  it('says the smallest order when that dropped it (REQ-LEAD-COIN-11)', () => {
+    const detail = { original_quantity: 0.00001, adjusted_quantity: 0, reason: 'below_min_value' };
+    expect(decisionDetail(row('lots', detail))).toBe(
+      '0.00001 to 0 shares. Worth less than the smallest order the broker takes.',
+    );
+  });
+
   it('shows the target and current weight inside the buffer', () => {
     expect(decisionDetail(row('buffer', { target_weight: 0.5, current_weight: 0.48 }))).toBe(
       'target 50%, now 48%',

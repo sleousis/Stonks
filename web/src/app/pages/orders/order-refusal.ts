@@ -161,6 +161,7 @@ const RULE_LABELS: Record<string, string> = {
   cash_buffer: msg('Cash on hand'),
   max_position_weight: msg('Largest position'),
   first_real_orders: msg('First real orders'),
+  coin_currency: msg('Currency for coins'),
 };
 
 /** A rule id (`max_position_weight`) in plain words ("Largest position"). */

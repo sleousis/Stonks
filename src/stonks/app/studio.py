@@ -1062,6 +1062,7 @@ class StudioService:
         request = _over_own_list(request, {})
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
+        request = self._lab.portfolio_fees(request, owner_id)
         self._lab.check_request_limits(request, owner_id=owner_id)
         job = self._runner.submit(
             STUDIO_BACKTEST_JOB,
@@ -1331,6 +1332,7 @@ class StudioService:
         self._lab.check_lab_quota(owner_id)
         asked: dict[str, str] = {}
         request = _over_own_list(request, self._rules(draft) if draft.kind == "rule" else {})
+        request = self._lab.portfolio_fees(request, owner_id)
         if draft.kind == "rule":
             request, asked = self._lab.cut_to_practice(
                 RuleStrategy,

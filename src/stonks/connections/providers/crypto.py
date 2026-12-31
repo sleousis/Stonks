@@ -10,8 +10,10 @@ no change in this module.
   and trade and without the right to withdraw. The exchange is asked what
   the key may do before anything is stored, and again before every trading
   session and in the ``exchange_checks`` job.
-- **Sync.** Cash in ``[connections.crypto] quote_currency`` and coins with
-  their last price. Trades become activities.
+- **Currency.** One per connection, chosen when it is connected (EUR unless
+  the trader chose another), kept as its account's currency.
+- **Sync.** Cash in that currency and coins with their last price. Trades,
+  deposits, withdrawals and rewards become activities (REQ-LEAD-COIN-17).
 - **Trading** is off until ``[connections.crypto] trading = true``. An
   exchange account holds real money, so the stage guard lets buys out only
   at the Real money stages. A key that can withdraw stops every new order,
@@ -23,12 +25,14 @@ See ``docs/design/crypto-exchanges.md``.
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, ClassVar, Self
 
 from stonks.connections.base import (
+    COIN_CURRENCY,
     AccountBalances,
     Activity,
+    ActivityKind,
     BrokerConnection,
     Capability,
     CapabilityMissing,
@@ -36,6 +40,7 @@ from stonks.connections.base import (
     ExternalAccount,
     ExternalPosition,
     KeyReading,
+    ProviderAuthError,
     ProviderContext,
     ProviderError,
     mask_number,
@@ -51,7 +56,7 @@ from stonks.execution.brokers.crypto.broker import (
     crypto_stop_support,
 )
 from stonks.execution.brokers.crypto.library import LibraryClient
-from stonks.execution.brokers.crypto.profiles.base import ExchangeProfile, KeyInfo
+from stonks.execution.brokers.crypto.profiles.base import ExchangeProfile, KeyInfo, Movement
 from stonks.execution.brokers.crypto.profiles.registry import exchange_profiles
 from stonks.execution.brokers.crypto.register import (
     buy_stop,
@@ -60,6 +65,15 @@ from stonks.execution.brokers.crypto.register import (
     last_reading,
 )
 from stonks.execution.brokers.crypto.symbols import ticker_of
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.connections.crypto")
+
+_KINDS: dict[str, ActivityKind] = {
+    "deposit": "deposit",
+    "withdrawal": "withdrawal",
+    "reward": "interest",
+}
 
 
 class CryptoConnection(BrokerConnection):
@@ -80,7 +94,9 @@ class CryptoConnection(BrokerConnection):
         self._client = client
         self._context = context
         self._config = context.config.crypto
-        self._account = CryptoAccount(client, self._config.quote_currency)
+        #: ``COIN_CURRENCY`` is what the trader chose for this connection.
+        self._quote = str(context.extra.get(COIN_CURRENCY) or self._config.quote_currency)
+        self._account = CryptoAccount(client, self._quote)
         self._info: KeyInfo | None = None
         self._handed_out = False
 
@@ -129,7 +145,7 @@ class CryptoConnection(BrokerConnection):
             ExternalAccount(
                 id=_account_id(profile.name, ref),
                 name=profile.display_name,
-                currency=self._config.quote_currency,
+                currency=self._quote,
                 institution=profile.entity.legal_name,
                 number_mask=mask_number(ref),
             )
@@ -139,7 +155,7 @@ class CryptoConnection(BrokerConnection):
         self._check(account_id)
         held = self._account.holdings()
         return AccountBalances(
-            currency=self._config.quote_currency,
+            currency=self._quote,
             cash=held.cash,
             buying_power=held.free_cash,
             total_value=held.cash + self._account.value(held),
@@ -148,7 +164,7 @@ class CryptoConnection(BrokerConnection):
     def positions(self, account_id: str) -> list[ExternalPosition]:
         self._check(account_id)
         held = self._account.holdings()
-        quote = self._config.quote_currency
+        quote = self._quote
         prices = self._account.prices(sorted(held.coins))
         out = [
             ExternalPosition(
@@ -168,15 +184,98 @@ class CryptoConnection(BrokerConnection):
         return out
 
     def activities(self, account_id: str, since: date) -> list[Activity]:
-        """The account's trades. Deposits, withdrawals and coin fees come
-        with REQ-LEAD-COIN-12 and -17."""
+        """The account's trades, and what else moved its cash and coins: a
+        deposit, a withdrawal, a reward, a purchase with the exchange's own
+        button. A key that may not read the account history leaves those out,
+        and the connection page says which permission is missing."""
         self._check(account_id)
+        start = datetime.combine(since, time.min, UTC)
+        moved = self._movements(start)
         out: list[Activity] = []
         for trade in self._account.trades(since):
-            act = _activity(account_id, trade)
+            act = _activity(account_id, trade, _coin_fees(moved))
             if act is not None:
                 out.append(act)
-        return out
+        return [*out, *self._moved_activities(account_id, moved)]
+
+    def _movements(self, since: datetime) -> list[Movement]:
+        profile = self._client.profile
+        if profile.movements_missing(self._inspect().reading.permissions):
+            return []
+        try:
+            return profile.movements(self._client, since)
+        except ProviderAuthError as exc:
+            _log.warning("crypto.movements_refused", exchange=profile.name, error=str(exc))
+            return []
+
+    def _moved_activities(self, account_id: str, moved: list[Movement]) -> list[Activity]:
+        out: list[Activity] = []
+        swaps: dict[str, list[Movement]] = {}
+        for m in moved:
+            if m.kind == "swap":
+                swaps.setdefault(m.group, []).append(m)
+            elif m.kind != "trade":
+                out.append(self._moved(account_id, m))
+        for group in swaps.values():
+            out += self._swapped(account_id, group)
+        return sorted(out, key=lambda a: (a.trade_date or date.min, a.provider_activity_id))
+
+    def _moved(self, account_id: str, m: Movement) -> Activity:
+        """One change of cash or of a coin. A coin's value is its close that
+        day. ``amount`` stays empty where the exchange has no such price."""
+        kind = _KINDS.get(m.kind, "other")
+        ticker = price = quantity = None
+        amount: float | None = None
+        currency = self._quote
+        if m.asset == self._quote:
+            amount = m.amount
+        elif f"{m.asset}/{self._quote}" in self._client.markets():
+            ticker, quantity = ticker_of(m.asset, self._quote), m.amount
+            price = self._account.close_on(m.asset, m.at.date())
+            amount = m.amount * price if price is not None else None
+        else:
+            quantity, currency = m.amount, m.asset
+        if kind == "other":
+            amount = None  # moved inside the exchange: no money came or went
+        return Activity(
+            provider_activity_id=f"ledger-{m.id}",
+            account_id=account_id,
+            kind=kind,
+            trade_date=m.at.date(),
+            raw_symbol=m.asset,
+            ticker=ticker,
+            quantity=quantity,
+            price=price,
+            amount=amount,
+            currency=currency,
+        )
+
+    def _swapped(self, account_id: str, group: list[Movement]) -> list[Activity]:
+        """A purchase or sale with the exchange's own button: cash one way,
+        a coin the other. Anything else is kept as single changes."""
+        cash = [m for m in group if m.asset == self._quote]
+        coins = [m for m in group if m.asset != self._quote]
+        listed = self._client.markets()
+        if len(cash) != 1 or len(coins) != 1 or f"{coins[0].asset}/{self._quote}" not in listed:
+            return [self._moved(account_id, m) for m in group]
+        coin, money = coins[0], cash[0]
+        if coin.amount * money.amount >= 0:
+            return [self._moved(account_id, m) for m in group]
+        return [
+            Activity(
+                provider_activity_id=f"ledger-{coin.id}",
+                account_id=account_id,
+                kind="trade",
+                trade_date=coin.at.date(),
+                raw_symbol=coin.asset,
+                ticker=ticker_of(coin.asset, self._quote),
+                quantity=coin.amount,
+                price=abs(money.amount / coin.amount),
+                amount=money.amount,
+                fee=0.0,  # inside the price: the button shows no separate fee
+                currency=self._quote,
+            )
+        ]
 
     # ---- trading ---------------------------------------------------------------------
 
@@ -254,7 +353,16 @@ def _clock(context: ProviderContext) -> Clock:
     return context.extra.get("clock") or SYSTEM_CLOCK
 
 
-def _activity(account_id: str, trade: dict[str, Any]) -> Activity | None:
+def _coin_fees(moved: list[Movement]) -> dict[str, tuple[str, float]]:
+    """Trade id -> the coin its fee was taken in, and how much."""
+    return {m.group: (m.asset, m.fee) for m in moved if m.kind == "trade" and m.fee > 0}
+
+
+def _activity(
+    account_id: str, trade: dict[str, Any], coin_fees: dict[str, tuple[str, float]]
+) -> Activity | None:
+    """A trade. A fee taken in the coin leaves the holding too, so the
+    quantity is what the balance changed by, as in our own ledger."""
     trade_id, market, stamp = trade.get("id"), trade.get("symbol"), trade.get("timestamp")
     if not trade_id or not market or not stamp:
         return None
@@ -263,7 +371,11 @@ def _activity(account_id: str, trade: dict[str, Any]) -> Activity | None:
     sold = trade.get("side") == "sell"
     cost = float(trade.get("cost") or quantity * price)
     fee = trade.get("fee") or {}
-    in_quote = fee.get("currency") == quote and fee.get("cost") is not None
+    paid = float(fee["cost"]) if fee.get("currency") == quote and fee.get("cost") else None
+    taken_in, units = coin_fees.get(str(trade_id), ("", 0.0))
+    if taken_in == base:
+        paid = units * price
+        quantity += units if sold else -units
     return Activity(
         provider_activity_id=str(trade_id),
         account_id=account_id,
@@ -274,7 +386,7 @@ def _activity(account_id: str, trade: dict[str, Any]) -> Activity | None:
         quantity=-quantity if sold else quantity,
         price=price,
         amount=cost if sold else -cost,
-        fee=float(fee["cost"]) if in_quote else None,
+        fee=paid,
         currency=quote,
     )
 

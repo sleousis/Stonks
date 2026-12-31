@@ -13,6 +13,7 @@ import {
   getLedgerRun,
   getSweepResult,
   listCostModels,
+  listCryptoExchangeFees,
   listLabForecasters,
   listLabObjectives,
   listLabTuners,
@@ -125,6 +126,11 @@ export class LabService {
   /** Every forecasting model a lab run can name, and whether it runs on this server. */
   forecasters() {
     return unwrap(listLabForecasters());
+  }
+
+  /** Every crypto exchange a test can name, with its fees. */
+  cryptoExchanges() {
+    return unwrap(listCryptoExchangeFees({ headers: SILENT_HEADERS }));
   }
 
   costModels() {

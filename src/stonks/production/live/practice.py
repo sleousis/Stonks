@@ -16,7 +16,7 @@ counts.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from stonks.core.clock import Clock
@@ -72,7 +72,7 @@ def portfolio_route(state: SqliteState, settings: Any, portfolio_id: str) -> Bro
     if is_system_book(settings, portfolio_id):
         return BrokerRoute()
     rows = state.sql(
-        "SELECT c.provider FROM portfolios p"
+        "SELECT c.provider, p.base_currency FROM portfolios p"
         " JOIN broker_connections c ON c.id = p.broker_connection_id WHERE p.id = ?",
         [portfolio_id],
     )
@@ -80,7 +80,11 @@ def portfolio_route(state: SqliteState, settings: Any, portfolio_id: str) -> Bro
         return BrokerRoute()
     from stonks.connections.settings import ConnectionsConfig
 
-    return provider_route(str(rows[0]["provider"]), ConnectionsConfig.load())
+    route = provider_route(str(rows[0]["provider"]), ConnectionsConfig.load())
+    if route.currency is None:
+        return route
+    # the currency chosen for this connection, which its portfolio keeps
+    return replace(route, currency=str(rows[0]["base_currency"]).upper())
 
 
 def practice_enabled(state: SqliteState) -> bool:

@@ -49,13 +49,13 @@ Each profile names a legal entity and its row in ESMA's register of authorised c
 ## Turn it on
 
 1. An admin adds `kraken` to `[connections].enabled_providers`. It then only reads.
-2. You make a key at Kraken for Stonks alone, with every withdrawal permission off, and connect it on Broker connections.
+2. You make a key at Kraken for Stonks alone, with every withdrawal permission off and "Query ledger entries" on, and connect it on Broker connections. There you pick the currency coins trade in.
 3. Orders stay off until an admin sets `[connections.crypto] trading = true`.
 
 ```toml
 [connections.crypto]
 trading = false                 # place orders through exchange connections
-quote_currency = "EUR"
+quote_currency = "EUR"          # when a connection names none
 register_max_age_hours = 24     # new buys need a reading at most this old
 key_check_max_age_hours = 24
 ```
@@ -64,6 +64,27 @@ key_check_max_age_hours = 24
 uv run python -m stonks.connections check-key CONNECTION
 uv run python -m stonks.connections confirm-withdrawal-off CONNECTION --statement "WITHDRAWAL IS OFF"
 ```
+
+## Prices, sizes and closed markets
+
+- **Steps.** A size is cut down to the exchange's step, never up. A buy limit is rounded down and a sell limit up. An order below the smallest amount or value is dropped before it is sent, with the reason in "Why not" and on the refused order (REQ-LEAD-COIN-11). The numbers are read from the exchange, not from settings.
+- **Closed markets.** Before it sends, Stonks asks whether the exchange and the market are open. The answer is used for at most 30 seconds. A market in maintenance, halted, cancel only, post only or limit only takes no order it would refuse, and no answer counts as closed. The ticket stays approved and shows why. The later passes of the same submit window ask again, and after the window it expires with that reason (REQ-LEAD-COIN-10).
+
+## Fees and the ledger
+
+Stonks asks Kraken to take its fee in money. When the exchange takes it in the coin all the same, `fills.quantity` is what the holding changed by, `fills.fee_units` and `fee_coin` are the coins the fee took, and `fills.fee` is their value at the fill price. So `quantity + fee_units` is what the order filled, and the ledger agrees with the exchange to 8 decimals (REQ-LEAD-COIN-12).
+
+A portfolio's exchange also sets the fees of its paper trades, order previews, plans and tests (REQ-LEAD-COIN-1). A portfolio with no exchange chooses one under Coins. With none chosen the highest fee of the planned exchanges applies.
+
+## One currency
+
+You choose the currency when you connect: EUR unless you pick USD, GBP or CHF. It stays for that connection. Stablecoins are not offered. The `coin_currency` risk rule drops a buy priced in anything else, and the broker refuses it too. A coin's own name says what its price is in: `BTC-USDC.CC` is never read as USD or EUR (REQ-LEAD-COIN-13). A paper portfolio chooses under Coins. With nothing chosen there it trades each coin in the currency of its data, as before.
+
+## Coins from outside
+
+Each sync reads deposits, withdrawals, rewards and purchases made with the exchange's own button, and books them as activities. This needs the key permission "Query ledger entries". Without it the sync still works and the connection page says what is missing.
+
+A coin Stonks did not buy is an outside holding, and no strategy sells it. Under Coins you can hand it to the portfolio's strategies and take it back. A withdrawal counts against outside coins first. Only what is then missing leaves the book. Each change is a row in `coin_holding_changes`, which is append only (REQ-LEAD-COIN-17). A shortfall that no withdrawal explains stays a difference for the reconcile check.
 
 ## Practice
 
@@ -89,5 +110,5 @@ Coins bought for real stay at the exchange when you move the portfolio back to p
 
 - The time-off drill needs a stop that waits at the exchange. Resting stops are REQ-LEAD-COIN-14, so until they land the gate to real money cannot pass at Kraken.
 
-- Exchange minimums, price steps, fees paid in coins, resting stops and market halts are REQ-LEAD-COIN-10 to -17.
+- Resting stops and the other open rows are REQ-LEAD-COIN-14 to -16.
 - Nothing has run against a real Kraken account. The tests use a local stand-in for its API (`tests/fakes/kraken_server.py`).

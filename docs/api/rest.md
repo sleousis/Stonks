@@ -624,6 +624,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/lab/backtests` | Start Backtest | `lab.run` | [BacktestRequest](#backtestrequest) | [Job](#job) |
 | GET | `/api/lab/backtests/{job_id}/result` | Get Backtest Result | sign-in |  | [BacktestResult](#backtestresult) |
 | GET | `/api/lab/cost-models` | List Cost Models | sign-in |  | list[[CostModelPreset](#costmodelpreset)] |
+| GET | `/api/lab/crypto-exchanges` | List Crypto Exchanges | sign-in |  | list[[CryptoFeesView](#cryptofeesview)] |
 | GET | `/api/lab/ensure/{job_id}/result` | Get Lab Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
 | GET | `/api/lab/forecasters` | List Lab Forecasters | sign-in |  | list[[ForecasterInfo](#forecasterinfo)] |
 | GET | `/api/lab/ledger` | List Ledger Runs | `lab.run` |  | [CursorPage_LedgerRunView_](#cursorpage_ledgerrunview_) |
@@ -916,6 +917,9 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
+| GET | `/api/portfolios/{portfolio_id}/coins` | Get Coins | `data.read` |  | [PortfolioCoinsView](#portfoliocoinsview) |
+| PUT | `/api/portfolios/{portfolio_id}/coins` | Set Coins | `paper.manage` | [PortfolioCoinsUpdate](#portfoliocoinsupdate) | [PortfolioCoinsView](#portfoliocoinsview) |
+| POST | `/api/portfolios/{portfolio_id}/coins/handover` | Hand Over Coin | `portfolio.manage` | [CoinHandover](#coinhandover) | [PortfolioCoinsView](#portfoliocoinsview) |
 | GET | `/api/portfolios/{portfolio_id}/intraday` | Get Intraday | `data.read` |  | [IntradaySetupView](#intradaysetupview) |
 | PUT | `/api/portfolios/{portfolio_id}/intraday` | Set Intraday | `paper.manage` | [IntradayPlan](#intradayplan) | [IntradaySetupView](#intradaysetupview) |
 | DELETE | `/api/portfolios/{portfolio_id}/intraday` | Turn Off Intraday | `paper.manage` |  |  |
@@ -2143,10 +2147,12 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `account_currency` | string \| null | no |  |
 | `benchmark` | string \| null | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
+| `crypto_exchange` | string \| null | no |  |
 | `end` | date | yes |  |
 | `fee_per_trade` | number | no |  |
 | `initial_cash` | number | no |  |
 | `interval` | string | no |  |
+| `portfolio_id` | string \| null | no |  |
 | `rebalance_every_bars` | integer | no |  |
 | `slippage_bps` | number | no |  |
 | `start` | date | yes |  |
@@ -3169,6 +3175,28 @@ The chat's share link, without its token: the token is shown once.
 |-------|------|----------|-------------|
 | `reason` | string | yes |  |
 
+### CoinHandover
+
+Hand an outside coin to the strategies (``adopt``), or take it back (``release``).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "adopt" \| "release" | yes |  |
+| `quantity` | number | yes |  |
+| `ticker` | string | yes |  |
+
+### CoinHoldingView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `adopted` | number | yes |  |
+| `currency` | string | yes |  |
+| `managed` | number | yes |  |
+| `outside` | number | yes |  |
+| `price` | number \| null | yes |  |
+| `quantity` | number | yes |  |
+| `ticker` | string | yes |  |
+
 ### ColumnMapping
 
 Which CSV column holds which field. Only ``date`` is required, plus either a ``type`` column (with ``types`` mapping its values to kinds) or one fixed ``kind`` for every row.
@@ -3324,6 +3352,7 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `coin_currency` | string \| null | no |  |
 | `fields` | dict[str, password] | yes |  |
 | `label` | string \| null | no |  |
 | `provider` | string | yes |  |
@@ -3710,6 +3739,21 @@ An object a chat created, and the chat to link back to (CHAT-TOOL-10).
 |-------|------|----------|-------------|
 | `exchange` | string \| null | no |  |
 | `liquidity` | "taker" \| "maker" | no |  |
+
+### CryptoFeesView
+
+The first-tier fees of one crypto exchange.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked` | date | yes |  |
+| `label` | string | yes |  |
+| `maker_bps` | number | yes |  |
+| `max_fraction` | number \| null | yes |  |
+| `minimum` | number | yes |  |
+| `name` | string | yes |  |
+| `source` | string | yes |  |
+| `taker_bps` | number | yes |  |
 
 ### CurrencyConversionCosts
 
@@ -4296,10 +4340,12 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `account_currency` | string \| null | no |  |
 | `benchmark` | string \| null | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
+| `crypto_exchange` | string \| null | no |  |
 | `end` | date | yes |  |
 | `fee_per_trade` | number | no |  |
 | `initial_cash` | number | no |  |
 | `interval` | string | no |  |
+| `portfolio_id` | string \| null | no |  |
 | `rebalance_every_bars` | integer | no |  |
 | `slippage_bps` | number | no |  |
 | `start` | date | yes |  |
@@ -4396,6 +4442,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `benchmark` | string \| null | no |  |
 | `budget` | integer | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
+| `crypto_exchange` | string \| null | no |  |
 | `embargo_bars` | integer \| null | no |  |
 | `end` | date | yes |  |
 | `grid_size` | integer \| null | no | Deprecated: use tuner_options.grid_size |
@@ -4405,6 +4452,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `mcpt` | [McptOptions](#mcptoptions) \| null | no |  |
 | `objective` | "sharpe" \| "cagr" \| "final_return" \| "sortino" \| "calmar" \| "sharpe_dd" \| "multi" \| "cv_sharpe" \| "cv_cagr" \| "cv_final_return" | no |  |
 | `open_lockbox_reason` | string \| null | no |  |
+| `portfolio_id` | string \| null | no |  |
 | `preflight` | boolean \| null | no |  |
 | `premortem` | string \| null | no |  |
 | `preset` | "promotion" \| "quick" \| "standard" \| null | no |  |
@@ -4965,7 +5013,9 @@ The company behind a crypto exchange, as checked against the EU register of cryp
 |-------|------|----------|-------------|
 | `authority` | string | yes |  |
 | `checked_on` | date | yes |  |
+| `coin_currencies` | list[string] | yes |  |
 | `confirm_withdrawal` | boolean | yes |  |
+| `history_permission` | string \| null | yes |  |
 | `home_state` | string | yes |  |
 | `keys_url` | string | yes |  |
 | `legal_entity` | string | yes |  |
@@ -4991,6 +5041,7 @@ What the checks of a crypto exchange connection last found (REQ-LEAD-COIN-7 to -
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirmed_at` | date-time \| null | yes |  |
+| `history_permission` | string \| null | yes |  |
 | `home_state` | string | yes |  |
 | `key_checked_at` | date-time \| null | yes |  |
 | `key_outcome` | "ok" \| "withdraw" \| "unanswered" \| "undocumented" \| null | yes |  |
@@ -7188,6 +7239,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `benchmark` | string \| null | no |  |
 | `budget` | integer | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
+| `crypto_exchange` | string \| null | no |  |
 | `embargo_bars` | integer \| null | no |  |
 | `end` | date | yes |  |
 | `ensure_data` | boolean | no |  |
@@ -7198,6 +7250,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `mcpt` | [McptOptions](#mcptoptions) \| null | no |  |
 | `objective` | "sharpe" \| "cagr" \| "final_return" \| "sortino" \| "calmar" \| "sharpe_dd" \| "multi" \| "cv_sharpe" \| "cv_cagr" \| "cv_final_return" | no |  |
 | `open_lockbox_reason` | string \| null | no |  |
+| `portfolio_id` | string \| null | no |  |
 | `preflight` | boolean \| null | no |  |
 | `premortem` | string \| null | no |  |
 | `preset` | "promotion" \| "quick" \| "standard" \| null | no |  |
@@ -11379,6 +11432,29 @@ One of your portfolios that trades through a gateway.
 | `status` | "connected" \| "unavailable" \| "not_checked" | yes |  |
 | `unavailable_since` | string \| null | no |  |
 
+### PortfolioCoinsUpdate
+
+Replaces both choices of a portfolio with no connected exchange.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fee_exchange` | string \| null | no |  |
+| `quote_currency` | string \| null | no |  |
+
+### PortfolioCoinsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `connection_id` | string \| null | yes |  |
+| `exchange` | string \| null | yes |  |
+| `fee_exchange` | string \| null | yes |  |
+| `fee_exchanges` | list[[CryptoFeesView](#cryptofeesview)] | yes |  |
+| `holdings` | list[[CoinHoldingView](#coinholdingview)] | yes |  |
+| `holdings_at` | date-time \| null | yes |  |
+| `portfolio_id` | string | yes |  |
+| `quote_currencies` | list[string] | yes |  |
+| `quote_currency` | string \| null | yes |  |
+
 ### PortfolioCreate
 
 A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker portfolios come from linking a broker connection.
@@ -15522,6 +15598,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `benchmark` | string \| null | no |  |
 | `budget` | integer | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
+| `crypto_exchange` | string \| null | no |  |
 | `embargo_bars` | integer \| null | no |  |
 | `end` | date | yes |  |
 | `exclude` | list[string] | no |  |
@@ -15532,6 +15609,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `mcpt` | [McptOptions](#mcptoptions) \| null | no |  |
 | `objective` | "sharpe" \| "cagr" \| "final_return" \| "sortino" \| "calmar" \| "sharpe_dd" \| "multi" \| "cv_sharpe" \| "cv_cagr" \| "cv_final_return" | no |  |
 | `open_lockbox_reason` | string \| null | no |  |
+| `portfolio_id` | string \| null | no |  |
 | `preflight` | boolean \| null | no |  |
 | `premortem` | string \| null | no |  |
 | `preset` | "promotion" \| "quick" \| "standard" \| null | no |  |

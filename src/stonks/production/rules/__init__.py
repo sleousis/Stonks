@@ -234,6 +234,9 @@ class RiskContext:
     #: today's manual entries, exits and losses. ``None`` for a strategy's
     #: orders, so the manual discipline rule does nothing there.
     manual: ManualContext | None = None
+    #: The only currency the book's coins trade in (REQ-LEAD-COIN-13,
+    #: ``stonks.accounts.coins``). ``None``: none was chosen.
+    coin_currency: str | None = None
     #: The one broad fund that may be the whole of a fixed mix plan, which the
     #: trader confirmed (decision LEAD4, ``stonks.plans.whole_fund``). Set
     #: only for that plan's own buys: the cap per ticker leaves it alone and

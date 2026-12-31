@@ -51,6 +51,7 @@ import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { AccountCurrencyField } from '../lab/account-currency-field';
+import { CoinFeesField } from '../lab/coin-fees-field';
 import { CostField } from '../lab/cost-field';
 import { dayAfter, labWindow } from '../lab/lockbox';
 import { LockboxNote } from '../lab/lockbox-note';
@@ -72,6 +73,7 @@ import {
   suiteTests,
   withUnresolved,
   suitesFromPresets,
+  isCoin,
 } from '../lab/lab-requests';
 import { DraftCompare } from './draft-compare';
 import { FinalCheck, type FinalCheckStep } from './final-check';
@@ -161,6 +163,7 @@ class DraftRun<T, B> {
     LabRunResultView,
     PermissionNote,
     AccountCurrencyField,
+    CoinFeesField,
     CostField,
     HelpTip,
     JobProgress,
@@ -266,6 +269,11 @@ export class DraftTest {
   protected readonly initialCash = signal(10_000);
   /** '' = the server picks the one most of the tickers trade in. */
   protected readonly accountCurrency = signal('');
+  /** The exchange whose fees coins pay; '' = the one of the person's portfolio. */
+  protected readonly coinFees = signal('');
+  protected readonly hasCoin = computed(
+    () => this.costForm().cost !== 'flat' && (!!this.ownList() || this.tickers().some(isCoin)),
+  );
   protected readonly rebalanceEvery = signal(1);
   /** Realistic by default: the costs the admin configured (P18), as in the Lab. */
   protected readonly costForm = signal<CostForm>({
@@ -431,6 +439,7 @@ export class DraftTest {
     const currency = this.accountCurrency();
     return {
       ...(currency ? { account_currency: currency } : {}),
+      ...(this.coinFees() && this.hasCoin() ? { crypto_exchange: this.coinFees() } : {}),
       ...(this.ownList()
         ? { universe: [], universe_id: this.ownList() }
         : { universe: this.tickers() }),

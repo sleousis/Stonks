@@ -3228,6 +3228,18 @@
             ],
             "title": "Cost Model"
           },
+          "crypto_exchange": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crypto Exchange"
+          },
           "end": {
             "format": "date",
             "title": "End",
@@ -3249,6 +3261,18 @@
             "default": "1d",
             "title": "Interval",
             "type": "string"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
           },
           "rebalance_every_bars": {
             "default": 1,
@@ -8596,6 +8620,88 @@
         "title": "ClearHaltRequest",
         "type": "object"
       },
+      "CoinHandover": {
+        "additionalProperties": false,
+        "description": "Hand an outside coin to the strategies (``adopt``), or take it back\n(``release``).",
+        "properties": {
+          "action": {
+            "enum": [
+              "adopt",
+              "release"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "quantity": {
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity",
+            "type": "number"
+          },
+          "ticker": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "quantity",
+          "action"
+        ],
+        "title": "CoinHandover",
+        "type": "object"
+      },
+      "CoinHoldingView": {
+        "properties": {
+          "adopted": {
+            "title": "Adopted",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "managed": {
+            "title": "Managed",
+            "type": "number"
+          },
+          "outside": {
+            "title": "Outside",
+            "type": "number"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "quantity",
+          "managed",
+          "adopted",
+          "outside",
+          "price",
+          "currency"
+        ],
+        "title": "CoinHoldingView",
+        "type": "object"
+      },
       "ColumnMapping": {
         "additionalProperties": false,
         "description": "Which CSV column holds which field. Only ``date`` is required, plus\neither a ``type`` column (with ``types`` mapping its values to kinds) or\none fixed ``kind`` for every row.",
@@ -9410,6 +9516,18 @@
         "additionalProperties": false,
         "description": "API-key connect. ``fields`` are the provider's ``credential_fields``\n(plus ``paper`` for brokers with a paper endpoint). They are write-only:\nnever logged, stored only sealed, never returned.",
         "properties": {
+          "coin_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coin Currency"
+          },
           "fields": {
             "additionalProperties": {
               "format": "password",
@@ -11499,6 +11617,63 @@
           }
         },
         "title": "CryptoExchangeChoice",
+        "type": "object"
+      },
+      "CryptoFeesView": {
+        "description": "The first-tier fees of one crypto exchange.",
+        "properties": {
+          "checked": {
+            "format": "date",
+            "title": "Checked",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "maker_bps": {
+            "title": "Maker Bps",
+            "type": "number"
+          },
+          "max_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Fraction"
+          },
+          "minimum": {
+            "title": "Minimum",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "taker_bps": {
+            "title": "Taker Bps",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "maker_bps",
+          "taker_bps",
+          "minimum",
+          "max_fraction",
+          "source",
+          "checked"
+        ],
+        "title": "CryptoFeesView",
         "type": "object"
       },
       "CurrencyConversionCosts": {
@@ -14300,6 +14475,18 @@
             ],
             "title": "Cost Model"
           },
+          "crypto_exchange": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crypto Exchange"
+          },
           "end": {
             "format": "date",
             "title": "End",
@@ -14321,6 +14508,18 @@
             "default": "1d",
             "title": "Interval",
             "type": "string"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
           },
           "rebalance_every_bars": {
             "default": 1,
@@ -14775,6 +14974,18 @@
             ],
             "title": "Cost Model"
           },
+          "crypto_exchange": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crypto Exchange"
+          },
           "embargo_bars": {
             "anyOf": [
               {
@@ -14874,6 +15085,18 @@
               }
             ],
             "title": "Open Lockbox Reason"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
           },
           "preflight": {
             "anyOf": [
@@ -17667,9 +17890,27 @@
             "title": "Checked On",
             "type": "string"
           },
+          "coin_currencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Coin Currencies",
+            "type": "array"
+          },
           "confirm_withdrawal": {
             "title": "Confirm Withdrawal",
             "type": "boolean"
+          },
+          "history_permission": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Permission"
           },
           "home_state": {
             "title": "Home State",
@@ -17690,7 +17931,9 @@
           "authority",
           "checked_on",
           "keys_url",
-          "confirm_withdrawal"
+          "confirm_withdrawal",
+          "coin_currencies",
+          "history_permission"
         ],
         "title": "ExchangeEntityView",
         "type": "object"
@@ -17785,6 +18028,17 @@
               }
             ],
             "title": "Confirmed At"
+          },
+          "history_permission": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Permission"
           },
           "home_state": {
             "title": "Home State",
@@ -17903,6 +18157,7 @@
           "key_checked_at",
           "remove",
           "needs_confirmation",
+          "history_permission",
           "confirmed_at",
           "register_outcome",
           "register_checked_at",
@@ -29312,6 +29567,18 @@
             ],
             "title": "Cost Model"
           },
+          "crypto_exchange": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crypto Exchange"
+          },
           "embargo_bars": {
             "anyOf": [
               {
@@ -29416,6 +29683,18 @@
               }
             ],
             "title": "Open Lockbox Reason"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
           },
           "preflight": {
             "anyOf": [
@@ -50111,6 +50390,136 @@
         "title": "PortfolioBrokerView",
         "type": "object"
       },
+      "PortfolioCoinsUpdate": {
+        "additionalProperties": false,
+        "description": "Replaces both choices of a portfolio with no connected exchange.",
+        "properties": {
+          "fee_exchange": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Exchange"
+          },
+          "quote_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Currency"
+          }
+        },
+        "title": "PortfolioCoinsUpdate",
+        "type": "object"
+      },
+      "PortfolioCoinsView": {
+        "properties": {
+          "connection_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Id"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          },
+          "fee_exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Exchange"
+          },
+          "fee_exchanges": {
+            "items": {
+              "$ref": "#/components/schemas/CryptoFeesView"
+            },
+            "title": "Fee Exchanges",
+            "type": "array"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/CoinHoldingView"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "holdings_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdings At"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "quote_currencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quote Currencies",
+            "type": "array"
+          },
+          "quote_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Currency"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "exchange",
+          "connection_id",
+          "quote_currency",
+          "fee_exchange",
+          "quote_currencies",
+          "fee_exchanges",
+          "holdings",
+          "holdings_at"
+        ],
+        "title": "PortfolioCoinsView",
+        "type": "object"
+      },
       "PortfolioCreate": {
         "additionalProperties": false,
         "description": "A new paper portfolio of yours (simulated fills on the Stonks ledger).\nBroker portfolios come from linking a broker connection.",
@@ -70282,6 +70691,18 @@
             ],
             "title": "Cost Model"
           },
+          "crypto_exchange": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crypto Exchange"
+          },
           "embargo_bars": {
             "anyOf": [
               {
@@ -70389,6 +70810,18 @@
               }
             ],
             "title": "Open Lockbox Reason"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
           },
           "preflight": {
             "anyOf": [
@@ -119821,6 +120254,87 @@
         ]
       }
     },
+    "/api/lab/crypto-exchanges": {
+      "get": {
+        "description": "The exchanges a request can name in ``crypto_exchange``, with the\nfirst-tier fees its coins then pay.",
+        "operationId": "listCryptoExchangeFees",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CryptoFeesView"
+                  },
+                  "title": "Response Listcryptoexchangefees",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Crypto Exchanges",
+        "tags": [
+          "lab"
+        ]
+      }
+    },
     "/api/lab/ensure/{job_id}/result": {
       "get": {
         "description": "The report of a lab run's chained data job (``ensure_data``; the\nrun's ``ensure_job_id``), 409 until it has succeeded.",
@@ -135186,6 +135700,294 @@
           }
         ],
         "summary": "Reverse Cash Flow",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/coins": {
+      "get": {
+        "description": "The currency one of your portfolios trades coins in, the exchange\nwhose fees they pay, and at a connected exchange every coin the account\nholds, with the part Stonks never sells because it did not buy it.",
+        "operationId": "getPortfolioCoins",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioCoinsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Coins",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "data.read"
+      },
+      "put": {
+        "description": "Choose the currency coins trade in and the exchange whose fees they\npay. 409 for a portfolio at a connected exchange: it follows that one.",
+        "operationId": "setPortfolioCoins",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioCoinsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioCoinsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Coins",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "paper.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/coins/handover": {
+      "post": {
+        "description": "Let the portfolio's strategies manage a coin Stonks did not buy, so\nthey may sell it, or take it back. 409 for more than the account holds.",
+        "operationId": "handOverPortfolioCoin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoinHandover"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioCoinsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hand Over Coin",
         "tags": [
           "portfolio"
         ],

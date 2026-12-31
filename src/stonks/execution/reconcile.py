@@ -75,7 +75,7 @@ from stonks.execution.order_state import (
     state_from_status,
     unknown_orders,
 )
-from stonks.execution.refusals import refusal_sentence
+from stonks.execution.refusals import PAUSED_SENTENCES, refusal_sentence
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
@@ -259,7 +259,7 @@ def reconcile_order(
             f"order {client_id}: the broker reports {target} but the ledger has {current}"
         )
     with state.transaction():
-        booked_qty, booked_notional, booked_fee = _booked(state, client_id)
+        booked_qty, booked_notional, booked_fee, booked_units = _booked(state, client_id)
         fill = (
             delta_fill(
                 broker_state,
@@ -267,6 +267,7 @@ def reconcile_order(
                 recorded_notional=booked_notional,
                 filled_at=broker_state.updated_at or now,
                 fee=max(broker_state.fee - booked_fee, 0.0),
+                fee_units=max(broker_state.fee_units - booked_units, 0.0),
             )
             if book_fill
             else None
@@ -323,9 +324,14 @@ def _explain_rejection(state: SqliteState, broker_state: BrokerOrderState) -> No
 
 
 def never_arrived(state: SqliteState, client_id: str) -> bool:
-    """The order was marked rejected only because the broker never saw it."""
+    """The order was marked rejected only because the broker never saw it:
+    no broker lists it, or the exchange had paused its market and Stonks
+    sent nothing (REQ-LEAD-COIN-10)."""
     rows = state.sql("SELECT status_reason FROM orders WHERE client_id = ?", [client_id])
-    return bool(rows) and rows[0]["status_reason"] == NOT_FOUND_REASON
+    if not rows:
+        return False
+    reason = rows[0]["status_reason"]
+    return reason == NOT_FOUND_REASON or reason in PAUSED_SENTENCES
 
 
 def revive_never_arrived(state: SqliteState, client_id: str, now: datetime) -> bool:
@@ -458,14 +464,18 @@ def _within_grace(updated_at: object, now: datetime) -> bool:
     return abs(now - written) < NEVER_ARRIVED_GRACE
 
 
-def _booked(state: SqliteState, client_id: str) -> tuple[float, float, float]:
-    """The quantity, notional and fee already booked for the order."""
+def _booked(state: SqliteState, client_id: str) -> tuple[float, float, float, float]:
+    """The quantity, notional, fee and fee taken in the coin already booked
+    for the order, as the broker counts them: before a fee in the coin."""
+    units = "fee_units" if "fee_units" in ledger_columns(state, "fills") else "0"
     row = state.sql(
-        "SELECT COALESCE(SUM(quantity), 0) AS qty, COALESCE(SUM(quantity * price), 0) AS notional,"
-        " COALESCE(SUM(fee), 0) AS fee FROM fills WHERE order_client_id = ?",
+        f"SELECT COALESCE(SUM(quantity + {units}), 0) AS qty,"
+        f" COALESCE(SUM((quantity + {units}) * price), 0) AS notional,"
+        f" COALESCE(SUM(fee), 0) AS fee, COALESCE(SUM(ABS({units})), 0) AS units"
+        " FROM fills WHERE order_client_id = ?",
         [client_id],
     )[0]
-    return float(row["qty"]), float(row["notional"]), float(row["fee"])
+    return float(row["qty"]), float(row["notional"]), float(row["fee"]), float(row["units"])
 
 
 # ---- execution path (roadmap 19.1) ----------------------------------------------
@@ -746,7 +756,8 @@ def _insert_fill(state: SqliteState, fill: Fill, *, portfolio_id: str | None = N
     values: list[Any] = [
         fill.order_client_id,
         fill.ticker,
-        fill.quantity,
+        # a fee in the coin leaves the holding too (REQ-LEAD-COIN-12)
+        fill.quantity - extra.get("fee_units", 0.0),
         fill.price,
         fill.fee,
         _iso(fill.filled_at),
@@ -802,6 +813,10 @@ def fill_live_values(fill: Fill, columns: frozenset[str]) -> dict[str, Any]:
         values["broker_exec_id"] = fill.broker_exec_id
     if fill.fee_currency is not None and "fee_currency" in columns:
         values["fee_currency"] = fill.fee_currency
+    if fill.fee_units and "fee_units" in columns:  # migration 177
+        # a buy brings that much less than it filled, a sale takes that much more
+        values["fee_units"] = fill.fee_units if fill.side == "buy" else -fill.fee_units
+        values["fee_coin"] = fill.fee_coin
     return values
 
 

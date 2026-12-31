@@ -61,6 +61,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
+from stonks.accounts.coins import coin_costs, coin_settings
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.corporate_actions import CorporateActions
 from stonks.core.entries import PositionEntry
@@ -1382,6 +1383,7 @@ def build_engine(
             strategy_weights=weights,
             sessions=b.sessions,
             tickers=sleeves.get(b.portfolio_id) or (frozenset(b.tickers) if b.tickers else None),
+            coin_currency=coin_settings(state, b.portfolio_id).quote_currency,
         )
         broker = None if b.broker == "simulated" else factories[b.broker](settings, b.portfolio_id)
         books.append(
@@ -1390,7 +1392,7 @@ def build_engine(
                 broker=broker,
                 initial_cash=b.initial_cash,
                 # a paper book pays what a backtest pays
-                cost_model=costs if broker is None else None,
+                cost_model=coin_costs(state, b.portfolio_id, costs) if broker is None else None,
             )
         )
     # the day trading rule each book's broker applies (ENGINE-12, INTRA-6)

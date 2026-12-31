@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.accounts import NotFound, Scope, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.coins import coin_costs
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import BrokerOpener, closing_broker
@@ -830,6 +831,8 @@ class ExecutionService:
         if body.short_term_rate is not None or body.long_term_rate is not None:
             rates = {"short": body.short_term_rate or 0.0, "long": body.long_term_rate or 0.0}
         costs = self._ctx.settings.backtest.costs
+        with self._ctx.state() as state:  # REQ-LEAD-COIN-1
+            costs = coin_costs(state, account.id, costs) or costs
         if algo is not None:
             costs = costs.model_copy(update={"exec_algo": ExecAlgoAssumption(**algo)})
         try:

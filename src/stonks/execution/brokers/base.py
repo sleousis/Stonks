@@ -89,6 +89,13 @@ class RouteNotProvenError(OrderRejectedError, LiveTradingRefusedError):
     recorded as rejected with the reason."""
 
 
+class MarketPausedError(OrderRejectedError):
+    """The exchange takes no such order in this market now: it is halted,
+    cancel only or in maintenance, or it did not say (REQ-LEAD-COIN-10).
+    Nothing reached it, so the same order may go out later under its own
+    client id."""
+
+
 class BrokerUnavailableError(BrokerError):
     """The broker could not be reached (gateway down, link to the broker
     lost, competing session). A short outage: the book skips and alerts,
@@ -156,6 +163,11 @@ class BrokerOrderState:
     state: OrderState | None = None
     #: The order's cumulative fee, when the broker reports it with the state.
     fee: float = 0.0
+    #: The part of the fee the exchange took in the coin itself, and which
+    #: coin (REQ-LEAD-COIN-12). ``fee`` holds its value at the fill price, so
+    #: whoever reads only the money is right too.
+    fee_units: float = 0.0
+    fee_coin: str | None = None
     #: Why the broker rejected the order, in its own words (for the log).
     #: Only read when the order is rejected.
     reason: str | None = None
@@ -173,6 +185,7 @@ def delta_fill(
     recorded_notional: float,
     filled_at: datetime,
     fee: float = 0.0,
+    fee_units: float = 0.0,
 ) -> Fill | None:
     """The part of ``state``'s cumulative fill not yet recorded, as a Fill.
 
@@ -195,6 +208,8 @@ def delta_fill(
         fee=fee,
         filled_at=filled_at,
         side=state.side,
+        fee_units=fee_units,
+        fee_coin=state.fee_coin if fee_units > 0 else None,
     )
 
 
@@ -236,6 +251,64 @@ class OrderCanceller(Protocol):
     tick queued at the broker don't fill after trading was stopped."""
 
     def cancel_order(self, client_id: str) -> bool: ...
+
+
+#: What an exchange takes in one market now. ``open``: every order.
+#: ``limit_only``: no market order. ``sell_only``: no buy. The others take
+#: no new order: ``post_only`` wants orders that only ever rest, which
+#: Stonks does not send, and ``unread`` means the exchange did not say.
+MarketStatus = Literal[
+    "open",
+    "limit_only",
+    "sell_only",
+    "post_only",
+    "cancel_only",
+    "maintenance",
+    "halted",
+    "unread",
+]
+_PAUSED_REASONS: Mapping[MarketStatus, RefusalReason] = {
+    "limit_only": "market_limit_only",
+    "sell_only": "market_sells_only",
+    "maintenance": "market_maintenance",
+    "unread": "market_unread",
+}
+
+
+@dataclass(frozen=True)
+class MarketState:
+    """What the exchange says about one market (REQ-LEAD-COIN-10)."""
+
+    ticker: str
+    status: MarketStatus
+
+    def refuses(self, side: str, order_type: str) -> RefusalReason | None:
+        """Why such an order cannot go out now, or ``None``."""
+        if self.status == "open":
+            return None
+        if self.status == "limit_only" and order_type == "limit":
+            return None
+        if self.status == "sell_only" and side == "sell":
+            return None
+        return _PAUSED_REASONS.get(self.status, "market_paused")
+
+
+@runtime_checkable
+class MarketStateSource(Protocol):
+    """Optional capability: the broker says what each market takes now. The
+    submit job asks before it sends and holds the tickets of a paused
+    market. A ticker left out of the answer trades as usual."""
+
+    def market_states(self, tickers: Sequence[str]) -> Mapping[str, MarketState]: ...
+
+
+def refuse_paused(broker: MarketStateSource, order: Order) -> None:
+    """Raise :class:`MarketPausedError` when the order's market takes no
+    such order now."""
+    state = broker.market_states([order.ticker]).get(order.ticker)
+    reason = state.refuses(order.side, order.order_type) if state is not None else None
+    if state is not None and reason is not None:
+        raise MarketPausedError(f"the market of {order.ticker} is {state.status}", reason=reason)
 
 
 @runtime_checkable

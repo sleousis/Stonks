@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from decimal import ROUND_CEILING, ROUND_FLOOR
+from typing import TYPE_CHECKING, Any
 
 from stonks.connections.base import ProviderAuthError, ProviderError, ProviderUnavailable
 from stonks.core.clock import SYSTEM_CLOCK, Clock
@@ -35,19 +37,25 @@ from stonks.execution.brokers.base import (
     BrokerUnavailableError,
     LiveAccountState,
     LookupPlace,
+    MarketPausedError,
+    MarketState,
     OrderOutcomeUnknownError,
     OrderRejectedError,
     OrderState,
     Quote,
     StopSupport,
     UnsupportedTickerError,
+    refuse_paused,
 )
 from stonks.execution.brokers.crypto.account import CryptoAccount
-from stonks.execution.brokers.crypto.library import LibraryClient, OutcomeUnknown
+from stonks.execution.brokers.crypto.library import LibraryClient, MarketPaused, OutcomeUnknown
 from stonks.execution.brokers.crypto.profiles.base import ExchangeProfile
 from stonks.execution.brokers.crypto.symbols import market_of, ticker_of
-from stonks.execution.brokers.practice import MarketTerms
+from stonks.execution.brokers.practice import MarketTerms, exchange_lots, on_steps
 from stonks.logging import get_logger
+
+if TYPE_CHECKING:
+    from stonks.portfolio.lots import InstrumentLot
 
 _log = get_logger("stonks.execution.brokers.crypto")
 
@@ -55,6 +63,9 @@ _log = get_logger("stonks.execution.brokers.crypto")
 ORDER_TYPES: tuple[str, ...] = ("market", "limit")
 #: How long an order for the day rests. Coins trade around the clock.
 DAY = timedelta(hours=24)
+#: How long one reading of a market's state is used for the next orders of
+#: the same pass (REQ-LEAD-COIN-10).
+MARKET_STATE_AGE = timedelta(seconds=30)
 
 _COARSE: dict[OrderState, str] = {
     "accepted": "pending",
@@ -102,6 +113,7 @@ class CryptoBroker:
         self._sent: set[str] = set()
         self._opens_refused: str | None = None
         self._orders_refused: str | None = None
+        self._states: dict[str, tuple[datetime, MarketState]] = {}
 
     @property
     def stop_support(self) -> StopSupport | None:
@@ -146,7 +158,8 @@ class CryptoBroker:
         ref = self._profile.order_ref(order.client_id)
         known = self._read("order lookup", lambda: self._profile.find_order(self._client, ref))
         if known is None:
-            self._send(order, market, ref)
+            refuse_paused(self, order)
+            self._send(self._to_steps(order, market), market, ref)
         with self._lock:
             self._sent.add(order.client_id)
         return None
@@ -163,6 +176,8 @@ class CryptoBroker:
             return None
         state = _state_of(found)
         filled = _num(found.get("filled"))
+        paid = self._read("order fee", lambda: self._profile.order_fee(self._client, found))
+        base = str(found.get("symbol") or "").partition("/")[0]
         return BrokerOrderState(
             client_id=client_id,
             broker_order_id=str(found.get("id") or ""),
@@ -174,6 +189,9 @@ class CryptoBroker:
             avg_fill_price=_average(found, filled),
             updated_at=_when(found),
             state=state,
+            fee=paid.money,
+            fee_units=paid.units,
+            fee_coin=base if paid.units > 0 else None,
         )
 
     def cancel_order(self, client_id: str) -> bool:
@@ -246,6 +264,68 @@ class CryptoBroker:
     def close(self) -> None:
         self._client.close()
 
+    # ---- the exchange's rules (REQ-LEAD-COIN-10, -11) ------------------------------------
+
+    def market_states(self, tickers: Sequence[str]) -> Mapping[str, MarketState]:
+        """What each market takes now. An answer that did not come is
+        ``unread``, which holds the order like a pause does."""
+        now = self._clock.now()
+        fresh = {
+            t: seen[1]
+            for t in tickers
+            if (seen := self._states.get(t)) is not None and now - seen[0] < MARKET_STATE_AGE
+        }
+        wanted: dict[str, str] = {}
+        for ticker in tickers:
+            if ticker not in fresh:
+                try:
+                    wanted[market_of(ticker, self._quote)] = ticker
+                except UnsupportedTickerError:
+                    continue  # refused by name when the order goes out
+        if not wanted:
+            return fresh
+        try:
+            found = self._profile.market_states(self._client, sorted(wanted))
+        except ProviderError as exc:
+            _log.warning("crypto.market_state_unread", error=str(exc))
+            unread = {t: MarketState(t, "unread") for t in wanted.values()}
+            return {**fresh, **unread}
+        for market, ticker in wanted.items():
+            state = MarketState(ticker, found.get(market, "unread"))
+            fresh[ticker] = state
+            self._states[ticker] = (now, state)
+        return fresh
+
+    def lot_specs(self, tickers: Sequence[str]) -> Mapping[str, InstrumentLot]:
+        """The exchange's current step and smallest order of each coin."""
+        return exchange_lots(self, tickers)
+
+    def _to_steps(self, order: Order, market: str) -> Order:
+        """``order`` on the exchange's steps: the size down, a buy's limit
+        down and a sale's up, so rounding never buys more or pays more. One
+        below the smallest order is refused here, before anything is sent."""
+        found = self._read("markets", lambda: self._client.terms(market))
+        quantity, limit = order.quantity, order.limit_price
+        if found["quantity_step"]:
+            quantity = on_steps(quantity, found["quantity_step"], ROUND_FLOOR)
+        if limit is not None and found["price_step"]:
+            rounding = ROUND_FLOOR if order.side == "buy" else ROUND_CEILING
+            limit = on_steps(limit, found["price_step"], rounding)
+        coin, name = order.ticker, self._profile.display_name
+        if quantity <= 0 or quantity < (found["min_quantity"] or 0.0) * (1 - 1e-9):
+            raise OrderRejectedError(
+                f"the smallest {coin} order at {name} is {found['min_quantity'] or 0:g}",
+                reason="too_small",
+            )
+        if limit is not None and limit <= 0:
+            raise OrderRejectedError(f"the limit price of {coin} is below one step at {name}")
+        if limit is not None and quantity * limit < (found["min_cost"] or 0.0):
+            raise OrderRejectedError(
+                f"the smallest {coin} order at {name} is worth {found['min_cost']:g} {self._quote}",
+                reason="too_small",
+            )
+        return replace(order, quantity=quantity, limit_price=limit)
+
     # ---- practice, the check-only mode and the first orders (REQ-LEAD-COIN-18) -------------
 
     @property
@@ -277,8 +357,10 @@ class CryptoBroker:
             raise OrderRejectedError(f"{name} has no check-only mode")
         self._check(order)
         market = self._market(order.ticker)
+        order = self._to_steps(order, market)
         params = {
             "clientOrderId": self._profile.order_ref(order.client_id),
+            **self._profile.order_extras,
             **self._lifetime(order),
         }
         try:
@@ -325,7 +407,11 @@ class CryptoBroker:
             raise OrderRejectedError(self._opens_refused)
 
     def _send(self, order: Order, market: str, ref: str) -> None:
-        params: dict[str, Any] = {"clientOrderId": ref, **self._lifetime(order)}
+        params: dict[str, Any] = {
+            "clientOrderId": ref,
+            **self._profile.order_extras,
+            **self._lifetime(order),
+        }
         try:
             answer = self._client.write(
                 "order",
@@ -339,6 +425,9 @@ class CryptoBroker:
             )
         except OutcomeUnknown as exc:
             raise OrderOutcomeUnknownError(order.client_id, str(exc)) from None
+        except MarketPaused as exc:  # it said so itself: nothing was placed
+            self._states.pop(order.ticker, None)
+            raise MarketPausedError(str(exc), reason="market_paused") from None
         except ProviderUnavailable as exc:
             raise BrokerUnavailableError(str(exc)) from None
         except ProviderAuthError as exc:

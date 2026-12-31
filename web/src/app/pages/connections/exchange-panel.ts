@@ -39,6 +39,14 @@ import { WITHDRAWAL_OFF, exchangeChecks, exchangeStop } from './exchange-view';
         <p class="callout" data-tone="loss" role="alert">{{ text }}</p>
       }
       <app-check-list [label]="'Safety checks' | t" [items]="checks()" />
+      @if (s.history_permission; as permission) {
+        <p class="callout" data-tone="warn" role="status">
+          {{
+            'Stonks cannot see deposits, withdrawals or coins you buy yourself. Turn on "{permission}" for the key at {name}, then choose Check again.'
+              | t: { permission, name: name() }
+          }}
+        </p>
+      }
       <p class="hint">
         {{
           'Stonks also asks {name} several times a day and before it sends orders.'

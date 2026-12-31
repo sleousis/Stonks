@@ -5,7 +5,10 @@ crypto firms, which Stonks reads with ``requests`` too.
 It checks what Kraken checks: the key, the signature over the path, nonce
 and body, and that nonces grow. ``script`` queues canned errors, ``down``
 drops the connection, and ``lose_answers`` takes an order and then drops
-the connection, which is how an unknown outcome happens.
+the connection, which is how an unknown outcome happens. ``system`` and
+``pair_status`` close the exchange or one market, ``settles`` moves the
+balances with each fill, and ``coin_fees`` takes the fee in the coin
+whatever the order asked for.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ import io
 import json
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -28,6 +32,8 @@ PRIVATE_KEY = base64.b64encode(b"a-very-private-kraken-signing-key").decode()
 IBAN = "AA88 N84G WOAK NMOI"
 TRADING_KEY = ("close-trades", "modify-trades", "query-closed-trades", "query-funds",
                "query-open-trades")  # fmt: skip
+#: A key that may also read the account history (deposits, withdrawals).
+LEDGER_KEY = (*TRADING_KEY, "query-ledger")
 KRAKEN_LEI = "254900641D8KNHUZYX24"
 REGISTER_HEADER = (
     "ae_competentAuthority,ae_homeMemberState,ae_lei_name,ae_lei,ac_authorisationNotificationDate,"
@@ -67,6 +73,16 @@ class FakeKraken(BaseAdapter):
     #: The owner deleted the key at Kraken.
     revoked: bool = False
     lose_answers: bool = False
+    #: What ``SystemStatus`` says, and the pairs that are not ``online``.
+    system: str = "online"
+    pair_status: dict[str, str] = field(default_factory=dict)
+    #: Fills move ``balances``, as at the real exchange.
+    settles: bool = False
+    #: The fee is taken in the coin, which Kraken does when it must.
+    coin_fees: bool = False
+    #: Close per day (UTC date) for ``OHLC``, else the last price.
+    closes: dict[str, float] = field(default_factory=dict)
+    ledger: dict[str, dict[str, Any]] = field(default_factory=dict)
     orders: dict[str, dict[str, Any]] = field(default_factory=dict)
     trades: dict[str, dict[str, Any]] = field(default_factory=dict)
     calls: list[tuple[str, dict[str, str]]] = field(default_factory=list)
@@ -139,16 +155,33 @@ class FakeKraken(BaseAdapter):
             for name, alt in {"XXBT": "XBT", "XETH": "ETH", "ZEUR": "EUR", "ZUSD": "USD"}.items()
         }  # fmt: skip
 
-    def _AssetPairs(self, _: dict[str, str]) -> Any:
+    def _SystemStatus(self, _: dict[str, str]) -> Any:
+        return {"status": self.system, "timestamp": "2026-12-26T00:10:00Z"}
+
+    def _OHLC(self, fields: dict[str, str]) -> Any:
+        since = int(fields.get("since", "0"))
+        pair = fields["pair"]
+        rows: list[list[Any]] = []
+        for day in range(since // 86400, since // 86400 + 3):
+            on = datetime.fromtimestamp(day * 86400, UTC).date().isoformat()
+            close = str(self.closes.get(on, PAIRS[pair][3]))
+            if day * 86400 > since or since % 86400 == 0:
+                rows.append([day * 86400, close, close, close, close, close, "1", 1])
+        return {pair: rows, "last": since}
+
+    def _AssetPairs(self, fields: dict[str, str]) -> Any:
+        asked = fields.get("pair")
         return {
             pair: {
                 "altname": alt, "wsname": alt, "aclass_base": "currency", "base": base,
                 "aclass_quote": "currency", "quote": quote, "lot": "unit", "pair_decimals": 1,
                 "lot_decimals": 8, "lot_multiplier": 1, "leverage_buy": [2, 3],
                 "leverage_sell": [2, 3], "fees": [[0, 0.8]], "fees_maker": [[0, 0.4]],
-                "ordermin": "0.0001", "costmin": "0.5", "tick_size": "0.1", "status": "online",
+                "ordermin": "0.0001", "costmin": "0.5", "tick_size": "0.1",
+                "status": self.pair_status.get(pair, "online"),
             }
             for pair, (alt, base, quote, _) in PAIRS.items()
+            if asked is None or pair in asked.split(",")
         }  # fmt: skip
 
     def _Ticker(self, _: dict[str, str]) -> Any:
@@ -175,6 +208,8 @@ class FakeKraken(BaseAdapter):
         if any(o["cl_ord_id"] == fields["cl_ord_id"] and o["status"] == "open"
                for o in self.orders.values()):  # fmt: skip
             return "EOrder:Duplicate order"
+        if self.system != "online" or self.pair_status.get(fields["pair"]) == "cancel_only":
+            return "EService:Market in cancel_only mode"
         volume, price = float(fields["volume"]), PAIRS[fields["pair"]][3]
         if fields["type"] == "sell" and volume > self.balances.get("XXBT", (0, 0))[0]:
             return "EOrder:Insufficient funds"
@@ -193,7 +228,8 @@ class FakeKraken(BaseAdapter):
                       "order": f"{fields['type']} {fields['volume']} {PAIRS[fields['pair']][0]}"
                                f" @ {fields['ordertype']}"},
             "vol": fields["volume"], "vol_exec": "0.00000000", "cost": "0", "fee": "0",
-            "price": "0", "stopprice": "0", "limitprice": "0", "misc": "", "oflags": "fciq",
+            "price": "0", "stopprice": "0", "limitprice": "0", "misc": "",
+            "oflags": "fcib" if self.coin_fees else fields.get("oflags", "fciq"), "trades": [],
         }  # fmt: skip
         self.orders[txid] = order
         if self.fill_mode == "fill":
@@ -214,6 +250,18 @@ class FakeKraken(BaseAdapter):
         order |= {"status": "canceled", "closetm": 1766624400.0}
         return {"count": 1}
 
+    def _Ledgers(self, fields: dict[str, str]) -> Any:
+        if "query-ledger" not in self.permissions:
+            return "EGeneral:Permission denied"
+        start, kind = float(fields.get("start", "0")), fields.get("type", "all")
+        found = [
+            (key, row)
+            for key, row in sorted(self.ledger.items(), key=lambda kv: -float(kv[1]["time"]))
+            if float(row["time"]) >= start and kind in ("all", row["type"])
+        ]
+        first = int(fields.get("ofs", "0"))
+        return {"ledger": dict(found[first : first + 50]), "count": len(found)}
+
     def _TradesHistory(self, _: dict[str, str]) -> Any:
         return {"trades": self.trades, "count": len(self.trades)}
 
@@ -222,18 +270,53 @@ class FakeKraken(BaseAdapter):
     def fill(self, txid: str, volume: float, price: float) -> None:
         order = self.orders[txid]
         done = volume >= float(order["vol"]) - 1e-12
+        before = float(order["vol_exec"])
+        trade_id = f"T{txid[1:]}" + (f"-{len(order['trades'])}" if order["trades"] else "")
+        order["trades"].append(trade_id)
+        self._book(trade_id, order, volume - before, price)
         order |= {
             "status": "closed" if done else "open", "vol_exec": f"{volume:.8f}",
             "cost": f"{volume * price:.5f}", "fee": f"{volume * price * 0.008:.5f}",
             "price": f"{price:.5f}", "closetm": 1766620801.0,
         }  # fmt: skip
-        self.trades[f"T{txid[1:]}"] = {
+        self.trades[trade_id] = {
             "ordertxid": txid, "postxid": "x", "pair": order["descr"]["pair"],
             "time": 1766620801.0, "type": order["descr"]["type"], "ordertype": "market",
             "price": f"{price:.5f}", "cost": f"{volume * price:.5f}",
             "fee": f"{volume * price * 0.008:.5f}", "vol": f"{volume:.8f}", "margin": "0",
             "misc": "", "trade_id": len(self.trades) + 1, "maker": False,
         }  # fmt: skip
+
+    def _book(self, trade_id: str, order: dict[str, Any], volume: float, price: float) -> None:
+        """The two ledger rows of a trade, and the balances behind them."""
+        base, quote = next(
+            (b, q) for alt, b, q, _ in PAIRS.values() if alt == order["descr"]["pair"]
+        )
+        sign = 1.0 if order["descr"]["type"] == "buy" else -1.0
+        in_coin = "fcib" in order["oflags"]
+        coin_fee = round(volume * 0.008, 10) if in_coin else 0.0
+        money_fee = 0.0 if in_coin else round(volume * price * 0.008, 5)
+        for asset, amount, fee in (
+            (base, sign * volume, coin_fee),
+            (quote, -sign * volume * price, money_fee),
+        ):
+            self.enter("trade", asset, amount, fee=fee, refid=trade_id, at=1766620801.0)
+
+    def enter(
+        self, kind: str, asset: str, amount: float, *, fee: float = 0.0, refid: str = "",
+        at: float = 1766620801.0,
+    ) -> str:  # fmt: skip
+        """One ledger row. Balances follow it while ``settles`` is on."""
+        key = f"L{len(self.ledger):05d}"
+        self.ledger[key] = {
+            "refid": refid or f"R{key}", "time": at, "type": kind, "subtype": "",
+            "aclass": "currency", "asset": asset, "amount": f"{amount:.10f}",
+            "fee": f"{fee:.10f}", "balance": "0",
+        }  # fmt: skip
+        if self.settles:
+            total, held = self.balances.get(asset, (0.0, 0.0))
+            self.balances[asset] = (round(total + amount - fee, 10), held)
+        return key
 
     def called(self, path: str) -> list[dict[str, str]]:
         return [fields for name, fields in self.calls if name == path]

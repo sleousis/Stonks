@@ -1856,6 +1856,10 @@ export type BacktestRequest = {
      */
     cost_model?: 'zero' | 'realistic' | 'ibkr_tiered' | 'ibkr_fixed' | CostModelSettings | null;
     /**
+     * Crypto Exchange
+     */
+    crypto_exchange?: string | null;
+    /**
      * End
      */
     end: string;
@@ -1871,6 +1875,10 @@ export type BacktestRequest = {
      * Interval
      */
     interval?: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
     /**
      * Rebalance Every Bars
      */
@@ -4726,6 +4734,61 @@ export type ClearHaltRequest = {
 };
 
 /**
+ * CoinHandover
+ *
+ * Hand an outside coin to the strategies (``adopt``), or take it back
+ * (``release``).
+ */
+export type CoinHandover = {
+    /**
+     * Action
+     */
+    action: 'adopt' | 'release';
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * CoinHoldingView
+ */
+export type CoinHoldingView = {
+    /**
+     * Adopted
+     */
+    adopted: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Managed
+     */
+    managed: number;
+    /**
+     * Outside
+     */
+    outside: number;
+    /**
+     * Price
+     */
+    price: number | null;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * ColumnMapping
  *
  * Which CSV column holds which field. Only ``date`` is required, plus
@@ -5117,6 +5180,10 @@ export type Connect = {
  * never logged, stored only sealed, never returned.
  */
 export type ConnectWithKeysRequest = {
+    /**
+     * Coin Currency
+     */
+    coin_currency?: string | null;
     /**
      * Label
      */
@@ -6237,6 +6304,46 @@ export type CryptoExchangeChoice = {
      * Liquidity
      */
     liquidity?: 'taker' | 'maker';
+};
+
+/**
+ * CryptoFeesView
+ *
+ * The first-tier fees of one crypto exchange.
+ */
+export type CryptoFeesView = {
+    /**
+     * Checked
+     */
+    checked: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Maker Bps
+     */
+    maker_bps: number;
+    /**
+     * Max Fraction
+     */
+    max_fraction: number | null;
+    /**
+     * Minimum
+     */
+    minimum: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Taker Bps
+     */
+    taker_bps: number;
 };
 
 /**
@@ -7802,6 +7909,10 @@ export type DraftBacktestRequest = {
      */
     cost_model?: 'zero' | 'realistic' | 'ibkr_tiered' | 'ibkr_fixed' | CostModelSettings | null;
     /**
+     * Crypto Exchange
+     */
+    crypto_exchange?: string | null;
+    /**
      * End
      */
     end: string;
@@ -7817,6 +7928,10 @@ export type DraftBacktestRequest = {
      * Interval
      */
     interval?: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
     /**
      * Rebalance Every Bars
      */
@@ -8097,6 +8212,10 @@ export type DraftLabRunRequest = {
      */
     cost_model?: 'zero' | 'realistic' | 'ibkr_tiered' | 'ibkr_fixed' | CostModelSettings | null;
     /**
+     * Crypto Exchange
+     */
+    crypto_exchange?: string | null;
+    /**
      * Embargo Bars
      */
     embargo_bars?: number | null;
@@ -8130,6 +8249,10 @@ export type DraftLabRunRequest = {
      * Open Lockbox Reason
      */
     open_lockbox_reason?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
     /**
      * Preflight
      */
@@ -9656,9 +9779,17 @@ export type ExchangeEntityView = {
      */
     checked_on: string;
     /**
+     * Coin Currencies
+     */
+    coin_currencies: Array<string>;
+    /**
      * Confirm Withdrawal
      */
     confirm_withdrawal: boolean;
+    /**
+     * History Permission
+     */
+    history_permission: string | null;
     /**
      * Home State
      */
@@ -9740,6 +9871,10 @@ export type ExchangeStateView = {
      * Confirmed At
      */
     confirmed_at: string | null;
+    /**
+     * History Permission
+     */
+    history_permission: string | null;
     /**
      * Home State
      */
@@ -16142,6 +16277,10 @@ export type LabRunRequest = {
      */
     cost_model?: 'zero' | 'realistic' | 'ibkr_tiered' | 'ibkr_fixed' | CostModelSettings | null;
     /**
+     * Crypto Exchange
+     */
+    crypto_exchange?: string | null;
+    /**
      * Embargo Bars
      */
     embargo_bars?: number | null;
@@ -16179,6 +16318,10 @@ export type LabRunRequest = {
      * Open Lockbox Reason
      */
     open_lockbox_reason?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
     /**
      * Preflight
      */
@@ -28015,6 +28158,64 @@ export type PortfolioBrokerView = {
 };
 
 /**
+ * PortfolioCoinsUpdate
+ *
+ * Replaces both choices of a portfolio with no connected exchange.
+ */
+export type PortfolioCoinsUpdate = {
+    /**
+     * Fee Exchange
+     */
+    fee_exchange?: string | null;
+    /**
+     * Quote Currency
+     */
+    quote_currency?: string | null;
+};
+
+/**
+ * PortfolioCoinsView
+ */
+export type PortfolioCoinsView = {
+    /**
+     * Connection Id
+     */
+    connection_id: string | null;
+    /**
+     * Exchange
+     */
+    exchange: string | null;
+    /**
+     * Fee Exchange
+     */
+    fee_exchange: string | null;
+    /**
+     * Fee Exchanges
+     */
+    fee_exchanges: Array<CryptoFeesView>;
+    /**
+     * Holdings
+     */
+    holdings: Array<CoinHoldingView>;
+    /**
+     * Holdings At
+     */
+    holdings_at: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Quote Currencies
+     */
+    quote_currencies: Array<string>;
+    /**
+     * Quote Currency
+     */
+    quote_currency: string | null;
+};
+
+/**
  * PortfolioCreate
  *
  * A new paper portfolio of yours (simulated fills on the Stonks ledger).
@@ -39153,6 +39354,10 @@ export type SweepRequest = {
      */
     cost_model?: 'zero' | 'realistic' | 'ibkr_tiered' | 'ibkr_fixed' | CostModelSettings | null;
     /**
+     * Crypto Exchange
+     */
+    crypto_exchange?: string | null;
+    /**
      * Embargo Bars
      */
     embargo_bars?: number | null;
@@ -39190,6 +39395,10 @@ export type SweepRequest = {
      * Open Lockbox Reason
      */
     open_lockbox_reason?: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
     /**
      * Preflight
      */
@@ -46121,6 +46330,10 @@ export type CompareViewWritable = {
  * never logged, stored only sealed, never returned.
  */
 export type ConnectWithKeysRequestWritable = {
+    /**
+     * Coin Currency
+     */
+    coin_currency?: string | null;
     /**
      * Fields
      */
@@ -64952,6 +65165,49 @@ export type ListCostModelsResponses = {
 
 export type ListCostModelsResponse = ListCostModelsResponses[keyof ListCostModelsResponses];
 
+export type ListCryptoExchangeFeesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/lab/crypto-exchanges';
+};
+
+export type ListCryptoExchangeFeesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListCryptoExchangeFeesError = ListCryptoExchangeFeesErrors[keyof ListCryptoExchangeFeesErrors];
+
+export type ListCryptoExchangeFeesResponses = {
+    /**
+     * Response Listcryptoexchangefees
+     *
+     * Successful Response
+     */
+    200: Array<CryptoFeesView>;
+};
+
+export type ListCryptoExchangeFeesResponse = ListCryptoExchangeFeesResponses[keyof ListCryptoExchangeFeesResponses];
+
 export type GetLabEnsureResultData = {
     body?: never;
     path: {
@@ -72287,6 +72543,144 @@ export type ReverseCashFlowResponses = {
 };
 
 export type ReverseCashFlowResponse = ReverseCashFlowResponses[keyof ReverseCashFlowResponses];
+
+export type GetPortfolioCoinsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/coins';
+};
+
+export type GetPortfolioCoinsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioCoinsError = GetPortfolioCoinsErrors[keyof GetPortfolioCoinsErrors];
+
+export type GetPortfolioCoinsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PortfolioCoinsView;
+};
+
+export type GetPortfolioCoinsResponse = GetPortfolioCoinsResponses[keyof GetPortfolioCoinsResponses];
+
+export type SetPortfolioCoinsData = {
+    body: PortfolioCoinsUpdate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/coins';
+};
+
+export type SetPortfolioCoinsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPortfolioCoinsError = SetPortfolioCoinsErrors[keyof SetPortfolioCoinsErrors];
+
+export type SetPortfolioCoinsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PortfolioCoinsView;
+};
+
+export type SetPortfolioCoinsResponse = SetPortfolioCoinsResponses[keyof SetPortfolioCoinsResponses];
+
+export type HandOverPortfolioCoinData = {
+    body: CoinHandover;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/coins/handover';
+};
+
+export type HandOverPortfolioCoinErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type HandOverPortfolioCoinError = HandOverPortfolioCoinErrors[keyof HandOverPortfolioCoinErrors];
+
+export type HandOverPortfolioCoinResponses = {
+    /**
+     * Successful Response
+     */
+    200: PortfolioCoinsView;
+};
+
+export type HandOverPortfolioCoinResponse = HandOverPortfolioCoinResponses[keyof HandOverPortfolioCoinResponses];
 
 export type ClearExecutionAlgoData = {
     body?: never;

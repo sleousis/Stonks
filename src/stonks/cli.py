@@ -2747,6 +2747,11 @@ _BENCHMARK = typer.Option(
 )
 
 
+_CRYPTO_EXCHANGE = typer.Option(
+    None,
+    "--crypto-exchange",
+    help="the exchange whose fees coins pay: kraken|bitvavo_eur|... (default: the highest planned)",
+)
 _ACCOUNT_CURRENCY = typer.Option(
     None,
     "--currency",
@@ -2984,6 +2989,7 @@ def lab_run(
         callback=_choice("--cost-model", _LAB_COST_MODELS),
         help="config (\\[backtest.costs], default)|zero|realistic",
     ),
+    crypto_exchange: str | None = _CRYPTO_EXCHANGE,
     workers: int | None = typer.Option(
         None, "--workers", min=0, help="tuning processes; default \\[lab.parallel] (0 = all cores)"
     ),
@@ -3128,6 +3134,7 @@ def lab_run(
             mcpt=McptOptions(**mcpt_set) if "mcpt" in suite and mcpt_set else None,
             register_if_passes=register_if_passes,
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
+            crypto_exchange=crypto_exchange,
             hypothesis=hypothesis,
             premortem=premortem,
             test_options=test_options,
@@ -3322,6 +3329,7 @@ def lab_sweep(
         callback=_choice("--cost-model", _LAB_COST_MODELS),
         help="config (\\[backtest.costs], default)|zero|realistic",
     ),
+    crypto_exchange: str | None = _CRYPTO_EXCHANGE,
     workers: int | None = typer.Option(
         None, "--workers", min=0, help="processes; default \\[lab.parallel] (0 = all cores)"
     ),
@@ -3418,6 +3426,7 @@ def lab_sweep(
             survival_tests=suite,
             walk_forward=settings.lab.walk_forward if "walk_forward" in suite else None,
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
+            crypto_exchange=crypto_exchange,
             test_options=_parse_test_options(test_option),
             benchmark=benchmark,
             account_currency=currency,
