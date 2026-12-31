@@ -557,6 +557,9 @@ export function plainDetail(check: HealthCheckView): string {
   let m: RegExpExecArray | null;
   if (isFreshness(check.name) || check.name === 'freshness') {
     if (d === 'no daily bars') return t('No daily prices stored yet.');
+    if (d.startsWith('a stored price file is damaged')) {
+      return t('A stored price file is damaged. The next daily update fetches the prices again.');
+    }
     if (d.startsWith(NO_DATA_YET)) return t('No data yet. Next step: run the first data update.');
     if ((m = /^latest bar (\S+) \((\d+) sessions? missed/.exec(d))) {
       const n = Number(m[2]);

@@ -91,6 +91,10 @@ class FakeIB:
         self.shortable: dict[int, tuple[float, float]] = {}
         self.mkt_requests: list = []
         self.mkt_cancels: list = []
+        #: con ids whose snapshot never ends
+        self.quiet: set[int] = set()
+        #: The start-up read of the positions gets no answer.
+        self.positions_time_out = False
         #: conId -> (bids, asks) as (price, size), or an IBKR error code
         self.books: dict = {}
         self.depth_requests: list = []
@@ -103,8 +107,19 @@ class FakeIB:
     def isConnected(self):
         return self.connected
 
-    async def connectAsync(self, host, port, clientId, timeout, readonly):  # noqa: ASYNC109
+    async def connectAsync(
+        self,
+        host,
+        port,
+        clientId,
+        timeout,  # noqa: ASYNC109
+        readonly,
+        raiseSyncErrors=False,
+    ):
         self.connect_calls += 1
+        if self.positions_time_out and raiseSyncErrors:
+            # as ib_async, which only logs it without the flag
+            raise ConnectionError(["positions request timed out"])
         if self.refuse:
             self.refuse -= 1
             raise ConnectionRefusedError("refused")
@@ -154,6 +169,8 @@ class FakeIB:
     async def reqTickersAsync(self, *contracts):
         out = []
         for c in contracts:
+            if c.conId in self.quiet:
+                await asyncio.Event().wait()
             t = Ticker(contract=c, time=NOW, marketDataType=3)
             t.bid, t.ask = 1.0, 1.2
             out.append(t)
@@ -325,6 +342,58 @@ def test_error_event_tracks_the_link(pair):
     ib.connected = False
     c.connect()
     assert not c.status().competing
+
+
+def test_an_answered_time_read_ends_a_competing_session_notice(pair):
+    c, ib = pair
+    c.connect()
+    ib.errorEvent.emit(5, 10197, "no market data during competing session", None)
+    c.server_time()
+    assert not c.status().competing
+    # a notice that comes while the read is out stays
+    read = ib.reqCurrentTimeAsync
+
+    async def told_meanwhile():
+        ib.errorEvent.emit(6, 10197, "no market data during competing session", None)
+        return await read()
+
+    ib.reqCurrentTimeAsync = told_meanwhile
+    c.server_time()
+    assert c.status().competing
+
+
+def test_a_start_that_never_read_the_positions_is_not_a_connection():
+    """It would read as an account that holds nothing."""
+    ib = FakeIB()
+    ib.positions_time_out = True
+    c, _ = client(ib)
+    try:
+        with pytest.raises(IbConnectionError, match="positions"):
+            c.connect_within(0.0)
+        assert not c.status().connected
+    finally:
+        c.close()
+
+
+def quotes_client(ib: FakeIB) -> IbAsyncClient:
+    ep = IbEndpoint("gw", 4004, 11, connect_timeout=1, request_timeout=1, snapshot_timeout=0.2)
+    c = IbAsyncClient(ep, ib_factory=lambda: ib, sleep=lambda s: None)
+    c.connect()
+    return c
+
+
+def test_one_quiet_ticker_keeps_the_quotes_of_the_others():
+    ib = FakeIB()
+    ib.quiet = {77}
+    c = quotes_client(ib)
+    try:
+        quiet = IbContract(77, "QUIET", "STK", "USD", "SMART")
+        assert [s.con_id for s in c.snapshots([quiet, IB_AAPL])] == [265598]
+        assert [s.con_id for s in c.option_snapshots([IB_AAPL, quiet])] == [265598]
+        with pytest.raises(TimeoutError):  # nobody answered: not "no quotes"
+            c.snapshots([quiet])
+    finally:
+        c.close()
 
 
 def test_reads_map_to_our_types(pair):

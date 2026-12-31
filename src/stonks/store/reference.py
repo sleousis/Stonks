@@ -2,10 +2,9 @@
 and holidays, US Treasury rates, the IPO and split calendars, and the
 identifiers on ``instruments``.
 
-Revisable tables keep a ``<table>_versions`` twin (principle P12): each
-upsert writes the latest view and appends the new row to the twin unless
-it equals the newest version already there, stamped ``known_at`` (now in
-naive UTC by default). Point-in-time reads take ``known_at`` and pick the
+Revisable tables keep a ``<table>_versions`` twin (principle P12,
+:mod:`stonks.store.versions`), stamped ``known_at`` (now in naive UTC by
+default). Point-in-time reads take ``known_at`` and pick the
 newest version seen by then.
 """
 
@@ -18,7 +17,6 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 
 from stonks.core.clock import SYSTEM_CLOCK
-from stonks.frames import columns
 from stonks.ingest.reference_schemas import (
     ExchangeDetailsRow,
     InstrumentIdentifiersRow,
@@ -26,6 +24,7 @@ from stonks.ingest.reference_schemas import (
     SplitEventRow,
     TreasuryRateRow,
 )
+from stonks.store.versions import upsert_versioned
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -97,52 +96,7 @@ class ReferenceStore:
     def __init__(self, lake: DuckDBLake) -> None:
         self._lake = lake
 
-    # ---- the versioned upsert ------------------------------------------------------
-
-    def _upsert_versioned(
-        self,
-        df: pd.DataFrame,
-        *,
-        table: str,
-        cols: tuple[str, ...],
-        pk: tuple[str, ...],
-        known_at: datetime,
-    ) -> int:
-        """Upsert ``df`` into ``table`` and append each upserted row to
-        ``<table>_versions`` unless it equals the newest stored version."""
-        if df.empty:
-            return 0
-        lake = self._lake
-        batch = columns(df, cols).drop_duplicates(subset=list(pk), keep="last")
-        key_match = " AND ".join(f"k.{c} = t.{c}" for c in pk)
-        same_key = " AND ".join(f"l.{c} = t.{c}" for c in pk)
-        unchanged = " AND ".join(f"l.{c} IS NOT DISTINCT FROM t.{c}" for c in cols)
-        partition = ", ".join(f"v.{c}" for c in pk)
-        with lake.transaction():
-            count = lake._upsert(batch, table=table, cols=cols, pk=pk)
-            with lake._registered(pd.DataFrame(batch[list(pk)]), "_keys"):
-                lake.con.execute(
-                    f"""
-                    INSERT INTO {table}_versions ({", ".join(cols)}, known_at)
-                    SELECT {", ".join(f"t.{c}" for c in cols)}, CAST(? AS TIMESTAMP)
-                      FROM {table} t
-                     WHERE EXISTS (SELECT 1 FROM _keys k WHERE {key_match})
-                       AND NOT EXISTS (
-                            SELECT 1 FROM (
-                                SELECT v.*, row_number() OVER (
-                                           PARTITION BY {partition} ORDER BY v.known_at DESC
-                                       ) AS rn
-                                  FROM {table}_versions v
-                                 WHERE EXISTS (
-                                     SELECT 1 FROM _keys k
-                                      WHERE {" AND ".join(f"k.{c} = v.{c}" for c in pk)})
-                            ) l
-                             WHERE l.rn = 1 AND {same_key} AND {unchanged})
-                    ON CONFLICT DO NOTHING
-                    """,
-                    [known_at],
-                )
-        return count
+    # ---- versions ------------------------------------------------------------------
 
     def _versions_as_of(
         self,
@@ -226,7 +180,8 @@ class ReferenceStore:
         )
         lake = self._lake
         with lake.transaction():
-            count = self._upsert_versioned(
+            count = upsert_versioned(
+                self._lake,
                 details, table="exchange_details", cols=_EXCHANGE_COLS, pk=_EXCHANGE_PK,
                 known_at=stamp,
             )  # fmt: skip
@@ -270,7 +225,8 @@ class ReferenceStore:
         df = pd.DataFrame(
             [{**r.model_dump(), "source": source} for r in rows], columns=list(_TREASURY_COLS)
         )
-        return self._upsert_versioned(
+        return upsert_versioned(
+            self._lake,
             df,
             table="treasury_rates",
             cols=_TREASURY_COLS,
@@ -324,8 +280,13 @@ class ReferenceStore:
             record.update(filing_date=key_day, source=source, exchange=_exchange_of(r.ticker))
             records.append(record)
         df = pd.DataFrame(records, columns=list(_IPO_COLS))
-        return self._upsert_versioned(
-            df, table="ipo_calendar", cols=_IPO_COLS, pk=_IPO_PK, known_at=known_at or _now()
+        return upsert_versioned(
+            self._lake,
+            df,
+            table="ipo_calendar",
+            cols=_IPO_COLS,
+            pk=_IPO_PK,
+            known_at=known_at or _now(),
         )
 
     def upsert_splits(
@@ -334,8 +295,13 @@ class ReferenceStore:
         df = pd.DataFrame(
             [{**r.model_dump(), "source": source} for r in rows], columns=list(_SPLIT_COLS)
         )
-        return self._upsert_versioned(
-            df, table="split_calendar", cols=_SPLIT_COLS, pk=_SPLIT_PK, known_at=known_at or _now()
+        return upsert_versioned(
+            self._lake,
+            df,
+            table="split_calendar",
+            cols=_SPLIT_COLS,
+            pk=_SPLIT_PK,
+            known_at=known_at or _now(),
         )
 
     # ---- identifiers ---------------------------------------------------------------

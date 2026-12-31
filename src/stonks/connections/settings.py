@@ -40,7 +40,7 @@ SNAPTRADE_CONSUMER_KEY_ENV = "STONKS_SNAPTRADE_CONSUMER_KEY"
 class SnapTradeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    base_url: str = "https://api.snaptrade.com/api/v1"
+    base_url: str = "https://api.snaptrade.com"
     client_id: str | None = None
     consumer_key: SecretStr | None = None
     timeout_seconds: float = 20.0

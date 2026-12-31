@@ -73,7 +73,8 @@ def test_statement_column_types_are_cached(lake):
     for revenue in (1.0, 2.0, 3.0):
         lake.upsert_income_statement(pd.DataFrame([{**row, "revenue": revenue}]))
     schema_lookups = [s for s in spy.statements if "information_schema.columns" in s]
-    assert len(schema_lookups) <= 1
+    # once for the statement table and once for its versions
+    assert len(schema_lookups) <= 2
 
 
 def test_column_type_cache_is_reset_by_migrate(lake, tmp_path, monkeypatch):

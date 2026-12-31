@@ -351,7 +351,7 @@ def test_alpaca_status_with_a_fake_connection(settings, seeded):
     from stonks.execution.brokers.base import BrokerAccount, MarketClock
 
     class FakeAlpaca:
-        def fetch_account(self):
+        def fetch_trading_status(self):
             return BrokerAccount(
                 cash=100.0, equity=150.0, buying_power=200.0, currency="USD", status="ACTIVE"
             )

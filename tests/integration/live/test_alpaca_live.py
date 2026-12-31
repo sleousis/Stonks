@@ -67,6 +67,6 @@ def test_live_order_idempotency_and_cancel(broker):
         state = broker.get_order_state(client_id)
         assert state is not None
         assert state.status in ("pending", "partially_filled")
-        assert sum(o.client_id == client_id for o in broker.list_open_orders()) == 1
+        assert sum(o.client_id == client_id for o in broker.open_orders()) == 1
     finally:
         broker.cancel_order(client_id)

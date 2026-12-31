@@ -263,6 +263,8 @@ The European filings index (`stonks ingest europe`) is one more outside source o
 
 A crypto exchange is one more place an order can go. Stonks calls only the endpoints on its own list, and none of them moves money out or borrows (`tests/unit/test_crypto_library.py::test_an_endpoint_outside_the_list_is_never_called`, `tests/unit/test_crypto_profiles.py::test_no_exchange_lists_an_endpoint_that_moves_money_or_borrows`). A key that gains the right to withdraw later stops every new order (`tests/integration/connections/test_kraken_service.py::test_a_key_that_gained_withdrawal_stops_every_new_order`). The public register of crypto firms can only stop buys, never allow more (`tests/integration/connections/test_kraken_service.py::test_an_exchange_that_left_the_register_takes_no_buys`).
 
+When Interactive Brokers shows no exchange rate, the stored rate sizes the currency conversion before a buy. It must be at most one trading day old, and with no such rate the buy is refused (`tests/unit/test_ibkr_factory.py::test_an_old_stored_rate_or_no_lake_refuses_the_buy`). A wrong stored rate can make a conversion too large or too small, and the money stays in the account. The eToro trading rules (`execution/brokers/etoro/rules.py`) are only read there, so they add no way to place an order.
+
 **Risk left:** The second price source is off until an admin turns it on (G7), and a small error that both sources share passes. Company figures and news have no second source, so a strategy built on them can be misled inside the caps. The minutes that fill a gap come from the vendor of the live prices, so they are no second opinion.
 
 ### T12. Hostile text reaching the assistant

@@ -39,8 +39,9 @@ def test_presets_list_ibkr_and_etoro(client, people):
     assert by_id["etoro_account_activity"]["broker"] == "eToro"
 
 
+@pytest.mark.parametrize("fills", [(10,), (4, 6)], ids=["in one fill", "in two fills"])
 def test_an_ibkr_statement_comes_in_and_a_synced_trade_is_not_doubled(
-    client, people, isins, settings
+    client, people, isins, settings, fills
 ):
     alice = people["alice"]
     with SqliteState(settings.state.path) as state:
@@ -49,12 +50,14 @@ def test_an_ibkr_statement_comes_in_and_a_synced_trade_is_not_doubled(
             " updated_at) VALUES ('con_sync1', ?, 'ibkr', 'active', '2025-01-01', '2025-01-01')",
             [alice["id"]],
         )
-        state.execute(
-            "INSERT INTO broker_activities (connection_id, external_account_id,"
-            " provider_activity_id, kind, raw_symbol, ticker, quantity, price, amount, fee,"
-            " currency, trade_date, synced_at) VALUES ('con_sync1', 'U1', 'exec:1', 'trade',"
-            " 'AAPL', 'AAPL.US', 10, 180.5, -1805, 1, 'USD', '2025-01-02', '2025-01-03')"
-        )
+        for i, quantity in enumerate(fills):
+            state.execute(
+                "INSERT INTO broker_activities (connection_id, external_account_id,"
+                " provider_activity_id, kind, raw_symbol, ticker, quantity, price, amount, fee,"
+                " currency, trade_date, synced_at) VALUES ('con_sync1', 'U1', ?, 'trade',"
+                " 'AAPL', 'AAPL.US', ?, 180.5, ?, 1, 'USD', '2025-01-02', '2025-01-03')",
+                [f"exec:{i}", quantity, -180.5 * quantity],
+            )
     body = {"content": _file("ibkr_activity/activity_statement.csv"), "new_portfolio": "IBKR",
             "currency": "EUR"}  # fmt: skip
     preview = client.post("/api/statement-imports/preview", json=body, headers=alice["headers"])
