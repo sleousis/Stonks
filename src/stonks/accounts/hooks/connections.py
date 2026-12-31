@@ -12,7 +12,10 @@ class ConnectionsHook(AccountDataHook):
     area = "connections"
     #: After the imports, which point at a connection.
     order = 70
-    personal: ClassVar[tuple[tuple[str, str], ...]] = (("broker_connections", "user_id"),)
+    personal: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("withdrawal_confirmations", "user_id"),
+        ("broker_connections", "user_id"),
+    )
     #: The claim row stays, so a gateway that may still hold this person's
     #: login is never offered to another (``connections/gateway_claims.py``).
     kept: ClassVar[tuple[tuple[str, str], ...]] = (("gateway_claims", "user_id"),)

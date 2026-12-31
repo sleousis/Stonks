@@ -193,7 +193,7 @@ def _stopped_mid_session(lake, state, recording, tmp_path, policy):
         control=control,
         on_stop_orders=policy,
     )
-    process._on_decision = stop_at_30
+    process.decision_subscribers.append(stop_at_30)
     process.run()
     return process, account
 

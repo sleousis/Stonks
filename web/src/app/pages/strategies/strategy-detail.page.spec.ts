@@ -18,6 +18,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { actorWords } from '../../shared/actor-name';
 import { ToastService } from '../../core/notify/toast.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
+import { CATALOGUE, dipFlow } from '../../../testing/block-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import {
   answerDialog,
@@ -232,7 +233,7 @@ describe('StrategyDetailPage', () => {
   let chart: FakeChartEngine;
   const allowed = signal(true);
 
-  beforeEach(() => {
+  beforeEach(async () => {
     allowed.set(true);
     chart = new FakeChartEngine();
     TestBed.configureTestingModule({
@@ -248,6 +249,8 @@ describe('StrategyDetailPage', () => {
       remove: { imports: [FollowPanel, WhyNotPanel, LiveRecordCard] },
       add: { imports: [FollowPanelStub, WhyNotPanelStub, LiveRecordCardStub] },
     });
+    // The Rules tab loads on demand.
+    await TestBed.compileComponents();
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockImplementation(() => allowed());
     vi.spyOn(session, 'whyNot').mockImplementation(() => (allowed() ? null : 'Admins only.'));
@@ -883,6 +886,35 @@ describe('StrategyDetailPage', () => {
     (await nextRequest(controller, '/api/orders')).flush(page([]));
     await settle();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('No access');
+  });
+
+  it('gives a strategy made of rules a Rules tab with its map, and no other one (REQ-FLOW-MIG-3)', async () => {
+    const tabs = () =>
+      [...el.querySelectorAll('app-page-tabs button')].map((b) => b.textContent!.trim());
+    await load({ ...DETAIL, class_path: 'stonks.strategies.rule_based:RuleStrategy' });
+    expect(tabs()).toContain('Rules');
+    await openTab('Rules');
+    for (let i = 0; i < 50 && !el.querySelector('app-strategy-rules'); i++) await settle();
+    (await nextRequest(controller, '/api/studio/strategies/momentum-v3/flow')).flush({
+      ...dipFlow(),
+      strategy_id: 'momentum-v3',
+    });
+    (await nextRequest(controller, '/api/studio/blocks')).flush(CATALOGUE);
+    // the map is a chunk of its own, so how long it takes to load is not ours to say
+    await vi.waitFor(
+      async () => {
+        await settle();
+        expect(el.querySelector('app-strategy-rules')!.textContent).toContain('Buy when');
+      },
+      { timeout: 20_000 },
+    );
+  }, 30_000);
+
+  it('gives a strategy of any other kind no Rules tab', async () => {
+    await load();
+    expect(
+      [...el.querySelectorAll('app-page-tabs button')].map((b) => b.textContent!.trim()),
+    ).not.toContain('Rules');
   });
 
   describe('permissions (UI-06)', () => {

@@ -40,6 +40,7 @@ from typing import Any, Literal
 from stonks.connections.activity_match import CSV_PROVIDER, matched_import_ids
 from stonks.core.options import is_option_id
 from stonks.fx.units import major_unit
+from stonks.production.live.practice import own_fills
 from stonks.store.fills import AS_TRADED
 
 #: Added to a ``broker_activities`` id where it shares an id space with fills.
@@ -102,7 +103,7 @@ def outside_trades(state: Any, portfolio_id: str) -> list[OutsideTrade]:
         for r in state.sql(
             f"SELECT f.ticker, {AS_TRADED}, substr(f.filled_at, 1, 10) AS day, o.side"
             " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
-            " WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ?",
+            f" WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ?{own_fills(state, portfolio_id)}",
             [portfolio_id],
         )
     )
@@ -406,7 +407,8 @@ def _moves(
     for f in state.sql(
         f"SELECT f.ticker, {AS_TRADED}, substr(f.filled_at, 1, 10) AS day, o.side"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
-        " WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ? ORDER BY f.filled_at, f.id",
+        f" WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ?{own_fills(state, portfolio_id)}"
+        " ORDER BY f.filled_at, f.id",
         [portfolio_id],
     ):
         sign = 1.0 if f["side"] == "buy" else -1.0

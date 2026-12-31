@@ -304,3 +304,37 @@ def test_the_rules_read_a_foreign_plan_at_one_conversion(client, settings, peopl
     [ticket] = client.get(f"/api/tickets?portfolio_id={pf}", headers=alice).json()["items"]
     euros = ticket["quantity"] * ticket["reference_price"] / 2.0
     assert 4_500.0 < euros <= 5_000.0 + 1e-6
+
+
+def test_a_plans_buys_meet_the_rules_at_one_conversion(client, settings, people):
+    """REQ-LEAD-PLAN-3: a regular investing plan's buy at a broker is judged
+    as a planned trade is, in the share's own currency, and written once."""
+    from tests.unit.test_manual_orders import WorkingBroker
+
+    pf = _euro_book_holding_dollars(settings, people, rate=2.0)
+    with SqliteState(settings.state.path) as state:
+        scope = Scope(user_id=people["alice"]["id"], role=people["alice"]["role"])
+        PortfolioRepository(state).set_risk_policy(scope, pf, {"max_weight_per_ticker": 0.1})
+    _services_with_brokers(client, {pf: WorkingBroker(cash=50_000.0)})
+    day = today(SYSTEM_CLOCK)
+    buy: dict = {"plan_id": "p1", "due": day, "as_of": day, "reason": "monthly", "ask": True}
+    execution = client.app.state.services.execution
+    first = execution.plan_buys(pf, {"UP.US": ("invest:p1:1", 1_000.0)}, **buy)
+    again = execution.plan_buys(pf, {"UP.US": ("invest:p1:1", 1_000.0)}, **buy)
+    assert first["UP.US"].ticket_id is not None
+    assert again["UP.US"].ticket_id == first["UP.US"].ticket_id
+    alice = people["alice"]["headers"]
+    [ticket] = client.get(f"/api/tickets?portfolio_id={pf}", headers=alice).json()["items"]
+    euros = ticket["quantity"] * ticket["reference_price"] / 2.0
+    assert 4_500.0 < euros <= 5_000.0 + 1e-6
+
+
+def test_a_plans_buys_leave_the_owners_own_shares_out_of_the_drawdown(client, settings, people):
+    pf, broker = _linked_account(
+        settings, people, own_value=60_000.0, cash=40_000.0, broker_cash=40_000.0
+    )
+    _services_with_brokers(client, {pf: broker})
+    made = client.app.state.services.execution.plan_buys(
+        pf, {"UP.US": ("invest:p2:1", 5.0)}, plan_id="p2", due=today(SYSTEM_CLOCK),
+        as_of=today(SYSTEM_CLOCK), reason="monthly", ask=True)  # fmt: skip
+    assert made["UP.US"].shares == 5.0 and made["UP.US"].reason is None

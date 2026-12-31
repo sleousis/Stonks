@@ -49,7 +49,7 @@ def test_sources_lists_every_registered_source(capsys):
 
 
 def test_run_refuses_while_streaming_is_off(settings, capsys):
-    assert settings.streaming.enabled is False
+    settings.streaming.enabled = False
     assert cli.main(["run", "--tickers", "AAPL.US"]) == 2
     assert "enabled" in capsys.readouterr().err
 

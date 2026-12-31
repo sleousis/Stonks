@@ -100,6 +100,9 @@ class MaxOpenPositions(OrderRule):
 
 @register_rule
 class MaxWeightPerTicker(OrderRule):
+    """The one broad fund a trader confirmed for a fixed mix plan is left
+    alone (REQ-PORT-RULE-5): its own holdings each stay under this cap."""
+
     name = "max_weight_per_ticker"
     order = 40
 
@@ -107,7 +110,7 @@ class MaxWeightPerTicker(OrderRule):
         self, order: Order, qty: float, book: RiskBook, ctx: RiskContext, record: Recorder
     ) -> float | None:
         price = _price(order, ctx)
-        if price is None:
+        if price is None or (ctx.whole_fund is not None and order.ticker == ctx.whole_fund):
             return qty
         held = book.positions.get(order.ticker, 0.0)
         cap = ctx.policy.max_weight_per_ticker

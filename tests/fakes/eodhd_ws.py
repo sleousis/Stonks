@@ -50,6 +50,8 @@ class FakeEodhdServer:
         self.drop_first_after = drop_first_after
         self.connects: list[str] = []
         self.subscriptions: list[tuple[str, list[str]]] = []
+        #: Later messages on an open connection: ``(feed, action, symbols)``.
+        self.changes: list[tuple[str, str, list[str]]] = []
         self.rejected = 0
         self._lock = threading.Lock()
         self._server: Server | None = None
@@ -110,8 +112,16 @@ class FakeEodhdServer:
             if self.drop_after_script:
                 ws.close(code=1011)
                 return
-            # keep the connection open until the client leaves
+            # keep the connection open until the client leaves. A symbol
+            # subscribed later gets its messages of the script then
             while True:
-                ws.recv()
+                more = json.loads(ws.recv())
+                changed = [s for s in str(more.get("symbols", "")).split(",") if s]
+                with self._lock:
+                    self.changes.append((feed, str(more.get("action")), changed))
+                if more.get("action") == "subscribe":
+                    for msg in script:
+                        if msg.get("s") in changed:
+                            ws.send(json.dumps(msg))
         except ConnectionClosed:
             return

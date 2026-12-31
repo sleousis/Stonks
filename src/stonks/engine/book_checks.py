@@ -14,12 +14,15 @@ of 2026-12-06).
   portfolio whose engine book names no tickers has no owner for the
   overlap, so the engine refuses to start.
 
-- **No day trading on a small US margin account** (REQ-ADV-ENGINE-12).
-  The pattern day trader rule allows few day trades in a margin account
-  under a threshold (25,000 USD), and an intraday book makes them every
-  day. Such a book is refused when the engine is turned on and when it
-  starts, instead of stopping after a few trades. The threshold is the
-  account rules' ``pdt_equity_threshold``.
+- **The broker's day trading rule** (REQ-ADV-ENGINE-12, REQ-LEAD-INTRA-6).
+  An intraday book day trades every day, so its margin account must fit the
+  rule its broker applies today (``accounts/rules/day_trading.py``). Under
+  the old pattern day trader rule a margin account needs a threshold
+  (25,000 USD, the account rules' ``pdt_equity_threshold``). Under the
+  intraday margin standard it must cover its maintenance margin. With no
+  day trading rule nothing is checked. A book that does not fit is refused
+  when the engine is turned on and when it starts, and the sentence names
+  the rule.
 
 All raise :class:`EngineBookError` with a plain sentence. The checks read
 the state DB only.
@@ -119,16 +122,24 @@ def check_sleeves(state: SqliteState, books: Sequence[Any]) -> dict[str, frozens
     return {b.portfolio_id: frozenset(b.tickers) for b in books if b.portfolio_id in shared}
 
 
-def reported_equity(broker: Any) -> float | None:
-    """The account equity ``broker`` reports, ``None`` when it does not say."""
+def reported_account(broker: Any) -> tuple[float | None, float | None]:
+    """``(equity, spare margin)`` of the account as ``broker`` reports it,
+    ``None`` for what it does not say. Spare margin is the equity above the
+    maintenance margin: below 0 the account is short of margin."""
     read = getattr(broker, "fetch_account", None)
     if not callable(read):
-        return None
+        return None, None
     try:
-        return float(getattr(read(), "equity"))  # noqa: B009 - any broker's account state
+        account: Any = read()
+        equity = float(account.equity)
     except Exception as exc:
         _log.warning("engine.account_equity_unread", error=str(exc))
-        return None
+        return None, None
+    spare = getattr(account, "excess_liquidity", None)
+    if spare is None:
+        maintenance = getattr(account, "maintenance_margin", None)
+        spare = None if maintenance is None else equity - float(maintenance)
+    return equity, None if spare is None else float(spare)
 
 
 def simulated_equity(
@@ -157,40 +168,86 @@ def check_day_trading(
     *,
     on: date,
     equity: Mapping[str, float | None] | None = None,
+    spare: Mapping[str, float | None] | None = None,
 ) -> None:
-    """Refuse a book on a US margin account under the pattern day trader
-    threshold on day ``on``. ``actions``: the lake's splits for a simulated
-    book's fills, ``None`` when the lake was not read. ``equity``: what the
-    broker reports per book id (``None``: it did not say, which refuses,
-    since the rule then applies). A broker book missing from it is not judged
-    yet: its broker was not asked."""
+    """Refuse a book whose margin account does not fit the day trading rule
+    its broker applies on day ``on``, and name the rule. ``actions``: the
+    lake's splits for a simulated book's fills, ``None`` when the lake was
+    not read.
+    ``equity`` and ``spare`` (margin): what the broker reports per book id
+    (``None``: it did not say, which refuses, since the rule then may
+    apply). A broker book missing from them is not judged yet: its broker
+    was not asked."""
+    from stonks.accounts.rules.day_trading import day_trading_rule, rule_confirmed
     from stonks.accounts.rules.profiles import get_profile
 
-    threshold = rules.pdt_equity_threshold
     for book in books:
         profile = get_profile(state, book.portfolio_id)
-        if profile is None or profile.account_type != "margin" or profile.jurisdiction != "us":
-            continue
-        if book.broker == "simulated":
-            value: float | None = simulated_equity(
-                state, book.portfolio_id, book.initial_cash, actions, on=on
-            )
-        elif equity is not None and book.id in equity:
-            value = equity[book.id]
-        else:
-            continue
-        if value is not None and value >= threshold:
-            continue
-        has = (
-            f"the account has {value:,.0f}"
-            if value is not None
-            else "the broker did not report the account's value"
-        )
-        raise EngineBookError(
-            f"intraday book {book.id} would day trade on a US margin account, and {has}. The "
-            f"pattern day trader rule needs at least {threshold:,.0f} USD. Add money, change the "
-            "account profile to a cash account, or remove the book."
-        )
+        rule = day_trading_rule(profile, on)
+        if rule == "pattern_day_trader":
+            if book.broker == "simulated":
+                value: float | None = simulated_equity(
+                    state, book.portfolio_id, book.initial_cash, actions, on=on
+                )
+            elif equity is not None and book.id in equity:
+                value = equity[book.id]
+            else:
+                continue
+            _check_old_count(book.id, value, rules, confirmed=rule_confirmed(profile))
+        elif (
+            rule == "intraday_margin"
+            # a simulated book buys with its own cash, so it owes no margin
+            and book.broker != "simulated"
+            and spare is not None
+            and book.id in spare
+        ):
+            _check_intraday_margin(book.id, spare[book.id])
+
+
+def _check_old_count(
+    book_id: str, value: float | None, rules: AccountRulesSettings, *, confirmed: bool
+) -> None:
+    threshold = rules.pdt_equity_threshold
+    if value is not None and value >= threshold:
+        return
+    has = (
+        f"the account has {value:,.0f}"
+        if value is not None
+        else "the broker did not report the account's value"
+    )
+    more = (
+        "Add money, change the account profile to a cash account, or remove the book."
+        if confirmed
+        else "Ask your broker which rule it applies to this account today and save the answer in "
+        "the account profile, add money, or remove the book."
+    )
+    raise EngineBookError(
+        f"intraday book {book_id} would day trade on a margin account, and {has}. The old "
+        f"pattern day trader rule needs at least {threshold:,.0f} USD. {more}"
+    )
+
+
+def _check_intraday_margin(book_id: str, spare: float | None) -> None:
+    if spare is not None and spare >= 0:
+        return
+    has = (
+        f"the account is {-spare:,.0f} short of its maintenance margin"
+        if spare is not None
+        else "the broker did not report the account's margin"
+    )
+    raise EngineBookError(
+        f"intraday book {book_id} falls under the intraday margin standard, and {has}. Add money "
+        "or close positions first, or remove the book."
+    )
+
+
+def check_real_money_gate(state: SqliteState, books: Sequence[Any]) -> None:
+    """Refuse a real-money book whose paper sessions do not pass the
+    intraday checklist yet (REQ-LEAD-INTRA-4)."""
+    from stonks.production.live.intraday_gate import real_money_problem
+
+    if problem := real_money_problem(state, books):
+        raise EngineBookError(problem)
 
 
 def config_problem(settings: Any, state: SqliteState) -> str | None:
@@ -202,6 +259,7 @@ def config_problem(settings: Any, state: SqliteState) -> str | None:
         rules = settings.production.risk.rules.account_rules
         check_day_trading(state, books, rules, None, on=today(SYSTEM_CLOCK))
         check_delayed_quotes(settings.streaming.accept_delayed_quotes, state, books)
+        check_real_money_gate(state, books)
     except EngineBookError as exc:
         text = str(exc)
         return text[:1].upper() + text[1:]
@@ -224,10 +282,13 @@ def book_risk(
     ``portfolio_id`` trading ``strategies``: ``base`` tightened by the
     owner's and the portfolio's limits, and a strategy the portfolio
     follows tightened again by that follow's own. A portfolio the state DB
-    does not have keeps ``base``."""
+    does not have keeps ``base``. The intraday rules are always on: a limit
+    ``base`` leaves off gets its default (REQ-LEAD-INTRA-3)."""
     from stonks.accounts.book import BookSpec
     from stonks.accounts.models import Portfolio, Subscription
+    from stonks.engine.book_defaults import with_intraday_defaults
 
+    base = with_intraday_defaults(base)
     rows = state.sql(
         "SELECT p.*, u.risk_policy_json AS owner_risk_json FROM portfolios p"
         " LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",

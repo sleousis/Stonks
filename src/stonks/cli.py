@@ -1578,7 +1578,7 @@ def pnl(
     ``days``), cumulative return and drawdown from the running peak."""
     from stonks.insights.flows import flows_or_missing, lake_fx_loader
     from stonks.insights.labels import return_figures
-    from stonks.insights.returns import net_flows
+    from stonks.insights.returns import net_flows, unconfirmed
     from stonks.production.pnl import load_pnl
 
     settings = _settings()
@@ -1606,6 +1606,9 @@ def pnl(
                 "days": rows,
                 "returns": figures,
                 "net_deposits": deposits,
+                "unconfirmed_inflows": [
+                    {"day": f.day, "amount": f.amount} for f in unconfirmed(points, flows)
+                ],
                 "fx_missing": flow_missing,
             }
         )
@@ -1641,6 +1644,11 @@ def pnl(
     for figure in figures:
         console.print(f"{figure.label}: {pct(figure.value)}", soft_wrap=True)
     console.print(f"net deposits {deposits:+,.2f}")
+    for flow in unconfirmed(points, flows):
+        console.print(
+            f"[yellow]cash went up {flow.amount:,.2f} on {flow.day.isoformat()}, not confirmed as"
+            " a deposit: left out of the returns, which are not final[/yellow]"
+        )
 
 
 # Re-export bound logger so tests / users can discover it easily
@@ -3992,6 +4000,12 @@ app.add_typer(tax_app, name="tax")
 from stonks.cli_cash_flows import app as cash_flows_app  # noqa: E402
 
 app.add_typer(cash_flows_app, name="cash-flows")
+
+# ---- regular investing plans (docs/requirements/lead.md, Gap 2) -----------------
+
+from stonks.cli_plans import app as plans_app  # noqa: E402
+
+app.add_typer(plans_app, name="plans")
 
 # ---- CSV statement imports (roadmap 23.17) --------------------------------------
 

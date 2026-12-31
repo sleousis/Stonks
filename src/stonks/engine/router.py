@@ -92,10 +92,11 @@ from stonks.execution.order_state import (
     ReconciliationPendingError,
     current_state,
     require_reconciled,
-    unknown_orders,
+    unknown_tickers,
 )
 from stonks.execution.reconcile import (
     NON_TERMINAL_STATUSES,
+    NOT_FOUND_REASON,
     ReconcileSummary,
     StartupReconcile,
     reconcile_order,
@@ -163,7 +164,8 @@ def as_day_order(order: Order) -> Order:
     tif = order.time_in_force or "day"
     if tif not in INTRADAY_TIFS:
         raise OrderRejectedError(
-            f"{order.client_id}: an intraday book sends day orders only, not {tif}"
+            f"{order.client_id}: an intraday book sends day orders only, not {tif}",
+            reason="order_type",
         )
     return order if order.time_in_force == tif else replace(order, time_in_force=tif)
 
@@ -231,7 +233,7 @@ class IntradayRouter:
         if not self.ready:
             reason = "the router is not started: run start() to reconcile first"
             return tuple(RouteAck(o.client_id, o.ticker, "held", None, reason) for o in orders)
-        held = self._unknown_tickers()
+        held = set(unknown_tickers(self.state, self.portfolio_id))
         working = self._working_tickers() if self.hold_working else set()
         acks: list[RouteAck] = []
         for order in orders:
@@ -358,9 +360,6 @@ class IntradayRouter:
                 raise refused
             self.broker.place_order(ready)
 
-        def words(exc: Exception) -> str:
-            return refused_words(ready.side, ready.ticker, str(exc))
-
         result = send_one(
             self.state,
             self.broker,
@@ -373,10 +372,9 @@ class IntradayRouter:
             # an intraday book ends the day flat: a close goes out anyway
             without_lock=ready.position_effect == "close",
             on_claim=lambda: record_owner(self.state, cid, ready.strategy_id or owner),
-            reject_words=words,
         )
         if result.outcome == "rejected":
-            reason = words(OrderRejectedError(result.reason or ""))
+            reason = refused_words(ready.side, ready.ticker, result.reason)
             self._heard_reject(RejectedOrder(cid, ready.side, ready.ticker, reason))
             return RouteAck(cid, ready.ticker, "rejected", "rejected", result.reason)
         if result.outcome == "unknown":
@@ -388,15 +386,6 @@ class IntradayRouter:
             return RouteAck(cid, ready.ticker, "known", current_state(self.state, cid))
         self._explain_ended([cid])
         return RouteAck(cid, order.ticker, "sent", current_state(self.state, cid))
-
-    def _unknown_tickers(self) -> set[str]:
-        ids = unknown_orders(self.state, self.portfolio_id)
-        if not ids:
-            return set()
-        marks = ",".join("?" for _ in ids)
-        rows = self.state.sql(f"SELECT DISTINCT ticker FROM orders WHERE client_id IN ({marks})",
-                              list(ids))  # fmt: skip
-        return {r["ticker"] for r in rows}
 
     def _working_tickers(self) -> set[str]:
         """Tickers with a non-terminal order of the book, taken before the
@@ -455,7 +444,13 @@ class IntradayRouter:
                     [reason, r["client_id"]],
                 )
             if ended == "rejected":
-                self._heard_reject(RejectedOrder(r["client_id"], r["side"], r["ticker"], reason))
+                # an order that never arrived was not refused: its own words
+                words = (
+                    reason
+                    if reason == NOT_FOUND_REASON
+                    else refused_words(r["side"], r["ticker"], reason)
+                )
+                self._heard_reject(RejectedOrder(r["client_id"], r["side"], r["ticker"], words))
 
     def _heard_reject(self, order: RejectedOrder) -> None:
         if self.on_reject is None:

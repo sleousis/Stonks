@@ -84,7 +84,7 @@ describe('registerShellCommands', () => {
         'Dashboard',
         'People',
         'Settings',
-        'Build',
+        'Strategy Studio',
         'Universes',
         'Model versions',
         'Stop and resume',

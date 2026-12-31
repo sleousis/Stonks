@@ -210,7 +210,14 @@ def _trips(state: SqliteState, starts: date, ends: date) -> list[TripLine]:
 def _drill(state: SqliteState, ends: date) -> tuple[DrillLine | None, bool]:
     if not _table(state, "kill_switch_drills"):
         return None, False
-    rows = state.sql("SELECT ran_at, ran_by, passed FROM kill_switch_drills ORDER BY ran_at DESC")
+    from stonks.production.drills import ROUTE_DRILL_PREFIX
+
+    # a passed route drill only timed cancels, so it does not count (`latest_drill`)
+    rows = state.sql(
+        "SELECT ran_at, ran_by, passed FROM kill_switch_drills"
+        " WHERE NOT (passed = 1 AND broker LIKE ?) ORDER BY ran_at DESC",
+        [f"{ROUTE_DRILL_PREFIX}%"],
+    )
     if not rows:
         return None, False
     last = DrillLine(

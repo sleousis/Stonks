@@ -1,8 +1,8 @@
 # Options research
 
-The Options page lets you study listed options on the stocks you follow.
-It is research only. Nothing on the page places an order, and no portfolio
-trades options because of it.
+The Options page lets you study listed options on the stocks you follow,
+test an options strategy on past prices and run it on paper each day.
+What you start there trades on paper.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,7 @@ flowchart LR
   chains --> payoff[Payoff and stress grid]
   chains --> covered[Covered call yield]
   chains --> backtest[Options backtest]
+  backtest --> paper[Paper run each day]
 ```
 
 ## Where the data comes from
@@ -83,6 +84,30 @@ Pick an options strategy, the underlyings and a window. The backtest runs
 on the stored chains with the same costs and checks as stock strategies.
 Ask for validation to also run the out of sample, deflated Sharpe and
 stress checks.
+
+## Run a strategy on paper each day
+
+Pick a strategy, its underlyings and the paper money under **Run a strategy
+on paper**. It gets a paper portfolio of its own and trades there after each
+US close. A day counts only when the option quotes of that day are stored,
+so an admin has to turn on the daily option chains first.
+
+The strip under its name fills with one mark for each day that counted. The
+three checks below it say what is missing before real money:
+
+1. a backtest with the same settings on at least 60 days of real quotes that passed,
+2. 20 trading days on paper,
+3. one option it opened on paper that reached its expiry.
+
+When you stop a strategy it opens nothing new, and what it holds still
+closes before its expiry.
+
+When all three are done, start it from the **Real-money settings** of your
+own portfolio, under Options strategy. You give a reason and a code, and
+each order still waits for your approval. The order shows the most the whole
+position can lose, in euro. An account in the EU or the UK also needs a key
+information document at the broker before it buys an option. Record there
+what you found.
 
 ## From the shell
 

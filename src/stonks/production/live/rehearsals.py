@@ -18,7 +18,7 @@ Stonks check the outcome itself, and stores one ``live_rehearsals`` row
 
 - ``stage``: the portfolio trades at the broker's paper account or above
   (the time-off drill: exactly ``broker_paper``, so the positions are
-  paper);
+  paper). ``exchange_practice`` counts the same;
 - ``gateway``: the broker answers, logged in on the right account;
 - ``reconcile``: every open order synced with nothing left unknown, and no
   broker drift halt in force: recovered without drift;
@@ -41,7 +41,7 @@ from stonks.core.corporate_actions import CorporateActions
 from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.production.corporate_actions import ActionsFor
-from stonks.production.live.stages import get_stage, stage_index
+from stonks.production.live.stages import PRACTICE, get_stage, stage_index
 from stonks.production.ownership import manual_positions, owned_positions, traded_tickers
 from stonks.store.state import SqliteState
 
@@ -144,8 +144,8 @@ def _kind(kind: str) -> RehearsalKind:
 def _stage_check(state: SqliteState, portfolio_id: str, kind: str) -> RehearsalCheck:
     stage = get_stage(state, portfolio_id)
     if kind == "downtime":
-        ok = stage == "broker_paper"
-        need = "the broker's paper account (broker_paper), so the positions are paper"
+        ok = stage in ("broker_paper", PRACTICE)
+        need = "the paper or practice stage, so the positions are paper"
     else:
         ok = stage_index(stage) >= stage_index("broker_paper")
         need = "the broker's paper account (broker_paper) or above"

@@ -9,7 +9,8 @@ Stonks handles:
   ``BrokerUnavailableError``: the book skips and alerts;
 - a competing session (10197) is one too, with the cause in the text;
 - a rejection (201, 110 and the other order errors) is an
-  ``OrderRejectedError`` with IBKR's text.
+  ``OrderRejectedError`` with IBKR's text, and with the plain reason from
+  :data:`REFUSAL_REASONS` when the code alone says it.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from stonks.execution.brokers.base import (
     OrderRejectedError,
 )
 from stonks.execution.brokers.ibkr.client import IbApiError, IbConnectionError
+from stonks.execution.refusals import RefusalReason
 
 ErrorKind = Literal[
     "unavailable",
@@ -66,6 +68,48 @@ ERROR_KINDS: dict[int, ErrorKind] = {
     161: "not_found",  # cancel of an order that is not open
     200: "not_found",  # no security definition found
 }
+
+
+#: What each order code means for the person who placed the order
+#: (REQ-LEAD-BRK-9), from IBKR's published list of message codes
+#: (https://interactivebrokers.github.io/tws-api/message_codes.html, read
+#: 2026-12-25). IBKR answers a refused order with one of these, at once or
+#: on the order's log.
+REFUSAL_REASONS: dict[int, RefusalReason] = {
+    109: "price_too_far",
+    110: "price_step",
+    111: "order_type",
+    113: "order_type",
+    116: "not_offered",
+    152: "order_type",
+    154: "halted",
+    163: "price_too_far",
+    168: "price_step",
+    200: "not_offered",
+    203: "not_allowed",
+    325: "order_type",
+    328: "order_type",
+    355: "size_step",
+    382: "price_too_far",
+    383: "too_large",
+    387: "order_type",
+    388: "too_small",
+    392: "not_offered",
+    404: "no_short",
+    412: "not_offered",
+    426: "not_enough_shares",
+    434: "incomplete",
+    435: "no_account",
+    436: "no_account",
+    10015: "api_off",
+}
+#: Codes that carry the reason in their text ("Order rejected - Reason: ...").
+SAYS_WHY_IN_TEXT = frozenset({201, 202})
+
+
+def refusal_reason(code: int | None) -> RefusalReason | None:
+    """Why an order was refused, when the code alone says it."""
+    return None if code is None else REFUSAL_REASONS.get(code)
 
 
 class OrderOwnedElsewhereError(BrokerError):
@@ -114,6 +158,6 @@ def to_broker_error(exc: BaseException, *, action: str) -> BrokerError:
                 "(TWS, the web portal or the phone app). Use a separate username for the API."
             )
         if kind in ("rejected", "bad_tick"):
-            return OrderRejectedError(text)
+            return OrderRejectedError(text, reason=refusal_reason(exc.code))
         return BrokerError(text)
     return BrokerError(f"IBKR {action} failed: {type(exc).__name__}: {exc}")

@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
 import {
+  checkLiveOrders,
   chooseLiveStops,
   confirmLiveDowntime,
   demoteLiveStage,
@@ -18,12 +19,15 @@ import {
   listReconcileReports,
   getLiveStage,
   getLiveStops,
+  getOptionDocuments,
   getOptionsLive,
   previewLiveOrders,
   promoteLiveStage,
+  recordOptionDocument,
   setAccountProfile,
   setLiveAllocation,
   setOptionsApproval,
+  startOptionRealRun,
   tickLivePathStep,
 } from './generated/sdk.gen';
 import type {
@@ -31,8 +35,10 @@ import type {
   AccountProfileView,
   LiveAllocationUpdate,
   OptionsApprovalUpdate,
+  RecordOptionDocument,
   StageDemoteBody,
   StagePromoteBody,
+  StartRealRun,
   StopChoiceBody,
 } from './models';
 
@@ -94,6 +100,14 @@ export class LiveService {
 
   stage(portfolioId: string, days = 20) {
     return unwrap(getLiveStage({ path: { portfolio_id: portfolioId }, query: { days } }));
+  }
+
+  /**
+   * Have the exchange read one smallest buy of each order type and place
+   * nothing (REQ-LEAD-COIN-18). The answer is the stage with the results.
+   */
+  checkOrders(portfolioId: string) {
+    return unwrap(checkLiveOrders({ path: { portfolio_id: portfolioId }, body: {} }));
   }
 
   gateReport(portfolioId: string) {
@@ -166,6 +180,21 @@ export class LiveService {
   /** The options approval level. Needs a fresh second factor. */
   setOptionsApproval(portfolioId: string, body: OptionsApprovalUpdate) {
     return unwrap(setOptionsApproval({ path: { portfolio_id: portfolioId }, body }));
+  }
+
+  /** Runs a tested options strategy with real money. Needs a fresh second factor. */
+  startOptionRun(portfolioId: string, body: StartRealRun) {
+    return unwrap(startOptionRealRun({ path: { portfolio_id: portfolioId }, body }));
+  }
+
+  /** What is known about key information documents for option buys. */
+  optionDocuments(portfolioId: string) {
+    return unwrap(getOptionDocuments({ path: { portfolio_id: portfolioId } }));
+  }
+
+  /** Records what you found about one underlying. Needs a fresh second factor. */
+  recordOptionDocument(portfolioId: string, body: RecordOptionDocument) {
+    return unwrap(recordOptionDocument({ path: { portfolio_id: portfolioId }, body }));
   }
 
   /** A dry run through the broker's what-if. It never sends an order. */

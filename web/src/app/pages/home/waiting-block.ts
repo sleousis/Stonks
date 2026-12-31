@@ -17,6 +17,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { liveReads } from '../../shared/live-reads';
 import { HaltNote } from '../../shared/ui/halt-note';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
@@ -314,6 +315,9 @@ export class WaitingBlock {
 
   constructor() {
     this.store.need('waiting');
+    // An order decided elsewhere leaves within seconds (REQ-QUAL-LIFT-5).
+    liveReads('tickets', () => [this.store.tickets]);
+    liveReads('drafts', () => [this.store.suggested]);
     // The rail says PAPER or LIVE from the portfolio list, so a stale one is read again.
     effect(() => this.portfolios.checkStamps(this.waiting()));
   }

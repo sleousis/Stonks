@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Self
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
-from stonks.core.stream import DataEvent, StreamEvent
+from stonks.core.stream import DataEvent, StreamBar, StreamEvent, VolumeCoverage
 
 if TYPE_CHECKING:
     from stonks.config import Settings
@@ -115,3 +115,30 @@ class StreamingSource(ABC):
         """Whether this source can stream ``ticker``."""
         del ticker
         return True
+
+    def volume_coverage(self, ticker: str) -> VolumeCoverage:
+        """What the trade volume of ``ticker`` on this feed covers. One
+        venue unless the source knows better, so partial volume never reads
+        as the whole market's (REQ-LEAD-LIVE-11)."""
+        del ticker
+        return "venue"
+
+    def serves_recent(self, ticker: str) -> bool:
+        """Whether :meth:`recent_minutes` serves ``ticker``'s same-day
+        minutes. Say yes only when a live test proved it (REQ-LEAD-LIVE-10)."""
+        del ticker
+        return False
+
+    def recent_minutes(self, ticker: str) -> list[StreamBar]:
+        """The newest closed 1m bars of ``ticker``, oldest first, complete
+        between the first and the last: a minute missing in between had no
+        trade. Fills a gap the stream left in the same session. Called from
+        a worker thread."""
+        raise NotImplementedError(f"{self.source_id or 'this source'} serves no recent minutes")
+
+    def resubscribe(self, tickers: Sequence[str]) -> bool:
+        """Change a running :meth:`stream` to ``tickers`` without closing its
+        connections (REQ-LEAD-LIVE-2). Safe from another thread. ``False``:
+        this source cannot, so the runner reconnects."""
+        del tickers
+        return False

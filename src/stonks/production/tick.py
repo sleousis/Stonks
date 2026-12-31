@@ -71,7 +71,7 @@ from urllib.parse import quote
 from stonks.accounts.book import BookSpec
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
 from stonks.accounts.models import Portfolio as AccountPortfolio
-from stonks.accounts.paper import ensure_paper_account
+from stonks.accounts.paper import ensure_paper_account, paper_account_id
 from stonks.accounts.retirement import ChoiceState, stopped_follows
 from stonks.backtest.costs import CostModel, CostModelSettings, FixedCostModel
 from stonks.backtest.fills import ExecutionSettings
@@ -211,6 +211,11 @@ from stonks.production.live.stops import (
     write_as_filled,
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
+from stonks.production.not_trading import (
+    NotTrading,
+    fetched_every_evening,
+    find_not_trading,
+)
 from stonks.production.order_lineage import data_lineage, stamp_lineage
 from stonks.production.own_lists import OwnList, names_of, own_lists
 from stonks.production.ownership import (
@@ -391,6 +396,10 @@ class TickSettings:
     #: latest bar is older (the price ingest failed) is marked and sellable
     #: but not buyable. None (manual ticks): the staleness window only.
     bars_due: Mapping[str, date] | None = None
+    #: The configured universe (a list or a stored universe's id), whose bars
+    #: are fetched every evening: what tells a suspended name from a late
+    #: price (``stonks.production.not_trading``).
+    fetched_daily: str | Sequence[str] = ()
     #: Worker processes of the signal phase (``production.scoring``); 1
     #: scores in this process.
     scoring_workers: int = 1
@@ -869,6 +878,30 @@ class _TickRun:
     _shadow_error: Exception | None = None
     _vols: dict[str, float] | None = None
     _pit: PitSession | None = None
+    _not_trading: dict[str, NotTrading] = field(default_factory=dict)
+    _judged: set[str] = field(default_factory=set)
+
+    def not_trading(self, book: PriceBook) -> dict[str, NotTrading]:
+        """REQ-LEAD-BRK-14: the names with a fresh price in ``book`` that no
+        longer trade: not buyable, closes still go out. Each name is judged
+        once per tick. A read that fails holds nothing and is logged."""
+        new = book.fresh - self._judged
+        if new:
+            try:
+                daily = fetched_every_evening(self.lake, self.settings.fetched_daily, self.as_of)
+                found = find_not_trading(
+                    self.lake, new, self.as_of, daily=daily, last_dates=book.last_dates
+                )
+            except TickTimeoutError:
+                raise
+            except Exception as exc:
+                self.log.warning("tick.not_trading_unreadable", error=str(exc))
+                return {}
+            self._judged |= new
+            self._not_trading.update(found)
+            if found:
+                self.log.info("tick.not_trading", tickers=sorted(found))
+        return {t: n for t, n in self._not_trading.items() if t in book.fresh}
 
     def check_time(self) -> None:
         """Raise ``TickTimeoutError`` when the running phase is past its limit."""
@@ -1841,7 +1874,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         else ConstructionSettings.from_mapping(book.spec.construction)
     )
     asset_classes = _asset_classes(lake, [*universe, *portfolio.positions])
-    buyable = _buyable(book_prices, settings.bars_due) - run.price_holds
+    not_trading = run.not_trading(book_prices)
+    buyable = _buyable(book_prices, settings.bars_due) - run.price_holds - set(not_trading)
     if vendor is not None:
         buyable -= vendor.held_back(buyable)
     market = MarketView(
@@ -2161,6 +2195,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         fills_count += len(stop_fills) + paper.fills
     #: ``status_reason`` per client id (simulated partial fills).
     reasons: dict[str, str] = {}
+    #: Tickers whose send got no answer in this run, and those of them with
+    #: another order that waits for the next run (REQ-LEAD-BRK-4).
+    unanswered: set[str] = set()
+    unknown_held: set[str] = set()
 
     #: The quotes the live safeguards read for this decision.
     live = risk_context.live if risk_context is not None else None
@@ -2201,6 +2239,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             # (19.8). ``busy`` or ``halted``: nothing was sent and the next
             # run decides afresh. Either way the run is not a clean one.
             any_failure = True
+            if result.outcome == "unknown":
+                unanswered.add(order.ticker)
             log.warning(
                 "tick.order.failed",
                 ticker=order.ticker,
@@ -2225,6 +2265,11 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             # orders already sent stay in the ledger and are synced next run
             run.check_time()
             if external:
+                if order.ticker in unanswered:
+                    # no row: the next run decides again once it is settled
+                    log.warning("tick.order.held_by_unknown", client_id=order.client_id)
+                    unknown_held.add(order.ticker)
+                    continue
                 place_external(order)
                 continue
             if deferred:
@@ -2481,11 +2526,13 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 else {}
             ),
             **({"entry_price_unknown": no_entry} if no_entry else {}),
+            **_not_trading_dropped(pipeline.stale_buys, not_trading),
             **({"outside_universe_skipped": outside} if outside else {}),
             **({"external_holdings_skipped": external_skipped} if external_skipped else {}),
             **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),
             **({"retired_subscriptions_ended": ended} if ended else {}),
             **({"open_order_conflicts": open_conflicts} if open_conflicts else {}),
+            **({"unknown_held": sorted(unknown_held)} if unknown_held else {}),
             **({"tickets": ticket_summary} if ticket_summary is not None else {}),
             **({"hard_to_borrow": sorted(hard_to_borrow)} if hard_to_borrow else {}),
             **halted(halt),
@@ -2959,9 +3006,10 @@ def load_tick_plan(
 
     The simulated default portfolio keeps a book while it holds positions,
     even with no strategy subscribed, so corporate actions on its holdings
-    still apply. So does a simulated portfolio a regular investing plan
-    bought into: a fixed mix plan runs it alone, with no strategy ever
-    subscribed (REQ-LEAD-PLAN-9). Every book is tightened by its owner's risk limits.
+    still apply. So does the paper book a regular investing plan bought
+    into, a simulated portfolio or the paper account beside a portfolio at a
+    broker: a fixed mix plan runs it alone, with no strategy ever subscribed
+    (REQ-LEAD-PLAN-9). Every book is tightened by its owner's risk limits.
 
     At an external broker the system's paper ``pf_default`` rows stay paper
     (REQ-STRAT-GATE-18: only the owner turns a follow to approve or auto),
@@ -3003,11 +3051,13 @@ def load_tick_plan(
             owner_risk=owner_risk or None,
             stopped=stopped,
         )
-        if not spec.strategy_weights and not (keep_holdings and holds_positions(portfolio.id)):
+        on_paper = mode == "paper" and trades_at_broker(portfolio)
+        held_on = paper_account_id(portfolio.id) if on_paper else portfolio.id
+        if not spec.strategy_weights and not (keep_holdings and holds_positions(held_on)):
             return
         account: AccountPortfolio | None = portfolio
         parent: str | None = None
-        if mode == "paper" and trades_at_broker(portfolio):
+        if on_paper:
             paper = ensure_paper_account(state, portfolio, create=not dry_run)
             spec = replace(spec, portfolio_id=paper.id, broker="simulated")
             account, parent = paper, portfolio.id
@@ -3048,11 +3098,11 @@ def load_tick_plan(
             # account opens when something runs on it or is to be sold
             if any(not s.auto_paused or stopped.get(s.id) == "exit" for s in live):
                 add(portfolio, live, owner_risk, "auto")
-        # The simulated default portfolio, and one a plan bought into, keep
-        # their book while they hold positions, so corporate actions apply
+        # The simulated default portfolio, and the paper book a plan bought
+        # into, stay while they hold positions, so corporate actions apply
         # with no strategy subscribed.
-        keep = not trades_at_broker(portfolio) and (
-            portfolio.id == DEFAULT_PORTFOLIO_ID or portfolio.id in plan_books
+        keep = portfolio.id in plan_books or (
+            portfolio.id == DEFAULT_PORTFOLIO_ID and not trades_at_broker(portfolio)
         )
         paper = [s for s in own if s.mode is Mode.PAPER]
         add(portfolio, paper, owner_risk, "paper", keep_holdings=keep)
@@ -3399,6 +3449,14 @@ def _price_holds(state: SqliteState, as_of: date) -> frozenset[str]:
     if held:
         _log.warning("tick.price_check_holds", tickers=sorted(held))
     return held
+
+
+def _not_trading_dropped(
+    dropped: Sequence[str], not_trading: Mapping[str, NotTrading]
+) -> dict[str, Any]:
+    """The buys left out because the name no longer trades, for the summary."""
+    gone = sorted(set(dropped) & set(not_trading))
+    return {"not_trading_dropped": gone} if gone else {}
 
 
 #: ``summary.decision`` of a book (or a tick) that had nothing to trade.
