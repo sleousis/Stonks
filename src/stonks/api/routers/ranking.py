@@ -16,6 +16,7 @@ from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
 from stonks.app.ranking import (
+    RANKING_EXPLAIN_JOB,
     RANKING_SCORES_JOB,
     RankingExplainRequest,
     RankingExplainView,
@@ -181,8 +182,40 @@ def explain_ranking_score(
 ) -> RankingExplainView:
     """Why one name has its score: each factor's value, rank, weight,
     evidence grade and filing date, and the part of the score it adds. The
-    parts add up to the score."""
+    parts add up to the score. Once it takes longer than a request may, a 409
+    ``needs_job``."""
     return services.ranking.explain(principal, ranking_id, body)
+
+
+@router.post(
+    "/{ranking_id}/explain/jobs",
+    **JOB_CREATED,
+    operation_id="startRankingExplain",
+    dependencies=needs(Permission.READ),
+)
+def start_ranking_explain(
+    ranking_id: RankingId,
+    body: RankingExplainRequest,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+) -> Job:
+    """The same parts as a background job you can follow and cancel, for a
+    big universe or slow factors (at most 5,000 names)."""
+    return accepted(services.ranking.submit_explain(principal, ranking_id, body), response)
+
+
+@router.get(
+    "/{ranking_id}/explain/jobs/{job_id}/result",
+    response_model=RankingExplainView,
+    operation_id="getRankingExplainResult",
+    dependencies=needs(Permission.READ),
+)
+def get_ranking_explain_result(
+    ranking_id: RankingId, job_id: str, services: ServicesDep, principal: PrincipalDep
+) -> RankingExplainView:
+    """The parts from a succeeded job (409 until it has succeeded)."""
+    return services.jobs.typed_result(job_id, RANKING_EXPLAIN_JOB, RankingExplainView, principal)
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).

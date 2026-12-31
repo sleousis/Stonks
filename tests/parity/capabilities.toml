@@ -721,8 +721,12 @@ mcp = "get_ranking_scores"
 id = "factors.ranking_explain"
 domain = "lab"
 title = "Why a name has its score: each factor's value, rank, weight, evidence grade and filing date, with parts that add up to the score (REQ-LEAD-RANK-5)"
-routes = ["POST /api/factors/rankings/{ranking_id}/explain"]
-console = "explainRankingScore"
+routes = [
+  "POST /api/factors/rankings/{ranking_id}/explain",
+  "POST /api/factors/rankings/{ranking_id}/explain/jobs",
+  "GET /api/factors/rankings/{ranking_id}/explain/jobs/{job_id}/result",
+]
+console = ["explainRankingScore", "startRankingExplain", "getRankingExplainResult"]
 cli = "stonks factors ranking explain"
 mcp = "explain_ranking_score"
 
@@ -763,10 +767,10 @@ mcp = { limited = "a file export for model training, run from the shell" }
 id = "factors.bench"
 domain = "lab"
 title = "Factor bench: score every factor on a universe, label it with FDR, count it in the trial ledger"
-routes = []
-console = { limited = "a long research run over the whole library, run from the shell" }
+routes = ["POST /api/factors/bench", "GET /api/factors/bench/{job_id}/result"]
+console = ["startFactorBench", "getFactorBenchResult"]
 cli = "stonks factors bench"
-mcp = { limited = "a long research run over the whole library, run from the shell" }
+mcp = "run_factor_bench"
 
 [[capability]]
 id = "factors.rank_test"

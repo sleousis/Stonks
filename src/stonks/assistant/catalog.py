@@ -1481,13 +1481,17 @@ _CREATES: dict[str, str] = {
     "run_draft_lab": "job",
     "verify_lab_results": "job",
     "get_factor_values": "job",
+    "get_ranking_scores": "job",
+    "explain_ranking_score": "job",
     "run_screen": "job",
     "start_research": "job",
     "create_watchlist": "watchlist",
 }
 #: Reads that answer at once, or start a job when the work is too slow for
 #: one call. Only their ``job`` counts: an ``id`` beside it names something else.
-_JOB_WHEN_SLOW: frozenset[str] = frozenset({"get_factor_values", "run_screen"})
+_JOB_WHEN_SLOW: frozenset[str] = frozenset(
+    {"get_factor_values", "get_ranking_scores", "explain_ranking_score", "run_screen"}
+)
 CREATED_KINDS: frozenset[str] = frozenset(_CREATES.values())
 
 
