@@ -5,6 +5,11 @@
   min-width: 0;
 }
 
+/* The first dot clears the rule of the panel head. */
+app-stage-bar {
+  padding-top: var(--space-4);
+}
+
 .body {
   display: grid;
   gap: var(--space-3);

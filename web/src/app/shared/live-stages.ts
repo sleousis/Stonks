@@ -175,6 +175,14 @@ const COUNTED_CHECKS: ReadonlySet<string> = new Set([
   'filled_orders',
 ]);
 
+/** A clean replay of recent sessions, as the server says it. */
+const REPLAYED = /replayed without a problem over (\d+) sessions?$/;
+
+/** Sentences of the gate report shown as they are, listed for the translation. */
+export const GATE_SENTENCES: readonly string[] = [
+  msg('no submit window checked by the broker health job yet'),
+];
+
 /**
  * Where a gate check stands, in the console's words (U-15). The server's own
  * sentence can carry a stage id or a command to type. A command is only of
@@ -191,6 +199,10 @@ export function checkText(
   if (run && !admin && c.passed !== true) {
     if (c.value == null) return t('Not done yet. Your admin runs it.');
     return t(c.detail.split(': ')[0]);
+  }
+  const replayed = REPLAYED.exec(c.detail);
+  if (replayed) {
+    return t('The last {n} sessions replay without a problem.', { n: Number(replayed[1]) });
   }
   return stageText(t(c.detail));
 }

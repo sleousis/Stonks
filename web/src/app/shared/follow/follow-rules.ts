@@ -1,6 +1,6 @@
 import type { SubscriptionView } from '../../api/subscriptions.service';
 import type { TicketLine } from '../../core/confirm/confirm.service';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { toTraderWords } from '../governance-labels';
 
 /** Approve each trade and Automatic both pass the auto gate first. */
@@ -30,11 +30,22 @@ export function paperProgress(sub: SubscriptionView): string | null {
   });
 }
 
+/** The server's reasons about the person (`accounts/real_money.py`), for the translation. */
+export const PERSON_BLOCKERS: readonly string[] = [
+  msg('The account is not active.'),
+  msg('Real money needs the trader role.'),
+  msg('Verify your email address.'),
+  msg('Set up an authenticator app.'),
+  msg('Accept the terms.'),
+  msg('Accept the risk notice.'),
+  msg('Accept the terms and the risk notice.'),
+];
+
 /** Whatever else the server's auto gate reported, besides paper days and the portfolio. */
 export function otherBlockers(sub: SubscriptionView): string[] {
   return sub.auto_blockers
     .filter((b) => !PAPER_DAYS.test(b) && !NEEDS_PORTFOLIO.test(b))
-    .map((b) => sentence(toTraderWords(b)));
+    .map((b) => t(sentence(toTraderWords(b))));
 }
 
 /** Whether the gate keeps Approve each trade and Automatic closed for this follow. */

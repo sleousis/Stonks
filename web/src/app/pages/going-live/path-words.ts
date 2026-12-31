@@ -61,6 +61,19 @@ export const PATH_SENTENCES: readonly string[] = [
   msg('Starts once the portfolio is in practice.'),
   msg('Let the book practise each session. Nothing is sent to the exchange.'),
   msg('Every rehearsal passed at the broker.'),
+  msg('No passing Stop trading drill yet.'),
+  msg('Passed at the gate into real money.'),
+  msg('No amount is set, so nothing opens.'),
+  msg('Set the most Stonks may hold in this account.'),
+  msg('The amount to trade is set.'),
+  msg('The portfolio trades at a broker.'),
+  msg('No broker is linked to this portfolio.'),
+  msg('Connect a broker that can trade and link its account here.'),
+  msg('Follow an approved strategy here on Paper.'),
+  msg('No replay ran with this report.'),
+  msg('Open the stage to check again.'),
+  msg('Every check passes. Move up when you are ready.'),
+  msg('Move up one stage on the stage card.'),
   msg('Open the stage to see what each check needs.'),
 ];
 
@@ -95,6 +108,8 @@ export function pathDetail(item: PathItemView): string {
         : t("{n} of {need} sessions at the broker's paper account.", days);
   } else if (item.key === 'recent_replay' && item.state === 'done' && item.value) {
     where = t('The last {n} sessions replay without a problem.', count);
+  } else if (item.key === 'rehearsals' && counted && item.state !== 'done') {
+    where = t('{n} of {need} rehearsals passed.', count);
   } else if (item.key.startsWith('stage_') && item.detail.startsWith(STILL_NEEDED)) {
     // The server lists its checks by name: say them as the stage card does.
     const checks = item.detail.slice(STILL_NEEDED.length).replace(/\.$/, '').split(', ');

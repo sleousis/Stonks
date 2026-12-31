@@ -4,7 +4,10 @@ with its state and the one action that clears it."""
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from stonks.core.clock import FixedClock
 from stonks.production.live.gates import GateCheck, GateFacts, gate_report
@@ -14,6 +17,7 @@ from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import change_stage
 from tests.paper_seed import seed_paper_days
 
+ROOT = Path(__file__).resolve().parents[2]
 PF = "pf_default"
 TODAY = date(2026, 9, 28)
 WHEN = FixedClock(datetime(2026, 9, 1, 12, 0, tzinfo=UTC))
@@ -51,6 +55,16 @@ def _path(state, facts=None, blockers=()):
     )
 
 
+def _untranslated(path) -> list[str]:
+    """Fixed sentences of the path with no Greek (the console shows them as
+    they are; one with a name, a number or a command is put together there)."""
+    greek = json.loads((ROOT / "web/src/app/core/i18n/el.json").read_text(encoding="utf-8"))
+    said = [i.detail for i in path.items] + [
+        i.action for i in path.items if i.action and i.place != "admin"
+    ]
+    return [s for s in said if not re.search(r"[\d:]", s) and s not in greek]
+
+
 def _by_key(path):
     return {i.key: i for i in path.items}
 
@@ -58,6 +72,7 @@ def _by_key(path):
 def test_the_items_come_in_the_order_a_person_clears_them(state):
     path = _path(state)
     assert [i.key for i in path.items] == list(PATH_KEYS)
+    assert _untranslated(path) == []
     assert PATH_KEYS[:5] == ("paper_days", "recent_replay", "go_live", "broker", "account_checks")
     assert PATH_KEYS[-1] == "stage_live_small"
 
@@ -170,6 +185,7 @@ def test_a_real_money_book_is_ready(state):
     assert items["kill_switch_drill"].state == "done"
     assert items["rehearsals"].state == "done"
     assert path.ready and path.next_key is None
+    assert _untranslated(path) == []
 
 
 def test_an_exchange_with_no_test_account_shows_the_practice_stage(state):

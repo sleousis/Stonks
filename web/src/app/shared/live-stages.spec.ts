@@ -26,6 +26,13 @@ describe('checkText (U-15)', () => {
     expect(checkText(old, false)).toBe('last Stop trading drill failed 3 days ago');
   });
 
+  it('says a clean replay by its sessions', () => {
+    const detail = '1 strategy replayed without a problem over 5 sessions';
+    expect(checkText({ name: 'recent_replay', detail, passed: true }, false)).toBe(
+      'The last 5 sessions replay without a problem.',
+    );
+  });
+
   it('puts a stage id in trader words', () => {
     expect(checkText({ name: 'top_stage', detail: 'live_scale is the top' }, false)).toBe(
       'Real money, full is the top',
