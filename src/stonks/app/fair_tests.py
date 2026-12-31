@@ -681,6 +681,9 @@ class FairTests:
             "lots": _plain(getattr(backtest, "lots", None)),
             "split": split,
         }
+        currency = getattr(request, "account_currency", None)
+        if currency:  # left out when not asked for, so an earlier look still matches
+            body["currency"] = currency
         text = json.dumps(body, sort_keys=True, default=str)
         return hashlib.sha256(text.encode()).hexdigest()[:32]
 

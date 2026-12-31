@@ -74,8 +74,8 @@ def old_books(client, people, settings):
                 " VALUES (?, ?, ?, 'ok', ?)",
                 [
                     f"tick_{day}_x",
-                    f"{day}T21:00:00+00:00",
-                    f"{day}T21:01:00+00:00",
+                    f"{day}T23:59:58+00:00",  # after the seeded run, at any hour
+                    f"{day}T23:59:59+00:00",
                     json.dumps(_summary(books, day.isoformat())),
                 ],
             )
@@ -111,7 +111,9 @@ def test_the_overview_has_the_figures_of_the_whole_history(client, people, old_b
 
 def test_the_list_of_runs_leaves_the_limits_to_the_run_itself(client, people, old_books):
     headers = people["alice"]["headers"]
-    [listed] = client.get("/api/ticks?limit=1", headers=headers).json()["items"]
+    # by name: from 21:00 UTC on, the run the fixtures traded is the newest
+    runs = client.get("/api/ticks?limit=5", headers=headers).json()["items"]
+    listed = next(r for r in runs if r["id"].endswith("_x"))
     one = client.get(f"/api/ticks/{listed['id']}", headers=headers).json()
     assert listed["summary"]["orders_placed"] == 4
     for book in old_books:

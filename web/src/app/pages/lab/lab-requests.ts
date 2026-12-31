@@ -53,7 +53,12 @@ export interface CostForm {
   feePerTrade: number | null;
 }
 
-export interface BacktestForm extends WindowForm, BenchmarkForm, CostForm {
+/** The one currency a test keeps its money in ('' = the server picks). */
+export interface CurrencyForm {
+  accountCurrency: string;
+}
+
+export interface BacktestForm extends WindowForm, BenchmarkForm, CurrencyForm, CostForm {
   params: ParamValues;
   initialCash: number | null;
   rebalanceEveryBars: number | null;
@@ -68,7 +73,7 @@ export type SamplerChoice = string;
 export const HEATMAP_GRID_MIN = 2;
 export const HEATMAP_GRID_MAX = 15;
 
-export interface LabRunForm extends WindowForm, BenchmarkForm {
+export interface LabRunForm extends WindowForm, BenchmarkForm, CurrencyForm {
   tuner: TunerChoice;
   /** Optuna only: how it searches. */
   sampler: SamplerChoice;
@@ -246,6 +251,7 @@ export function defaultBacktestForm(today?: Date): BacktestForm {
     rebalanceEveryBars: 1,
     benchmark: 'default',
     benchmarkTicker: '',
+    accountCurrency: '',
   };
 }
 
@@ -286,6 +292,7 @@ export function defaultLabRunForm(today?: Date, lockboxStart?: string | null): L
     premortem: '',
     benchmark: 'default',
     benchmarkTicker: '',
+    accountCurrency: '',
     universeId: '',
     ensureData: false,
   };
@@ -500,6 +507,7 @@ export function buildBacktestRequest(
   Object.assign(body, costFields(f));
   const benchmark = benchmarkValue(f);
   if (benchmark) body.benchmark = benchmark;
+  if (f.accountCurrency) body.account_currency = f.accountCurrency;
   return body;
 }
 
@@ -544,6 +552,7 @@ export function buildLabRunRequest(
   if (f.embargoBars !== null) body.embargo_bars = f.embargoBars;
   const benchmark = benchmarkValue(f);
   if (benchmark) body.benchmark = benchmark;
+  if (f.accountCurrency) body.account_currency = f.accountCurrency;
 
   if (f.register) {
     if (f.registerIfPasses) body.register_if_passes = true;
@@ -660,6 +669,8 @@ export function formFromRequest(
     f.benchmark = 'ticker';
     f.benchmarkTicker = benchmark;
   }
+  const currency = r['account_currency'];
+  if (str(currency) && /^[A-Z]{3}$/.test(currency)) f.accountCurrency = currency;
   if (r['register_if_passes'] === true || r['register_strategy'] === true) {
     f.register = true;
     f.registerIfPasses = r['register_if_passes'] === true;

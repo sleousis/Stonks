@@ -763,6 +763,7 @@ def _dataset(manifest: Mapping[str, Any], lake: Any, settings: Any) -> Any:
         universe_id=summary.get("universe_id"),
         shorting=_model(ShortingSettings, manifest.get("shorting")),
         lots=lots,
+        account_currency=(stored or {}).get("account_currency"),
     )
     if summary.get("sessions"):  # windows split by session (roadmap 21.3.1)
         dataset = dataset.with_sessions()

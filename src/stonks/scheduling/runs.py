@@ -25,6 +25,11 @@ from stonks.store.state import SqliteState
 RunStatus = Literal["running", "succeeded", "skipped", "failed"]
 DONE_STATUSES: frozenset[str] = frozenset({"succeeded", "skipped"})
 
+#: ``detail`` key of a run that gave way to a restart and starts again after
+#: it (REQ-OPS-CD-68), and the same as an SQL condition.
+RERUN_KEY = "rerun"
+_RERUN_SQL = f"status = 'skipped' AND instr(detail_json, '\"{RERUN_KEY}\": true') > 0"
+
 #: Run keys of runs started by hand (``run-now``) rather than by a trigger.
 MANUAL_PREFIX = "manual:"
 MANUAL_RUN_STALE_AFTER = timedelta(days=1)
@@ -182,6 +187,28 @@ class RunStore:
                     run_id,
                 ],
             )
+
+    def paused_runs(self, *, since: datetime) -> list[RunRecord]:
+        """The runs that gave way to a restart after ``since`` and have not
+        started again, oldest fire first."""
+        with self._state() as s:
+            rows = s.sql(
+                f"SELECT * FROM scheduled_runs WHERE {_RERUN_SQL} AND finished_at >= ?"
+                " ORDER BY scheduled_for, started_at",
+                [_iso(since)],
+            )
+        return [_record(r) for r in rows]
+
+    def reopen(self, run_id: str, *, instance_id: str, now: datetime) -> bool:
+        """Start a paused run again under its own row. True for the one
+        caller that got it, so it never runs twice."""
+        with self._state() as s:
+            cur = s.execute(
+                "UPDATE scheduled_runs SET status = 'running', instance_id = ?, started_at = ?,"
+                f" finished_at = NULL, detail_json = NULL WHERE id = ? AND {_RERUN_SQL}",
+                [instance_id, _iso(now), run_id],
+            )
+            return cur.rowcount == 1
 
     def recover_interrupted(self, *, now: datetime) -> int:
         """Mark ``running`` rows ``failed``. Only safe while holding the

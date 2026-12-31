@@ -210,7 +210,9 @@ def test_engine_loads_prices_with_a_single_query(tmp_path, monkeypatch):
     strategy = BuyAndHold({"ticker": "AAPL.US", "allocation": 1.0})
     report = Backtester([strategy], broker, lake, _config(["AAPL.US"])).run()
 
-    assert len(calls) == 1
+    # one more reads the currency of each share, once per run (REQ-LAB-DATA-15)
+    currencies = [q for q in calls if "currency FROM instruments" in q]
+    assert (len(currencies), len(calls)) == (1, 2)
     assert len(report.equity_curve) == 10
     lake.close()
 

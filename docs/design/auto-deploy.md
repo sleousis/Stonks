@@ -340,7 +340,7 @@ stateDiagram-v2
 |---|---|---|
 | `http` (middleware) | counts requests in progress; new non-stream requests still served | no request in progress, or only ones older than 60 s that it names (CD-45) |
 | `jobs` | `submit` stores new jobs as `held`; `checkpoint` and `rerun` jobs are asked to park | no local job `running` except `wait` jobs, which keep it Busy |
-| `scheduler` | the loop stops starting runs; due fires stay due for catch-up (CD-44) | no scheduled run `running` |
+| `scheduler` | the loop stops starting runs; due fires stay due for catch-up (CD-44); a run that only waits, for a held job or its next retry, gives way and starts again afterwards (CD-68) | no scheduled run at work |
 | `backfill` | `stop_hosted`-style stop after the unit in flight, saved wish stays `running` (CD-47) | thread ended and no unit has `in_flight_at` |
 | `notify` | worker sends what is due now, stops claiming, releases claims it has not sent (CD-52) | no claimed row held by this process |
 | `orders` | new manual orders, ticket approvals and Telegram orders become held drafts; sends in progress finish (CD-51) | no order between "sending" and "broker answer recorded" |
@@ -377,7 +377,7 @@ When all are Quiet the state becomes `drained` and the app writes the **restart 
 1. Startup stays light (P49): the app serves first. A background thread then reads the last `app_drain` row. When the deployer started this release it waits for `POST /api/ops/drain/release` after the health gate (at most 5 minutes, then it resumes by itself), so work is not resumed in a release that is about to be rolled back (CD-62). Ticks and other trading jobs never wait for this: the scheduler runs them as usual.
 2. Parked jobs resume from `resume_json`, held and queued jobs start in arrival order, one at a time per lane. A job whose kind no longer exists in the new release, or whose saved parameters fail validation, ends `failed` with a plain sentence and is listed.
 3. The backfill starts through `start_hosted` from its saved wish, as today; no unit is in flight, so no crash is counted.
-4. The scheduler's normal catch-up runs the fires that fell due, with their own session dates.
+4. The scheduler starts the runs that gave way to the restart again (CD-68), and its normal catch-up runs the fires that fell due, with their own session dates.
 5. The app compares the manifest with what resumed and sends one notice to admins (the deployer's `done` notice carries it when a deploy caused the restart): "Paused for the update: backfill (unit DU:2026-11-30), ingest of 1,240 tickers (812 left), 2 held jobs, 1 chat turn. Resumed: all." Anything that did not resume is named with its reason.
 
 ### 12.8 When Windows ends the session (CD-61)

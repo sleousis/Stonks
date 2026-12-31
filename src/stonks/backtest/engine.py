@@ -142,6 +142,24 @@ BacktestConfig.delisting_return)`` (``BacktestConfig.delisting``,
 with no such evidence keeps its last mark, as before. See
 ``stonks.backtest.delisting``.
 
+One account currency (REQ-LAB-DATA-15)
+--------------------------------------
+The book's cash, values, fills and costs are in one currency, in its major
+unit: 10,000 on a London share is 10,000 pounds, though the lake keeps its
+price in pence. ``BacktestConfig.account_currency`` picks it, else the one
+most of the universe trades in (:mod:`stonks.fx.account`). With shares in
+other currencies:
+
+- a bar's close is valued at that day's rate, and a fill at a bar's open at
+  the rate of the day before, the last one known then (P12);
+- an order waits priced in the share's own currency, so a limit stays where
+  the market sees it, and fees are worked out there too. The conversion is
+  charged each way (``CostModelSettings.conversion``);
+- what a position cost follows the currency (``PositionEntry.converted``), so
+  a currency move alone never reaches a stop;
+- a share with no rate, or one too old, is not bought, as in a live book
+  (:func:`stonks.portfolio.pipeline.drop_unrated`). It can still be sold.
+
 Short selling (roadmap 16.1)
 ----------------------------
 Off by default. With ``BacktestConfig.allow_short`` (and a broker built
@@ -230,7 +248,7 @@ from stonks.backtest.report import (
 )
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.cancel import checkpoint
-from stonks.core.corporate_actions import CorporateActionsProvider, Split
+from stonks.core.corporate_actions import CorporateActionsProvider, Dividend, Split
 from stonks.core.entries import OpenLots, naive_utc
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
@@ -240,11 +258,12 @@ from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.core.types import AssetClass, Order
 from stonks.execution.orders import SideToken, classify, classify_all
 from stonks.features.price_adjustment import volume_against_price
+from stonks.fx.account import AccountMoney, load_account_money
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotResult, LotSettings, LotStats
 from stonks.portfolio.unscored import hold_decided, unscored_holdings
 from stonks.store.bars import bars_relation
-from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.corporate_actions import LakeCorporateActions, dividends_in_major
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
 from stonks.strategies.soft_fail import ScoreFailure, TickerScorer
@@ -253,6 +272,7 @@ if TYPE_CHECKING:
     # The pipeline imports ``stonks.config``, which imports the lab and so
     # this module: it is imported where it runs, never at import time.
     from stonks.config import RiskPolicy
+    from stonks.fx.book import BookFx
     from stonks.portfolio.base import TargetBook
     from stonks.portfolio.pipeline import ConstructionSettings
     from stonks.strategies.block import BlockLookup
@@ -335,6 +355,9 @@ class BacktestConfig:
     #: (REQ-LEAD-SPEED-5, ``strategies/block.py``). ``False`` scores one
     #: ticker and one bar at a time, the path the block is proven against.
     block_scoring: bool = True
+    #: The one currency the book is kept in (ISO code, see the module doc).
+    #: ``None``: the one most of the universe trades in.
+    account_currency: str | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.dividend_withholding_rate <= 1.0:
@@ -356,6 +379,8 @@ class BacktestConfig:
 
 @dataclass(frozen=True)
 class _Bar:
+    """One bar, priced in the share's own currency, in its major unit."""
+
     open: float | None
     close: float
     #: Units traded in the bar; ``None`` when the vendor gave no volume.
@@ -395,6 +420,8 @@ class Backtester:
         self._broker = broker
         self._lake = lake
         self._config = config
+        #: The book's currency and what turns quotes into it, set per run.
+        self.money = AccountMoney(config.account_currency, interval=config.interval)
         self._corporate_actions = corporate_actions or LakeCorporateActions(lake)
         # order bookkeeping for one run: decision time per client id, and
         # the root id / part count of carried remainders
@@ -464,6 +491,13 @@ class Backtester:
         spec = getattr(self._broker, "market_stats_spec", None)
         plan(_BACKTEST_STEPS)
         with step("load", "Loading data", weight=1):
+            self.money = load_account_money(
+                self._lake,
+                self._config.universe,
+                currency=self._config.account_currency,
+                end=self._config.end,
+                interval=self._config.interval,
+            )
             bars_by_ts, asset_classes = self._load_bars(spec)
             self._asset_classes = asset_classes
             self._history = self._load_history(bars_by_ts)
@@ -494,7 +528,9 @@ class Backtester:
         if callable(set_interval):
             set_interval(self._config.interval)
         schedule = CorporateActionSchedule(
-            self._corporate_actions.load(list(self._config.universe))
+            dividends_in_major(
+                self._lake, self._corporate_actions.load(list(self._config.universe))
+            )
         )
         applied: list[CorporateActionRecord] = []
         equity_dates: list[datetime] = []
@@ -531,7 +567,7 @@ class Backtester:
             # 2. mark-to-market prices: this bar's closes, carried forward
             for ticker, bar in bars.items():
                 last_close[ticker] = bar.close
-            marks = dict(last_close)
+            marks = self._in_account(last_close, as_of)
             self._broker.set_prices(marks, as_of=as_of)
 
             # 3. rebalance cadence — counted in bars, not calendar days, so
@@ -540,7 +576,9 @@ class Backtester:
                 bars_since_rebalance is None
                 or bars_since_rebalance >= self._config.rebalance_every_bars
             ):
-                pending = self._replace_queue(pending, self._decide(as_of, marks), as_of)
+                pending = self._replace_queue(
+                    pending, self._decide(as_of, marks, last_close), as_of
+                )
                 for order in pending:
                     if order.ticker in marks:
                         self.decision_prices.setdefault(order.client_id, marks[order.ticker])
@@ -575,7 +613,13 @@ class Backtester:
             corporate_actions=applied,
             sessions_per_year=calendar_for_universe(set(asset_classes.values())).sessions_per_year,
         )
-        report = replace(report, lots=self._lot_stats.report(), delistings=tuple(self.delistings))
+        report = replace(
+            report,
+            lots=self._lot_stats.report(),
+            delistings=tuple(self.delistings),
+            currency=self.money.label,
+            converted_from=tuple(sorted({self.money.foreign[t] for t in self._priced_foreign()})),
+        )
         if not self._config.allow_short:
             return report
         return replace(
@@ -588,6 +632,24 @@ class Backtester:
         )
 
     # ---- internals ----------------------------------------------------------
+
+    def _priced_foreign(self) -> set[str]:
+        """The tickers with bars that trade in another currency."""
+        return set(self.money.foreign) & set(self._asset_classes)
+
+    def _in_account(self, closes: Mapping[str, float], as_of: datetime) -> dict[str, float]:
+        """``closes`` in the account's currency at this bar's close. A ticker
+        with no rate yet has no price: it cannot be held (see the module
+        doc)."""
+        fx = self.money.at_close(as_of)
+        if fx is None:
+            return dict(closes)
+        out: dict[str, float] = {}
+        for ticker, price in closes.items():
+            rate = fx.rate(ticker) if ticker in self.money.foreign else 1.0
+            if rate is not None:
+                out[ticker] = price * rate
+        return out
 
     def _load_bars(
         self, spec: MarketStatsSpec | None = None
@@ -655,7 +717,7 @@ class Backtester:
                 deal = getattr(row, "delisting_price", None)
                 self._delisting_cause[row.ticker] = (
                     cast("DelistingCause", cause),
-                    None if deal is None or pd.isna(deal) else float(deal),
+                    _float(deal, self.money.units.scale(row.ticker)) if deal is not None else None,
                 )
             if pd.isna(row.close) or row.close <= 0:
                 # a bad close would turn the equity curve to NaN: skip the
@@ -663,12 +725,13 @@ class Backtester:
                 bad_closes += 1
                 continue
             asset_classes[row.ticker] = row.asset_class
+            unit = self.money.units.scale(row.ticker)
             out.setdefault(as_datetime(row.timestamp), {})[row.ticker] = _Bar(
-                open=_float(row.open),
-                close=float(row.close),
+                open=_float(row.open, unit),
+                close=float(row.close) * unit,
                 volume=_float(row.volume),
-                high=_float(row.high),
-                low=_float(row.low),
+                high=_float(row.high, unit),
+                low=_float(row.low, unit),
                 stats=None if row_stats is None else market_stats_from_row(*row_stats),
             )
         if bad_closes:
@@ -688,6 +751,7 @@ class Backtester:
         possibly re-sized queue and appends applied events to ``applied``."""
         bar_date = as_of.date()
         portfolio = self._broker.fetch_portfolio()
+        fx = self.money.at_open(as_of)
         for ticker in bars:
             for action in schedule.due(ticker, bar_date):
                 if isinstance(action, Split):
@@ -696,6 +760,11 @@ class Backtester:
                     rescale = getattr(self._broker, "rescale_cost", None)
                     if callable(rescale):
                         rescale(ticker, action.ratio)
+                elif isinstance(action, Dividend) and ticker in self.money.foreign and fx:
+                    rate = fx.rate(ticker)
+                    if rate is None:  # no rate, so nothing is held either
+                        continue
+                    action = replace(action, amount=action.amount * rate)
                 record = apply_to_portfolio(
                     portfolio,
                     action,
@@ -771,6 +840,10 @@ class Backtester:
                 {"return": self._config.delisting_return}
             )
             price, applied = policy.settle_price(close, cause, deal)
+            fx = self.money.at_open(as_of)
+            rate = fx.rate(ticker) if fx is not None and ticker in self.money.foreign else None
+            if rate is not None:
+                price, close = price * rate, close * rate
             dropped = tuple(o.client_id for o in pending if o.ticker == ticker)
             pending = [o for o in pending if o.ticker != ticker]
             del portfolio.positions[ticker]
@@ -827,22 +900,39 @@ class Backtester:
         happens inside this bar, and no strategy decision ever reads them.
         The ``MarketStats`` it sees come from earlier bars only."""
         opens = {t: b.open for t, b in bars.items() if b.open is not None and b.open > 0}
+        fx = self.money.at_open(as_of)
+        rates: dict[str, float] = {}
+        if fx is not None:
+            rates = {t: r for t in self.money.foreign if (r := fx.rate(t)) is not None}
+            opens = {t: p for t, p in opens.items() if t in rates or t not in self.money.foreign}
         volumes = {t: v for t in opens if (v := bars[t].volume) is not None}
         highs = {t: h for t in opens if (h := bars[t].high) is not None}
         lows = {t: lo for t in opens if (lo := bars[t].low) is not None}
         stats = {t: s for t in opens if (s := bars[t].stats) is not None}
+        in_book: dict[str, Any] = {}  # a broker that never converts need not know of rates
+        if rates:
+            opens, highs, lows = (
+                {t: p * rates.get(t, 1.0) for t, p in side.items()} for side in (opens, highs, lows)
+            )
+            in_book["rates"] = rates
         self._broker.set_prices(
-            opens, as_of=as_of, volumes=volumes, highs=highs, lows=lows, stats=stats
+            opens, as_of=as_of, volumes=volumes, highs=highs, lows=lows, stats=stats, **in_book
         )
+        from stonks.portfolio.pipeline import scale_order
+
         waiting: list[Order] = []
         for order in self._legs(pending):
             if order.ticker not in opens:
                 waiting.append(order)
                 continue
-            fill = self._broker.place_order(order, decided_at=self._decided_at.get(order.client_id))
+            rate = rates.get(order.ticker, 1.0)
+            fill = self._broker.place_order(
+                order if rate == 1.0 else scale_order(order, rate),
+                decided_at=self._decided_at.get(order.client_id),
+            )
             if fill is not None:
-                self._open_lots.fill(
-                    fill.ticker, fill.signed_quantity, fill.price, naive_utc(fill.filled_at)
+                self._open_lots.fill(  # in the share's own currency
+                    fill.ticker, fill.signed_quantity, fill.price / rate, naive_utc(fill.filled_at)
                 )
             if fill is not None and order.strategy_id is not None:
                 self._fill_seq += 1
@@ -924,34 +1014,57 @@ class Backtester:
         self._decided_at[child.client_id] = as_of
         return child
 
-    def _decide(self, as_of: datetime, prices: dict[str, float]) -> list[Order]:
+    def _decide(
+        self, as_of: datetime, prices: dict[str, float], native: Mapping[str, float]
+    ) -> list[Order]:
         # RS-03: strategies see a bar only once it has closed at this
         # decision, so they must know the decision bar's length.
         from stonks.strategies._common import decision_interval
 
         with decision_interval(self._config.interval):
-            return self._decide_at(as_of, prices)
+            return self._decide_at(as_of, prices, native)
 
-    def _decide_at(self, as_of: datetime, prices: dict[str, float]) -> list[Order]:
+    def _decide_at(
+        self, as_of: datetime, prices: dict[str, float], native: Mapping[str, float]
+    ) -> list[Order]:
+        """This bar's orders, priced in each share's own currency. ``prices``
+        are the marks in the account's, ``native`` the same closes in the
+        share's."""
         # kept until the next decision: wrappers recall it in ``decide``
         self._view = self._pit.at(as_of, decision_interval=self._config.interval)
         members = self._members_on(as_of)
         tradable = [t for t in self._config.universe if members is None or t in members]
         portfolio = self._broker.fetch_portfolio()
         # stops count from the price of the real buy, as in production
-        portfolio.entries = self._open_lots.entries(portfolio.positions)
+        scales = self.money.units.scales
+        portfolio.entries = self._open_lots.entries(portfolio.positions, scales)
+        portfolio.price_units = scales
+        fx = self.money.at_close(as_of)
         if self._config.construction_settings is not None:
             self._pipeline_lots = None
-            orders = self._decide_with_pipeline(as_of, prices, tradable)
+            orders = self._decide_with_pipeline(as_of, prices, native, tradable, fx)
             lots = self._pipeline_lots
             if members is not None:
                 orders = self._enforce_membership(orders, members, as_of)
         else:
+            if fx is not None:
+                rate = {t: fx.rate(t) or 1.0 for t in self.money.foreign}
+                portfolio.entries = {
+                    t: e.converted(rate.get(t, 1.0)) for t, e in portfolio.entries.items()
+                }
+                portfolio.price_units = {
+                    t: scales.get(t, 1.0) * rate.get(t, 1.0) for t in self._config.universe
+                }
             orders = self._decide_per_strategy(as_of, prices, tradable)
             if members is not None:
                 orders = self._enforce_membership(orders, members, as_of)
             lots = self._lot_rule.size(orders, portfolio.positions, prices, self._asset_classes)
             orders = lots.orders
+            if fx is not None:
+                from stonks.portfolio.pipeline import drop_unrated, orders_to_native
+
+                kept, _, _ = drop_unrated(orders, self._account_view(fx), portfolio)
+                orders = orders_to_native(kept, self._account_view(fx))
         self.activity.decisions += 1
         self.activity.orders += len(orders)
         if lots is not None:
@@ -1056,8 +1169,19 @@ class Backtester:
 
     # ---- construction pipeline (BL-12) --------------------------------------
 
+    def _account_view(self, fx: BookFx) -> BookFx:
+        """``fx`` with a rate of 1 for every ticker of the account's own
+        currency."""
+        own = {t: 1.0 for t in self._config.universe if t not in self.money.foreign}
+        return replace(fx, rates={**own, **fx.rates})
+
     def _decide_with_pipeline(
-        self, as_of: datetime, prices: dict[str, float], tradable: Sequence[str]
+        self,
+        as_of: datetime,
+        prices: dict[str, float],
+        native: Mapping[str, float],
+        tradable: Sequence[str],
+        fx: BookFx | None,
     ) -> list[Order]:
         """The production pipeline over this bar's signals; see the module doc."""
         from stonks.factors.style import safe_style_exposures, uses_style_model
@@ -1100,10 +1224,15 @@ class Backtester:
         history = self._history_until(as_of) if self._needs_history() else {}
         market = MarketView(
             as_of=as_of,
-            prices=prices,
+            prices=prices if fx is None else native,
             asset_classes=self._asset_classes,
             vols_annual={} if construction.is_single_winner else vols_from_history(history),
         )
+        if fx is not None:
+            # the pipeline converts, as it does for a live book
+            market = replace(
+                market, currencies=self.money.foreign, fx=self.money.rates, fx_day=fx.day
+            )
         lookback = portfolio_returns.returns_lookback(construction)
         if lookback is not None:
             # 9.5.1: daily returns through this decision's point-in-time view
@@ -1120,7 +1249,7 @@ class Backtester:
         if policy is not None:
             context = RiskContext(
                 portfolio=portfolio,
-                prices=prices,
+                prices=market.prices,
                 asset_classes=self._asset_classes,
                 policy=policy,
                 history=history,
@@ -1150,6 +1279,7 @@ class Backtester:
             allow_short=self._config.allow_short,
             lots=self._lot_rule,
             unscored=unscored,
+            currency=None if fx is None else fx.currency,
         )
 
         def client_id(strategy_id: str | None, ticker: str, side: SideToken) -> str:
@@ -1223,7 +1353,6 @@ class Backtester:
             list(self._config.universe),
             end,
             bars=self._config.history_bars + days,
-            major_units=False,  # the backtest prices and fills in the lake's units
         )
         self._raw_closes = self._load_raw_closes(end)
         return history
@@ -1250,7 +1379,9 @@ class Backtester:
         row: Any
         for row in frame.itertuples(index=False):
             if row.close is not None and not pd.isna(row.close) and row.close > 0:
-                out.setdefault(str(row.ticker), {})[_as_date(row.timestamp)] = float(row.close)
+                out.setdefault(str(row.ticker), {})[_as_date(row.timestamp)] = float(
+                    row.close
+                ) * self.money.units.scale(row.ticker)
         return out
 
     def _history_until(self, as_of: datetime) -> dict[str, pd.DataFrame]:
@@ -1296,8 +1427,8 @@ _BAR_COLUMNS = """b.timestamp, b.ticker, b.open, b.high, b.low, b.close, b.adj_c
                    i.delisted_date, i.delisting_reason, i.delisting_price"""
 
 
-def _float(value) -> float | None:
-    return None if pd.isna(value) else float(value)
+def _float(value, unit: float = 1.0) -> float | None:
+    return None if pd.isna(value) else float(value) * unit
 
 
 def _to_window_bounds(start, end) -> tuple[datetime, datetime]:

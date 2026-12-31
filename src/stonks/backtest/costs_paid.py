@@ -3,8 +3,8 @@
 ``TradeStats.costs_paid`` is one number. A person who picks "IBKR tiered
 fees" also needs to see that those fees were charged, so :func:`costs_paid`
 names where the rules came from (:class:`CostRules`), the broker schedules
-that priced a trade, and splits the money into fees, the taxes markets took
-and what the spread and the price impact took.
+that priced a trade, and splits the money into fees, the taxes markets took,
+what changing currency took and what the spread and the price impact took.
 """
 
 from __future__ import annotations
@@ -63,6 +63,8 @@ class CostsPaid:
     taxes: tuple[TaxPaid, ...] = ()
     #: Traded tickers whose tax rests on something the lake lacks.
     tax_gaps: tuple[tuple[str, TaxGap], ...] = ()
+    #: What changing currency took, in cash. Not part of ``fees``.
+    conversion: float = 0.0
 
     @property
     def tax(self) -> float:
@@ -70,7 +72,7 @@ class CostsPaid:
 
     @property
     def total(self) -> float:
-        return self.fees + self.tax + self.spread_and_impact
+        return self.fees + self.tax + self.conversion + self.spread_and_impact
 
 
 def costs_paid(broker: SimulatedBroker, rules: CostRules, *, start: float) -> CostsPaid:
@@ -84,15 +86,17 @@ def costs_paid(broker: SimulatedBroker, rules: CostRules, *, start: float) -> Co
         traded: set[AssetClass] = {broker.asset_class(f.ticker) for f in fills}
         schedules = {rules.settings.for_asset_class(c).commission for c in traded} - {"none"}
     taxes, gaps = _taxes_paid(broker, rules.settings)
+    conversion = float(sum(broker.conversion_paid(f.order_client_id) for f in fills))
     return CostsPaid(
         source=rules.source,
         preset=rules.preset,
         schedules=tuple(sorted(schedules)),
-        fees=charged - sum(t.amount for t in taxes),
+        fees=charged - sum(t.amount for t in taxes) - conversion,
         spread_and_impact=adverse,
         share_of_start=(charged + adverse) / start if start > 0 else 0.0,
         taxes=taxes,
         tax_gaps=gaps,
+        conversion=conversion,
     )
 
 

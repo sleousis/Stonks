@@ -57,6 +57,10 @@ const CHOICES: readonly { value: BenchmarkChoice; label: string }[] = [
     :host {
       display: contents;
     }
+    /* A longer hint in the field beside it must not stretch this one. */
+    .field {
+      align-content: start;
+    }
   `,
 })
 export class BenchmarkField {

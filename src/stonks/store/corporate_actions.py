@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, cast
 
@@ -18,6 +19,7 @@ from stonks.core.corporate_actions import (
 )
 from stonks.core.text import capped
 from stonks.features.price_adjustment import later_split_ratio
+from stonks.fx.units import price_scales, quote_scale
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -36,6 +38,33 @@ class LakeCorporateActions:
         if reader is None or not tickers:
             return CorporateActions()
         return actions_from_frame(reader(list(tickers)))
+
+
+def dividends_in_major(lake: Any, actions: CorporateActions) -> CorporateActions:
+    """``actions`` with each dividend in the major currency unit (pounds, not
+    pence), the unit simulated and real cash is kept in."""
+    paying = [
+        t for t, evs in actions.by_ticker.items() if any(isinstance(e, Dividend) for e in evs)
+    ]
+    if not paying or not hasattr(lake, "sql"):
+        return actions
+    scales = price_scales(lake, paying)
+    # a dividend that names its own currency is in that one, not the quote's
+    named = {
+        (r.ticker, pd.Timestamp(r.ex_date).date()): quote_scale(r.currency)
+        for r in lake.sql(
+            "SELECT ticker, ex_date, currency FROM dividends"
+            " WHERE ticker = ANY(?) AND currency IS NOT NULL",
+            [paying],
+        ).itertuples(index=False)
+    }
+    return CorporateActions.from_events(
+        replace(e, amount=e.amount * named.get((e.ticker, e.ex_date), scales.get(e.ticker, 1.0)))
+        if isinstance(e, Dividend)
+        else e
+        for events in actions.by_ticker.values()
+        for e in events
+    )
 
 
 def actions_from_frame(df: pd.DataFrame | None) -> CorporateActions:

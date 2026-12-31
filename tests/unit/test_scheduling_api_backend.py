@@ -520,7 +520,7 @@ def test_the_app_stops_a_slow_update_but_not_while_it_shuts_down(slow, cancelled
     asked: list[str] = []
     job = SimpleNamespace(id="job_1", status="running", parked=False)
 
-    def wait(job_id: str, timeout: float) -> SimpleNamespace:
+    def wait(job_id: str, timeout: float, *, until_paused: bool) -> SimpleNamespace:
         if slow:
             time.sleep(timeout)
         return job

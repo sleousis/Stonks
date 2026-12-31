@@ -182,6 +182,9 @@ class MarketView:
     currencies: Mapping[str, str] = field(default_factory=dict)
     #: FX rates known at ``as_of``; the caller loads none dated later (P12).
     fx: FxRates | None = None
+    #: The day whose rates to read when it is not ``as_of``: a decision
+    #: inside a day knows only the rate of the day before.
+    fx_day: date | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -455,7 +458,7 @@ def _single_winner(
     )
     room_cuts = _room_cuts(decided, proposed, book.portfolio)
     kept, stale = _drop_stale(proposed, market, book.portfolio)
-    kept, unrated, fx_cuts = _drop_unrated(kept, fx, book.portfolio)
+    kept, unrated, fx_cuts = drop_unrated(kept, fx, book.portfolio)
     risk, lots = _risk_and_lots(kept, book, market, book.risk_overrides.get(winner))
     # Orders a risk rule created (e.g. a max_holding forced sell) keep the
     # rule's client id and no strategy; the winner's own orders take its ids.
@@ -560,7 +563,7 @@ def _from_targets(
             )
         )
     kept, stale = _drop_stale(owned, market, book.portfolio)
-    kept, unrated, fx_cuts = _drop_unrated(kept, fx, book.portfolio)
+    kept, unrated, fx_cuts = drop_unrated(kept, fx, book.portfolio)
     risk, lots = _risk_and_lots(kept, book, market)
     return PipelineResult(
         orders=list(risk.orders),
@@ -755,7 +758,8 @@ def _book_fx(
         *(o.ticker for o in orders),
     ]
     decision_date = market.as_of.date() if isinstance(market.as_of, datetime) else market.as_of
-    return book_fx(market.currencies, tickers, book.currency, market.fx, decision_date)
+    day = market.fx_day or decision_date
+    return book_fx(market.currencies, tickers, book.currency, market.fx, day)
 
 
 def _in_book_currency(
@@ -774,6 +778,8 @@ def _in_book_currency(
     if portfolio.entries is not None:
         entries = {t: e.converted(fx.rate(t) or 1.0) for t, e in portfolio.entries.items()}
         portfolio = replace(portfolio, entries=entries)
+    units = {t: portfolio.unit(t) * (fx.rate(t) or 1.0) for t in market.prices}
+    portfolio = replace(portfolio, price_units=units)
     return replace(book, portfolio=portfolio, risk_context=context), market
 
 
@@ -810,7 +816,7 @@ def orders_to_native(orders: Sequence[Order], fx: BookFx) -> list[Order]:
     return out
 
 
-def _drop_unrated(
+def drop_unrated(
     orders: Sequence[Order], fx: BookFx | None, portfolio: Portfolio
 ) -> tuple[list[Order], dict[str, str], list[RiskAdjustment]]:
     """Opening orders on tickers with no FX rate into the book's currency,
