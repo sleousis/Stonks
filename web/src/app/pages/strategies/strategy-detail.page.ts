@@ -540,9 +540,7 @@ export class StrategyDetailPage {
     return report || this.sheet.isLoading() || !tradesRealMoney(broker) ? false : null;
   });
   /** Real money may move with it: the reader's own portfolios are worth reading. */
-  private readonly realMoneyAround = computed(
-    () => this.status() === 'active' && this.followersRealMoney() !== false,
-  );
+  private readonly realMoneyAround = computed(() => this.followersRealMoney() !== false);
   /**
    * Your own follows and portfolios, read only while somebody trades it with
    * real money. A failed read shows no stamp and no record, never an error:
@@ -564,7 +562,7 @@ export class StrategyDetailPage {
    * otherwise, and nothing while that is not known.
    */
   protected readonly stamp = computed<'live' | 'paper' | null>(() => {
-    if (!this.realMoneyAround()) return 'paper';
+    if (this.status() !== 'active' || !this.realMoneyAround()) return 'paper';
     if (!this.own.hasValue()) return null;
     const { follows, books } = this.own.value();
     return tradesYourRealMoney(this.id(), follows, books) ? 'live' : 'paper';
@@ -572,13 +570,14 @@ export class StrategyDetailPage {
   /** One sentence next to the stamp: whose money, if any, moves with it. */
   protected readonly moneyLine = computed(() => {
     if (this.stamp() === 'live') return t('You follow it with real money.');
-    if (this.realMoneyAround() && this.followersRealMoney() === null) {
+    const around = this.status() === 'active' ? this.followersRealMoney() : false;
+    if (around === null) {
       return t(
         'Could not read whether its followers trade real money. Reload the page to check again.',
       );
     }
     const own = t('Tested on its own paper book.');
-    return this.realMoneyAround() ? `${own} ${t('Some members use it with real money.')}` : own;
+    return around ? `${own} ${t('Some members use it with real money.')}` : own;
   });
 
   /** You followed it, or changed how: the stamp and the records read again. */
