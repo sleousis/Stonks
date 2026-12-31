@@ -23,6 +23,7 @@ import { liveReads } from '../../shared/live-reads';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { ApprovedOrders } from './approved-orders';
 import { ManualOrderActions } from './manual-order-actions';
 import { OrderSync } from './order-sync';
 import { ORDER_STATUS_OPTIONS, statusQuery } from './order-status';
@@ -62,6 +63,7 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
   selector: 'app-orders-list-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ApprovedOrders,
     PermissionNote,
     OrdersTable,
     OrderSync,
@@ -169,6 +171,14 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
           }
         </form>
       </div>
+
+      @if (showsApproved()) {
+        <app-approved-orders
+          [portfolioId]="portfolioId()"
+          [ticker]="ticker() ?? null"
+          [strategyId]="strategy() ?? null"
+        />
+      }
 
       <header class="section-head">
         <h2 id="orders-title">
@@ -306,6 +316,14 @@ export class OrdersListPage {
     () => [this.ticker(), this.strategy(), this.filters().origin].filter(Boolean).length,
   );
   protected readonly filtersOpen = signal(false);
+  protected readonly portfolioId = computed(() => this.portfolioCtx.selectedId());
+  /** Approved orders wait like working ones. A filter they can never match leaves them out. */
+  protected readonly showsApproved = computed(
+    () =>
+      !this.filters().tick_id &&
+      this.filters().origin !== 'manual' &&
+      (!this.status() || this.status() === 'working'),
+  );
 
   /** The strategies this portfolio follows, by name. A filter from a link stays listed. */
   private readonly follows = resource({ loader: () => this.subscriptionsApi.list() });
@@ -380,6 +398,8 @@ export class OrdersListPage {
 
   constructor() {
     liveReads('follows', () => [this.follows]);
+    // A ticket that is sent leaves the approved block and joins this list.
+    liveReads('tickets', () => [this.orders]);
   }
 
   protected reload(): void {

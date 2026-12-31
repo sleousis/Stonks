@@ -34800,6 +34800,18 @@
             "title": "Filled Quantity",
             "type": "number"
           },
+          "fills_now": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A preview of a simulated portfolio: false when the limit does not meet the last close, so placing it would only be refused. Null at a broker, where it can wait.",
+            "title": "Fills Now"
+          },
           "halt": {
             "anyOf": [
               {
@@ -34864,6 +34876,18 @@
             "title": "Portfolio Id",
             "type": "string"
           },
+          "price_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst price the order may trade at, when the price band set or tightened it. order_type and limit_price are what you asked for.",
+            "title": "Price Limit"
+          },
           "protective_stop": {
             "anyOf": [
               {
@@ -34890,7 +34914,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why it ended in its status.",
+            "description": "Why it ended in its status. In a preview: why it would not fill (fills_now is false).",
             "title": "Reason"
           },
           "reference_price": {
@@ -41613,6 +41637,22 @@
       },
       "OrderView": {
         "properties": {
+          "asked_limit_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked Limit Price"
+          },
+          "asked_order_type": {
+            "default": "market",
+            "title": "Asked Order Type",
+            "type": "string"
+          },
           "avg_fill_price": {
             "anyOf": [
               {
@@ -41732,6 +41772,17 @@
               }
             ],
             "title": "Portfolio Id"
+          },
+          "price_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Limit"
           },
           "protective": {
             "default": false,
@@ -75683,6 +75734,23 @@
             "title": "As Of",
             "type": "string"
           },
+          "asked_limit_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked Limit Price"
+          },
+          "asked_order_type": {
+            "default": "market",
+            "description": "What the strategy asked for. A market order goes out as a limit at the worst price the price band allows (price_limit).",
+            "title": "Asked Order Type",
+            "type": "string"
+          },
           "client_id": {
             "description": "The order the ticket becomes at the broker.",
             "title": "Client Id",
@@ -75915,6 +75983,18 @@
             ],
             "title": "Position Effect"
           },
+          "price_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst price it may trade at, when the price band set it. Null when the order goes out as asked.",
+            "title": "Price Limit"
+          },
           "quantity": {
             "title": "Quantity",
             "type": "number"
@@ -75945,6 +76025,16 @@
             },
             "title": "Rules",
             "type": "array"
+          },
+          "sends_to": {
+            "description": "Where it goes once approved: broker (real money), broker_paper (the broker's paper account) or none. None: the portfolio trades at no broker, so nothing is sent and the ticket expires.",
+            "enum": [
+              "broker",
+              "broker_paper",
+              "none"
+            ],
+            "title": "Sends To",
+            "type": "string"
           },
           "shared_by": {
             "anyOf": [
@@ -76107,6 +76197,7 @@
           "rules",
           "hold",
           "status",
+          "sends_to",
           "submit_after",
           "expires_at",
           "decided_by",

@@ -157,6 +157,10 @@ class ExportService:
             "status_reason",
             "tick_id",
             "broker_order_id",
+            # what was asked for: order_type and limit_price are as it was sent
+            "asked_order_type",
+            "asked_limit_price",
+            "price_limit",
         ]
         rows, cut = self._paged(
             lambda limit, offset: (
