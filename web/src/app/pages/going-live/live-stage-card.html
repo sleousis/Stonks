@@ -54,7 +54,7 @@
             @for (f of figures(); track f.label) {
               <div>
                 <dt>{{ f.label | t }}</dt>
-                <dd class="num">{{ f.value }}</dd>
+                <dd class="num" [class.none]="f.value === noFigure()">{{ f.value }}</dd>
               </div>
             }
           </dl>
@@ -69,7 +69,7 @@
                     form="receipt"
                     [tone]="checkPill[checkState(c)].tone"
                   />
-                  <span class="check-detail">{{ checkDetail(c.detail) }}</span>
+                  <span class="check-detail">{{ checkDetail(c) }}</span>
                 </li>
               }
             </ul>
@@ -273,7 +273,7 @@
                         @for (k of kept; track k.name) {
                           <li>
                             <strong>{{ checkLabel(k.name) | t }}</strong>:
-                            {{ checkWords[checkState(k)] | t }}. {{ k.detail | t }}
+                            {{ checkWords[checkState(k)] | t }}. {{ checkDetail(k) }}
                           </li>
                         }
                       </ul>

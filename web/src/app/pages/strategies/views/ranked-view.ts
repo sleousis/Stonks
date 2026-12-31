@@ -386,7 +386,8 @@ export class RankedView {
       key: 'tests',
       label: msg('Tests passed'),
       value: (r) => (r.survival_total ? r.survival_passed / r.survival_total : null),
-      display: (r) => `${r.survival_passed} of ${r.survival_total}`,
+      display: (r) =>
+        t('{passed} of {total}', { passed: r.survival_passed, total: r.survival_total }),
       format: 'number',
       mobile: 'hide',
       help: false,

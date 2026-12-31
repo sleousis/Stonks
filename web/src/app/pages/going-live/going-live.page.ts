@@ -315,63 +315,65 @@ import { lastPreview } from './preview-memory';
         </ng-template>
 
         <!-- The real-money record next to its test (Gap 1, REQ-LEAD-GAP-2). -->
-        <details
-          class="fold"
-          id="record-fold"
-          [open]="recordOpen()"
-          (toggle)="recordOpen.set($any($event.target).open)"
-        >
-          <summary>
-            <span class="disclosure-chev" aria-hidden="true"></span>
-            <span>
-              <strong>{{ 'Real-money record' | t }}</strong>
-              <span class="hint">{{ 'Its real results next to its test.' | t }}</span>
-            </span>
-          </summary>
-          <app-live-record-card id="record" [portfolioId]="p.id" />
-        </details>
-
-        <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
-        @if (brokerId(); as id) {
+        <div class="folds">
           <details
             class="fold"
-            id="settings-fold"
-            [open]="settingsOpen()"
-            (toggle)="settingsOpen.set($any($event.target).open)"
+            id="record-fold"
+            [open]="recordOpen()"
+            (toggle)="recordOpen.set($any($event.target).open)"
           >
             <summary>
               <span class="disclosure-chev" aria-hidden="true"></span>
               <span>
-                <strong>{{ 'Real-money settings' | t }}</strong>
+                <strong>{{ 'Real-money record' | t }}</strong>
+                <span class="hint">{{ 'Its real results next to its test.' | t }}</span>
+              </span>
+            </summary>
+            <app-live-record-card id="record" [portfolioId]="p.id" />
+          </details>
+
+          <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
+          @if (brokerId(); as id) {
+            <details
+              class="fold"
+              id="settings-fold"
+              [open]="settingsOpen()"
+              (toggle)="settingsOpen.set($any($event.target).open)"
+            >
+              <summary>
+                <span class="disclosure-chev" aria-hidden="true"></span>
+                <span>
+                  <strong>{{ 'Real-money settings' | t }}</strong>
+                  <span class="hint">{{
+                    'Stage, allocation, account profile, stops, safeguards and preview.' | t
+                  }}</span>
+                </span>
+              </summary>
+              <app-live-settings [id]="id" (changed)="onSettingsChange($event)" />
+            </details>
+          }
+
+          <!-- The person's own limits (was Settings, Risk limits). -->
+          <details
+            class="fold"
+            id="limits-fold"
+            [open]="limitsOpen()"
+            (toggle)="limitsOpen.set($any($event.target).open)"
+          >
+            <summary>
+              <span class="disclosure-chev" aria-hidden="true"></span>
+              <span>
+                <strong>{{ 'Your own limits' | t }}</strong>
                 <span class="hint">{{
-                  'Stage, allocation, account profile, stops, safeguards and preview.' | t
+                  'Stricter than the shared ones, for all your portfolios.' | t
                 }}</span>
               </span>
             </summary>
-            <app-live-settings [id]="id" (changed)="onSettingsChange($event)" />
+            <div id="limits" class="limits">
+              <app-risk-limits-panel />
+            </div>
           </details>
-        }
-
-        <!-- The person's own limits (was Settings, Risk limits). -->
-        <details
-          class="fold"
-          id="limits-fold"
-          [open]="limitsOpen()"
-          (toggle)="limitsOpen.set($any($event.target).open)"
-        >
-          <summary>
-            <span class="disclosure-chev" aria-hidden="true"></span>
-            <span>
-              <strong>{{ 'Your own limits' | t }}</strong>
-              <span class="hint">{{
-                'Stricter than the shared ones, for all your portfolios.' | t
-              }}</span>
-            </span>
-          </summary>
-          <div id="limits" class="limits">
-            <app-risk-limits-panel />
-          </div>
-        </details>
+        </div>
       </div>
     }
   `,
@@ -399,7 +401,8 @@ import { lastPreview } from './preview-memory';
     /* Stage ladder: a horizontal stepper on one 2px track. */
     .stages {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
       margin: 0;
       padding: 0;
       list-style: none;
@@ -476,6 +479,31 @@ import { lastPreview } from './preview-memory';
       line-height: 1.4;
     }
     @include bp.phone {
+      /* Five stages do not fit side by side: the track runs down the page. */
+      .stages {
+        grid-auto-columns: auto;
+        grid-auto-flow: row;
+      }
+      .stages li {
+        grid-template-columns: 16px minmax(0, 1fr);
+        column-gap: var(--space-3);
+        align-items: center;
+        padding: 0 0 var(--space-3);
+      }
+      .stages li:last-child {
+        padding-bottom: 0;
+      }
+      .stages li::before {
+        top: 18px;
+        right: auto;
+        bottom: 0;
+        left: 7px;
+        width: 2px;
+        height: auto;
+      }
+      .node {
+        margin: 0;
+      }
       .stage-means {
         display: none;
       }

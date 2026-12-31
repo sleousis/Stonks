@@ -140,6 +140,34 @@ export function checkLabel(name: string): string {
   return known ? t(known) : name.replaceAll('_', ' ');
 }
 
+/** Checks that count towards a number: the name says what, the text how far. */
+const COUNTED_CHECKS: ReadonlySet<string> = new Set([
+  'sessions',
+  'clean_sessions',
+  'paper_days',
+  'filled_orders',
+]);
+
+/**
+ * Where a gate check stands, in the console's words (U-15). The server's own
+ * sentence can carry a stage id or a command to type. A command is only of
+ * use to an admin, so only an admin reads it.
+ */
+export function checkText(
+  c: { name: string; detail: string; passed?: boolean | null; value?: unknown; required?: unknown },
+  admin: boolean,
+): string {
+  if (COUNTED_CHECKS.has(c.name) && typeof c.value === 'number' && typeof c.required === 'number') {
+    return t('{passed} of {total}', { passed: c.value, total: c.required });
+  }
+  const run = c.name === 'kill_switch_drill' || c.name.startsWith('rehearsal_');
+  if (run && !admin && c.passed !== true) {
+    if (c.value == null) return t('Not done yet. Your admin runs it.');
+    return t(c.detail.split(': ')[0]);
+  }
+  return stageText(t(c.detail));
+}
+
 export type CheckState = 'pass' | 'fail' | 'warn' | 'none';
 
 /** Checks with no verdict that say something to know before moving up. */

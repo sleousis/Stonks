@@ -7906,6 +7906,7 @@
   "{orders}, {fills} in your portfolios.": "{orders}, {fills} στα χαρτοφυλάκιά σας.",
   "{over} left out: this field takes at most {count}.": "{over} έμειναν εκτός: αυτό το πεδίο δέχεται το πολύ {count}.",
   "{own} vs {bench}": "{own} έναντι {bench}",
+  "Not done yet. Your admin runs it.": "Δεν έχει γίνει ακόμα. Το εκτελεί ο διαχειριστής σας.",
   "{passed} of {total}": "{passed} από {total}",
   "{passed} of {total} checks pass now.": "Περνούν τώρα {passed} από {total} ελέγχους.",
   "{passed} of {total} checks pass.": "Περνούν {passed} από {total} ελέγχους.",

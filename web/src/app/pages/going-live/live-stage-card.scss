@@ -59,6 +59,14 @@ p {
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums slashed-zero;
     letter-spacing: -0.03em;
+
+    // Words, not a figure: the text face at text size, so it never leaves its cell.
+    &.none {
+      color: var(--ink-2);
+      font-family: var(--font-sans);
+      font-size: var(--text-md);
+      letter-spacing: normal;
+    }
   }
 }
 

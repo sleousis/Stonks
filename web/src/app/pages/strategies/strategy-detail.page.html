@@ -738,7 +738,7 @@
                     '{passed} of {total}' | t: { passed: vc.passed, total: vc.total }
                   }}</span>
                   {{ 'approval checks pass.' | t }}
-                  <button type="button" class="btn-link" (click)="setTab('review')">
+                  <button type="button" class="btn btn-link" (click)="setTab('review')">
                     {{ 'All {total} checks' | t: { total: vc.total } }}
                   </button>
                 </p>
