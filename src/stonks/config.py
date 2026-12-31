@@ -13,10 +13,10 @@ import os
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_origin
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from stonks.access_alerts.settings import AccessAlertsSettings
 from stonks.app.deploy_settings import DeploySettings
@@ -874,7 +874,8 @@ class AuthConfig(BaseModel):
     """``[auth]``: sign-in, sessions and the login limit (docs/security.md).
 
     Every field can be overridden by ``STONKS_AUTH_<FIELD>`` in the
-    environment (e.g. ``STONKS_AUTH_COOKIE_SECURE=false``). Secrets never
+    environment (e.g. ``STONKS_AUTH_COOKIE_SECURE=false``), a list with commas
+    between its values. Secrets never
     live here: ``STONKS_SECRET_KEYS`` and ``STONKS_API_TOKEN`` are env only."""
 
     model_config = ConfigDict(extra="forbid")
@@ -1070,6 +1071,20 @@ class IngestConfig(BaseModel):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Only what :func:`load_settings` passes in. The sections have no
+        prefix, so any variable named like one (``PLATFORM``, ``STATE``)
+        would otherwise be read as its JSON and stop the app at start."""
+        return (init_settings,)
 
     @model_validator(mode="after")
     def _public_files_stay_apart(self) -> Settings:
@@ -1296,6 +1311,11 @@ def load_settings(config_path: Path | None = None, *, required: bool = False) ->
     return Settings(**data)
 
 
+def _env_list(raw: str) -> list[str]:
+    """A list setting from one variable: values between commas."""
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
 def _overlay_env(data: dict) -> None:
     api_key = os.environ.get("EODHD_API_KEY")
     if api_key:
@@ -1337,16 +1357,15 @@ def _overlay_env(data: dict) -> None:
         data.setdefault("api", {})["open_reads_on_loopback"] = True
         data["api"]["cors_ui_origin"] = True
 
-    for name in AuthConfig.model_fields:
+    for name, field in AuthConfig.model_fields.items():
         value = os.environ.get(f"STONKS_AUTH_{name.upper()}")
         if value is not None and value.strip():
-            data.setdefault("auth", {})[name] = value.strip()
+            is_list = get_origin(field.annotation) is list
+            data.setdefault("auth", {})[name] = _env_list(value) if is_list else value.strip()
 
     proxies = os.environ.get("STONKS_API_TRUSTED_PROXIES")
     if proxies is not None and proxies.strip():
-        data.setdefault("api", {})["trusted_proxies"] = [
-            p.strip() for p in proxies.split(",") if p.strip()
-        ]
+        data.setdefault("api", {})["trusted_proxies"] = _env_list(proxies)
 
     ceiling = os.environ.get("STONKS_API_RATE_CEILING_PER_MINUTE")
     if ceiling is not None and ceiling.strip():
@@ -1362,9 +1381,7 @@ def _overlay_env(data: dict) -> None:
 
     hosts = os.environ.get("STONKS_API_ALLOWED_HOSTS")
     if hosts is not None and hosts.strip():
-        data.setdefault("api", {})["allowed_hosts"] = [
-            h.strip() for h in hosts.split(",") if h.strip()
-        ]
+        data.setdefault("api", {})["allowed_hosts"] = _env_list(hosts)
 
     _overlay_assistant_env(data)
 

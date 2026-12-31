@@ -524,7 +524,7 @@ A strategy's saved files can hold a fitted model, which Python unpickles. Two ru
 
 ## Settings
 
-The `[auth]` section of `config/default.toml`. Each value can be overridden by `STONKS_AUTH_<NAME>` in the environment.
+The `[auth]` section of `config/default.toml`. Each value can be overridden by `STONKS_AUTH_<NAME>` in the environment. A list takes its values with commas between them: `STONKS_AUTH_PASSKEY_ORIGINS=https://a.example,https://b.example`.
 
 | Setting | Default |
 |---|---|

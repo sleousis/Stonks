@@ -1,6 +1,8 @@
 """Unit tests for the Settings loader."""
 
-from stonks.config import Settings, load_settings
+import pytest
+
+from stonks.config import AuthConfig, Settings, load_settings
 
 
 def test_load_settings_uses_defaults_from_toml(tmp_path, monkeypatch):
@@ -337,3 +339,51 @@ def test_the_default_config_keeps_the_risk_monitor_defaults():
     s = load_settings(config_path=Path("config/default.toml"))
     assert s.production.risk_monitor == RiskMonitorSettings()
     assert s.production.decay == DecaySettings()
+
+
+# ---- what the environment may set --------------------------------------------------
+
+
+@pytest.mark.parametrize("name", sorted(Settings.model_fields))
+def test_a_plain_variable_named_like_a_section_is_not_a_setting(tmp_path, monkeypatch, name):
+    """``PLATFORM=x64`` (a Visual Studio shell), ``STATE=CA``: only the
+    ``STONKS_`` names set anything, so none of these stops the app."""
+    cfg = tmp_path / "cfg.toml"
+    cfg.write_text("")
+    expected = load_settings(config_path=cfg)
+    monkeypatch.setenv(name.upper(), "x64")
+    assert load_settings(config_path=cfg) == expected
+
+
+_AUTH_VALUES: dict[str, tuple[str, object]] = {
+    "cookie_secure": ("false", False),
+    "session_idle_hours": ("3", 3.0),
+    "session_absolute_days": ("2", 2.0),
+    "pending_login_minutes": ("4", 4.0),
+    "step_up_minutes": ("6", 6.0),
+    "dormant_days": ("30", 30),
+    "max_failures": ("7", 7),
+    "failure_window_minutes": ("8", 8.0),
+    "max_consecutive_code_failures": ("9", 9),
+    "totp_issuer": ("Home", "Home"),
+    "passkeys_enabled": ("false", False),
+    "passkey_rp_id": ("a.example", "a.example"),
+    "passkey_rp_name": ("Home", "Home"),
+    "passkey_origins": (
+        "https://a.example, https://b.example:8443",
+        ["https://a.example", "https://b.example:8443"],
+    ),
+    "legacy_token_last_version": ("1.2.3", "1.2.3"),
+    "password_time_cost": ("5", 5),
+    "password_memory_kib": ("32768", 32768),
+    "password_parallelism": ("2", 2),
+}
+
+
+@pytest.mark.parametrize("name", sorted(AuthConfig.model_fields))
+def test_every_auth_setting_can_come_from_the_environment(tmp_path, monkeypatch, name):
+    cfg = tmp_path / "cfg.toml"
+    cfg.write_text("")
+    raw, expected = _AUTH_VALUES[name]
+    monkeypatch.setenv(f"STONKS_AUTH_{name.upper()}", raw)
+    assert getattr(load_settings(config_path=cfg).auth, name) == expected
