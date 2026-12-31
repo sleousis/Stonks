@@ -5,6 +5,8 @@ import { provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { activeLanguage } from '../../core/i18n/language';
+import { loadGreek } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
 import { MODES } from '../../shared/governance-labels';
 import { RISK_POINTS } from '../../shared/risk-notice';
@@ -77,6 +79,20 @@ describe('FollowPanel', () => {
       MODES.filter((m) => m.value === 'notify' || m.value === 'paper').map((m) => m.label),
     );
     expect(el.querySelector('input[value="auto"], input[value="approve"]')).toBeNull();
+  });
+
+  it('names the modes in the language of the reader', async () => {
+    await loadGreek();
+    activeLanguage.set('el');
+    try {
+      const el = await render();
+      const modes = el.querySelector('.modes')!.textContent!;
+      expect(modes).toContain('Μόνο ειδοποιήσεις');
+      expect(modes).not.toContain('Alerts only');
+      expect(modes).not.toContain(MODES[0].help);
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 
   it('names the author and links the current risk notice (REQ-QUAL-COMP-6)', async () => {

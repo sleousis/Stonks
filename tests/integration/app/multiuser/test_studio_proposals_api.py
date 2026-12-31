@@ -227,7 +227,7 @@ def test_the_persons_own_words_are_read_for_what_is_missing(helper, asked):
 
 
 def test_the_name_of_the_strategy_is_no_request(helper, alice):
-    draft_id = alice.draft(flow=_flow("UP.US") | {"name": "Dividend growth"}, spec={})
+    draft_id = alice.draft(name="Dividend growth", flow=_flow("UP.US"), spec={})
     body = {
         "draft_id": draft_id,
         "revision": alice.flow(draft_id)["revision"],

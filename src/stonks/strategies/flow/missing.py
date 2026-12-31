@@ -137,7 +137,7 @@ _NOT = re.compile(
     r"\b(?:without|not|no|never|don't|do not|ignore|ignoring|skip|forget|leave out|instead of"
     r"|except|χωρις|οχι|μην|μη|δεν|αγνοησε|αντι για|εκτος απο)\s+(?:\S+\s+){0,2}$"
     # "drop the news", but not "when prices drop on news"
-    r"|\bdrop\s+(?:(?:the|any|all)\s+)?$"
+    r"|\bdrop\s+(?:the|any|all)\s+$"
 )
 #: The Pairs block sells one of its two names short.
 _PAIR = re.compile(r"\bpairs?\b|\bζευγ\w*")
