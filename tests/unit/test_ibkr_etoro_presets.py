@@ -109,6 +109,25 @@ def test_ibkr_statements_know_the_listings_the_sync_knows(exchange, suffix):
     assert resolver.asked == [Listing("IE00B5BMR087", suffix, "EUR")]
 
 
+_TRADES = (
+    "Statement,Header,Field Name,Field Value\n"
+    "Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,"
+    "T. Price,Proceeds,Comm/Fee\n"
+)
+_ORDER = 'Trades,Data,Order,Stocks,USD,AAPL,"2025-01-02, 10:30:00",200,180,-36000,-1\n'
+_EXECUTION = 'Trades,Data,Trade,Stocks,USD,AAPL,"2025-01-02, 10:30:00",100,180,-18000,-0.5\n'
+
+
+@pytest.mark.parametrize(
+    ("lines", "quantities"),
+    [(_ORDER + _EXECUTION * 2, [200.0]), (_EXECUTION * 2, [100.0, 100.0])],
+    ids=["an order with its executions", "executions only"],
+)
+def test_an_ibkr_order_and_its_executions_come_in_once(lines, quantities):
+    out = registry.preset("ibkr_activity").parse(_TRADES + lines, FakeResolver())
+    assert [r.activity.quantity for r in out.rows if r.activity] == quantities
+
+
 def test_ibkr_ids_are_stable_and_match_the_sync_key():
     first = [r.activity.provider_activity_id for r in _parse(
         "ibkr_activity/activity_statement.csv").rows if r.activity]  # fmt: skip

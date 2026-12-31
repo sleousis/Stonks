@@ -70,7 +70,7 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.connections.activity_match import CSV_PROVIDER, activity_key, synced_keys
+from stonks.connections.activity_match import CSV_PROVIDER, already_synced
 from stonks.connections.base import Activity
 from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.connections.statement_csv import (
@@ -495,7 +495,10 @@ class StatementImportService:
                 known = self._known_holdings(state, scope.user_id)
             else:
                 known = self._known(state, scope.user_id)
-            synced = synced_keys(state, scope.user_id) if reading.kind != "holdings" else set()
+            synced: set[str] = set()
+            if reading.kind != "holdings":
+                rows = [r.activity for r in reading.rows if r.activity is not None]
+                synced = already_synced(state, scope.user_id, rows)
             preview = _preview(
                 read_headers(body.content), reading, known, self._clock().date(), synced
             )
@@ -559,12 +562,12 @@ class StatementImportService:
     ) -> int:
         holders = self._known_by_import(state, target.user_id)
         known = set(holders)
-        synced = synced_keys(state, target.user_id)
         new = [r.activity for r in reading.rows if r.activity is not None]
+        synced = already_synced(state, target.user_id, new)
         fresh: list[Activity] = []
         held_by: list[str] = []
         for a in new:
-            if a.provider_activity_id not in known and activity_key(a) not in synced:
+            if a.provider_activity_id not in known and a.provider_activity_id not in synced:
                 known.add(a.provider_activity_id)
                 fresh.append(a)
             elif a.provider_activity_id in holders:
@@ -1180,7 +1183,7 @@ def _preview(
         a = r.activity
         if a is None:
             status: RowStatus = "skipped"
-        elif a.provider_activity_id in known or activity_key(a) in synced:
+        elif a.provider_activity_id in known or a.provider_activity_id in synced:
             status = "duplicate"
         else:
             status = "new"
