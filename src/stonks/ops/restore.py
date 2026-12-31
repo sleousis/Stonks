@@ -260,7 +260,10 @@ def _put_in_place(
     stamped = (now or datetime.now(UTC)).astimezone(UTC)
     moved = _aside_names(occupied, target, stamped.strftime("%Y%m%dT%H%M%SZ"))
     result = RestoreResult(backup=source.path, target=target)
-    restore_marker.begin(target, source.backup_id, moved, stamped)
+    try:
+        restore_marker.begin(target, source.backup_id, moved, stamped)
+    except OSError as exc:
+        raise RestoreError(f"nothing was changed: the restore cannot start: {exc}") from exc
     try:
         for path, aside in moved:
             path.rename(aside)
@@ -488,9 +491,14 @@ def _put_back(target: DataPaths, moved: list[tuple[Path, Path]]) -> list[str]:
     """Undo a restore that failed or was cut off: remove what it copied in,
     move the old data back, then drop the marker. A path of ``moved`` whose
     aside does not exist was not moved (or is back already) and is left
-    alone, so this can run again after it was cut off itself. Returns what
-    went wrong, and then the marker stays."""
+    alone, so this can run again after it was cut off itself. So are the WAL
+    files of such a database: they hold its last writes, also when they came
+    after the restore looked. Returns what went wrong, and then the marker
+    stays."""
     original = {_same(path) for path, aside in moved if not aside.exists()}
+    for db, suffixes in ((target.lake, (".wal",)), (target.state, ("-wal", "-shm"))):
+        if _same(db) in original:
+            original |= {_same(db.with_name(db.name + suffix)) for suffix in suffixes}
     copied = [p for p in occupied_paths(target) if _same(p) not in original]
     problems = _remove([*copied, *_leftovers(target)])
     for path, aside in reversed(moved):

@@ -12,6 +12,7 @@ next restore with ``--force`` puts the old data back from it.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from dataclasses import dataclass, field
@@ -97,11 +98,16 @@ def begin(
         indent=2,
     )
     tmp = marker.with_name(f"{MARKER_FILE}.tmp")
-    with tmp.open("w", encoding="utf-8") as handle:
-        handle.write(text)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, marker)
+    try:
+        with tmp.open("w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, marker)
+    except OSError:
+        with contextlib.suppress(OSError):  # the first error says more
+            tmp.unlink(missing_ok=True)
+        raise
 
 
 def finish(state_path: str | Path) -> None:

@@ -199,6 +199,43 @@ def test_an_undo_that_cannot_finish_keeps_the_start_blocked(tmp_path, monkeypatc
     assert unfinished_restore(data.state) is None
 
 
+def test_undo_keeps_the_last_writes_of_a_state_db_that_was_never_moved(tmp_path, monkeypatch):
+    """Commands besides `serve` can still open that state DB, and what they
+    wrote last lies in a WAL file the restore never listed."""
+    data, _, _ = _live(tmp_path)
+    rename = Path.rename
+
+    def cut_at_the_state(self: Path, target: Path) -> Path:
+        if self == data.state:
+            raise PowerCut
+        return rename(self, target)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "rename", cut_at_the_state)
+        with pytest.raises(PowerCut):
+            _from_backup(tmp_path, data)
+    wal = data.state.with_name(data.state.name + "-wal")
+    wal.write_bytes(b"committed, not checkpointed")
+    undo_restore(data)
+    assert wal.read_bytes() == b"committed, not checkpointed"
+    assert _bar_count(data.lake) == 35
+    assert unfinished_restore(data.state) is None
+
+
+def test_a_restore_that_cannot_write_its_marker_changes_nothing(tmp_path, monkeypatch):
+    data, _, _ = _live(tmp_path)
+    before = sorted(p.name for p in data.state.parent.iterdir() if not p.name.startswith("."))
+
+    def full(_fd: int) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("stonks.ops.restore_marker.os.fsync", full)
+    with pytest.raises(RestoreError, match=r"nothing was changed.*disk full"):
+        _from_backup(tmp_path, data)
+    after = sorted(p.name for p in data.state.parent.iterdir() if not p.name.startswith("."))
+    assert after == before
+
+
 @pytest.mark.parametrize("error", [OSError("disk full"), KeyboardInterrupt()])
 def test_a_failed_restore_leaves_no_marker(tmp_path, monkeypatch, error):
     data, _, _ = _live(tmp_path)
