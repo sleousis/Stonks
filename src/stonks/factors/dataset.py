@@ -7,8 +7,8 @@ factor value; columns are the factor ids and, with ``label_horizon``, a
 ``label`` column holding ``O[t+1+h] / O[t+1] - 1``
 (:func:`~stonks.factors.expression.next_open_label`). Bars are read once
 for every expression factor (:mod:`stonks.factors.leaf_panels`), from the
-longest warm-up before ``start`` to ``end`` and never later, so the label of the last dates is empty (P12).
-Other factors (fundamentals) come from their own point-in-time panels.
+longest warm-up before ``start`` to ``end`` and never later, so the label
+of the last dates is empty (P12). Other factors (fundamentals) come from their own point-in-time panels.
 
 ``normalize`` (REQ-UNIV-FAC-13, Qlib's ``CSRankNorm`` and ``CSZScoreNorm``)
 rescales each factor across the names on one date: ``rank`` is the

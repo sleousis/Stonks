@@ -29,21 +29,20 @@ from typing import Any, Literal
 
 import pandas as pd
 
+from stonks.core.json_safe import json_safe
 from stonks.factors.base import Factor
 from stonks.factors.engine import PanelRequest
 from stonks.factors.panels import FactorEngine
 from stonks.factors.tearsheet import (
     TearSheetOptions,
-    _clean,
-    _hac_lags,
-    _horizon_summary,
-    _label_panels,
-    _periods,
     data_evidence,
+    forward_panels,
+    period_ics,
 )
-from stonks.lab.signal_eval import MIN_UNIVERSE
+from stonks.features.forward_returns import NoSharedTimeError
 from stonks.lab.trials import LabRunSpec, TrialLedger, TrialRecord
 from stonks.logging import get_logger
+from stonks.stats.cross_section import MIN_UNIVERSE, horizon_ic, overlap_lags
 from stonks.stats.multiple_testing import benjamini_hochberg
 
 __all__ = ["BENCH_FAMILY", "BenchResult", "BenchRow", "factor_bench", "record_bench"]
@@ -103,7 +102,7 @@ class BenchResult:
         return out
 
     def to_dict(self) -> dict[str, Any]:
-        return _clean(asdict(self) | {"counts": self.counts()})
+        return json_safe(asdict(self) | {"counts": self.counts()})
 
 
 def two_sided_p(t_stat: float) -> float:
@@ -175,12 +174,15 @@ def factor_bench(
         note = f"needs at least {MIN_UNIVERSE} tickers, got {len(request.universe)}"
         return BenchResult(**base, status="n/a", note=note)
     engine = engine or FactorEngine(lake)
-    labels = _label_panels(lake, request, sorted({horizon, every_bars}))
-    sampled = pd.DatetimeIndex(labels[every_bars].index[::every_bars])
+    try:
+        forward = forward_panels(lake, request, (horizon,), every_bars)
+    except NoSharedTimeError as exc:
+        return BenchResult(**base, status="n/a", note=str(exc))
+    sampled = forward.dates
     if sampled.empty:
         return BenchResult(**base, status="n/a", note="no bars in the window")
-    fwd = labels[horizon].reindex(sampled)
-    lags = _hac_lags(horizon, every_bars)
+    fwd = forward.by_horizon[horizon]
+    lags = overlap_lags(horizon, every_bars)
     stats: list[tuple[Factor, int, float, float, float | None]] = []
     gaps: dict[str, list[int]] = {}
     panels = engine.panels(factors, request, dates=sampled)
@@ -190,11 +192,19 @@ def factor_bench(
             factor, lake, request, scores, sectors=False, report=False, present=fwd.notna()
         )
         gaps[factor.id] = [int(c["year"]) for c in by_year if c.get("warn")]
-        summary, ic = _horizon_summary(horizon, scores, fwd, opts)
+        summary, by_date = horizon_ic(
+            scores.to_numpy(float),
+            fwd.to_numpy(float),
+            horizon,
+            every_bars=every_bars,
+            n_quantiles=opts.n_quantiles,
+            min_names=min_names,
+        )
+        ic = pd.Series(by_date, index=sampled)
         post = next(
             (
                 p.mean_ic
-                for p in _periods(factor, scores, fwd, ic, opts, lags)
+                for p in period_ics(factor, scores, fwd, ic, opts, lags)
                 if p.period == "post_publication"
             ),
             None,

@@ -3,9 +3,11 @@
 For any :class:`~stonks.factors.base.Factor` over a universe and window:
 
 - **Forward returns** from the next open, ``O[t+1+h] / O[t+1] - 1``
-  (:func:`~stonks.factors.expression.next_open_label`), read only inside
-  the window: a date without ``1 + h`` later bars has no return (P12). The
-  same convention as :mod:`stonks.lab.signal_eval`.
+  (:mod:`stonks.features.forward_returns`, the rule of
+  :mod:`stonks.lab.signal_eval` too), read only inside the window: a date
+  without ``1 + h`` later bars has no return (P12). The dates and the ``h``
+  bars are steps of one clock for the whole universe, so periods never
+  overlap. In a universe of stocks and crypto it ticks when the stocks trade.
 - **IC per horizon**: the Spearman correlation of factor values and forward
   returns across names on each sampled date, then mean, ICIR, hit rate and
   a Newey-West t-stat with ``ceil(h / k) - 1`` lags.
@@ -48,7 +50,7 @@ IC when it works. Only the alpha book uses the direction.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import timedelta
 from typing import Any, Literal, cast, get_args
@@ -58,37 +60,49 @@ import pandas as pd
 
 from stonks.backtest.costs import CostModelSettings
 from stonks.core.cancel import checkpoint
+from stonks.core.json_safe import json_safe
 from stonks.core.timeutil import day_end, day_start
 from stonks.core.types import AssetClass
 from stonks.factors.base import Factor
-from stonks.factors.engine import PanelRequest, evaluate, prepare_bars, read_bars
-from stonks.factors.expression import next_open_label
+from stonks.factors.engine import PanelRequest, member_grid, read_bars
 from stonks.factors.groups import sector_labels
 from stonks.factors.panels import FactorEngine
-from stonks.features.volatility import periods_per_year
-from stonks.lab.signal_eval import (
-    MIN_UNIVERSE,
-    _mean_se,
-    _quantile_returns,
-    _ratio,
-    _turnover,
-    ic_by_date,
+from stonks.features.forward_returns import (
+    NoSharedTimeError,
+    bars_by_ticker,
+    forward_returns_on,
+    shared_clock,
 )
+from stonks.features.volatility import periods_per_year
 from stonks.logging import get_logger
 from stonks.stats.buckets import bucket_labels, tied_dates
+from stonks.stats.cross_section import (
+    MIN_UNIVERSE,
+    HorizonIC,
+    bucket_returns,
+    horizon_ic,
+    mean_se,
+    overlap_lags,
+    rank_ic,
+    ratio,
+    turnover,
+)
 from stonks.store.corporate_actions import LakeCorporateActions
 
 __all__ = [
     "AlphaBeta",
     "FactorTearSheet",
+    "ForwardPanels",
     "GroupIC",
-    "HorizonSummary",
     "MonthlyIC",
     "PeriodIC",
     "QuantileCurves",
     "SpreadAfterCosts",
     "TearSheetOptions",
+    "data_evidence",
     "factor_tearsheet",
+    "forward_panels",
+    "period_ics",
 ]
 
 _log = get_logger("stonks.factors.tearsheet")
@@ -123,23 +137,6 @@ class TearSheetOptions:
             raise ValueError("min_names must be at least 2")
         if self.size_buckets < 2:
             raise ValueError("size_buckets must be at least 2")
-
-
-@dataclass(frozen=True)
-class HorizonSummary:
-    horizon: int
-    n_dates: int
-    mean_ic: float
-    ic_std: float
-    icir: float
-    #: Share of dates with a positive IC.
-    hit_rate: float
-    t_stat_hac: float
-    hac_lags: int
-    #: Mean forward return per bucket, lowest values first.
-    quantile_means: list[float]
-    spread_mean: float
-    spread_t_hac: float
 
 
 @dataclass(frozen=True)
@@ -236,7 +233,7 @@ class FactorTearSheet:
     note: str = ""
     #: Mean share of the universe with a value on a sampled date.
     coverage: float = math.nan
-    horizons: list[HorizonSummary] = field(default_factory=list)
+    horizons: list[HorizonIC] = field(default_factory=list)
     ic_horizon: int | None = None
     #: ``(date, IC)`` at ``ic_horizon`` for dates with an IC.
     ic_series: list[tuple[str, float]] = field(default_factory=list)
@@ -262,38 +259,37 @@ class FactorTearSheet:
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON types; NaN and infinities become ``None``."""
-        return _clean(asdict(self))
-
-
-def _clean(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {k: _clean(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_clean(v) for v in value]
-    if isinstance(value, float | np.floating):
-        f = float(value)
-        return f if math.isfinite(f) else None
-    if isinstance(value, np.integer):
-        return int(value)
-    return value
+        return json_safe(asdict(self))
 
 
 # ---- inputs ---------------------------------------------------------------------------
 
 
-def _label_panels(
-    lake: Any, request: PanelRequest, horizons: Sequence[int]
-) -> dict[int, pd.DataFrame]:
-    """Forward-return panels over every bar of the window, read once."""
-    raw = read_bars(
-        lake, request.universe, request.interval, day_start(request.start), day_end(request.end)
-    )
-    actions = LakeCorporateActions(lake).load(list(request.universe))
-    prepared = prepare_bars(raw, actions, request.membership)
-    return {
-        h: evaluate(next_open_label(h), prepared, request.universe, start=day_start(request.start))
-        for h in horizons
-    }
+@dataclass(frozen=True)
+class ForwardPanels:
+    """Forward returns at the sampled dates of a window."""
+
+    dates: pd.DatetimeIndex
+    #: Dates by tickers per horizon, empty where a name was no member.
+    by_horizon: dict[int, pd.DataFrame]
+    #: Names that rest at the weekend are ranked with names that do not.
+    mixed: bool
+
+
+def forward_panels(
+    lake: Any, request: PanelRequest, horizons: Sequence[int], every_bars: int
+) -> ForwardPanels:
+    """Forward returns over each of ``horizons`` every ``every_bars`` steps
+    of the universe's shared clock, from one read of the window's bars.
+    Raises :class:`~stonks.features.forward_returns.NoSharedTimeError`."""
+    names = list(request.universe)
+    raw = read_bars(lake, names, request.interval, day_start(request.start), day_end(request.end))
+    bars = bars_by_ticker(raw, LakeCorporateActions(lake).load(names))
+    clock = shared_clock(bars)
+    dates = clock.sampled(every_bars)
+    found = forward_returns_on(bars, sorted({*horizons, every_bars}), dates, names, clock)
+    members = member_grid(request.membership, names, dates)
+    return ForwardPanels(dates, {h: f.where(members) for h, f in found.items()}, clock.mixed)
 
 
 def _classification(lake: Any, tickers: Sequence[str], column: str) -> dict[str, str]:
@@ -394,44 +390,7 @@ def _size_panel(
 # ---- statistics -----------------------------------------------------------------------
 
 
-def _hac_lags(horizon: int, every_bars: int) -> int:
-    return max(0, math.ceil(horizon / every_bars) - 1)
-
-
-def _horizon_summary(
-    horizon: int, scores: pd.DataFrame, fwd: pd.DataFrame, opts: TearSheetOptions
-) -> tuple[HorizonSummary, pd.Series]:
-    ic = ic_by_date(scores, fwd, min_names=opts.min_names)
-    lags = _hac_lags(horizon, opts.every_bars)
-    x = ic.to_numpy(float)
-    mean, std, _, se_hac = _mean_se(x, lags)
-    finite = x[np.isfinite(x)]
-    q = _quantile_returns(
-        scores.to_numpy(float), fwd.to_numpy(float), opts.n_quantiles, opts.min_names
-    )
-    spread = q[:, -1] - q[:, 0]
-    s_mean, _, _, s_se = _mean_se(spread, lags)
-    q_means = [
-        float(np.nanmean(q[:, j])) if np.isfinite(q[:, j]).any() else math.nan
-        for j in range(opts.n_quantiles)
-    ]
-    summary = HorizonSummary(
-        horizon=horizon,
-        n_dates=int(finite.size),
-        mean_ic=mean,
-        ic_std=std,
-        icir=_ratio(mean, std),
-        hit_rate=float((finite > 0).mean()) if finite.size else math.nan,
-        t_stat_hac=_ratio(mean, se_hac),
-        hac_lags=lags,
-        quantile_means=q_means,
-        spread_mean=s_mean,
-        spread_t_hac=_ratio(s_mean, s_se),
-    )
-    return summary, ic
-
-
-def _periods(
+def period_ics(
     factor: Factor,
     scores: pd.DataFrame,
     fwd: pd.DataFrame,
@@ -446,7 +405,7 @@ def _periods(
         return []
     stamps = pd.DatetimeIndex(scores.index)
     labels = np.array([provenance.period_of(d.date()) for d in stamps])
-    q = _quantile_returns(
+    q = bucket_returns(
         scores.to_numpy(float), fwd.to_numpy(float), opts.n_quantiles, opts.min_names
     )
     spread = q[:, -1] - q[:, 0]
@@ -456,8 +415,8 @@ def _periods(
         mask = labels == period
         if not mask.any():
             continue
-        mean, _, _, se = _mean_se(x[mask], lags)
-        s_mean = _mean_se(spread[mask], lags)[0]
+        mean, _, _, se = mean_se(x[mask], lags)
+        s_mean = mean_se(spread[mask], lags)[0]
         days = [pd.Timestamp(d) for d in stamps[mask]]
         out.append(
             PeriodIC(
@@ -466,7 +425,7 @@ def _periods(
                 end=str(days[-1].date()),
                 n_dates=int(np.isfinite(x[mask]).sum()),
                 mean_ic=mean,
-                t_stat_hac=_ratio(mean, se),
+                t_stat_hac=ratio(mean, se),
                 spread_mean=s_mean,
             )
         )
@@ -493,8 +452,8 @@ def _group_ics(
         mask = np.array([[g == group for g in row] for row in by_row], dtype=bool)
         gs = np.where(mask, s, np.nan)
         gf = np.where(mask, f, np.nan)
-        ic = ic_by_date(pd.DataFrame(gs), pd.DataFrame(gf), min_names=min_names).to_numpy(float)
-        mean, _, _, se = _mean_se(ic, lags)
+        ic = rank_ic(gs, gf, min_names)
+        mean, _, _, se = mean_se(ic, lags)
         ok = np.isfinite(ic)
         names = (np.isfinite(gs) & np.isfinite(gf)).sum(axis=1)
         out.append(
@@ -503,7 +462,7 @@ def _group_ics(
                 n_dates=int(ok.sum()),
                 mean_names=float(names[ok].mean()) if ok.any() else 0.0,
                 mean_ic=mean,
-                t_stat_hac=_ratio(mean, se),
+                t_stat_hac=ratio(mean, se),
             )
         )
     return out
@@ -531,7 +490,7 @@ def _curves_and_alpha(
     bars_per_year: float,
 ) -> tuple[QuantileCurves, AlphaBeta]:
     s, f = scores.to_numpy(float), period.to_numpy(float)
-    q = _quantile_returns(s, f, opts.n_quantiles, opts.min_names)
+    q = bucket_returns(s, f, opts.n_quantiles, opts.min_names)
     ok = np.isfinite(q).all(axis=1)
     if not ok.any():
         return QuantileCurves(), AlphaBeta()
@@ -566,7 +525,7 @@ def _regress(y: np.ndarray, x: np.ndarray, periods_per_year: float) -> AlphaBeta
     return AlphaBeta(
         n_periods=n,
         alpha_annual=float(coef[0]) * periods_per_year,
-        alpha_t=_ratio(float(coef[0]), math.sqrt(max(float(cov[0, 0]), 0.0))),
+        alpha_t=ratio(float(coef[0]), math.sqrt(max(float(cov[0, 0]), 0.0))),
         beta=float(coef[1]),
         r_squared=1.0 - float(resid @ resid) / total if total > 0 else math.nan,
     )
@@ -587,6 +546,16 @@ def _common_asset_class(lake: Any, request: PanelRequest) -> AssetClass:
     return cast(AssetClass, common if common in get_args(AssetClass) else "equity")
 
 
+def _clock_bars_per_year(
+    forward: ForwardPanels, classes: Mapping[str, str], common: AssetClass, request: PanelRequest
+) -> float:
+    """Steps of the shared clock in a year: a mixed universe keeps the
+    calendar of the names that rest."""
+    known = {cast(AssetClass, c) for c in classes.values() if c in get_args(AssetClass)}
+    names = known | {common} if forward.mixed else {common}
+    return min(periods_per_year(c, request.interval) for c in names)
+
+
 def _spread_after_costs(
     scores: pd.DataFrame,
     period: pd.DataFrame,
@@ -600,13 +569,13 @@ def _spread_after_costs(
     (module doc); ``None`` when no period has enough names, or too few
     periods to measure the turnover a cost needs."""
     s, f = scores.to_numpy(float), period.to_numpy(float)
-    q = _quantile_returns(s, f, opts.n_quantiles, opts.min_names)
+    q = bucket_returns(s, f, opts.n_quantiles, opts.min_names)
     book = direction * (q[:, -1] - q[:, 0])
     book = book[np.isfinite(book)]
     if book.size == 0:
         return None
-    _, top = _turnover(s, opts.n_quantiles, opts.min_names)
-    _, bottom = _turnover(-s, opts.n_quantiles, opts.min_names)
+    _, top = turnover(s, opts.n_quantiles, opts.min_names)
+    _, bottom = turnover(-s, opts.n_quantiles, opts.min_names)
     if not (math.isfinite(top) and math.isfinite(bottom)):
         return None  # no turnover, no cost: never show the gross as net
     long_leg, short_leg = (top, bottom) if direction > 0 else (bottom, top)
@@ -614,7 +583,7 @@ def _spread_after_costs(
     cost = 2.0 * (long_leg + short_leg) * one_way / 10_000.0
     net = book - cost
     gross_mean = float(book.mean())
-    net_mean, _, _, se = _mean_se(net, 0)
+    net_mean, _, _, se = mean_se(net, 0)
     per_year = bars_per_year / opts.every_bars
     return SpreadAfterCosts(
         period_bars=opts.every_bars,
@@ -626,7 +595,7 @@ def _spread_after_costs(
         gross_mean=gross_mean,
         costs_mean=cost,
         net_mean=net_mean,
-        net_t=_ratio(net_mean, se),
+        net_t=ratio(net_mean, se),
         periods_per_year=per_year,
         net_annual=net_mean * per_year,
     )
@@ -681,30 +650,39 @@ def factor_tearsheet(
             status="n/a",
             note=f"needs at least {MIN_UNIVERSE} tickers, got {len(request.universe)}",
         )
-    labels = _label_panels(lake, request, sorted({*opts.horizons, opts.every_bars}))
-    timeline = labels[opts.every_bars].index
-    sampled = pd.DatetimeIndex(timeline[:: opts.every_bars])
+    try:
+        forward = forward_panels(lake, request, opts.horizons, opts.every_bars)
+    except NoSharedTimeError as exc:
+        return FactorTearSheet(**base, n_dates=0, status="n/a", note=str(exc))
+    sampled = forward.dates
     if sampled.empty:
         return FactorTearSheet(**base, n_dates=0, status="n/a", note="no bars in the window")
     scores = engine.panel(factor, request, dates=sampled).reindex(
         index=sampled, columns=list(request.universe)
     )
     coverage = float(scores.notna().mean(axis=1).mean())
-    traded = labels[opts.every_bars].reindex(index=sampled, columns=list(request.universe))
+    period = forward.by_horizon[opts.every_bars]
     evidence, by_year = data_evidence(
-        factor, lake, request, scores, sectors=True, present=traded.notna()
+        factor, lake, request, scores, sectors=True, present=period.notna()
     )
 
-    summaries: list[HorizonSummary] = []
+    summaries: list[HorizonIC] = []
     series: dict[int, pd.Series] = {}
     for h in opts.horizons:
         checkpoint()  # a job past its time limit stops here
-        summary, ic = _horizon_summary(h, scores, labels[h].reindex(sampled), opts)
+        summary, ic = horizon_ic(
+            scores.to_numpy(float),
+            forward.by_horizon[h].to_numpy(float),
+            h,
+            every_bars=opts.every_bars,
+            n_quantiles=opts.n_quantiles,
+            min_names=opts.min_names,
+        )
         summaries.append(summary)
-        series[h] = ic
+        series[h] = pd.Series(ic, index=sampled)
     main = 21 if 21 in opts.horizons else opts.horizons[-1]
-    main_fwd = labels[main].reindex(sampled)
-    lags = _hac_lags(main, opts.every_bars)
+    main_fwd = forward.by_horizon[main]
+    lags = overlap_lags(main, opts.every_bars)
 
     by_group: dict[str, list[GroupIC]] = {}
     checkpoint()
@@ -730,15 +708,14 @@ def factor_tearsheet(
         )
 
     asset_class = _common_asset_class(lake, request)
-    bars_year = periods_per_year(asset_class, request.interval)
-    period = labels[opts.every_bars].reindex(sampled)
+    bars_year = _clock_bars_per_year(forward, classes, asset_class, request)
     curves, alpha = _curves_and_alpha(scores, period, opts, factor.direction, bars_year)
     net = (
         _spread_after_costs(scores, period, opts, factor.direction, costs, asset_class, bars_year)
         if costs is not None
         else None
     )
-    score_turnover, top_turnover = _turnover(
+    score_turnover, top_turnover = turnover(
         scores.to_numpy(float), opts.n_quantiles, opts.min_names
     )
     main_ic = series[main]
@@ -758,7 +735,7 @@ def factor_tearsheet(
         score_turnover=score_turnover,
         top_quantile_turnover=top_turnover,
         tied_dates=tied_dates(scores.to_numpy(float), opts.n_quantiles, opts.min_names),
-        periods=_periods(factor, scores, main_fwd, main_ic, opts, lags),
+        periods=period_ics(factor, scores, main_fwd, main_ic, opts, lags),
         spread_after_costs=net,
         evidence=evidence,
         coverage_by_year=by_year,
