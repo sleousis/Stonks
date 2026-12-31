@@ -132,12 +132,27 @@ def _install_broker_with_what_if() -> None:
     fake.FakeTrader.what_if = what_if  # type: ignore[attr-defined]
 
 
+MODEL_UP_ENV = "STONKS_E2E_MODEL_UP"
+
+
+def _install_model_that_answers_its_ping() -> None:
+    """With ``STONKS_E2E_MODEL_UP`` set, the health check of the assistant's
+    model says it answers, as the fake one does. Its address is a dead port,
+    so the ping alone would call it down."""
+    if not os.environ.get(MODEL_UP_ENV):
+        return
+    from stonks.app.degraded import DegradedService
+
+    DegradedService.assistant_reachable = lambda self: True  # type: ignore[method-assign]
+
+
 def main(argv: list[str] | None = None) -> None:
     _install_canned_source()
     _install_fake_assistant()
     _install_fake_telegram()
     _install_fake_mailer()
     _install_broker_with_what_if()
+    _install_model_that_answers_its_ping()
     from stonks.cli import app
 
     app(["serve", *(argv if argv is not None else sys.argv[1:])])
