@@ -76,7 +76,7 @@ def exchange_of(state: SqliteState, portfolio_id: str) -> str | None:
 
 def coin_settings(state: SqliteState, portfolio_id: str) -> CoinSettings:
     """What holds for the portfolio's coins now. A state DB from before
-    migration 177 has no choices."""
+    migration 179 has no choices."""
     if not state.sql(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'portfolio_coin_settings'"
     ):

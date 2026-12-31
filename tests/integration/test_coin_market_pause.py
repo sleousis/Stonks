@@ -59,7 +59,7 @@ def test_a_held_ticket_says_why_and_goes_out_when_the_market_opens(world):
     assert [e.title for e in alerts] == ["Coin orders held"]
     done = submit(world, "open", at=IN_WINDOW + timedelta(minutes=2))
     assert done.sent == 1
-    assert ticket(world) == ("submitted", None)
+    assert ticket(world) == ("filled", None)
 
 
 def test_a_market_that_stays_shut_lets_the_ticket_expire_with_the_reason(world):
@@ -84,4 +84,4 @@ def test_a_market_that_closes_between_the_question_and_the_order(world):
     assert (held.sent, held.failed, held.portfolios[0].held) == (0, 0, 1)
     assert ticket(world) == ("approved", SENTENCES["market_paused"])
     assert submit(world, "open", at=IN_WINDOW + timedelta(minutes=2)).sent == 1
-    assert ticket(world)[0] == "submitted"
+    assert ticket(world)[0] == "filled"

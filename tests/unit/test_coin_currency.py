@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from stonks.accounts import DEFAULT_PORTFOLIO_ID, AccountsError, Scope
+from stonks.accounts import DEFAULT_PORTFOLIO_ID, AccountsError, NotFound, Scope
 from stonks.accounts.coins import coin_costs, coin_quote, coin_settings, save_coin_settings
 from stonks.accounts.models import DEFAULT_OWNER_ID, Role
 from stonks.backtest.costs import CostModelSettings
@@ -65,7 +65,7 @@ def test_the_choice_is_kept_and_its_fees_are_paid(state):
     choose(state, quote_currency="EUR", fee_route="kraken")
     assert coin_settings(state, DEFAULT_PORTFOLIO_ID).quote_currency == "EUR"
     costs = coin_costs(state, DEFAULT_PORTFOLIO_ID, CostModelSettings())
-    assert costs == CostModelSettings.for_crypto_exchange("kraken")
+    assert costs == CostModelSettings.for_crypto_exchange("kraken", base=CostModelSettings())
     assert exchange_fees("kraken").taker_bps == 80.0
     assert state.sql("SELECT 1 FROM audit_log WHERE action = 'portfolio.coin_settings'")
 
@@ -77,7 +77,7 @@ def test_a_choice_nobody_offers_is_refused(state, bad):
 
 
 def test_another_persons_portfolio_is_not_found(state):
-    with pytest.raises(AccountsError, match="not found"):
+    with pytest.raises(NotFound, match="not found"):
         save_coin_settings(
             state, Scope("someone-else", Role.TRADER), DEFAULT_PORTFOLIO_ID,
             quote_currency="EUR", fee_route=None, now=NOW,

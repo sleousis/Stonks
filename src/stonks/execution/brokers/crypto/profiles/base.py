@@ -196,7 +196,8 @@ class ExchangeProfile(ABC):
         ``unread``: silence is never taken for open."""
         listed = client.refresh_markets()
         said: dict[Any, MarketStatus] = {True: "open", False: "halted"}
-        return {m: said.get((listed.get(m) or {}).get("active"), "unread") for m in markets}
+        rows = {m: cast("dict[str, Any]", listed.get(m) or {}) for m in markets}
+        return {m: said.get(row.get("active"), "unread") for m, row in rows.items()}
 
     def order_fee(self, client: LibraryClient, order: Mapping[str, Any]) -> OrderFee:
         """What ``order`` paid, from the library's reading of it."""

@@ -75,7 +75,9 @@ def test_the_ledger_agrees_with_the_exchange_to_eight_decimals(state, box, clock
     rows = state.sql("SELECT quantity, price, fee, fee_units, fee_coin FROM fills ORDER BY id")
     assert len(rows) == 3
     for r in rows:
-        assert r["fee"] == pytest.approx((r["quantity"] + r["fee_units"]) * r["price"] * 0.008)
+        filled = r["quantity"] + r["fee_units"]
+        # Kraken states a fee in euro to five decimals
+        assert r["fee"] == pytest.approx(filled * r["price"] * 0.008, abs=1e-5)
         assert r["fee_coin"] == ("BTC" if coin_fees else None)
     assert {r["status"] for r in state.sql("SELECT status FROM orders")} == {"filled"}
 
