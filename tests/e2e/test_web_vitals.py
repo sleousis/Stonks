@@ -12,7 +12,6 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import pytest
@@ -22,7 +21,7 @@ from tests.e2e.conftest import CONSOLE_EVENTS, Visit, serve_stack
 from tests.e2e.perf_check import MAIN_PAGES
 from tests.e2e.serve import MODEL_UP_ENV
 from tests.e2e.stack import Stack, scheduler_alive
-from tests.e2e.test_journeys_ux_shell import _tickets as wait_for_ok
+from tests.e2e.test_journeys_ux_shell import _portfolio, _tickets, _trader
 from tests.e2e.web_vitals import (
     FAST_4G,
     OBSERVER,
@@ -74,11 +73,8 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     """A healthy install: the scheduler checks in and the model answers. On the
     shared stack both are down, and the line that says so pushes every page.
     Nothing between the server and the browser is changed, so a page loads
-    here as it does for a person: Today's first screen comes in pieces. Two
-    orders wait for the trader's OK, the tallest block that opens Today."""
+    here as it does for a person: Today's first screen comes in pieces."""
     for built in serve_stack(tmp_path_factory, name="steady", env={MODEL_UP_ENV: "1"}):
-        closes = datetime.now(UTC) + timedelta(days=2)
-        wait_for_ok(built, built.trader_portfolio, ["AAA.US", "BBB.US"], closes=closes)
         with scheduler_alive(built):
             yield built
 
@@ -148,7 +144,9 @@ def test_today_waits_for_the_orders_that_need_an_ok(
     """Behind a proxy that does not stream, Today asks for each answer on its
     own, and the orders that wait can come last. Their block opens the page, so
     nothing may stand below its place before."""
-    visit = browse(stack.trader)
+    person = _trader(stack, f"waits-{viewport}")
+    _tickets(stack, _portfolio(stack, person, "Paper book"), ["AAA.US", "BBB.US"])
+    visit = browse(person)
     held: list[Route] = []
     visit.context.route("**/api/console/first-screen*", lambda route: route.fulfill(status=204))
     visit.context.route(re.compile(r"/api/tickets(\?|$)"), lambda route: held.append(route))

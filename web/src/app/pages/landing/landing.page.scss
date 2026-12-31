@@ -331,6 +331,7 @@
 }
 
 .replay {
+  min-width: var(--touch-min);
   min-height: var(--touch-min);
   font-size: var(--text-xs);
 }
