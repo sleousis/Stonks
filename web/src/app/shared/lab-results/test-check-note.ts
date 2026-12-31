@@ -52,7 +52,9 @@ export function windowSentences(c: TestCheck): string[] {
         ? t('Its stocks were chosen knowing what happened later. List made on {date}.', {
             date: c.names_chosen_on,
           })
-        : t('Its stocks were chosen knowing what happened later. The day of the list is not known.'),
+        : t(
+            'Its stocks were chosen knowing what happened later. The day of the list is not known.',
+          ),
     );
   if (c.lockbox_opened) out.push(...lockboxSentences(c.lockbox_doubts ?? []));
   if (c.data_changed)

@@ -72,7 +72,7 @@ describe('compare data', () => {
       'No prices to compare in this range.',
     );
     expect(performanceSummary(VIEW.series[0], 63)).toBe(
-      'UP.US: rolling Sharpe 1.2 over 63 days, worst drawdown -5.0%.',
+      'UP.US: rolling Sharpe 1.2 over 63 days, worst drawdown -5.00%.',
     );
     expect(performanceSummary(VIEW.series[1], 126)).toContain('not enough days yet');
   });
@@ -82,7 +82,7 @@ describe('compare data', () => {
     expect(rows[0]).toEqual({
       ticker: 'UP.US',
       change: '+10.00%',
-      worst: '-5.0%',
+      worst: '-5.00%',
       sharpe: '1.2',
       tone: 'gain',
     });

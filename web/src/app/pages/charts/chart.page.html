@@ -318,7 +318,9 @@
                 <th scope="col">{{ 'Ticker' | t }}</th>
                 <th scope="col" class="end">{{ 'Change' | t }}</th>
                 <th scope="col" class="end">{{ 'Worst drawdown' | t }}</th>
-                <th scope="col" class="end">{{ 'Sharpe' | t }}</th>
+                <th scope="col" class="end">
+                  {{ 'Rolling Sharpe ({window} days)' | t: { window: sharpeWindow() } }}
+                </th>
               </tr>
             </thead>
             <tbody>

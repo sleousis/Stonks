@@ -105,7 +105,7 @@ export function performanceSummary(series: CompareSeriesView, window: number): s
   const worst =
     series.max_drawdown === null || series.max_drawdown === undefined
       ? ''
-      : `, ${t('worst drawdown {value}', { value: formatPercent(series.max_drawdown, { digits: 1 }) })}`;
+      : `, ${t('worst drawdown {value}', { value: formatPercent(series.max_drawdown, { digits: 2 }) })}`;
   return `${series.ticker}: ${sharpe}${worst}.`;
 }
 
@@ -125,7 +125,7 @@ export function compareRows(view: CompareView): CompareRow[] {
     worst:
       s.max_drawdown === null || s.max_drawdown === undefined
         ? MISSING
-        : formatPercent(s.max_drawdown, { digits: 1 }),
+        : formatPercent(s.max_drawdown, { digits: 2 }),
     sharpe:
       s.sharpe === null || s.sharpe === undefined ? MISSING : formatNumber(s.sharpe, { digits: 2 }),
     tone: !s.total_return ? '' : s.total_return > 0 ? 'gain' : 'loss',
