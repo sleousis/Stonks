@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from stonks.accounts import AuditLog, NotFound, Role, User, UserRepository
+from stonks.accounts.access import clear_second_factor
 from stonks.accounts.consents import ConsentService
 from stonks.accounts.hooks.base import EraseContext, account_hooks
 from stonks.accounts.models import ApprovalReason
@@ -384,18 +385,13 @@ class SignupService:
                 self._auth.set_password_after_reset(
                     state, user.id, password_hash, actor=actor, notice=False
                 )
-                state.execute(
-                    "UPDATE users SET display_name = ?, totp_secret_enc = NULL,"
-                    " mfa_enrolled_at = NULL, totp_last_step = NULL,"
-                    " mfa_failures = 0, mfa_locked_at = NULL WHERE id = ?",
-                    [name, user.id],
-                )
+                state.execute("UPDATE users SET display_name = ? WHERE id = ?", [name, user.id])
+                clear_second_factor(state, user.id)
                 if timezone:
                     state.execute(
                         "UPDATE users SET timezone = ?, timezone_set_at = ? WHERE id = ?",
                         [timezone, _iso(self._now()), user.id],
                     )
-                state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user.id])
                 AuditLog(state).record(actor, "signup.replaced", "user", user.id)
                 self._send_verify(state, s, user.id, user.email, name)
                 return

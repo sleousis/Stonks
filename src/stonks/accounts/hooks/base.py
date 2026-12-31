@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from stonks.core.discovery import discover_instances
 from stonks.logging import get_logger
@@ -34,6 +34,10 @@ if TYPE_CHECKING:
 _log = get_logger("stonks.accounts.hooks")
 
 Rows = list[dict[str, Any]]
+
+#: Why a person's ways in end. ``mfa_reset``: an admin or the shell cleared
+#: the second factor. ``mfa_recovered``: the person did, by email.
+AccessReason = Literal["user_disabled", "deletion", "password_reset", "mfa_reset", "mfa_recovered"]
 LakeFactory = Callable[[], AbstractContextManager["DuckDBLake"]]
 
 
@@ -164,6 +168,11 @@ class AccountDataHook(ABC):
         before the days in which a sign-in still cancels it
         (:mod:`stonks.accounts.deletion`). It must keep what the person
         wrote. An erasure runs every hook's ``stop`` first too."""
+
+    def end_access(self, ctx: EraseContext, reason: AccessReason) -> None:  # noqa: B027
+        """End the ways into the account this area holds, as far as
+        ``reason`` asks (:func:`stonks.accounts.access.end_access`). A
+        deletion runs it right after every ``stop``."""
 
     def erase(self, ctx: EraseContext) -> None:
         for table, column in self.personal:
