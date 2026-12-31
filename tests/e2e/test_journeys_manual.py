@@ -204,7 +204,11 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     # Change and Delete sit in the row's detail.
     row.get_by_role("button", name=f"Details for Dip {viewport}").click()
     page.get_by_role("button", name=f"Delete Dip {viewport}").click()
-    page.get_by_role("dialog").get_by_role("button", name="Delete alert").click()
+    expect(alerts.filter(has_text=f"Dip {viewport}")).to_have_count(0)
+    # Undo puts it back as it was (REQ-UX-SAFE-9), then it goes for good.
+    page.get_by_role("button", name="Undo").click()
+    expect(alerts.filter(has_text=f"Dip {viewport}")).to_have_count(1)
+    page.get_by_role("button", name=f"Delete Dip {viewport}").click()
     expect(alerts.filter(has_text=f"Dip {viewport}")).to_have_count(0)
     rules = v.api("GET", "/api/price-alerts").json()["items"]
     assert [r["condition"] for r in rules] == ["moves_pct"]

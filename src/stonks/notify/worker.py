@@ -64,10 +64,12 @@ import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from datetime import datetime, timedelta
 from typing import Any
 
+from stonks.i18n import translated
+from stonks.i18n.reader import reader_language
 from stonks.logging import get_logger
 from stonks.notify.channels import Channel, DeliveryResult
 from stonks.notify.events import TTL_SECONDS, Message
@@ -577,7 +579,7 @@ class DeliveryWorker:
                 self._cancel(rows, "target removed", now, stats)
                 return
             try:
-                result = channel.send(message, target)
+                result = channel.send(self._for_reader(message), target)
             except Exception as exc:  # a channel bug must not stop the pass
                 result = DeliveryResult.retry(channel.redact(f"{type(exc).__name__}: {exc}"))
         if result.outcome == "later":  # nothing was tried: no attempt counted
@@ -623,6 +625,19 @@ class DeliveryWorker:
                 outcome=result.outcome,
                 error=error,
             )
+
+    def _for_reader(self, message: Message) -> Message:
+        """``message`` with the reader's language. A digest is written here,
+        so its text is put in that language too."""
+        language = reader_language(self._state, message.user_id)
+        if message.notification_id is not None:
+            return replace(message, language=language)
+        return replace(
+            message,
+            language=language,
+            title=translated("notifications", message.title, language),
+            body=translated("notifications", message.body, language),
+        )
 
     def _backoff(self, attempts: int, retry_after: float | None) -> timedelta:
         s = self._settings

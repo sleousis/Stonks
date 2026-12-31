@@ -1,4 +1,3 @@
-import type { Mock } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
@@ -9,7 +8,6 @@ import { of } from 'rxjs';
 import type { PushDeviceView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { NotificationPermissionService } from '../../core/pwa/notification-permission.service';
 import { nextRequest, page, tick } from '../../../testing/http';
@@ -36,8 +34,8 @@ const LAPTOP: PushDeviceView = {
 describe('PushDevices', () => {
   let fixture: ComponentFixture<PushDevices>;
   let http: HttpTestingController;
-  let confirm: Mock<(o: ConfirmOptions) => Promise<boolean>>;
   const disable = vi.fn(async () => undefined);
+  const enable = vi.fn(async () => undefined);
   const permissionError = signal<string | null>(null);
 
   function setup(swPush?: object) {
@@ -46,7 +44,10 @@ describe('PushDevices', () => {
         provideRouter([]),
         ...provideApi(),
         provideHttpClientTesting(),
-        { provide: NotificationPermissionService, useValue: { disable, error: permissionError } },
+        {
+          provide: NotificationPermissionService,
+          useValue: { disable, enable, error: permissionError },
+        },
         ...(swPush ? [{ provide: SwPush, useValue: swPush }] : []),
       ],
     });
@@ -54,8 +55,6 @@ describe('PushDevices', () => {
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockReturnValue(true);
     vi.spyOn(session, 'whyNot').mockReturnValue(null);
-    confirm = vi.fn<(o: ConfirmOptions) => Promise<boolean>>(async () => true);
-    vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockImplementation(confirm);
   }
 
   afterEach(() => http.verify());
@@ -84,28 +83,25 @@ describe('PushDevices', () => {
     expect(el.textContent).toContain('Push on this device');
   });
 
-  it('asks first, then removes another device', async () => {
+  it('removes another device at once and puts it back on Undo (REQ-UX-SAFE-9)', async () => {
     setup();
     const el = await render();
     removeIn(rows(el)[0]).click();
     const req = await nextRequest(http, '/api/push/subscriptions/dev_1', 'DELETE');
-    expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Remove Safari on iPhone?', tone: 'danger' }),
-    );
     req.flush(null, { status: 204, statusText: 'No Content' });
     (await nextRequest(http, '/api/push/subscriptions')).flush(page([LAPTOP]));
     await tick();
     fixture.detectChanges();
     expect(rows(el).length).toBe(1);
-  });
 
-  it('does nothing when the trader cancels', async () => {
-    setup();
-    const el = await render();
-    confirm.mockResolvedValueOnce(false);
-    removeIn(rows(el)[0]).click();
-    await tick(5);
-    expect(http.match(() => true).length).toBe(0);
+    const said = TestBed.inject(ToastService).toasts().at(-1)!;
+    expect(said.action?.label).toBe('Undo');
+    void said.action!.run!();
+    (await nextRequest(http, '/api/push/subscriptions/dev_1/restore', 'POST')).flush(PHONE);
+    (await nextRequest(http, '/api/push/subscriptions')).flush(page([PHONE, LAPTOP]));
+    await tick();
+    fixture.detectChanges();
+    expect(rows(el).length).toBe(2);
   });
 
   it('shows the error when another device cannot be removed', async () => {
@@ -131,6 +127,11 @@ describe('PushDevices', () => {
     removeIn(laptop).click();
     (await nextRequest(http, '/api/push/subscriptions')).flush(page([PHONE]));
     expect(disable).toHaveBeenCalled();
+    await tick();
+    // The browser gave its subscription up, so Undo turns push on again.
+    void TestBed.inject(ToastService).toasts().at(-1)!.action!.run!();
+    (await nextRequest(http, '/api/push/subscriptions')).flush(page([PHONE, LAPTOP]));
+    expect(enable).toHaveBeenCalled();
     await tick();
   });
 

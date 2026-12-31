@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject, linkedSignal, resource } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import type { JournalEntryView } from '../../api/models';
 import { TcaService } from '../../api/tca.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -101,7 +102,9 @@ export class TradeJournal {
 
   protected readonly pageSize = JOURNAL_PAGE_SIZE;
   /** Back to the first page when the portfolio changes. */
-  protected readonly offset = linkedSignal({ source: this.ctx.selectedId, computation: () => 0 });
+  protected readonly offset = queryPage('orders-page', JOURNAL_PAGE_SIZE, this.ctx.selectedId, () =>
+    this.ctx.settled(),
+  );
 
   protected readonly journal = resource({
     params: () => ({ offset: this.offset(), portfolio: this.ctx.selectedId() }),

@@ -109,10 +109,19 @@ import type { Basket, BasketKind } from './factor-requests';
       margin: 0;
       font-size: var(--text-sm);
       color: var(--ink-2);
+      /* A taller target that takes no room. Only phones get the full 44px:
+         on a desktop it would reach into the choices above. */
       a {
+        --reach: var(--space-1);
         display: inline-block;
-        padding-block: var(--space-3);
-        margin-block: calc(-1 * var(--space-3));
+        padding-block: var(--reach);
+        margin-block: calc(-1 * var(--reach));
+        @include bp.phone {
+          --reach: var(--space-3);
+        }
+        @include bp.coarse {
+          --reach: var(--space-3);
+        }
       }
     }
     .kinds {

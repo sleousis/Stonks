@@ -250,6 +250,7 @@
                     <p class="quiet">{{ 'No test book trades yet.' | t }}</p>
                   } @else {
                     <app-data-table
+                      urlKey="trades"
                       [caption]="'Recent test book trades of this strategy' | t"
                       [rows]="r.recent_trades"
                       [columns]="tradeColumns"
@@ -883,6 +884,7 @@
                     />
                   } @else {
                     <app-data-table
+                      urlKey="orders"
                       [caption]="'Recent orders from this strategy' | t"
                       [rows]="ordersShown()!.items"
                       [columns]="orderColumns"

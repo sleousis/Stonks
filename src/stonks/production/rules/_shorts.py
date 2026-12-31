@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import date
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.types import Order
 from stonks.production.rules import EPS, RiskAdjustment, RiskContext
 from stonks.production.rules._common import adjustment, is_opening
@@ -20,7 +21,7 @@ from stonks.production.rules._common import adjustment, is_opening
 
 def decision_day(ctx: RiskContext) -> date:
     """The context's decision day, else today (UTC)."""
-    return ctx.as_of or datetime.now(UTC).date()
+    return ctx.as_of or SYSTEM_CLOCK.now().date()
 
 
 def signed(order: Order) -> float:

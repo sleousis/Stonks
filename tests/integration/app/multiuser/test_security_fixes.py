@@ -59,7 +59,7 @@ def test_as01_alerts_need_a_credential_even_on_loopback(settings, seeded, fake_s
 class _CountingAlpaca:
     calls = 0
 
-    def fetch_account(self):
+    def fetch_trading_status(self):
         from stonks.execution.brokers.base import BrokerAccount
 
         type(self).calls += 1

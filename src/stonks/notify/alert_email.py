@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from stonks.accounts import AuditLog, NotFound, UserRepository
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import FieldError, RateLimitedError
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.notify.prefs import PreferenceStore
 from stonks.signup import mailer as mails
 from stonks.signup.email_policy import EmailRejected, check_syntax
@@ -63,7 +64,7 @@ class AlertEmailAddresses:
     ) -> None:
         self._state = state
         self._mailer = mailer
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
 
     def _now(self) -> datetime:
         return self._clock().astimezone(UTC)

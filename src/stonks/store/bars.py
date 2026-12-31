@@ -30,12 +30,24 @@ Parquet layout and write protocol:
   the old or the new file, never a partial one, and never both. Any other
   ``*.parquet`` file in the partition is folded in and removed
   (compaction), and leftover temp files of a crashed writer are deleted.
+- The temp file is flushed to the disk before it takes the old one's place,
+  so a power cut leaves the old year or the new one, never an empty file.
+- A file whose content cannot be decoded (checked on a connection of its
+  own, so a process in trouble never blames a good file) is *damaged*
+  (:class:`BarPartitionDamaged`). It stays where it is and every read of
+  its series fails, until one write brings the whole year again. That write
+  keeps the damaged file under ``bars/_damaged/`` and puts the new one in
+  its place. A write of a few days is refused: it would turn a lost year
+  into a short one that looks complete.
 - Writers take an inter-process lock per ``(interval, ticker)`` series
   (``bars/_locks/...``) for the whole read-merge-replace, so two writers
   never interleave on a partition. Readers take no lock.
 - On Windows ``os.replace`` fails while a reader has the target open; the
   writer retries until ``lock_timeout``. Readers never wait.
-- A multi-year upsert is atomic per partition, not across partitions.
+- A multi-year upsert is atomic per partition, not across partitions. One
+  that fails half way has replaced some years: each year is reported to the
+  listener, the revision log and the write log as soon as it is replaced, so
+  what is on record follows the files.
 - Timestamps are stored as naive UTC ``TIMESTAMP``, like the table: the
   connection runs with ``TimeZone = 'UTC'`` and tz-aware input is
   converted to UTC before the time zone is dropped.
@@ -65,6 +77,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.frames import rows as masked
 from stonks.logging import get_logger
 from stonks.store.bar_revisions import RevisionSink, changed_rows_sql
 from stonks.store.bar_series import stored_series
@@ -137,14 +150,31 @@ _CHECKSUM_SQL = (
 PART_FILE = "part-0.parquet"
 _SENTINEL = ("_", "_", 0)
 _LOCK_DIR = "_locks"
+#: Where a damaged file is kept once a write brought its year again.
+DAMAGED_DIR = "_damaged"
+#: The share of a damaged year's bars a write must bring to replace it (a
+#: vendor may have dropped or refused a bar since).
+_WHOLE_YEAR_SHARE = 0.9
+
+#: ``(interval, ticker, year)`` of one partition.
+type _Partition = tuple[str, str, int]
 
 
 class BarPartitionUnreadable(Exception):
     """A stored Parquet partition could not be read, twice in a row.
 
     One ticker's problem: the ingest pipeline counts the ticker as failed
-    and moves on (it is a soft fail). The file is never deleted or moved,
-    so the bars it holds can be recovered by hand."""
+    and moves on (it is a soft fail). The file is never deleted."""
+
+
+class BarPartitionDamaged(BarPartitionUnreadable):
+    """The content of a stored partition is damaged: it fails on a
+    connection of its own too. ``files`` are the damaged ones. Only a write
+    that brings their whole years again replaces them."""
+
+    def __init__(self, message: str, files: list[Path]) -> None:
+        super().__init__(message)
+        self.files = files
 
 
 class TickerCaseClashError(ValueError):
@@ -166,6 +196,10 @@ class BarWriteListener(Protocol):
 
     def write_done(self) -> None:
         """An upsert or delete call ended (also on failure)."""
+
+    def held(self, interval: str, ticker: str, year: int) -> tuple[datetime, datetime, int] | None:
+        """First bar, last bar and row count on record for one partition,
+        ``None`` when nothing is."""
 
 
 class BarStore(ABC):
@@ -301,13 +335,18 @@ class DuckDBTableBarStore(BarStore):
         self._lake = lake
 
     def upsert(self, frame: pd.DataFrame) -> int:
-        if self.revision_sink is not None and not frame.empty:
-            self._revisions(frame, self.revision_sink)
-        count = self._lake._upsert(frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY)
+        sink = self.revision_sink
+        changed = self._changed(frame) if sink is not None and not frame.empty else None
+        count = self._lake._upsert(
+            frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY, nulls_overwrite=True
+        )
+        if sink is not None and changed is not None and not changed.empty:
+            sink(changed)
         self._written(frame)
         return count
 
-    def _revisions(self, frame: pd.DataFrame, sink: RevisionSink) -> None:
+    def _changed(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """The stored bars ``frame`` changes (see ``store/bar_revisions.py``)."""
         batch = frame[list(BAR_COLUMNS)].reset_index(drop=True).copy(deep=True)
         batch["_ord"] = np.arange(len(batch), dtype=np.int64)
         view = f"_bars_rev_{uuid.uuid4().hex}"
@@ -318,9 +357,7 @@ class DuckDBTableBarStore(BarStore):
         )
         con = self._lake.con
         with registered(con, view, batch):
-            changed = con.execute(changed_rows_sql("bars", new, keys=BAR_KEY)).fetchdf()
-        if not changed.empty:
-            sink(changed)
+            return con.execute(changed_rows_sql("bars", new, keys=BAR_KEY)).fetchdf()
 
     def get(self, ticker: str, interval: Interval, start: Any, end: Any) -> pd.DataFrame:
         return self._lake.con.execute(
@@ -411,6 +448,9 @@ class ParquetBarStore(BarStore):
         #: writes (``_check_case``). Only case-sensitive file systems need it.
         self._series_names: dict[Path, dict[str, str]] = {}
         self._case_insensitive: bool | None = None
+        #: What :meth:`_damaged` found per file, with the size and time the
+        #: file had, so a second look at the same files costs one stat each.
+        self._verdicts: dict[Path, tuple[int, int, bool]] = {}
         con.execute("SET TimeZone = 'UTC'")
 
     # ---- layout ------------------------------------------------------------
@@ -644,9 +684,52 @@ class ParquetBarStore(BarStore):
                     files=[_file_facts(f) for f in files],
                     error=str(exc),
                 )
-                raise BarPartitionUnreadable(
-                    f"stored bars of {ticker} are unreadable: {str(exc).splitlines()[0]}"
-                ) from exc
+                message = f"stored bars of {ticker} are unreadable: {str(exc).splitlines()[0]}"
+                damaged = self._damaged(files)
+                if damaged:
+                    raise BarPartitionDamaged(message, damaged) from exc
+                raise BarPartitionUnreadable(message) from exc
+
+    def damaged_files(
+        self, tickers: Iterable[str], interval: str | Interval | None = None
+    ) -> dict[str, list[Path]]:
+        """``{ticker: files}`` of the damaged partition files of ``tickers``
+        (those with none are absent). Decodes every file it has not judged
+        yet, so ask only after a read failed."""
+        codes = None if interval is None else [_code(interval)]
+        out: dict[str, list[Path]] = {}
+        for path in self._damaged(self.files(tickers=tickers, intervals=codes)):
+            out.setdefault(_partition_of(path)[1], []).append(path)
+        return out
+
+    def _damaged(self, files: Iterable[Path]) -> list[Path]:
+        """Those of ``files`` whose content cannot be decoded, judged on a
+        connection of its own: on 2026-12-06 good files failed in a process
+        in trouble. A file that cannot be opened at all (held by another
+        process, gone) is not judged damaged."""
+        out = []
+        con: duckdb.DuckDBPyConnection | None = None
+        try:
+            for path in files:
+                try:
+                    st = path.stat()
+                except OSError:
+                    continue
+                facts = (st.st_size, st.st_mtime_ns)
+                seen = self._verdicts.get(path)
+                if seen is None or seen[:2] != facts:
+                    if con is None:
+                        con = connect_memory()
+                    broken = is_damaged(con, path)
+                    if broken is None:
+                        continue
+                    seen = self._verdicts[path] = (*facts, broken)
+                if seen[2]:
+                    out.append(path)
+        finally:
+            if con is not None:
+                con.close()
+        return out
 
     def count(self, ticker: str, interval: str) -> int:
         files = sorted(self.series_dir(interval, ticker).glob("year=*/*.parquet"))
@@ -676,11 +759,17 @@ class ParquetBarStore(BarStore):
                 "_ord",
             ]
         )
-        with (
-            registered(self._con, view, staged),
-            self._stage(f"SELECT {typed} FROM {view}") as stage,
-        ):
-            self._write_stage(stage)
+        landed: list[_Partition] = []
+        try:
+            with (
+                registered(self._con, view, staged),
+                self._stage(f"SELECT {typed} FROM {view}") as stage,
+            ):
+                self._write_stage(stage, landed)
+        except BaseException:
+            if landed:  # the writer of the years already replaced
+                self._written(_rows_in(frame, landed))
+            raise
         self._written(frame)
         return len(frame)
 
@@ -693,7 +782,6 @@ class ParquetBarStore(BarStore):
         by_year: dict[int, list[datetime]] = {}
         for ts in stamps:
             by_year.setdefault(ts.year, []).append(ts)
-        touched: list[int] = []
         with self._series_lock(interval.code, ticker, required=True), self._notify_done():
             for year, wanted in sorted(by_year.items()):
                 part = self.partition_dir(interval.code, ticker, year)
@@ -703,7 +791,9 @@ class ParquetBarStore(BarStore):
                 rows = f"read_parquet({_list(existing)}, union_by_name = true)"
                 keys = ", ".join(f"{_lit(t.isoformat(sep=' '))}::TIMESTAMP" for t in wanted)
                 where = f"CAST(timestamp AS TIMESTAMP) IN ({keys})"
-                n = int(fetch_scalar(self._con, f"SELECT COUNT(*) FROM {rows} WHERE {where}"))
+                n = self._read_or_refuse(
+                    ticker, existing, lambda rows=rows, where=where: self._count(rows, where)
+                )
                 if not n:
                     continue
                 query = (
@@ -714,10 +804,11 @@ class ParquetBarStore(BarStore):
                     if path.name != PART_FILE:
                         self._retry_io(path.unlink)
                 removed += n
-                touched.append(year)
-            if touched:
-                self._partitions_written(interval.code, ticker, touched)
+                self._partition_written(interval.code, ticker, year)
         return removed
+
+    def _count(self, rows: str, where: str) -> int:
+        return int(fetch_scalar(self._con, f"SELECT COUNT(*) FROM {rows} WHERE {where}"))
 
     def aggregate(
         self, ticker: str, source: Interval, target: Interval, *, skip: Sequence[datetime] = ()
@@ -739,7 +830,7 @@ class ParquetBarStore(BarStore):
             f"{_TYPED_FILE_COLS}, 0 AS _ord FROM ({sql})"
         )
         with self._stage(typed) as stage:
-            self._write_stage(stage)
+            self._write_stage(stage, [])
 
     def export_partitions(
         self,
@@ -788,7 +879,8 @@ class ParquetBarStore(BarStore):
                             f"WHERE timestamp < {_lit(cutoff.isoformat(sep=' '))}::TIMESTAMP "
                             f"ORDER BY timestamp"
                         )
-                        target._write_file(query, dst)
+                        # a copy for one run or one backup, made again if lost
+                        target._write_file(query, dst, flush=False)
                     else:
                         _link_or_copy(path, dst)
                     count += 1
@@ -833,9 +925,11 @@ class ParquetBarStore(BarStore):
 
     # ---- internals ---------------------------------------------------------------
 
-    def _partitions_written(self, interval: str, ticker: str, years: list[int]) -> None:
+    def _partition_written(self, interval: str, ticker: str, year: int) -> None:
+        """Tell the listener right after the file is replaced: a later year
+        of the same write may fail, and this one stays replaced."""
         if self.listener is not None:
-            self.listener.partitions_written(interval, ticker, years)
+            self.listener.partitions_written(interval, ticker, [year])
 
     @contextmanager
     def _notify_done(self) -> Iterator[None]:
@@ -872,7 +966,9 @@ class ParquetBarStore(BarStore):
         finally:
             self._con.execute(f"DROP TABLE IF EXISTS {name}")
 
-    def _write_stage(self, stage: str) -> None:
+    def _write_stage(self, stage: str, landed: list[_Partition]) -> None:
+        """Rewrite every partition ``stage`` has rows for, adding each to
+        ``landed`` once its file is replaced."""
         groups = self._con.execute(
             f"SELECT DISTINCT interval, ticker, year(timestamp) FROM {stage} ORDER BY ALL"
         ).fetchall()
@@ -886,7 +982,8 @@ class ParquetBarStore(BarStore):
                 with self._series_lock(interval, ticker, required=True):
                     for year in years:
                         self._rewrite_partition(stage, interval, ticker, year)
-                    self._partitions_written(interval, ticker, years)
+                        landed.append((interval, ticker, year))
+                        self._partition_written(interval, ticker, year)
 
     def _rewrite_partition(self, stage: str, interval: str, ticker: str, year: int) -> None:
         part = self.partition_dir(interval, ticker, year)
@@ -899,9 +996,32 @@ class ParquetBarStore(BarStore):
             f"WHERE interval = {_lit(interval)} AND ticker = {_lit(ticker)} "
             f"AND year(timestamp) = {int(year)}"
         )
+        target = part / PART_FILE
+        try:
+            self._merge(existing, new_rows, interval, ticker, target)
+        except BarPartitionDamaged as exc:
+            if not self._brings_whole_year(new_rows, interval, ticker, year):
+                raise
+            kept = [self._keep_damaged(path) for path in exc.files]
+            readable = [path for path in existing if path not in exc.files]
+            self._merge(readable, new_rows, interval, ticker, target)
+            _log.warning(
+                "bars.damaged_partition_replaced",
+                ticker=ticker,
+                interval=interval,
+                year=year,
+                kept=[str(path) for path in kept],
+            )
+        for path in existing:
+            if path.name != PART_FILE:
+                self._retry_io(path.unlink)
+
+    def _merge(
+        self, existing: list[Path], new_rows: str, interval: str, ticker: str, target: Path
+    ) -> None:
+        """Write the bars of ``existing`` and ``new_rows`` to ``target``, the
+        new ones winning."""
         source = new_rows
-        if existing and self.revision_sink is not None:
-            self._revisions(existing, new_rows, interval, ticker, self.revision_sink)
         if existing:
             old_rows = (
                 f"SELECT {_TYPED_FILE_COLS}, 0 AS _src, 0 AS _ord "
@@ -913,39 +1033,72 @@ class ParquetBarStore(BarStore):
             "QUALIFY row_number() OVER (PARTITION BY timestamp ORDER BY _src DESC, _ord DESC) = 1 "
             "ORDER BY timestamp"
         )
-        target = part / PART_FILE
+        sink = self.revision_sink
+        changed: pd.DataFrame | None = None
         if existing:
+            if sink is not None:
+                changed = self._read_or_refuse(
+                    ticker, existing, lambda: self._changed(existing, new_rows, interval, ticker)
+                )
             self._read_or_refuse(ticker, existing, lambda: self._write_file(merged, target))
         else:
             self._write_file(merged, target)
-        for path in existing:
-            if path.name != PART_FILE:
-                self._retry_io(path.unlink)
+        if sink is not None and changed is not None and not changed.empty:
+            sink(changed)  # only once the new values are stored
 
-    def _revisions(
-        self, existing: list[Path], new_rows: str, interval: str, ticker: str, sink: RevisionSink
-    ) -> None:
+    def _brings_whole_year(self, new_rows: str, interval: str, ticker: str, year: int) -> bool:
+        """Whether ``new_rows`` stand for the whole partition the index has on
+        record: from its first bar to its last, with nearly as many bars.
+        Without a record nobody can tell, so the answer is no."""
+        held = None if self.listener is None else self.listener.held(interval, ticker, year)
+        if held is None:
+            return False
+        first, last, rows = held
+        row = self._con.execute(
+            "SELECT MIN(timestamp), MAX(timestamp), COUNT(DISTINCT timestamp) FILTER "
+            f"(WHERE timestamp BETWEEN ? AND ?) FROM ({new_rows})",
+            [first, last],
+        ).fetchall()[0]
+        if row[0] is None:
+            return False
+        return row[0] <= first and row[1] >= last and row[2] >= _WHOLE_YEAR_SHARE * rows
+
+    def _keep_damaged(self, path: Path) -> Path:
+        """Keep a damaged file under :data:`DAMAGED_DIR` (no reader looks
+        there), so its bars can still be recovered by hand."""
+        folder = self.root / DAMAGED_DIR / path.parent.relative_to(self.root)
+        folder.mkdir(parents=True, exist_ok=True)
+        kept = folder / f"{path.name}.{uuid.uuid4().hex}.bad"
+        _link_or_copy(path, kept)
+        return kept
+
+    def _changed(
+        self, existing: list[Path], new_rows: str, interval: str, ticker: str
+    ) -> pd.DataFrame:
         """Stored bars of one partition the batch changes (see
-        ``store/bar_revisions.py``), read while the partition is rewritten."""
+        ``store/bar_revisions.py``), read before the partition is rewritten."""
         old = f"(SELECT {_TYPED_FILE_COLS} FROM read_parquet({_list(existing)}, union_by_name = true))"
         new = (
             f"(SELECT * FROM ({new_rows}) QUALIFY row_number() OVER "
             "(PARTITION BY timestamp ORDER BY _ord DESC) = 1)"
         )
         changed = self._con.execute(changed_rows_sql(old, new, keys=("timestamp",))).fetchdf()
-        if not changed.empty:
-            changed.insert(0, "ticker", ticker)
-            changed.insert(2, "interval", interval)
-            sink(changed)
+        changed.insert(0, "ticker", ticker)
+        changed.insert(2, "interval", interval)
+        return changed
 
-    def _write_file(self, query: str, target: Path) -> None:
+    def _write_file(self, query: str, target: Path, *, flush: bool = True) -> None:
         """Write ``query`` to a temp file beside ``target``, then atomically
-        move it over ``target``."""
+        move it over ``target``. With ``flush`` its content is on the disk
+        first: the rename alone may survive a power cut that the content
+        does not."""
         tmp = target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
         try:
             self._con.execute(
                 f"COPY ({query}) TO {_lit(tmp.as_posix())} (FORMAT parquet, COMPRESSION zstd)"
             )
+            if flush:
+                _flush(tmp)
             self._retry_io(lambda: os.replace(tmp, target))
         except BaseException:
             _unlink_quietly(tmp)
@@ -1058,6 +1211,15 @@ def _code(interval: str | Interval) -> str:
     return interval.code if isinstance(interval, Interval) else str(interval)
 
 
+def _rows_in(frame: pd.DataFrame, partitions: Iterable[_Partition]) -> pd.DataFrame:
+    """The rows of ``frame`` (columns :data:`BAR_COLUMNS`) that belong to
+    ``partitions``. A partition's year is the UTC year of its bars."""
+    years = pd.to_datetime(frame["timestamp"], utc=True).dt.year
+    keys = zip(frame["interval"].astype(str), frame["ticker"].astype(str), years, strict=True)
+    wanted = set(partitions)
+    return masked(frame, np.array([key in wanted for key in keys], dtype=bool))
+
+
 def _has_files(series: Path) -> bool:
     """Whether the series directory ``series`` exists under exactly its own
     name (not another ticker's that differs only by case) and holds at
@@ -1157,6 +1319,30 @@ def _link_or_copy(src: Path, dst: Path) -> None:
         shutil.copyfile(src, dst)
 
 
+def _flush(path: Path) -> None:
+    """Have the system put the content of ``path`` on the disk now."""
+    with open(path, "r+b") as fh:
+        os.fsync(fh.fileno())
+
+
+def is_damaged(con: duckdb.DuckDBPyConnection, path: Path) -> bool | None:
+    """Whether the bytes of ``path`` are there but do not decode, ``None``
+    when they cannot be read at all."""
+    try:
+        with open(path, "rb") as fh:
+            while fh.read(1 << 20):
+                pass
+    except OSError:
+        return None
+    try:
+        con.execute(
+            f"SELECT COUNT(*), SUM(hash({_FILE_COLS})) FROM read_parquet({_lit(path.as_posix())})"
+        ).fetchall()
+    except _PARQUET_READ_ERRORS:
+        return True
+    return False
+
+
 def _unlink_quietly(path: Path) -> None:
     with contextlib.suppress(OSError):
         path.unlink()
@@ -1169,6 +1355,31 @@ def bars_relation(lake: Any, tickers: Iterable[str], interval: str | Interval | 
     same rows."""
     bars_for = getattr(lake, "bars_for", None)
     return str(bars_for(tickers, interval)) if callable(bars_for) else "bars"
+
+
+def read_without_damaged[T](
+    lake: Any,
+    tickers: Iterable[str],
+    interval: str | Interval,
+    read: Callable[[list[str]], T],
+) -> tuple[T, list[str]]:
+    """``read(tickers)`` for a query over the bars of many tickers. When a
+    damaged bar file fails it, the tickers with one are left out, the query
+    runs again for the rest, and their names come back with the result: the
+    caller says what a ticker without readable bars means to it. A failure no
+    damaged file explains is raised as it is."""
+    names = _unique(tickers)
+    try:
+        return read(names), []
+    except _PARQUET_READ_ERRORS:
+        store = getattr(lake, "bar_store", None)
+        if not isinstance(store, ParquetBarStore):
+            raise
+        damaged = sorted(store.damaged_files(names, interval))
+        if not damaged:
+            raise
+    _log.error("bars.damaged_left_out", tickers=damaged, interval=_code(interval))
+    return read([t for t in names if t not in set(damaged)]), damaged
 
 
 def canonical_tickers(

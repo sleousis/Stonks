@@ -1,4 +1,10 @@
-import type { FactorCatalogView, FactorTearSheetView, FactorView } from '../../../api/models';
+import type {
+  BenchRowView,
+  FactorBenchView,
+  FactorCatalogView,
+  FactorTearSheetView,
+  FactorView,
+} from '../../../api/models';
 
 /** Test data for the factor pages' specs. */
 
@@ -118,4 +124,77 @@ export const TEARSHEET: FactorTearSheetView = {
   score_turnover: 0.18,
   top_quantile_turnover: 0.25,
   size_basis: 'dollar_volume',
+};
+
+const benchRow = (over: Partial<BenchRowView> & { factor_id: string }): BenchRowView => ({
+  family: 'momentum',
+  kind: 'expression',
+  direction: 1,
+  label: 'dead',
+  n_dates: 200,
+  score: 0.004,
+  mean_ic: 0.004,
+  horizons: [
+    { horizon: 1, n_dates: 200, score: 0.002, t_stat: 0.4 },
+    { horizon: 5, n_dates: 200, score: 0.003, t_stat: 0.5 },
+    { horizon: 21, n_dates: 200, score: over.score ?? 0.004, t_stat: 0.6 },
+    { horizon: 63, n_dates: 196, score: null, t_stat: null },
+  ],
+  years: [
+    { year: 2023, n_dates: 50, score: 0.01 },
+    { year: 2024, n_dates: 50, score: -0.02 },
+  ],
+  costs: { gross_annual: 0.02, costs_annual: 0.03, net_annual: -0.01, one_way_bps: 5 },
+  nearest: [],
+  ...over,
+});
+
+/** A comparison of five factors: one worked, one backwards, two did not, one has no score. */
+export const BENCH: FactorBenchView = {
+  status: 'ok',
+  window: ['2021-01-04', '2025-12-30'],
+  interval: '1d',
+  universe_id: 'sp40',
+  n_tickers: 40,
+  horizon: 21,
+  horizons: [1, 5, 21, 63],
+  every_bars: 5,
+  q: 0.1,
+  counts: { alive: 1, reversed: 1, dead: 2, no_score: 1 },
+  rows: [
+    benchRow({ factor_id: 'dull', description: 'A dull factor.' }),
+    benchRow({
+      factor_id: 'f_own',
+      description: '$close / Ref($close, 7) - 1',
+      label: 'n/a',
+      n_dates: 0,
+      score: null,
+      costs: null,
+      horizons: [],
+      years: [],
+      note: 'This factor could not be computed on these names.',
+    }),
+    benchRow({
+      factor_id: 'low_vol_60',
+      description: LOW_VOL.description,
+      direction: -1,
+      label: 'reversed',
+      score: -0.051,
+    }),
+    benchRow({
+      factor_id: 'mom_12_1',
+      description: MOM.description,
+      label: 'alive',
+      score: 0.062,
+      costs: { gross_annual: 0.14, costs_annual: 0.031, net_annual: 0.109, one_way_bps: 5 },
+      nearest: [{ factor_id: 'dull', likeness: 0.84 }],
+      post_publication_ic: 0.02,
+    }),
+    benchRow({ factor_id: 'duller', description: 'A duller factor.', score: 0.001 }),
+  ],
+  groups: [{ lead: 'mom_12_1', members: [{ factor_id: 'dull', likeness: 0.84 }] }],
+  likeness_dates: 60,
+  run_id: 'run-1',
+  n_trials_family: 230,
+  lockbox_start: '2025-12-31',
 };

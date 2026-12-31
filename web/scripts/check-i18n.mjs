@@ -12,6 +12,15 @@
 // say `check-i18n: skip file` (a spec stand-in) is not scanned for it.
 // Unmarked text fails the check too (REQ-QUAL-I18N-6).
 //
+// English built in TypeScript counts as well: the words given to a toast,
+// to a signal's set(), to a label, title, message or another key people
+// read, a returned sentence, and a template string with words in it. Mark it
+// with t() or msg(). For text that is not for people, or that never changes
+// with the language, put `i18n-ok: <why>` in a comment on the statement.
+//
+// The languages come from src/app/core/i18n/languages.json. Every one but
+// English has a catalogue <code>.json next to it, and each is checked.
+//
 //   node scripts/check-i18n.mjs                    check
 //   node scripts/check-i18n.mjs --missing          print the missing keys as JSON
 //   node scripts/check-i18n.mjs --unmarked [path]  list unmarked template text
@@ -20,8 +29,11 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import ts from 'typescript';
+
 const ROOT = 'src/app';
-const CATALOGUE = 'src/app/core/i18n/el.json';
+const I18N = 'src/app/core/i18n';
+const CATALOGUE = `${I18N}/el.json`;
 const SKIP_DIRS = new Set(['generated']);
 
 function walk(dir, out = []) {
@@ -106,6 +118,19 @@ export const ALLOW_WORDS = new Set([
   'DE',
   'EU',
   'https',
+  'GBX',
+  'IP',
+  'UK',
+  'TSX',
+  'KB',
+  'MB',
+  'GB',
+  'TWR',
+  'Calmar',
+  'Sortino',
+  'ICIR',
+  'VaR',
+  'ES',
 ]);
 
 /**
@@ -143,7 +168,8 @@ export function needsWords(text) {
   });
 }
 
-const BLOCKS = /@(else if|if|else|for|switch|case|default|defer|let|placeholder|loading|empty|boundary|error)\b/g;
+const BLOCKS =
+  /@(else if|if|else|for|switch|case|default|defer|let|placeholder|loading|empty|boundary|error)\b/g;
 
 /** Blank the control flow headers: `@if (a; as b) {`, `@let x = y;`, `@else {`. */
 function blankControlFlow(s) {
@@ -229,6 +255,98 @@ export function unmarkedTexts(source, isHtml) {
     .map(({ at, text }) => ({ line: source.slice(0, at).split('\n').length, text }));
 }
 
+/** Property keys whose value people read. */
+const READ_KEYS = new Set([
+  'label',
+  'title',
+  'message',
+  'hint',
+  'description',
+  'placeholder',
+  'caption',
+  'confirmLabel',
+  'cancelLabel',
+  'note',
+  'summary',
+  'heading',
+  'subtitle',
+  'emptyMessage',
+  'zeroNote',
+  'sub',
+  'missing',
+  'group',
+  'text',
+  'detail',
+  'reason',
+  'lead',
+  'tip',
+  'error',
+]);
+/** Test stand-ins and generated code hold no text a person reads. */
+const NOT_SHOWN = /(fixtures|testing|\.gen)\.ts$/;
+const OK = 'i18n-ok';
+/** Markup, styles, addresses, file names and code, not prose. */
+const CODE = /[<>{}#;=|\\]|^\s*\/|\w\/\w|\w-\w*-|\.\w{2,4}$|\w\(/;
+const TWO_WORDS = /[A-Za-z]{2,}[,.]? [A-Za-z]{2,}/;
+
+/** The strings an expression can turn into: both sides of ?:, ??, || and +. */
+function literalsOf(node) {
+  if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) return [node];
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) {
+    return literalsOf(node.expression);
+  }
+  if (ts.isConditionalExpression(node)) {
+    return [...literalsOf(node.whenTrue), ...literalsOf(node.whenFalse)];
+  }
+  if (ts.isBinaryExpression(node) && ['??', '||', '+'].includes(node.operatorToken.getText())) {
+    return [...literalsOf(node.left), ...literalsOf(node.right)];
+  }
+  return [];
+}
+
+/** A literal's words; the values of a template string read as `…`. */
+function wordsOf(node) {
+  if (!ts.isTemplateExpression(node)) return node.text;
+  return [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join('…');
+}
+
+/** Unmarked English in a TypeScript file's code (its templates apart). */
+export function unmarkedInCode(source, fileName = 'x.ts') {
+  if (NOT_SHOWN.test(fileName) || source.slice(0, 2000).includes(SKIP_FILE)) return [];
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const found = new Map();
+  const add = (node, { sentence = false } = {}) => {
+    for (const literal of literalsOf(node)) {
+      const text = wordsOf(literal).replace(/\s+/g, ' ').trim();
+      if (!needsWords(text) || ALLOW_TEXTS.has(text) || CODE.test(text)) continue;
+      // One lower-case word is a code or a key, not a text.
+      if (!/\s/.test(text) && !/^[A-Z]/.test(text)) continue;
+      if (sentence && !TWO_WORDS.test(text)) continue;
+      const line = file.getLineAndCharacterOfPosition(literal.getStart()).line + 1;
+      found.set(literal.getStart(), { line, text });
+    }
+  };
+  const visit = (node) => {
+    // A comment in front of it says why it stays English.
+    if (source.slice(node.getFullStart(), node.getStart(file)).includes(OK)) return;
+    if (ts.isDecorator(node) || ts.isThrowStatement(node) || ts.isTypeNode(node)) return;
+    if (ts.isPropertyAssignment(node) && READ_KEYS.has(node.name.text)) add(node.initializer);
+    if (ts.isReturnStatement(node) && node.expression) add(node.expression, { sentence: true });
+    if (ts.isTemplateExpression(node)) add(node, { sentence: true });
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const { expression: on, name } = node.expression;
+      if (on.getText() === 'console') return;
+      if (/toasts?$/i.test(on.getText())) node.arguments.slice(0, 2).forEach((a) => add(a));
+      else if (name.text === 'set' && node.arguments.length === 1) {
+        add(node.arguments[0], { sentence: true });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return [...found.values()].sort((a, b) => a.line - b.line);
+}
+
 function names(text) {
   return [...text.matchAll(/\{(\w+)\}/g)]
     .map((m) => m[1])
@@ -236,27 +354,39 @@ function names(text) {
     .join(',');
 }
 
-/** Problems for these marked texts against a catalogue. */
-export function problems(marked, catalogue) {
+/** Problems for these marked texts against one language's catalogue. */
+export function problems(marked, catalogue, language = 'Greek', path = CATALOGUE) {
   const out = [];
   for (const [text, where] of marked) {
     if (!Object.prototype.hasOwnProperty.call(catalogue, text)) {
-      out.push(`${where}: no Greek text for ${JSON.stringify(text)}`);
+      out.push(`${where}: no ${language} text for ${JSON.stringify(text)}`);
     }
   }
   for (const [key, value] of Object.entries(catalogue)) {
     if (typeof value !== 'string' || !value.trim()) {
-      out.push(`${CATALOGUE}: empty Greek text for ${JSON.stringify(key)}`);
+      out.push(`${path}: empty ${language} text for ${JSON.stringify(key)}`);
     } else if (names(key) !== names(value)) {
-      out.push(`${CATALOGUE}: the Greek for ${JSON.stringify(key)} names other values`);
+      out.push(`${path}: the ${language} for ${JSON.stringify(key)} names other values`);
     }
   }
   return out;
 }
 
+/** The languages of the console, and the catalogue of each but English. */
+function catalogues() {
+  const listed = JSON.parse(readFileSync(`${I18N}/languages.json`, 'utf8'));
+  return listed
+    .filter((l) => l.value !== 'en')
+    .map((l) => {
+      const path = `${I18N}/${l.value}.json`;
+      const language = l.value === 'el' ? 'Greek' : l.label;
+      return { language, path, texts: JSON.parse(readFileSync(path, 'utf8')) };
+    });
+}
+
 function main() {
   const args = process.argv.slice(2);
-  const catalogue = JSON.parse(readFileSync(CATALOGUE, 'utf8'));
+  const languages = catalogues();
   const marked = new Map();
   const unmarked = [];
   const scopes = args.filter((a) => !a.startsWith('--')).map((a) => a.split(/[\/]/).join('/'));
@@ -270,31 +400,37 @@ function main() {
     for (const u of unmarkedTexts(source, file.endsWith('.html'))) {
       unmarked.push(`${where}:${u.line}: ${u.text}`);
     }
+    if (file.endsWith('.ts')) {
+      for (const u of unmarkedInCode(source, where)) {
+        unmarked.push(`${where}:${u.line}: ${u.text}`);
+      }
+    }
   }
   if (args.includes('--unmarked')) {
     console.log(unmarked.join('\n'));
     console.log(`\n${unmarked.length} unmarked text(s).`);
     return;
   }
-  const found = problems(marked, catalogue);
+  const found = languages.flatMap((l) => problems(marked, l.texts, l.language, l.path));
   if (process.argv.includes('--missing')) {
-    const missing = [...marked.keys()].filter(
-      (k) => !Object.prototype.hasOwnProperty.call(catalogue, k),
+    const missing = [...marked.keys()].filter((k) =>
+      languages.some((l) => !Object.prototype.hasOwnProperty.call(l.texts, k)),
     );
     console.log(JSON.stringify(missing, null, 2));
     return;
   }
   if (found.length) {
     console.error(found.join('\n'));
-    console.error(`\n${found.length} text(s) need Greek in ${CATALOGUE} (REQ-QUAL-I18N-9).`);
+    console.error(`\n${found.length} text(s) need a translation (REQ-QUAL-I18N-9).`);
     process.exit(1);
   }
   if (unmarked.length) {
     if (!args.includes('--warn-unmarked')) {
       console.error(unmarked.join('\n'));
       console.error(
-        `\n${unmarked.length} template text(s) are not marked for Greek. Wrap each in` +
-          ` {{ '...' | t }}, or add a code word to ALLOW_WORDS (REQ-QUAL-I18N-6).`,
+        `\n${unmarked.length} text(s) are not marked for the catalogue. Wrap each in` +
+          ` {{ '...' | t }}, t('...') or msg('...'), or say why not` +
+          ` (\`i18n-ok: reason\`, ALLOW_WORDS) (REQ-QUAL-I18N-6).`,
       );
       process.exit(1);
     }

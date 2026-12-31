@@ -14,7 +14,7 @@ calendar plan) leaves that part empty and never fails the page (P49).
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
@@ -26,6 +26,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.calendars.models import DividendEvent, EarningsEvent, FilingEvent, NewsItem
 from stonks.calendars.store import CalendarStore
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.instrument")
@@ -83,7 +84,7 @@ class InstrumentOverview(BaseModel):
 
 
 def _utcnow() -> datetime:
-    return datetime.now(UTC)
+    return SYSTEM_CLOCK.now()
 
 
 class InstrumentService:

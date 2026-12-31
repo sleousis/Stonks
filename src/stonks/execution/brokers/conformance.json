@@ -11,15 +11,15 @@
   ],
   "adapters": {
     "alpaca": {
-      "source_hash": "bf1cd1ea08d785009f11d8edbcee5ede121a9dfb7f3a6ebd4e410681b7cf9d54",
+      "source_hash": "2534063e0e73db4a6dc50569b3234f20fcdd75c90e66922d89b17ebfb4d37a05",
       "passed_on": "2026-12-31"
     },
     "etoro": {
-      "source_hash": "0125ced7927d98ef99f9bda4cebec93e476e8bf299d417b46bbe541216cb904a",
+      "source_hash": "22f9c105af9a51cbb5e759b92eb410655c40ae2dcf4fad9552569a48edeb4a82",
       "passed_on": "2026-12-31"
     },
     "ibkr": {
-      "source_hash": "3ab67f01f4f7957a945212e44edbdf3f438bd12f7c6b672cfa3c6c1a9fa50034",
+      "source_hash": "25e986eaed88127ed09bbbf6096c63d24d725a4f2d5aecdd7721472813b2cdbc",
       "passed_on": "2026-12-31"
     },
     "kraken": {

@@ -63,7 +63,7 @@ The alert names the browser and the network kind, never the address. It links to
 
 A deputy can stop all trading while the owner is away, and nothing else (decision OPS12). An admin names one on the People page, or with `stonks users set-role --role deputy`. The name lives in the app only.
 
-- **Can:** read the health answer and report, what is down and the trading stops, press Stop trading for every portfolio (it also cancels the orders working at the broker, and pressing again sends the cancels again), and keep their own sign-in, second factor and data rights.
+- **Can:** read the health answer and report, what is down and the trading stops, press Stop trading for every portfolio (it also cancels the orders working at the broker, and pressing again sends the cancels again), and keep their own sign-in, second factor and data rights. When an admin asked for a practice, they can stop that one paper portfolio and say what was unclear (`/api/deputy-practice`), never one that trades real money.
 - **Cannot:** everything else. `DEPUTY_ROUTES` in `api/deps.py` is the whole list, and any other route answers 403, reads included. A test walks every route, so a new one is closed to the deputy until someone adds it there. No API tokens and no Telegram commands.
 - **Starting again** is an admin's: `POST /api/halts/{id}/resume`.
 - **Console:** one page, `/deputy`. Every other address leads there.

@@ -143,6 +143,7 @@ def make_broker(
                 portfolio_id=DEFAULT_PORTFOLIO_ID,
                 role=ibkr_role,
                 state=state,
+                lake_path=settings.lake.path,
             )
         except Exception:
             state.close()

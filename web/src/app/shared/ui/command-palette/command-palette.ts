@@ -311,7 +311,7 @@ export class CommandPalette {
       .sort((a, b) => b.score - a.score)
       .map(({ s }) => ({
         id: `strategy.${s.id}`,
-        group: 'Strategies',
+        group: msg('Strategies'),
         label: s.id,
         detail: `${statusWord(s.status)} · ${kindName(s.class_path)}`,
         run: () => void this.router.navigate(['/strategies', s.id]),
@@ -325,7 +325,7 @@ export class CommandPalette {
     return this.tickers.value().items.flatMap((i: InstrumentView) => {
       const open: PaletteItem = {
         id: `ticker.${i.id}`,
-        group: 'Tickers',
+        group: msg('Tickers'),
         label: i.id,
         detail: [i.name, i.exchange].filter(Boolean).join(' · ') || undefined,
         // Charts is every trader's page for a ticker; Data is the admins' (F68).
@@ -335,7 +335,7 @@ export class CommandPalette {
       // One tap to watch from anywhere (REQ-UX-NAV-10, ux-ease flow 6).
       const add: PaletteItem = {
         id: `watch.${i.id}`,
-        group: 'Tickers',
+        group: msg('Tickers'),
         label: t('Watch {ticker}', { ticker: i.id }),
         detail: t('Add to {list}', { list }),
         run: () => this.watchTicker(i.id),
@@ -367,7 +367,7 @@ export class CommandPalette {
       .filter((x) => x.score > 0)
       .map(({ j, title }) => ({
         id: `job.${j.id}`,
-        group: 'Recent jobs',
+        group: msg('Recent jobs'),
         label: title,
         detail: `${t(capitalize(j.status))} · ${formatAgo(j.created_at)}`,
         run: () => void this.router.navigateByUrl(jobPath(j.kind)),

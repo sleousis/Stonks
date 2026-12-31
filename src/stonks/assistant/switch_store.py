@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -203,7 +204,7 @@ def _record(row: Any) -> SwitchRecord:
         from_model=row["from_model"],
         to_model=row["to_model"],
         status=row["status"],
-        created_at=_parse(row["created_at"]) or datetime.now(UTC),
+        created_at=_parse(row["created_at"]) or SYSTEM_CLOCK.now(),
         phases={k: v for k, v in ((k, _parse(v)) for k, v in phases_raw.items()) if v},
         load_seconds=row["load_seconds"],
         placement=row["placement"],

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from stonks.accounts.audit import AuditLog
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.state import SqliteState
 
 #: No 0/O, 1/I/L: the code is read off a screen and typed on a phone.
@@ -53,7 +54,7 @@ def _iso(dt: datetime) -> str:
 
 
 def _now() -> datetime:
-    return datetime.now(UTC)
+    return SYSTEM_CLOCK.now()
 
 
 def normalize_code(code: str) -> str:
