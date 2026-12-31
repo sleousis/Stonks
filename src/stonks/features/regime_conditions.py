@@ -93,6 +93,11 @@ class RegimeCondition(BaseModel, ABC):
     def triggered(self, as_of: Any, ctx: ConditionContext) -> bool | None:
         """``True`` risk off, ``False`` risk on, ``None`` unknown."""
 
+    def history_bars(self) -> int:
+        """Bars this sign needs before it can be judged, in daily bars when
+        it reads longer ones. 0 when it reads no bars."""
+        return 0
+
     def calm_words(self) -> str:
         """When this sign does not show, as a plain clause ("the market is
         above its 200-day average"). The default names the kind."""
@@ -254,6 +259,11 @@ class PriceTrendCondition(RegimeCondition):
     interval: str = "1d"
     replay_bars: int = Field(default=252, ge=0, le=5000)
 
+    def history_bars(self) -> int:
+        # with a band the state depends on the bars it is replayed over
+        replayed = self.replay_bars if self.hysteresis > 0 else 0
+        return Interval.parse(self.interval).daily_bars(self.sma + replayed)
+
     def calm_words(self) -> str:
         daily = self.interval == "1d"
         average = f"{self.sma}-day" if daily else f"{self.sma}-bar ({self.interval})"
@@ -294,11 +304,19 @@ class RealizedVolCondition(RegimeCondition):
     bars_per_year: int = Field(default=252, ge=1, le=100_000)
     interval: str = "1d"
 
+    def _history(self) -> int:
+        """Volatilities the latest one is compared with, at most."""
+        return int(math.ceil(self.lookback_years * self.bars_per_year))
+
+    def history_bars(self) -> int:
+        needed = min(self._history(), self.bars_per_year) + self.window
+        return Interval.parse(self.interval).daily_bars(needed)
+
     def calm_words(self) -> str:
         return f"{market_words(self.ticker)} swings no more than usual"
 
     def triggered(self, as_of: Any, ctx: ConditionContext) -> bool | None:
-        history = int(math.ceil(self.lookback_years * self.bars_per_year))
+        history = self._history()
         closes = _closes(ctx, self.ticker, self.interval, as_of, history + self.window + 1)
         log_returns = log_prices(closes).diff()
         vol = log_returns.rolling(self.window, min_periods=self.window).std(ddof=1).dropna()
@@ -366,6 +384,9 @@ class HigherTimeframeCondition(RegimeCondition):
     interval: Literal["1w"] = "1w"
     base_interval: Literal["1d"] = "1d"
     ema: int = Field(default=26, ge=2, le=200)
+
+    def history_bars(self) -> int:
+        return Interval.parse(self.interval).daily_bars(self.ema)
 
     def calm_words(self) -> str:
         return f"{market_words(self.ticker)} is above its {self.ema}-week average"

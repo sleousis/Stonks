@@ -41,6 +41,18 @@ def session_edge(ticker: str, day: date, timing: str | None) -> datetime | None:
     return session.open if edge[0] == "open" else session.close
 
 
+def report_words(ticker: str, day: date, timing: str | None, zone: str | None) -> tuple[date, str]:
+    """The day of a report in ``zone`` and the words about its timing, empty
+    when unknown: ``after the close (the market closes at 21:00 Berlin
+    time)``. ``None`` keeps the exchange's day and names no clock."""
+    words = _TIMING.get(timing or "", "")
+    edge = session_edge(ticker, day, timing) if zone is not None else None
+    if edge is None or zone is None:
+        return day, words
+    clock = f"{_EDGE[str(timing)][1]} {clock_text(edge, zone)}"
+    return in_zone(edge, zone).date(), f"{words} ({clock})"
+
+
 class EarningsUpcoming(EventAlertKind):
     kind = "earnings_upcoming"
     label = "Earnings coming up"
@@ -69,19 +81,9 @@ class EarningsUpcoming(EventAlertKind):
     ) -> list[EventHit]:
         out = []
         for e in store.earnings(today, today + timedelta(days=days_ahead), tickers=tickers):
-            timing = _TIMING.get(e.before_after_market or "")
-            day = e.report_date
-            clock = None
-            if zone is not None:
-                edge = session_edge(e.ticker, e.report_date, e.before_after_market)
-                if edge is not None:
-                    day = in_zone(edge, zone).date()
-                    clock = f"{_EDGE[str(e.before_after_market)][1]} {clock_text(edge, zone)}"
+            day, timing = report_words(e.ticker, e.report_date, e.before_after_market, zone)
             body = f"{e.name or e.ticker} reports {when(day, today)}"
-            if timing and clock:
-                body += f", {timing} ({clock})."
-            else:
-                body += f", {timing}." if timing else "."
+            body += f", {timing}." if timing else "."
             out.append(
                 EventHit(
                     kind=self.kind,

@@ -115,6 +115,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `assistant/ready_notice.py` | your assistant answer or drafted order is ready | briefing | info | default | users | `assistant-ready:{turn}` |
 | `auth/notices.py` | account security notices | system | warning | high | users | none |
 | `calendars/alerts.py` | earnings, dividends and economic releases | event_alert | info | low | users | `event:{kind}:{ticker}:{date}[:{event id}]` |
+| `connections/exchange_checks.py` | an exchange key can withdraw or was not checked, or the EU register stops new buys | risk | warning, error | normal, high | users | `exchange_key:{connection id}:{day}`, `exchange_register:{exchange}:{day}` |
 | `engine/crash_guard.py` | the intraday engine crashed too often | risk | error | default | admins | `engine-crash-limit:{minute}` |
 | `engine/order_words.py` | an intraday order was rejected | order | warning | high | owner | `engine-rejected:{portfolio}:{day}:{ticker}:{side}` |
 | `engine/parity.py` | the replay of an intraday day decided something else | risk | warning | default | owner | `intraday-parity:{portfolio}:{day}` |

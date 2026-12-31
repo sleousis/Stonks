@@ -154,6 +154,8 @@ class BrokerOrderState:
     #: The fine state when the broker reports one (``status`` is the
     #: coarse one every broker gives).
     state: OrderState | None = None
+    #: The order's cumulative fee, when the broker reports it with the state.
+    fee: float = 0.0
     #: Why the broker rejected the order, in its own words (for the log).
     #: Only read when the order is rejected.
     reason: str | None = None
@@ -492,6 +494,39 @@ class QuoteSource(Protocol):
     def quotes(self, tickers: Sequence[str]) -> Mapping[str, Quote]: ...
 
 
+#: Most price levels a side that a book is read to, and most books read at
+#: once: a broker counts market depth against a small allowance (IBKR: three).
+MAX_DEPTH_LEVELS = 10
+MAX_DEPTH_TICKERS = 3
+
+
+@dataclass(frozen=True)
+class BookLevel:
+    price: float
+    size: float
+
+
+@dataclass(frozen=True)
+class OrderBook:
+    """The orders waiting at a market, the best price of each side first."""
+
+    ticker: str
+    bids: tuple[BookLevel, ...]
+    asks: tuple[BookLevel, ...]
+    #: When the broker last changed it.
+    as_of: datetime
+
+
+@runtime_checkable
+class DepthSource(Protocol):
+    """Optional capability: market depth from the login the broker trades
+    with (REQ-LEAD-TICK-5). At most :data:`MAX_DEPTH_TICKERS` books are open
+    at once and at most :data:`MAX_DEPTH_LEVELS` levels a side come back. A
+    ticker the login has no depth for is left out of the answer."""
+
+    def depth(self, tickers: Sequence[str]) -> Mapping[str, OrderBook]: ...
+
+
 @runtime_checkable
 class BorrowLocator(Protocol):
     """Optional capability: the broker's own borrow answer for short sales
@@ -536,6 +571,26 @@ class BatchFunder(Protocol):
     def prefund(self, orders: Sequence[Order], group_id: str) -> None: ...
 
 
+@dataclass(frozen=True)
+class PlanInstrument:
+    """What a plan may do with one instrument (REQ-LEAD-BUY-8)."""
+
+    allowed: bool
+    #: True only where the client owns part of the real share.
+    fractional_share: bool
+    #: Why it is refused, in plain words (``None`` when allowed).
+    reason: str | None
+
+
+@runtime_checkable
+class PlanInstrumentSource(Protocol):
+    """Optional capability: which instruments a plan may hold here. A
+    broker that also sells derivatives on a share answers it, so a plan
+    never holds one."""
+
+    def plan_instruments(self, tickers: Sequence[str]) -> Mapping[str, PlanInstrument]: ...
+
+
 #: Capability name per protocol, for logs, health and the console.
 CAPABILITIES: tuple[tuple[str, type], ...] = (
     ("order_state", OrderStateSource),
@@ -545,9 +600,11 @@ CAPABILITIES: tuple[tuple[str, type], ...] = (
     ("what_if", MarginPreviewer),
     ("executions", ExecutionSource),
     ("quotes", QuoteSource),
+    ("depth", DepthSource),
     ("open_orders", OpenOrderSource),
     ("borrow", BorrowLocator),
     ("prefund", BatchFunder),
+    ("plan_instruments", PlanInstrumentSource),
 )
 
 

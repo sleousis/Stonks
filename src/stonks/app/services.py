@@ -53,6 +53,7 @@ from stonks.app.lab_verify import LabVerifyService
 from stonks.app.lab_workers import LabWorkerService
 from stonks.app.last_known import SlowReads
 from stonks.app.live import LiveService
+from stonks.app.live_prices import LivePricesService
 from stonks.app.live_readiness import LiveReadinessService
 from stonks.app.log_view import LogViewService
 from stonks.app.manual_orders import ManualOrdersService
@@ -60,6 +61,7 @@ from stonks.app.market import MarketDataService
 from stonks.app.model_versions import ModelVersionService
 from stonks.app.notifications import NotificationsAppService
 from stonks.app.operations import OperationsService
+from stonks.app.option_strategies import OptionStrategyService
 from stonks.app.options import OptionsService
 from stonks.app.order_drafts import OrderDraftService
 from stonks.app.orders import OrdersService
@@ -73,6 +75,7 @@ from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
 from stonks.app.ranking_models import RankingModelService
+from stonks.app.raw_trades import RawTradeService
 from stonks.app.real_money import RealMoneyService
 from stonks.app.records import RecordService
 from stonks.app.reruns import RerunService
@@ -373,6 +376,9 @@ class Services:
     #: Trained ranking models, each a factor for a system (REQ-LEAD-RANK-18).
     ranking_models: RankingModelService
     options: OptionsService
+    #: Options strategies that run each day, on paper or for real
+    #: (REQ-LEAD-OPT-1).
+    option_strategies: OptionStrategyService
     calendars: CalendarService
     #: The iCalendar feed behind a revocable token (REQ-UNIV-CAL-17).
     calendar_feeds: CalendarFeedService
@@ -412,6 +418,9 @@ class Services:
     stream_host: StreamHostService = field(init=False)
     #: "Fetch data" from a chart without prices (REQ-UNIV-MKT-10).
     chart_fetch: ChartFetchService = field(init=False)
+    live_prices: LivePricesService = field(init=False)
+    #: Raw trades and quotes of a few chosen tickers (REQ-LEAD-TICK-1).
+    raw_trades: RawTradeService = field(init=False)
     #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
     engine_host: EngineHostService = field(init=False)
     intraday_setup: IntradaySetupService = field(init=False)
@@ -600,6 +609,7 @@ class Services:
             ranking=RankingService(context, runner),
             ranking_models=RankingModelService(context, runner),
             options=OptionsService(context, runner, portfolio),
+            option_strategies=OptionStrategyService(context),
             calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
@@ -634,10 +644,18 @@ class Services:
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
         host = services.stream_host
+        services.live_prices = LivePricesService(context, host)
+        host.looking = services.live_prices.looking
         services.engine_host = EngineHostService(context, host.feed)
         services.intraday_setup = IntradaySetupService(context, live_prices=lambda: host.state)
         services.price_alerts.live_prices = lambda: host.state
         services.chart_fetch = ChartFetchService(context, runner)
+        services.raw_trades = RawTradeService(
+            context,
+            runner,
+            sees_stream=services.live_prices.sees_stream,
+            following=host.following,
+        )
         return services
 
     def start(self, *, need_lake: bool = False) -> None:
@@ -690,6 +708,7 @@ class Services:
         # flight, both through the lane
         self.engine_host.stop_hosted()
         self.stream_host.stop_hosted()
+        self.live_prices.stop()
         self.backfill.stop_hosted()
         # Jobs that never started stay queued and start after the next
         # start; nothing is cancelled by a stop (section 12).

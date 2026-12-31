@@ -15,8 +15,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from datetime import date, timedelta
 
-import numpy as np
-
 from stonks.accounts.rules import AccountRuleInputs, InstrumentFacts, trading_currency
 from stonks.accounts.rules.profiles import get_profile
 from stonks.accounts.rules.settlement import load_settlements
@@ -24,6 +22,7 @@ from stonks.core.types import Order
 from stonks.execution.brokers.base import LiveAccountState, MarginPreview
 from stonks.fx import FxRates
 from stonks.production.rules._account_settings import AccountRulesSettings
+from stonks.scheduling.calendar import business_day_offset
 from stonks.store.state import SqliteState
 
 _EPS = 1e-9
@@ -61,11 +60,13 @@ def kid_flags(state: SqliteState, jurisdiction: str) -> dict[str, bool]:
 def _fills(
     state: SqliteState, portfolio_id: str, until: date
 ) -> list[tuple[str, str, float, float, date]]:
+    from stonks.production.live.practice import own_fills  # the live package imports us
+
     rows = state.sql(
         "SELECT f.ticker, o.side, f.quantity, f.price, f.filled_at FROM fills f"
         " JOIN orders o ON o.client_id = f.order_client_id"
         " WHERE f.portfolio_id = ? AND substr(f.filled_at, 1, 10) <= ?"
-        " ORDER BY f.filled_at, f.id",
+        f"{own_fills(state, portfolio_id)} ORDER BY f.filled_at, f.id",
         [portfolio_id, until.isoformat()],
     )
     return [
@@ -81,9 +82,9 @@ def _fills(
 
 
 def window_start(as_of: date, business_days: int) -> date:
-    """The first day of a window of ``business_days`` ending on ``as_of``."""
-    start = np.busday_offset(np.datetime64(as_of), -(business_days - 1), roll="backward")
-    return date.fromisoformat(str(start))
+    """The first day of a window of ``business_days`` ending on ``as_of``: US
+    sessions, since the day trade rule is a US one."""
+    return business_day_offset("US", as_of, 1 - business_days)
 
 
 def day_trades(

@@ -228,6 +228,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `sample_check`: a random sample of stored prices, splits, dividends and statement values against a second source, both match rates stored, an alert to the admins under 99% or 97% (see [EDGAR](edgar.md#sample-check-against-a-second-source)). It runs when the last run is 28 days old and skips while `[production.sample_check]` is off | Sunday 07:30 UTC | none |
 | `trial_reruns`: every strategy on trial runs again over its days on trial with today's data. It counts no look, and a past day that revised data moved is kept with its old and new value (see [Strategies](strategies/README.md#checked-again-every-week)) | Saturday 09:00 UTC | none |
 | `record_timestamps`: an outside timestamp for the newest sealed entry of each record whose owner turned them on (see Declared and sealed records); skips while none has | every hour | none |
+| `exchange_checks`: ask each crypto exchange what its connected keys may do and read the EU register of crypto firms again, stop orders where needed and alert the owner ([crypto exchanges](design/crypto-exchanges.md)); skips with no exchange connection | every 6 hours | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
 | `live_sod_check`: reconcile each live portfolio with its broker (see Live trading) | open - 60 min | none |
@@ -244,6 +245,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `stop_watch`: alerts the owner of a real-money entry with no confirmed stop an hour after its fill (see Protective stops) | every 5 minutes | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
+| `options_strategies`: one day of every running options strategy, on paper or as tickets that wait (see Options strategies that run each day); skips while none runs | close + 110 min | none |
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
@@ -263,7 +265,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `stream_final`: replace the day's streamed minutes with the vendor's final ones | 04:15 UTC daily | none |
 | `engine_stop`: ask the intraday engine to stop, and wait for it. Its working orders end then | close + 10 min | none |
 
-Session jobs run on NYSE trading days. `price_check` skips while `[production.price_check] enabled = false`. The two engine jobs skip while `[engine] enabled = false`. The two options jobs skip while `[production.options] live = false`. The IB Gateway jobs skip while `[brokers.ibkr.gateways]` is empty (the two reconcile checks also while no gateway lists a portfolio, and `live_margin` while no portfolio has a margin profile). `ingest_metadata` picks its source by itself: EODHD with a key and a paid plan in `[ensure.plans]`, else Yahoo, since the free EODHD plan has no metadata (see [Splits and dividends](#splits-and-dividends)). `ingest_prices` reads EODHD once `EODHD_API_KEY` is set, and Yahoo while it is not, so an install with no key still gets its daily bars. A `source` param picks one for good.
+Session jobs run on NYSE trading days. `price_check` skips while `[production.price_check] enabled = false`. The two engine jobs skip while `[engine] enabled = false`. While `[production.options] live = false` the two live options jobs still look after open positions and open nothing. The IB Gateway jobs skip while `[brokers.ibkr.gateways]` is empty (the two reconcile checks also while no gateway lists a portfolio, and `live_margin` while no portfolio has a margin profile). `ingest_metadata` picks its source by itself: EODHD with a key and a paid plan in `[ensure.plans]`, else Yahoo, since the free EODHD plan has no metadata (see [Splits and dividends](#splits-and-dividends)). `ingest_prices` reads EODHD once `EODHD_API_KEY` is set, and Yahoo while it is not, so an install with no key still gets its daily bars. A `source` param picks one for good.
 
 The scheduler also runs the notification delivery worker (`[scheduler].deliver_notifications`, on by default). Don't add a cron `deliver` next to it.
 
@@ -527,7 +529,7 @@ A job that sends real-money orders (`tick`, `live_submit`, `live_stops`, `algo_s
 - `running`: a scheduler heartbeated in the last few minutes (hosted or on its own), or a scheduled run is in progress. The console's Schedule page warns when none runs, since jobs then only start by hand.
 - `origin` on each recent run: `schedule`, `run_now`, or `outside` for a trading run started from the console's Orders page, the API or the CLI. Those come from `tick_runs` without a scheduled run and are named after the trading run job, so its Last run counts them. They carry the status (`succeeded`, `partial`, `failed`), the day and the tick id, never order counts.
 - `actor`, `duration_seconds` and `error` on each run: who started it (`scheduler`, `admin` for Run now, `outside`), how long it took, and the plain sentence of a failed run. A run that waited on an app job takes that job's plain error. Admins also get `error_detail`, the raw error, and `actor_name`, the admin who pressed Run now. Nobody else does.
-- `off_reason` on each job whose feature is off: `engine_off` (`[engine] enabled = false`), `live_prices_off` (`[streaming] enabled = false`), `no_intraday_portfolio` (nobody set one up), `checked_in_app` (`price_alerts_intraday`, the app checks those alerts itself), `options_off` (`[production.options] live = false`) or `no_gateway` (no `[brokers.ibkr.gateways]`). The job still fires and skips; the console folds it away from Run now.
+- `off_reason` on each job whose feature is off: `engine_off` (`[engine] enabled = false`), `live_prices_off` (`[streaming] enabled = false`), `no_intraday_portfolio` (nobody set one up), `checked_in_app` (`price_alerts_intraday`, the app checks those alerts itself), `options_off` (`[production.options] live = false`), `no_option_strategies` (no options strategy runs) or `no_gateway` (no `[brokers.ibkr.gateways]`). The job still fires and skips; the console folds it away from Run now.
 
 ## Lab worker
 
@@ -964,12 +966,15 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 | `crosses_above` | The price moves up through `level` since the last check. |
 | `crosses_below` | The price moves down through `level`. |
 | `moves_pct` | The price moved at least `pct` percent, up or down, over the last `window_days` days. It fires when that becomes true, not every day it stays true. |
+| `earnings_within` | The company reports earnings within `days_ahead` days (1 to 30). |
+| `ex_dividend_within` | The ticker goes ex-dividend within `days_ahead` days (1 to 30). |
 
 - The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
 - Every alert reads the daily close. Each rule says when it is checked (40 minutes after the session close by default, from the job's own schedule), and a firing ends with "on the close of DATE". The alerts of the data key's holder are also checked on real-time prices every few seconds while the market is open (`price_alerts/live.py`), and such a firing names the time.
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
 - A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
+- An event rule (`earnings_within`, `ex_dividend_within`) reads the [calendars](calendars.md), not prices, and works for any ticker, held or not. It fires once per event, so `every` has no cooldown. When an earnings date it told you about moves, you get one update with the new date, also after a one-time rule turned itself off. A rule you switched off yourself stays quiet.
 - An alert on a ticker with no close in the last 7 days cannot fire. Its owner gets one notice a week that names those tickers.
 - Manage rules in the console, over MCP or the API (`/api/price-alerts`), or from the shell:
 
@@ -977,6 +982,7 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_above --level 250
 uv run stonks price-alerts create --user you@example.com --watchlist wl_... --condition moves_pct --pct 8 --window-days 5
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_below --level 180 --trigger every --cooldown-hours 48 --ends 2027-06-30
+uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition earnings_within --days-ahead 7 --trigger every
 uv run stonks price-alerts list|events --user you@example.com
 uv run stonks price-alerts run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```
@@ -987,6 +993,7 @@ A saved screen can alert its owner when names start to match it (roadmap 23.17).
 
 - The `screen_alerts` job runs after the price update. A `daily` alert runs on every run, a `weekly` one on its weekday. When that weekday is a market holiday on the job's calendar, the alert runs on the next trading day of the same week. Each alert runs at most once a day, so a rerun sends nothing twice.
 - The first run stores the matches and sends nothing. Later runs send the names that were not in the last run's matches. Names that stop matching drop out, so they alert again if they come back.
+- An alert can also tell its owner about the names that dropped out (`notify_dropped`, off until you turn it on per alert). New names and drop-outs of one run come in one message.
 - Alerts go to the owner through the notification router in the `screen_alert` category, with its own switch per channel in Settings.
 - A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run. The third failure in a row tells the owner once in the feed, with the error. The alert shows its last run time and last error.
 - Alerts of a disabled person, or of a person whose role can no longer manage alerts, stop and say so on the alert.
@@ -996,7 +1003,7 @@ A saved screen can alert its owner when names start to match it (roadmap 23.17).
 - The message says it is a research match, not a signal to trade.
 
 ```bash
-uv run stonks screener alert SCREEN_ID [--weekly fri] [--off] [--user you@example.com]
+uv run stonks screener alert SCREEN_ID [--weekly fri] [--dropped] [--off] [--user you@example.com]
 uv run stonks screener alerts | alert-events | alert-delete SCREEN_ID
 uv run stonks screener alerts-run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```
@@ -1056,6 +1063,8 @@ History from before a broker connection existed comes in from a CSV statement.
 - **eToro account statement.** On eToro open Settings, Account, Account statement. Download it, open the Account Activity sheet and save it as CSV. eToro gives symbols, not ISINs, so instruments stay by symbol, and every opening reads as a buy.
 
 Import them like a DEGIRO file (`uv run stonks imports commit Statement.csv --new "IBKR" --currency EUR`). A row a broker sync already brought, with the same day, instrument, quantity and price (or amount), is a duplicate and is not written. An imported row that a later sync of the same portfolio brings counts once in returns and the behaviour report.
+
+A statement file from the same broker can also go into the portfolio a connection syncs (`--portfolio PF_ID`). Only deposits and withdrawals are read, and only those the synced cash bears out around that day. Trades and dividends keep coming from the sync. This is the way to confirm a deposit a broker's API does not list, as at eToro (see [returns and cash flows](#returns-and-cash-flows)). Typing one by hand stays refused.
 
 ## Telegram
 
@@ -1396,7 +1405,7 @@ To see whether a model can build a strategy from words, run `uv run stonks assis
 
 ## Broker connections
 
-Connections sync a user's broker accounts: positions, cash and activities, into a linked `broker` portfolio. A provider that can trade (`ibkr`, and `etoro` once an admin turns its trading on) also places the orders of that portfolio's auto and approve books, the manual orders placed there and the suggested orders its owner approves, at the portfolio's stage. Alerts only and Paper follows never place an order at a broker, and a provider that only reads (`snaptrade`, `alpaca` here) never places one. The console's Broker connections page says this on every provider card and under "When Stonks trades". Providers are `alpaca`, `snaptrade`, `ibkr` (an IB Gateway named in `[brokers.ibkr.gateways]`, see [Live trading](#live-trading)), `etoro` (see [eToro](#etoro)) and the fakes for tests. No provider works until an admin enables it.
+Connections sync a user's broker accounts: positions, cash and activities, into a linked `broker` portfolio. A provider that can trade (`ibkr`, and `etoro` or `kraken` once an admin turns its trading on) also places the orders of that portfolio's auto and approve books, the manual orders placed there and the suggested orders its owner approves, at the portfolio's stage. Alerts only and Paper follows never place an order at a broker, and a provider that only reads (`snaptrade`, `alpaca` here) never places one. The console's Broker connections page says this on every provider card and under "When Stonks trades". Providers are `alpaca`, `snaptrade`, `ibkr` (an IB Gateway named in `[brokers.ibkr.gateways]`, see [Live trading](#live-trading)), `etoro` (see [eToro](#etoro)), `kraken` (see [Crypto exchanges](#crypto-exchanges)) and the fakes for tests. No provider works until an admin enables it.
 
 ```bash
 export STONKS_SECRET_KEYS="$(uv run python -m stonks.security keygen 2>/dev/null)"   # once; keep it secret
@@ -1442,6 +1451,23 @@ orders_per_minute = 10     # opens, closes and cancels, eToro allows 20
 - A `429` from eToro backs off and retries. After that the sync moves to later, or the order counts as a broker outage.
 - Keys go stale after their expiry date. The sync then fails as an auth error, the connection shows Needs attention, and auto books on it pause. Make a new key and connect again.
 - If a key leaks, delete it in eToro at once, tell eToro within 24 hours as its terms ask, and disconnect the connection in Stonks.
+
+### Crypto exchanges
+
+Kraken spot is the first exchange (REQ-LEAD-COIN-5 to -9). How it is built and what each check does is in [crypto exchanges](design/crypto-exchanges.md).
+
+1. An admin adds `kraken` to `[connections].enabled_providers` (or `STONKS_CONNECTIONS_ENABLED_PROVIDERS`).
+2. The trader makes a key at Kraken for Stonks alone, with every withdrawal permission off, and connects it on Broker connections or with `STONKS_CONNECT_API_KEY` and `STONKS_CONNECT_PRIVATE_KEY`. A key that can withdraw is refused and not stored.
+3. Orders stay off until an admin sets `[connections.crypto] trading = true`. Kraken has no test account, so the portfolio then practises in Stonks for 20 clean sessions before a real buy ([practice](design/crypto-exchanges.md#practice)).
+
+When orders stop there, the connection's page and the alert say why:
+
+| What happened | What stops | What to do |
+|---|---|---|
+| The key can now withdraw | every new order | Take the permission off at Kraken, then press Check again |
+| Kraken did not say what the key may do for a day | new buys | Wait, or make a new key |
+| The company is not on the EU register | new buys | Sell or move the coins yourself |
+| The register could not be read for a day | new buys | Check that the server can reach `esma.europa.eu` |
 
 ## Manual orders
 
@@ -1604,8 +1630,11 @@ Every portfolio has a live stage (roadmap 19.9):
 
 ```mermaid
 flowchart LR
-  A["Simulated (sim_paper)"] --> B["Broker paper (broker_paper)"] --> C["Real money, small (live_small)"] --> D["Real money, full (live_scale)"]
+  A["Simulated (sim_paper)"] --> R["Broker read-only (gateway_readonly)"] --> B["Broker paper (broker_paper)"] --> C["Real money, small (live_small)"]
+  R --> P["Practice (exchange_practice)"] --> C --> D["Real money, full (live_scale)"]
 ```
+
+A portfolio takes one of the two middle stages. An exchange with no paper account, such as Kraken, has Practice: Stonks fills the orders at the exchange's prices and sends nothing.
 
 The console shows the words, the API and the CLI the ids in brackets. Only the two Real money stages move real money, and only there does the console use brass and the LIVE stamp.
 
@@ -1623,6 +1652,7 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order, with its earliest date
 uv run stonks live stage promote PORTFOLIO --to broker_paper --reason "..."   # asks you to type the stage
 uv run stonks live stage demote PORTFOLIO --to sim_paper --reason "..."
+uv run stonks live stage check-orders PORTFOLIO [--ticker BTC-EUR.CC]   # at Practice: the exchange reads one smallest buy per order type and places nothing
 uv run stonks live preview PORTFOLIO
 uv run stonks live record PORTFOLIO   # the real-money record next to its test, with every change by date
 ```
@@ -1677,6 +1707,7 @@ These risk rules act on books at a real broker and never drop a closing order. T
 | `capital_ramp` | `enabled` | Gross exposure capped at the owner's allocation and the account's net liquidation value. |
 | `live_notional_caps` | `max_order_notional`, `max_day_notional`, `max_user_day_notional`, `max_global_day_notional` | Opening orders clipped per order and per day. |
 | `live_share_caps` | `max_order_shares`, `per_instrument` | Opening orders clipped to a share count per order (REQ-EXEC-SAFE-11). The default of 1,000 shares can never be unset, and `per_instrument` only lowers it for named instruments. |
+| `first_real_orders` | none, always on | At an exchange with no test account, opening orders are cut to the exchange's smallest size until 10 real orders have filled. |
 | `price_band` | `band_pct`, `nbbo_band_pct`, `delayed_band_pct`, `max_gap_pct` | Every order gets a collared limit. An opening order is dropped when the price moved too far since the decision. |
 | `max_orders_per_run` | `max_opening_orders`, `max_closing_orders` | Opening orders over the limit are dropped. Too many closes open a `runaway` halt. |
 | `account_rules` | `enabled`, `settlement_days`, `pdt_*`, `wash_sale_window_days`, `short_disclosure_threshold` | The account rules below. |
@@ -2168,6 +2199,8 @@ uv run stonks cash-flows list --user you@example.com
 uv run stonks cash-flows reverse ID [--note ...] --user you@example.com   # correct a mistake
 ```
 
+**Cash that went up with no deposit.** A sync can bring more cash than the trades, dividends and flows of the day explain. Stonks shows it as Cash went up, not confirmed as a deposit. It is left out of profit and out of net deposits, and every return over that day says Not final (`unconfirmed_inflows`, `not_final`). The next sync that lists the deposit or the broker's statement file settles it. The risk rules and halts keep reading confirmed flows only.
+
 A flow is never edited or deleted. To correct one, reverse it: a second entry dated today takes the same money back, linked to the first (`reverses_id`), and the audit log gets a row. It is dated today because the daily values since the mistake already hold the money. An entry is reversed once, and a reversal is not reversed: record a new deposit or withdrawal instead.
 
 Books history (Insights, Books history, or `GET /api/portfolios/{id}/books-history`) lists every flow, correction, tax setting change, lot pick, statement import and undo of a portfolio, with who, when and the values before and after. It reads the append-only audit log.
@@ -2259,7 +2292,7 @@ uv run stonks tca calibrate --interval 1m --end 2026-09-25 [--start 2026-09-01] 
 
 ## Options research
 
-Options are research only for now: chains in the lake, pricing, backtests and validation. Nothing in the tick trades them.
+Chains in the lake, pricing, backtests and validation. Nothing in the tick trades options. A strategy can run each day on paper and later with real money (below).
 
 ```bash
 uv run stonks options ingest --underlyings AAPL.US,MSFT.US --since 2025-01-01   # EODHD options
@@ -2273,11 +2306,11 @@ EODHD serves US options as a separate Marketplace subscription (not part of All-
 
 ## Live options
 
-Live options at IBKR (roadmap 17.8) are built and off. Turn them on only after live stock trading is stable and the IBKR options data add-on (OPRA) is bought. An option order opens only when all three hold:
+Live options at IBKR (roadmap 17.8) are off in every portfolio until its own trader turns them on. Do that only after live stock trading is stable and the IBKR options data add-on (OPRA) is bought. An option order opens only when all three hold:
 
-1. `[production.options] live = true` (the admin's switch).
+1. its trader set an options approval level above `none` on the Real-money settings page, with a reason and a fresh code.
 2. the portfolio is at stage `live_small` or higher.
-3. its owner set an options approval level above `none` on the Real-money settings page, with a reason and a fresh code.
+3. no admin has turned options off for the whole install. `[production.options] live` is true by default. An admin can only set it to false, which stops every new position and never a close.
 
 | Level | May open |
 |-------|----------|
@@ -2298,7 +2331,7 @@ It uses the same `STONKS_IBKR_HOST`, `STONKS_IBKR_PORT` and `STONKS_IBKR_ACCOUNT
 
 ```toml
 [production.options]
-live = false
+live = true                   # false: nobody opens an option position
 collar_share = 0.0            # limit at the mid, 1.0 at the touch. Never market orders.
 max_spread_pct = 0.5          # no order on a quote wider than this share of its mid
 auto_approve_closes = false   # every option order waits for a person
@@ -2319,6 +2352,25 @@ watch_band = 0.01
 - `options_expiry_watch` runs an hour before the close. A short option that expires today, still held and in or near the money, sends a high urgency alert. It never sends an order. Close it by hand from the ticket, or in TWS.
 - A quote with no bid and ask, or one too wide, makes no order. The job reports it, and the watch still alerts on expiry day.
 - Shares an assignment or exercise delivers are booked at the strike and belong to no strategy. Keep them or sell them with a manual order.
+
+## Options strategies that run each day
+
+An options strategy runs on paper first and with real money only once it has shown enough (REQ-LEAD-OPT-1 to -5). The `options_strategies` job runs after the day's chains are stored.
+
+```bash
+uv run stonks options paper-start vertical_spread --user EMAIL --underlyings AAPL.US   # a paper portfolio of its own
+uv run stonks options runs --user EMAIL                      # each run and what it still needs
+uv run stonks options paper-stop RUN --user EMAIL --reason "..."
+uv run stonks options paper-day [--as-of YYYY-MM-DD]         # the day's pass by hand
+```
+
+- **It needs stored chains.** Turn on the `options_chain_snapshot` job. A day counts only when every underlying had real stored quotes that day. Generated chains never count. A chain is a snapshot after the close, so paper fills are next-day fills on those quotes.
+- **On paper** the orders go through the same tickets, pricing, risk rules and submit step as real ones, and the system approves them. They fill at their limit when the next day's quotes reach it, with fees. Assignments and expiries are booked. A stock split stops the run, because a paper book cannot follow the changed contracts.
+- **A day is a closed US session** since the strategy started. `paper-day` before the close, on a holiday or for an earlier date does nothing and says why.
+- **When you stop one** nothing new opens. What it holds still closes before its expiry, on paper too, and those days do not count as evidence.
+- **Real money** needs three things for the same strategy, settings and underlyings: the newest validated backtest passed on at least 60 days of real quotes, 20 paper days counted, and one option it opened on paper reached its expiry. The portfolio's own trader then starts it on the Real-money settings page with a reason and a fresh code. Each order waits as a ticket. The evidence is checked again right before an order is sent.
+- **The worst loss is known before entry.** The ticket shows it in euro, with the cash or shares that cover it. An order whose loss has no limit, is not covered or cannot be turned into euro is refused. A strategy never uses the `naked` level and never buys shares in a real account.
+- **Key information documents.** A retail account in the EU or the UK buys an option only when the trader has recorded that the broker has the document for that underlying. When the broker itself refuses an order for want of one, Stonks remembers it and sends no more buys there until the trader records a newer answer. Sells and closes need none. This follows brokers' published practice and is not legal advice.
 
 ## Settings in the console
 

@@ -8,6 +8,7 @@ import {
   applyPlanDraft,
   catchUpPlanDate,
   changePlan,
+  choosePlanMoney,
   createPlan,
   discardPlanDraft,
   getPlan,
@@ -17,11 +18,21 @@ import {
   previewPlan,
   rebalancePlan,
   replayPlan,
+  setPlanWholeFund,
 } from './generated/sdk.gen';
-import type { PlanCreate, PlanLineMark, PlanPreviewAsk, PlanTerms } from './models';
+import type {
+  PlanCreate,
+  PlanLineMark,
+  PlanMoneyChoice,
+  PlanPreviewAsk,
+  PlanTerms,
+} from './models';
 
 /** What a tap on a plan does: pause, resume, skip the next date or end. */
 export type PlanAction = 'pause' | 'resume' | 'skip' | 'end';
+
+/** What to do with a date whose money never reached the broker. */
+export type MoneyChoice = NonNullable<PlanMoneyChoice['choice']>;
 
 /** Your regular investing plans, their dates and the lists you mark. */
 @Injectable({ providedIn: 'root' })
@@ -66,6 +77,16 @@ export class PlansService {
   /** Buy a missed date after all (once). */
   catchUp(id: string, dueDate: string) {
     return unwrap(catchUpPlanDate({ path: { plan_id: id, due_date: dueDate } }));
+  }
+
+  /** What a date missed for want of money does: skip it, buy with what is there, or wait. */
+  chooseMoney(id: string, dueDate: string, choice: MoneyChoice) {
+    return unwrap(choosePlanMoney({ path: { plan_id: id, due_date: dueDate }, body: { choice } }));
+  }
+
+  /** Your yes that one broad fund may be the whole plan, or its end. */
+  wholeFund(id: string, ticker: string, yes: boolean) {
+    return unwrap(setPlanWholeFund({ path: { plan_id: id }, body: { ticker, yes } }));
   }
 
   /** What you did with a line. The page shows a question about a split itself. */

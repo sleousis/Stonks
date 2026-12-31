@@ -259,13 +259,14 @@ def reconcile_order(
             f"order {client_id}: the broker reports {target} but the ledger has {current}"
         )
     with state.transaction():
-        booked_qty, booked_notional = _booked(state, client_id)
+        booked_qty, booked_notional, booked_fee = _booked(state, client_id)
         fill = (
             delta_fill(
                 broker_state,
                 recorded_quantity=booked_qty,
                 recorded_notional=booked_notional,
                 filled_at=broker_state.updated_at or now,
+                fee=max(broker_state.fee - booked_fee, 0.0),
             )
             if book_fill
             else None
@@ -457,13 +458,14 @@ def _within_grace(updated_at: object, now: datetime) -> bool:
     return abs(now - written) < NEVER_ARRIVED_GRACE
 
 
-def _booked(state: SqliteState, client_id: str) -> tuple[float, float]:
+def _booked(state: SqliteState, client_id: str) -> tuple[float, float, float]:
+    """The quantity, notional and fee already booked for the order."""
     row = state.sql(
-        "SELECT COALESCE(SUM(quantity), 0) AS qty, COALESCE(SUM(quantity * price), 0) AS notional"
-        " FROM fills WHERE order_client_id = ?",
+        "SELECT COALESCE(SUM(quantity), 0) AS qty, COALESCE(SUM(quantity * price), 0) AS notional,"
+        " COALESCE(SUM(fee), 0) AS fee FROM fills WHERE order_client_id = ?",
         [client_id],
     )[0]
-    return float(row["qty"]), float(row["notional"])
+    return float(row["qty"]), float(row["notional"]), float(row["fee"])
 
 
 # ---- execution path (roadmap 19.1) ----------------------------------------------
@@ -557,7 +559,7 @@ def _fill_by_exec(state: SqliteState, exec_id: str, portfolio_id: str) -> Any:
 
 def _status_from_booked(state: SqliteState, client_id: str, now: datetime) -> int:
     order = state.sql("SELECT quantity FROM orders WHERE client_id = ?", [client_id])[0]
-    booked, _ = _booked(state, client_id)
+    booked, _, _ = _booked(state, client_id)
     status: OrderState = (
         "filled" if booked >= float(order["quantity"]) - QTY_EPSILON else "partially_filled"
     )

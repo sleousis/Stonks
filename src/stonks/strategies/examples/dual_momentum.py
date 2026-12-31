@@ -58,6 +58,7 @@ _TICKER_PARAMS = ("us_equity", "ex_us_equity", "cash", "bond")
 
 class DualMomentum(BaseStrategy):
     id = "dual_momentum"
+    decides = "monthly"
     title = "Dual momentum"
     summary = (
         "Holds US or world stocks, whichever rose more over the past year, while they beat "
@@ -159,7 +160,7 @@ class DualMomentum(BaseStrategy):
         as_of: Any,
     ) -> list[Order]:
         day, _ = session_cutoff(as_of)
-        if not is_quarter_rebalance_day(day, _MONTHLY):
+        if not is_quarter_rebalance_day(day, _MONTHLY, portfolio.last_decided):
             return []
         signals = {t: 1.0 for r, t in my_picks if r > 0}
         inp = ConstructionInput(

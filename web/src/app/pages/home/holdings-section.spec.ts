@@ -7,6 +7,7 @@ import { provideApi } from '../../api/provide-api';
 import { activeLanguage } from '../../core/i18n/language';
 import { loadGreek } from '../../core/i18n/translate';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { latest, showLatestPrices } from '../../../testing/live-prices';
 import { book } from '../../../testing/portfolio-fixtures';
 import { HoldingsSection } from './holdings-section';
 import { HomeStore } from './home-store';
@@ -113,6 +114,19 @@ describe('HoldingsSection', () => {
     expect(bars[1]).toBeCloseTo(1.5);
   });
 
+  it('marks the part below one share that only the broker sells (REQ-LEAD-BUY-10)', async () => {
+    const el = await render(
+      portfolio([
+        position({ ticker: 'SXR8.XETRA', quantity: 3.3512, sell_at_broker: 0.3512 }),
+        position({ ticker: 'MSFT.US', quantity: 2 }),
+      ]),
+    );
+    const [part, whole] = [...el.querySelectorAll('.holdings li')].map((r) => r.textContent!);
+    expect(part).toContain('3.3512 shares');
+    expect(part).toContain('Sell this part at your broker: 0.3512');
+    expect(whole).not.toContain('Sell this part');
+  });
+
   it('rounds paper shares to two decimals (NB-14)', async () => {
     const el = await render(portfolio([position({ quantity: 139.9214, market_value: 139.92 })]));
     expect(el.querySelector('.qty')?.textContent).toBe('139.92 shares');
@@ -148,5 +162,23 @@ describe('HoldingsSection', () => {
   it('says how holdings arrive when there are none', async () => {
     const el = await render(portfolio([]));
     expect(el.textContent).toContain('No holdings yet');
+  });
+
+  it('shows the latest price with its age, and the close where there is none (REQ-LEAD-LIVE-5)', async () => {
+    showLatestPrices(latest(), latest({ ticker: 'VOD.LSE', price: 7250, currency: 'GBX' }));
+    const el = await render(
+      portfolio([
+        position({ ticker: 'AAPL.US', market_value: 300 }),
+        position({ ticker: 'VOD.LSE', market_value: 200, currency: 'GBP' }),
+        position({ ticker: 'MSFT.US', market_value: 100 }),
+      ]),
+    );
+    const last = [...el.querySelectorAll('.last')].map((x) => x.textContent?.replace(/\s+/g, ' '));
+    expect(last.find((x) => x?.includes('$105.00'))).toContain('Real time, Cboe only, 3 s ago');
+    // Pence on the market, pounds beside the pounds the holding is worth.
+    expect(last.some((x) => x?.includes('£72.50'))).toBe(true);
+    expect(el.querySelectorAll('.last app-live-price .age')).toHaveLength(2);
+    // The value stays the closing one.
+    expect(el.textContent).toContain('300.00');
   });
 });

@@ -25,9 +25,10 @@ from typing import Self
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.stream import Heartbeat, QuoteTick, StreamEvent
 from stonks.execution.brokers.base import BrokerError, LiveTradingRefusedError, QuoteSource
-from stonks.execution.brokers.ibkr.factory import connect_ibkr
+from stonks.execution.brokers.ibkr.factory import connect_ibkr, pick_gateway
 from stonks.streaming.base import (
     StreamAuthError,
+    StreamConfigError,
     StreamContext,
     StreamDisconnectedError,
     StreamingSource,
@@ -60,9 +61,21 @@ class IbkrQuoteStream(StreamingSource):
     @classmethod
     def from_settings(cls, ctx: StreamContext) -> Self:
         cfg = ctx.settings.streaming.ibkr
+        try:
+            name, gateway = pick_gateway(ctx.settings.brokers.ibkr, gateway=cfg.gateway)
+        except BrokerError:  # none fits: the connection below says why
+            name, gateway = cfg.gateway, None
+        if gateway is not None and (gateway.owner is not None or gateway.claimable):
+            # Its prices are that person's alone (REQ-LEAD-LIVE-8), and this
+            # stream feeds everyone's bars. ``app/personal_prices.py`` shows
+            # them to the person.
+            raise StreamConfigError(
+                f"the gateway {name!r} is a person's own login, so its prices cannot feed the"
+                " shared stream"
+            )
         broker = connect_ibkr(
             ctx.settings.brokers.ibkr,
-            gateway=cfg.gateway,
+            gateway=name,
             role="stream",
             state=ctx.state,
             clock=ctx.clock,

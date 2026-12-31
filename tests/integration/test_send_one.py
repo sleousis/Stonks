@@ -178,11 +178,15 @@ def _ticket(request) -> Flow:
 
 
 def _combo(request) -> Flow:
+    from stonks.accounts.rules import AccountProfile
+    from stonks.accounts.rules.profiles import set_profile
     from stonks.execution.brokers.ibkr.broker import IbkrBroker
     from tests.integration.test_options_live_flow import PID, submit
     from tests.integration.test_options_live_unknown import approved, spread
 
     state, gateway = request.getfixturevalue("live_book"), request.getfixturevalue("gw")
+    # a US account needs no key information document to buy an option
+    set_profile(state, AccountProfile(PID, "us"), actor="user:usr_owner")
     approved(state, spread("a1", "AAPL.US", 185, 180))
     hooks = _patched(request.getfixturevalue("monkeypatch"), IbkrBroker, "place_combo")
     return Flow(state, PID, lambda: submit(state, gateway), hooks)

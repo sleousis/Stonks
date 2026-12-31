@@ -6,7 +6,8 @@ bars the inner strategy was "in" (its ``estimate_return`` is not ``None``).
 signals over it, their memo and when the memo is thrown away.
 
 Signals are memoised per lake and bar, so stepping bar by bar costs one new
-inner call per bar. ``fit`` forgets them: a refitted inner strategy may say
+inner call per bar, and a strategy that ranks a whole universe ranks each
+replayed day once for all names. ``fit`` forgets them: a refitted inner strategy may say
 something else on the same bars.
 """
 
@@ -19,7 +20,13 @@ from typing import Any, ClassVar, cast
 import pandas as pd
 
 from stonks.core.interval import Interval
-from stonks.strategies._common import LakeBarCaches, memo_scope
+from stonks.strategies._common import (
+    REPLAY_NOW,
+    LakeBarCaches,
+    asks_past_days,
+    days_asked,
+    memo_scope,
+)
 from stonks.strategies._wrapping import InnerStrategyWrapper
 
 
@@ -33,6 +40,8 @@ class SignalReplayWrapper(InnerStrategyWrapper):
     def __init__(self, params: Any) -> None:
         super().__init__(params)
         self._bar_caches = LakeBarCaches()
+        #: Days the last replay asked the inner strategy about.
+        self._asked = 0
         self._forget_signals()
 
     def _forget_signals(self) -> None:
@@ -56,7 +65,21 @@ class SignalReplayWrapper(InnerStrategyWrapper):
         if bars.empty:
             return bars, []
         memo = self._memo(lake)
-        return bars, [self._inner_on(ticker, ts, lake, memo) for ts in bars["timestamp"]]
+        stamps = list(bars["timestamp"])
+        # The names replay one after the other over about the same days, so a
+        # strategy that ranks them all keeps those days (one ranking a day).
+        # Under a wrapper that replays itself, each of its days asks for a
+        # window of its own.
+        new = sum(memo is None or (ticker, ts) not in memo for ts in stamps)
+        self._asked = REPLAY_NOW - 1 + (len(stamps) if asks_past_days() else new)
+        with days_asked(self._asked):
+            return bars, [self._inner_on(ticker, ts, lake, memo) for ts in stamps]
+
+    def _estimate_inner(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+        """The inner strategy's estimate of the decision itself. Asked after
+        a replay it keeps the replayed days for the next name."""
+        with days_asked(self._asked):
+            return self._inner.estimate_return(ticker, as_of, lake)
 
     def _memo(self, lake: Any) -> dict | None:
         try:

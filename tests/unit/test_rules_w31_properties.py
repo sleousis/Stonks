@@ -183,12 +183,15 @@ def test_rules_run_in_the_documented_order():
     assert names[:3] == W31
     caps_then_ours = names[names.index("max_weight_per_asset_class") + 1 :]
     # account_rules and max_orders_per_run are live safeguards (roadmap 19.6, 19.7),
-    # intraday_order_rate the intraday order cap (roadmap 21.3.2)
+    # intraday_order_rate the intraday order cap (roadmap 21.3.2),
+    # first_real_orders the smallest size at a new exchange (REQ-LEAD-COIN-18),
+    # after every rule that drops a small order
     assert caps_then_ours == [
         *W31_ORDER,
         "cash_buffer",
         "account_rules",
         "min_order_notional",
+        "first_real_orders",
         "intraday_order_rate",
         "max_orders_per_run",
     ]

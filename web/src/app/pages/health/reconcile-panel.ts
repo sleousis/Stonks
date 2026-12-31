@@ -3,7 +3,13 @@ import { RouterLink } from '@angular/router';
 
 import { LiveService } from '../../api/live.service';
 import type { DriftItemView, ReconcileReportView } from '../../api/models';
-import { formatAgo, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import {
+  formatAgo,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatQuantity,
+} from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -197,6 +203,27 @@ const CASH_KINDS = new Set(['cash', 'settled_cash', 'rules_mismatch', 'statement
                   }}
                 </p>
               }
+              @if (parts(r); as list) {
+                @if (list.length) {
+                  <div class="parts">
+                    <p>{{ 'Sell this part at your broker' | t }}</p>
+                    <ul role="list">
+                      @for (p of list; track p.ticker) {
+                        <li>
+                          <span class="ticker">{{ p.ticker }}</span>
+                          <span class="num">{{ p.part }}</span>
+                        </li>
+                      }
+                    </ul>
+                    <p class="muted">
+                      {{
+                        "Your broker's API sells whole shares only. These parts are yours, and never a difference."
+                          | t
+                      }}
+                    </p>
+                  </div>
+                }
+              }
               @if (externalCount(r); as n) {
                 <p class="muted num-text">
                   {{ '{n} of your own holdings or orders in the account, kept apart.' | t: { n } }}
@@ -280,6 +307,23 @@ const CASH_KINDS = new Set(['cash', 'settled_cash', 'rules_mismatch', 'statement
       margin: 0 var(--space-2);
       font-family: var(--font-mono);
     }
+    .parts p {
+      margin: 0;
+    }
+    .parts ul {
+      display: grid;
+      gap: var(--space-1);
+      max-width: 22rem;
+      margin: var(--space-1) 0;
+      padding: 0;
+      list-style: none;
+    }
+    .parts li {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-1) var(--space-4);
+    }
     .problem {
       overflow-wrap: anywhere;
     }
@@ -303,6 +347,12 @@ export class ReconcilePanel {
   protected readonly difference = differenceText;
   protected readonly cause = causeWords;
   protected readonly when = (at: string) => `${formatAgo(at)}, ${formatDateTime(at)}`;
+  /** Parts below one share only the broker can sell (REQ-LEAD-BUY-10). */
+  protected readonly parts = (r: ReconcileReportView) =>
+    Object.entries(r.external.fractions ?? {}).map(([ticker, part]) => ({
+      ticker,
+      part: formatQuantity(part),
+    }));
   protected readonly externalCount = (r: ReconcileReportView) =>
     Object.keys(r.external.positions).length + r.external.orders.length;
 

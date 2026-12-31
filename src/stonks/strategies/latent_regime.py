@@ -134,6 +134,10 @@ class LatentRegimeFilter(InnerStrategyWrapper):
             weakref.WeakKeyDictionary()
         )
 
+    def own_history_bars(self) -> int:
+        bars = max(int(self.params["fit_bars"]), int(self.params["filter_bars"]))
+        return self._interval().daily_bars(bars + 1)
+
     def data_tickers(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys([*super().data_tickers(), str(self.params["regime_ticker"])]))
 

@@ -23,10 +23,10 @@ they're running in a backtest or in paper-mode production. Key properties:
 - buys larger than the buying power (after costs) are scaled down to the
   largest affordable quantity; only an affordable quantity <= 0 is
   rejected. Buying power is cash less sale proceeds that haven't settled:
-  with ``settlement_days=n`` (a cash account, T+n business days) a sale's
-  proceeds are credited to cash at once (equity is unchanged) but can't pay
-  for a buy until ``n`` business days after the sale. ``0`` (default)
-  settles at once.
+  with ``settlement_days=n`` (a cash account, T+n) a sale's proceeds are
+  credited to cash at once (equity is unchanged) but can't pay for a buy
+  until ``n`` sessions of the ticker's exchange after the sale. ``0``
+  (default) settles at once.
 - fills are timestamped with the simulated ``as_of`` passed to
   ``set_prices`` (plain dates become UTC midnight, naive datetimes are
   treated as UTC); wall-clock ``now`` is used only when no ``as_of`` is set
@@ -77,8 +77,6 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Literal
 
-import numpy as np
-
 from stonks.backtest.calendar import calendar_for
 from stonks.backtest.costs import CostModel, FixedCostModel, Trade, TradeCost
 from stonks.backtest.fills import (
@@ -90,6 +88,7 @@ from stonks.backtest.fills import (
     MarketStatsSpec,
     triggered_price,
 )
+from stonks.core.instruments import market_of
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass, Fill, Order, Portfolio
 from stonks.execution.borrow import DAY_COUNT, BorrowSource, FlatBorrow, daily_fee
@@ -159,10 +158,12 @@ class SimulatedBroker:
         #: Book currency per unit of the instrument's (``set_prices(rates=)``).
         self._rates: dict[str, float] = {}
         self._unfilled: dict[str, float] = {}
+        #: Half spread of the recorded quote an order fills against, in bps.
+        self._quoted: dict[str, float] = {}
         #: Good till cancelled stops waiting for a bar that reaches them.
         self._resting: dict[str, Order] = {}
         #: (settlement date, proceeds) of sales not yet settled.
-        self._unsettled: list[tuple[np.datetime64, float]] = []
+        self._unsettled: list[tuple[date, float]] = []
         #: The bar interval (``set_interval``) and one bar's length in days.
         self._interval: Interval | None = None
         self._bar_days: float | None = None
@@ -314,6 +315,8 @@ class SimulatedBroker:
 
         decision = self._fill_model.decide(order, self._quote(order.ticker, open_, decided_at))
         self._unfilled[order.client_id] = decision.carry
+        if decision.half_spread_bps is not None:
+            self._quoted[order.client_id] = decision.half_spread_bps
         if decision.quantity <= 0 or decision.price is None:
             _log.debug(
                 "order_not_filled",
@@ -397,7 +400,7 @@ class SimulatedBroker:
         if order.side == "sell" and self._settlement_days:
             proceeds = close_qty * cost.fill_price - cost.fee
             if proceeds > 0:
-                self._unsettled.append((self._settles_on(fill.filled_at), proceeds))
+                self._unsettled.append((self._settles_on(fill), proceeds))
         self._fills_by_client_id[order.client_id] = fill
         self._fills_order.append(fill)
         self._reference_prices[order.client_id] = price
@@ -575,7 +578,14 @@ class SimulatedBroker:
             adv=self._stats.get(ticker, _NO_STATS).adv,
             gap_days=gap,
             bar_days=self._bar_days,
+            start=self._bar_start(),
         )
+
+    def _bar_start(self) -> datetime | None:
+        """Start of the bar orders fill in, known for intraday bars only."""
+        if self._interval is None or not self._interval.is_intraday or self._as_of is None:
+            return None
+        return self._fill_time()
 
     def _cost(self, order: Order, price: float, quantity: float) -> TradeCost:
         stats = self._stats.get(order.ticker, _NO_STATS)
@@ -591,6 +601,7 @@ class SimulatedBroker:
                 adv=stats.adv,
                 sigma_daily=stats.sigma_daily,
                 half_spread_bps=stats.half_spread_bps,
+                quoted_half_spread_bps=self._quoted.get(order.client_id),
                 periods_per_year=self._periods_per_year(order.ticker),
                 day=self._trade_day(),
                 fx_rate=rate,
@@ -747,14 +758,16 @@ class SimulatedBroker:
                 after
             )
 
-    def _settles_on(self, filled_at: datetime) -> np.datetime64:
-        day = np.datetime64(filled_at.date(), "D")
-        return np.busday_offset(day, self._settlement_days, roll="forward")
+    def _settles_on(self, fill: Fill) -> date:
+        from stonks.scheduling.calendar import business_day_offset
+
+        market = market_of(fill.ticker)
+        return business_day_offset(market, fill.filled_at.date(), self._settlement_days)
 
     def _settle(self, as_of: date) -> None:
         if not self._unsettled:
             return
-        today = np.datetime64(as_of.date() if isinstance(as_of, datetime) else as_of, "D")
+        today = _day(as_of)
         self._unsettled = [(d, amount) for d, amount in self._unsettled if d > today]
 
     def _fill_time(self) -> datetime:

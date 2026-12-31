@@ -1,0 +1,10 @@
+kind = "better"
+link = "/screener"
+
+[title]
+en = "The screener knows dates, ranges and drop-outs"
+el = "Ο σαρωτής ξέρει ημερομηνίες, εύρη και αποχωρήσεις"
+
+[body]
+en = "Filter for companies that report earnings or go ex-dividend within a number of days. Next to each filter you now see the lowest and highest value, and a screen alert can also tell you when names drop out. You can also download who is in a universe, and who was, as a file."
+el = "Βρείτε εταιρείες που ανακοινώνουν αποτελέσματα ή αποκόπτουν μέρισμα μέσα σε όσες ημέρες θέλετε. Δίπλα σε κάθε φίλτρο βλέπετε πλέον τη χαμηλότερη και την υψηλότερη τιμή, και μια ειδοποίηση φίλτρου μπορεί να σας λέει και πότε βγαίνουν ονόματα. Μπορείτε επίσης να κατεβάσετε σε αρχείο ποιοι ανήκουν σε ένα σύμπαν και ποιοι ανήκαν."

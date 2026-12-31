@@ -77,6 +77,7 @@ const FIELD_WORDS: Record<string, string> = {
   gateway: msg('Gateway'),
   api_key: msg('API key'),
   secret_key: msg('Secret key'),
+  private_key: msg('Private key'),
   api_secret: msg('API secret'),
   token: msg('Token'),
 };

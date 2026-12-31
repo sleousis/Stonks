@@ -8,6 +8,9 @@ debit and negative for a credit, the way the broker quotes it.
 
 A leg with no two-sided quote, a delayed quote, or a spread wider than
 ``max_spread_pct`` of its mid, is not priced: the combo is not made and the caller says why.
+
+An order of shares alone (a paper covered strategy buying what it writes
+against) is limited :data:`SHARE_COLLAR` beyond the underlying's price.
 """
 
 from __future__ import annotations
@@ -17,6 +20,9 @@ from dataclasses import dataclass, replace
 
 from stonks.core.combos import ComboOrder
 from stonks.options.chain import OptionQuote
+
+#: How far past the last price a share order's limit sits.
+SHARE_COLLAR = 0.005
 
 
 @dataclass(frozen=True)
@@ -55,9 +61,28 @@ def price_combo(
     *,
     collar_share: float,
     max_spread_pct: float,
+    spots: Mapping[str, float] | None = None,
 ) -> Priced:
-    """``combo`` with its net limit at the mids. Stock legs are not priced
-    here: a combo with one is refused (buy-writes go out as two orders)."""
+    """``combo`` with its net limit at the mids. A combo that mixes shares
+    and options is refused (buy-writes go out as two orders). An order of
+    shares alone is priced from ``spots`` when the caller gives them."""
+    if spots is not None and len(combo.legs) == 1 and combo.legs[0].shares is not None:
+        leg = combo.legs[0]
+        spot = spots.get(leg.instrument)
+        if spot is None or spot <= 0:
+            return Priced(None, f"no price for {leg.instrument}")
+        # one unit is one share here, so the net limit is per share
+        units = replace(leg, ratio=1.0)
+        limit = round(spot * (1.0 + leg.sign * SHARE_COLLAR), 4)
+        return Priced(
+            replace(
+                combo,
+                legs=(units,),
+                quantity=combo.quantity * leg.ratio,
+                net_limit=leg.sign * limit,
+            ),
+            leg_limits={leg.instrument: limit},
+        )
     net = 0.0
     limits: dict[str, float] = {}
     for leg in combo.legs:

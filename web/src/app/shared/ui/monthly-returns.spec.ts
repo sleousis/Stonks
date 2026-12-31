@@ -40,6 +40,21 @@ describe('monthly returns', () => {
     expect(el.querySelector('.months-scroll')?.getAttribute('tabindex')).toBe('0');
   });
 
+  it('names the months whose return can still change (REQ-LEAD-CASH-5)', () => {
+    const fixture = TestBed.createComponent(MonthlyReturns);
+    fixture.componentRef.setInput('caption', 'Return by month');
+    fixture.componentRef.setInput('months', MONTHS);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).not.toContain('Not final');
+    fixture.componentRef.setInput('months', [
+      ...MONTHS.slice(0, 2),
+      { ...MONTHS[2], not_final: true },
+    ]);
+    fixture.detectChanges();
+    expect(el.querySelector('.open')!.textContent).toContain('Feb 2026');
+  });
+
   it('names the last column Year total, not a second Year', () => {
     const fixture = TestBed.createComponent(MonthlyReturns);
     fixture.componentRef.setInput('months', MONTHS);

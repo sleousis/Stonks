@@ -427,13 +427,17 @@ export type AlertTriggerView = {
     /**
      * Condition
      */
-    condition?: 'crosses_above' | 'crosses_below' | 'moves_pct' | null;
+    condition?: 'crosses_above' | 'crosses_below' | 'moves_pct' | 'earnings_within' | 'ex_dividend_within' | null;
     /**
      * Currency
      *
      * The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown.
      */
     currency?: string | null;
+    /**
+     * Days Ahead
+     */
+    days_ahead?: number | null;
     /**
      * Detail
      *
@@ -517,7 +521,7 @@ export type AlertTriggerView = {
     /**
      * Tickers
      *
-     * Every name a screen alert found, this one included.
+     * Every name a screen alert found or lost, this one included.
      */
     tickers?: Array<string>;
     /**
@@ -1864,6 +1868,10 @@ export type BacktestRequest = {
      */
     fee_per_trade?: number;
     /**
+     * Fill From
+     */
+    fill_from?: 'bars' | 'trades';
+    /**
      * Initial Cash
      */
     initial_cash?: number;
@@ -1953,6 +1961,7 @@ export type BacktestResult = {
      */
     es_95?: number | null;
     evidence?: EvidenceView | null;
+    fill_sources?: FillSourcesView | null;
     /**
      * Final Return
      */
@@ -2004,6 +2013,7 @@ export type BacktestResult = {
      */
     strategy_id: string;
     summary?: FlowResultView | null;
+    timing?: TimingView | null;
     /**
      * Trade Count
      */
@@ -2109,6 +2119,34 @@ export type BannerView = {
      * Until
      */
     until: string;
+};
+
+/**
+ * BarOnlyView
+ *
+ * The same test with every fill taken from the bars.
+ */
+export type BarOnlyView = {
+    /**
+     * Costs Paid
+     */
+    costs_paid: number | null;
+    /**
+     * Final Return
+     */
+    final_return: number | null;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown: number | null;
+    /**
+     * Sharpe
+     */
+    sharpe: number | null;
+    /**
+     * Trade Count
+     */
+    trade_count: number;
 };
 
 /**
@@ -3476,6 +3514,10 @@ export type BrokerPreviewView = {
      * Commission Currency
      */
     commission_currency?: string | null;
+    /**
+     * Filling the order through the order book. null: the login has no market depth, or no book of the last 5 seconds.
+     */
+    depth?: DepthView | null;
     margin?: MarginUseView | null;
     /**
      * Note
@@ -4397,6 +4439,12 @@ export type CatalogueSetting = {
      */
     below: number | null;
     /**
+     * Can Try
+     *
+     * The lab may try a range of its values, or of the numbers in its conditions, with the edit `set_try`.
+     */
+    can_try: boolean;
+    /**
      * Choices
      */
     choices: Array<CatalogueChoice> | null;
@@ -5262,6 +5310,18 @@ export type ConfirmKeyLocationsRequest = {
 };
 
 /**
+ * ConfirmWithdrawalOffRequest
+ *
+ * The trader's written word that withdrawal is off for the key.
+ */
+export type ConfirmWithdrawalOffRequest = {
+    /**
+     * Statement
+     */
+    statement: string;
+};
+
+/**
  * Connect
  *
  * Connect a block (``from``) to an input of another, in place of what
@@ -5338,6 +5398,7 @@ export type ConnectionView = {
      * Created At
      */
     created_at: string;
+    exchange?: ExchangeStateView | null;
     /**
      * Id
      */
@@ -7446,6 +7507,75 @@ export type DeploysView = {
 };
 
 /**
+ * DepthView
+ *
+ * The order against the broker's order book at the time shown. Prices
+ * are in the instrument's own currency.
+ */
+export type DepthView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Ask
+     */
+    ask: number;
+    /**
+     * Average Price
+     */
+    average_price: number;
+    /**
+     * Beyond
+     *
+     * What is left of the order after them.
+     */
+    beyond: number;
+    /**
+     * Bid
+     */
+    bid: number;
+    /**
+     * Cost
+     *
+     * Paid over the middle of the spread, for the filled part.
+     */
+    cost: number;
+    /**
+     * Cost Bps
+     */
+    cost_bps: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Levels
+     *
+     * Price levels the order takes, at most 10.
+     */
+    levels: number;
+    /**
+     * Quantity
+     *
+     * What those levels fill of the order.
+     */
+    quantity: number;
+    /**
+     * Spread
+     */
+    spread: number;
+    /**
+     * Spread Bps
+     */
+    spread_bps: number;
+    /**
+     * Worst Price
+     */
+    worst_price: number;
+};
+
+/**
  * DigestCategoryItem
  */
 export type DigestCategoryItem = {
@@ -7985,6 +8115,10 @@ export type DraftBacktestRequest = {
      * Fee Per Trade
      */
     fee_per_trade?: number;
+    /**
+     * Fill From
+     */
+    fill_from?: 'bars' | 'trades';
     /**
      * Initial Cash
      */
@@ -9743,6 +9877,44 @@ export type EventAlertSwitchView = {
 };
 
 /**
+ * EvidenceStepView
+ *
+ * One thing a strategy must have shown before real money.
+ */
+export type EvidenceStepView = {
+    /**
+     * Code
+     *
+     * What is there or missing, for a caller to word itself
+     */
+    code: 'done' | 'missing' | 'made_up' | 'few_quotes' | 'failed' | 'waiting';
+    /**
+     * Done
+     */
+    done: boolean;
+    /**
+     * Have
+     */
+    have?: number | null;
+    /**
+     * Id
+     */
+    id: 'backtest' | 'paper_days' | 'expiry';
+    /**
+     * Need
+     */
+    need?: number | null;
+    /**
+     * On
+     */
+    on?: string | null;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
  * EvidenceView
  *
  * How point in time the data behind a result is, per year
@@ -9776,6 +9948,39 @@ export type EvidenceView = {
      * Statements
      */
     statements?: Array<YearGradesView>;
+};
+
+/**
+ * ExchangeEntityView
+ *
+ * The company behind a crypto exchange, as checked against the EU
+ * register of crypto firms (REQ-LEAD-COIN-7).
+ */
+export type ExchangeEntityView = {
+    /**
+     * Authority
+     */
+    authority: string;
+    /**
+     * Checked On
+     */
+    checked_on: string;
+    /**
+     * Confirm Withdrawal
+     */
+    confirm_withdrawal: boolean;
+    /**
+     * Home State
+     */
+    home_state: string;
+    /**
+     * Keys Url
+     */
+    keys_url: string;
+    /**
+     * Legal Entity
+     */
+    legal_entity: string;
 };
 
 /**
@@ -9832,6 +10037,67 @@ export type ExchangeState = {
      * Time Zone
      */
     time_zone: string;
+};
+
+/**
+ * ExchangeStateView
+ *
+ * What the checks of a crypto exchange connection last found
+ * (REQ-LEAD-COIN-7 to -9).
+ */
+export type ExchangeStateView = {
+    /**
+     * Confirmed At
+     */
+    confirmed_at: string | null;
+    /**
+     * Home State
+     */
+    home_state: string;
+    /**
+     * Key Checked At
+     */
+    key_checked_at: string | null;
+    /**
+     * Key Outcome
+     */
+    key_outcome: 'ok' | 'withdraw' | 'unanswered' | 'undocumented' | null;
+    /**
+     * Keys Url
+     */
+    keys_url: string;
+    /**
+     * Legal Entity
+     */
+    legal_entity: string;
+    /**
+     * Needs Confirmation
+     */
+    needs_confirmation: boolean;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Register Checked At
+     */
+    register_checked_at: string | null;
+    /**
+     * Register Date
+     */
+    register_date: string | null;
+    /**
+     * Register Outcome
+     */
+    register_outcome: 'listed' | 'left' | 'unread' | null;
+    /**
+     * Remove
+     */
+    remove: Array<string>;
+    /**
+     * Stopped
+     */
+    stopped: 'none' | 'buys' | 'all';
 };
 
 /**
@@ -11122,6 +11388,40 @@ export type FilingText = {
 };
 
 /**
+ * FillSourcesView
+ *
+ * Which fills came from stored trades, stored quotes and bars, beside
+ * the same test on bars alone (REQ-LEAD-TICK-4).
+ */
+export type FillSourcesView = {
+    bar_only: BarOnlyView;
+    /**
+     * Bars
+     */
+    bars: number;
+    /**
+     * Bars Share
+     */
+    bars_share: number | null;
+    /**
+     * Quotes
+     */
+    quotes: number;
+    /**
+     * Quotes Share
+     */
+    quotes_share: number | null;
+    /**
+     * Trades
+     */
+    trades: number;
+    /**
+     * Trades Share
+     */
+    trades_share: number | null;
+};
+
+/**
  * FillView
  */
 export type FillView = {
@@ -11254,6 +11554,17 @@ export type FlowBlock = {
         [key: string]: unknown;
     };
     /**
+     * Try
+     *
+     * Values the lab may try: the lowest and the highest, by the name of the setting or the place of the condition (`all[0]`).
+     */
+    try?: {
+        [key: string]: unknown | [
+            number,
+            number
+        ];
+    };
+    /**
      * V
      *
      * Version of the block's maths.
@@ -11360,6 +11671,12 @@ export type FlowChecksView = {
      */
     earlier_unknown?: boolean;
     /**
+     * Lockbox Doubts
+     *
+     * Why a final check of the months kept back would not be clean today. Empty when it would be.
+     */
+    lockbox_doubts?: Array<'list_made_later' | 'list_undated' | 'months_seen'>;
+    /**
      * Lockbox Opened At
      *
      * When the months kept back were first seen. Every later change of the strategy was made after that.
@@ -11378,11 +11695,29 @@ export type FlowChecksView = {
      */
     n_checks: number;
     /**
+     * N Checks Before
+     *
+     * Results already seen of the strategy this one was copied from, when it was copied. 0 for a strategy that is no copy of somebody else's.
+     */
+    n_checks_before?: number;
+    /**
      * N Checks Person
      *
      * Results its maker saw in the last 12 months, over all strategies.
      */
     n_checks_person: number;
+    /**
+     * Names Chosen
+     *
+     * Its names were chosen knowing what happened later.
+     */
+    names_chosen?: boolean;
+    /**
+     * Names Chosen On
+     *
+     * With names_chosen: the day of the list, when it is known.
+     */
+    names_chosen_on?: string | null;
     /**
      * Practice End
      *
@@ -11508,7 +11843,7 @@ export type FlowEditRequest = {
     /**
      * Edits
      */
-    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetOff | UpgradeBlock | SetText | SetInterval | SetView>;
+    edits: Array<AddBlock | RemoveBlock | SetFields | SetTry | Connect | Disconnect | SetOff | UpgradeBlock | SetText | SetInterval | SetView>;
     /**
      * Revision
      *
@@ -12447,7 +12782,7 @@ export type GateDayView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Stuck Orders
      */
@@ -12477,7 +12812,7 @@ export type GateReportView = {
     /**
      * From Stage
      */
-    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Metrics
      */
@@ -12499,7 +12834,7 @@ export type GateReportView = {
     /**
      * Target
      */
-    target: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale' | null;
+    target: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale' | null;
 };
 
 /**
@@ -14589,6 +14924,12 @@ export type InsightsView = {
      */
     total_value_base?: number | null;
     /**
+     * Unconfirmed Inflows
+     *
+     * Cash that went up at the broker and is not confirmed as a deposit. It is left out of every return, and the returns over its dates are not final (REQ-LEAD-CASH-5).
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
+    /**
      * Unconverted
      *
      * Holdings with a price but no FX rate to the base currency, left out of the numbers (REQ-BOOKS-ST-2).
@@ -16551,6 +16892,7 @@ export type LabRunView = {
      * Survival Reports
      */
     survival_reports: Array<SurvivalReportView>;
+    timing?: TimingView | null;
     /**
      * Validation End
      */
@@ -16781,6 +17123,55 @@ export type LaterPrices = {
 };
 
 /**
+ * LatestPriceView
+ */
+export type LatestPriceView = {
+    /**
+     * Close
+     */
+    close?: number | null;
+    /**
+     * Close On
+     */
+    close_on?: string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    live?: LivePriceView | null;
+    /**
+     * Market Open
+     */
+    market_open?: boolean;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * LatestPricesView
+ */
+export type LatestPricesView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Live Seconds
+     */
+    live_seconds: number;
+    /**
+     * Prices
+     */
+    prices: Array<LatestPriceView>;
+    /**
+     * Server Time
+     */
+    server_time: string;
+};
+
+/**
  * LeaderboardRow
  */
 export type LeaderboardRow = {
@@ -16798,6 +17189,10 @@ export type LeaderboardRow = {
      * Golive Passed
      */
     golive_passed: boolean | null;
+    /**
+     * Level
+     */
+    level?: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
     /**
      * Live Since
      */
@@ -16854,7 +17249,7 @@ export type LeaderboardView = {
     /**
      * Sort
      */
-    sort: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
+    sort: 'verdict' | 'drawdown' | 'trades';
     track_record?: TrackRecord | null;
 };
 
@@ -17026,6 +17421,10 @@ export type LedgerRunDetail = {
      * Tickers in the dataset.
      */
     tickers?: number;
+    /**
+     * Seconds the run spent reading, scoring, building orders, filling and reporting, over all its workers, with the slowest part named. Null for a run from before this was measured, and while it runs.
+     */
+    timing?: TimingView | null;
     /**
      * Trials
      */
@@ -17296,6 +17695,136 @@ export type LegalVersionsView = {
      * Terms
      */
     terms: number;
+};
+
+/**
+ * LibraryEntry
+ */
+export type LibraryEntry = {
+    almost_same_as?: StrategyTwin | null;
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'>;
+    /**
+     * Author
+     */
+    author: 'you' | 'member' | 'stonks' | 'unknown';
+    /**
+     * Copying
+     */
+    copying: 'rules' | 'built_in' | 'private_code';
+    /**
+     * Days On Paper
+     */
+    days_on_paper?: number;
+    /**
+     * Failed Tests
+     */
+    failed_tests?: Array<string>;
+    /**
+     * Family
+     */
+    family?: 'trend' | 'reversion' | 'carry' | 'value' | 'quality' | 'growth' | 'sentiment' | 'data_driven' | 'benchmark' | 'other';
+    /**
+     * Fell Short On
+     *
+     * Set while its result reads below what its test suggested: since this day.
+     */
+    fell_short_on?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Idea
+     */
+    idea?: string;
+    /**
+     * Kind
+     */
+    kind: 'strategy' | 'idea';
+    /**
+     * Lab Strategy
+     */
+    lab_strategy?: string | null;
+    /**
+     * Level
+     */
+    level: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
+    /**
+     * Level Words
+     */
+    level_words: string;
+    /**
+     * N Tickers
+     */
+    n_tickers?: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Rhythm
+     *
+     * How often it decides. Null when its code is private.
+     */
+    rhythm?: 'intraday' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'once' | null;
+    /**
+     * Status
+     */
+    status?: string | null;
+    /**
+     * Summary
+     */
+    summary?: string;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string>;
+    /**
+     * Unavailable
+     */
+    unavailable?: boolean;
+};
+
+/**
+ * LibraryLevel
+ */
+export type LibraryLevel = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Level
+     */
+    level: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper';
+    /**
+     * Words
+     */
+    words: string;
+};
+
+/**
+ * LibraryView
+ *
+ * In library order, best evidence first.
+ */
+export type LibraryView = {
+    /**
+     * Entries
+     */
+    entries: Array<LibraryEntry>;
+    /**
+     * Levels
+     */
+    levels: Array<LibraryLevel>;
+    /**
+     * Total
+     */
+    total: number;
+    track_record?: TrackRecord | null;
 };
 
 /**
@@ -17667,7 +18196,7 @@ export type LivePreviewView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Status
      */
@@ -17680,6 +18209,105 @@ export type LivePreviewView = {
      * What If Available
      */
     what_if_available: boolean;
+};
+
+/**
+ * LivePriceAccessView
+ *
+ * Who sees the install's live prices (REQ-LEAD-LIVE-9).
+ */
+export type LivePriceAccessView = {
+    answer: LivePriceAnswerView | null;
+    /**
+     * Can Be Shared
+     */
+    can_be_shared: boolean;
+    /**
+     * Everyone
+     */
+    everyone: boolean;
+    /**
+     * Key Holder
+     */
+    key_holder: string | null;
+    /**
+     * Source
+     */
+    source: string;
+};
+
+/**
+ * LivePriceAnswerRequest
+ */
+export type LivePriceAnswerRequest = {
+    /**
+     * Answer
+     */
+    answer: 'agreed' | 'refused';
+    /**
+     * Answered On
+     *
+     * the date on the vendor's written answer
+     */
+    answered_on: string;
+    /**
+     * Note
+     *
+     * where the written answer is kept
+     */
+    note: string;
+};
+
+/**
+ * LivePriceAnswerView
+ */
+export type LivePriceAnswerView = {
+    /**
+     * Answer
+     */
+    answer: 'agreed' | 'refused';
+    /**
+     * Answered On
+     */
+    answered_on: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Recorded At
+     */
+    recorded_at: string;
+    /**
+     * Recorded By
+     */
+    recorded_by?: string | null;
+};
+
+/**
+ * LivePriceView
+ */
+export type LivePriceView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Origin
+     */
+    origin: 'stream' | 'broker';
+    /**
+     * Price
+     */
+    price: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Venue
+     */
+    venue?: string | null;
 };
 
 /**
@@ -17805,13 +18433,22 @@ export type LiveStageView = {
      */
     days: Array<GateDayView>;
     /**
+     * First Orders Left
+     */
+    first_orders_left?: number | null;
+    /**
      * History
      */
     history: Array<StageChangeView>;
     /**
      * Next Stage
      */
-    next_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale' | null;
+    next_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale' | null;
+    order_checks?: OrderChecksView | null;
+    /**
+     * Path
+     */
+    path: Array<'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale'>;
     /**
      * Portfolio Id
      */
@@ -17823,7 +18460,7 @@ export type LiveStageView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Warnings
      */
@@ -19722,6 +20359,70 @@ export type MetricFilter = {
 };
 
 /**
+ * MetricRange
+ *
+ * The lowest and highest value of one metric among the candidates,
+ * before any metric filter (REQ-UNIV-SCR-20).
+ */
+export type MetricRange = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Max
+     */
+    max?: number | null;
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Min
+     */
+    min?: number | null;
+};
+
+/**
+ * MetricRanges
+ */
+export type MetricRanges = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Base Currency
+     */
+    base_currency?: string | null;
+    /**
+     * Candidates
+     */
+    candidates: number;
+    /**
+     * Ranges
+     */
+    ranges: Array<MetricRange>;
+};
+
+/**
+ * MetricRangesRequest
+ *
+ * Which metrics to measure over the candidates of ``spec``.
+ */
+export type MetricRangesRequest = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
+     * Metrics
+     */
+    metrics: Array<string>;
+    spec?: ScreenSpec;
+};
+
+/**
  * MetricView
  */
 export type MetricView = {
@@ -19732,7 +20433,7 @@ export type MetricView = {
     /**
      * Group
      */
-    group: 'price' | 'fundamental';
+    group: 'price' | 'fundamental' | 'calendar';
     /**
      * Id
      */
@@ -19744,7 +20445,7 @@ export type MetricView = {
     /**
      * Unit
      */
-    unit: 'ratio' | 'percent' | 'money';
+    unit: 'ratio' | 'percent' | 'money' | 'days';
 };
 
 /**
@@ -20319,6 +21020,12 @@ export type MonthlyReturn = {
      */
     month: string;
     /**
+     * Not Final
+     *
+     * The month holds cash not confirmed as a deposit.
+     */
+    not_final?: boolean;
+    /**
      * Start Day
      *
      * The first date the return covers; null without a return.
@@ -20529,6 +21236,15 @@ export type NewBlock = {
      */
     set?: {
         [key: string]: unknown;
+    };
+    /**
+     * Try
+     */
+    try?: {
+        [key: string]: unknown | [
+            number,
+            number
+        ];
     };
     /**
      * V
@@ -20987,6 +21703,50 @@ export type OptionChainView = {
 };
 
 /**
+ * OptionDocumentView
+ *
+ * What is known about the key information document of the options on
+ * one underlying. ``refused``: the broker turned an order down for want
+ * of one.
+ */
+export type OptionDocumentView = {
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * By Broker
+     */
+    by_broker?: boolean;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Status
+     */
+    status: 'known' | 'missing' | 'refused' | 'unknown';
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * OptionDocumentsView
+ */
+export type OptionDocumentsView = {
+    /**
+     * Documents
+     */
+    documents: Array<OptionDocumentView>;
+    /**
+     * Needed
+     */
+    needed: boolean | null;
+};
+
+/**
  * OptionGreekLimitsSettings
  */
 export type OptionGreekLimitsSettings = {
@@ -21221,6 +21981,221 @@ export type OptionQuoteView = {
      * Volume
      */
     volume?: number | null;
+};
+
+/**
+ * OptionRunDayView
+ */
+export type OptionRunDayView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Dropped
+     */
+    dropped?: Array<string>;
+    /**
+     * Equity
+     */
+    equity: number | null;
+    /**
+     * Filled
+     */
+    filled: number;
+    /**
+     * Orders
+     */
+    orders: number;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Status
+     *
+     * Only an ok day counts as evidence
+     */
+    status: 'ok' | 'no_quotes' | 'synthetic' | 'error';
+};
+
+/**
+ * OptionRunOrderView
+ *
+ * An order the strategy asked for. The worst loss is what the ticket
+ * showed before entry.
+ */
+export type OptionRunOrderView = {
+    /**
+     * Combo Id
+     */
+    combo_id: string;
+    /**
+     * Covered By
+     */
+    covered_by: 'cash' | 'shares' | null;
+    /**
+     * Decided On
+     */
+    decided_on: string;
+    /**
+     * Effect
+     */
+    effect: 'open' | 'close';
+    /**
+     * First Expiry
+     */
+    first_expiry: string | null;
+    /**
+     * Max Loss
+     */
+    max_loss: number | null;
+    /**
+     * Max Loss Currency
+     */
+    max_loss_currency: string | null;
+    /**
+     * Max Loss Eur
+     */
+    max_loss_eur: number | null;
+    /**
+     * Status
+     *
+     * The state of its tickets
+     */
+    status: string | null;
+    /**
+     * Structure
+     */
+    structure: string;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * OptionRunView
+ */
+export type OptionRunView = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Days
+     */
+    days?: Array<OptionRunDayView>;
+    /**
+     * Evidence
+     */
+    evidence?: Array<EvidenceStepView>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Orders
+     */
+    orders?: Array<OptionRunOrderView>;
+    /**
+     * Paper
+     */
+    paper: boolean;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
+    /**
+     * Ready For Real Money
+     */
+    ready_for_real_money?: boolean;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Starting Cash
+     */
+    starting_cash?: number | null;
+    /**
+     * Status
+     */
+    status: 'running' | 'stopped';
+    /**
+     * Stop Reason
+     */
+    stop_reason?: string | null;
+    /**
+     * Stopped At
+     */
+    stopped_at?: string | null;
+    /**
+     * Strategy
+     */
+    strategy: string;
+    /**
+     * Underlyings
+     */
+    underlyings: Array<string>;
+};
+
+/**
+ * OptionStrategiesDayRequest
+ */
+export type OptionStrategiesDayRequest = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+};
+
+/**
+ * OptionStrategiesDayView
+ *
+ * One pass of the ``options_strategies`` job.
+ */
+export type OptionStrategiesDayView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Detail
+     */
+    detail?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Failed
+     */
+    failed?: number;
+    /**
+     * Runs
+     */
+    runs: number;
+    /**
+     * Skipped
+     */
+    skipped?: boolean;
 };
 
 /**
@@ -21565,8 +22540,8 @@ export type OptionsLevelView = {
  * OptionsLiveView
  *
  * A portfolio's live options state. ``allowed`` is true only when the
- * switch is on, the stage is ``live_small`` or higher and the level is
- * above ``none``.
+ * level is above ``none``, the stage is ``live_small`` or higher and no
+ * admin turned live options off.
  */
 export type OptionsLiveView = {
     /**
@@ -21584,7 +22559,7 @@ export type OptionsLiveView = {
     /**
      * Enabled
      *
-     * [production.options] live, set by the admin
+     * False when an admin turned live options off for the whole install
      */
     enabled: boolean;
     /**
@@ -21677,6 +22652,67 @@ export type OrderCancelResult = {
      * Status
      */
     status: string;
+};
+
+/**
+ * OrderCheckView
+ */
+export type OrderCheckView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Order Type
+     */
+    order_type: 'market' | 'limit';
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * OrderChecksBody
+ */
+export type OrderChecksBody = {
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+};
+
+/**
+ * OrderChecksView
+ *
+ * The exchange's check-only mode: it reads an order and places
+ * nothing (REQ-LEAD-COIN-18).
+ */
+export type OrderChecksView = {
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Checks
+     */
+    checks: Array<OrderCheckView>;
+    /**
+     * Order Types
+     */
+    order_types: Array<string>;
 };
 
 /**
@@ -23007,6 +24043,28 @@ export type PageModelVersionView = {
      * Items
      */
     items: Array<ModelVersionView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[OptionRunView]
+ */
+export type PageOptionRunView = {
+    /**
+     * Items
+     */
+    items: Array<OptionRunView>;
     /**
      * Limit
      */
@@ -24842,6 +25900,12 @@ export type PeriodPnl = {
      */
     net_flows?: number;
     /**
+     * Not Final
+     *
+     * The return can still change: the period holds unconfirmed_flows.
+     */
+    not_final?: boolean;
+    /**
      * Period
      */
     period: '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y' | 'inception';
@@ -24867,6 +25931,12 @@ export type PeriodPnl = {
      * What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10).
      */
     twr_label?: string | null;
+    /**
+     * Unconfirmed Flows
+     *
+     * Cash that went up at the broker inside the period and is not confirmed as a deposit (REQ-LEAD-CASH-5). In change, never in net_flows or twr.
+     */
+    unconfirmed_flows?: number;
 };
 
 /**
@@ -25344,6 +26414,12 @@ export type PlanBuyLineView = {
      */
     filled_shares?: number | null;
     /**
+     * From Broker Sync
+     *
+     * Your broker's own plan bought it, and its synced trade filled in the line.
+     */
+    from_broker_sync?: boolean;
+    /**
      * Held Back
      *
      * Money of this date kept for the ticker, which cannot be bought.
@@ -25495,6 +26571,68 @@ export type PlanConfirmResult = {
 };
 
 /**
+ * PlanCostDateView
+ */
+export type PlanCostDateView = {
+    /**
+     * Conversion Unknown
+     *
+     * Your broker did not report what changing money cost.
+     */
+    conversion_unknown?: boolean;
+    /**
+     * Due Date
+     */
+    due_date: string;
+    /**
+     * Planned
+     *
+     * What the date was expected to cost.
+     */
+    planned: number | null;
+    /**
+     * Real
+     *
+     * Its commissions and what changing money cost.
+     */
+    real: number;
+};
+
+/**
+ * PlanCostView
+ *
+ * What the plan has really cost so far, beside what was expected.
+ */
+export type PlanCostView = {
+    /**
+     * Conversion Unknown
+     */
+    conversion_unknown?: boolean;
+    /**
+     * Cost
+     */
+    cost: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Dates
+     */
+    dates: Array<PlanCostDateView>;
+    /**
+     * Put In
+     */
+    put_in: number;
+    /**
+     * Share
+     *
+     * cost over all money put in, as a fraction.
+     */
+    share: number | null;
+};
+
+/**
  * PlanCreate
  *
  * A new plan: its terms and the portfolio it puts money into.
@@ -25518,6 +26656,12 @@ export type PlanCreate = {
      * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
      */
     book?: 'paper' | 'broker';
+    /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
     /**
      * Cadence
      */
@@ -25610,6 +26754,12 @@ export type PlanDateView = {
      * Lines
      */
     lines?: Array<PlanBuyLineView>;
+    /**
+     * Money Choice
+     *
+     * The money never reached your broker: asked, or what you chose. No answer is the same as skip.
+     */
+    money_choice?: 'asked' | 'skip' | 'invest_what_arrived' | 'wait' | null;
     /**
      * Reason
      */
@@ -25841,6 +26991,18 @@ export type PlanLineView = {
 };
 
 /**
+ * PlanMoneyChoice
+ *
+ * What to do with a date missed because its money never came.
+ */
+export type PlanMoneyChoice = {
+    /**
+     * Choice
+     */
+    choice?: 'skip' | 'invest_what_arrived' | 'wait';
+};
+
+/**
  * PlanNextView
  *
  * What the next date will do, worked out with today's prices.
@@ -25856,6 +27018,24 @@ export type PlanNextView = {
      * Money earlier dates carry into it.
      */
     carried: number;
+    /**
+     * Conversion Charged
+     *
+     * False on paper, where changing money costs nothing.
+     */
+    conversion_charged?: boolean;
+    /**
+     * Conversion Fee
+     *
+     * What changing money for the listed buys should cost.
+     */
+    conversion_fee?: number | null;
+    /**
+     * Conversions
+     *
+     * Currencies the date changes money into.
+     */
+    conversions?: number;
     /**
      * Currency
      *
@@ -25877,13 +27057,13 @@ export type PlanNextView = {
     /**
      * Fee Share
      *
-     * estimated_fees over the amount.
+     * Every cost of the date over the amount.
      */
     fee_share?: number | null;
     /**
      * Fee Warning
      *
-     * The fees are above 1% of the amount.
+     * The cost is above 1% of the amount.
      */
     fee_warning?: boolean;
     /**
@@ -25891,17 +27071,35 @@ export type PlanNextView = {
      */
     lines?: Array<PlanBuyLineView>;
     /**
+     * Minimum Conversion Fee
+     *
+     * The least those conversions cost, whatever the amount.
+     */
+    minimum_conversion_fee?: number | null;
+    /**
      * Skipped
      *
      * You chose to skip this date.
      */
     skipped: boolean;
     /**
+     * Standing Order By
+     *
+     * The latest day the money should leave your bank. Stonks never moves it. Null while the plan is on paper.
+     */
+    standing_order_by?: string | null;
+    /**
      * Trade Date
      *
      * The day it is worked: the next open day of the tickers.
      */
     trade_date: string;
+    /**
+     * Unknown Currencies
+     *
+     * No exchange rate, so their cost is not known.
+     */
+    unknown_currencies?: Array<string>;
 };
 
 /**
@@ -25945,6 +27143,89 @@ export type PlanOutcomeView = {
 };
 
 /**
+ * PlanOwnPlanLine
+ */
+export type PlanOwnPlanLine = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Below Minimum
+     *
+     * Less than the broker's plan takes.
+     */
+    below_minimum: boolean;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * PlanOwnPlanView
+ *
+ * The broker's own recurring plan, which you set up there by hand. It
+ * buys parts of a share. Stonks sends no order for it.
+ */
+export type PlanOwnPlanView = {
+    /**
+     * Better
+     *
+     * A few tickers, and a large part of each amount would wait for a whole share.
+     */
+    better: boolean;
+    /**
+     * Broker
+     */
+    broker: string;
+    /**
+     * Cadence
+     */
+    cadence: 'weekly' | 'monthly' | 'quarterly';
+    /**
+     * Clients Of
+     */
+    clients_of: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * First Date
+     */
+    first_date: string;
+    /**
+     * Idle Share
+     *
+     * The part of a date's money whole shares would leave waiting.
+     */
+    idle_share?: number | null;
+    /**
+     * Lines
+     */
+    lines: Array<PlanOwnPlanLine>;
+    /**
+     * Min Amount
+     */
+    min_amount: number;
+    /**
+     * Min Currency
+     */
+    min_currency: string;
+    /**
+     * Running
+     *
+     * This plan already lists what the broker's plan buys.
+     */
+    running: boolean;
+};
+
+/**
  * PlanPreviewAsk
  *
  * Terms to try before they are saved.
@@ -25968,6 +27249,12 @@ export type PlanPreviewAsk = {
      * Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.
      */
     book?: 'paper' | 'broker';
+    /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
     /**
      * Cadence
      */
@@ -26028,6 +27315,7 @@ export type PlanPreviewView = {
      */
     limits?: Array<PlanLimitCutView>;
     next?: PlanNextView | null;
+    own_plan?: PlanOwnPlanView | null;
     /**
      * Problems
      *
@@ -26038,6 +27326,7 @@ export type PlanPreviewView = {
      * Saving
      */
     saving?: Array<PlanSavingView>;
+    whole_fund?: PlanWholeFundView | null;
 };
 
 /**
@@ -26349,6 +27638,12 @@ export type PlanTerms = {
      */
     book?: 'paper' | 'broker';
     /**
+     * Broker Plan
+     *
+     * The broker's own recurring plan does the buying, set up there by hand. Stonks lists what it should buy, matches the synced buys to the list and never sends an order. Only for remind and a fixed mix.
+     */
+    broker_plan?: boolean;
+    /**
      * Cadence
      */
     cadence: 'weekly' | 'monthly' | 'quarterly';
@@ -26385,6 +27680,80 @@ export type PlanTerms = {
 };
 
 /**
+ * PlanTicketCost
+ *
+ * What a plan's buy should cost, in the plan's currency, worked out when
+ * the ticket was written.
+ */
+export type PlanTicketCost = {
+    /**
+     * Commission
+     */
+    commission: number;
+    /**
+     * Conversion
+     *
+     * Its part of the date's one currency conversion, by its money.
+     */
+    conversion: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Share
+     *
+     * Both over the money of the buy, as a fraction.
+     */
+    share: number;
+    /**
+     * Warn
+     *
+     * The cost is above 1% of the money.
+     */
+    warn: boolean;
+};
+
+/**
+ * PlanTotalsView
+ *
+ * The plan's money so far. ``deposited`` is always invested + fees +
+ * waiting + carried.
+ */
+export type PlanTotalsView = {
+    /**
+     * Carried
+     *
+     * What is left for the next date.
+     */
+    carried: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Deposited
+     *
+     * All money put in by finished dates.
+     */
+    deposited: number;
+    /**
+     * Fees
+     */
+    fees: number;
+    /**
+     * Invested
+     */
+    invested: number;
+    /**
+     * Waiting
+     *
+     * Money of lines that wait for you or for an order.
+     */
+    waiting: number;
+};
+
+/**
  * PlanView
  */
 export type PlanView = {
@@ -26398,10 +27767,17 @@ export type PlanView = {
      * What the plan carries into its next date.
      */
     carried: number;
+    cost?: PlanCostView | null;
     /**
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     *
+     * The currency of the plan's money and its costs.
+     */
+    currency: string;
     /**
      * Drafts
      *
@@ -26441,6 +27817,10 @@ export type PlanView = {
      */
     next_book: 'own' | 'paper' | 'broker_paper' | 'real';
     /**
+     * Only on a portfolio at a broker that has one.
+     */
+    own_plan?: PlanOwnPlanView | null;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -26461,6 +27841,7 @@ export type PlanView = {
      */
     stops?: Array<PlanStopView>;
     terms: PlanTerms;
+    totals?: PlanTotalsView | null;
     /**
      * Updated At
      */
@@ -26469,6 +27850,10 @@ export type PlanView = {
      * Version
      */
     version: number;
+    /**
+     * Only for a fixed mix of one ticker that Stonks buys.
+     */
+    whole_fund?: PlanWholeFundView | null;
 };
 
 /**
@@ -26483,6 +27868,68 @@ export type PlanWeightView = {
      * Target
      */
     target: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * PlanWholeFundAnswer
+ *
+ * Whether this one fund may be the whole of the plan.
+ */
+export type PlanWholeFundAnswer = {
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Yes
+     */
+    yes: boolean;
+};
+
+/**
+ * PlanWholeFundView
+ *
+ * A plan of one fund: whether it may be the whole of the portfolio.
+ */
+export type PlanWholeFundView = {
+    /**
+     * Cap
+     *
+     * The portfolio's limit for one ticker.
+     */
+    cap: number;
+    /**
+     * Confirmed At
+     *
+     * When you said the fund may be the whole mix.
+     */
+    confirmed_at?: string | null;
+    /**
+     * Largest
+     *
+     * Its largest part, as a fraction of the fund.
+     */
+    largest: number;
+    /**
+     * List As Of
+     */
+    list_as_of?: string | null;
+    /**
+     * Names
+     *
+     * Holdings of the fund that Stonks can see.
+     */
+    names: number;
+    /**
+     * Problem
+     *
+     * Why the fund is not broad enough. Null when it is.
+     */
+    problem?: string | null;
     /**
      * Ticker
      */
@@ -27188,6 +28635,10 @@ export type PnlSeries = {
      * Twr
      */
     twr?: number | null;
+    /**
+     * Unconfirmed Inflows
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
 };
 
 /**
@@ -27618,7 +29069,7 @@ export type PortfolioSummaryView = {
     /**
      * Live Stage
      */
-    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Mode
      *
@@ -27663,6 +29114,12 @@ export type PortfolioSummaryView = {
      * What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10).
      */
     total_return_label?: string | null;
+    /**
+     * Total Return Not Final
+     *
+     * total_return can still change: cash went up at the broker and is not confirmed as a deposit (REQ-LEAD-CASH-5).
+     */
+    total_return_not_final?: boolean;
     /**
      * Trading
      */
@@ -27949,6 +29406,12 @@ export type PositionView = {
      * Quantity
      */
     quantity: number;
+    /**
+     * Sell At Broker
+     *
+     * The part below one share that Stonks cannot sell, because the broker's API takes whole shares only. Sell it at the broker (REQ-LEAD-BUY-10). Null: none.
+     */
+    sell_at_broker?: number | null;
     /**
      * Ticker
      */
@@ -28396,13 +29859,19 @@ export type PriceAlertCreate = {
     /**
      * Condition
      */
-    condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
+    condition: 'crosses_above' | 'crosses_below' | 'moves_pct' | 'earnings_within' | 'ex_dividend_within';
     /**
      * Cooldown Hours
      *
      * Hours an `every` alert waits after firing before it fires again.
      */
     cooldown_hours?: number | null;
+    /**
+     * Days Ahead
+     *
+     * Calendar days before the event the alert may fire (earnings_within, ex_dividend_within).
+     */
+    days_ahead?: number | null;
     /**
      * Enabled
      */
@@ -28480,6 +29949,10 @@ export type PriceAlertEventView = {
      */
     detail: string;
     /**
+     * Event Date
+     */
+    event_date?: string | null;
+    /**
      * Id
      */
     id: number;
@@ -28490,7 +29963,7 @@ export type PriceAlertEventView = {
     /**
      * Price
      */
-    price: number;
+    price: number | null;
     /**
      * Rule Id
      */
@@ -28616,6 +30089,12 @@ export type PriceAlertUpdate = {
      */
     cooldown_hours?: number | null;
     /**
+     * Days Ahead
+     *
+     * Calendar days before the event the alert may fire (earnings_within, ex_dividend_within).
+     */
+    days_ahead?: number | null;
+    /**
      * Enabled
      */
     enabled?: boolean | null;
@@ -28674,7 +30153,7 @@ export type PriceAlertView = {
     /**
      * Condition
      */
-    condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
+    condition: 'crosses_above' | 'crosses_below' | 'moves_pct' | 'earnings_within' | 'ex_dividend_within';
     /**
      * Cooldown Hours
      */
@@ -28687,6 +30166,10 @@ export type PriceAlertView = {
      * Currency
      */
     currency?: string | null;
+    /**
+     * Days Ahead
+     */
+    days_ahead?: number | null;
     /**
      * Enabled
      */
@@ -29506,6 +30989,7 @@ export type ProviderView = {
      * Enabled
      */
     enabled: boolean;
+    exchange?: ExchangeEntityView | null;
     /**
      * Gateways
      */
@@ -31004,6 +32488,209 @@ export type RankingVersionView = {
 };
 
 /**
+ * RawTradesPlanView
+ *
+ * What fetching a range takes. Trades, size and time are estimates from
+ * the stored daily volume.
+ */
+export type RawTradesPlanView = {
+    /**
+     * Bytes
+     */
+    bytes: number;
+    /**
+     * Calls
+     *
+     * Calls of the data plan this uses.
+     */
+    calls: number;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Days Without Volume
+     *
+     * Days with no stored volume. Their size is only a rough guess.
+     */
+    days_without_volume: number;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Free Bytes
+     */
+    free_bytes: number;
+    /**
+     * Free Days
+     */
+    free_days: number;
+    /**
+     * Held
+     *
+     * Trading days of the range that are fetched already.
+     */
+    held: number;
+    /**
+     * Refused
+     *
+     * Why this range cannot be fetched, in plain words.
+     */
+    refused?: string | null;
+    /**
+     * Refused By
+     *
+     * Which limit of the store refuses it.
+     */
+    refused_by?: 'days' | 'size' | null;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Trades
+     */
+    trades: number;
+};
+
+/**
+ * RawTradesRange
+ *
+ * Which past trades to fetch.
+ */
+export type RawTradesRange = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * RawTradesResult
+ *
+ * What a finished fetch stored.
+ */
+export type RawTradesResult = {
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Empty
+     */
+    empty: Array<string>;
+    /**
+     * Failed
+     */
+    failed: Array<string>;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Stopped
+     *
+     * Why it ended early, in plain words. The days it has are kept.
+     */
+    stopped?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Trades
+     */
+    trades: number;
+};
+
+/**
+ * RawTradesView
+ *
+ * What the store holds, and whether the price stream feeds it.
+ */
+export type RawTradesView = {
+    /**
+     * Bytes
+     */
+    bytes: number;
+    /**
+     * Contents
+     *
+     * Tickers of the newest 30 days, newest day first.
+     */
+    contents: Array<StoredDayView>;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Keep
+     */
+    keep: boolean;
+    /**
+     * Max Days
+     */
+    max_days: number;
+    /**
+     * Max Gb
+     */
+    max_gb: number;
+    /**
+     * Max Tickers
+     */
+    max_tickers?: number;
+    /**
+     * Newest
+     */
+    newest: string | null;
+    /**
+     * Not Streamed
+     *
+     * Chosen tickers the price stream does not follow, so nothing is kept for them.
+     */
+    not_streamed?: Array<string>;
+    /**
+     * Oldest
+     */
+    oldest: string | null;
+    /**
+     * State
+     *
+     * off: switched off. waiting: on, and the price stream has not sent anything yet. keeping: on. size_limit and disk: stopped for today.
+     */
+    state: 'off' | 'waiting' | 'keeping' | 'size_limit' | 'disk';
+    /**
+     * State At
+     */
+    state_at?: string | null;
+    /**
+     * Stream On
+     */
+    stream_on: boolean;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
  * Readiness
  *
  * ``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).
@@ -31074,7 +32761,7 @@ export type RealMoneyPathView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -31324,6 +33011,28 @@ export type RecordEventView = {
      * Title
      */
     title: string;
+};
+
+/**
+ * RecordOptionDocument
+ */
+export type RecordOptionDocument = {
+    /**
+     * Known
+     *
+     * True when you found the document at your broker
+     */
+    known: boolean;
+    /**
+     * Note
+     *
+     * Where it is, or why there is none
+     */
+    note: string;
+    /**
+     * Underlying
+     */
+    underlying: string;
 };
 
 /**
@@ -33872,7 +35581,7 @@ export type ScheduledJobView = {
     /**
      * Off Reason
      */
-    off_reason?: 'engine_off' | 'live_prices_off' | 'no_intraday_portfolio' | 'checked_in_app' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'offsite_off' | null;
+    off_reason?: 'engine_off' | 'live_prices_off' | 'no_intraday_portfolio' | 'checked_in_app' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'no_option_strategies' | 'offsite_off' | null;
     /**
      * Trigger
      */
@@ -33972,6 +35681,10 @@ export type ScreenAlertEventView = {
      */
     created_at: string;
     /**
+     * Dropped
+     */
+    dropped?: Array<string>;
+    /**
      * Id
      */
     id: number;
@@ -34052,6 +35765,12 @@ export type ScreenAlertSet = {
      */
     enabled?: boolean;
     /**
+     * Notify Dropped
+     *
+     * Also tell you about names that drop out of the screen. Left out: a new alert starts with it off, an existing one keeps its setting.
+     */
+    notify_dropped?: boolean | null;
+    /**
      * Weekday
      *
      * Weekly: the day it runs, 0 = Monday.
@@ -34095,6 +35814,10 @@ export type ScreenAlertView = {
      * Matched
      */
     matched: number;
+    /**
+     * Notify Dropped
+     */
+    notify_dropped?: boolean;
     /**
      * Paused
      */
@@ -34204,6 +35927,10 @@ export type ScreenResult = {
      * Matched
      */
     matched: number;
+    /**
+     * Metric Ranges
+     */
+    metric_ranges?: Array<MetricRange>;
     /**
      * Metrics
      */
@@ -34495,6 +36222,64 @@ export type SearchPage = {
      * Nextcursor
      */
     nextCursor?: string | null;
+};
+
+/**
+ * SecondBar
+ */
+export type SecondBar = {
+    /**
+     * Close
+     */
+    close: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Open
+     */
+    open: number;
+    /**
+     * Timestamp
+     */
+    timestamp: string;
+    /**
+     * Trades
+     */
+    trades: number;
+    /**
+     * Volume
+     */
+    volume: number;
+};
+
+/**
+ * SecondBarsView
+ */
+export type SecondBarsView = {
+    /**
+     * Bars
+     */
+    bars: Array<SecondBar>;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Truncated
+     *
+     * True when more bars follow the last one shown.
+     */
+    truncated: boolean;
 };
 
 /**
@@ -34871,6 +36656,35 @@ export type SetText = {
      * Op
      */
     op: 'set_text';
+};
+
+/**
+ * SetTry
+ *
+ * Let the lab try a range of values of one setting, or of the number in
+ * one condition (``all[0]``). Leave out ``low`` and ``high`` to stop.
+ */
+export type SetTry = {
+    /**
+     * Field
+     */
+    field: string;
+    /**
+     * High
+     */
+    high?: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Low
+     */
+    low?: number | null;
+    /**
+     * Op
+     */
+    op: 'set_try';
 };
 
 /**
@@ -36037,7 +37851,7 @@ export type StageChangeView = {
     /**
      * From Stage
      */
-    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Gate Report
      */
@@ -36056,7 +37870,7 @@ export type StageChangeView = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -36070,7 +37884,7 @@ export type StageDemoteBody = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -36088,7 +37902,53 @@ export type StagePromoteBody = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
+};
+
+/**
+ * StartPaperRun
+ */
+export type StartPaperRun = {
+    /**
+     * Cash
+     *
+     * US dollars in the new portfolio
+     */
+    cash?: number;
+    /**
+     * Currency
+     *
+     * Options trade in US dollars
+     */
+    currency?: 'USD';
+    /**
+     * Name
+     *
+     * Name of the new portfolio
+     */
+    name?: string | null;
+    /**
+     * Params
+     *
+     * Strategy settings, the defaults otherwise
+     */
+    params?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Portfolio Id
+     *
+     * A simulated portfolio, a new one without it
+     */
+    portfolio_id?: string | null;
+    /**
+     * Strategy
+     */
+    strategy: string;
+    /**
+     * Underlyings
+     */
+    underlyings: Array<string>;
 };
 
 /**
@@ -36111,6 +37971,20 @@ export type StartPortalRequest = {
      * Redirect Uri
      */
     redirect_uri: string;
+};
+
+/**
+ * StartRealRun
+ */
+export type StartRealRun = {
+    /**
+     * Paper Run Id
+     */
+    paper_run_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -36815,6 +38689,16 @@ export type StopGuardSettings = {
 };
 
 /**
+ * StopRun
+ */
+export type StopRun = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * StoppedBy
  *
  * Over the days shown, the block that said yes for none of the names.
@@ -36825,6 +38709,34 @@ export type StoppedBy = {
      */
     id: string;
     text: Text;
+};
+
+/**
+ * StoredDayView
+ */
+export type StoredDayView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Fetched
+     *
+     * True when the whole day came from the data vendor.
+     */
+    fetched: boolean;
+    /**
+     * Quotes
+     */
+    quotes: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Trades
+     */
+    trades: number;
 };
 
 /**
@@ -40116,6 +42028,14 @@ export type TestCheck = {
      */
     data_changed?: boolean;
     /**
+     * Lockbox Doubts
+     */
+    lockbox_doubts?: Array<'list_made_later' | 'list_undated' | 'months_seen'>;
+    /**
+     * Lockbox Opened
+     */
+    lockbox_opened?: boolean;
+    /**
      * N Checks
      */
     n_checks?: number;
@@ -40123,6 +42043,14 @@ export type TestCheck = {
      * N Tries
      */
     n_tries?: number;
+    /**
+     * Names Chosen
+     */
+    names_chosen?: boolean;
+    /**
+     * Names Chosen On
+     */
+    names_chosen_on?: string | null;
     /**
      * New Check
      */
@@ -40637,9 +42565,19 @@ export type TicketView = {
      */
     notional: number | null;
     /**
+     * Option Strategy
+     *
+     * The options strategy that asked for it (REQ-LEAD-OPT-1).
+     */
+    option_strategy?: string | null;
+    /**
      * Order Type
      */
     order_type: string;
+    /**
+     * Only on a regular investing plan's buy (REQ-LEAD-COST-1).
+     */
+    plan_cost?: PlanTicketCost | null;
     /**
      * Portfolio Id
      */
@@ -40736,6 +42674,10 @@ export type TicketView = {
     what_if: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Set on an order an options strategy opens.
+     */
+    worst_loss?: WorstLoss | null;
 };
 
 /**
@@ -40760,6 +42702,61 @@ export type TimezoneView = {
      * Timezone
      */
     timezone: string;
+};
+
+/**
+ * TimingView
+ *
+ * Seconds of work per part. A run on several worker processes adds
+ * their seconds up, so the total can be longer than the run took.
+ */
+export type TimingView = {
+    /**
+     * Filling
+     *
+     * Seconds filling orders.
+     */
+    filling: number;
+    /**
+     * Orders
+     *
+     * Seconds turning scores into orders, risk rules included.
+     */
+    orders: number;
+    /**
+     * Other
+     *
+     * Seconds in no part above, such as fitting a model.
+     */
+    other: number;
+    /**
+     * Reading
+     *
+     * Seconds reading prices and other data.
+     */
+    reading: number;
+    /**
+     * Reporting
+     *
+     * Seconds computing the figures of the result.
+     */
+    reporting: number;
+    /**
+     * Scoring
+     *
+     * Seconds the strategy took to score its names.
+     */
+    scoring: number;
+    /**
+     * Slowest
+     *
+     * The part that took longest, null when nothing was timed.
+     */
+    slowest?: 'reading' | 'scoring' | 'orders' | 'filling' | 'reporting' | 'other' | null;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -41856,7 +43853,7 @@ export type TradingModeView = {
      *
      * Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale.
      */
-    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'exchange_practice' | 'live_small' | 'live_scale';
     /**
      * Mode
      *
@@ -42521,6 +44518,32 @@ export type UnbuyableName = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * UnconfirmedInflow
+ *
+ * Cash that went up at the broker with no listed reason. Only the
+ * broker's own sync or a statement file from the broker makes it a deposit
+ * (REQ-LEAD-CASH-5).
+ */
+export type UnconfirmedInflow = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Currency
+     *
+     * The portfolio's base currency.
+     */
+    currency: string;
+    /**
+     * Day
+     *
+     * The day of the sync that saw it.
+     */
+    day: string;
 };
 
 /**
@@ -43254,7 +45277,7 @@ export type ValueChangeView = {
     /**
      * Gain
      *
-     * The change with deposits and withdrawals taken out. Null when one of them has no exchange rate, since the gain would then hold money that was moved.
+     * The change with deposits and withdrawals taken out. Null when one of them has no exchange rate or cash is not confirmed as a deposit, since the gain would then hold money that was moved.
      */
     gain: number | null;
     /**
@@ -43292,6 +45315,12 @@ export type ValueChangeView = {
      * Start Value
      */
     start_value: number | null;
+    /**
+     * Unconfirmed
+     *
+     * Cash that went up at the broker with no listed reason. It is in what is left over. Null when there is none.
+     */
+    unconfirmed?: number | null;
     unexplained: ValueUnexplainedView | null;
     /**
      * Unpriced
@@ -44568,6 +46597,34 @@ export type WorkerStopped = {
 };
 
 /**
+ * WorstLoss
+ *
+ * The most the position an options strategy opens can lose, known
+ * before entry (REQ-LEAD-OPT-3). One figure for the whole order: every
+ * leg's ticket carries the same one.
+ */
+export type WorstLoss = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Covered By
+     *
+     * What pays for it: free cash, or the shares the account holds.
+     */
+    covered_by: 'cash' | 'shares';
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Eur
+     */
+    eur: number;
+};
+
+/**
  * WriteRefView
  */
 export type WriteRefView = {
@@ -44863,6 +46920,7 @@ export type BacktestResultWritable = {
      */
     es_95?: number | null;
     evidence?: EvidenceView | null;
+    fill_sources?: FillSourcesView | null;
     /**
      * Final Return
      */
@@ -44914,6 +46972,7 @@ export type BacktestResultWritable = {
      */
     strategy_id: string;
     summary?: FlowResultView | null;
+    timing?: TimingView | null;
     /**
      * Trade Count
      */
@@ -45350,6 +47409,12 @@ export type InsightsViewWritable = {
      * total_value, or null when a held currency has no FX rate, so a total that leaves holdings out is never read as the whole.
      */
     total_value_base?: number | null;
+    /**
+     * Unconfirmed Inflows
+     *
+     * Cash that went up at the broker and is not confirmed as a deposit. It is left out of every return, and the returns over its dates are not final (REQ-LEAD-CASH-5).
+     */
+    unconfirmed_inflows?: Array<UnconfirmedInflow>;
     /**
      * Unconverted
      *
@@ -56851,6 +58916,52 @@ export type ListConnectionAccountsResponses = {
 
 export type ListConnectionAccountsResponse = ListConnectionAccountsResponses[keyof ListConnectionAccountsResponses];
 
+export type CheckConnectionKeyData = {
+    body?: never;
+    path: {
+        /**
+         * Connection Id
+         */
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/connections/{connection_id}/key-check';
+};
+
+export type CheckConnectionKeyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckConnectionKeyError = CheckConnectionKeyErrors[keyof CheckConnectionKeyErrors];
+
+export type CheckConnectionKeyResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectionView;
+};
+
+export type CheckConnectionKeyResponse = CheckConnectionKeyResponses[keyof CheckConnectionKeyResponses];
+
 export type LinkConnectionAccountData = {
     body: LinkAccountRequest;
     path: {
@@ -56942,6 +59053,52 @@ export type SyncConnectionResponses = {
 };
 
 export type SyncConnectionResponse = SyncConnectionResponses[keyof SyncConnectionResponses];
+
+export type ConfirmWithdrawalOffData = {
+    body: ConfirmWithdrawalOffRequest;
+    path: {
+        /**
+         * Connection Id
+         */
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/connections/{connection_id}/withdrawal-off';
+};
+
+export type ConfirmWithdrawalOffErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmWithdrawalOffError = ConfirmWithdrawalOffErrors[keyof ConfirmWithdrawalOffErrors];
+
+export type ConfirmWithdrawalOffResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectionView;
+};
+
+export type ConfirmWithdrawalOffResponse = ConfirmWithdrawalOffResponses[keyof ConfirmWithdrawalOffResponses];
 
 export type StreamConsoleEventsData = {
     body?: never;
@@ -58700,6 +60857,106 @@ export type ExportSnapshotsResponses = {
 };
 
 export type ExportSnapshotsResponse = ExportSnapshotsResponses[keyof ExportSnapshotsResponses];
+
+export type ExportUniverseHistoryData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Universe Id
+         *
+         * the universe's id
+         */
+        universe_id: string;
+    };
+    url: '/api/exports/universe-history';
+};
+
+export type ExportUniverseHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportUniverseHistoryError = ExportUniverseHistoryErrors[keyof ExportUniverseHistoryErrors];
+
+export type ExportUniverseHistoryResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportUniverseHistoryResponse = ExportUniverseHistoryResponses[keyof ExportUniverseHistoryResponses];
+
+export type ExportUniverseMembersData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Universe Id
+         *
+         * the universe's id
+         */
+        universe_id: string;
+        /**
+         * As Of
+         */
+        as_of?: string | null;
+    };
+    url: '/api/exports/universe-members';
+};
+
+export type ExportUniverseMembersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportUniverseMembersError = ExportUniverseMembersErrors[keyof ExportUniverseMembersErrors];
+
+export type ExportUniverseMembersResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportUniverseMembersResponse = ExportUniverseMembersResponses[keyof ExportUniverseMembersResponses];
 
 export type ListFactorsData = {
     body?: never;
@@ -65317,6 +67574,136 @@ export type StopLabWorkerResponses = {
 
 export type StopLabWorkerResponse = StopLabWorkerResponses[keyof StopLabWorkerResponses];
 
+export type GetLatestPricesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Tickers
+         *
+         * comma-separated instrument ids, at most 200, e.g. AAPL.US,SAP.XETRA
+         */
+        tickers: string;
+    };
+    url: '/api/live-prices';
+};
+
+export type GetLatestPricesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLatestPricesError = GetLatestPricesErrors[keyof GetLatestPricesErrors];
+
+export type GetLatestPricesResponses = {
+    /**
+     * Successful Response
+     */
+    200: LatestPricesView;
+};
+
+export type GetLatestPricesResponse = GetLatestPricesResponses[keyof GetLatestPricesResponses];
+
+export type GetLivePriceAccessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/live-prices/access';
+};
+
+export type GetLivePriceAccessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLivePriceAccessError = GetLivePriceAccessErrors[keyof GetLivePriceAccessErrors];
+
+export type GetLivePriceAccessResponses = {
+    /**
+     * Successful Response
+     */
+    200: LivePriceAccessView;
+};
+
+export type GetLivePriceAccessResponse = GetLivePriceAccessResponses[keyof GetLivePriceAccessResponses];
+
+export type RecordLivePriceAnswerData = {
+    body: LivePriceAnswerRequest;
+    path?: never;
+    query?: never;
+    url: '/api/live-prices/access';
+};
+
+export type RecordLivePriceAnswerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RecordLivePriceAnswerError = RecordLivePriceAnswerErrors[keyof RecordLivePriceAnswerErrors];
+
+export type RecordLivePriceAnswerResponses = {
+    /**
+     * Successful Response
+     */
+    200: LivePriceAccessView;
+};
+
+export type RecordLivePriceAnswerResponse = RecordLivePriceAnswerResponses[keyof RecordLivePriceAnswerResponses];
+
 export type GetBarsData = {
     body?: never;
     path?: never;
@@ -68128,6 +70515,239 @@ export type GetOptionPayoffResponses = {
 
 export type GetOptionPayoffResponse = GetOptionPayoffResponses[keyof GetOptionPayoffResponses];
 
+export type ListOptionRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id?: string | null;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/options/runs';
+};
+
+export type ListOptionRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListOptionRunsError = ListOptionRunsErrors[keyof ListOptionRunsErrors];
+
+export type ListOptionRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageOptionRunView;
+};
+
+export type ListOptionRunsResponse = ListOptionRunsResponses[keyof ListOptionRunsResponses];
+
+export type StartOptionPaperRunData = {
+    body: StartPaperRun;
+    path?: never;
+    query?: never;
+    url: '/api/options/runs';
+};
+
+export type StartOptionPaperRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartOptionPaperRunError = StartOptionPaperRunErrors[keyof StartOptionPaperRunErrors];
+
+export type StartOptionPaperRunResponses = {
+    /**
+     * Successful Response
+     */
+    201: OptionRunView;
+};
+
+export type StartOptionPaperRunResponse = StartOptionPaperRunResponses[keyof StartOptionPaperRunResponses];
+
+export type EvaluateOptionRunsData = {
+    /**
+     * Body
+     */
+    body?: OptionStrategiesDayRequest | null;
+    path?: never;
+    query?: never;
+    url: '/api/options/runs/evaluate';
+};
+
+export type EvaluateOptionRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type EvaluateOptionRunsError = EvaluateOptionRunsErrors[keyof EvaluateOptionRunsErrors];
+
+export type EvaluateOptionRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionStrategiesDayView;
+};
+
+export type EvaluateOptionRunsResponse = EvaluateOptionRunsResponses[keyof EvaluateOptionRunsResponses];
+
+export type GetOptionRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/options/runs/{run_id}';
+};
+
+export type GetOptionRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionRunError = GetOptionRunErrors[keyof GetOptionRunErrors];
+
+export type GetOptionRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionRunView;
+};
+
+export type GetOptionRunResponse = GetOptionRunResponses[keyof GetOptionRunResponses];
+
+export type StopOptionRunData = {
+    body: StopRun;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/options/runs/{run_id}/stop';
+};
+
+export type StopOptionRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopOptionRunError = StopOptionRunErrors[keyof StopOptionRunErrors];
+
+export type StopOptionRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionRunView;
+};
+
+export type StopOptionRunResponse = StopOptionRunResponses[keyof StopOptionRunResponses];
+
 export type ListOptionStrategiesData = {
     body?: never;
     path?: never;
@@ -69922,6 +72542,56 @@ export type MarkPlanLineResponses = {
 
 export type MarkPlanLineResponse = MarkPlanLineResponses[keyof MarkPlanLineResponses];
 
+export type ChoosePlanMoneyData = {
+    body: PlanMoneyChoice;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+        /**
+         * Due Date
+         */
+        due_date: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/dates/{due_date}/money';
+};
+
+export type ChoosePlanMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChoosePlanMoneyError = ChoosePlanMoneyErrors[keyof ChoosePlanMoneyErrors];
+
+export type ChoosePlanMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanDateView;
+};
+
+export type ChoosePlanMoneyResponse = ChoosePlanMoneyResponses[keyof ChoosePlanMoneyResponses];
+
 export type DraftPlanChangeData = {
     body: PlanDraftCreate;
     path: {
@@ -70172,6 +72842,52 @@ export type ReplayPlanResponses = {
 };
 
 export type ReplayPlanResponse = ReplayPlanResponses[keyof ReplayPlanResponses];
+
+export type SetPlanWholeFundData = {
+    body: PlanWholeFundAnswer;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/whole-fund';
+};
+
+export type SetPlanWholeFundErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPlanWholeFundError = SetPlanWholeFundErrors[keyof SetPlanWholeFundErrors];
+
+export type SetPlanWholeFundResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanView;
+};
+
+export type SetPlanWholeFundResponse = SetPlanWholeFundResponses[keyof SetPlanWholeFundResponses];
 
 export type GetPlatformData = {
     body?: never;
@@ -71855,6 +74571,190 @@ export type SetOptionsApprovalResponses = {
 
 export type SetOptionsApprovalResponse = SetOptionsApprovalResponses[keyof SetOptionsApprovalResponses];
 
+export type GetOptionDocumentsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/documents';
+};
+
+export type GetOptionDocumentsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionDocumentsError = GetOptionDocumentsErrors[keyof GetOptionDocumentsErrors];
+
+export type GetOptionDocumentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionDocumentsView;
+};
+
+export type GetOptionDocumentsResponse = GetOptionDocumentsResponses[keyof GetOptionDocumentsResponses];
+
+export type RecordOptionDocumentData = {
+    body: RecordOptionDocument;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/documents';
+};
+
+export type RecordOptionDocumentErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RecordOptionDocumentError = RecordOptionDocumentErrors[keyof RecordOptionDocumentErrors];
+
+export type RecordOptionDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionDocumentsView;
+};
+
+export type RecordOptionDocumentResponse = RecordOptionDocumentResponses[keyof RecordOptionDocumentResponses];
+
+export type StartOptionRealRunData = {
+    body: StartRealRun;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/options/strategy';
+};
+
+export type StartOptionRealRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartOptionRealRunError = StartOptionRealRunErrors[keyof StartOptionRealRunErrors];
+
+export type StartOptionRealRunResponses = {
+    /**
+     * Successful Response
+     */
+    201: OptionRunView;
+};
+
+export type StartOptionRealRunResponse = StartOptionRealRunResponses[keyof StartOptionRealRunResponses];
+
+export type CheckLiveOrdersData = {
+    body: OrderChecksBody;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/order-checks';
+};
+
+export type CheckLiveOrdersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckLiveOrdersError = CheckLiveOrdersErrors[keyof CheckLiveOrdersErrors];
+
+export type CheckLiveOrdersResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveStageView;
+};
+
+export type CheckLiveOrdersResponse = CheckLiveOrdersResponses[keyof CheckLiveOrdersResponses];
+
 export type GetLivePathData = {
     body?: never;
     path: {
@@ -73495,6 +76395,242 @@ export type GetVapidKeyResponses = {
 
 export type GetVapidKeyResponse = GetVapidKeyResponses[keyof GetVapidKeyResponses];
 
+export type GetRawTradesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/raw-trades';
+};
+
+export type GetRawTradesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRawTradesError = GetRawTradesErrors[keyof GetRawTradesErrors];
+
+export type GetRawTradesResponses = {
+    /**
+     * Successful Response
+     */
+    200: RawTradesView;
+};
+
+export type GetRawTradesResponse = GetRawTradesResponses[keyof GetRawTradesResponses];
+
+export type StartRawTradesFetchData = {
+    body: RawTradesRange;
+    path?: never;
+    query?: never;
+    url: '/api/raw-trades/fetch';
+};
+
+export type StartRawTradesFetchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartRawTradesFetchError = StartRawTradesFetchErrors[keyof StartRawTradesFetchErrors];
+
+export type StartRawTradesFetchResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartRawTradesFetchResponse = StartRawTradesFetchResponses[keyof StartRawTradesFetchResponses];
+
+export type GetRawTradesResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/raw-trades/jobs/{job_id}/result';
+};
+
+export type GetRawTradesResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRawTradesResultError = GetRawTradesResultErrors[keyof GetRawTradesResultErrors];
+
+export type GetRawTradesResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: RawTradesResult;
+};
+
+export type GetRawTradesResultResponse = GetRawTradesResultResponses[keyof GetRawTradesResultResponses];
+
+export type PlanRawTradesData = {
+    body: RawTradesRange;
+    path?: never;
+    query?: never;
+    url: '/api/raw-trades/plan';
+};
+
+export type PlanRawTradesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PlanRawTradesError = PlanRawTradesErrors[keyof PlanRawTradesErrors];
+
+export type PlanRawTradesResponses = {
+    /**
+     * Successful Response
+     */
+    200: RawTradesPlanView;
+};
+
+export type PlanRawTradesResponse = PlanRawTradesResponses[keyof PlanRawTradesResponses];
+
+export type GetSecondBarsData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query: {
+        /**
+         * Day
+         *
+         * The UTC day.
+         */
+        day: string;
+        /**
+         * Seconds
+         *
+         * 1, 5, 15 or 30.
+         */
+        seconds?: number;
+        /**
+         * After
+         *
+         * Start here instead of at the day's first trade.
+         */
+        after?: string | null;
+    };
+    url: '/api/raw-trades/{ticker}/bars';
+};
+
+export type GetSecondBarsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetSecondBarsError = GetSecondBarsErrors[keyof GetSecondBarsErrors];
+
+export type GetSecondBarsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecondBarsView;
+};
+
+export type GetSecondBarsResponse = GetSecondBarsResponses[keyof GetSecondBarsResponses];
+
 export type ListReconcileReportsData = {
     body?: never;
     path?: never;
@@ -74980,6 +78116,47 @@ export type ListScreenPresetsResponses = {
 };
 
 export type ListScreenPresetsResponse = ListScreenPresetsResponses[keyof ListScreenPresetsResponses];
+
+export type GetScreenMetricRangesData = {
+    body: MetricRangesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/screener/ranges';
+};
+
+export type GetScreenMetricRangesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetScreenMetricRangesError = GetScreenMetricRangesErrors[keyof GetScreenMetricRangesErrors];
+
+export type GetScreenMetricRangesResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetricRanges;
+};
+
+export type GetScreenMetricRangesResponse = GetScreenMetricRangesResponses[keyof GetScreenMetricRangesResponses];
 
 export type RunScreenData = {
     body: ScreenRunRequest;
@@ -76792,9 +79969,9 @@ export type GetLeaderboardData = {
         /**
          * Sort
          *
-         * rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)
+         * rank by verdict, worst drawdown or trades
          */
-        sort?: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
+        sort?: 'verdict' | 'drawdown' | 'trades';
         /**
          * Include Retired
          *
@@ -76838,6 +80015,84 @@ export type GetLeaderboardResponses = {
 };
 
 export type GetLeaderboardResponse = GetLeaderboardResponses[keyof GetLeaderboardResponses];
+
+export type GetStrategyLibraryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * words of a name, a ticker or an idea
+         */
+        q?: string | null;
+        /**
+         * Family
+         *
+         * the family of ideas
+         */
+        family?: 'trend' | 'reversion' | 'carry' | 'value' | 'quality' | 'growth' | 'sentiment' | 'data_driven' | 'benchmark' | 'other' | null;
+        /**
+         * Asset Class
+         *
+         * what it trades
+         */
+        asset_class?: 'equity' | 'crypto' | 'commodity' | 'bond' | null;
+        /**
+         * Rhythm
+         *
+         * how often it decides
+         */
+        rhythm?: 'intraday' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'once' | null;
+        /**
+         * Author
+         *
+         * you, member (somebody else here), stonks or unknown
+         */
+        author?: 'you' | 'member' | 'stonks' | 'unknown' | null;
+        /**
+         * Level
+         *
+         * one evidence level
+         */
+        level?: 'idea' | 'tested' | 'robust' | 'lockbox' | 'paper' | null;
+    };
+    url: '/api/strategies/library';
+};
+
+export type GetStrategyLibraryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStrategyLibraryError = GetStrategyLibraryErrors[keyof GetStrategyLibraryErrors];
+
+export type GetStrategyLibraryResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryView;
+};
+
+export type GetStrategyLibraryResponse = GetStrategyLibraryResponses[keyof GetStrategyLibraryResponses];
 
 export type GetStrategySummaryData = {
     body?: never;

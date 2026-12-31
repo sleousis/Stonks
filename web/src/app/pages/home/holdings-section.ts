@@ -8,10 +8,12 @@ import {
   formatMoney,
   formatNumber,
   formatPercent,
+  formatQuantity,
   toneClass,
   formatPrice,
 } from '../../core/format/format';
 import { AsOf, EmptyState, PartialNote } from '../../shared/ui/states';
+import { LivePrice } from '../../shared/ui/live-price';
 import { ValueText } from '../../shared/ui/value-text';
 import { t } from '../../core/i18n/translate';
 import { HomeStore } from './home-store';
@@ -28,7 +30,7 @@ const TOP_HOLDINGS = 8;
 @Component({
   selector: 'app-holdings-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, AsOf, EmptyState, PartialNote, ValueText],
+  imports: [TranslatePipe, RouterLink, AsOf, EmptyState, PartialNote, ValueText, LivePrice],
   template: `
     @if (book()) {
       <section class="page-section" aria-labelledby="home-holdings">
@@ -61,7 +63,14 @@ const TOP_HOLDINGS = 8;
           <ul class="holdings" [attr.aria-label]="'Holdings' | t">
             @for (h of holdings(); track h.ticker) {
               <li class="grid">
-                <span class="ticker">{{ h.ticker }}</span>
+                <span class="name">
+                  <span class="ticker">{{ h.ticker }}</span>
+                  @if (h.part) {
+                    <span class="part">{{
+                      'Sell this part at your broker: {n}' | t: { n: h.part }
+                    }}</span>
+                  }
+                </span>
                 @if (h.gone) {
                   <span class="gone">
                     <strong>{{ 'No longer trading' | t }}</strong>
@@ -74,7 +83,13 @@ const TOP_HOLDINGS = 8;
                   </span>
                 }
                 <span class="qty num r">{{ h.quantity }}</span>
-                <span class="num r wide">{{ h.price }}</span>
+                <!-- The latest price when there is one, else the close the value uses. -->
+                <span class="last r">
+                  @if (!h.gone) {
+                    <app-live-price class="now" [moneyUnit]="true" [ticker]="h.ticker" />
+                  }
+                  <span class="num closed">{{ h.price }}</span>
+                </span>
                 <span class="value num r"><app-value [text]="h.value" /></span>
                 <span class="pnl num r" [class]="h.tone">{{ h.pnl }}</span>
                 <span class="weight r wide">
@@ -108,7 +123,7 @@ const TOP_HOLDINGS = 8;
     }
     .grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 8.5rem 8rem 7.5rem 5rem 8.5rem;
+      grid-template-columns: minmax(0, 1fr) 8.5rem 10rem 7.5rem 5rem 8.5rem;
       column-gap: var(--space-4);
       align-items: center;
     }
@@ -135,6 +150,9 @@ const TOP_HOLDINGS = 8;
     .r {
       text-align: right;
     }
+    .name {
+      min-width: 0;
+    }
     .ticker {
       font-weight: var(--weight-bold);
       overflow-wrap: anywhere;
@@ -154,6 +172,22 @@ const TOP_HOLDINGS = 8;
       color: var(--warn);
       font-weight: var(--weight-medium);
     }
+    /* A part below one share the broker's API does not sell (REQ-LEAD-BUY-10). */
+    .part {
+      display: block;
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-regular);
+    }
+    /* The price over its age, in one column. */
+    .now {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0;
+    }
+    .now:has(*) + .closed {
+      display: none;
+    }
     .weight {
       display: flex;
       align-items: center;
@@ -172,10 +206,35 @@ const TOP_HOLDINGS = 8;
       min-height: var(--touch-min);
       font-size: var(--text-md);
     }
-    /* Tablets and below: weight and last price step aside. */
+    /* Tablets and below: the weight steps aside, and the last price goes under
+       the ticker. */
     @include bp.below-desktop {
       .grid {
         grid-template-columns: minmax(0, 1fr) 8.5rem 7.5rem 5rem;
+      }
+      /* A name that no longer trades shows its last price and day there instead. */
+      .holdings li:has(.gone) .last {
+        display: none;
+      }
+      .holdings .last {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        text-align: left;
+      }
+      .holdings li {
+        padding: var(--space-2) 0;
+        row-gap: 2px;
+      }
+      .holdings .now {
+        flex-direction: row;
+        align-items: baseline;
+        gap: var(--space-2);
+        color: var(--ink-2);
+        font-size: var(--text-sm);
+      }
+      .holdings .closed {
+        color: var(--muted);
+        font-size: var(--text-sm);
       }
       .wide {
         display: none;
@@ -188,11 +247,14 @@ const TOP_HOLDINGS = 8;
       }
       .holdings li {
         grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: 'ticker value' 'qty pnl' 'gone gone';
+        grid-template-areas: 'ticker value' 'qty pnl' 'last last' 'gone gone';
         gap: 2px var(--space-3);
         padding: var(--space-3) 0;
       }
-      .ticker {
+      .holdings .last {
+        grid-area: last;
+      }
+      .name {
         grid-area: ticker;
       }
       .qty {
@@ -266,7 +328,14 @@ export class HoldingsSection {
       gone: !!p.not_trading,
       lastPrice: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
       lastDay: formatDate(p.price_date),
-      quantity: p.quantity === 1 ? t('1 share') : t('{n} shares', { n: formatNumber(p.quantity) }),
+      // Paper rounds to two decimals (NB-14). A part to sell elsewhere needs the exact number.
+      quantity:
+        p.quantity === 1
+          ? t('1 share')
+          : t('{n} shares', {
+              n: p.sell_at_broker ? formatQuantity(p.quantity) : formatNumber(p.quantity),
+            }),
+      part: p.sell_at_broker ? formatQuantity(p.sell_at_broker) : null,
       price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
       value:
         p.market_value == null

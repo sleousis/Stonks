@@ -1,0 +1,10 @@
+kind = "new"
+link = "/options"
+
+[title]
+en = "Run an options strategy on paper"
+el = "Τρέξτε μια στρατηγική δικαιωμάτων με εικονικά χρήματα"
+
+[body]
+en = "Pick an options strategy and it trades with paper money after each US close. You see what it still needs before real money: a passed test on past prices, 20 days on paper and one option that reached its end date. Your admin must turn on the daily option prices first."
+el = "Επιλέξτε μια στρατηγική δικαιωμάτων και συναλλάσσεται με εικονικά χρήματα μετά από κάθε κλείσιμο στις ΗΠΑ. Βλέπετε τι χρειάζεται ακόμη πριν από πραγματικά χρήματα: μια επιτυχημένη δοκιμή σε παλιές τιμές, 20 εικονικές ημέρες και ένα δικαίωμα που έφτασε στη λήξη του. Ο διαχειριστής σας πρέπει πρώτα να ενεργοποιήσει τις ημερήσιες τιμές."

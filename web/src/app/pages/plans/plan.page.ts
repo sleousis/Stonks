@@ -26,8 +26,11 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { PlanChange } from './plan-change';
 import { PlanDates } from './plan-dates';
 import { PlanDrafts } from './plan-drafts';
+import { PlanFund } from './plan-fund';
 import { PlanMix } from './plan-mix';
+import { PlanMoney } from './plan-money';
 import { PlanNext } from './plan-next';
+import { PlanOwn } from './plan-own';
 import { PlanReplay } from './plan-replay';
 import {
   ACTS,
@@ -61,8 +64,11 @@ import {
     PlanChange,
     PlanDates,
     PlanDrafts,
+    PlanFund,
     PlanMix,
+    PlanMoney,
     PlanNext,
+    PlanOwn,
     PlanReplay,
     RouterLink,
     TranslatePipe,
@@ -147,6 +153,33 @@ import {
           }
         </div>
       </section>
+
+      @if (p.own_plan; as own) {
+        <section *appSection class="page-section" aria-labelledby="own-title">
+          <header class="section-head">
+            <h2 id="own-title">{{ "Your broker's own plan" | t }}</h2>
+          </header>
+          <div class="section-body">
+            <app-plan-own [own]="own" [acts]="p.terms.acts ?? 'remind'" />
+          </div>
+        </section>
+      }
+
+      @if (p.whole_fund; as f) {
+        <section *appSection class="page-section" aria-labelledby="fund-title">
+          <header class="section-head">
+            <h2 id="fund-title">{{ 'One fund as the whole plan' | t }}</h2>
+          </header>
+          <div class="section-body">
+            <app-plan-fund
+              [fund]="f"
+              [plan]="p"
+              [disabled]="!canManage()"
+              (changed)="show($event)"
+            />
+          </div>
+        </section>
+      }
 
       @if (p.stops?.length) {
         <section *appSection class="page-section" aria-labelledby="stops-title">
@@ -280,6 +313,17 @@ import {
                 }
               </div>
             }
+          </div>
+        </section>
+      }
+
+      @if (p.totals?.deposited) {
+        <section *appSection class="page-section" aria-labelledby="money-title">
+          <header class="section-head">
+            <h2 id="money-title">{{ 'The money so far' | t }}</h2>
+          </header>
+          <div class="section-body">
+            <app-plan-money [plan]="p" />
           </div>
         </section>
       }

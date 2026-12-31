@@ -16,7 +16,7 @@ from stonks.accounts import Scope
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.core.clock import FixedClock
 from stonks.production.live.route_report import route_report
-from stonks.production.live.stages import STAGES, change_stage
+from stonks.production.live.stages import change_stage, stage_path
 from stonks.production.live.stop_choice import accept_stop_risk
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
 from stonks.store.state import SqliteState
@@ -46,7 +46,8 @@ def _live_book(state, owner, name, cid, account):
         " external_account_id = ? WHERE id = ?",
         [cid, account, pid],
     )
-    for stage in STAGES[1 : STAGES.index("live_small") + 1]:
+    path = stage_path()
+    for stage in path[1 : path.index("live_small") + 1]:
         change_stage(
             state, pid, stage, actor="t", reason="test",
             gate_report={"target": stage, "passed": True}, clock=FixedClock(LIVE_AT),

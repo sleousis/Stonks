@@ -30,6 +30,24 @@ cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamen
 mcp = "run_ingest"
 
 [[capability]]
+id = "raw_trades.store"
+domain = "data"
+title = "How full the store of raw trades is, what fetching past trades takes, and the fetch itself"
+routes = ["GET /api/raw-trades", "POST /api/raw-trades/plan", "POST /api/raw-trades/fetch", "GET /api/raw-trades/jobs/{job_id}/result"]
+console = ["getRawTrades", "planRawTrades", "startRawTradesFetch", "getRawTradesResult"]
+cli = ["stonks raw-trades status", "stonks raw-trades plan", "stonks raw-trades fetch"]
+mcp = { limited = "an admin's storage: a fetch spends the data plan's calls and disk, so it stays on the Data page" }
+
+[[capability]]
+id = "raw_trades.bars"
+domain = "data"
+title = "Bars of 1, 5, 15 or 30 seconds of a stored day, for a chart"
+routes = ["GET /api/raw-trades/{ticker}/bars"]
+console = "getSecondBars"
+cli = { limited = "a chart to look at: no strategy decides on bars this short" }
+mcp = { limited = "a chart to look at: no strategy decides on bars this short" }
+
+[[capability]]
 id = "ingest.cancel"
 domain = "data"
 title = "Cancel an ingest: a queued one never runs, a running one stops after the ticker in flight"
@@ -2395,6 +2413,15 @@ cli = ["python -m stonks.connections connect", "python -m stonks.connections syn
 mcp = { limited = "keys and step-up: a token cannot pass a second factor" }
 
 [[capability]]
+id = "connections.exchange"
+domain = "connections"
+title = "Check a crypto exchange key and confirm that withdrawal is off"
+routes = ["POST /api/connections/{connection_id}/key-check", "POST /api/connections/{connection_id}/withdrawal-off"]
+console = ["checkConnectionKey", "confirmWithdrawalOff"]
+cli = ["python -m stonks.connections check-key", "python -m stonks.connections confirm-withdrawal-off"]
+mcp = { limited = "keys and a typed confirmation: a person does both" }
+
+[[capability]]
 id = "connections.link"
 domain = "connections"
 title = "Link an account to a portfolio"
@@ -3030,11 +3057,20 @@ mcp = ["change_plan", "set_plan_state"]
 [[capability]]
 id = "plans.dates"
 domain = "portfolio"
-title = "Say yes or no to a plan's list, buy a missed date and mark what you bought by hand"
-routes = ["POST /api/plans/{plan_id}/dates/{due_date}/answer", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
-console = ["answerPlanDate", "catchUpPlanDate", "markPlanLine"]
+title = "Say yes or no to a plan's list, buy a missed date, choose what late money does and mark what you bought by hand"
+routes = ["POST /api/plans/{plan_id}/dates/{due_date}/answer", "POST /api/plans/{plan_id}/dates/{due_date}/catch-up", "POST /api/plans/{plan_id}/dates/{due_date}/money", "POST /api/plans/{plan_id}/dates/{due_date}/lines/{ticker}"]
+console = ["answerPlanDate", "catchUpPlanDate", "choosePlanMoney", "markPlanLine"]
 cli = { limited = "a yes to a purchase and a person's own record are given in the console" }
 mcp = { limited = "a yes to a purchase is the person's own, never an assistant's" }
+
+[[capability]]
+id = "plans.whole_fund"
+domain = "portfolio"
+title = "Let one broad fund be the whole of a fixed mix plan, or take that back"
+routes = ["POST /api/plans/{plan_id}/whole-fund"]
+console = "setPlanWholeFund"
+cli = { limited = "it lifts a limit, so the person says yes in the console" }
+mcp = { limited = "it lifts a limit, so it is the person's own yes, never an assistant's" }
 
 [[capability]]
 id = "plans.rebalance"
@@ -3176,6 +3212,24 @@ cli = { limited = "the shell fetches bars with stonks universe ensure and ingest
 mcp = { limited = "agents fetch data through a lab run with ensure_data" }
 
 [[capability]]
+id = "live_prices.latest"
+domain = "data"
+title = "The latest price of the names on screen, with its age and venue (REQ-LEAD-LIVE-5)"
+routes = ["GET /api/live-prices"]
+console = "getLatestPrices"
+cli = { limited = "a price for the eye while a page is open, not a figure to work with" }
+mcp = { limited = "a price for the eye while a page is open, and the vendor's terms keep it to its reader" }
+
+[[capability]]
+id = "live_prices.access"
+domain = "ops"
+title = "Who sees the install's live prices, and the vendor's written answer (REQ-LEAD-LIVE-9)"
+routes = ["GET /api/live-prices/access", "POST /api/live-prices/access"]
+console = ["getLivePriceAccess", "recordLivePriceAnswer"]
+cli = { limited = "needs a fresh second factor, so an admin records it in System, Settings" }
+mcp = { limited = "needs a fresh second factor, so an admin records it in System, Settings" }
+
+[[capability]]
 id = "charts.compare"
 domain = "data"
 title = "Compare tickers on one scale, with drawdown and rolling Sharpe"
@@ -3196,11 +3250,20 @@ mcp = { limited = "drawn on a chart a person looks at, compare_tickers reads the
 [[capability]]
 id = "strategies.leaderboard"
 domain = "strategies"
-title = "Strategy leaderboard ranked by risk-adjusted paper results"
+title = "Strategy leaderboard ranked by verdict"
 routes = ["GET /api/strategies/leaderboard"]
 console = "getLeaderboard"
 cli = { limited = "stonks registry list and stonks pnl show the parts" }
 mcp = "get_leaderboard"
+
+[[capability]]
+id = "strategies.library"
+domain = "strategies"
+title = "Every strategy and built-in idea by evidence level"
+routes = ["GET /api/strategies/library"]
+console = "getStrategyLibrary"
+cli = { limited = "stonks registry list and stonks ideas list show the parts" }
+mcp = { limited = "comes with the assistant's library answers, REQ-LEAD-AI-3" }
 
 [[capability]]
 id = "strategies.tearsheet"
@@ -3232,7 +3295,7 @@ mcp = { limited = "risk limits stay with a person" }
 [[capability]]
 id = "exports.csv"
 domain = "portfolio"
-title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows and lab trials"
+title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows, lab trials, and a universe's members and spans"
 routes = [
   "GET /api/exports/orders",
   "GET /api/exports/fills",
@@ -3244,8 +3307,10 @@ routes = [
   "GET /api/exports/positions",
   "GET /api/exports/cash-flows",
   "GET /api/exports/lab-trials",
+  "GET /api/exports/universe-members",
+  "GET /api/exports/universe-history",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials", "exportUniverseMembers", "exportUniverseHistory"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -3322,6 +3387,33 @@ routes = ["POST /api/options/backtests", "GET /api/options/backtests/{job_id}/re
 console = ["startOptionsBacktest", "getOptionsBacktestResult"]
 cli = "stonks options backtest"
 mcp = "run_options_backtest"
+
+[[capability]]
+id = "options.runs"
+domain = "options"
+title = "Options strategies that run each day, their orders and what is missing before real money"
+routes = ["GET /api/options/runs", "GET /api/options/runs/{run_id}"]
+console = ["listOptionRuns", "getOptionRun"]
+cli = "stonks options runs"
+mcp = "list_option_runs"
+
+[[capability]]
+id = "options.paper_run"
+domain = "options"
+title = "Start and stop an options strategy that runs on paper each day"
+routes = ["POST /api/options/runs", "POST /api/options/runs/{run_id}/stop"]
+console = ["startOptionPaperRun", "stopOptionRun"]
+cli = ["stonks options paper-start", "stonks options paper-stop"]
+mcp = { limited = "a person starts and stops a strategy, in the web app or on the command line" }
+
+[[capability]]
+id = "options.day"
+domain = "options"
+title = "Run one day of every running options strategy now"
+routes = ["POST /api/options/runs/evaluate"]
+console = { limited = "the scheduler runs it, and the Schedule page can run that job now" }
+cli = "stonks options paper-day"
+mcp = { limited = "the scheduler runs it, and the Schedule page can run that job now" }
 
 # ---- Phase 20: complete product -------------------------------------------------
 
@@ -3957,6 +4049,24 @@ cli = { limited = "owner settings live in the console, the API has them now" }
 mcp = "get_options_live"
 
 [[capability]]
+id = "live.options.strategy"
+domain = "trading"
+title = "Run a tested options strategy with real money (step-up)"
+routes = ["POST /api/portfolios/{portfolio_id}/live/options/strategy"]
+console = "startOptionRealRun"
+cli = { limited = "needs a fresh second factor, done in the web app" }
+mcp = { limited = "needs a fresh second factor, done in the web app" }
+
+[[capability]]
+id = "live.options.documents"
+domain = "trading"
+title = "Key information documents known for option buys (step-up to record one)"
+routes = ["GET /api/portfolios/{portfolio_id}/live/options/documents", "POST /api/portfolios/{portfolio_id}/live/options/documents"]
+console = ["getOptionDocuments", "recordOptionDocument"]
+cli = { limited = "needs a fresh second factor, done in the web app" }
+mcp = { limited = "needs a fresh second factor, done in the web app" }
+
+[[capability]]
 id = "live.options.approval"
 domain = "trading"
 title = "Set a portfolio's options approval level (step-up)"
@@ -4047,6 +4157,15 @@ routes = ["POST /api/portfolios/{portfolio_id}/live/stage/demote"]
 console = "demoteLiveStage"
 cli = "stonks live stage demote"
 mcp = { limited = "a stage change stays with a person in the console or the shell" }
+
+[[capability]]
+id = "live.stage.check_orders"
+domain = "trading"
+title = "Have an exchange with no paper account check each order type, nothing placed"
+routes = ["POST /api/portfolios/{portfolio_id}/live/order-checks"]
+console = "checkLiveOrders"
+cli = "stonks live stage check-orders"
+mcp = { limited = "part of the way to real money, done by a person in the console or the shell" }
 
 [[capability]]
 id = "live.preview"
@@ -4150,6 +4269,15 @@ routes = ["POST /api/screener/run"]
 console = "runScreen"
 cli = "stonks screener run"
 mcp = "run_screen"
+
+[[capability]]
+id = "screener.ranges"
+domain = "universes"
+title = "The lowest and highest value of a metric among a screen's candidates, as a filter hint"
+routes = ["POST /api/screener/ranges"]
+console = "getScreenMetricRanges"
+cli = { limited = "screener run --json gives the ranges of the metrics it filters on" }
+mcp = { limited = "run_screen gives the ranges of the metrics it filters on" }
 
 [[capability]]
 id = "screener.jobs"

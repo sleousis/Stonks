@@ -28,8 +28,15 @@ from stonks.core.progress import counted
 from stonks.fx import stale_rate_day
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
-from stonks.insights.models import ReturnFigure
-from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
+from stonks.insights.models import ReturnFigure, UnconfirmedInflow
+from stonks.insights.returns import (
+    mwr,
+    mwr_is_annualized,
+    net_flows,
+    twr,
+    unconfirmed,
+    value_change,
+)
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
 from stonks.production.live.stamp import BookStamps
@@ -38,7 +45,6 @@ from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.signup.mail_domain import MAIL_DOMAIN_WATCH, MailDomainWatch, sender_domain
 from stonks.slo.service import ServiceLevelsView, board
-from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
 
 
@@ -114,6 +120,10 @@ class PnlSeries(BaseModel):
     fx_missing: list[str] = []
     #: Deposits less withdrawals inside the range of the rows (real portfolios).
     net_flows: float = 0.0
+    #: Cash that went up at the broker and is not confirmed as a deposit. It
+    #: is out of every return here, which are not final while one is listed
+    #: (REQ-LEAD-CASH-5).
+    unconfirmed_inflows: list[UnconfirmedInflow] = []
     #: Time-weighted return over the rows: deposits and withdrawals taken
     #: out, so a deposit is never profit (``cumulative_return`` is the plain
     #: change in value).
@@ -480,7 +490,8 @@ class OperationsService:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
         today = datetime.now(UTC).date()
-        headline = DayChangeView.of(rows, today=today, old_prices=old_prices)
+        held = [t for t, q in snapshots[-1].positions.items() if q] if snapshots else []
+        headline = DayChangeView.of(rows, tickers=held, today=today, old_prices=old_prices)
         return PnlSeries(
             strategy_id=None,
             rows=[_pnl_view(r) for r in shown],
@@ -491,6 +502,10 @@ class OperationsService:
             base_rows=base_rows,
             fx_missing=missing,
             net_flows=net_flows(points, flows),
+            unconfirmed_inflows=[
+                UnconfirmedInflow(day=f.day, amount=f.amount, currency=base)
+                for f in unconfirmed(points, flows)
+            ],
             twr=None if flow_missing else twr(points, flows),
             mwr=money_weighted,
             mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
@@ -527,37 +542,21 @@ class OperationsService:
         """The daily P&L in ``base`` (see :mod:`stonks.fx.valuation`), the
         currencies with no rate, and the oldest rate day behind the last value."""
         from stonks.fx import FxRates, load_fx_rates
-        from stonks.fx.valuation import CloseSeries, values_in_base
+        from stonks.fx.units import quote_units
+        from stonks.fx.valuation import CloseSeries, load_closes, values_in_base
         from stonks.production.pnl import daily_pnl
 
         tickers = sorted({t for s in snapshots for t in s.positions})
-        closes: dict[str, list[tuple[date, float]]] = {}
+        closes = CloseSeries({})
         currencies: dict[str, str] = {}
         fx = FxRates([])
         if tickers:
             with self._ctx.lake() as lake:
-                cur = lake.sql(
-                    "SELECT id, currency FROM instruments WHERE id = ANY(?)"
-                    " AND currency IS NOT NULL",
-                    [tickers],
-                )
-                currencies = {
-                    str(i): str(c) for i, c in zip(cur["id"], cur["currency"], strict=True)
-                }
+                currencies = quote_units(lake, tickers)
                 if any(c != base for c in currencies.values()):
-                    df = lake.sql(
-                        "SELECT ticker, date, close"
-                        f" FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?)"
-                        " AND close IS NOT NULL",
-                        [tickers],
-                    )
-                    for ticker, when, close in zip(
-                        df["ticker"], df["date"], df["close"], strict=True
-                    ):
-                        day = when.date() if isinstance(when, datetime) else when
-                        closes.setdefault(str(ticker), []).append((day, float(close)))
+                    closes = load_closes(lake, tickers, snapshots[0].day, snapshots[-1].day)
                     fx = load_fx_rates(lake, {*currencies.values(), base})
-        points, missing = values_in_base(snapshots, CloseSeries(closes), currencies, base, fx)
+        points, missing = values_in_base(snapshots, closes, currencies, base, fx)
         if points is None:
             return None, missing, None
         held = (
@@ -739,10 +738,10 @@ def _snapshot_points(state: Any, portfolio_id: str) -> tuple[list[Any], str]:
 
 def _value_change(points: Sequence[tuple[date, float]], flows: Sequence[Any]) -> float | None:
     """The value change over ``points`` less the deposits and withdrawals
-    inside them (0 with one point, ``None`` without points)."""
+    inside them, confirmed or not (0 with one point, ``None`` without points)."""
     if len(points) < 2:
         return 0.0 if points else None
-    return points[-1][1] - points[0][1] - net_flows(points, flows)
+    return value_change(points, flows)
 
 
 def _pnl_view(row: PnlRow) -> PnlRowView:

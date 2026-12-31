@@ -54,6 +54,11 @@
   font-size: var(--text-sm);
 }
 
+.ask {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
 .reason::first-letter {
   text-transform: uppercase;
 }

@@ -502,9 +502,34 @@ _INTRADAY: tuple[EditableSetting, ...] = (
     EditableSetting(
         "production.options.live",
         "intraday",
-        "Real-money options on",
-        "Lets option orders open at the broker for portfolios at a real-money stage with an "
-        "options approval level. Closes always go out.",
+        "Real-money options allowed",
+        "Each trader turns real-money options on for their own portfolio. Off stops every new "
+        "option position on this install. Closes always go out.",
+    ),
+    EditableSetting(
+        "raw_trades.keep",
+        "intraday",
+        "Keep raw trades and quotes",
+        "Saves every trade and quote the price stream sends for the tickers chosen below. "
+        "Tests of intraday strategies can then fill at real trades.",
+    ),
+    EditableSetting(
+        "raw_trades.tickers",
+        "intraday",
+        "Tickers to keep raw trades for",
+        "At most 20. The price stream must follow them too.",
+    ),
+    EditableSetting(
+        "raw_trades.max_days",
+        "intraday",
+        "Days of raw trades to keep",
+        "A new day pushes out the oldest one, also a day fetched by hand.",
+    ),
+    EditableSetting(
+        "raw_trades.max_gb",
+        "intraday",
+        "Disk space for raw trades (GB)",
+        "The oldest days go first. When today alone passes it, only this store stops.",
     ),
 )
 

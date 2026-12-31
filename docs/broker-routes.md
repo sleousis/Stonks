@@ -29,6 +29,13 @@ Which routes may be added is decided in LEAD6 of [decisions.md](requirements/dec
 | Alpaca | Resting stops | Yes for whole shares, good until cancelled. Alpaca cancels them after 90 days | 2026-12-23 | [Alpaca orders](https://docs.alpaca.markets/docs/orders-at-alpaca) |
 | Alpaca | Fees | No commission in general. FINRA fees are passed on, one on sells and one on every trade | 2026-12-23 | [Alpaca client summary](https://files.alpaca.markets/disclosures/library/FormCRS.pdf), [Alpaca regulatory fees](https://docs.alpaca.markets/us/docs/regulatory-fees) |
 | Alpaca | Smallest order | 1 US dollar for a fractional order, else one share | 2026-12-23 | [Alpaca fractional trading](https://docs.alpaca.markets/docs/fractional-trading) |
+| Kraken | Official API | Kraken spot REST API with a key that cannot withdraw | 2026-12-29 | [Kraken add order](https://docs.kraken.com/api-reference/trading/add-order.md), [crypto-exchanges.md](design/crypto-exchanges.md) |
+| Kraken | Licence | Payward Europe Solutions Limited, Central Bank of Ireland, crypto firm in ESMA's register since 2025-06-25 | 2026-12-25 | [crypto-exchanges.md](design/crypto-exchanges.md) |
+| Kraken | Fractions | Yes, coins trade to 8 decimals | 2026-12-29 | [Kraken BTC/EUR limits](https://api.kraken.com/0/public/AssetPairs?pair=XBTEUR) |
+| Kraken | Paper account | No. Stonks practises on its live quotes instead, and `validate=true` checks an order without placing it | 2026-12-25 | [crypto-exchanges.md](design/crypto-exchanges.md#practice) |
+| Kraken | Resting stops | Kraken takes them. Stonks sends it market and limit orders only for now | 2026-12-29 | [Kraken add order](https://docs.kraken.com/api-reference/trading/add-order.md) |
+| Kraken | Fees | First tier 0.40% maker and 0.80% taker, no minimum | 2026-12-29 | [Kraken fees](https://www.kraken.com/pro/fees) |
+| Kraken | Smallest order | Per coin. For BTC in euro 0.00006 BTC and 0.45 euro | 2026-12-29 | [Kraken BTC/EUR limits](https://api.kraken.com/0/public/AssetPairs?pair=XBTEUR) |
 | Trading 212 | Automatic trading | Refused. Its API terms (sections 4.2(a), 6.2 and 6.3) forbid algorithmic trading | 2026-12-14 | [beyond-competitors.md](design/beyond-competitors.md#9-choices-and-why) |
 | SnapTrade | Trading | None. It links accounts at many brokers, and Stonks asks it for a connection that only reads | 2026-12-25 | [SnapTrade connection types](https://docs.snaptrade.com/reference/Authentication/Authentication_loginSnapTradeUser) |
 | DEGIRO | Trading | None. Stonks reads its CSV exports only | 2026-09-29 | [degiro.md](design/degiro.md) |

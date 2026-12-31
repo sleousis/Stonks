@@ -211,6 +211,7 @@ def test_account_rules() -> None:
 def test_connection_providers() -> None:
     from stonks.connections import registry
     from stonks.connections.base import ProviderDisabled
+    from stonks.execution.brokers.crypto.profiles.registry import exchange_profiles
 
     got = registry.provider_classes()
     assert list(got) == sorted(got)
@@ -220,6 +221,8 @@ def test_connection_providers() -> None:
         for c in vars(m).values()
         if inspect.isclass(c) and c.__module__ == m.__name__ and "provider" in c.__dict__
     }
+    # one provider per exchange profile (connections/providers/crypto.py)
+    want |= set(exchange_profiles())
     assert set(got) == want
     with pytest.raises(ProviderDisabled, match="unknown provider"):
         registry.provider_class("nope")

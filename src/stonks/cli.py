@@ -1578,7 +1578,7 @@ def pnl(
     ``days``), cumulative return and drawdown from the running peak."""
     from stonks.insights.flows import flows_or_missing, lake_fx_loader
     from stonks.insights.labels import return_figures
-    from stonks.insights.returns import net_flows
+    from stonks.insights.returns import net_flows, unconfirmed
     from stonks.production.pnl import load_pnl
 
     settings = _settings()
@@ -1606,6 +1606,9 @@ def pnl(
                 "days": rows,
                 "returns": figures,
                 "net_deposits": deposits,
+                "unconfirmed_inflows": [
+                    {"day": f.day, "amount": f.amount} for f in unconfirmed(points, flows)
+                ],
                 "fx_missing": flow_missing,
             }
         )
@@ -1641,6 +1644,11 @@ def pnl(
     for figure in figures:
         console.print(f"{figure.label}: {pct(figure.value)}", soft_wrap=True)
     console.print(f"net deposits {deposits:+,.2f}")
+    for flow in unconfirmed(points, flows):
+        console.print(
+            f"[yellow]cash went up {flow.amount:,.2f} on {flow.day.isoformat()}, not confirmed as"
+            " a deposit: left out of the returns, which are not final[/yellow]"
+        )
 
 
 # Re-export bound logger so tests / users can discover it easily
@@ -3204,6 +3212,8 @@ def lab_run(
     console.print(f"best params: {dict(result.best_params)}")
     if result.search_note:
         console.print(f"[yellow]search[/yellow] {result.search_note}")
+    if result.timing is not None:
+        console.print(f"time: {result.timing.sentence()}", markup=False, highlight=False)
     console.print(
         f"best {objective} (train): {result.best_score:.4g}  "
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
@@ -3243,6 +3253,7 @@ def lab_run(
             "hypothesis": hypothesis,
             "best_params": dict(result.best_params),
             "best_score": result.best_score,
+            "timing": result.timing.to_dict() if result.timing is not None else None,
             "verdict": result.verdict,
             "survival_reports": [
                 {
@@ -4085,6 +4096,12 @@ app.add_typer(security_app, name="security")
 from stonks.cli_records import app as records_app  # noqa: E402
 
 app.add_typer(records_app, name="record")
+
+# ---- raw trades and quotes (REQ-LEAD-TICK-1 to -3) ---------------------------
+
+from stonks.cli_raw_trades import app as raw_trades_app  # noqa: E402
+
+app.add_typer(raw_trades_app, name="raw-trades")
 
 
 def _named_on_the_command_line(filename: Any) -> bool:

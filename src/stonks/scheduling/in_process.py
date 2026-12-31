@@ -516,6 +516,15 @@ def in_process_record_timestamps(ctx: RunContext) -> JobOutcome:
     return record_timestamps_outcome(_executor(ctx).services.context.settings)
 
 
+@IN_PROCESS_ACTIONS.register("exchange_checks")
+def in_process_exchange_checks(ctx: RunContext) -> JobOutcome:
+    """Crypto exchange keys and the EU register on the server's state file
+    (REQ-LEAD-COIN-7, -9)."""
+    from stonks.scheduling.local import exchange_checks_outcome
+
+    return exchange_checks_outcome(_executor(ctx).services.context.settings, ctx.now)
+
+
 @IN_PROCESS_ACTIONS.register("account_cleanup")
 def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping on the server's state file."""
@@ -849,6 +858,15 @@ def in_process_options_live(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import options_live_action
 
     return options_live_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("options_strategies")
+def in_process_options_strategies(ctx: RunContext) -> JobOutcome:
+    """The options strategies that run each day, on the server's lake
+    (REQ-LEAD-OPT-1)."""
+    from stonks.scheduling.local import options_strategies_outcome
+
+    return options_strategies_outcome(_executor(ctx).services.option_strategies, ctx.fire.as_of)
 
 
 @IN_PROCESS_ACTIONS.register("stop_watch")

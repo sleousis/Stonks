@@ -106,6 +106,10 @@ CASES: dict[str, Case] = {
     "listScreenPresets": _get("/api/screener/presets", 200),
     "runScreen": Case("POST", "/api/screener/run", {"screen_id": "{screen}"}, status=404),
     "sizeScreen": Case("POST", "/api/screener/size", {"screen_id": "{screen}"}, status=404),
+    # reads the market for a spec in the request, never a saved screen
+    "getScreenMetricRanges": Case(
+        "POST", "/api/screener/ranges", {"spec": {}, "metrics": ["return_1m"]}, status=200
+    ),
     "submitScreenJob": Case("POST", "/api/screener/jobs", {"screen_id": "{screen}"}, status=404),
     "getScreenJobResult": _get("/api/screener/jobs/{screen_job}/result", 404),
     "listScreens": _get("/api/screener/screens", 200),

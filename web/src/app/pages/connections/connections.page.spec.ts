@@ -14,6 +14,7 @@ import {
   ALPACA,
   DEGIRO_PRESETS,
   ETORO,
+  KRAKEN,
   SNAPTRADE,
   connection,
   sessionStub,
@@ -304,6 +305,22 @@ describe('ConnectionsPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/connections', 'con_9']);
     // The form closed and the keys are gone from the page.
     expect(el.querySelector('form.keys')).toBeNull();
+  });
+
+  it('names the company behind a crypto exchange and links to its key page', async () => {
+    await setUp({ providers: [KRAKEN] });
+    const card = el.querySelector('.provider')!;
+    expect(card.textContent).toContain(
+      'You deal with Payward Europe Solutions Limited, licensed in Ireland by Central Bank of Ireland (CBI).',
+    );
+    button('Connect with keys')!.click();
+    fixture.detectChanges();
+    const form = el.querySelector('form.keys')!;
+    expect(form.textContent).toContain('Stonks refuses a key that can move money out.');
+    expect(form.querySelector('a')!.getAttribute('href')).toBe(
+      'https://www.kraken.com/u/security/api',
+    );
+    expect(form.textContent).toContain('Private key');
   });
 
   it('connects eToro with its API key and user key, as a real account when unticked', async () => {
