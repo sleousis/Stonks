@@ -424,7 +424,8 @@ def test_signal_check_refuses_a_small_basket_and_opens_a_finished_check(browse, 
 
     page = v.go("/lab")
     recent = page.locator("section", has=page.get_by_role("heading", name="Your recent runs"))
-    recent.get_by_role("button", name=f"Open signal check of {job['id']}").click()
+    # A row's button names the strategy and its time, never an id; newest first.
+    recent.get_by_role("button", name=re.compile(r"^Open signal check of Momentum, ")).first.click()
     result = page.locator("app-signal-ic-result")
     expect(result).to_be_visible(timeout=60_000)
     # Five tickers are too few to rank: the result says so in words.
