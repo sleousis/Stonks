@@ -21,6 +21,7 @@ import {
   progressFields,
 } from './progress';
 import { t } from '../i18n/translate';
+import { streamText } from '../live/event-stream';
 import { SseParser } from './sse-parser';
 
 /** Minimal fetch surface the job stream needs (swapped for a fake in tests). */
@@ -281,53 +282,48 @@ export class JobsService {
     if (this.auth.hasToken()) {
       url = (await this.api.streamToken(jobId)).events_url;
     }
-    const res = await this.fetchFn(url, {
-      headers: { Accept: 'text/event-stream' },
-      credentials: 'include',
+    const text = streamText(
+      (open) =>
+        this.fetchFn(url, {
+          headers: { Accept: 'text/event-stream' },
+          credentials: 'include',
+          signal: open,
+          cache: 'no-store',
+        }),
       signal,
-      cache: 'no-store',
-    });
-    if (!res.ok || !res.body) throw new Error(`event stream unavailable (${res.status})`);
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
+    );
     const parser = new SseParser();
     let last: JobEvent | null = null;
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) return false;
-        for (const msg of parser.push(decoder.decode(value, { stream: true }))) {
-          if (msg.event === 'beat') {
-            // A heartbeat with nothing moved: only the liveness changes.
-            if (!last) continue;
-            const beat = JSON.parse(msg.data) as JobBeat;
-            last = {
-              ...last,
-              alive_at: beat.alive_at ?? progressFields(last).alive_at,
-              server_time: beat.server_time ?? progressFields(last).server_time,
-              // the server marks a stall on beats too (nothing moved)
-              stalled_since: beat.stalled_since ?? null,
-              stalled_step: beat.stalled_step ?? null,
-            } as JobEvent;
-            subscriber.next(last);
-            continue;
-          }
-          if (msg.event !== 'status' && msg.event !== 'done' && msg.event !== 'end') continue;
-          const event = JSON.parse(msg.data) as JobEvent;
-          last = event;
-          subscriber.next(event);
-          if (msg.event === 'done') return true;
-          if (msg.event === 'end') {
-            // `timeout`: the job is still running, keep following by polling.
-            // `untracked`: no worker will update it again; stop here.
-            return event.reason === 'untracked';
-          }
+    for await (const piece of text) {
+      for (const msg of parser.push(piece)) {
+        if (msg.event === 'beat') {
+          // A heartbeat with nothing moved: only the liveness changes.
+          if (!last) continue;
+          const beat = JSON.parse(msg.data) as JobBeat;
+          last = {
+            ...last,
+            alive_at: beat.alive_at ?? progressFields(last).alive_at,
+            server_time: beat.server_time ?? progressFields(last).server_time,
+            // the server marks a stall on beats too (nothing moved)
+            stalled_since: beat.stalled_since ?? null,
+            stalled_step: beat.stalled_step ?? null,
+          } as JobEvent;
+          subscriber.next(last);
+          continue;
+        }
+        if (msg.event !== 'status' && msg.event !== 'done' && msg.event !== 'end') continue;
+        const event = JSON.parse(msg.data) as JobEvent;
+        last = event;
+        subscriber.next(event);
+        if (msg.event === 'done') return true;
+        if (msg.event === 'end') {
+          // `timeout`: the job is still running, keep following by polling.
+          // `untracked`: no worker will update it again; stop here.
+          return event.reason === 'untracked';
         }
       }
-    } finally {
-      reader.releaseLock?.();
     }
+    return false;
   }
 
   private async poll(

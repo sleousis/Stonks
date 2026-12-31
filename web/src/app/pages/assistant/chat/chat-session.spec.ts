@@ -6,7 +6,7 @@ import { ASSISTANT_STREAM } from '../../../api/assistant-stream';
 import { ApiError } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
 import { ANNOUNCER, ATTACHMENTS_PORT, SESSION_PORT } from '../contracts';
-import { CHAT_FRAME_SCHEDULER, ChatSession, OFFLINE_HOLD_MS } from './chat-session';
+import { CHAT_FRAME_SCHEDULER, ChatSession, HIDDEN_REST_MS, OFFLINE_HOLD_MS } from './chat-session';
 import { answerText } from './chat-state';
 import { COPY } from './copy';
 import { endingView } from './ending-line';
@@ -1147,6 +1147,79 @@ describe('ChatSession', () => {
     expect(api['detail'].mock.lastCall?.[2]).toBeUndefined();
     await session.refetch();
     expect(api['detail'].mock.lastCall?.[2]).toEqual({ fresh: true });
+  });
+
+  describe('a tab out of sight (CHAT-STREAM-17)', () => {
+    let visible: 'visible' | 'hidden';
+
+    function show(state: typeof visible): void {
+      visible = state;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      visible = 'visible';
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visible);
+      api['detail'].mockResolvedValue(detail({ lastSeq: 17 }));
+      await session.open('cnv_1', 'cnv_1');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('lets its stream go when nothing runs, and takes up where it left', async () => {
+      show('hidden');
+      await vi.advanceTimersByTimeAsync(HIDDEN_REST_MS - 1);
+      expect(stream.current.closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(stream.current.closed).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(stream.opens).toHaveLength(1);
+      show('visible');
+      expect(stream.opens).toHaveLength(2);
+      expect(stream.current).toMatchObject({ lastSeq: 17, closed: false });
+    });
+
+    it('stays connected through a short look away', async () => {
+      show('hidden');
+      await vi.advanceTimersByTimeAsync(HIDDEN_REST_MS / 2);
+      show('visible');
+      await vi.advanceTimersByTimeAsync(HIDDEN_REST_MS * 2);
+      expect(stream.opens).toHaveLength(1);
+      expect(stream.current.closed).toBe(false);
+    });
+
+    it('keeps the stream while an answer is on its way, and rests after it', async () => {
+      stream.emit(
+        ev({
+          type: 'RUN_STARTED',
+          threadId: 'cnv_1',
+          runId: 'trn_2',
+          seq: 18,
+          input: { kind: 'resume', userMessageId: 1, parentRunId: 'trn_1' },
+        }),
+      );
+      session.flush();
+      TestBed.tick();
+      show('hidden');
+      await vi.advanceTimersByTimeAsync(HIDDEN_REST_MS * 1.5);
+      expect(stream.opens.at(-1)!.closed).toBe(false);
+      stream.emit(
+        ev({
+          type: 'RUN_FINISHED',
+          threadId: 'cnv_1',
+          runId: 'trn_2',
+          seq: 19,
+          outcome: 'success',
+          result: { ending: 'answered', assistantMessageId: 2 },
+        }),
+      );
+      session.flush();
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(HIDDEN_REST_MS);
+      expect(session.isRunning()).toBe(false);
+      expect(stream.current.closed).toBe(true);
+    });
   });
 
   describe('a card whose answer could not be sent', () => {

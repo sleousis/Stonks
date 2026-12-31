@@ -1,6 +1,7 @@
 import { InjectionToken, inject } from '@angular/core';
 
 import { AuthTokenService } from '../core/auth/auth-token.service';
+import { StreamRefused, streamText } from '../core/live/event-stream';
 import type { AssistantStreamEvent } from './assistant-events';
 import { ASSISTANT_FETCH } from './assistant.service';
 
@@ -118,41 +119,33 @@ export class FetchAssistantStream implements AssistantStreamPort {
     const token = this.token();
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const url = `/api/assistant/conversations/${encodeURIComponent(conversationId)}/events`;
+    const text = streamText(
+      (signal) =>
+        this.fetchImpl(url, { headers, credentials: 'same-origin', signal, cache: 'no-store' }),
+      abort.signal,
+    );
     void (async () => {
       try {
-        const response = await this.fetchImpl(url, {
-          headers,
-          credentials: 'same-origin',
-          signal: abort.signal,
-          cache: 'no-store',
-        });
-        if (!response.ok || !response.body) {
-          end(response.ok ? 'network' : failureOf(response.status));
-          return;
-        }
-        handlers.open?.();
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
+        let open = false;
         let buffer = '';
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (closed) break;
-          if (done) {
-            end('closed');
-            return;
+        for await (const piece of text) {
+          if (closed) return;
+          if (!open) {
+            open = true;
+            handlers.open?.();
+            continue;
           }
           handlers.frame?.(Date.now());
-          buffer += decoder.decode(value, { stream: true });
-          const parsed = parseSse(buffer);
+          const parsed = parseSse(buffer + piece);
           buffer = parsed.rest;
           for (const raw of parsed.events) {
             const event = toEvent(raw);
             if (event && !closed) handlers.event(event);
           }
         }
-        end('network');
-      } catch {
-        end('network');
+        end('closed');
+      } catch (e) {
+        end(e instanceof StreamRefused && e.status >= 300 ? failureOf(e.status) : 'network');
       }
     })();
     return {

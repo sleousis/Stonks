@@ -375,6 +375,11 @@ export class ChatSession {
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
   private stallTimer: ReturnType<typeof setTimeout> | null = null;
   private stallAttempt = 0;
+  private restTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Nothing runs, waits in the queue or is on its way. */
+  private readonly idle = computed(
+    () => !this._state().run && !this.queue().items.length && !this.pending().length,
+  );
   private orderPoll: ReturnType<typeof setInterval> | null = null;
   private orderReading = false;
 
@@ -385,6 +390,7 @@ export class ChatSession {
         this.reconnectNow();
       } else {
         this.markSeen(); // you leave here: the return lines start from now (CHAT-FAIL-25)
+        this.restWhenHidden();
       }
     };
     const onOnline = () => {
@@ -418,6 +424,14 @@ export class ChatSession {
           this.lastFrameAt = Math.max(this.lastFrameAt, Date.now());
           this.armWatchdog();
         }
+      });
+    });
+    // A hidden tab connects again when something starts here, and rests after it.
+    effect(() => {
+      const idle = this.idle();
+      untracked(() => {
+        if (idle) this.restWhenHidden();
+        else if (this.connection() === 'idle') this.reconnectNow();
       });
     });
     // A chat you can see is seen up to its last event (CHAT-FAIL-25).
@@ -834,6 +848,26 @@ export class ChatSession {
     this.stallAttempt = 0;
   }
 
+  /**
+   * A browser opens only 6 connections to one host, so chats left open in
+   * other tabs would starve the one in use. A hidden tab with nothing running
+   * or waiting closes its stream after a moment. Shown again it takes up where
+   * it left (`reconnectNow`), and nothing is lost: the server replays the rest.
+   */
+  private restWhenHidden(): void {
+    if (this.restTimer) clearTimeout(this.restTimer);
+    this.restTimer = null;
+    if (!this.mayRest()) return;
+    this.restTimer = setTimeout(() => {
+      this.restTimer = null;
+      if (this.mayRest()) this.closeStream();
+    }, HIDDEN_REST_MS);
+  }
+
+  private mayRest(): boolean {
+    return document.visibilityState === 'hidden' && !!this.handle && this.idle();
+  }
+
   private connect(): void {
     const id = this.conversationId;
     if (!id || this.disposed) return;
@@ -851,6 +885,7 @@ export class ChatSession {
       },
       ended: (failure) => this.onEnded(failure),
     });
+    this.restWhenHidden();
   }
 
   private onEnded(failure: StreamFailure | null): void {
@@ -2100,6 +2135,7 @@ export class ChatSession {
   dispose(): void {
     this.disposed = true;
     if (this.seenTimer) clearTimeout(this.seenTimer);
+    if (this.restTimer) clearTimeout(this.restTimer);
     this.closeStream();
     this.batcher.dispose();
     this.listeners.forEach((off) => off());
