@@ -458,14 +458,18 @@ async def slot_gate(
     emit: Callable[[str, dict[str, Any]], None],
     *,
     wait_seconds: float | None = None,
+    scheduled: bool = False,
 ) -> AsyncIterator[None]:
     """Hold the model slot for one model call of the agentic chat: wait for
     a switch that loads ``model`` (or for running answers on another
     model), and say each phase as a ``status`` event, so the chat shows the
     switch (CHAT-MODEL-3, -25). The wait is capped (CHAT-FAIL-32). A failed
     switch or a wait past the cap raises :class:`ModelUnavailable` with the
-    slot's code and plain reason (CHAT-FAIL-31)."""
-    ticket = slot.request_turn(model, requester_id=requester_id)
+    slot's code and plain reason (CHAT-FAIL-31). A ``scheduled`` turn (a task,
+    a briefing) never starts a switch while a person waits (CHAT-MODEL-28)."""
+    ticket = slot.request_turn(
+        model, requester_id=None if scheduled else requester_id, interactive=not scheduled
+    )
     started = int(time.time() * 1000)
     limit = wait_seconds if wait_seconds is not None else slot.turn_wait_seconds()
     try:

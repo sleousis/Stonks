@@ -44,6 +44,7 @@ from stonks.store.bars import (
 )
 from stonks.store.duck import apply_limits, registered, watch
 from stonks.store.evidence import grade_sql
+from stonks.store.holdings_reports import standing_lines
 from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.insider_lines import AMENDED_FORM, REPLACED_BY, replaced_by, standing
 from stonks.store.macro_lags import check_lag, default_lag_sql
@@ -1941,6 +1942,42 @@ class DuckDBLake:
             [lo, lo, lo, lo, list(tickers), str(interval), hi],
         ).fetchdf()
 
+    def bar_holes(
+        self, tickers: list[str], interval: Interval, start: Any, end: Any, days: int
+    ) -> dict[str, list[tuple[date, date]]]:
+        """``{ticker: holes}`` of the bars of ``interval`` in ``[start, end]``:
+        each stretch of more than ``days`` calendar days without a bar
+        between two days that have one, oldest first (tickers with none are
+        absent)."""
+        if not tickers:
+            return {}
+        rows = self.con.execute(
+            f"""
+            WITH held AS (
+                SELECT DISTINCT ticker, CAST(timestamp AS DATE) AS day
+                  FROM {self.bars_for(tickers, interval)}
+                 WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
+            ), steps AS (
+                SELECT ticker, day,
+                       LAG(day) OVER (PARTITION BY ticker ORDER BY day) AS before
+                  FROM held
+            )
+            SELECT ticker, before + 1, day - 1 FROM steps
+             WHERE day - before - 1 > ? ORDER BY ticker, day
+            """,
+            [
+                list(tickers),
+                str(interval),
+                day_start(_as_calendar_date(start)),
+                day_end(_as_calendar_date(end)),
+                days,
+            ],
+        ).fetchall()
+        out: dict[str, list[tuple[date, date]]] = {}
+        for ticker, first, last in rows:
+            out.setdefault(ticker, []).append((first, last))
+        return out
+
     def quarantine_counts(
         self, tickers: list[str], interval: Interval, start: Any, end: Any
     ) -> dict[str, int]:
@@ -2891,6 +2928,8 @@ class DuckDBLake:
         "put_call",
         "investment_discretion",
         "source",
+        "report_role",
+        "amendment_number",
     )
 
     def upsert_corporate_filings(self, df: pd.DataFrame) -> int:
@@ -3034,8 +3073,33 @@ class DuckDBLake:
     def get_institutional_holdings(
         self, *, ticker: str | None = None, cusip: str | None = None, filer_cik: str | None = None
     ) -> pd.DataFrame:
-        """Holdings report lines for one security (by ticker or CUSIP) or one
-        filer, oldest report first."""
+        """Holdings lines for one security (by ticker or CUSIP) or one filer
+        as known today, oldest report first: a restatement took the place of
+        the quarter's earlier reports, and new holdings are added to them.
+        ``resolution`` says how each quarter was put together
+        (:mod:`stonks.store.holdings_reports`)."""
+        lines = self.get_institutional_holding_versions(
+            ticker=ticker, cusip=cusip, filer_cik=filer_cik
+        )
+        reports = self.get_institutional_reports(lines["filer_cik"].unique().tolist())
+        return standing_lines(lines, reports).reset_index(drop=True)
+
+    def get_institutional_reports(self, filers: Sequence[str]) -> pd.DataFrame:
+        """One row per stored holdings report of these managers (CIKs)."""
+        cols = "accession_number, filer_cik, report_period, filing_date, known_at"
+        df = self.con.execute(
+            f"SELECT DISTINCT {cols}, report_role, amendment_number"
+            " FROM institutional_holdings WHERE filer_cik = ANY(?)"
+            " ORDER BY known_at, accession_number",
+            [list(filers)],
+        ).fetchdf()
+        return _dates_to_python(df, ("report_period", "filing_date"))
+
+    def get_institutional_holding_versions(
+        self, *, ticker: str | None = None, cusip: str | None = None, filer_cik: str | None = None
+    ) -> pd.DataFrame:
+        """Every stored holdings line for one security or one filer, amended
+        reports beside what they amend, oldest report first."""
         clauses: list[str] = []
         params: list[Any] = []
         for column, value in (("ticker", ticker), ("cusip", cusip), ("filer_cik", filer_cik)):
@@ -3122,6 +3186,13 @@ class DuckDBLake:
             params,
         ).fetchdf()
         return _dates_to_python(df, ("period_start", "period_end", "filing_date"))
+
+    def get_european_facts(self, tickers: Sequence[str] | None = None) -> pd.DataFrame:
+        """Stored versions of EU and UK companies' yearly figures
+        (:mod:`stonks.store.european_facts`), oldest known first."""
+        from stonks.store.european_facts import read_european_facts
+
+        return read_european_facts(self, tickers)
 
     def tickers_by_cusip(self, cusips: Sequence[str]) -> dict[str, str]:
         """``cusip -> instrument id`` for the CUSIPs the lake knows. Where a

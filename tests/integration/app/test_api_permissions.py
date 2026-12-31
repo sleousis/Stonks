@@ -315,6 +315,7 @@ VIEWER_READ_POSTS = (
     "/api/calendars/push",
     "/api/demo",
     "/api/factors/check",
+    "/api/factors/rankings/{ranking_id}/explain",
     "/api/factors/rankings/{ranking_id}/scores",
     "/api/factors/sources",
     "/api/factors/values",

@@ -121,6 +121,7 @@ class SignalService:
 
     def submit_signal_ic(self, request: SignalICRequest, *, owner_id: str | None = None) -> Job:
         _interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         self._strategies.resolve(request.strategy)  # validate before queueing
         UniverseAccess(self._ctx).check_strategy(owner_id, request.strategy)
         return self._runner.submit(

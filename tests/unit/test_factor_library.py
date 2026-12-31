@@ -22,7 +22,7 @@ from tests.unit.test_quant_value import FISCAL_YEARS, _normal_year, _prices, _wr
 def test_the_catalog_discovers_every_library_module():
     catalog = factor_catalog()
     kinds = {f.kind for f in catalog.values()}
-    assert kinds == {"expression", "fundamental"}
+    assert kinds == {"expression", "fundamental", "screen"}
     assert sum(1 for f in catalog.values() if f.id in _alpha158_ids()) == 157
     for fid in ("KMID", "ROC20", "CORR60", "mom_12_1", "low_vol_60", "piotroski_f", "ebit_tev"):
         assert fid in catalog

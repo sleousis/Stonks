@@ -237,6 +237,11 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
             " VALUES (?, ?, ?, ?, ?, ?)",
             [f"rks_{tag.lower()}", user_id, f"{tag}RANKING", _RANKING_JSON, now, now],
         )
+        state.execute(
+            "INSERT INTO ranking_models (id, owner_id, name, recipe_json, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [f"rkm_{tag.lower()}", user_id, f"{tag}MODEL", _RECIPE_JSON, now, now],
+        )
     job = services.runner.store.create("backtest", {"marker": f"{tag}JOB"}, owner_id=user_id)
     # Finished, so the app's start-up recovery never changes it mid-case.
     services.runner.store.finish(job.id, "succeeded", result={"marker": f"{tag}JOB"})
@@ -255,6 +260,7 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
         "watchlist": f"wl_{tag.lower()}",
         "screen": f"scr_{tag.lower()}",
         "ranking": f"rks_{tag.lower()}",
+        "ranking_model": f"rkm_{tag.lower()}",
     }
 
 
@@ -402,6 +408,13 @@ def _c(method: str, route: str, args: Args | None = None) -> Case:
 #: A one-factor ranking system tree (REQ-LEAD-RANK-1).
 _RANKING = {"root": {"children": [{"factor": "$close"}]}}
 _RANKING_JSON = json.dumps(_RANKING)
+_RECIPE = {
+    "factors": "ROC5",
+    "universe": ["UP.US", "DOWN.US"],
+    "first_cutoff": "2025-10-31",
+    "last_cutoff": "2025-12-31",
+}
+_RECIPE_JSON = json.dumps(_RECIPE)
 _WINDOW = {"start": "2026-03-01", "end": "2026-01-01"}  # inverted: 422 after the permission
 _RULE = {"version": 1}
 
@@ -431,6 +444,9 @@ CASES: dict[str, Case] = {
     "list_listings": _c("GET", "/api/market/listings", lambda i: {"as_of": "2026-01-05"}),
     "get_filed_accounts": _c(
         "GET", "/api/market/instruments/{ticker}/filed-accounts", lambda i: {"ticker": "UP.US"}
+    ),
+    "get_filing_text": _c(
+        "GET", "/api/market/instruments/{ticker}/filing-text", lambda i: {"ticker": "UP.US"}
     ),
     "get_bars": _c("GET", "/api/market/bars", lambda i: {"ticker": "UP.US"}),
     "get_coverage": _c("GET", "/api/market/coverage"),
@@ -700,6 +716,11 @@ CASES: dict[str, Case] = {
         "/api/factors/rankings/{ranking_id}",
         lambda i: {"ranking_id": i["ranking"], "name": "Renamed"},
     ),
+    "list_ranking_versions": _c(
+        "GET",
+        "/api/factors/rankings/{ranking_id}/versions",
+        lambda i: {"ranking_id": i["ranking"]},
+    ),
     "delete_ranking_system": _c(
         "DELETE",
         "/api/factors/rankings/{ranking_id}",
@@ -709,6 +730,33 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/factors/rankings/{ranking_id}/scores",
         lambda i: {"ranking_id": i["ranking"], "as_of": "2026-03-31", "universe": ["UP.US"]},
+    ),
+    "explain_ranking_score": _c(
+        "POST",
+        "/api/factors/rankings/{ranking_id}/explain",
+        lambda i: {
+            "ranking_id": i["ranking"],
+            "ticker": "UP.US",
+            "as_of": "2026-03-31",
+            "universe": ["UP.US"],
+        },
+    ),
+    # trained ranking models (REQ-LEAD-RANK-18)
+    "list_ranking_models": _c("GET", "/api/factors/ranking-models"),
+    "create_ranking_model": _c(
+        "POST",
+        "/api/factors/ranking-models",
+        lambda i: {"name": "Mine too", "recipe": _RECIPE},
+    ),
+    "train_ranking_model": _c(
+        "POST",
+        "/api/factors/ranking-models/{model_id}/train",
+        lambda i: {"model_id": i["ranking_model"], "through": "1990-01-01"},
+    ),
+    "delete_ranking_model": _c(
+        "DELETE",
+        "/api/factors/ranking-models/{model_id}",
+        lambda i: {"model_id": i["ranking_model"], "confirm": True},
     ),
     "create_watchlist": _c("POST", "/api/watchlists", lambda i: {"name": "x", "tickers": ["=bad"]}),
     "update_watchlist": _c(
@@ -736,6 +784,11 @@ CASES: dict[str, Case] = {
     "run_factor_tearsheet": _c(
         "POST",
         "/api/factors/tearsheets",
+        lambda i: {"factor": "KMID", "universe": ["UP.US"]} | _WINDOW,
+    ),
+    "run_rank_test": _c(
+        "POST",
+        "/api/factors/rank-tests",
         lambda i: {"factor": "KMID", "universe": ["UP.US"]} | _WINDOW,
     ),
     "run_options_backtest": _c(

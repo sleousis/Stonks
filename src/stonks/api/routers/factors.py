@@ -44,7 +44,7 @@ def list_factors(
     services: ServicesDep,
     family: _Name = None,
     set: _Name = None,
-    kind: Literal["expression", "fundamental"] | None = None,
+    kind: Literal["expression", "fundamental", "screen"] | None = None,
 ) -> FactorCatalogView:
     """The factor library (Alpha158, classic price factors, fundamentals
     scores), optionally one family, set or kind, with the sets and families."""
@@ -86,14 +86,16 @@ def factor_values(
     operation_id="getFactorValueSources",
     dependencies=needs(Permission.READ),
 )
-def factor_value_sources(body: FactorSourcesRequest, services: ServicesDep) -> FactorSourcesView:
+def factor_value_sources(
+    body: FactorSourcesRequest, services: ServicesDep, principal: PrincipalDep
+) -> FactorSourcesView:
     """Where the statement values behind one name's factor value on
     ``as_of`` came from: for the newest ``periods`` periods of each
     statement the factor reads, every value with its source (``sec`` for
     the figure as filed, ``vendor`` where the SEC data has none), the SEC
     filing's accession number and the evidence grade. Empty ``sources``
     for a factor on prices."""
-    return services.factors.value_sources(body)
+    return services.factors.value_sources(body, owner_id=principal.user_id)
 
 
 @router.post(

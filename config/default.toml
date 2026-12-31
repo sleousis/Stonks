@@ -675,6 +675,9 @@ snapshot_max_gb = 50
 # any job starts: tickers and window per run or backtest, strategies and
 # tickers per sweep.
 max_tickers = 1000
+# A rank test, or a run or backtest of a strategy that ranks its whole
+# universe, on daily bars only (owner LEAD8).
+max_ranking_tickers = 5000
 max_window_years_daily = 30
 max_window_years_intraday = 2
 max_sweep_strategies = 50
@@ -698,6 +701,9 @@ months = 12
 # computes every time. A panel is dropped as soon as the data it read changes.
 cache = "parquet"
 # cache_dir = "data/factor_panels"  # omit: factor_panels next to the lake file
+# Price tables of whole universes kept for the next rank test (0 keeps none).
+# One takes about 0.6 GB for 3,000 names over 15 years.
+market_panels = 2
 # Factor values on a date run inside the request up to values_job_tickers
 # names and request_seconds seconds. Anything bigger runs as a job.
 values_job_tickers = 1000
@@ -880,7 +886,8 @@ default_requests_per_second = 5.0
 bulk = false                       # one bulk call per exchange and day (paid plans)
 bulk_max_days = 5
 bulk_min_tickers = 20
-prefetch_window = 64               # fetches kept ahead of the writer
+prefetch_window = 64               # tickers fetched ahead of the writer
+prefetch_bars = 500000             # bars fetched ahead of the writer (bounds memory)
 settle_days = 14                   # empty recent answers are asked again
 overlap_bars = 5                   # stored bars re-read to notice new splits and dividends
 adjustment_tolerance = 0.0005      # adj_close/close drift that triggers a full re-fetch
@@ -1036,6 +1043,15 @@ licence = "commercial"                 # public records
 user_agent = ""
 min_request_interval_seconds = 0.125   # the SEC allows 10 requests a second
 forms = ["8-K", "8-K/A", "10-Q", "10-K", "10-K/A"]
+
+[sources.european_filings]
+# Yearly reports of EU and UK companies for `stonks ingest europe`, from
+# the free index filings.xbrl.org (REQ-LEAD-HIST-14). No key. It is not
+# complete, and Germany and Ireland are missing. If you read it often, the
+# index asks you to name a contact here, e.g. "stonks jane@example.com".
+licence = "commercial"                 # its terms put no limit on use
+user_agent = ""
+min_request_interval_seconds = 1.0
 
 [sources.guard]
 # Size limits every source applies to vendor answers (REQ-DATA-SRC-14). An
@@ -1504,6 +1520,21 @@ enabled = false
 person_seconds = 120.0
 # Write with the model that is loaded when it is one of the assistant's
 # models, so a briefing starts no model switch (CHAT-MODEL-28).
+use_loaded_model = true
+
+[assistant.tasks]
+# Questions people save and repeat on a schedule (docs/assistant.md, "Tasks").
+# Each runs as a read-only chat turn of its own, one at a time.
+enabled = true
+max_per_person = 10
+# A run that could not start this long after its time is missed. The person
+# hears it once a day, and it is not caught up later.
+late_minutes = 60.0
+# The longest one run may take, its wait for the model included.
+run_minutes = 10.0
+# Runs kept per task for its history.
+keep_runs = 30
+# Answer with the loaded model, as for briefings (CHAT-MODEL-28).
 use_loaded_model = true
 
 [platform]

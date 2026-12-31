@@ -24,6 +24,8 @@ CONSOLE = ROOT / "web/src/app/pages/assistant"
 NOTIFIERS = {
     "src/stonks/app/assistant.py": "tells admins once per model server incident",
     "src/stonks/app/briefings.py": "the briefing a person turned on, plus the admin notice",
+    # a schedule the person made themselves, with one switch that pauses all
+    "src/stonks/app/assistant_tasks.py": "the answer of a task the person set up (CHAT-TASK-5)",
     # "Tell me when an answer is ready" (off by default): only a turn the
     # person started, while they are away (CHAT-PHONE-10)
     "src/stonks/app/assistant_chat.py": "publishes the ready notice of a turn the person started",

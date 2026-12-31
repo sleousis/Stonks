@@ -58,7 +58,7 @@ Every `stonks` command ends with one of these codes, so a script or a scheduled 
 | Code | Meaning | What to do |
 |---|---|---|
 | `0` | It worked. | Nothing. |
-| `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
+| `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance, a refused job or an ingest that failed for every ticker. | Read the line the command printed. |
 | `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
 | `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Use the console or the API, see [below](#commands-while-the-app-runs), or free the port. |
 | `4` | `stonks ask` only: the answer waits for your yes or your choice. | Open the console page it prints. The command never says yes for you. |
@@ -1323,6 +1323,7 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 
 - Off by default twice: `[assistant.briefings] enabled` for the install,
   and each person's switches in **Settings, Briefings**.
+- The switch **Pause all** on Assistant, Tasks holds briefings too.
 - Research only: the briefing runs as you with the `read` scope only, no
   write tool is offered, and its conversation is research only.
 - The scheduler jobs `briefing_pre_open` (open minus 45 minutes) and
@@ -1348,6 +1349,21 @@ it reaches the feed, push, email and Telegram as your alert settings say.
   model's training cutoff. Briefing and research calls never start a switch
   while a person waits, and a switch they start shows in chats as "Loading
   Gemma 4 12B for a scheduled task".
+
+### Repeated tasks
+
+People save their own questions on **Assistant, Tasks** ([docs/assistant.md](assistant.md#tasks-of-your-own)).
+The server runs them itself, with no scheduler job. Settings are under
+`[assistant.tasks]`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `enabled` | true | Tasks run on this install. |
+| `max_per_person` | 10 | Tasks one person can have. |
+| `late_minutes` | 60 | A run that could not start this long after its time is missed. |
+| `run_minutes` | 10 | The longest one run may take, its wait for the model included. |
+| `keep_runs` | 30 | Runs kept in a task's history. |
+| `use_loaded_model` | true | Answer with the loaded model, as for briefings. |
 
 ### Why did or didn't we trade
 
@@ -1580,7 +1596,7 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 
 - Moving up goes one stage at a time. It needs a gate report that passes, computed at that moment, a reason, the target stage typed again, and a fresh second factor (`live.manage`). Moving down goes to any lower stage with a reason and needs no code. Both write a `live_stage_changes` row and an audit row.
 - The IBKR adapter only sends an opening order to a live gateway when the portfolio is at `live_small` or up. Closes and cancels still go out, so a book moved down can wind down.
-- `live_gate_days` records, for every portfolio past `sim_paper`: orders sent, filled, rejected, refused by our own rules and stuck, fills with no commission, the TCA gap, the book's and its model book's return, and drift. A session is clean with no drift, no stuck order, every commission booked and under 2% rejected. A week that is not clean sends the owner an alert. It never changes the stage or the allocation.
+- `live_gate_days` records, for every portfolio past `sim_paper`: orders sent, filled, rejected, refused by our own rules and stuck, fills with no commission, the TCA gap, the book's and its model book's return, and drift. A session is clean with no drift, no stuck order, every commission booked and under 2% rejected. A week that is not clean sends the owner an alert. It never changes the stage or the allocation. An order is stuck when it is still open after the session it was sent for. A protective stop that rests at the broker and an order sent after the close for the next open are not stuck. An order whose outcome is unknown always is.
 - Thresholds sit under `[production.live.stages]`: 20 paper days for gate 1, 20 clean sessions in `broker_paper` for gate 2, 40 sessions with the last 30 clean and 30 filled orders for gate 3, whose TCA gap interval must include zero or sit below it.
 - Every promotion also replays the book's strategies over the last `[production.live.replay] sessions` (5) sessions, point in time (`recent_replay`). It blocks when a strategy made no decision at all, failed on every call or did not load. It never looks at profit or loss. Switching a subscription to approve or auto, or turning a paused or disabled one back on, runs the same replay first. With no universe or no bars it shows as unavailable and does not block. The replay stops after `[production.live.replay] time_limit_seconds` (30). Past it the switch or promotion is refused with "replay took too long, try again" and nothing changes.
 - Before `live_small` the report also shows what the amount set for the portfolio would cost: each broker-paper fill scaled to that amount, rounded down to whole shares and priced with `cost_schedule`. It warns, and never blocks, when the yearly cost passes `warn_yearly_cost_share` (1%) of the amount or more than `warn_zero_share_orders` (10%) of the orders would be less than one share.
@@ -1919,7 +1935,7 @@ The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are 
 | Rule | What happens | Setting |
 |---|---|---|
 | Hypothesis | A run that registers a strategy and every sweep need a hypothesis of at least 20 characters and a premortem, or the request is refused with a 422. | none (P1) |
-| Request limits | At most 1,000 tickers and 30 years of daily bars (2 years intraday) per run or backtest, and 50 strategies and 500 tickers per sweep. Refused in words before any job starts. | `[lab.limits]` |
+| Request limits | At most 1,000 tickers and 30 years of daily bars (2 years intraday) per run or backtest, 5,000 tickers for a rank test or a ranking strategy on daily bars (`max_ranking_tickers`), and 50 strategies and 500 tickers per sweep. Refused in words before any job starts. | `[lab.limits]` |
 | Fairness cap | Each person runs at most 2 lab jobs at once; a third waits, still queued. With 12 waiting or running, the next is refused (429 `lab_queue_full`). Admins are exempt. | `[lab.fairness]` |
 | Lockbox | The last 12 months before today are kept back from lab runs and sweeps (P7). A window that reaches into them is refused. An admin opens it with `open_lockbox_reason` (`--open-lockbox` in the CLI); `lab_lockbox_openings` keeps the class, who, why and the job. `GET /api/lab/lockbox` lists the openings. Assistant research sessions are lab runs too and never open it. Backtests of other strategies are not lab runs. | `[lab.lockbox] months` |
 | Practice end | Every test of a rule strategy (backtest, lab run, sweep, signal study, tear sheet, on every surface) stops at its practice end, the day before the lockbox when the strategy was made. A longer window is cut, and the result says so. Only its maker moves the day, forward and never past the day before today's lockbox. `stonks lab verify` and the trading run are not cut. State tables `flow_lineages`, `flow_looks` and `flow_practice_moves` | `[lab.lockbox] months`, 0 turns both off |

@@ -11,7 +11,7 @@ import importlib
 import os
 import sys
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -486,7 +486,7 @@ def ingest_prices(
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_prices(ticker_list, since=since_d, until=until_d)
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("fundamentals")
@@ -545,6 +545,7 @@ def ingest_fundamentals(
 
     _print_result(result)
     _print_audit(report)
+    _fail_when_nothing_worked([result])
 
 
 def _audit(settings: Settings, lake: DuckDBLake, tickers: list[str] | None) -> Any:
@@ -602,7 +603,7 @@ def ingest_metadata(
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_metadata(ticker_list)
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("intraday")
@@ -643,7 +644,7 @@ def ingest_intraday(
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_intraday_bars(ticker_list, parsed, since=since_d, until=until_d)
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("macro")
@@ -706,7 +707,7 @@ def ingest_macro(
             indicators=indicator_list,
         )
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("tvl")
@@ -749,7 +750,7 @@ def ingest_tvl(
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_defi_tvl(chain_list, since=since_d)
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("fx")
@@ -801,7 +802,7 @@ def ingest_fx(
                 return
         # a first day you give wins over each pair's own
         result = pipeline.run_fx_rates(pair_list, since=since_d, starts=None if since_d else starts)
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("borrow")
@@ -832,7 +833,7 @@ def ingest_borrow(
         lake.migrate()
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_borrow_rates(chosen)
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("funds")
@@ -858,7 +859,7 @@ def ingest_funds(
         lake.migrate()
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_fund_holdings(_parse_tickers(tickers))
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("edgar")
@@ -921,15 +922,51 @@ def ingest_edgar(
 
         source.use_ciks(delisted_us_ciks(lake))  # delisted names (REQ-LEAD-HIST-11)
         pipeline = build_ingest_pipeline(settings, source, lake)
+        results: list[IngestRunResult] = []
         if "filings" in chosen:
             forms = list(settings.sources.edgar.forms) or None
-            _print_result(pipeline.run_filings(names, since=since_d, until=until_d, forms=forms))
+            results.append(pipeline.run_filings(names, since=since_d, until=until_d, forms=forms))
+            _print_result(results[-1])
         if "insiders" in chosen:
-            _print_result(pipeline.run_insider_filings(names, since=since_d, until=until_d))
+            results.append(pipeline.run_insider_filings(names, since=since_d, until=until_d))
+            _print_result(results[-1])
         if "holdings" in chosen:
-            _print_result(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
+            results.append(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
+            _print_result(results[-1])
         if "facts" in chosen:
-            _print_result(pipeline.run_filed_facts(names))
+            results.append(pipeline.run_filed_facts(names))
+            _print_result(results[-1])
+    _fail_when_nothing_worked(results)
+
+
+@ingest_app.command("europe")
+@through_app(app_writes.ingest_europe, audit="ingest.start")
+def ingest_europe(
+    tickers: str | None = typer.Option(
+        None,
+        "--tickers",
+        callback=check_tickers,
+        help="EU and UK tickers, e.g. DBG.PA (default: every one whose LEI the lake knows)",
+    ),
+    since: str | None = typer.Option(
+        None, "--since", help="first year to read, by any day in it", callback=_validate_iso_date
+    ),
+) -> None:
+    """Pull the yearly figures of EU and UK companies from the free European
+    filings index. Each figure counts only from the day after the index added
+    its report. The index is not complete, and Germany and Ireland are
+    missing."""
+    from stonks.app.ingest_kinds import run_europe
+
+    settings = _settings()
+    since_d = date.fromisoformat(since) if since else None
+    names = _parse_tickers(tickers) if tickers else None
+    with _open_lake(settings.lake.path) as lake:
+        lake.migrate()
+        try:
+            _print_result(run_europe(settings, lake, names, since=since_d))
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from None
 
 
 @ingest_app.command("aggregate")
@@ -1010,7 +1047,7 @@ def ingest_all_intervals(
         ticker_list = _parse_tickers(tickers)
         pipeline = build_ingest_pipeline(settings, source, lake)
 
-        ingest_every_interval(
+        results = ingest_every_interval(
             pipeline,
             lake,
             ticker_list,
@@ -1021,6 +1058,21 @@ def ingest_all_intervals(
             on_result=_print_result,
             on_failure=lambda line: err_console.print(line, style="red", markup=False),
         )
+    _fail_when_nothing_worked(results)
+
+
+def _finish(result: IngestRunResult) -> None:
+    """Print the run and end the command."""
+    _print_result(result)
+    _fail_when_nothing_worked([result])
+
+
+def _fail_when_nothing_worked(results: Sequence[IngestRunResult]) -> None:
+    """Exit 1 when every ticker of every run failed (REQ-API-CLI-3), the
+    rule that also fails the app's ingest job. A partly failed update exits 0
+    and its line has the counts."""
+    if any(r.tickers_failed for r in results) and not any(r.tickers_ok for r in results):
+        raise typer.Exit(ExitCode.FAILED)
 
 
 def _print_result(result: IngestRunResult) -> None:
@@ -2216,6 +2268,7 @@ def audit_filed_facts_cmd(
 
 _SAMPLE_JSON_OPT = typer.Option(None, "--json", help="write the result as JSON")
 
+_CANDIDATE_ARG = typer.Argument(..., help="the source's sample export (CSV)")
 _REVIEW_OUT_OPT = typer.Option(..., "--out", help="the review sheet to write (CSV)")
 _REVIEW_SHEET_ARG = typer.Argument(..., help="the filled review sheet (CSV)")
 filing_review_app = typer.Typer(
@@ -2269,7 +2322,7 @@ def audit_filing_review_score_cmd(
     required: int = typer.Option(150, "--required", min=1, help="figures that must be read"),
     allowed_misses: int = typer.Option(2, "--allowed-misses", min=0, help="misses allowed"),
     tickers: str | None = typer.Option(
-        None, "--tickers", help="companies for the vendor share, default every company filed"
+        None, "--tickers", help="companies for the vendor share, default the fixed 200"
     ),
     lake_path: Path | None = _LAKE_COPY_OPT,
     json_path: Path | None = _SAMPLE_JSON_OPT,
@@ -2283,10 +2336,10 @@ def audit_filing_review_score_cmd(
     import pandas as pd
 
     from stonks.production.filing_review import (
+        sample_vendor_difference,
         score_review,
-        vendor_difference,
-        vendor_statement_values,
     )
+    from stonks.store.filed_facts_sample import choose_sample
     from stonks.store.lake import DuckDBLake
 
     names = _parse_tickers(tickers) if tickers is not None else None
@@ -2301,9 +2354,8 @@ def audit_filing_review_score_cmd(
     settings = _settings()
     lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
     try:
-        versions = lake.get_filed_facts(names)
-        covered = sorted({str(t) for t in versions["ticker"]})
-        vendor = vendor_difference(versions, vendor_statement_values(lake, covered))
+        chosen = names or choose_sample(lake).tickers
+        vendor = sample_vendor_difference(lake, lake.get_filed_facts(chosen))
     finally:
         lake.close()
     if json_path is not None:
@@ -2332,6 +2384,76 @@ def audit_filing_review_score_cmd(
         if vendor.share < 0.01:
             console.print("vendor: the share is small, so figures as filed change little here")
     if not score.passed:
+        raise typer.Exit(code=1)
+
+
+@audit_app.command("source-compare")
+def audit_source_compare_cmd(
+    candidate: Path = _CANDIDATE_ARG,
+    source_id: str = typer.Option(..., "--source-id", help="a short id for it, e.g. acme"),
+    price: float = typer.Option(..., "--price", min=0.0, help="what it costs"),
+    currency: str = typer.Option(..., "--currency", help="of the price, e.g. EUR"),
+    per: str = typer.Option("year", "--per", help="month, year or once"),
+    family_install: str = typer.Option(
+        ..., "--family-install", help="what the licence says: allowed, not_allowed or unclear"
+    ),
+    licence: str = typer.Option(..., "--licence", help="the licence in one or two sentences"),
+    read_in: str = typer.Option(..., "--read-in", help="the page or letter you read it in"),
+    years: int = typer.Option(10, "--years", min=1, help="years up to the last full one"),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    json_path: Path | None = _SAMPLE_JSON_OPT,
+) -> None:
+    """Compare a paid statement source's sample export with what is stored,
+    before anyone buys it (REQ-LEAD-HIST-15). The export is a CSV with
+    ticker, frequency (Q or A), period_end, line_item, value and known_on.
+    Prints the gain, the price and what the licence allows, and exits 1 when
+    the record is not enough to add the source. Reads the lake only."""
+    from pydantic import ValidationError
+
+    from stonks.core.clock import SYSTEM_CLOCK
+    from stonks.production import source_comparison as sc
+    from stonks.production.filing_review import vendor_statement_values
+    from stonks.store.lake import DuckDBLake
+
+    today = SYSTEM_CLOCK.now().date()
+    try:
+        terms = sc.SourceTerms.model_validate(
+            {
+                "price": price,
+                "currency": currency.upper(),
+                "per": per,
+                "family_install": family_install,
+                "licence": licence,
+                "read_in": read_in,
+                "read_on": today,
+            }
+        )
+        frame = sc.candidate_frame(candidate)
+        names = sorted(set(frame["ticker"].dropna())) if "ticker" in frame else []
+        lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
+        try:
+            counts = sc.compare_candidate(
+                frame,
+                vendor_statement_values(lake, names),
+                lake.get_filed_facts(names),
+                tickers=names,
+                first_year=today.year - years,
+                last_year=today.year - 1,
+            )
+        finally:
+            lake.close()
+        record = sc.SourceComparison(
+            source_id=source_id, compared_on=today, counts=counts, terms=terms
+        )
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        raise typer.BadParameter(f"{first['loc'][0]}: {first['msg']}") from None
+    except (ValueError, OSError) as exc:
+        raise typer.BadParameter(str(exc)) from None
+    if json_path is not None:
+        json_path.write_text(record.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    console.print(sc.render_comparison(record))
+    if sc.comparison_gaps(record):
         raise typer.Exit(code=1)
 
 
@@ -2409,7 +2531,21 @@ def lab_ic(ctx: typer.Context) -> None:
     --events --json F --html F]; ``stonks lab ic --help`` for all options."""
     from stonks.lab import signal_eval
 
-    raise typer.Exit(code=signal_eval.main(list(ctx.args), prog="stonks lab ic"))
+    args = [_own_params_text(a) if a.lstrip().startswith("{") else a for a in ctx.args]
+    raise typer.Exit(code=signal_eval.main(args, prog="stonks lab ic"))
+
+
+def _own_params_text(raw: str) -> str:
+    """``--params`` JSON with the owner's ranking systems written out whole."""
+    import json
+
+    from stonks.cli_calendars import call, own_params
+
+    try:
+        params = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw  # the command says what is wrong with it
+    return json.dumps(call(lambda: own_params(params))) if isinstance(params, dict) else raw
 
 
 @lab_app.command(
@@ -2631,9 +2767,10 @@ def _print_check(check: Any) -> None:
     console.print(f"checks of this strategy so far: {check.n_checks}")
 
 
-def _validated_strategy(strategy: str, params: str) -> tuple[type, dict]:
+def _validated_strategy(strategy: str, params: str, user: str | None = None) -> tuple[type, dict]:
     import json
 
+    from stonks.cli_calendars import call, own_params
     from stonks.lab.catalog import resolve_strategy
 
     try:
@@ -2646,6 +2783,7 @@ def _validated_strategy(strategy: str, params: str) -> tuple[type, dict]:
         raise typer.BadParameter(f"not valid JSON ({exc})", param_hint="--params") from None
     if not isinstance(pinned, dict):
         raise typer.BadParameter("must be a JSON object", param_hint="--params")
+    pinned = call(lambda: own_params(pinned, user))
     try:
         strategy_cls(pinned)  # validates names, types and bounds
     except (ValueError, TypeError) as exc:
@@ -2868,6 +3006,11 @@ def lab_run(
     no_preflight: bool = typer.Option(
         False, "--no-preflight", help="skip the data preflight (\\[lab] preflight)"
     ),
+    user: str | None = typer.Option(
+        None,
+        "--user",
+        help="whose ranking system --params names (email or id); default: the owner",
+    ),
     json_out: str | None = typer.Option(None, "--json-out", help="write the result as JSON"),
 ) -> None:
     """Tune a strategy on the train window, then run the survival suite.
@@ -2894,7 +3037,7 @@ def lab_run(
     from stonks.strategies.rules.meaning import rule_inside
 
     # -- validate everything before touching the lake ------------------------
-    strategy_cls, pinned = _validated_strategy(strategy, params)
+    strategy_cls, pinned = _validated_strategy(strategy, params, user)
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
         raise typer.BadParameter("--start must be before --end")

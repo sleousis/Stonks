@@ -86,6 +86,7 @@ class ChatUpdateMixin:
             "notes": list(plan.extra.get("notes", ())),
             "continue_text": plan.extra.get("continue_text"),
             "extra_steps": int(plan.extra.get("extra_steps", 0)) - used,
+            "unattended": bool(plan.extra.get("unattended")),
             "carried": state.carry(),
         }
 
@@ -163,6 +164,7 @@ class ChatUpdateMixin:
                 continue_text=saved.get("continue_text"),
                 extra_steps=int(saved.get("extra_steps") or 0),
                 carried=saved.get("carried"),
+                unattended=bool(saved.get("unattended")),
             )
         except ChatError:  # another answer runs, or not ready: it waits
             self.store.pause_again(turn.id)

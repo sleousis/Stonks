@@ -536,7 +536,7 @@ table scrolls inside its own labelled box.
 The Lab's screens sit in one row of underline tabs (`pages/lab/lab-nav.ts`)
 that scroll sideways in their own row on phones: Test a strategy (`/lab`) and Lab history
 (`/lab/ledger`), then **More tools**: Sweep (`/lab/sweeps`), Signal check
-(`/lab/signal-ic`), Factors (`/lab/factors`) and Research sessions
+(`/lab/signal-ic`), Factors (`/lab/factors`), Rankings (`/lab/rankings`) and Research sessions
 (`/lab/research`). A sweep
 runs every strategy, or the ones picked, on typed tickers or a saved
 universe, and `<app-sweep-result>` ranks the rows best first. Signal check
@@ -598,6 +598,26 @@ Factors (`pages/lab/factors/`, `api/factors.service.ts`):
     for the whole search, so the tuner only moves the slice held. A
     library factor starts from its own hypothesis. A formula starts blank,
     and a hypothesis is required (P1).
+
+Rankings (`pages/lab/rankings/`, `api/rankings.service.ts`):
+
+- `/lab/rankings` lists your rankings. `/lab/rankings/new` and
+  `/lab/rankings/:id` are one page, in the order a person works.
+- Factors and weights: `<app-ranking-editor>` shows the tree as lines, each
+  with its part of the score. A save that changes the tree is a new version.
+  Leaving with unsaved edits asks first.
+- Everything under the editor uses the saved version (`rks_x@3`) and one
+  basket of tickers. It starts again when the version changes.
+- Who comes first: the scores on a date, best first. A row opens
+  `<app-score-parts>`, whose points add up to the score. On 409 `needs_job`
+  the page starts the job by itself.
+- Did it work before: a rank test in groups, with a sentence first, then the
+  bars, then the same figures as a table.
+- Test as a strategy: `<app-factor-lab-run>`, shared with the factor page.
+  Its next step puts a passed run on trial, then links to follow it on paper.
+- Versions: which strategies hold which version, and Bring back.
+- A strategy, a trial or a run that holds a ranking shows its name and
+  version (`shared/ranking-param.ts`), never the stored text.
 
 Research sessions (`pages/lab/research/`, `api/research.service.ts`):
 
@@ -709,6 +729,7 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 | Halts | `/ops/halts` | Active and past halts, Stop trading (the same sheet as the strip), Resume and Clear |
 | Schedule and backups | `/ops/schedule` | Jobs with next and last run, recent runs and Run now. Every backup on disk with its size, Back up now, Verify and a staged Restore (admins) |
 | Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
+| Filing review | `/data/filing-review` | Admins only. A person reads five figures in each of 30 filings and types them as printed. The stored figure stays hidden until then, and the page shows the score and how much the data vendor changed since the first filing |
 | Data quality | `/ops/data-quality` | For every role. Statement audit flags, filtered by ticker and severity. An admin marks one as reviewed with a reason, and it leaves the list until its figures change. Price checks by day: prices set aside and series warnings over the last 30 days. Prices set aside: prices that failed a check, filtered by ticker, reason and dates. Putting one back stays in the CLI and the API |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
 | Users | `/admin/users` | People, who needs attention, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
@@ -1532,6 +1553,7 @@ drive paper portfolios too).
 | Page | Route | What it does |
 |---|---|---|
 | Assistant | `/assistant`, `/assistant/<id>`, `/assistant/<id>?m=<message>` | Chat with the AI assistant: your chats with search, the chat, header chips for what it can do, skills, attachments and settings |
+| Assistant tasks | `/assistant/tasks` | Questions the assistant asks for you on a schedule: when each runs next, how the last run ended, its history, one switch that pauses all, and your briefings |
 | Assistant quality | `/assistant/admin` | Admins only: speed and use by model and prompt version, next to the thumbs-down rate and the unverified share |
 | Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, a form to record one, and "Correct" on an entry recorded by mistake: a linked entry of today takes it back and the first one stays |
 | Period report | `/insights/report` | One month, quarter or year: TWR and MWR beside the benchmark, net deposits, realised and unrealised P&L, fees, dividends and the largest drawdown, each with the days it covers, as CSV or a page to print |
