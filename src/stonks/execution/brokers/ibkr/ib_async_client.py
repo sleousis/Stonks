@@ -11,7 +11,7 @@ account values, what-if answers and ticker snapshots.
   live data where there is a subscription and delayed data otherwise, and
   says which (``IbSnapshot.market_data_type``).
 - The error event keeps the link state: 1100 marks the link lost until a
-  1101 or 1102, 10197 marks a competing session until the next connect.
+  1101 or 1102, 10197 marks a competing session until the server time is read.
   An order's own error (201, 110, 103, ...) is raised from ``place_order``.
 - ``place_order`` waits until IBKR acknowledges the order (a status past
   ``PendingSubmit``) or rejects it. No answer in time raises
@@ -129,6 +129,8 @@ class IbAsyncClient:
         self._connecting = threading.Lock()
         self._link_ok = True
         self._competing = False
+        #: 10197 notices so far: one that comes during a read outlives it.
+        self._competing_notices = 0
         self._last_error: tuple[int, str] | None = None
         self._connects = 0
         self._req_errors: dict[int, tuple[int, str]] = {}
@@ -169,6 +171,7 @@ class IbAsyncClient:
                 self._link_ok = True
             elif code == 10197:
                 self._competing = True
+                self._competing_notices += 1
             if not is_info(code):
                 self._last_error = (code, message)
                 if req_id >= 0:
@@ -211,6 +214,10 @@ class IbAsyncClient:
                     clientId=ep.client_id,
                     timeout=ep.connect_timeout,
                     readonly=ep.readonly,
+                    # without it a start-up read that times out is only
+                    # logged, and the account reads as empty. A read-only
+                    # role (health, stream) uses none of those reads.
+                    raiseSyncErrors=not ep.readonly,
                 ),
                 ep.connect_timeout + 2.0,
             )
@@ -259,10 +266,12 @@ class IbAsyncClient:
             self._pacing.charge()
         return self._thread.call(fn, self.endpoint.request_timeout)
 
-    def _run(self, factory: Callable[[], Any], *, messages: int = 1) -> Any:
+    def _run(
+        self, factory: Callable[[], Any], *, messages: int = 1, timeout: float | None = None
+    ) -> Any:
         self._need()
         self._pacing.acquire(max(1, messages))
-        return self._thread.run(factory, self.endpoint.request_timeout)
+        return self._thread.run(factory, timeout or self.endpoint.request_timeout)
 
     # ---- reads -----------------------------------------------------------------------
 
@@ -270,7 +279,15 @@ class IbAsyncClient:
         return [str(a) for a in self._call(self.ib.managedAccounts)]
 
     def server_time(self) -> datetime:
-        return _utc(self._run(self.ib.reqCurrentTimeAsync))
+        """IBKR's time. An answer also ends a competing session notice
+        (10197), which IBKR sends with a quote and never takes back."""
+        with self._lock:
+            notices = self._competing_notices
+        now = _utc(self._run(self.ib.reqCurrentTimeAsync))
+        with self._lock:
+            if notices == self._competing_notices:
+                self._competing = False
+        return now
 
     def contract_details(self, query: IbContractQuery) -> Sequence[IbContractDetails]:
         found = self._run(lambda: self.ib.reqContractDetailsAsync(query_contract(query)))
@@ -313,9 +330,39 @@ class IbAsyncClient:
         return from_order_state(state)
 
     def snapshots(self, contracts: Sequence[IbContract]) -> Sequence[IbSnapshot]:
+        return [from_ticker(t) for t in self._tickers(contracts)]
+
+    def _tickers(self, contracts: Sequence[IbContract]) -> list[Any]:
+        """One snapshot per contract, those that answered in time. A quiet
+        one is left out and never costs the others theirs. Raises when none
+        answered."""
         wanted = [to_contract(c) for c in contracts]
-        tickers = self._run(lambda: self.ib.reqTickersAsync(*wanted), messages=len(wanted))
-        return [from_ticker(t) for t in _items(tickers)]
+        if not wanted:
+            return []
+        limit = self.endpoint.snapshot_timeout
+
+        async def collect() -> list[Any]:
+            tasks = [asyncio.ensure_future(self.ib.reqTickersAsync(c)) for c in wanted]
+            try:
+                await asyncio.wait(tasks, timeout=limit)
+            finally:
+                for task in tasks:
+                    task.cancel()  # does nothing to one that is done
+            ended = [t for t in tasks if t.done() and not t.cancelled()]
+            answered = [t for t in ended if t.exception() is None]
+            if not answered:
+                failed = next((e for t in ended if (e := t.exception()) is not None), None)
+                raise failed or TimeoutError(f"no quote in {limit:g} s")
+            if len(answered) < len(wanted):
+                _log.warning(
+                    "ibkr.snapshots.incomplete",
+                    missing=[w.conId for w, t in zip(wanted, tasks, strict=True)
+                             if t not in answered],
+                    asked=len(wanted),
+                )  # fmt: skip
+            return [ticker for t in answered for ticker in _items(t.result())]
+
+        return self._run(collect, messages=len(wanted), timeout=limit + 2.0)
 
     def shortability(self, contracts: Sequence[IbContract]) -> Sequence[IbShortability]:
         """The shortable ticks (generic tick 236) of each contract. IBKR
@@ -422,9 +469,7 @@ class IbAsyncClient:
     def option_snapshots(self, contracts: Sequence[IbContract]) -> Sequence[IbOptionSnapshot]:
         """Option quotes with IBKR's model Greeks. Live values need the
         OPRA market data add-on, else IBKR sends delayed ones (type 3)."""
-        wanted = [to_contract(c) for c in contracts]
-        tickers = self._run(lambda: self.ib.reqTickersAsync(*wanted), messages=len(wanted))
-        return [from_option_ticker(t) for t in _items(tickers)]
+        return [from_option_ticker(t) for t in self._tickers(contracts)]
 
     # ---- orders ----------------------------------------------------------------------
 

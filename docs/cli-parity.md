@@ -147,7 +147,9 @@ The shell and the API are two ways to the same work. This page says which comman
 |---|---|
 | `stonks assistant eval` | It is a developer check. `--record` writes a file of the source code. |
 | `stonks backup offsite fetch` | It writes a backup to a folder on the server. |
+| `stonks backup offsite setup` | It marks a disk or a share of the server, by hand and once. |
 | `stonks backup restore-snapshot` | It fills a new data folder on the server before an app runs there. |
+| `stonks backup undo-restore` | Stonks does not start on the folder before it ran. |
 | `stonks db init` | The app migrates both databases itself when it starts. |
 | `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
 | `stonks factors rank-gap` | It only counts its two runs in the ledger. The app has no job for it yet. |

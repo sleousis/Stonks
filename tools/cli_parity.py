@@ -191,6 +191,8 @@ SHELL_ONLY: dict[str, str] = {
     "users bootstrap": "It runs before anyone can sign in.",
     "security rewrap": "It needs the old and the new master key, which only the server has.",
     "backup restore-snapshot": "It fills a new data folder on the server before an app runs there.",
+    "backup undo-restore": "Stonks does not start on the folder before it ran.",
+    "backup offsite setup": "It marks a disk or a share of the server, by hand and once.",
     "backup offsite fetch": "It writes a backup to a folder on the server.",
     "halts drill": "It works on a scratch copy and a simulated broker, so nothing real stops.",
     "live reconcile": "The app does it by itself before it sends orders.",

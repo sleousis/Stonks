@@ -1,0 +1,11 @@
+kind = "better"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "A damaged price file repairs itself"
+el = "Ένα χαλασμένο αρχείο τιμών επιδιορθώνεται μόνο του"
+
+[body]
+en = "If a power cut damages a stored price file, the Health page now names the stock. The next daily update fetches its prices again when your data source still has them. The daily run no longer stops for the other stocks, but new buys wait until the prices are back."
+el = "Αν μια διακοπή ρεύματος χαλάσει ένα αποθηκευμένο αρχείο τιμών, η σελίδα υγείας δείχνει τώρα ποια μετοχή αφορά. Η επόμενη ημερήσια ενημέρωση κατεβάζει ξανά τις τιμές της, αν τις έχει ακόμη η πηγή δεδομένων σας. Η ημερήσια εκτέλεση δεν σταματά πια για τις άλλες μετοχές, αλλά οι νέες αγορές περιμένουν μέχρι να επιστρέψουν οι τιμές."

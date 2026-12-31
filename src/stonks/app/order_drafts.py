@@ -47,7 +47,6 @@ from stonks.app.order_costs import order_costs
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.assistant.guard import gate_for
-from stonks.assistant.suggested import stamp
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
@@ -492,8 +491,7 @@ class OrderDraftService:
 
     def _window_check(self, state: Any, portfolio_id: str, now: datetime) -> None:
         """CHAT-MKT-9: a LIVE book's suggestion waits for its submit window."""
-        rows = state.sql("SELECT live_stage FROM portfolios WHERE id = ?", [portfolio_id])
-        if not rows or stamp(rows[0]["live_stage"]) != "LIVE":
+        if not BookStamps(state, self._ctx.settings).live(portfolio_id):
             return
         opens = submit_window_opens(self._ctx.settings, now)
         if opens is not None:
@@ -992,8 +990,7 @@ class OrderDraftService:
         the assistant drafts orders for PAPER portfolios only."""
         if self._ctx.settings.assistant.envelope.live_suggestions:
             return
-        rows = state.sql("SELECT live_stage FROM portfolios WHERE id = ?", [portfolio_id])
-        if rows and stamp(rows[0]["live_stage"]) == "LIVE":
+        if BookStamps(state, self._ctx.settings).live(portfolio_id):
             raise PermissionDenied(SOAK_REFUSAL)
 
     def _portfolio(self, principal: Principal, portfolio_id: str | None) -> str:

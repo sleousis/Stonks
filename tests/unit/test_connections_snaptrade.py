@@ -135,7 +135,7 @@ class FakeSnapTrade:
         query = dict(parse_qsl(url.query))
         assert query["clientId"] == CLIENT_ID
         assert query["timestamp"].isdigit()
-        route = f"{request.method} {url.path.removeprefix('/api/v1')}"
+        route = f"{request.method} {url.path}"
         if route in self.override:
             return self.override[route]
         if route == "POST /snapTrade/registerUser":
@@ -176,7 +176,7 @@ def _config(**snap) -> ConnectionsConfig:
     base = {
         "client_id": CLIENT_ID,
         "consumer_key": CONSUMER_KEY,
-        "base_url": "https://api.snaptrade.test/api/v1",
+        "base_url": "https://api.snaptrade.test",
     }
     base.update(snap)
     return ConnectionsConfig(enabled_providers=("snaptrade",), snaptrade=SnapTradeConfig(**base))
@@ -268,7 +268,8 @@ def _position(**fields) -> httpx2.Response:
 @pytest.mark.parametrize("bad", ["NaN", "Infinity", "n/a"])
 def test_a_price_that_is_no_number_reads_as_missing(context, server, bad):
     server.override["GET /accounts/acc-1/positions"] = _position(price=bad)
-    [held] = SnapTradeConnection.open(_creds(), context).positions("acc-1")
+    rows = SnapTradeConnection.open(_creds(), context).positions("acc-1")
+    [held] = [p for p in rows if not p.is_cash]
     assert (held.quantity, held.price, held.market_value) == (10.0, None, None)
 
 
@@ -278,6 +279,58 @@ def test_a_holding_whose_quantity_is_no_number_fails_the_read(context, server, f
     server.override["GET /accounts/acc-1/positions"] = _position(**{"units": None, field: bad})
     with pytest.raises(ProviderError, match="AAPL"):
         SnapTradeConnection.open(_creds(), context).positions("acc-1")
+
+
+def _rows(*rows: tuple[str, float]) -> httpx2.Response:
+    return httpx2.Response(
+        200, json=[{"currency": {"code": c}, "cash": v, "buying_power": v} for c, v in rows]
+    )
+
+
+def test_cash_in_another_currency_is_listed_and_never_relabelled(context, server):
+    server.override["GET /accounts/acc-1/balances"] = _rows(("EUR", 900.0), ("CAD", 0.0))
+    conn = SnapTradeConnection.open(_creds(), context)
+    bal = conn.balances("acc-1")
+    assert (bal.currency, bal.cash, bal.buying_power, bal.total_value) == (
+        "USD", 0.0, None, 12345.5,
+    )  # fmt: skip
+    [euros] = [p for p in conn.positions("acc-1") if p.is_cash]
+    assert (euros.currency, euros.value, euros.ticker) == ("EUR", 900.0, None)
+    assert len([r for r in server.requests if "balances" in r.url.path]) == 1
+
+
+def test_cash_in_every_currency_is_listed_once(context):
+    held = SnapTradeConnection.open(_creds(), context).positions("acc-1")
+    assert [(p.raw_symbol, p.value) for p in held if p.is_cash] == [("CAD cash", 5.0)]
+
+
+def test_the_default_address_is_the_current_one():
+    assert SnapTradeConfig().base_url == "https://api.snaptrade.com"
+
+
+def _gain(server, **fields) -> httpx2.Response:
+    row = {**ACTIVITIES[0], "id": "gain", "fee": 0.0} | fields
+    return httpx2.Response(200, json=[row])
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"type": "REI", "units": 0.5, "price": 200.0, "amount": -100.0},
+         ("trade", 0.5, 200.0, -100.0)),
+        ({"type": "REI", "units": 0.5, "price": None, "amount": 100.0},
+         ("trade", 0.5, 200.0, -100.0)),
+        ({"type": "STOCK_DIVIDEND", "units": 3, "price": 210.0, "amount": 630.0},
+         ("trade", 3.0, 0.0, 0.0)),
+        ({"type": "REI", "units": None, "price": None, "amount": -100.0},
+         ("other", None, None, -100.0)),
+    ],
+    ids=["reinvested", "reinvested, no price", "paid in shares", "no units"],
+)  # fmt: skip
+def test_shares_from_a_dividend_are_a_buy_not_cash(context, server, fields, expected):
+    server.override["GET /activities"] = _gain(server, **fields)
+    [act] = SnapTradeConnection.open(_creds(), context).activities("acc-1", date(2026, 1, 1))
+    assert (act.kind, act.quantity, act.price, act.amount) == expected
 
 
 def test_cash_that_is_no_number_fails_the_read(context, server):
