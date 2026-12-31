@@ -237,7 +237,7 @@ _UNCLEAN_TIMES = Words(
     "φαίνεται καλή από τύχη.",
 )
 _UNCLEAN_LIST = Words(
-    "Not a clean check: its list of names was made on {day}, knowing part of these months.",
+    "Not a clean check: its list of stocks was made on {day}, knowing part of these months.",
     "Δεν είναι καθαρός έλεγχος: η λίστα τίτλων έγινε στις {day}, ενώ ήταν γνωστό μέρος αυτών "
     "των μηνών.",
 )

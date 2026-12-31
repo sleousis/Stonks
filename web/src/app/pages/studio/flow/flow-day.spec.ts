@@ -150,7 +150,7 @@ describe('FlowDay', () => {
     await answer({ test: 'job1', test_names: 1 });
     const { fixture, el } = render();
     const said = () => el.querySelector('.from-test span')?.textContent;
-    expect(said()).toBe('The values read the names of the test.');
+    expect(said()).toBe('The values read the stocks of the test.');
     live.refresh();
     await answer({ test: 'job1', test_names: 480, shown: 20 });
     fixture.detectChanges();

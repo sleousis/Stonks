@@ -227,8 +227,8 @@ class FlowNeedsView(BaseModel):
 
 #: How far the score of a rule strategy says anything (REQ-FLOW-BLOCK-7).
 SCALE = Words(
-    "In a portfolio shared with other strategies, its best names get a score between 0 and {cap}. "
-    "The score only puts its names in order and is no forecast, so a high price or volume never "
+    "In a portfolio shared with other strategies, its best stocks get a score between 0 and {cap}. "
+    "The score only puts its stocks in order and is no forecast, so a high price or volume never "
     "wins a place by its size.",
     "Σε χαρτοφυλάκιο που μοιράζεται με άλλες στρατηγικές, οι καλύτεροι τίτλοι της παίρνουν βαθμό "
     "από 0 έως {cap}. Ο βαθμός βάζει μόνο τους τίτλους της σε σειρά και δεν είναι πρόβλεψη, οπότε "

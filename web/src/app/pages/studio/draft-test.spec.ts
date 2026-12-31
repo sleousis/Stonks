@@ -23,7 +23,8 @@ import { flowSummary } from '../../../testing/flow-fixtures';
 import { RSI_TEMPLATE_SPEC, makeDraft } from '../../../testing/studio-fixtures';
 import { defaultLabWindow, defaultWindow } from '../lab/lab-requests';
 import { dayBefore, fallbackLockboxStart } from '../lab/lockbox';
-import { DraftTest } from './draft-test';
+import { formatDate } from '../../core/format/format';
+import { DraftTest, quickTestWords } from './draft-test';
 import { FlowWhy } from './flow/flow-why';
 import { toDoc } from './rule-spec';
 
@@ -108,6 +109,26 @@ const admin = signal(false);
 /** The server's lockbox start in these tests: the default, 12 months back. */
 const LOCKBOX_START = fallbackLockboxStart()!;
 const REFUSAL = `the window reaches into the lockbox, the last 12 months from ${LOCKBOX_START}, which lab runs and sweeps never read: end it before ${LOCKBOX_START}, or ask an admin to open the lockbox with a reason`;
+
+describe('quickTestWords', () => {
+  it('counts the months as the verdict does, and is silent when all years are there', () => {
+    const over = (start: string, end: string) => ({
+      ...RESULT,
+      equity: [
+        { timestamp: `${start}T00:00:00Z`, value: 1 },
+        { timestamp: `${end}T00:00:00Z`, value: 1 },
+      ],
+    });
+    // By hand: 4 March to 30 December 2026 is 301 days, 301 / 30.44 = 9.9 months.
+    const short = quickTestWords({ names: 1, years: 5 }, over('2026-03-04', '2026-12-30'));
+    expect(short).toContain('Quick test of 1 stock from');
+    expect(short).toContain('Months tested: 10.');
+    expect(short).toContain('asks for 5 years');
+    const whole = quickTestWords({ names: 3, years: 5 }, over('2021-12-30', '2026-12-30'));
+    expect(whole).toContain('Months tested: 60.');
+    expect(whole).not.toContain('asks for');
+  });
+});
 
 describe('DraftTest', () => {
   let fixture: ComponentFixture<DraftTest>;
@@ -245,7 +266,11 @@ describe('DraftTest', () => {
     (await nextRequest(controller, '/api/jobs/job_q')).flush(job('job_q', RESULT));
     await settle();
     const text = el.textContent ?? '';
-    expect(text).toContain('Quick test of 20 stocks over 5 years.');
+    // The days really tested, never the five years asked for (U-17).
+    expect(text).toContain(
+      `Quick test of 20 stocks from ${formatDate('2026-01-02')} to ${formatDate('2026-01-06')}.`,
+    );
+    expect(text).toContain('It asks for 5 years, but the stored prices cover less.');
     expect(text).toContain('You chose AAPL.US.');
     expect(text).toContain('it never counts as a lab run or a trial');
   });

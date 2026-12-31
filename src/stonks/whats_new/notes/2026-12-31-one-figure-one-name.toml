@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "One correct figure and one name for each thing"
+el = "Ένα σωστό νούμερο και ένα όνομα για κάθε πράγμα"
+
+[body]
+en = "Money you pay in no longer shows as profit, and a week on Insights always means a week. A chart and its comparison now show the same change, with dividends counted. Two lab runs side by side are named A and B, the period report opens on a period you have data for, and the Studio uses one name for each measure."
+el = "Τα χρήματα που καταθέτετε δεν εμφανίζονται πια ως κέρδος, και η εβδομάδα στις Αναλύσεις σημαίνει πάντα μία εβδομάδα. Το γράφημα και η σύγκρισή του δείχνουν πλέον την ίδια μεταβολή, με τα μερίσματα μέσα. Δύο εκτελέσεις του εργαστηρίου δίπλα δίπλα λέγονται A και B, η αναφορά περιόδου ανοίγει σε περίοδο με δεδομένα, και το Studio έχει ένα όνομα για κάθε μέτρηση."

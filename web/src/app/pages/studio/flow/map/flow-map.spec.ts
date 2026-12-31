@@ -166,7 +166,7 @@ describe('FlowBuild, the map', () => {
     expect(el.querySelector('app-flow-steps')).toBeNull();
     // The same names, sentences and states as the step list.
     const buy = block('Buy when');
-    expect(buy.textContent).toContain('“How hard it fell or rose” is under 30');
+    expect(buy.textContent).toContain('“RSI (0 to 100)” is under 30');
     expect(buy.textContent).toContain('Ready');
     expect(buy.querySelector('.visually-hidden')!.textContent).toContain('Reads Price');
     expect(el.querySelector('app-flow-map .sells')!.textContent).toContain(
@@ -249,7 +249,7 @@ describe('FlowBuild, the map', () => {
 
     addIn('measure').click();
     await settle();
-    choice('How hard it fell or rose').click();
+    choice('RSI (0 to 100)').click();
     edits.push(...(await sent()));
 
     // Decide offers what fits: a buy rule, or how many it holds.
@@ -309,7 +309,7 @@ describe('FlowBuild, the map', () => {
     choice('Usual move').click();
     note(await sent());
 
-    block('How hard it fell or rose').click();
+    block('RSI (0 to 100)').click();
     await settle();
     let form = el.querySelector<HTMLElement>('aside.panel app-block-form')!;
     change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
@@ -329,7 +329,7 @@ describe('FlowBuild, the map', () => {
     change(form.querySelector<HTMLSelectElement>('#in-sell')!, '');
     note(await sent());
 
-    button('Describe it in your words').click();
+    button('Add a note about it').click();
     await settle();
     change(el.querySelector<HTMLTextAreaElement>('#flow-description')!, 'Buys a dip.');
     note(await sent());
@@ -441,7 +441,7 @@ describe('FlowBuild, the map', () => {
     await settle();
     const value = (name: string) =>
       block(name).querySelector('app-block-value')?.textContent?.replace(/\s+/g, ' ').trim();
-    expect(value('How hard it fell or rose')).toBe('28.50');
+    expect(value('RSI (0 to 100)')).toBe('28.50');
     expect(value('Buy when')).toContain('Yes');
     expect(el.querySelector('app-values-strip')?.textContent).toContain('Showing 20 of 40 stocks');
   });

@@ -198,7 +198,7 @@ def _other_list(found: Problems, node: Node) -> None:
         node.id,
         "in.prices",
         Words(
-            f"“{node.block.name.en}” reads another list of names than Hold.",
+            f"“{node.block.name.en}” reads another list of stocks than Hold.",
             f"Το «{node.block.name.el}» διαβάζει άλλη λίστα τίτλων από την Κράτηση.",
         ),
         Words("Connect both to the same list.", "Συνδέστε και τα δύο στην ίδια λίστα."),

@@ -18,7 +18,7 @@ class Kama(Measure):
     kind = "measure.kama"
     question = RISING
     place = 40
-    name = Words("Average price that adapts", "Μέση τιμή που προσαρμόζεται")
+    name = Words("Adapting average price", "Προσαρμοζόμενη μέση τιμή")
     trade_name = Words("Adaptive moving average (KAMA)", "Προσαρμοστικός κινητός μέσος όρος (KAMA)")
     sentence = Words(
         "An average price that speeds up in a trend and slows down when the price goes back "

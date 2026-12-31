@@ -112,12 +112,12 @@ class DecideHold(Block):
     name = Words("Hold", "Κράτηση")
     trade_name = Words("Positions, ranking and stops", "Θέσεις, κατάταξη και stop")
     sentence = Words(
-        "Buys the best names that say yes, up to a number of places, and sells on your rule or "
+        "Buys the best stocks that say yes, up to a number of places, and sells on your rule or "
         "a stop.",
         "Αγοράζει τους καλύτερους τίτλους που λένε ναι, ως έναν αριθμό θέσεων, και πουλά με τον "
         "κανόνα σας ή με stop.",
     )
-    subject = Words("This list of names to hold", "Αυτή η λίστα προς κατοχή")
+    subject = Words("This list of stocks to hold", "Αυτή η λίστα προς κατοχή")
     outputs: ClassVar[tuple[FlowType, ...]] = ("picks",)
     inputs: ClassVar[tuple[Input, ...]] = (
         Input("names", "names", Words("Choose from", "Επιλογή από"), Words("Hold", "Η κράτηση")),
@@ -173,7 +173,7 @@ class DecideHold(Block):
         "prefer": Setting(
             Words("Prefer", "Προτίμηση"),
             Words(
-                "Which names come first when there are more than free places.",
+                "Which stocks come first when there are more than free places.",
                 "Ποιοι τίτλοι προηγούνται όταν είναι περισσότεροι από τις ελεύθερες θέσεις.",
             ),
             choices={

@@ -9,7 +9,7 @@
     "lane": "choose_from",
     "name": {
      "el": "Τίτλοι των καθημερινών συναλλαγών",
-     "en": "Names traded daily"
+     "en": "Stocks traded daily"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -62,7 +62,7 @@
       ],
       "help": {
        "el": "Τι είδους τίτλους μπορεί να συναλλάσσεται.",
-       "en": "What kinds of names it may trade."
+       "en": "What kinds of assets it may trade."
       },
       "label": {
        "el": "Είδη",
@@ -104,7 +104,7 @@
     "question": "which_names",
     "sentence": {
      "el": "Τα μέλη ενός σύμπαντος όπως ήταν κάθε ημέρα, μαζί με όσα έφυγαν αργότερα. Και ο καθημερινός κύκλος συναλλαγών βαθμολογεί τη στρατηγική σε αυτή τη λίστα.",
-     "en": "The members of a universe as they were on each day, names that left later included. The daily trading run scores the strategy over this list too."
+     "en": "The members of a universe as they were on each day, stocks that left later included. The daily trading run scores the strategy over this list too."
     },
     "settings": [
      {
@@ -166,7 +166,7 @@
       ],
       "help": {
        "el": "Τι είδους τίτλους μπορεί να συναλλάσσεται.",
-       "en": "What kinds of names it may trade."
+       "en": "What kinds of assets it may trade."
       },
       "label": {
        "el": "Είδη",
@@ -199,7 +199,7 @@
     "lane": "choose_from",
     "name": {
      "el": "Τίτλοι που γράφετε",
-     "en": "Names you type"
+     "en": "Stocks you type"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -211,7 +211,7 @@
     "question": "which_names",
     "sentence": {
      "el": "Μόνο οι τίτλοι που γράφετε. Τους διαλέγετε ξέροντας πώς πήγαν στη συνέχεια, οπότε τα αποτελέσματα δείχνουν καλύτερα απ' όσο πρέπει.",
-     "en": "Only the names you type. You pick them knowing how they did since, so results look better than they should."
+     "en": "Only the stocks you type. You pick them knowing how they did since, so results look better than they should."
     },
     "settings": [
      {
@@ -225,7 +225,7 @@
       },
       "label": {
        "el": "Τίτλοι",
-       "en": "Names"
+       "en": "Stocks"
       },
       "maximum": null,
       "minimum": null,
@@ -273,7 +273,7 @@
       ],
       "help": {
        "el": "Τι είδους τίτλους μπορεί να συναλλάσσεται.",
-       "en": "What kinds of names it may trade."
+       "en": "What kinds of assets it may trade."
       },
       "label": {
        "el": "Είδη",
@@ -294,7 +294,7 @@
       "default": null,
       "help": {
        "el": "Η τελευταία μέρα που άλλαξαν οι τίτλοι. Τη γράφει το Stonks.",
-       "en": "The last day these names changed. Stonks writes it."
+       "en": "The last day these stocks changed. Stonks writes it."
       },
       "label": {
        "el": "Η λίστα έγινε στις",
@@ -415,8 +415,8 @@
     "kind": "measure.volume",
     "lane": "measure",
     "name": {
-     "el": "Μετοχές που άλλαξαν χέρια",
-     "en": "Shares traded"
+     "el": "Πλήθος μετοχών που άλλαξαν χέρια",
+     "en": "Number of shares traded"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -494,8 +494,8 @@
     "kind": "measure.rsi",
     "lane": "measure",
     "name": {
-     "el": "Πόσο απότομα έπεσε ή ανέβηκε",
-     "en": "How hard it fell or rose"
+     "el": "RSI (0 έως 100)",
+     "en": "RSI (0 to 100)"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -569,8 +569,8 @@
     ],
     "start": {},
     "trade_name": {
-     "el": "RSI (δείκτης σχετικής ισχύος)",
-     "en": "RSI (relative strength index)"
+     "el": "Δείκτης σχετικής ισχύος",
+     "en": "Relative strength index"
     },
     "version": 1
    },
@@ -908,8 +908,8 @@
     "kind": "measure.ema",
     "lane": "measure",
     "name": {
-     "el": "Μέση τιμή με βάρος στις πρόσφατες μέρες",
-     "en": "Average price, newer days count more"
+     "el": "Σταθμισμένη μέση τιμή",
+     "en": "Weighted average price"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -1165,8 +1165,8 @@
     "kind": "measure.kama",
     "lane": "measure",
     "name": {
-     "el": "Μέση τιμή που προσαρμόζεται",
-     "en": "Average price that adapts"
+     "el": "Προσαρμοζόμενη μέση τιμή",
+     "en": "Adapting average price"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -1707,8 +1707,8 @@
     "kind": "measure.efficiency_ratio",
     "lane": "measure",
     "name": {
-     "el": "Πόσο ευθεία κινείται",
-     "en": "How straight it moves"
+     "el": "Ευθύτητα της κίνησης",
+     "en": "Straightness of the move"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -1807,7 +1807,7 @@
     "kind": "measure.earnings_yield",
     "lane": "measure",
     "name": {
-     "el": "Κέρδη ως προς την τιμή",
+     "el": "Κέρδος ως προς την τιμή",
      "en": "Profit for the price"
     },
     "named_inputs": null,
@@ -1849,7 +1849,7 @@
     "kind": "measure.fcf_yield",
     "lane": "measure",
     "name": {
-     "el": "Ελεύθερα μετρητά ως προς την τιμή",
+     "el": "Ελεύθερο ταμείο ως προς την τιμή",
      "en": "Spare cash for the price"
     },
     "named_inputs": null,
@@ -1891,7 +1891,7 @@
     "kind": "measure.roe",
     "lane": "measure",
     "name": {
-     "el": "Κέρδη στα χρήματα των μετόχων",
+     "el": "Κέρδος στα χρήματα των μετόχων",
      "en": "Profit on the owners' money"
     },
     "named_inputs": null,
@@ -2158,7 +2158,7 @@
     "question": "compare",
     "sentence": {
      "el": "Συγκρίνει όλους τους τίτλους μιας ημέρας μεταξύ τους. Ένας τίτλος χωρίς τιμή εκείνη την ημέρα παραλείπεται.",
-     "en": "Compares all names of one day with each other. A name with no value that day is skipped."
+     "en": "Compares all stocks of one day with each other. A stock with no value that day is skipped."
     },
     "settings": [
      {
@@ -2183,7 +2183,7 @@
       "default": "place",
       "help": {
        "el": "Η θέση πάει από 0 για τον χαμηλότερο τίτλο έως 1 για τον υψηλότερο. Η απόσταση είναι 0 για τον μέσο τίτλο, και το 2 είναι πολύ πάνω από τους άλλους.",
-       "en": "The place runs from 0 for the lowest name to 1 for the highest. The distance is 0 for the average name, and 2 is far above the others."
+       "en": "The place runs from 0 for the lowest stock to 1 for the highest. The distance is 0 for the average stock, and 2 is far above the others."
       },
       "label": {
        "el": "Κλίμακα",
@@ -2515,7 +2515,7 @@
      {
       "label": {
        "el": "Ρώτα κάθε τίτλο",
-       "en": "Ask every name"
+       "en": "Ask every stock"
       },
       "name": "says",
       "required": true,
@@ -2529,7 +2529,7 @@
     "lane": "decide",
     "name": {
      "el": "Αρκετοί τίτλοι λένε ναι",
-     "en": "Enough names say yes"
+     "en": "Enough stocks say yes"
     },
     "named_inputs": null,
     "named_suggested": [],
@@ -2540,7 +2540,7 @@
     "question": "market",
     "sentence": {
      "el": "Κάνει σε κάθε τίτλο την ίδια ερώτηση και λέει ναι όταν αρκετοί λένε ναι. Συγκρατεί μόνο τις νέες αγορές.",
-     "en": "Asks every name the same question and says yes when enough of them say yes. It only holds back new buys."
+     "en": "Asks every stock the same question and says yes when enough of them say yes. It only holds back new buys."
     },
     "settings": [
      {
@@ -2550,7 +2550,7 @@
       "default": 0.5,
       "help": {
        "el": "Τίτλοι χωρίς τιμή εκείνη την ημέρα δεν ρωτώνται.",
-       "en": "Names with no value that day are not asked."
+       "en": "Stocks with no value that day are not asked."
       },
       "label": {
        "el": "Τουλάχιστον τόσοι λένε ναι",
@@ -2670,7 +2670,7 @@
     "question": "how_many",
     "sentence": {
      "el": "Αγοράζει τους καλύτερους τίτλους που λένε ναι, ως έναν αριθμό θέσεων, και πουλά με τον κανόνα σας ή με stop.",
-     "en": "Buys the best names that say yes, up to a number of places, and sells on your rule or a stop."
+     "en": "Buys the best stocks that say yes, up to a number of places, and sells on your rule or a stop."
     },
     "settings": [
      {
@@ -2695,7 +2695,7 @@
       "default": "high",
       "help": {
        "el": "Ποιοι τίτλοι προηγούνται όταν είναι περισσότεροι από τις ελεύθερες θέσεις.",
-       "en": "Which names come first when there are more than free places."
+       "en": "Which stocks come first when there are more than free places."
       },
       "label": {
        "el": "Προτίμηση",
@@ -2964,7 +2964,7 @@
      {
       "label": {
        "el": "Τίτλοι προς κατοχή",
-       "en": "Names to hold"
+       "en": "Stocks to hold"
       },
       "name": "picks",
       "required": true,
@@ -3259,16 +3259,16 @@
    {
     "gives": {
      "el": "δίνει μια λίστα τίτλων",
-     "en": "gives a list of names"
+     "en": "gives a list of stocks"
     },
     "id": "names",
     "name": {
      "el": "Τίτλοι",
-     "en": "Names"
+     "en": "Stocks"
     },
     "needs": {
      "el": "χρειάζεται μια λίστα τίτλων",
-     "en": "needs a list of names"
+     "en": "needs a list of stocks"
     }
    },
    {
@@ -3334,7 +3334,7 @@
    {
     "gives": {
      "el": "δίνει τους τίτλους προς κατοχή",
-     "en": "gives the names to hold"
+     "en": "gives the stocks to hold"
     },
     "id": "picks",
     "name": {
@@ -3343,13 +3343,13 @@
     },
     "needs": {
      "el": "χρειάζεται τους τίτλους προς κατοχή",
-     "en": "needs the names to hold"
+     "en": "needs the stocks to hold"
     }
    },
    {
     "gives": {
      "el": "δίνει ένα ποσοστό των χρημάτων ανά τίτλο",
-     "en": "gives a share of the money for each name"
+     "en": "gives a share of the money for each stock"
     },
     "id": "targets",
     "name": {
@@ -3358,7 +3358,7 @@
     },
     "needs": {
      "el": "χρειάζεται ένα ποσοστό των χρημάτων ανά τίτλο",
-     "en": "needs a share of the money for each name"
+     "en": "needs a share of the money for each stock"
     }
    },
    {
@@ -3508,7 +3508,7 @@
    },
    "scale": {
     "el": "Σε χαρτοφυλάκιο που μοιράζεται με άλλες στρατηγικές, οι καλύτεροι τίτλοι της παίρνουν βαθμό από 0 έως 1%. Ο βαθμός βάζει μόνο τους τίτλους της σε σειρά και δεν είναι πρόβλεψη, οπότε μια υψηλή τιμή ή ένας μεγάλος όγκος δεν κερδίζει θέση από το μέγεθός του.",
-    "en": "In a portfolio shared with other strategies, its best names get a score between 0 and 1%. The score only puts its names in order and is no forecast, so a high price or volume never wins a place by its size."
+    "en": "In a portfolio shared with other strategies, its best stocks get a score between 0 and 1%. The score only puts its stocks in order and is no forecast, so a high price or volume never wins a place by its size."
    },
    "unused": [],
    "upgrades": []

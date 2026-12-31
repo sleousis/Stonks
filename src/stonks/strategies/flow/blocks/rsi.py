@@ -19,12 +19,12 @@ class Rsi(Measure):
     question = FALLEN
     place = 10
     name = Words(
-        "How hard it fell or rose",
-        "Πόσο απότομα έπεσε ή ανέβηκε",
+        "RSI (0 to 100)",
+        "RSI (0 έως 100)",
     )
     trade_name = Words(
-        "RSI (relative strength index)",
-        "RSI (δείκτης σχετικής ισχύος)",
+        "Relative strength index",
+        "Δείκτης σχετικής ισχύος",
     )
     sentence = Words(
         "A number from 0 to 100. Under 30 means the price fell hard, over 70 that it rose hard.",
