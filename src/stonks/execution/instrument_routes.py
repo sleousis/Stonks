@@ -54,7 +54,11 @@ def _names(route: str, ticker: str, pinned: Collection[str]) -> bool:
         except UnsupportedTickerError:
             return False
     if route == "etoro":
-        from stonks.execution.brokers.etoro.instruments import _symbol_candidates
+        # The adapter's source is frozen by its broker checks (conformance.json),
+        # so its symbol map is read here and not renamed there.
+        from stonks.execution.brokers.etoro.instruments import (
+            _symbol_candidates,  # pyright: ignore[reportPrivateUsage]
+        )
 
         return ticker in {p.strip().upper() for p in pinned} or bool(_symbol_candidates(ticker))
     return True
