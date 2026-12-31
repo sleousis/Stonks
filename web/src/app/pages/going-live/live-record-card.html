@@ -45,12 +45,14 @@
         <p class="why">
           <span class="phrase">{{ phraseWords[v.phrase] | t }}:</span> {{ v.phrase_reason | t }}
         </p>
-        <app-time-series-chart
-          [series]="series()"
-          [ariaLabel]="chartLabel()"
-          [summary]="chartSummary()"
-          [height]="260"
-        />
+        @if (v.points.length) {
+          <app-time-series-chart
+            [series]="series()"
+            [ariaLabel]="chartLabel()"
+            [summary]="chartSummary()"
+            [height]="260"
+          />
+        }
         @if (range(); as r) {
           <app-compare-with
             [start]="r.start"

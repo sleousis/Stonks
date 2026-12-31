@@ -176,6 +176,12 @@ describe('LiveRecordCard', () => {
     expect(el.textContent).not.toContain('Your real money');
   });
 
+  it('draws no empty chart before the first session', async () => {
+    const el = await render({ ...EMPTY, first_day: '2026-12-14' });
+    expect(el.querySelector('app-time-series-chart')).toBeNull();
+    expect(el.querySelector('[data-testid="record-gap"]')).not.toBeNull();
+  });
+
   it('shows the gap, the phrase, proof, the frozen expectation and the events', async () => {
     const el = await render(RECORD);
     expect(el.querySelector('[data-testid="record-gap"]')!.textContent).toContain('+2.00%');

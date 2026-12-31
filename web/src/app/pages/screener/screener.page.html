@@ -502,7 +502,7 @@
             </p>
           }
           @if (freshness(); as fresh) {
-            <p class="muted freshness num">{{ fresh }}</p>
+            <p class="muted freshness num-text">{{ fresh }}</p>
           }
           @for (note of staleNotes(); track note) {
             <p class="callout" data-tone="warn" role="status">{{ note }}</p>
