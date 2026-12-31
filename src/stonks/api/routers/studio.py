@@ -33,7 +33,7 @@ from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.fair_tests import FlowChecksView
 from stonks.app.jobs import Job
-from stonks.app.pagination import Page
+from stonks.app.pagination import Page, page_of
 from stonks.app.strategies import StatusChangeRequest
 from stonks.app.studio import (
     CodeStrategiesDisabledError,
@@ -860,14 +860,15 @@ def propose_flow_edits(
     return _call(services, lambda s: s.proposals.propose(body, principal))
 
 
-@router.get("/proposals", response_model=list[FlowProposal], operation_id="listFlowProposals")
+@router.get("/proposals", response_model=Page[FlowProposal], operation_id="listFlowProposals")
 def list_flow_proposals(
     services: ServicesDep,
     principal: PrincipalDep,
     draft_id: Annotated[str, Query(max_length=64)],
-) -> list[FlowProposal]:
+    page: PageDep,
+) -> Page[FlowProposal]:
     """The suggestions for a draft that wait for your answer, newest first."""
-    return _call(services, lambda s: s.proposals.open_for(draft_id, principal))
+    return page_of(_call(services, lambda s: s.proposals.open_for(draft_id, principal)), page)
 
 
 @router.get("/proposals/{proposal_id}", response_model=FlowProposal, operation_id="getFlowProposal")

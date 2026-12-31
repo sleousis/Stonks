@@ -149,14 +149,16 @@ def test_a_change_lands_as_one_version_that_can_be_undone(alice, helper):
     made = _period(helper, draft_id)
     assert alice.flow(draft_id) == before
     assert [c["block"] for c in made["changes"]] == ["fast"]
-    assert [p["id"] for p in alice.send("GET", f"{PROPOSALS}?draft_id={draft_id}")] == [made["id"]]
+    assert [p["id"] for p in alice.send("GET", f"{PROPOSALS}?draft_id={draft_id}")["items"]] == [
+        made["id"]
+    ]
 
     said = alice.send("POST", f"{PROPOSALS}/{made['id']}/accept")
     fast = next(b for b in said["flow"]["document"]["blocks"] if b["id"] == "fast")
     assert fast["set"]["period"] == 9 and not said["created"]
     back = alice.edit(draft_id, *said["flow"]["undo"], revision=said["flow"]["revision"])
     assert back["document"] == before["document"]
-    assert alice.send("GET", f"{PROPOSALS}?draft_id={draft_id}") == []
+    assert alice.send("GET", f"{PROPOSALS}?draft_id={draft_id}")["items"] == []
 
 
 def test_a_change_made_on_an_older_version_is_not_accepted(alice, helper):
@@ -175,7 +177,9 @@ def test_a_newer_suggestion_takes_the_place_of_the_older(alice, helper):
     draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     old, new = _period(helper, draft_id, 9), _period(helper, draft_id, 11)
     assert alice.send("GET", f"{PROPOSALS}/{old['id']}")["status"] == "replaced"
-    assert [p["id"] for p in alice.send("GET", f"{PROPOSALS}?draft_id={draft_id}")] == [new["id"]]
+    assert [p["id"] for p in alice.send("GET", f"{PROPOSALS}?draft_id={draft_id}")["items"]] == [
+        new["id"]
+    ]
     alice.send("POST", f"{PROPOSALS}/{old['id']}/accept", 409)
 
 

@@ -24090,6 +24090,28 @@ export type PageFailedDeliveryView = {
 };
 
 /**
+ * Page[FlowProposal]
+ */
+export type PageFlowProposal = {
+    /**
+     * Items
+     */
+    items: Array<FlowProposal>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[HaltView]
  */
 export type PageHaltView = {
@@ -84627,6 +84649,16 @@ export type ListFlowProposalsData = {
          * Draft Id
          */
         draft_id: string;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
     };
     url: '/api/studio/proposals';
 };
@@ -84662,11 +84694,9 @@ export type ListFlowProposalsError = ListFlowProposalsErrors[keyof ListFlowPropo
 
 export type ListFlowProposalsResponses = {
     /**
-     * Response Listflowproposals
-     *
      * Successful Response
      */
-    200: Array<FlowProposal>;
+    200: PageFlowProposal;
 };
 
 export type ListFlowProposalsResponse = ListFlowProposalsResponses[keyof ListFlowProposalsResponses];

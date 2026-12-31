@@ -43575,6 +43575,37 @@
         "title": "Page[FailedDeliveryView]",
         "type": "object"
       },
+      "Page_FlowProposal_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FlowProposal"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[FlowProposal]",
+        "type": "object"
+      },
       "Page_HaltView_": {
         "properties": {
           "items": {
@@ -159830,6 +159861,36 @@
               "title": "Draft Id",
               "type": "string"
             }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -159837,11 +159898,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/FlowProposal"
-                  },
-                  "title": "Response Listflowproposals",
-                  "type": "array"
+                  "$ref": "#/components/schemas/Page_FlowProposal_"
                 }
               }
             },

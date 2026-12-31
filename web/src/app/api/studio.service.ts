@@ -245,8 +245,9 @@ export class StudioService {
   }
 
   /** The suggestions for a draft that wait for an answer (quiet on failure). */
-  suggestions(draftId: string) {
-    return unwrap(listFlowProposals({ query: { draft_id: draftId }, headers: SILENT_HEADERS }));
+  async suggestions(draftId: string) {
+    const query = { draft_id: draftId };
+    return (await unwrap(listFlowProposals({ query, headers: SILENT_HEADERS }))).items;
   }
 
   acceptSuggestion(id: string) {

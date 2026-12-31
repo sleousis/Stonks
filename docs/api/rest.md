@@ -1238,7 +1238,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/studio/flow/check` | Check Flow | `lab.run` | [FlowCheckRequest](#flowcheckrequest) | [FlowCheck](#flowcheck) |
 | GET | `/api/studio/flow/schema` | Flow Schema | sign-in |  | object |
 | POST | `/api/studio/imports` | Import Draft | `lab.run` | [ImportRequest](#importrequest) | [ImportedDraft](#importeddraft) |
-| GET | `/api/studio/proposals` | List Flow Proposals | sign-in |  | list[[FlowProposal](#flowproposal)] |
+| GET | `/api/studio/proposals` | List Flow Proposals | sign-in |  | [Page_FlowProposal_](#page_flowproposal_) |
 | POST | `/api/studio/proposals` | Propose Flow Edits | `lab.run` | [ProposeRequest](#proposerequest) | [FlowProposal](#flowproposal) |
 | GET | `/api/studio/proposals/{proposal_id}` | Get Flow Proposal | sign-in |  | [FlowProposal](#flowproposal) |
 | POST | `/api/studio/proposals/{proposal_id}/accept` | Accept Flow Proposal | `strategy.accept_change` |  | [AcceptedProposal](#acceptedproposal) |
@@ -10021,6 +10021,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[FailedDeliveryView](#faileddeliveryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_FlowProposal_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[FlowProposal](#flowproposal)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
