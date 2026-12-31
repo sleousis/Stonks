@@ -483,6 +483,23 @@ def offsite_keygen() -> None:
     typer.echo(f"STONKS_BACKUP_KEYS=b1:{generate_key()}")
 
 
+@offsite_app.command("setup")
+def offsite_setup(config: Path | None = _CONFIG) -> None:
+    """Once per disk, share or server: make the folder for the copies and
+    mark it. A push refuses an unmarked folder, so an unplugged disk never
+    turns into a copy on this one. For a bucket it only checks access."""
+    from stonks.ops.offsite.service import OffsiteError, offsite_target
+    from stonks.ops.offsite.store import ObjectStoreError
+
+    try:
+        target = offsite_target(_settings(config), need_key=False)
+        target.store.setup()
+        held = len(target.list())
+    except (OffsiteError, ObjectStoreError, BackupError) as exc:
+        _fail(f"setup failed: {exc}")
+    typer.echo(f"{target.store.describe()} is ready ({held} backups in it)")
+
+
 @offsite_app.command("push")
 def offsite_push(backup_id: str | None = _BACKUP_ID, config: Path | None = _CONFIG) -> None:
     """Send the newest local backup, encrypted, to the bucket, then prune

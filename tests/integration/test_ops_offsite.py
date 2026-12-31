@@ -49,6 +49,7 @@ def _settings(tmp_path: Path, monkeypatch, **offsite):
         enabled=True, store="folder", path=tmp_path / "bucket", prefix="stonks/", **offsite
     )
     settings.backup = settings.backup.model_copy(update={"offsite": cfg})
+    open_store(cfg, {}).setup()
     return settings
 
 
@@ -150,7 +151,7 @@ def test_push_refuses_a_damaged_local_backup(tmp_path, monkeypatch, env):
     (tmp_path / "data" / "backups" / local.ref.id / "state" / "state.sqlite").write_bytes(b"x")
     with pytest.raises(OffsiteError, match="failed verification"):
         push_offsite(settings, environ=env, now=T0)
-    assert not (tmp_path / "bucket").exists()
+    assert open_store(settings.backup.offsite, {}).list("") == []
 
 
 def test_bucket_retention_prunes_old_copies(tmp_path, monkeypatch, env):
@@ -402,6 +403,11 @@ def test_cli_push_list_status_fetch_drill(tmp_path, monkeypatch):
 def test_an_unlocked_bucket_copy_is_a_health_warning(tmp_path, monkeypatch):
     """REQ-OPS-BAK-15: without ``lock_days`` the copy in the bucket can be
     deleted with the app's key. Health warns, it never fails or halts."""
+    assert r.exit_code == 1 and "offsite setup" in r.output, r.output
+    assert not bucket.exists()
+    r = run("offsite", "setup")
+    assert r.exit_code == 0 and "is ready (0 backups in it)" in r.output, r.output
+    r = run("offsite", "push")
     from stonks.production.health import offsite_immutable_check
 
     settings = _settings(tmp_path, monkeypatch)
