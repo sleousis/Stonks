@@ -35,6 +35,7 @@ class VixTermStructureCondition(RegimeCondition):
     """Spot VIX over 3-month VIX above ``threshold`` (an inverted curve)."""
 
     kind: ClassVar[str] = "vix_term_structure"
+    data_tables: ClassVar[tuple[str, ...]] = ("macro_indicators",)
 
     country_iso: str = "USA"
     spot_indicator: str = "vix_spot"

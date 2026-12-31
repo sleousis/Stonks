@@ -14,13 +14,14 @@ Each sample gets a fresh lake object (:meth:`DuckDBLake.cursor_view`) over
 the same database, so a strategy memo keyed on the lake never carries one
 sample's values into the next. Strategies and backtests only read the
 lake. A sample's bars are back-adjusted, so the corporate-action tables
-are left out, as before (``lake_copy.CORPORATE_ACTION_TABLES``).
+are left out, as before (``lake_copy.CORPORATE_ACTION_TABLES``), unless the
+lake is made for ``raw`` bars.
 """
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 
 import pandas as pd
@@ -40,11 +41,24 @@ class ScratchLake:
     ``universe``, whose bars each sample replaces. Not shared between
     threads: one sample at a time."""
 
-    def __init__(self, source: DuckDBLake, universe: Sequence[str]) -> None:
+    def __init__(
+        self,
+        source: DuckDBLake,
+        universe: Sequence[str],
+        *,
+        leave_out: Iterable[str] = (),
+        raw: bool = False,
+    ) -> None:
+        """``raw``: samples hold unadjusted bars, so the splits and the
+        dividends come along."""
         self.universe = list(universe)
-        # bars are adjusted: carrying the events would apply them twice
+        # adjusted bars: carrying the events would apply them twice
+        actions = () if raw else CORPORATE_ACTION_TABLES
         lake = copy_universe_lake(
-            source, self.universe, skip_tables=("bars", *CORPORATE_ACTION_TABLES)
+            source,
+            self.universe,
+            skip_tables=("bars", *actions),
+            leave_out=leave_out,
         )
         try:
             self._store = ScratchBarStore(lake)

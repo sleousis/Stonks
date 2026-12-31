@@ -31,6 +31,7 @@ from typing import Any, Literal
 
 from stonks.core.protocols import Objective, Strategy
 from stonks.lab.backtesting import run_backtest
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import (
     DatasetSpec,
     PortableStrategy,
@@ -120,7 +121,9 @@ def run_reruns(
         if problem is None:
             universe = _union_universe(dataset, reruns)
             extra = strategy_data_tickers(strategy)
-            with dataset_snapshot(_with_universe(dataset, universe), extra) as shipped:
+            with dataset_snapshot(
+                _with_universe(dataset, universe), extra, leave_out=unread_tables(strategy)
+            ) as shipped:
                 return run_tasks(
                     _run_one,
                     reruns,

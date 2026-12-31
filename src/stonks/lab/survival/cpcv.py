@@ -59,6 +59,7 @@ from stonks.lab.cv import (
     segments_from_indices,
     trading_dates,
 )
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import (
     DatasetSpec,
     PortableStrategy,
@@ -286,7 +287,11 @@ class CPCVTest:
         )
         pooled = planned_workers(len(splits), max_workers=self.options.max_workers) > 1
         extra = strategy_data_tickers(strategy)
-        with dataset_snapshot(context, extra) if pooled else nullcontext(context) as shipped:
+        with (
+            dataset_snapshot(context, extra, leave_out=unread_tables(strategy))
+            if pooled
+            else nullcontext(context)
+        ) as shipped:
             return run_tasks(
                 _run_split,
                 splits,

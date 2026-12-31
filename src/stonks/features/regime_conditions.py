@@ -81,6 +81,9 @@ class RegimeCondition(BaseModel, ABC):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     kind: ClassVar[str] = ""
+    #: Lake tables it reads beyond bars and instrument rows
+    #: (``BaseStrategy.data_tables`` of the filter that holds it).
+    data_tables: ClassVar[tuple[str, ...]] = ()
     shared_defaults: ClassVar[Mapping[str, str]] = {}
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -185,6 +188,7 @@ class MacroCondition(RegimeCondition):
     """A macro series' level or change crosses ``threshold``."""
 
     kind: ClassVar[str] = "macro"
+    data_tables: ClassVar[tuple[str, ...]] = ("macro_indicators",)
 
     country_iso: str = "USA"
     indicator: str = "unemployment_total_percent"

@@ -77,7 +77,7 @@ Every backtest and lab run also records where its time went (`timing` on the res
 - Each ledger run records who or what started it in `lab_runs.started_by`: `user:<id>` for a person's job, `cli`, `scheduler` for a job nobody owns, `assistant:<session>` for a research session, and `worker:<id>` for a lab worker's job with no owner (REQ-LAB-LEDG-10). The ledger API shows it to admins only (`started_by`, with `started_by_name` naming the person), so misuse of shared compute can be traced while traders never see who ran what (REQ-LAB-ROLE-8, REQ-LAB-ROLE-6).
 - Disabling an account cancels that person's queued lab jobs (backtests, lab runs, sweeps, verify, signal IC, Studio tests, factor tear sheets) with an audit row `lab.jobs.cancel_disabled`. A running one finishes, and its result is then readable by admins only, since the person can no longer sign in. Its ledger run stays in the shared ledger like every run, because every trial counts (P2) (REQ-LAB-ROLE-11).
 - Per-trial returns live in `<artifacts>/_trials/<run_id>.npz` for as long as the ledger run. `stonks backup` copies them with the artifacts. A missing or damaged file makes PBO and data snooping fail with "insufficient data", never crash (REQ-LAB-LEDG-11).
-- Worker snapshots and the permuted, perturbed and noise lakes of the survival tests copy every ticker a run reads: the universe, `LabDataset.reference_tickers` (filled from the strategy's `data_tickers()`) and the benchmark ticker. See `lab.dataset.data_tickers`. References are permuted together with the universe.
+- Worker snapshots and the permuted, perturbed and noise lakes of the survival tests copy every ticker a run reads: the universe, `LabDataset.reference_tickers` (filled from the strategy's `data_tickers()`) and the benchmark ticker. See `lab.dataset.data_tickers`. References are permuted together with the universe. Series of the whole market (`macro_indicators`, `economic_events`, `treasury_rates`, `defi_tvl`) are copied only when the strategy declares them in `data_tables`, or when it did not come with Stonks. A copy without one has no such table, so a read of it fails instead of looking empty (`lab.lake_copy.unread_tables`).
 
 ### Fast path
 
@@ -168,7 +168,7 @@ Every preset runs it, with 3 days and 2 for a strategy that learns, so a lab run
 
 Other rules:
 
-- `perturbation` compares per-bar returns, not equity levels. The level correlation is still reported.
+- `perturbation` compares per-bar returns, not equity levels. The level correlation is still reported. The noise is drawn per ticker on the bars of the run's own interval, so minute bars in the lake, or one more ticker, change no draw.
 - `drift` ignores NaN feature values and reports their share as `nan_share`.
 - IC standard errors keep gaps in the date calendar.
 - The suite runs `walk_forward` first, so `mc_trades` always scores the stitched trades. Reports keep the order you asked for.

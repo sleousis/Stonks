@@ -40,7 +40,12 @@ from typing import Any
 
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
-from stonks.features.regime_conditions import ConditionContext, RegimeCondition, build_condition
+from stonks.features.regime_conditions import (
+    ConditionContext,
+    RegimeCondition,
+    build_condition,
+    condition_kinds,
+)
 from stonks.strategies._common import (
     LakeBarCaches,
     as_datetime,
@@ -156,6 +161,14 @@ class RegimeFilter(InnerStrategyWrapper):
         self.params["k"] = min(int(self.params["k"]), len(self.conditions))
         self._bar_caches = LakeBarCaches()
         self._lakes: weakref.WeakKeyDictionary[Any, _LakeState] = weakref.WeakKeyDictionary()
+
+    @classmethod
+    def data_tables_for(cls, params: Mapping[str, Any]) -> tuple[str, ...]:
+        """The tables its conditions read."""
+        kinds = condition_kinds()
+        specs = params.get("conditions") or DEFAULT_CONDITIONS
+        found = [kinds.get(str(s.get("kind"))) for s in specs if isinstance(s, Mapping)]
+        return tuple(sorted({t for c in found if c is not None for t in c.data_tables}))
 
     def _build_conditions(self) -> list[RegimeCondition]:
         specs = self.params["conditions"]

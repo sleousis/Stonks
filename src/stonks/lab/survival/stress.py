@@ -61,6 +61,7 @@ from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.features.vol_forecast import GarchVol
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import data_tickers, scoring_window
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import PortableLake, PortableStrategy, fresh_copy, run_tasks
 from stonks.lab.scratch_lake import ScratchLake
 from stonks.lab.survival.permutation import _coarser_intervals, _history_bars
@@ -271,7 +272,9 @@ class StressTest:
                 metrics={"n_paths": 0.0},
                 notes="insufficient data: no bars in the validation window",
             )
-        source = PortableLake(context.lake, data_tickers(context))
+        source = PortableLake(
+            context.lake, data_tickers(context), leave_out=unread_tables(strategy)
+        )
         try:
             results = run_tasks(
                 _score_path,
@@ -336,7 +339,9 @@ class StressTest:
         """Metrics of the short-squeeze scenario (see the module doc)."""
         coarser = _coarser_intervals(context, interval)
 
-        with ScratchLake(context.lake, data_tickers(context)) as scratch:
+        with ScratchLake(
+            context.lake, data_tickers(context), leave_out=unread_tables(strategy)
+        ) as scratch:
 
             def backtest(frames: dict[str, pd.DataFrame]) -> Any:
                 # both runs read back-adjusted bars, so they differ only by the squeeze

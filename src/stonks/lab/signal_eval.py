@@ -74,6 +74,7 @@ from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.core.timeutil import day_end, day_start
 from stonks.features.price_adjustment import SeriesAdjustment
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import (
     DatasetSpec,
     PortableStrategy,
@@ -247,7 +248,9 @@ def map_over_tickers[T, R](
         problem = _unpicklable(strategy, dataset, fn, tasks[0])
         if problem is None:
             saved = PortableStrategy(strategy).__getstate__()["portable"]
-            with dataset_snapshot(dataset, strategy_data_tickers(strategy)) as shipped:
+            with dataset_snapshot(
+                dataset, strategy_data_tickers(strategy), leave_out=unread_tables(strategy)
+            ) as shipped:
                 return run_tasks(
                     _run_fn,
                     [(fn, t) for t in tasks],

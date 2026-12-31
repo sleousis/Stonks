@@ -55,6 +55,7 @@ from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import data_tickers, scoring_window
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import PortableLake, planned_workers, run_tasks, task_seeds
 from stonks.lab.survival.base import TuningSetup
 from stonks.lab.survival.permutation import (
@@ -232,7 +233,9 @@ class VsRandomTest:
             )
         state = _Run(
             context=dataclasses.replace(context, lake=None),
-            source=PortableLake(context.lake, data_tickers(context)),
+            source=PortableLake(
+                context.lake, data_tickers(context), leave_out=unread_tables(strategy)
+            ),
             strategy_cls=type(strategy),
             fixed=setup.retune_fixed_params(strategy),
             setup=setup,

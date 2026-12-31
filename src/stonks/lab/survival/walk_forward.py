@@ -95,6 +95,7 @@ from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import bars_to_sessions, embargo_calendar_days
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import DatasetSpec, dataset_snapshot, planned_workers, run_tasks
 from stonks.lab.survival.base import TuningSetup
 from stonks.lab.tuning.base import has_score, tune_and_fit
@@ -339,7 +340,7 @@ def run_folds(
         problem = _unpicklable(probe, folds[0])
         if problem is None:
             extra = strategy_data_tickers(strategy)
-            with dataset_snapshot(context, extra) as shipped:
+            with dataset_snapshot(context, extra, leave_out=unread_tables(strategy)) as shipped:
                 return run_tasks(
                     _run_fold,
                     list(folds),
