@@ -1717,6 +1717,7 @@ class AssistantChatService(
         owner = principal.user_id
         model = self.config_for(conv, extra.get("model")).model_name
         recorded = self._turn_versions(owner, conv)
+        catalog = catalog_version()  # may build the tool list: before the write lock
         title = "" if conv.title else fallback_title(text)
         # All or nothing: a turn row without its message, or the other way
         # round, would hold every chat of this person.
@@ -1729,7 +1730,7 @@ class AssistantChatService(
                 model=model,
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
-                catalog_version=catalog_version(),
+                catalog_version=catalog,
                 **recorded,
             )
             mid = self.store.add_message(
