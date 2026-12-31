@@ -34,6 +34,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
 from stonks.features.indicators import atr
@@ -101,6 +102,12 @@ class TrailingStopWrapper(SignalReplayWrapper):
             ),
         ]
 
+    def own_history_bars(self) -> int:
+        """The bars of the stop distance. The replay takes what there is."""
+        return Interval.parse(self.params["interval"]).daily_bars(
+            int(self.params["atr_period"]) + 1
+        )
+
     def clause_words(self) -> str:
         k = float(self.params["k_atr"])
         return f"with a trailing stop {k:g} average bar ranges below the highest price"
@@ -148,7 +155,7 @@ class TrailingStopWrapper(SignalReplayWrapper):
         stopped = self.is_stopped(ticker, as_of, lake)
         # asked either way, so the inner strategy counts a stopped name too
         # and does not hand its share to the others
-        estimate = self._inner.estimate_return(ticker, as_of, lake)
+        estimate = self._estimate_inner(ticker, as_of, lake)
         return None if stopped else estimate
 
     def decide(

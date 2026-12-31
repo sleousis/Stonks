@@ -162,11 +162,15 @@ class SubscriptionService:
         from stonks.quotas.service import quotas_for
 
         quotas_for(self._ctx).check(principal.user_id, "subscriptions_active")
+        from stonks.app.option_strategies import refuse_strategy_book
+
         with self._ctx.state() as state, _errors():
             if Mode(request.mode).trades_live or _broker_book(
                 state, principal, request.portfolio_id
             ):
                 require(principal, Permission.PORTFOLIO_TRADE)
+            if request.portfolio_id is not None:
+                refuse_strategy_book(state, request.portfolio_id)
             UniverseAccess(self._ctx).check_follow(principal, request.strategy_id)
             repo = self._repo(state)
             sub = repo.subscribe(

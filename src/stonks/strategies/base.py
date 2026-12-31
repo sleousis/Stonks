@@ -54,6 +54,10 @@ AlphaFamily = Literal[
     "other",
 ]
 Premise = Literal["trend", "mean_reversion", "none"]
+#: How often a strategy decides; ``once`` buys and then sits.
+TradingRhythm = Literal[
+    "intraday", "daily", "weekly", "monthly", "quarterly", "half_yearly", "yearly", "once"
+]
 ALPHA_FAMILIES: tuple[str, ...] = get_args(AlphaFamily)
 PREMISES: tuple[str, ...] = get_args(Premise)
 _ASSET_CLASSES: tuple[str, ...] = get_args(AssetClass)
@@ -184,6 +188,9 @@ class BaseStrategy:
     #: portfolio that sizes the book from scores then holds something else, and
     #: the follow step says so.
     sizes_itself: ClassVar[bool] = False
+    #: How often it decides when no setting says so (the library's rhythm
+    #: filter, :mod:`stonks.strategies.trading_rhythm`).
+    decides: ClassVar[TradingRhythm] = "daily"
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         # Catch the ``applicable_asset_classes = ()`` footgun at class

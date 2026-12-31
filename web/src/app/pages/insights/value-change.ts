@@ -397,7 +397,14 @@ export class ValueChange {
           names: v.unpriced.join(', '),
         }),
       );
-    if (v.gain === null)
+    if (v.unconfirmed)
+      said.push(
+        t(
+          'Cash went up by {amount}, not confirmed as a deposit. It is in here, so there is no gain or loss to show.',
+          { amount: this.inText(v.unconfirmed) },
+        ),
+      );
+    else if (v.gain === null)
       said.push(
         t(
           'Money you moved in or out could not be converted. It is in here, so there is no gain or loss to show.',

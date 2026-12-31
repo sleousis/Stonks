@@ -54,6 +54,7 @@ import {
   strategyDisplayName,
   strategyKindName,
 } from './strategy-format';
+import { LibraryView } from './views/library-view';
 import { OnTrialView } from './views/on-trial-view';
 import { RankedView } from './views/ranked-view';
 import { ReviewView } from './views/review-view';
@@ -194,10 +195,11 @@ function capitalise(text: string): string {
 }
 
 /** The page's views (F2): `?view=` picks one, All when absent. */
-export type StrategiesView = 'all' | 'ranked' | 'on-trial' | 'review';
+export type StrategiesView = 'all' | 'library' | 'ranked' | 'on-trial' | 'review';
 
 const VIEWS: readonly { id: StrategiesView; label: string; approver?: boolean }[] = [
   { id: 'all', label: msg('All') },
+  { id: 'library', label: msg('Library') },
   { id: 'ranked', label: msg('Ranked') },
   { id: 'on-trial', label: msg('On trial') },
   { id: 'review', label: msg('To review'), approver: true },
@@ -212,18 +214,20 @@ export function asView(value: string | null | undefined, approver: boolean): Str
 /** The header's standfirst before a view has loaded its data. */
 const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
   all: msg('Every strategy, its status and how it does on trial.'),
+  library: msg('Every strategy and built-in idea, by how far each was checked.'),
   ranked: msg('Every strategy side by side, ranked by its verdict.'),
   'on-trial': msg('Each strategy on its own paper test book, next to your portfolio.'),
   review: msg('Strategies on trial and whether each is ready to approve.'),
 };
 
 /**
- * Strategies (`/strategies`, F2): one page with four views.
+ * Strategies (`/strategies`, F2): one page with five views.
  *
  * - All: the reference table. Filter pills with counts, a search, and one
  *   row per strategy with its one decision pill, trial return, a 60-day trend
  *   line, worst drop, days on trial and how you follow it. On phones each
  *   row is a card.
+ * - Library: every strategy and built-in idea by evidence level.
  * - Ranked (was Leaderboard): side by side, ranked by verdict.
  * - On trial (was Trial results): each test book against your portfolio.
  * - To review (was Strategy review, traders and admins): the approval queue.
@@ -251,6 +255,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
     DaysRing,
     UpdatedAgo,
     ExportButton,
+    LibraryView,
     RankedView,
     OnTrialView,
     ReviewView,

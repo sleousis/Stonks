@@ -624,3 +624,103 @@ def test_real_money_positions_without_a_stop_show_their_share(client, settings, 
     assert (rows["UP.US"]["holder"], rows["UP.US"]["reason"]) == ("strategy", "stops_off")
     assert (rows["DOWN.US"]["holder"], rows["DOWN.US"]["reason"]) == ("outside", "outside")
     assert all(0 < r["share_of_portfolio"] < 1 for r in rows.values())
+
+
+# ---- an exchange with no test account (REQ-LEAD-COIN-18) -----------------------------
+
+
+class _Venue:
+    """The exchange behind a practice portfolio."""
+
+    currency = "EUR"
+
+    def __init__(self) -> None:
+        self.checked: list[str] = []
+
+    def market_terms(self, ticker):
+        from stonks.execution.brokers.practice import MarketTerms
+
+        return MarketTerms(0.0001, 0.00000001, 0.5, 0.1, 0.004, 0.008)
+
+    def quotes(self, tickers):
+        from stonks.execution.brokers.base import Quote
+
+        return {
+            t: Quote(t, 50_000.0, 49_999.0, 50_001.0, datetime.now(UTC), False) for t in tickers
+        }
+
+    def check_rules(self, order):
+        return None
+
+    def check_order(self, order):
+        self.checked.append(order.order_type)
+
+    def close(self):
+        return None
+
+
+def _practice_portfolio(settings, person) -> str:
+    from stonks.production.live.stages import change_stage
+
+    pid = _portfolio(settings, person, "Coins")
+    _link(settings, pid, "kraken")
+    with SqliteState(settings.state.path) as state:
+        for stage in ("gateway_readonly", "exchange_practice"):
+            change_stage(state, pid, stage, actor="u", reason="r", test_account=False,
+                         gate_report={"target": stage, "passed": True})  # fmt: skip
+    return pid
+
+
+def test_order_types_are_checked_at_the_practice_stage_only(
+    app, client, settings, people, monkeypatch
+):
+    from stonks.core.clock import SYSTEM_CLOCK
+    from stonks.execution.brokers.practice import PracticeBroker, open_practice_book
+
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    pid = _practice_portfolio(settings, people["alice"])
+    url = f"/api/portfolios/{pid}/live"
+    view = client.get(f"{url}/stage", headers=alice).json()
+    assert view["path"] == [
+        "sim_paper", "gateway_readonly", "exchange_practice", "live_small", "live_scale",
+    ]  # fmt: skip
+    assert view["next_stage"] == "live_small" and view["real_money"] is False
+    assert view["order_checks"] == {
+        "broker": "Kraken", "order_types": ["market", "limit"], "checks": [],
+    }  # fmt: skip
+    assert client.post(f"{url}/order-checks", json={}, headers=bob).status_code == 404
+    assert client.post(f"{url}/order-checks", json={}, headers=alice).status_code == 422
+
+    venue = _Venue()
+
+    def broker(_ctx, portfolio):
+        with SqliteState(settings.state.path) as state:
+            book = open_practice_book(
+                state, portfolio.id, cash=100.0, currency="EUR", clock=SYSTEM_CLOCK
+            )
+        opened = SqliteState(settings.state.path)
+        return PracticeBroker(venue, opened, portfolio_id=portfolio.id, book_id=book)
+
+    monkeypatch.setattr("stonks.app.live.api_broker", broker)
+    done = client.post(f"{url}/order-checks", json={"ticker": "btc-eur.cc"}, headers=alice)
+    assert done.status_code == 200, done.text
+    checks = done.json()["order_checks"]["checks"]
+    assert [(c["order_type"], c["passed"], c["ticker"]) for c in checks] == [
+        ("market", True, "BTC-EUR.CC"), ("limit", True, "BTC-EUR.CC"),
+    ]  # fmt: skip
+    assert venue.checked == ["market", "limit"]
+
+    down = client.post(
+        f"{url}/stage/demote", json={"to_stage": "gateway_readonly", "reason": "r"}, headers=alice
+    )
+    assert down.status_code == 200 and down.json()["order_checks"] is None
+    refused = client.post(f"{url}/order-checks", json={}, headers=alice)
+    assert refused.status_code == 409
+
+
+def test_a_broker_with_a_test_account_never_offers_practice(app, client, settings, people):
+    pid = _portfolio(settings, people["alice"], "Live")
+    _link(settings, pid, "ibkr")
+    view = client.get(f"/api/portfolios/{pid}/live/stage", headers=people["alice"]["headers"])
+    assert "exchange_practice" not in view.json()["path"]
+    assert view.json()["first_orders_left"] is None

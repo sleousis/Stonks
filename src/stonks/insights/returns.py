@@ -44,6 +44,10 @@ class Flow:
     day: date
     #: Positive: money in (deposit). Negative: money out (withdrawal).
     amount: float
+    #: ``False``: cash went up at the broker with no listed reason
+    #: (:mod:`stonks.insights.unconfirmed`). It is out of the return and is
+    #: not called a deposit.
+    confirmed: bool = True
 
 
 def flows_by_day(flows: Sequence[Flow]) -> dict[date, float]:
@@ -54,11 +58,30 @@ def flows_by_day(flows: Sequence[Flow]) -> dict[date, float]:
 
 
 def net_flows(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> float:
-    """Sum of the flows strictly after the first value and up to the last."""
-    if not points:
+    """Sum of the confirmed flows strictly after the first value and up to
+    the last: deposits less withdrawals."""
+    return sum(f.amount for f in _inside(points, flows) if f.confirmed)
+
+
+def unconfirmed(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> list[Flow]:
+    """The flows inside ``points`` not confirmed as deposits. A return over
+    them is not final."""
+    return [f for f in _inside(points, flows) if not f.confirmed]
+
+
+def value_change(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> float:
+    """The change over ``points`` with every flow taken out, confirmed or
+    not: money a person moved is never profit."""
+    if len(points) < 2:
         return 0.0
+    return points[-1][1] - points[0][1] - sum(f.amount for f in _inside(points, flows))
+
+
+def _inside(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> list[Flow]:
+    if not points:
+        return []
     start, end = points[0][0], points[-1][0]
-    return sum(f.amount for f in flows if start < f.day <= end)
+    return [f for f in flows if start < f.day <= end]
 
 
 def twr(points: Sequence[tuple[date, float]], flows: Sequence[Flow]) -> float | None:

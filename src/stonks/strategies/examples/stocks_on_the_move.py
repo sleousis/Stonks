@@ -45,7 +45,7 @@ from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Order, Portfolio
 from stonks.features.indicators import atr
-from stonks.features.sessions import weekly_session
+from stonks.features.rhythm import is_week_session_due
 from stonks.features.trend import max_gap, regression_momentum
 from stonks.logging import get_logger
 from stonks.portfolio.atr_parity import AtrConstructionInput
@@ -82,6 +82,7 @@ class _Evaluation:
 
 class StocksOnTheMove(BaseStrategy):
     id = "stocks_on_the_move"
+    decides = "weekly"
     title = "Stocks on the move"
     summary = (
         "Holds the strongest smooth uptrends with equal risk in each, buying only while the "
@@ -213,7 +214,8 @@ class StocksOnTheMove(BaseStrategy):
         as_of: Any,
     ) -> list[Order]:
         day, _ = session_cutoff(as_of)
-        if weekly_session(day, int(self.params["trade_weekday"])) != day:
+        weekday = int(self.params["trade_weekday"])
+        if not is_week_session_due(day, weekday, portfolio.last_decided):
             return []
         ev = self._last if self._last is not None and self._last.day == day else None
         if ev is None:

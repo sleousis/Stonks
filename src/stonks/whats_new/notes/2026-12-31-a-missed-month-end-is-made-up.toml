@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "A missed month end is made up"
+el = "Ένα χαμένο τέλος μήνα αναπληρώνεται"
+
+[body]
+en = "Some strategies trade only at the end of a week, a month or a quarter. If the exchange was closed on that day or the daily run did not happen, they used to wait for the whole next period. Now they trade on the next day Stonks runs."
+el = "Κάποιες στρατηγικές κάνουν συναλλαγές μόνο στο τέλος της εβδομάδας, του μήνα ή του τριμήνου. Αν το χρηματιστήριο ήταν κλειστό εκείνη τη μέρα ή η καθημερινή εκτέλεση δεν έγινε, περίμεναν μέχρι την επόμενη περίοδο. Τώρα κάνουν τις συναλλαγές την επόμενη μέρα που εκτελείται το Stonks."

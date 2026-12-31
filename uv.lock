@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
@@ -21,6 +21,13 @@ resolution-markers = [
     "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
+
+[manifest]
+
+[[manifest.dependency-metadata]]
+name = "ccxt"
+version = "4.5.98"
+requires-dist = ["requests>=2.32", "certifi", "cryptography", "typing-extensions"]
 
 [[package]]
 name = "accelerate"
@@ -550,6 +557,21 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/95/d2/98569eacb45cdd1288465715124e4b682536c62fa5d4669b39c09da7f1e7/cbor2-6.3.0-cp315-cp315t-win32.whl", hash = "sha256:0078f68b5a652bf391cb03f8a25a20358faf667bf0bb9ef32d3c1f220ce174f8", size = 289296, upload-time = "2026-11-13T22:58:51.978Z" },
     { url = "https://files.pythonhosted.org/packages/7d/e8/5ba1c9cb32df768e61622a8d34dfa7ec70276cde6e2b8a643a3b63be08da/cbor2-6.3.0-cp315-cp315t-win_amd64.whl", hash = "sha256:549495bf5df0e90060f2d29abf1a6fbd1bd6ce339da5b68d1e51aff3f1c00669", size = 321485, upload-time = "2026-11-13T22:58:53.689Z" },
     { url = "https://files.pythonhosted.org/packages/49/a4/c53ad58f723c1a8ac95501f278e3d28f8a35c8ca5f48f110c80f01528e8a/cbor2-6.3.0-cp315-cp315t-win_arm64.whl", hash = "sha256:8b1a04a575bcde18de582fdbcd872ffec83ebeb91bfada3fed2478040ad76059", size = 309206, upload-time = "2026-11-13T22:58:55.137Z" },
+]
+
+[[package]]
+name = "ccxt"
+version = "4.5.98"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "cryptography" },
+    { name = "requests" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/53/ac/fcd409764a1259a7cfd0a1e74f013f18bf30afa85a68d05fdcfa3b375b29/ccxt-4.5.98.tar.gz", hash = "sha256:9cb94956072852c22fc823f03c487587a8a0443c0eab43a64284edcb77dced86", size = 6416673, upload-time = "2026-12-17T10:22:09.681Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/fe/ba/280d57385bc7dfb74a7599547e0722558fe0c1a3a301f5569bfb3b8fccae/ccxt-4.5.98-py3-none-any.whl", hash = "sha256:cc2bd48d13ce20bc3aed1064045f866f91f89b8d98e28e5179c07e52c20625e1", size = 6791217, upload-time = "2026-12-17T10:22:07.708Z" },
 ]
 
 [[package]]
@@ -4390,6 +4412,7 @@ dependencies = [
     { name = "arch" },
     { name = "argon2-cffi" },
     { name = "boto3" },
+    { name = "ccxt" },
     { name = "cryptography" },
     { name = "cvxpy" },
     { name = "disposable-email-domains" },
@@ -4480,6 +4503,7 @@ requires-dist = [
     { name = "arch", specifier = ">=9.0.0" },
     { name = "argon2-cffi", specifier = ">=25.1.0" },
     { name = "boto3", specifier = ">=1.45.8" },
+    { name = "ccxt", specifier = "==4.5.98" },
     { name = "chronos-forecasting", marker = "extra == 'chronos'", specifier = ">=3.0.0,<4" },
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "cvxpy", specifier = ">=1.10.0" },

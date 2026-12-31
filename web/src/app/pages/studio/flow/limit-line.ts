@@ -5,7 +5,7 @@ import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { formatNumber } from '../../../core/format/format';
 import { chartPath } from './chart-path';
-import { limitWords, passing } from './value-words';
+import { limitChartWords, limitWords, passing } from './value-words';
 
 const W = 320;
 const H = 104;
@@ -124,6 +124,7 @@ function scaleFigure(n: number, step: number): string {
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" /></svg>
         </button>
       </div>
+      <p class="visually-hidden">{{ inWords() }}</p>
       <p class="say">{{ sentence() }}</p>
       @if (count()) {
         <p class="count" [class.stale]="stale()">{{ count() }}</p>
@@ -379,6 +380,17 @@ export class LimitLine {
       ? t('True on {pct}% of the days shown, about one time a year.', { pct })
       : t('True on {pct}% of the days shown, about {n} times a year.', { pct, n: p.perYear });
   });
+
+  /** What the chart shows, in one sentence for a screen reader (REQ-FLOW-A11Y-3). */
+  protected readonly inWords = computed(() =>
+    limitChartWords(
+      this.row(),
+      this.reads(),
+      this.chart(),
+      { value: this.shown(), words: this.figureOf(this.shown()) },
+      this.daily(),
+    ),
+  );
 
   private candleSentence(pct: number, n: number): string {
     if (this.perYear() === null) return t('True on {pct}% of the candles shown.', { pct });

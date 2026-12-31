@@ -11,7 +11,15 @@ from typing import Any
 from stonks.core.corporate_actions import Split
 from stonks.notify.events import Event
 from stonks.plans.books import PlanBook
-from stonks.plans.runner import Fill, PlanRow, PlanWaits, Ticketed, plan_client_key
+from stonks.plans.runner import (
+    BrokerTrade,
+    Fill,
+    PlannedCost,
+    PlanRow,
+    PlanWaits,
+    Ticketed,
+    plan_client_key,
+)
 from stonks.plans.sizing import BuyRules
 from stonks.plans.stops import TickerStop
 from stonks.plans.store import create_plan
@@ -43,12 +51,32 @@ class FakeBook:
     asked: dict[str, bool] = field(default_factory=dict)
     outcomes: dict[str, Fill] = field(default_factory=dict)
     halt: bool = False
+    login: bool = True
+    #: The day the quotes are from (``None``: the day asked for).
+    quote_day: date | None = None
+    cost: PlannedCost | None = None
+    conversions: dict[date, float] = field(default_factory=dict)
+    trades: list[BrokerTrade] = field(default_factory=list)
 
     # PlanActions
+    def login_ok(self, plan: PlanRow) -> bool:
+        return self.login
+
+    def planned_cost(
+        self, plan: PlanRow, book: PlanBook, buys: Mapping[str, tuple[float, float]], day: date
+    ) -> PlannedCost | None:
+        return self.cost
+
+    def conversion_cost(self, plan: PlanRow, due: date) -> float | None:
+        return self.conversions.get(due)
+
+    def broker_trades(self, plan: PlanRow, since: date, until: date) -> Sequence[BrokerTrade]:
+        return [t for t in self.trades if since <= t.day <= until]
+
     def prices(
         self, tickers: Sequence[str], day: date, currency: str
     ) -> Mapping[str, tuple[float, date]]:
-        return {t: (self.quotes[t], day) for t in tickers if t in self.quotes}
+        return {t: (self.quotes[t], self.quote_day or day) for t in tickers if t in self.quotes}
 
     def rules(self, plan: PlanRow, book: PlanBook, tickers: Sequence[str]) -> BuyRules:
         return self.buy_rules
