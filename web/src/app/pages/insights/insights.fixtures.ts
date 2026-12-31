@@ -86,6 +86,8 @@ export const INSIGHTS: InsightsView = {
       end_value: 100_000,
       change: 1_000,
       change_pct: 0.0101,
+      gain: 420,
+      net_flows: 580,
       twr: 0.0042,
       twr_label: 'TWR 2026-09-24 to 2026-09-25',
       benchmark_return: 0.0031,
@@ -100,6 +102,7 @@ export const INSIGHTS: InsightsView = {
       end_value: 100_000,
       change: null,
       change_pct: null,
+      gain: null,
     },
   ],
   risk: {

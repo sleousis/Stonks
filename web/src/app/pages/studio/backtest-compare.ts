@@ -9,7 +9,13 @@ import {
   OTHER_DATES,
   sharpeWithTries,
 } from '../../shared/lab-results/compare-results';
-import { TOO_FEW, benchmarkName, numOrNa, pctOrNa } from '../../shared/lab-results/result-figures';
+import {
+  TOO_FEW,
+  benchmarkName,
+  coveredDays,
+  numOrNa,
+  pctOrNa,
+} from '../../shared/lab-results/result-figures';
 import { settingLabel, settingText } from '../../shared/lab-results/trial-settings';
 import type { MeasureName } from './block-names';
 import { intervalWord } from './rule-spec';
@@ -98,7 +104,7 @@ export function backtestGroups(
       { label: msg('Tickers'), text: (request.universe ?? []).join(', ') },
       {
         label: msg('Dates'),
-        text: t('{start} to {end}', { start: x.result.start, end: x.result.end }),
+        text: t('{start} to {end}', coveredDays(x.result)),
       },
       { label: msg('Each candle is'), text: intervalWord(x.result.interval) },
       { label: msg('Costs'), text: costWords(request) },

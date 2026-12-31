@@ -237,9 +237,8 @@ def test_a_portfolio_gone_after_the_tick_sends_nothing(world):
 def test_owner_limits_without_a_policy_keep_the_global_band(world):
     from stonks.production.submit import _price_band
 
-    owner = {"owner_risk_json": None, "risk_policy_json": ""}
-    assert _price_band(BAND, owner) == _price_band(BAND, None)
-    assert _price_band(BAND, owner).max_gap_pct == 0.05
+    assert _price_band(world.state, world.live, BAND) == _price_band(world.state, "gone", BAND)
+    assert _price_band(world.state, world.live, BAND).max_gap_pct == 0.05
 
 
 def test_the_gate_reason_names_material_kinds_and_detail():
