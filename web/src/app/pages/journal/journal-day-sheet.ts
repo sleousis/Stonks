@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import { JournalService } from '../../api/journal.service';
 import type { JournalTradeView } from '../../api/models';
 import { formatDate, formatMoney, toneClass } from '../../core/format/format';
@@ -29,7 +30,7 @@ const DAY_LIMIT = 100;
 @Component({
   selector: 'app-journal-day-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Sheet, ErrorState, LoadingState, TranslatePipe],
+  imports: [TickerName, RouterLink, Sheet, ErrorState, LoadingState, TranslatePipe],
   template: `
     <app-sheet [open]="day() !== null" labelledBy="day-sheet-title" (dismiss)="dismiss.emit()">
       @if (day(); as iso) {
@@ -57,6 +58,7 @@ const DAY_LIMIT = 100;
                   <a [routerLink]="['/journal/trades', l.trade_id]" (click)="dismiss.emit()">
                     <span class="name">
                       <span class="ticker">{{ l.ticker }}</span>
+                      <app-ticker-name [ticker]="l.ticker" inline />
                       <span class="muted">{{
                         l.side === 'short' ? ('short' | t) : ('long' | t)
                       }}</span>

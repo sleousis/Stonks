@@ -226,8 +226,8 @@ export function benchmarkFigures(b: BenchmarkStatsView): Figure[] {
       tone: toneClass(b.excess_cagr),
       unit: PER_YEAR,
     },
-    { label: 'Alpha', value: pctOrNa(b.alpha_annual, true), help: 'alpha', unit: PER_YEAR },
-    { label: 'Beta', value: numOrNa(b.beta), unit: WHOLE_WINDOW },
+    { label: msg('Alpha'), value: pctOrNa(b.alpha_annual, true), help: 'alpha', unit: PER_YEAR },
+    { label: msg('Beta'), value: numOrNa(b.beta), unit: WHOLE_WINDOW },
     { label: msg('Information ratio'), value: numOrNa(b.information_ratio), unit: PER_YEAR },
     {
       label: msg('Up capture'),

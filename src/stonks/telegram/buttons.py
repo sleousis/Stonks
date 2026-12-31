@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 
 from stonks.app.context import AppContext
 from stonks.app.strategy_names import strategy_names
+from stonks.i18n import translated
 from stonks.notify.mutes import MUTE_FOR, MuteStore
 from stonks.store.state import SqliteState
 from stonks.telegram.api import Button, TelegramUpdate
@@ -29,8 +30,9 @@ ACTIONS = ("mute", "unmute")
 _STALE = "This button no longer works."
 
 
-def mute_button(notification_id: int) -> Button:
-    return Button("Mute this strategy for a day", data=f"mute:{notification_id}")
+def mute_button(notification_id: int, language: str | None = None) -> Button:
+    words = translated("notifications", "Mute this strategy for a day", language)
+    return Button(words, data=f"mute:{notification_id}")
 
 
 def _unmute_button(notification_id: int) -> Button:

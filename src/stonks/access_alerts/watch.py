@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.access_alerts.settings import AccessAlertsSettings
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.store.state import SqliteState
@@ -54,7 +55,7 @@ class AccessWatch:
         *,
         limited: Counter,
         publish: Callable[[Event], Any] | None = None,
-        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        clock: Callable[[], datetime] = lambda: SYSTEM_CLOCK.now(),
     ) -> None:
         self._state_path = Path(state_path)
         self._settings = settings

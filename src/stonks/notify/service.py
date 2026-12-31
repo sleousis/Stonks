@@ -46,6 +46,7 @@ from stonks.notify.prefs import (
 from stonks.notify.settings import OutboxSettings
 from stonks.security.netguard import UnsafeAddress, check_public_host
 from stonks.store.state import SqliteState
+from stonks.store.undo import UNDO_FOR
 
 if TYPE_CHECKING:
     from stonks.signup.mailer import TransactionalMailer
@@ -424,6 +425,25 @@ def remove_push_subscription(state: SqliteState, scope: Scope, subscription_id: 
         AuditLog(state).record(
             scope.actor, "notify.push.remove", "push_subscription", subscription_id
         )
+
+
+def restore_push_subscription(state: SqliteState, scope: Scope, subscription_id: str) -> PushDevice:
+    """Turn a device back on that its owner removed a moment ago (Undo,
+    REQ-UX-SAFE-9). A device that push itself turned off stays off."""
+    user_id = _person(state, scope)
+    since = _iso(_now() - UNDO_FOR)
+    with state.transaction():
+        changed = state.execute(
+            "UPDATE push_subscriptions SET revoked_at = NULL, revoked_reason = NULL"
+            " WHERE id = ? AND user_id = ? AND revoked_reason = 'user' AND revoked_at > ?",
+            [subscription_id, user_id, since],
+        ).rowcount
+        if not changed:
+            raise NotFound("push subscription not found")
+        AuditLog(state).record(
+            scope.actor, "notify.push.restore", "push_subscription", subscription_id
+        )
+        return _device(state, user_id, subscription_id)
 
 
 def list_push_subscriptions(state: SqliteState, scope: Scope) -> list[PushDevice]:

@@ -538,6 +538,7 @@ def test_dashboard_and_insights_share_one_day_change(client, people, alice_book)
         "change": 3_000.0,
         "change_pct": pytest.approx(0.6),
         "net_flows": 0.0,
+        "currency": "USD",
         "stale": True,  # the snapshots are from March 2026
         "prices_from": "2026-03-31",
     }

@@ -119,6 +119,7 @@ import {
           {{ direction(v.direction) }}.
         </p>
         <app-data-table
+          urlKey="values"
           [caption]="'Values of {factor} on {date}' | t: { factor: v.factor_id, date: v.as_of }"
           [rows]="v.values"
           [columns]="columns"

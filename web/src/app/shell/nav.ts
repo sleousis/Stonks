@@ -31,6 +31,7 @@ import {
   navViewer,
   workspacesForUrl,
 } from './nav-items';
+import { t } from '../core/i18n/translate';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /** The item whose badge counts the tickets that wait (Approvals is an Orders tab, F1). */
@@ -199,18 +200,21 @@ export class NavState {
 
 /** "Orders, 3 tickets waiting", or null when nothing waits. */
 export function spokenCount(label: string, n: number): string | null {
-  return n > 0 ? `${label}, ${ticketWords(n)}` : null;
+  return n > 0 ? `${t(label)}, ${ticketWords(n)}` : null;
 }
 
 /** "People, 2 accounts waiting for approval", or null when none wait. */
 export function spokenSignups(label: string, n: number): string | null {
   if (n <= 0) return null;
-  return `${label}, ${n} ${n === 1 ? 'account' : 'accounts'} waiting for approval`;
+  const name = t(label);
+  return n === 1
+    ? t('{name}, 1 account waiting for approval', { name })
+    : t('{name}, {n} accounts waiting for approval', { name, n });
 }
 
 /** "1 ticket waiting", "3 tickets waiting". */
 export function ticketWords(n: number): string {
-  return `${n} ${n === 1 ? 'ticket' : 'tickets'} waiting`;
+  return n === 1 ? t('1 ticket waiting') : t('{n} tickets waiting', { n });
 }
 
 /**

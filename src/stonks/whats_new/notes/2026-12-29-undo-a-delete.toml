@@ -1,0 +1,9 @@
+kind = "new"
+
+[title]
+en = "Take back something you deleted by mistake"
+el = "Πάρτε πίσω κάτι που διαγράψατε κατά λάθος"
+
+[body]
+en = "When you delete a watchlist, a saved screen, an alert or a device that gets notifications, an Undo button stays on the screen for at least 10 seconds."
+el = "Όταν διαγράφετε μια λίστα παρακολούθησης, ένα αποθηκευμένο φίλτρο, μια ειδοποίηση ή μια συσκευή που λαμβάνει ειδοποιήσεις, ένα κουμπί Αναίρεση μένει στην οθόνη για τουλάχιστον 10 δευτερόλεπτα."

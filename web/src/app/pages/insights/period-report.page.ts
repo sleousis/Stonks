@@ -424,6 +424,7 @@ export class PeriodReportPage {
   protected readonly notes = computed(() => {
     if (!this.report.hasValue()) return [];
     const r = this.report.value();
+    // i18n-ok: the start of the server's own note, matched and not shown.
     const said = r.unpriced?.length ? `${r.unpriced.join(', ')}: no close` : null;
     return (r.notes ?? []).filter((n) => !said || !n.startsWith(said));
   });

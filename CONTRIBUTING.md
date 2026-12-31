@@ -180,6 +180,7 @@ Before the tag, work through this checklist:
   uv run python -m tools.release_bench --report release-bench.md
   ```
 
+- [ ] The roadmap, handbook and deck match the app: `uv run python -m tools.pages_outside` lists each one that is behind and what it does not show yet. After refreshing one, record it with `--refreshed <page>` and commit `docs/pages-outside.toml`.
 - [ ] The [accessibility statement](docs/site/accessibility.html) still lists the right gaps, with a new review date.
 - [ ] The API is still quick on the home PC with the full lake: Today reads in p95 under 300 ms, health under 50 ms, a job start under 500 ms. The check only warns, it never blocks the release (owner decision API13). It starts one dry-run tick of one ticker; `--no-job` leaves it out.
 

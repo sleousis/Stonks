@@ -19,8 +19,9 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -79,7 +80,7 @@ def build_starters(
 ) -> list[Starter]:
     """Three or four starters for this person, most pressing first. Each
     lookup fails alone: a broken table never empties the list."""
-    at = now or datetime.now(UTC)
+    at = now or SYSTEM_CLOCK.now()
     found: list[Starter] = []
 
     def add(read: Callable[[], list[Starter]], what: str) -> None:

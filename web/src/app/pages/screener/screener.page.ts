@@ -15,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import type {
   MetricView,
@@ -42,6 +42,8 @@ import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { formatDate, formatNumber } from '../../core/format/format';
 import { ApiError, NEEDS_JOB_CODE, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { AddressWriter } from '../../core/router/url-state';
+import { undoDelete } from '../../core/notify/undo';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -147,9 +149,11 @@ export class ScreenerPage {
       return;
     }
     this.linkedOpened = id;
+    const sort = this.sort();
     const found = this.screens.value().find((s) => s.id === id);
     untracked(() => {
-      if (found) void this.openScreen(found);
+      // The order in the link wins over the one the screen was saved with.
+      if (found) void this.openScreen(found).then(() => this.sortBy(sort));
       else
         this.toasts.error(
           t('This is not there any more, or it belongs to someone else.'),
@@ -180,6 +184,35 @@ export class ScreenerPage {
   protected readonly watchlists = resource({ loader: () => this.watchlistsApi.list(true) });
 
   protected readonly form = signal<ScreenForm>(emptyForm());
+
+  /** `?sort=momentum_12_1.desc`: the order of the matches (REQ-UX-NAV-12). */
+  readonly sort = input<string | undefined>();
+  private readonly route = inject(ActivatedRoute);
+  private readonly address = inject(AddressWriter);
+  private sortRead = false;
+  private readonly keepSort = effect(() => {
+    const { sortBy, descending } = this.form();
+    if (!this.metrics.hasValue()) return;
+    if (!this.sortRead) {
+      this.sortRead = true;
+      // A linked screen fills the form first, and takes its order after that.
+      if (untracked(this.screen)) return;
+      const linked = untracked(this.sort);
+      if (linked) untracked(() => this.sortBy(linked));
+      return;
+    }
+    const now = sortBy ? `${sortBy}.${descending ? 'desc' : 'asc'}` : undefined;
+    if (now !== (untracked(this.sort) || undefined)) {
+      this.address.set(this.route, { sort: now ?? null });
+    }
+  });
+
+  /** Take an order from a link; one that names no known figure changes nothing. */
+  private sortBy(linked: string | undefined): void {
+    const [, id, dir] = /^(.+)\.(asc|desc)$/.exec(linked ?? '') ?? [];
+    if (!this.metricList().some((m) => m.id === id)) return;
+    this.patch({ sortBy: id, descending: dir === 'desc' });
+  }
   protected readonly asOf = signal('');
   protected readonly screenName = signal('');
   protected readonly open = signal<OpenScreen | null>(null);
@@ -644,9 +677,9 @@ export class ScreenerPage {
       title: t('Delete {name}?', { name: s.name }),
       message: this.alertsPanel()?.hasAlert(s.id)
         ? t(
-            'The screen and its alert go, with the names the alert found. Universes made from it stay.',
+            'The screen and its alert go, with the names the alert found. Universes made from it stay. You can undo it right after.',
           )
-        : t('The screen goes. Universes made from it stay.'),
+        : t('The screen goes. Universes made from it stay. You can undo it right after.'),
       confirmLabel: t('Delete screen'),
       tone: 'danger',
     });
@@ -655,7 +688,19 @@ export class ScreenerPage {
       await this.api.delete(s.id);
       if (this.open()?.id === s.id) this.open.set(null);
       this.screens.reload();
-      this.toasts.success(t('Deleted {name}.', { name: s.name }));
+      this.toasts.success(
+        t('Deleted {name}.', { name: s.name }),
+        undefined,
+        undoDelete(
+          this.toasts,
+          s.name,
+          () => this.api.restore(s.id),
+          () => {
+            this.screens.reload();
+            this.alertsPanel()?.reload();
+          },
+        ),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     }

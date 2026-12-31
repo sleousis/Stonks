@@ -11,10 +11,10 @@ import type { PriceAlertView } from '../../api/models';
 import { PriceAlertsService } from '../../api/price-alerts.service';
 import { WatchlistsService } from '../../api/watchlists.service';
 import { SessionService } from '../../core/auth/session.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { undoDelete } from '../../core/notify/undo';
 import { formatAgoFull, formatDate, formatNumber, formatPrice } from '../../core/format/format';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
@@ -107,6 +107,7 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
         } @else {
           <app-permission-note permission="notifications.manage" [action]="changeAction" />
           <app-data-table
+            urlKey="alerts"
             [caption]="'Your price alerts' | t"
             [rows]="alerts.value()"
             [columns]="columns()"
@@ -261,7 +262,6 @@ export class PriceAlertsPage {
   private readonly api = inject(PriceAlertsService);
   private readonly watchlistsApi = inject(WatchlistsService);
   private readonly session = inject(SessionService);
-  private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
 
   protected readonly alerts = resource({ loader: () => this.api.list() });
@@ -426,26 +426,33 @@ export class PriceAlertsPage {
     }
   }
 
+  /** At once, with Undo (REQ-UX-SAFE-9): it costs nothing to take back. */
   protected async remove(a: PriceAlertView): Promise<void> {
     const name = this.title(a);
-    const ok = await this.confirm.confirm({
-      title: t('Delete the alert {name}?', { name }),
-      message: t('It stops firing. Its past firings stay in the list below.'),
-      confirmLabel: t('Delete alert'),
-      tone: 'danger',
-    });
-    if (!ok) return;
     this.busy.set(a.id);
     try {
       await this.api.delete(a.id);
-      this.toasts.success(t('Deleted the alert {name}.', { name }));
+      this.toasts.success(
+        t('Deleted the alert {name}.', { name }),
+        undefined,
+        undoDelete(
+          this.toasts,
+          name,
+          () => this.api.restore(a.id),
+          () => this.readAgain(),
+        ),
+      );
       if (this.editing()?.id === a.id) this.editing.set(null);
-      this.alerts.reload();
-      this.version.update((v) => v + 1);
+      this.readAgain();
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
       this.busy.set(null);
     }
+  }
+
+  private readAgain(): void {
+    this.alerts.reload();
+    this.version.update((v) => v + 1);
   }
 }

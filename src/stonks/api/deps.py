@@ -165,6 +165,11 @@ DEPUTY_ROUTES: frozenset[tuple[str, str]] = frozenset(
         # Stop trading. It also cancels the orders working at the broker, and
         # pressing it again sends the cancels again.
         ("POST", "/api/halts/kill"),
+        # The yearly practice: stops one paper portfolio an admin arranged.
+        ("GET", "/api/deputy-practice"),
+        ("POST", "/api/deputy-practice/start"),
+        ("POST", "/api/deputy-practice/stop"),
+        ("POST", "/api/deputy-practice/finish"),
         # Their own account and second factor.
         ("GET", "/api/auth/check"),
         ("GET", "/api/auth/me"),

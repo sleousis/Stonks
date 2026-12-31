@@ -3,13 +3,13 @@ import {
   Component,
   computed,
   inject,
-  linkedSignal,
   resource,
   signal,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import { InsightsService } from '../../api/insights.service';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -206,10 +206,12 @@ export class InsightsPage {
     loader: () => this.insightsApi.totals(),
   });
 
-  protected readonly historyOffset = linkedSignal({
-    source: () => this.portfolioCtx.selectedId(),
-    computation: () => 0,
-  });
+  protected readonly historyOffset = queryPage(
+    'history-page',
+    HISTORY_PAGE,
+    this.portfolioCtx.selectedId,
+    () => this.portfolioCtx.settled(),
+  );
   protected readonly history = resource({
     params: () =>
       this.book() === 'ready'

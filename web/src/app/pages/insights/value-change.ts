@@ -198,6 +198,7 @@ interface Row {
             @if (rows().length) {
               <h3 class="by-holding">{{ 'By holding' | t }}</h3>
               <app-data-table
+                urlKey="gains"
                 [caption]="'What each holding added to the gain or loss' | t"
                 [rows]="rows()"
                 [columns]="columns()"
