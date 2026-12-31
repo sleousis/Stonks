@@ -168,7 +168,7 @@ async def list_tools(
     response_model=Page[ConversationView],
     operation_id="listAssistantConversations",
 )
-async def list_conversations(
+def list_conversations(
     services: ServicesDep,
     principal: PrincipalDep,
     page: PageDep,

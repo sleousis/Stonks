@@ -964,10 +964,18 @@ class AssistantChatService(
         offset: int,
     ) -> Page[ConversationView]:
         require(principal, Permission.READ)
-        rows, total = self.store.list(
-            principal.user_id, q=q, archived=archived, deleted=deleted, limit=limit, offset=offset
-        )
-        return Page(items=[self._view(r) for r in rows], total=total, limit=limit, offset=offset)
+        # each row takes a few small reads: all on one connection
+        with self._ctx.one_state():
+            rows, total = self.store.list(
+                principal.user_id,
+                q=q,
+                archived=archived,
+                deleted=deleted,
+                limit=limit,
+                offset=offset,
+            )
+            views = [self._view(r) for r in rows]
+        return Page(items=views, total=total, limit=limit, offset=offset)
 
     def create(self, principal: Principal, body: ConversationCreate) -> ConversationView:
         require(principal, Permission.READ)

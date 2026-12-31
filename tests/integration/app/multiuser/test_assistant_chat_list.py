@@ -5,6 +5,8 @@ deleted or archived (CHAT-LIST-11). A scripted model: no network."""
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from stonks.assistant.fake import FakeChatModel, Script
@@ -180,3 +182,43 @@ def test_another_persons_portfolio_reads_gone(app, client, people, settings, mod
     _wait(app, sent.json()["turn"]["id"])
     detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
     assert detail["messages"][0]["contextRefs"][0]["gone"] is True
+
+
+# ---- the cost of a page ---------------------------------------------------------------------
+
+
+def test_a_page_of_chats_takes_one_state_connection_off_the_event_loop(
+    app, client, people, model, monkeypatch
+):
+    """The console reads 50 chats each time the assistant opens. A connection
+    per small read made that seconds, and every stream waited for it."""
+    from stonks.app import context
+
+    alice = people["alice"]["headers"]
+    for i in range(5):
+        _chat(client, alice, title=f"chat {i}")
+    chat = app.state.services.assistant_chat
+    opened: list[int] = []
+    threads: list[int] = []
+    real_state, real_list = context.SqliteState, chat.list
+
+    def counted(*args, **kwargs):
+        opened.append(1)
+        return real_state(*args, **kwargs)
+
+    def listed(*args, **kwargs):
+        threads.append(threading.get_ident())
+        opened.clear()
+        page = real_list(*args, **kwargs)
+        threads.append(len(opened))
+        return page
+
+    async def loop_thread() -> int:
+        return threading.get_ident()
+
+    monkeypatch.setattr(context, "SqliteState", counted)
+    monkeypatch.setattr(chat, "list", listed)
+    assert len(client.get(API, headers=alice).json()["items"]) == 5
+    thread, connections = threads
+    assert connections == 1
+    assert thread != client.portal.call(loop_thread)
