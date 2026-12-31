@@ -25,6 +25,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import FieldError, NotFoundError
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.evidence import EvidenceGrade
 from stonks.store.pit import PointInTimeLake
 
@@ -245,7 +246,7 @@ class CompanyHolders(CompanyAnswer):
 
 
 def _utcnow() -> datetime:
-    return datetime.now(UTC)
+    return SYSTEM_CLOCK.now()
 
 
 class _Reader:
