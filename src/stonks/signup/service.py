@@ -15,6 +15,7 @@ instead of a new account.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import unicodedata
 import uuid
@@ -37,6 +38,7 @@ from stonks.app.errors import (
     RateLimitedError,
     ValidationError,
 )
+from stonks.auth.client_key import rate_key
 from stonks.auth.geoip import CountryLookup, NoCountry
 from stonks.auth.mfa_recovery import RecoveryRequests
 from stonks.auth.notices import describe_place
@@ -87,6 +89,9 @@ def clean_display_name(raw: str | None) -> str:
 
 
 ANONYMOUS = "anonymous"
+
+#: Most refused sign-ups the audit log takes in an hour, over all addresses.
+BLOCKED_ROWS_PER_HOUR = 200
 SYSTEM = "service:system"
 
 #: Console paths the emails link to (the token rides in the fragment).
@@ -491,8 +496,40 @@ class SignupService:
             _log.error("signup.notify_failed", error_type=type(exc).__name__)
 
     def _blocked(self, state: SqliteState, reason: str, ip: str | None) -> None:
-        AuditLog(state).record(
-            ANONYMOUS, "signup.blocked", "signup", None, details={"reason": reason}, ip=ip
+        """Keep the first refusal of an address for each reason in an hour,
+        and at most :data:`BLOCKED_ROWS_PER_HOUR` in all. The log is never
+        pruned and callers here are anonymous, so it holds that it happened,
+        not each try. A repeat writes nothing and takes no write lock."""
+        if self._on_record(state, reason, ip):
+            return
+        with state.transaction():
+            if self._on_record(state, reason, ip):  # a parallel try was first
+                return
+            AuditLog(state).record(
+                ANONYMOUS,
+                "signup.blocked",
+                "signup",
+                None,
+                details={"reason": reason},
+                ip=ip,
+                at=self._now(),
+            )
+
+    def _on_record(self, state: SqliteState, reason: str, ip: str | None) -> bool:
+        """Whether a refusal needs no new audit row this hour."""
+        recent = state.sql(
+            "SELECT ip, details_json, created_at FROM audit_log WHERE action = 'signup.blocked'"
+            " ORDER BY id DESC LIMIT ?",
+            [BLOCKED_ROWS_PER_HOUR],
+        )
+        since = _iso(self._now() - timedelta(hours=1))
+        rows = [r for r in recent if r["created_at"] > since]
+        if len(rows) >= BLOCKED_ROWS_PER_HOUR:
+            return True
+        key = rate_key(ip)
+        return any(
+            rate_key(r["ip"]) == key and json.loads(r["details_json"]).get("reason") == reason
+            for r in rows
         )
 
     @staticmethod

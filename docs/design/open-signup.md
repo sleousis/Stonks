@@ -271,7 +271,7 @@ Every step writes one `audit_log` row in the same transaction as the change. `de
 | Action | Actor | Details |
 |---|---|---|
 | `signup.created` | `user:<new id>` | `{role, mode, status}` |
-| `signup.blocked` | `anonymous` | `{reason: honeypot, rate_limited, closed, captcha, domain, cap}` with `ip` |
+| `signup.blocked` | `anonymous` | `{reason: honeypot, rate_limited, closed, captcha, domain, cap}` with `ip`. One row per address and reason in an hour, and at most 200 rows an hour |
 | `signup.email_sent` | `service:system` | `{purpose: verify, already_registered, approved, reset}` |
 | `signup.email_verified` | `user:<id>` | `{}` |
 | `signup.approval_requested` | `service:system` | `{reason: mode, no_email, cap}` |
