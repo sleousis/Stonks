@@ -120,7 +120,6 @@ NO_BROKER_PAGES = (
 def test_every_page_works_with_no_broker(browse, stack, viewport):
     """No page shows a broker error, or any error, to someone without one."""
     v: Visit = browse(stack.trader)
-    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     trouble: dict[str, str] = {}
     for path in NO_BROKER_PAGES:
         page = v.go(path)

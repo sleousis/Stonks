@@ -10,7 +10,7 @@ import {
   listPriceAlerts,
   restorePriceAlert,
   updatePriceAlert,
-} from './generated/sdk.gen';
+} from './generated/sdk/price-alerts.gen';
 import type { PriceAlertCreate, PriceAlertUpdate } from './generated/types.gen';
 
 /** Your price alerts on tickers and watchlists, and when they fired. */

@@ -20,8 +20,9 @@ import { gzipSync } from 'node:zlib';
 const DIST = 'dist';
 const STATS = join(DIST, 'browser-stats.json');
 const NGSW = join(DIST, 'ngsw.json');
-/** 300 kB gzipped at most (performance plan, console checks). */
-export const BUDGET = 300 * 1024;
+/** Just above what the console needs today, so a page that slips into the
+ * first download fails the build. Raise it only for something the shell needs. */
+export const BUDGET = 230 * 1024;
 /** Shell files kept by name. */
 const SHELL = new Set(['/index.html', '/favicon.svg', '/manifest.webmanifest']);
 

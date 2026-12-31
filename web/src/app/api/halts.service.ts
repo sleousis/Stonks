@@ -12,7 +12,7 @@ import {
   resumeKillSwitch,
   resumeStrategy,
   stopStrategy,
-} from './generated/sdk.gen';
+} from './generated/sdk/halts.gen';
 import type {
   ClearHaltRequest,
   KillSwitchRequest,

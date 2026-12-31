@@ -57,7 +57,6 @@ def test_a_trader_moves_a_portfolio_up_and_down_the_stages(browse, stack, viewpo
     person, pid = _staged_trader(stack, viewport)
     v = browse(person)
     page = v.page
-    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     v.guard.expect_refusal(422, r"/live/preview$", "no live book to preview yet")
     # The sign-in code goes stale after 15 s on this stack, so a move may ask for one.
     v.guard.expect_refusal(403, r"/live/stage/(promote|demote)$", "a stale code")

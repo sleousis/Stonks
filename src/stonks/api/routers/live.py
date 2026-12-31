@@ -99,13 +99,13 @@ def set_live_allocation(
 
 @router.get(
     "/{portfolio_id}/live/account-profile",
-    response_model=AccountProfileView,
+    response_model=AccountProfileView | None,
     operation_id="getAccountProfile",
 )
 def get_account_profile(
     portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
-) -> AccountProfileView:
-    """The account profile (404 until one is set)."""
+) -> AccountProfileView | None:
+    """The account profile, or ``null`` until one is set."""
     return _service(services).get_profile(principal, portfolio_id)
 
 

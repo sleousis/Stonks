@@ -2,20 +2,16 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
+import { getAlpacaStatus, getBrokerInfo } from './generated/sdk/brokers.gen';
+import { listAssetClasses, listIntervals, listStrategyClasses } from './generated/sdk/catalog.gen';
+import { getRiskPolicy } from './generated/sdk/risk.gen';
+import { getStarterSet, installStarterSet } from './generated/sdk/starter.gen';
 import {
   changeSystemSetting,
-  getAlpacaStatus,
-  getBrokerInfo,
-  getRiskPolicy,
-  getStarterSet,
   getSystemSetting,
-  installStarterSet,
-  listAssetClasses,
-  listIntervals,
-  listStrategyClasses,
   listSystemSettings,
   resetSystemSetting,
-} from './generated/sdk.gen';
+} from './generated/sdk/system-settings.gen';
 import type { SystemSettingChange, SystemSettingReset } from './generated/types.gen';
 
 /**

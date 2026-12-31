@@ -17,7 +17,7 @@ import {
   summarizeAssistantConversation,
   unshareAssistantConversation,
   updateAssistantConversation,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
 import type {
   ChatShareView,
   ConversationUpdate,

@@ -101,8 +101,8 @@ test('needs a lazy group to move chunks into', () => {
   assert.throws(() => shellOnlyPrefetch(ngsw, new Set()), /no lazy asset group/);
 });
 
-test('measures the install download gzipped against a 300 kB budget', () => {
-  assert.equal(BUDGET, 300 * 1024);
+test('measures the install download gzipped against a 230 kB budget', () => {
+  assert.equal(BUDGET, 230 * 1024);
   const small = gzippedSize(['/a.js'], () => Buffer.from('x'.repeat(10000)));
   assert.ok(small < 200, `${small}`);
 });

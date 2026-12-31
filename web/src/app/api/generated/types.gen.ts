@@ -38058,6 +38058,10 @@ export type SignupConfigView = {
      */
     mode: 'open' | 'approval' | 'closed';
     password: PasswordRulesView;
+    /**
+     * Reads Open
+     */
+    reads_open: boolean;
     versions: LegalVersionsView;
 };
 
@@ -75432,9 +75436,11 @@ export type GetAccountProfileError = GetAccountProfileErrors[keyof GetAccountPro
 
 export type GetAccountProfileResponses = {
     /**
+     * Response Getaccountprofile
+     *
      * Successful Response
      */
-    200: AccountProfileView;
+    200: AccountProfileView | null;
 };
 
 export type GetAccountProfileResponse = GetAccountProfileResponses[keyof GetAccountProfileResponses];

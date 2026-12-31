@@ -6,10 +6,9 @@ import {
   getHealth,
   getHealthReport,
   getPriceCheck,
-  getStatusOutages,
-  getStatusPage,
   runHealthChecks,
-} from './generated/sdk.gen';
+} from './generated/sdk/health.gen';
+import { getStatusOutages, getStatusPage } from './generated/sdk/status.gen';
 import type { GetHealthReportData } from './models';
 
 /** Liveness (version) and the operational health report (freshness, ticks, …). */

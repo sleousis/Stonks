@@ -14,7 +14,6 @@ import {
   clearAssistantFreeze,
   getAssistantCase,
   getAssistantMetrics,
-  getAssistantStatus,
   getAssistantTurnTrace,
   listAssistantCases,
   listAssistantEvalCandidates,
@@ -24,7 +23,8 @@ import {
   promoteAssistantCase,
   setAssistantDefaultModel,
   warmAssistantModel,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
+import { getAssistantStatus } from './generated/sdk/features.gen';
 import type {
   AssistantMetricsView,
   AssistantStatusView,
@@ -146,13 +146,9 @@ function toMetrics(v: AssistantMetricsView): AssistantMetrics {
  */
 @Injectable({ providedIn: 'root' })
 export class AssistantService {
-  /**
-   * The raw status view, with `enabled` kept for the feature flags (true when
-   * a model endpoint is configured).
-   */
-  async status(): Promise<AssistantStatusView & { enabled: boolean }> {
-    const view = await unwrap(getAssistantStatus());
-    return { ...view, enabled: view.configured };
+  /** The raw status view. */
+  status(): Promise<AssistantStatusView> {
+    return unwrap(getAssistantStatus());
   }
 
   /** Whether strategies can be built from words here: null without a model (REQ-LEAD-AI-1). */

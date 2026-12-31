@@ -169,7 +169,7 @@ Fixed in integration step 6:
 
 | Id | Issue | Fix |
 |---|---|---|
-| BUG-1 | The shell called `/api/halts`, `/api/schedule` and `/api/strategies` before sign-in | `/api/auth/me` says `reads_open` in its 401, and app-wide pollers wait for a session |
+| BUG-1 | The shell called `/api/halts`, `/api/schedule` and `/api/strategies` before sign-in | `/api/auth/me` says `reads_open` in its 401, and app-wide pollers wait for a session. A browser with no sign-in cookie and no API token does not ask it at all: `/api/auth/signup` says `reads_open` |
 | BUG-2 | My strategies said Coming soon | It reads `GET /api/subscriptions` through the generated client |
 | BUG-3 | A trader with no portfolio got 404 on home | Home shows No portfolio yet and asks for no holdings |
 | BUG-4 | Traders could press Promote | Go live is turned off for traders, with the reason |
