@@ -132,8 +132,9 @@ def test_a_stopped_pool_reports_the_tasks_its_workers_finished():
     class Stop(BaseException):
         pass
 
-    def checkpoint() -> None:
-        raise Stop
+    def checkpoint() -> None:  # it also runs while the workers start
+        if len(kept) >= 2:
+            raise Stop
 
     with pytest.raises(Stop):
         run_tasks(
