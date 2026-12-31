@@ -3272,11 +3272,11 @@
       "choices": null,
       "default": false,
       "help": {
-       "el": "Μόνο σε χαρτοφυλάκιο που επιτρέπει ανοικτές πωλήσεις. Αλλού το μισό της αγοράς γίνεται μόνο του.",
+       "el": "Μόνο σε χαρτοφυλάκιο που επιτρέπει ανοιχτές πωλήσεις. Αλλού το μισό της αγοράς γίνεται μόνο του.",
        "en": "Only in a portfolio that allows shorts. Elsewhere the bought half trades alone."
       },
       "label": {
-       "el": "Ανοικτή πώληση του ακριβότερου",
+       "el": "Ανοιχτή πώληση του ακριβότερου",
        "en": "Sell the dearer one short"
       },
       "maximum": null,
