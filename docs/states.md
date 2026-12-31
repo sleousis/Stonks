@@ -91,7 +91,7 @@ address in the table: `web/src/app/page-states.spec.ts`.
 | `/ops/jobs` | `ops/jobs.page` | "reads again every 2 s while anything runs, and stops when nothing does" | "marks a stalled job with its step and drops its stale ETA" | "lists running jobs first, each with a thin bar, percent, deepest step and ETA" |
 | `/ops/logs` | `ops/logs.page` | **No test yet** | "says so when the log cannot be read" | "lists the last 500 lines with their fields and the error trace" |
 | `/ops/schedule` | `ops/schedule.page` | "lists a trading run started by hand, so the page never says No runs yet after one" | "says the scheduler could not be checked when the heartbeat is unknown" | "adds the latest run status to each job" |
-| `/options` | `options/options.page` | "explains an empty lake without sending anyone to a terminal" | "marks a stale chain and a flat interest rate" | "says it is research only and opens the first stored chain" |
+| `/options` | `options/options.page` | "explains an empty lake without sending anyone to a terminal" | "marks a stale chain and a flat interest rate" | "says that a run here is on paper and opens the first stored chain" |
 | `/orders/fills` | `orders/fills.page` | **No test yet** | The list is read whole or not at all | "Next twice loads offset 50 then 100 and the range reads 101–150" |
 | `/orders/new` | `orders/manual-ticket.page` | "says what is missing and sends nothing" | "shows a stale price next to the ticker, with the date of the last close (REQ-EXEC-MAN-16)" | "shows the picked side clearly: a solid choice and a line in words (M13)" |
 | `/orders` | `orders/orders-list.page` | **No test yet** | "keeps the orders on screen when the sync read fails" | "names the strategy by its title or a readable name, never the raw id" |
