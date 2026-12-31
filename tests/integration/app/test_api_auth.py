@@ -665,6 +665,7 @@ def test_no_get_route_shows_another_users_data(app, settings, auth, pair):
     bob_pf = ids["portfolio_id"]
     routes = _every_get_route()
     assert "/api/alerts" in routes and "/api/jobs/{job_id}" in routes
+    settings.api.rate_ceiling_per_minute = 0  # a 429 would hide the routes after it
     with _client(app) as c:
         for route in routes:
             url = re.sub(r"\{(\w+)\}", lambda m: ids.get(m.group(1), "x"), route)

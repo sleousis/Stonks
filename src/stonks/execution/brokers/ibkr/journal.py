@@ -264,7 +264,7 @@ def _kind(method: str) -> JournalKind:
 
 class JournalingIbClient:
     """An :class:`IbClient` that writes every call to a journal. Optional
-    calls (shortability, option data and events) pass through when the
+    calls (shortability, depth, option data and events) pass through when the
     wrapped client has them."""
 
     def __init__(self, inner: Any, journal: EventJournal, *, clock: Clock = SYSTEM_CLOCK) -> None:
@@ -402,7 +402,9 @@ class JournalingIbClient:
 
 
 #: Optional client calls (``IbShortableClient``, the option protocols).
-_OPTIONAL = frozenset({"shortability", "option_params", "option_snapshots", "option_events"})
+_OPTIONAL = frozenset(
+    {"shortability", "depth", "option_params", "option_snapshots", "option_events"}
+)
 
 
 def _listed(value: Any) -> Any:

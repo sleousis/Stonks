@@ -479,6 +479,8 @@ STATE_ONLY_GROUPS = {
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
     "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
     "ideas", "options runs", "options paper-start", "options paper-stop",
+    # a folder of files, and the volumes for a guess when the lake is free
+    "raw-trades",
 }  # fmt: skip
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.

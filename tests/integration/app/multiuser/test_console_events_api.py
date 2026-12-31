@@ -16,7 +16,7 @@ import pytest
 
 from stonks.accounts import Mode, PortfolioRepository, Role, Scope, SubscriptionRepository
 from stonks.api.routers import console_events as console_events_router
-from stonks.app.console_events import TOPICS, changed_topics, read_versions
+from stonks.app.console_events import TOPICS, changed_topics, follows_version, read_versions
 from stonks.production import halts
 from stonks.production.auto_pause import pause_auto
 from stonks.production.halts import clear_halt, trip_halt
@@ -105,7 +105,9 @@ def test_a_halt_from_another_process_reaches_the_stream(app, client, people, set
         "server_time",
         "reason",
         "poll_seconds",
+        "prices",
     }
+    assert changes[0]["prices"] is None
     sent = datetime.fromisoformat(changes[0]["server_time"])
     assert (sent - tripped).total_seconds() < 2.0
     assert events[-1][1]["reason"] == "timeout"
@@ -138,6 +140,25 @@ def test_another_persons_follow_never_reaches_the_stream(
         monkeypatch,
         lambda s: _follow(s, people["alice"]),
     )
+    assert [d["topic"] for n, d in events if n == "change"] == []
+
+
+def test_two_open_consoles_each_watch_their_own_follows(app, client, people, settings, monkeypatch):
+    """Every open console shares one read of the other topics. Whose follows
+    it watches is never shared: a read made for Bob while Alice's console is
+    open moves nothing for her, and hers holds her own version."""
+    alice, bob = people["alice"], people["bob"]
+    with SqliteState(settings.state.path) as state:
+        _follow(state, alice)
+        mine = follows_version(state, alice["id"])
+        assert mine != follows_version(state, bob["id"])
+
+    def bob_reads(state: SqliteState) -> None:
+        shared = app.state.console_versions
+        shared.get(lambda: read_versions(state, user_id=bob["id"]), max_age=0)
+
+    events, _ = _while_open(app, client, settings, alice["headers"], monkeypatch, bob_reads)
+    assert events[0][1]["versions"]["follows"] == mine
     assert [d["topic"] for n, d in events if n == "change"] == []
 
 

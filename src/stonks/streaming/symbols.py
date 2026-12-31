@@ -3,26 +3,28 @@
 The vendor allows a number of symbols at once (50 on EODHD), so the most
 useful come first:
 
-1. what the key holder has open orders on (tickets that wait, orders that
+1. what a person has open orders on (tickets that wait, orders that
    work and orders filled in the last day) and what their portfolios hold,
    then the tickers of the intraday portfolios, which trade on them,
 2. their price alerts,
-3. their watchlists, then ``[streaming] tickers`` from the file.
+3. their watchlists, then what they look at now (an instrument page, an
+   order ticket) and ``[streaming] tickers`` from the file.
 
 Only the key holder's lists count while the vendor's live prices are for
-them alone (:mod:`stonks.streaming.access`). The host asks again every few
+them alone (:mod:`stonks.streaming.access`). Once the vendor agreed, each
+step holds everyone's, the key holder's first. The host asks again every few
 seconds, so a new order or alert streams within a minute.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 
 from stonks.calendars.tracking import held_tickers, owned_portfolio_ids, watchlist_tickers
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.store.state import SqliteState
-from stonks.streaming.access import key_holder
+from stonks.streaming.access import DEFAULT_SOURCE, people_with_live
 
 #: A filled order stays on the list this long: the day's snapshot, which
 #: lists it as a holding, is only written after the close.
@@ -68,30 +70,40 @@ def pick_symbols(
     supports: Callable[[str], bool] = lambda _ticker: True,
     intraday: Iterable[str] = (),
     extra: Iterable[str] = (),
+    slots: Callable[[str], int] = lambda _ticker: 1,
+    looking: Mapping[str, Iterable[str]] | None = None,
+    source: str = DEFAULT_SOURCE,
 ) -> list[str]:
-    """The tickers to stream, most useful first, at most ``limit``. A held
-    option counts as its underlying. A ticker the source cannot stream takes
-    no place."""
-    person = key_holder(state)
+    """The tickers to stream, most useful first, in at most ``limit``
+    subscriptions (``slots`` says how many a ticker takes). ``looking`` is
+    what each person has open now. A held option counts as its underlying. A
+    ticker the source cannot stream takes no place."""
+    people = people_with_live(state, source)
     wanted: list[str] = []
-    if person is not None:
+    for person in people:
         books = owned_portfolio_ids(state, person)
         wanted += ordered_tickers(state, books, now)
         wanted += held_tickers(state, books)
     wanted += intraday
-    if person is not None:
+    for person in people:
         wanted += alert_tickers(state, person, now.date().isoformat())
+    for person in people:
         wanted += watchlist_tickers(state, person)
+    for person in people:
+        wanted += (looking or {}).get(person, ())
     wanted += extra
     out: list[str] = []
+    used = 0
     seen: set[str] = set()
     for ticker in wanted:
         name = parse_contract_id(ticker).underlying if is_option_id(ticker) else ticker
         if name in seen:
             continue
         seen.add(name)
-        if supports(name):
-            out.append(name)
-        if len(out) >= limit:
+        if not supports(name):
+            continue
+        used += slots(name)
+        if used > limit:
             break
+        out.append(name)
     return out

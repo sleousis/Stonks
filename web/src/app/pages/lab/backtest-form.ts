@@ -28,6 +28,7 @@ import {
   backtestErrors,
   buildBacktestRequest,
   defaultBacktestForm,
+  isIntraday,
   withUnresolved,
   hasCoin,
 } from './lab-requests';
@@ -93,6 +94,8 @@ export class BacktestFormView {
   );
   /** Typed codes the ticker field could not match; they hold the submit. */
   protected readonly unresolved = signal<string[]>([]);
+  /** Stored trades can only fill tests on bars shorter than a day. */
+  protected readonly intraday = computed(() => isIntraday(this.form().interval));
   private readonly allErrors = computed(() =>
     withUnresolved(backtestErrors(this.form(), this.selected()), this.unresolved()),
   );

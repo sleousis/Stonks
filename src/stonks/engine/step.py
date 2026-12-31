@@ -43,6 +43,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.core.stream import StreamBar
+from stonks.core.timing import timed
 from stonks.core.types import Order, Portfolio
 from stonks.engine.driver import BarClose
 from stonks.engine.sessions import (
@@ -275,6 +276,7 @@ class DecisionStep:
 
     # ---- internals -------------------------------------------------------------------
 
+    @timed("scoring")
     def _signals(
         self, as_of: datetime, views: Mapping[str, PointInTimeLake]
     ) -> tuple[dict[str, dict[str, float]], dict[str, ScoreFailure]]:
@@ -303,6 +305,7 @@ class DecisionStep:
             out[sid] = scores
         return out, unscored
 
+    @timed("orders")
     def _decide_book(
         self,
         book: StepBook,

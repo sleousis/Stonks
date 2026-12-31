@@ -61,8 +61,9 @@ def list_price_alerts(
 def create_price_alert(
     body: PriceAlertCreate, services: ServicesDep, principal: PrincipalDep
 ) -> PriceAlertView:
-    """A new rule: crosses_above or crosses_below a level, or moves_pct by a
-    percent over window_days, on a ticker or on one of your watchlists. A
+    """A new rule: crosses_above or crosses_below a level, moves_pct by a
+    percent over window_days, or earnings_within or ex_dividend_within
+    days_ahead, on a ticker or on one of your watchlists. A price rule on a
     ticker with no daily closes yet is a 422 unless ``if_no_prices`` asks to
     fetch them (``fetch_job_id`` names the job) or to save the rule anyway."""
     return services.price_alerts.create(principal, body)
