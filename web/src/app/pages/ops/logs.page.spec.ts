@@ -56,7 +56,7 @@ describe('LogsPage', () => {
     await settle();
     const lines = [...el.querySelectorAll('.lines li')];
     expect(lines.length).toBe(2);
-    expect(lines[0].querySelector('.event')!.textContent).toBe('tick_failed');
+    expect(lines[0].querySelector('.event')!.textContent).toBe('Tick failed');
     expect(lines[0].textContent).toContain('*** left');
     expect(lines[0].querySelector('pre')!.textContent).toContain('ValueError: boom');
     expect(lines[1].querySelector('pre')).toBeNull();

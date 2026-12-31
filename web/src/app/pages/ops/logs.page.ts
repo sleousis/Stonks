@@ -19,6 +19,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type PillTone, StatusPill } from '../../shared/ui/status-pill';
+import { logTitle } from './log-words';
 
 /** The log reloads this often while the tab is visible. */
 export const LOGS_REFRESH_MS = 30_000;
@@ -40,8 +41,8 @@ const LEVEL_TONES: Record<AppLogLevel, PillTone> = {
 
 /**
  * System > Logs (REQ-OPS-OBS-8): the app's last 500 log lines for admins,
- * newest first, by level and by run. Each line opens in place to its other
- * fields and its traceback. The server redacts secrets and emails before a
+ * newest first, by level and by run. Each line says what happened in words
+ * (REQ-OPS-OBS-22) and opens in place to its code, its other fields and its traceback. The server redacts secrets and emails before a
  * line leaves it. `?run=` opens the page on one run, tick, job or request.
  */
 @Component({
@@ -128,9 +129,13 @@ const LEVEL_TONES: Record<AppLogLevel, PillTone> = {
                     [tone]="tones[line.level]"
                     [label]="words[line.level] | t"
                   />
-                  <span class="event">{{ line.event }}</span>
+                  <span class="event">{{ title(line.event) }}</span>
                 </summary>
                 <dl>
+                  <div>
+                    <dt>{{ 'Code' | t }}</dt>
+                    <dd>{{ line.event }}</dd>
+                  </div>
                   @if (line.run_id; as id) {
                     <div>
                       <dt>{{ 'Id' | t }}</dt>
@@ -307,6 +312,8 @@ export class LogsPage {
       ? t('1 line, newest first. The app started at {since}.', { since })
       : t('{n} lines, newest first. The app started at {since}.', { n, since });
   });
+
+  protected readonly title = logTitle;
 
   protected when(line: AppLogLine): string {
     return line.at ? formatDateTime(line.at) : '';

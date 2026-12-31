@@ -488,10 +488,8 @@
                   class="btn btn-compact"
                   [attr.aria-label]="
                     isTerminal(job.status)
-                      ? ('Open {kind} of {id}'
-                        | t: { kind: kindLabel(job.kind).toLowerCase(), id: job.id })
-                      : ('Follow {kind} of {id}'
-                        | t: { kind: kindLabel(job.kind).toLowerCase(), id: job.id })
+                      ? ('Open {what}' | t: { what: jobWords(job) })
+                      : ('Follow {what}' | t: { what: jobWords(job) })
                   "
                   [attr.aria-pressed]="followed()?.jobId === job.id"
                   (click)="open(job)"
@@ -503,7 +501,7 @@
                     type="button"
                     class="btn btn-ghost btn-compact cancel"
                     [disabled]="cancelling() === job.id"
-                    [attr.aria-label]="'Cancel job {id}' | t: { id: job.id }"
+                    [attr.aria-label]="'Cancel {what}' | t: { what: jobWords(job) }"
                     (click)="cancel(job.id, job.kind, jobStrategy(job))"
                   >
                     {{ 'Cancel' | t }}

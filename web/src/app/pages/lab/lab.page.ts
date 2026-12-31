@@ -40,7 +40,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { errorMessage } from '../../core/http/api-error';
 import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
-import { formatPercent } from '../../core/format/format';
+import { formatDateTime, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -524,6 +524,13 @@ export class LabPage {
   protected readonly kindLabel = kindLabel;
   protected readonly jobStrategy = (job: Pick<Job, 'params'>) =>
     jobStrategy(job, this.titles(), this.strategyNames());
+  /** "backtest of Momentum, 2026-12-30 10:05": a row's buttons name it in words, never by its id. */
+  protected readonly jobWords = (job: Job) =>
+    t('{kind} of {strategy}, {when}', {
+      kind: kindLabel(job.kind).toLowerCase(),
+      strategy: this.jobStrategy(job),
+      when: formatDateTime(job.created_at),
+    });
   protected readonly jobError = jobErrorText;
   protected readonly displayName = strategyDisplayName;
   protected readonly canCancel = canCancel;
@@ -722,7 +729,7 @@ export class LabPage {
       (this.history.hasValue() &&
         this.history.value().some((j) => j.id === jobId && j.status === 'running'));
     const ok = await this.confirm.confirm({
-      title: t(CANCEL_TITLES[kind] ?? 'Cancel this job?'),
+      title: t(CANCEL_TITLES[kind] ?? msg('Cancel this job?')),
       message:
         kind === 'lab_run'
           ? t('{label} stops after the current trial or robustness test. Nothing goes on trial.', {
@@ -739,7 +746,9 @@ export class LabPage {
     this.cancelling.set(jobId);
     try {
       await this.jobsApi.cancel(jobId);
-      this.toasts.success(t(CANCELLED_TOASTS[kind] ?? 'Cancelled the job of {label}.', { label }));
+      this.toasts.success(
+        t(CANCELLED_TOASTS[kind] ?? msg('Cancelled the job of {label}.'), { label }),
+      );
       this.history.reload();
     } catch {
       // The error interceptor already showed the API's message.

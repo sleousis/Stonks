@@ -101,9 +101,10 @@ describe('ProfileSecurityHistory (REQ-ACCT-AUD-4)', () => {
     expect(el.textContent).toContain('Nothing yet');
   });
 
-  it('keeps an unknown action readable as itself', () => {
+  it('never shows a recorded action as its code (REQ-ACCT-AUD-9)', () => {
     expect(securityActionLabel('user.timezone')).toBe('Time zone changed');
-    expect(securityActionLabel('auth.something.new')).toBe('auth.something.new');
+    expect(securityActionLabel('signup.email_sent')).toBe('Account email sent');
+    expect(securityActionLabel('auth.something.new')).toBe('A change to your account');
     expect(securityEventMeta({ by: 'the system', place: 'Internet', ip: null })).toBe(
       'By the system · Internet',
     );
