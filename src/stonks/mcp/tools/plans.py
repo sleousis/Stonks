@@ -14,7 +14,7 @@ from pydantic import Field
 
 from stonks.mcp.client import ApiError
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, ToolContext, drop_none, items, seg
+from stonks.mcp.tools.common import JOB, READ, Confirm, ToolContext, drop_none, items, seg
 
 #: Changes what a plan does with your money, on paper or as reminders.
 PLAN_WRITE = ToolAnnotations(
@@ -99,6 +99,20 @@ def register(t: ToolContext) -> None:
         comes next."""
         query = drop_none({"start": start, "end": end, "benchmark": benchmark})
         return await t.get(f"/api/plans/{seg(plan_id)}/replay", query)
+
+    @server.tool(annotations=JOB)
+    async def replay_strategy_plan(
+        plan_id: PlanId,
+        start: Annotated[str | None, Field(description="YYYY-MM-DD, default 5 years ago")] = None,
+        end: Annotated[str | None, Field(description="YYYY-MM-DD, default today")] = None,
+        benchmark: Annotated[str | None, Field(description="one ticker to compare with")] = None,
+    ) -> dict[str, Any]:
+        """Queue the replay of a plan on a followed strategy: a backtest of
+        the strategy that gets the plan's amount on each due date. It counts
+        as a test of the strategy. Use wait_for_job, then read `money`. A
+        plan on a fixed mix uses replay_plan."""
+        body = drop_none({"start": start, "end": end, "benchmark": benchmark})
+        return await t.post(f"/api/plans/{seg(plan_id)}/replay", body)
 
     @server.tool(annotations=READ)
     async def get_plan_rebalance(plan_id: PlanId) -> dict[str, Any]:

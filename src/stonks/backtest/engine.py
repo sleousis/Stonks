@@ -184,6 +184,17 @@ agree) the engine:
   ``forced_orders``;
 - covers shorts of tickers that leave a point-in-time universe.
 
+Money added on the way (REQ-LEAD-SIM-4)
+----------------------------------------
+``BacktestConfig.deposits`` adds cash to the book on set days, as a regular
+investing plan does. An amount arrives at the close of the first bar on or
+after its day, after that bar's marks and before its decision, so the
+strategy invests it from the next open. Money put in is no return: the
+report's ``equity_curve`` (and every figure worked out from it, the risk
+context's drawdown included) follows the growth of the first bar's value
+with each deposit taken out, ``value_curve`` holds what the book was worth,
+and ``deposits`` lists what arrived.
+
 Lots (roadmap 23.1)
 -------------------
 ``BacktestConfig.lots`` (``[backtest.lots]``) sizes every decision's orders
@@ -206,8 +217,9 @@ timestamps; see ``stonks.backtest.calendar``.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
@@ -296,6 +308,9 @@ class _Loop:
     equity_curve: list[float]
     applied: list[Any]
     exposure: list[Any]
+    #: What the book was worth, deposits in (``None``: no deposit).
+    values: list[float] | None = None
+    deposits: list[tuple[datetime, float]] = field(default_factory=list[tuple[datetime, float]])
 
 
 def _bar_unit(interval: Interval) -> str:
@@ -357,8 +372,13 @@ class BacktestConfig:
     #: The one currency the book is kept in (ISO code, see the module doc).
     #: ``None``: the one most of the universe trades in.
     account_currency: str | None = None
+    #: ``(day, amount)`` of cash added to the book on the way, in the
+    #: account's currency (see the module doc).
+    deposits: tuple[tuple[date, float], ...] = ()
 
     def __post_init__(self) -> None:
+        if any(not (math.isfinite(amount) and amount > 0) for _, amount in self.deposits):
+            raise ValueError("every deposit must be more than zero")
         if not 0.0 <= self.dividend_withholding_rate <= 1.0:
             raise ValueError(
                 f"dividend_withholding_rate must be in [0, 1], got {self.dividend_withholding_rate}"
@@ -542,6 +562,9 @@ class Backtester:
             for ticker in bars:
                 last_bar[ticker] = as_of
 
+        waiting = sorted(self._config.deposits, reverse=True)
+        deposits: list[tuple[datetime, float]] = []
+        values: list[float] = []
         bars_since_rebalance: int | None = None
         for as_of, bars in bars_by_ts.items():
             # a cancel (or the job memory guard) stops the run here, within
@@ -569,6 +592,14 @@ class Backtester:
             marks = self._in_account(last_close, as_of)
             self._broker.set_prices(marks, as_of=as_of)
 
+            # 2b. money added to the book by now, for this bar's decision
+            added = 0.0
+            while waiting and waiting[-1][0] <= as_of.date():
+                added += waiting.pop()[1]
+            if added:
+                self._broker.fetch_portfolio().cash += added
+                deposits.append((as_of, added))
+
             # 3. rebalance cadence — counted in bars, not calendar days, so
             # this is identical for daily and intraday intervals.
             if (
@@ -590,15 +621,28 @@ class Backtester:
             # 4. equity at close
             portfolio = self._broker.fetch_portfolio()
             equity_dates.append(as_of)
-            equity_curve.append(portfolio.total_value(marks))
+            value = portfolio.total_value(marks)
+            if values and values[-1] > 0 and deposits:
+                # money put in is no return
+                equity_curve.append(equity_curve[-1] * (value - added) / values[-1])
+            else:
+                equity_curve.append(value)
+            values.append(value)
             self._equity.append((as_of, equity_curve[-1]))
             if self._config.allow_short:
-                exposure.append(ExposurePoint.of(as_of, portfolio, marks, equity_curve[-1]))
+                exposure.append(ExposurePoint.of(as_of, portfolio, marks, value))
             simulating.advance()
 
         if pending:
             _log.debug("unfilled_orders_at_end", count=len(pending))
-        return _Loop(equity_dates, equity_curve, applied, exposure)
+        return _Loop(
+            equity_dates,
+            equity_curve,
+            applied,
+            exposure,
+            values=values if deposits else None,
+            deposits=deposits,
+        )
 
     def _report(self, loop: _Loop, asset_classes: dict[str, Any]) -> BacktestReport:
         equity_dates, equity_curve = loop.equity_dates, loop.equity_curve
@@ -618,6 +662,8 @@ class Backtester:
             delistings=tuple(self.delistings),
             currency=self.money.label,
             converted_from=tuple(sorted({self.money.foreign[t] for t in self._priced_foreign()})),
+            value_curve=loop.values,
+            deposits=tuple(loop.deposits),
         )
         if not self._config.allow_short:
             return report

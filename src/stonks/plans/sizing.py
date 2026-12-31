@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from stonks.backtest.costs import CostModel
-from stonks.portfolio.contributions import allocate_contribution
+from stonks.portfolio.contributions import DEFAULT_MAX_COST_SHARE, allocate_contribution
 from stonks.portfolio.lots import LotRule, LotSettings
 
 __all__ = [
@@ -68,6 +68,7 @@ class BuyRules:
     lots: LotRule | None = None
     cost_model: CostModel | None = None
     asset_classes: Mapping[str, str] = field(default_factory=dict[str, str])
+    max_cost_share: float = DEFAULT_MAX_COST_SHARE
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,10 @@ class Line:
     reason: LineReason | None = None
     #: The part of the date's amount kept for a ticker it cannot buy.
     held_back: float = 0.0
+    #: The part of ``money`` that is the expected fee.
+    fee: float = 0.0
+    #: The expected fill price (the price plus the cost model's slippage).
+    fill_price: float | None = None
 
 
 @dataclass(frozen=True)
@@ -122,7 +127,7 @@ def size_lines(
     blocked = [t for t in weights if t not in buys]
     held_back = {t: _cents(fresh * weights[t]) for t in blocked}
     usable = money - sum(held_back.values()) - sum(max(kept.get(t, 0.0), 0.0) for t in blocked)
-    bought: dict[str, tuple[float, float]] = {}
+    bought: dict[str, tuple[float, float, float]] = {}
     why: dict[str, LineReason] = {}
     if buys and usable > 0:
         # among the tickers that can be bought, the mix keeps its proportions
@@ -135,8 +140,9 @@ def size_lines(
             lots=rules.lots or _WHOLE,
             asset_classes=rules.asset_classes,
             cost_model=rules.cost_model,
+            max_cost_share=rules.max_cost_share,
         )
-        bought = {ln.ticker: (ln.quantity, ln.amount + ln.fee) for ln in plan.lines}
+        bought = {ln.ticker: (ln.quantity, ln.fill_price, ln.fee) for ln in plan.lines}
         why = {s.ticker: s.reason for s in plan.skipped}
     lines: list[Line] = []
     spent = 0.0
@@ -145,7 +151,8 @@ def size_lines(
             reason: LineReason = "stopped" if ticker in stopped else "no_price"
             lines.append(Line(ticker, 0.0, 0.0, None, reason, held_back[ticker]))
             continue
-        shares, cost = bought.get(ticker, (0.0, 0.0))
+        shares, fill, fee = bought.get(ticker, (0.0, 0.0, 0.0))
+        cost = shares * fill + fee
         spent += cost
         lines.append(
             Line(
@@ -154,6 +161,8 @@ def size_lines(
                 _cents(cost),
                 buys[ticker],
                 None if shares > 0 else why.get(ticker, "above_target"),
+                fee=fee,
+                fill_price=fill if shares > 0 else None,
             )
         )
     return Sizing(tuple(lines), _cents(max(0.0, money - spent)))

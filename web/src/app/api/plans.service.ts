@@ -18,6 +18,7 @@ import {
   previewPlan,
   rebalancePlan,
   replayPlan,
+  replayStrategyPlan,
   setPlanWholeFund,
 } from './generated/sdk.gen';
 import type {
@@ -25,6 +26,7 @@ import type {
   PlanLineMark,
   PlanMoneyChoice,
   PlanPreviewAsk,
+  PlanReplayAsk,
   PlanTerms,
 } from './models';
 
@@ -108,6 +110,11 @@ export class PlansService {
   /** The plan's terms over past prices, beside cash and a benchmark. */
   replay(id: string, query: { start?: string; end?: string; benchmark?: string }) {
     return unwrap(replayPlan({ path: { plan_id: id }, query }));
+  }
+
+  /** A plan on a followed strategy: a backtest of it with the plan's deposits. */
+  replayStrategy(id: string, body: PlanReplayAsk) {
+    return unwrap(replayStrategyPlan({ path: { plan_id: id }, body, headers: SILENT_HEADERS }));
   }
 
   /** Make a change that waited as a draft. */

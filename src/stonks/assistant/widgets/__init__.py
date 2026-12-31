@@ -72,6 +72,7 @@ def shape(
 BACKTEST_TOOLS: frozenset[str] = frozenset(
     {
         "run_backtest",
+        "replay_strategy_plan",
         "run_lab",
         "run_sweep",
         "run_draft_backtest",

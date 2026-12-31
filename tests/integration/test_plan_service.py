@@ -567,6 +567,69 @@ def test_a_replay_runs_the_plans_own_terms_beside_cash_and_a_benchmark(world):
         world.plans.replay(world.me(), plan.id, start=END, end=START)
 
 
+def test_a_short_replay_names_no_start_month(world):
+    """REQ-LEAD-SIM-3: each start needs a year, so half a year names none."""
+    pid = world.portfolio("Starts")
+    world.at(END)
+    plan = world.plans.create(world.me(), _body(world, pid, MIX, first_date=date(2025, 7, 15)))
+    short = world.plans.replay(world.me(), plan.id, start=START, end=END)
+    assert short.start_months is None  # seven months hold no year
+
+
+def test_a_plan_on_a_strategy_is_replayed_as_a_backtest_with_its_deposits(world):
+    """REQ-LEAD-SIM-4: the strategy gets the plan's amount on every due date,
+    beside the same money in cash and in the benchmark."""
+    from stonks.app.plan_strategy_replay import replay_now
+    from stonks.plans.store import create_plan
+    from stonks.registry.store import StrategyRegistry
+    from stonks.strategies.examples.buy_and_hold import BuyAndHold
+
+    pid = world.portfolio("Follows")
+    terms = PlanTerms.model_validate(
+        {
+            "name": "Follow",
+            "amount": 300.0,
+            "currency": "USD",
+            "cadence": "monthly",
+            "first_date": date(2025, 7, 15),
+            "target": {"kind": "strategy", "strategy_id": "hold"},
+        }
+    )
+    with world.state() as state:
+        registry = StrategyRegistry(state, world.settings.registry.artifacts_dir)
+        registry.register(BuyAndHold({"ticker": "AAA.US"}), [], strategy_id="hold")
+        plan = create_plan(
+            state,
+            owner_id=world.owner.user_id,
+            portfolio_id=pid,
+            terms=terms,
+            actor="t",
+            today=START,
+        )
+    world.at(END)
+    request = world.plans.strategy_replay(
+        world.me(), plan.id, start=START, end=END, benchmark="bbb.us"
+    )
+    assert request.start == date(2025, 1, 15) and request.initial_cash == 300.0
+    assert [d.day.isoformat() for d in request.deposits] == [
+        f"2025-{month:02d}-15" for month in range(2, 8)
+    ]
+    result = replay_now(world.context, request, owner_id=world.owner.user_id)
+    money = result.money
+    assert money is not None and money.deposits == 7
+    assert money.strategy.deposited == money.cash.deposited == 2_100.0
+    assert money.cash.value == 2_100.0 and money.cash.money_return == pytest.approx(0.0, abs=1e-9)
+    assert money.benchmark is not None
+    assert money.benchmark.value == pytest.approx(2_100.0)  # a flat price
+    # the return of the money is not the money put in
+    assert result.final_return is not None and result.final_return < 2.0
+    with pytest.raises(ValidationError, match="backtest of the strategy"):
+        world.plans.replay(world.me(), plan.id, start=START, end=END)
+    mix = world.plans.create(world.me(), _body(world, world.portfolio("Mix"), MIX, first_date=END))
+    with pytest.raises(ValidationError, match="fixed mix"):
+        world.plans.strategy_replay(world.me(), mix.id)
+
+
 def test_erasing_a_person_takes_every_plan_table(world):
     from stonks.accounts.hooks.plans import PlansHook
 

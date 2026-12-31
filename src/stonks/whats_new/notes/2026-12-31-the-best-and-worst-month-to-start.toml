@@ -1,0 +1,10 @@
+kind = "new"
+link = "/plans"
+
+[title]
+en = "See if your start month mattered"
+el = "Δείτε αν μέτρησε ο μήνας που ξεκινήσατε"
+
+[body]
+en = "Replay a regular plan over past years and see the worst and the best month to have started, and how often putting all the money in at once did better. You can now replay a plan that follows a strategy too. That counts as one more test of the strategy."
+el = "Αναπαράγετε ένα τακτικό πλάνο σε περασμένα έτη και δείτε τον χειρότερο και τον καλύτερο μήνα για αρχή, και πόσο συχνά τα πήγε καλύτερα το να μπουν όλα τα χρήματα μαζί. Μπορείτε πλέον να αναπαράγετε και ένα πλάνο που ακολουθεί στρατηγική. Αυτό μετράει ως ακόμη μία δοκιμή της στρατηγικής."

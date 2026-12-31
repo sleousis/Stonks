@@ -20070,6 +20070,97 @@
     },
     {
       "annotations": {
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Queue the replay of a plan on a followed strategy: a backtest of\nthe strategy that gets the plan's amount on each due date. It counts\nas a test of the strategy. Use wait_for_job, then read `money`. A\nplan on a fixed mix uses replay_plan.",
+      "input_schema": {
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "one ticker to compare with"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "YYYY-MM-DD, default today"
+          },
+          "plan_id": {
+            "description": "a plan id from list_plans",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "YYYY-MM-DD, default 5 years ago"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "name": "replay_strategy_plan",
+      "needs_confirm": false,
+      "output_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "preview": {
+            "description": "start of a result over the cap",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "an object when the result was cut to 50 rows or 64 KB",
+            "properties": {
+              "next_offset": {
+                "type": "integer"
+              },
+              "note": {
+                "type": "string"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "integer"
+              }
+            },
+            "type": [
+              "object",
+              "boolean"
+            ]
+          }
+        },
+        "title": "replay_strategy_plan result",
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
         "destructive": true,
         "idempotent": true,
         "open_world": false,

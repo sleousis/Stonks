@@ -166,6 +166,45 @@ def test_a_backtest_and_a_lab_run_of_a_registered_rule(services, studio):
     _only(services, "backtest", "lab_run")
 
 
+def test_the_replay_of_a_plan_on_a_followed_rule(services, studio):
+    """REQ-LEAD-SIM-4: it stops at the practice end and counts as a look.
+    The same replay again is no new look, another amount is one."""
+    from stonks.app.plan_strategy_replay import strategy_replay_request
+    from stonks.plans.terms import PlanTerms
+
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    sid = studio.register_draft(draft.id).registered_strategy_id
+
+    def replay(amount: float) -> dict:
+        terms = PlanTerms.model_validate(
+            {
+                "name": "Monthly",
+                "amount": amount,
+                "currency": "USD",
+                "cadence": "monthly",
+                "first_date": date(2025, 10, 6),
+                "target": {"kind": "strategy", "strategy_id": sid},
+            }
+        )
+        request = strategy_replay_request(
+            terms,
+            WINDOW["universe"],
+            today=WINDOW["end"],
+            start=WINDOW["start"],
+        )
+        return _done(services, services.lab.submit_backtest(request)).result
+
+    first = replay(500.0)
+    assert first["end"] == str(PRACTICE_END) and first["checks"]["asked_end"] == "2026-04-01"
+    # October to January: the dates past the practice end put nothing in
+    assert first["money"]["deposits"] == 4
+    assert first["money"]["strategy"]["deposited"] == 2_000.0
+    _only(services, "backtest")
+    assert replay(500.0)["checks"]["new_check"] is False
+    assert replay(700.0)["checks"]["n_checks"] == 2
+    _only(services, "backtest", "backtest")
+
+
 def test_a_backtest_of_a_rule_inside_a_wrapper(services):
     """The same rules with a trailing stop: the same strategy, another look."""
     params = {"inner_class_path": RULE_STRATEGY_CLASS_PATH, "inner_params": {"spec": TREND}}

@@ -1837,6 +1837,24 @@ export type BacktestCostsView = {
 };
 
 /**
+ * BacktestMoneyView
+ *
+ * The money of a backtest with deposits, beside the same deposits kept
+ * in cash and put into the benchmark (fractions, no costs).
+ */
+export type BacktestMoneyView = {
+    benchmark?: MoneyOutcomeView | null;
+    cash: MoneyOutcomeView;
+    /**
+     * Deposits
+     *
+     * Times money went in, the first included.
+     */
+    deposits: number;
+    strategy: MoneyOutcomeView;
+};
+
+/**
  * BacktestRequest
  *
  * Give ``universe`` (tickers) or ``universe_id``: a stored universe,
@@ -1855,6 +1873,12 @@ export type BacktestRequest = {
      * Cost Model
      */
     cost_model?: 'zero' | 'realistic' | 'ibkr_tiered' | 'ibkr_fixed' | CostModelSettings | null;
+    /**
+     * Deposits
+     *
+     * Money added on set days, on top of `initial_cash`. Returns leave it out.
+     */
+    deposits?: Array<Deposit>;
     /**
      * End
      */
@@ -1978,6 +2002,7 @@ export type BacktestResult = {
      * Max Drawdown
      */
     max_drawdown: number | null;
+    money?: BacktestMoneyView | null;
     no_trades?: NoTradesView | null;
     /**
      * Profit Factor
@@ -7267,6 +7292,22 @@ export type DeploysView = {
     rollback: RollbackOption;
     running: ReleaseRef | null;
     state: DeployState | null;
+};
+
+/**
+ * Deposit
+ *
+ * Money added to a backtest's book on the way.
+ */
+export type Deposit = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Day
+     */
+    day: string;
 };
 
 /**
@@ -20289,6 +20330,36 @@ export type ModelVersionView = {
 };
 
 /**
+ * MoneyOutcomeView
+ */
+export type MoneyOutcomeView = {
+    /**
+     * Deposited
+     */
+    deposited: number;
+    /**
+     * Money Return
+     *
+     * Return on the money put in.
+     */
+    money_return: number | null;
+    /**
+     * Return Is Yearly
+     *
+     * False: a range shorter than a year.
+     */
+    return_is_yearly: boolean | null;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Worst Fall
+     */
+    worst_fall: number | null;
+};
+
+/**
  * MonthlyICView
  */
 export type MonthlyIcView = {
@@ -26660,6 +26731,28 @@ export type PlanRebalanceView = {
 };
 
 /**
+ * PlanReplayAsk
+ */
+export type PlanReplayAsk = {
+    /**
+     * Benchmark
+     */
+    benchmark?: string | null;
+    /**
+     * End
+     *
+     * Today by default.
+     */
+    end?: string | null;
+    /**
+     * Start
+     *
+     * 5 years before the end by default.
+     */
+    start?: string | null;
+};
+
+/**
  * PlanReplayPoint
  */
 export type PlanReplayPoint = {
@@ -26732,6 +26825,10 @@ export type PlanReplayView = {
      * Start
      */
     start: string;
+    /**
+     * Null when the range is too short to compare start months.
+     */
+    start_months?: PlanStartMonthsView | null;
 };
 
 /**
@@ -26846,6 +26943,67 @@ export type PlanSavingView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * PlanStartMonthView
+ */
+export type PlanStartMonthView = {
+    /**
+     * Lump Sum Better
+     *
+     * The whole amount put in on the first date would have ended higher.
+     */
+    lump_sum_better: boolean;
+    /**
+     * Money Return
+     *
+     * Return on the money put in.
+     */
+    money_return: number;
+    /**
+     * Month
+     *
+     * YYYY-MM.
+     */
+    month: string;
+};
+
+/**
+ * PlanStartMonthsView
+ *
+ * The plan started in every month of the range (REQ-LEAD-SIM-3), each
+ * start run for the same number of dates.
+ */
+export type PlanStartMonthsView = {
+    best: PlanStartMonthView;
+    /**
+     * Dates
+     *
+     * Due dates of each start.
+     */
+    dates: number;
+    /**
+     * Lump Sum Better
+     *
+     * Start months in which the whole amount at once ended higher.
+     */
+    lump_sum_better: number;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Return Is Yearly
+     */
+    return_is_yearly: boolean;
+    /**
+     * Tried
+     *
+     * Start months tried.
+     */
+    tried: number;
+    worst: PlanStartMonthView;
 };
 
 /**
@@ -45868,6 +46026,7 @@ export type BacktestResultWritable = {
      * Max Drawdown
      */
     max_drawdown: number | null;
+    money?: BacktestMoneyView | null;
     no_trades?: NoTradesView | null;
     /**
      * Profit Factor
@@ -71350,6 +71509,52 @@ export type ReplayPlanResponses = {
 };
 
 export type ReplayPlanResponse = ReplayPlanResponses[keyof ReplayPlanResponses];
+
+export type ReplayStrategyPlanData = {
+    body: PlanReplayAsk;
+    path: {
+        /**
+         * Plan Id
+         */
+        plan_id: string;
+    };
+    query?: never;
+    url: '/api/plans/{plan_id}/replay';
+};
+
+export type ReplayStrategyPlanErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReplayStrategyPlanError = ReplayStrategyPlanErrors[keyof ReplayStrategyPlanErrors];
+
+export type ReplayStrategyPlanResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type ReplayStrategyPlanResponse = ReplayStrategyPlanResponses[keyof ReplayStrategyPlanResponses];
 
 export type SetPlanWholeFundData = {
     body: PlanWholeFundAnswer;

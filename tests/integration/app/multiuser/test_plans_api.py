@@ -89,6 +89,7 @@ def test_another_persons_plan_is_missing_on_every_route(client, people, real_pla
             client.get(f"{url}/dates", headers=headers),
             client.get(f"{url}/rebalance", headers=headers),
             client.get(f"{url}/replay", headers=headers),
+            client.post(f"{url}/replay", headers=headers, json={}),
             client.post(f"{url}/actions", json={"action": "end"}, headers=headers),
             client.post(f"{url}/drafts", json={"action": "end"}, headers=headers),
             client.post(f"{url}/dates/2026-01-02/answer", json={"yes": True}, headers=headers),

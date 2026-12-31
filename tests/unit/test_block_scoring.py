@@ -17,7 +17,9 @@ from stonks.core.types import Portfolio
 from stonks.store.lake import DuckDBLake
 from stonks.strategies import block as block_module
 from stonks.strategies.block import BlockLookup, block_is_current, load_block
+from stonks.strategies.examples.buy_and_hold import BuyAndHold
 from stonks.strategies.examples.donchian_breakout import DonchianBreakout
+from stonks.strategies.examples.fixed_mix import FixedMix
 from stonks.strategies.examples.ma_crossover import MACrossoverStrategy
 from stonks.strategies.examples.momentum import Momentum
 
@@ -118,6 +120,8 @@ CASES = {
     "donchian": lambda p: DonchianBreakout(
         {"lookback": p["fast"] + 3, "interval": "1d", "ticker": p["ticker"]}
     ),
+    "buy_and_hold": lambda p: BuyAndHold({"ticker": p["ticker"]}),
+    "fixed_mix": lambda p: FixedMix({"mix": "A.US 60%, B.US 40%"}),
     "momentum": lambda p: Momentum(
         {"lookback_days": p["fast"] + 5, "skip_days": p["gap"] % 6, "threshold": 0.0}
     ),

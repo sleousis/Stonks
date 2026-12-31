@@ -77,6 +77,7 @@ from stonks.backtest.costs import TYPICAL_LEAST_FEE, CostModelSettings
 from stonks.backtest.costs_paid import CostRules, costs_paid
 from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
+from stonks.backtest.plan_replay import money_outcome
 from stonks.backtest.report import BacktestReport
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.tax_facts import with_tax_facts
@@ -381,12 +382,26 @@ class BacktestOptions(BaseModel):
         return self
 
 
+class Deposit(BaseModel):
+    """Money added to a backtest's book on the way."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    amount: float = Field(gt=0, allow_inf_nan=False)
+
+
 class BacktestRequest(_WindowRequest, BacktestOptions):
     """Give ``universe`` (tickers) or ``universe_id``: a stored universe,
     every member at some point in the window, delisted names included."""
 
     universe: list[str] = Field(default_factory=list)
     universe_id: str | None = Field(default=None, pattern=UNIVERSE_ID_PATTERN)
+    deposits: list[Deposit] = Field(
+        default_factory=list,
+        max_length=5_000,
+        description="Money added on set days, on top of `initial_cash`. Returns leave it out.",
+    )
 
     @model_validator(mode="after")
     def _basket(self) -> Self:
@@ -486,6 +501,65 @@ class NoTradesView(BaseModel):
     message: str
 
 
+class MoneyOutcomeView(BaseModel):
+    deposited: float
+    value: float
+    money_return: float | None = Field(description="Return on the money put in.")
+    return_is_yearly: bool | None = Field(description="False: a range shorter than a year.")
+    worst_fall: float | None
+
+
+class BacktestMoneyView(BaseModel):
+    """The money of a backtest with deposits, beside the same deposits kept
+    in cash and put into the benchmark (fractions, no costs)."""
+
+    deposits: int = Field(description="Times money went in, the first included.")
+    strategy: MoneyOutcomeView
+    cash: MoneyOutcomeView
+    benchmark: MoneyOutcomeView | None = None
+
+    @classmethod
+    def of(cls, report: BacktestReport) -> Self | None:
+        if not report.deposits or not report.value_curve:
+            return None
+        days = [_as_day(d) for d in report.equity_dates]
+        first = report.value_curve[0] - sum(
+            a for at, a in report.deposits if _as_day(at) == days[0]
+        )
+        paid = [(days[0], first), *((_as_day(at), a) for at, a in report.deposits)]
+        found: BenchmarkResult | None = getattr(report, "benchmark", None)
+        bench = found.curve.values if found is not None else None
+        put_in, units = 0.0, 0.0
+        cash: list[tuple[date, float]] = []
+        held: list[tuple[date, float]] = []
+        left = list(reversed(paid))
+        for i, day in enumerate(days):
+            while left and left[-1][0] <= day:
+                amount = left.pop()[1]
+                put_in += amount
+                units += amount / bench[i] if bench is not None else 0.0
+            cash.append((day, put_in))
+            if bench is not None:
+                held.append((day, units * bench[i]))
+
+        def view(name: str, curve: list[tuple[date, float]]) -> MoneyOutcomeView:
+            out = money_outcome(name, curve, paid)
+            return MoneyOutcomeView(
+                deposited=out.deposited,
+                value=out.value,
+                money_return=finite(out.money_return),
+                return_is_yearly=out.return_is_yearly,
+                worst_fall=finite(out.worst_fall),
+            )
+
+        return cls(
+            deposits=len(paid),
+            strategy=view("strategy", list(zip(days, report.value_curve, strict=True))),
+            cash=view("cash", cash),
+            benchmark=view("benchmark", held) if bench is not None else None,
+        )
+
+
 class BacktestResult(BaseModel):
     strategy_id: str
     #: The one currency of every amount here, in its major unit (``GBP`` for
@@ -533,6 +607,9 @@ class BacktestResult(BaseModel):
     equal_weight_equity: list[EquityPoint] = Field(default_factory=list)
     #: Lot rounding and the minimum capital (roadmap 23.1).
     lots: LotView | None = None
+    #: What became of the money when deposits were added on the way
+    #: (REQ-LEAD-SIM-4). ``equity`` and every return leave deposits out.
+    money: BacktestMoneyView | None = None
     #: What the trades cost and the fee rules that priced them. ``None`` in
     #: results made before it.
     costs: BacktestCostsView | None = None
@@ -1725,6 +1802,7 @@ def backtest_report(
         # 2026-12-08 incident: one API backtest loaded every series.
         listed_tickers=listed_tickers(universe, benchmark, strategy) if universe else None,
         account_currency=getattr(request, "account_currency", None),
+        deposits=tuple((d.day, d.amount) for d in getattr(request, "deposits", ())),
     )
     refuse_missing_rates(universe, request, lake, interval)
     backtester = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config)
@@ -1926,6 +2004,7 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
         skew=finite(report.skew),
         kurtosis=finite(report.kurtosis),
         lots=LotView.model_validate(report.lots.to_dict()) if report.lots is not None else None,
+        money=BacktestMoneyView.of(report),
         costs=BacktestCostsView.of(report.costs, currency) if report.costs is not None else None,
         no_trades=(
             NoTradesView.model_validate(report.no_trades.view())

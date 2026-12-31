@@ -86,6 +86,7 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
                 "get_plan",
                 "list_plan_dates",
                 "replay_plan",
+                "replay_strategy_plan",
                 "get_plan_rebalance",
                 "create_plan",
                 "change_plan",
@@ -399,6 +400,7 @@ RESEARCH_WRITES: frozenset[str] = frozenset(
         "validate_draft",
         "run_draft_backtest",
         "run_backtest",
+        "replay_strategy_plan",
         "run_signal_ic",
         "draft_order",
     }
@@ -426,6 +428,7 @@ def runs_without_asking(name: str, arguments: Mapping[str, Any]) -> bool:
 #: RESEARCH_WRITES wait for the person's confirm in the chat.
 REVIEWED_WRITES: dict[str, str] = {
     "run_backtest": "a job owned by the person; an admin starts their own job only",
+    "replay_strategy_plan": "a backtest job owned by the person, on their own plan only",
     "run_lab": "a job owned by the person; registering a strategy is held back",
     "run_sweep": "a job owned by the person; an admin starts their own job only",
     "run_signal_ic": "a job owned by the person; an admin starts their own job only",
@@ -782,6 +785,7 @@ LABELS: dict[str, str] = {
     "get_plan": "Read a plan",
     "list_plan_dates": "Read a plan's past dates",
     "replay_plan": "Replay a plan over past prices",
+    "replay_strategy_plan": "Replay a plan that follows a strategy",
     "get_plan_rebalance": "Work out a plan's rebalance",
     "create_plan": "Create a plan",
     "change_plan": "Change a plan",
@@ -1410,6 +1414,7 @@ _CHANGES: dict[str, tuple[str, str | None, str | None]] = {
     "create_draft": ("Created strategy draft {name}", "/studio", None),
     "update_draft": ("Changed strategy draft", "/studio", None),
     "run_backtest": ("Started a backtest", "/jobs", "cancel_job"),
+    "replay_strategy_plan": ("Started the replay of a plan", "/jobs", "cancel_job"),
     "run_lab": ("Started a lab run", "/lab", "cancel_job"),
     "run_sweep": ("Started a sweep", "/lab", "cancel_job"),
     "run_signal_ic": ("Started a signal study", "/lab", "cancel_job"),
@@ -1468,6 +1473,7 @@ _CREATES: dict[str, str] = {
     "create_price_alert": "price_alert",
     "create_draft": "strategy_draft",
     "run_backtest": "job",
+    "replay_strategy_plan": "job",
     "run_lab": "job",
     "run_sweep": "job",
     "run_signal_ic": "job",

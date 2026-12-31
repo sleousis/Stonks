@@ -30,7 +30,8 @@ class defining the block is the class defining the scalar path, or a
 subclass of it.
 
 Who scores in blocks today: the moving-average crossover, the Donchian
-breakout and momentum. Every other strategy scores one by one.
+breakout, momentum, buy and hold, and the fixed mix. Every other strategy
+scores one by one.
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ __all__ = [
     "BlockLookup",
     "BlockScores",
     "block_is_current",
+    "constant_block",
     "load_block",
     "per_bar_block",
     "stamp_cutoffs",
@@ -131,6 +133,14 @@ def per_bar_block(
             scores[seen] = values[ends[seen] - 1]
         out[ticker] = scores
     return out
+
+
+def constant_block(
+    tickers: Sequence[str], stamps: Sequence[Any], scores: Mapping[str, float]
+) -> dict[str, np.ndarray]:
+    """The block of a strategy whose scores never change: each of ``tickers``
+    in ``scores`` at its score on every stamp, the others without one."""
+    return {t: np.full(len(stamps), float(scores[t])) for t in tickers if t in scores}
 
 
 class BlockLookup:

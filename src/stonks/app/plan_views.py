@@ -496,6 +496,29 @@ class PlanOutcomeView(BaseModel):
     worst_fall: float | None
 
 
+class PlanStartMonthView(BaseModel):
+    month: str = Field(description="YYYY-MM.")
+    money_return: float = Field(description="Return on the money put in.")
+    lump_sum_better: bool = Field(
+        description="The whole amount put in on the first date would have ended higher."
+    )
+
+
+class PlanStartMonthsView(BaseModel):
+    """The plan started in every month of the range (REQ-LEAD-SIM-3), each
+    start run for the same number of dates."""
+
+    tried: int = Field(description="Start months tried.")
+    dates: int = Field(description="Due dates of each start.")
+    return_is_yearly: bool
+    worst: PlanStartMonthView
+    best: PlanStartMonthView
+    lump_sum_better: int = Field(
+        description="Start months in which the whole amount at once ended higher."
+    )
+    note: str
+
+
 class PlanReplayView(BaseModel):
     """The plan's own terms over past prices, beside cash and a benchmark."""
 
@@ -510,6 +533,9 @@ class PlanReplayView(BaseModel):
     cash: PlanOutcomeView
     benchmark: PlanOutcomeView | None = None
     curve: list[PlanReplayPoint] = Field(default_factory=list)
+    start_months: PlanStartMonthsView | None = Field(
+        default=None, description="Null when the range is too short to compare start months."
+    )
     notes: list[str] = Field(default_factory=list)
 
 

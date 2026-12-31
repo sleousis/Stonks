@@ -8,13 +8,15 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Path, Query, Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.mounts import Mount
+from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
 from stonks.app.plan_views import (
     PlanAnswer,
@@ -51,6 +53,14 @@ class PlanActionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["pause", "resume", "skip", "end"]
+
+
+class PlanReplayAsk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start: date | None = Field(default=None, description="5 years before the end by default.")
+    end: date | None = Field(default=None, description="Today by default.")
+    benchmark: str | None = Field(default=None, max_length=40)
 
 
 class PlanRunRequest(BaseModel):
@@ -174,6 +184,30 @@ def replay_plan(
     """The plan's own terms over past prices (5 years by default), beside the
     same deposits kept in cash and put into `benchmark`."""
     return services.plans.replay(principal, plan_id, start=start, end=end, benchmark=benchmark)
+
+
+@router.post(
+    "/{plan_id}/replay",
+    **JOB_CREATED,
+    operation_id="replayStrategyPlan",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def replay_strategy_plan(
+    plan_id: PlanId,
+    body: PlanReplayAsk,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+) -> Job:
+    """Replay a plan on a followed strategy: a backtest of the strategy that
+    gets the plan's amount on each due date. It is a test like any other: it
+    stops at the strategy's practice end and seeing it counts as a look.
+    `money` of `GET /api/lab/backtests/{job_id}/result` says what became of
+    the money."""
+    request = services.plans.strategy_replay(
+        principal, plan_id, start=body.start, end=body.end, benchmark=body.benchmark
+    )
+    return accepted(services.lab.submit_backtest(request, owner_id=principal.user_id), response)
 
 
 @router.post(

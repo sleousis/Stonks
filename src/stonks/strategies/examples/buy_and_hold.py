@@ -8,12 +8,15 @@ we buy; thereafter we sit.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Any
+
+import numpy as np
 
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Order, Portfolio
 from stonks.strategies.base import BaseStrategy
+from stonks.strategies.block import constant_block
 
 
 class BuyAndHold(BaseStrategy):
@@ -57,6 +60,13 @@ class BuyAndHold(BaseStrategy):
 
     def estimate_return(self, ticker: str, as_of: date, lake: Any) -> float | None:
         return 1.0 if ticker == self.params["ticker"] else None
+
+    def score_block(
+        self, tickers: Sequence[str], stamps: Sequence[datetime], lake: Any
+    ) -> dict[str, np.ndarray]:
+        """:meth:`estimate_return` for every ticker and stamp at once
+        (REQ-LEAD-SPEED-5)."""
+        return constant_block(tickers, stamps, {str(self.params["ticker"]): 1.0})
 
     def decide(
         self,

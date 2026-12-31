@@ -10,10 +10,17 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from stonks.accounts import Role
 from stonks.backtest.costs import FixedCostModel
 from stonks.backtest.plan_replay import LUMP_SUM_NOTE, plan_step, replay_plan, start_months
-from stonks.portfolio.contributions import PlanLedger, allocate_contribution
+from stonks.plans.runner import carried, run_plans
+from stonks.plans.sizing import BuyRules, size_lines
+from stonks.portfolio.contributions import PlanLedger
 from stonks.portfolio.lots import LotSettings
+from stonks.scheduling.calendar import get_calendar
+from stonks.store.state import SqliteState
+from tests.integration.auth.helpers import add_user
+from tests.unit.plan_helpers import FakeBook, make_plan
 
 WHOLE = LotSettings(profile="whole_shares").rule()
 MIX = {"A.US": 0.6, "B.US": 0.4}
@@ -43,36 +50,74 @@ def closes(days: pd.DatetimeIndex, seed: int = 7) -> pd.DataFrame:
 # ---- SIM-1: the same code as the real plan ---------------------------------------------
 
 
-def test_a_replay_gives_the_same_orders_as_the_plan_step_with_the_same_inputs():
-    prices = closes(business_days(date(2024, 1, 1), date(2024, 12, 31)))
-    dates = monthly(date(2024, 1, 15), 12)
-    cost = FixedCostModel(fee_per_trade=1.0)
-    replay = replay_plan(
-        prices, due_dates=dates, amount=500.0, targets=MIX, lots=WHOLE, cost_model=cost
+@pytest.fixture
+def state(tmp_path):
+    path = tmp_path / "state.sqlite"
+    with SqliteState(path) as s:
+        s.migrate()
+    owner = add_user(path, "pat@example.com", Role.TRADER)
+    with SqliteState(path) as s:
+        s.owner = owner  # type: ignore[attr-defined]
+        yield s
+
+
+@pytest.mark.parametrize("fee", [0.0, 1.0])
+@pytest.mark.parametrize("cadence", ["monthly", "weekly"])
+def test_a_replay_gives_the_orders_and_the_carried_money_of_the_plans_own_run(state, fee, cadence):
+    """REQ-LEAD-SIM-1: the plan's run (``run_plans``) works every session of
+    seven months, the replay the same months at once."""
+    sessions = [s.date for s in get_calendar("XNYS").sessions(date(2026, 1, 2), date(2026, 7, 31))]
+    prices = closes(pd.DatetimeIndex(sessions)).rename(columns={"A.US": "AAA.US", "B.US": "BBB.US"})
+    prices.loc[: pd.Timestamp(date(2026, 3, 20)), "BBB.US"] = np.nan  # listed later
+    mix = {"AAA.US": 0.6, "BBB.US": 0.4}
+    rules = BuyRules(lots=WHOLE, cost_model=FixedCostModel(fee_per_trade=fee))
+    plan = make_plan(
+        state,
+        today=date(2026, 1, 2),
+        first_date=date(2026, 1, 17),  # a Saturday, and the Monday after is a holiday
+        cadence=cadence,
+        amount=430.0,
+        acts="auto",
+        target={"kind": "mix", "weights": mix},
     )
-    assert len(replay.dates) == 12
+    book = FakeBook({}, buy_rules=rules, fee=fee)
+    for day in sessions:
+        row = prices.loc[pd.Timestamp(day)]
+        book.quotes = {t: float(row[t]) for t in mix if np.isfinite(row[t])}
+        run_plans(state, book, day)
 
-    # the real plan works each date the same way: its ledger, today's prices
-    ledger = PlanLedger()
-    expected = []
-    for worked in replay.dates:
-        row = prices.loc[pd.Timestamp(worked.traded)].to_dict()
-        step = plan_step(500.0, ledger=ledger, targets=MIX, prices=row, lots=WHOLE, cost_model=cost)
-        ledger.record(worked.due, 500.0, step.fills())
-        expected += step.orders(as_of=worked.traded, strategy_id="plan")
-    assert replay.orders == expected
-    assert [o.side for o in replay.orders] == ["buy"] * len(replay.orders)
+    dues = [
+        date.fromisoformat(r["due_date"])
+        for r in state.sql("SELECT due_date FROM invest_plan_dates ORDER BY due_date")
+    ]
+    assert len(dues) >= 7
+    replay = replay_plan(
+        prices, due_dates=dues, amount=430.0, targets=mix, lots=WHOLE, cost_model=rules.cost_model
+    )
+    real = [
+        (r["due_date"], r["ticker"], r["filled_shares"])
+        for r in state.sql(
+            "SELECT due_date, ticker, filled_shares FROM invest_plan_lines"
+            " WHERE status = 'ordered' ORDER BY due_date, ticker"
+        )
+    ]
+    replayed = sorted(
+        (d.due.isoformat(), o.ticker, o.quantity) for d in replay.dates for o in d.orders
+    )
+    assert replayed == real
+    assert {t for _, t, _ in real} == set(mix)
+    assert float(replay.carried) == carried(state, plan.id, "paper")
+    out = [r["carried_out"] for r in state.sql("SELECT * FROM invest_plan_dates ORDER BY due_date")]
+    assert [float(d.entry.carried_out) for d in replay.dates] == out
 
 
-def test_the_plan_step_is_the_one_allocator_of_new_money():
+def test_the_plan_step_is_the_plans_own_split_of_new_money():
     ledger = PlanLedger()
     ledger.record(date(2024, 1, 2), 250.0, [("A.US", 2.0, 100.0, 0.0)])  # carries 50
     prices = {"A.US": 100.0, "B.US": 50.0}
-    step = plan_step(250.0, ledger=ledger, targets=MIX, prices=prices, lots=WHOLE)
-    direct = allocate_contribution(
-        250.0, targets=MIX, positions={"A.US": 2.0}, prices=prices, carry=50.0, lots=WHOLE
-    )
-    assert step == direct
+    rules = BuyRules(lots=WHOLE)
+    step = plan_step(250.0, ledger=ledger, targets=MIX, prices=prices, rules=rules)
+    assert step == size_lines(300.0, MIX, prices, {"A.US": 2.0}, amount=250.0, rules=rules)
 
 
 def test_a_closed_due_date_buys_on_the_next_price_day():
@@ -191,6 +236,7 @@ def test_start_months_name_the_worst_and_best_start_and_the_lump_sum_note():
     assert result.worst is not None and result.best is not None
     assert result.worst.money_return < result.best.money_return
     assert result.worst.month.startswith("2020")
+    assert result.dates == 12
     assert result.note == LUMP_SUM_NOTE
     assert "at once" in result.note
     # in a rising year putting it all in at once ended higher
@@ -221,3 +267,36 @@ def test_a_start_month_sweep_is_bounded():
             amount=1.0,
             targets={"A.US": 1.0},
         )
+
+
+def test_the_plan_page_compares_starts_that_run_equally_long():
+    """REQ-LEAD-SIM-3: over three years each start runs for one year of
+    dates, and the worst start is the one before the prices stood still."""
+    from stonks.app.plan_previews import _start_months
+    from stonks.plans.terms import PlanTerms
+
+    days = pd.date_range("2022-01-03", "2024-12-31", freq="B")
+    # flat for a year and a half, then up every day
+    price = [100.0 + max(0, i - 390) * 0.2 for i in range(len(days))]
+    closes = pd.DataFrame({"AAA.US": price}, index=days)
+    terms = PlanTerms.model_validate(
+        {
+            "name": "One fund",
+            "amount": 500.0,
+            "currency": "USD",
+            "cadence": "monthly",
+            "first_date": date(2024, 1, 15),
+            "target": {"kind": "mix", "weights": {"AAA.US": 1.0}},
+        }
+    )
+    view = _start_months(closes, terms, {"amount": 500.0, "targets": {"AAA.US": 1.0}})
+    assert view is not None
+    assert view.dates == 12 and view.return_is_yearly is False
+    assert view.worst.month < view.best.month
+    assert view.worst.money_return == pytest.approx(0.0, abs=1e-6)
+    assert view.best.money_return > 0.05
+    assert 0 < view.lump_sum_better < view.tried
+    assert view.note == LUMP_SUM_NOTE
+    assert (
+        _start_months(closes.iloc[:200], terms, {"amount": 1.0, "targets": {"AAA.US": 1.0}}) is None
+    )

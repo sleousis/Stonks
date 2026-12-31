@@ -773,6 +773,9 @@ class FairTests:
         currency = getattr(request, "account_currency", None)
         if currency:  # left out when not asked for, so an earlier look still matches
             body["currency"] = currency
+        deposits = getattr(request, "deposits", None)
+        if deposits:  # the same rule with money added shows other figures
+            body["deposits"] = [[str(d.day), d.amount] for d in deposits]
         text = json.dumps(body, sort_keys=True, default=str)
         return hashlib.sha256(text.encode()).hexdigest()[:32]
 

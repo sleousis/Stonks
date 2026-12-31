@@ -1,4 +1,5 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -9,6 +10,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { activeLanguage } from '../../core/i18n/language';
 import { loadGreek } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
+import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { PREVIEW_DEBOUNCE_MS } from './plan-preview';
@@ -641,6 +643,15 @@ describe('PlanPage', () => {
       plan: { ...out, name: 'plan', value: 2600, money_return: 0.081 },
       cash: { ...out, name: 'cash', value: 2400, money_return: 0, worst_fall: 0 },
       benchmark: null,
+      start_months: {
+        tried: 48,
+        dates: 24,
+        return_is_yearly: true,
+        worst: { month: '2022-01', money_return: 0.012, lump_sum_better: false },
+        best: { month: '2023-10', money_return: 0.194, lump_sum_better: true },
+        lump_sum_better: 31,
+        note: 'Putting the whole amount in at once has often done better.',
+      },
       curve: [],
       notes: [
         'Past prices, with splits and dividends counted in. The past does not say what comes next.',
@@ -654,6 +665,59 @@ describe('PlanPage', () => {
     expect(rows[0]).toContain('This plan');
     expect(rows[0]).toContain('8.1%');
     expect(rows[1]).toContain('Kept in cash');
+    const starts = el.querySelector('app-plan-replay .starts')!.textContent!.replace(/\s+/g, ' ');
+    expect(starts).toContain('January 2022 1.2%');
+    expect(starts).toContain('October 2023 19.4%');
+    expect(starts).toContain('31 of 48 months');
+    expect(starts).toContain('Putting the whole amount in at once');
+  });
+
+  it('replays a plan on a strategy as a counted test with its deposits', async () => {
+    const jobs = TestBed.inject(JobsService);
+    const track = vi.spyOn(jobs, 'track').mockReturnValue({
+      jobId: 'job_1',
+      event: signal(null),
+      status: signal('running'),
+      progress: signal(0.5),
+      message: signal(null),
+      error: signal(null),
+      errorDetail: signal(null),
+      done: signal(false),
+      finished: Promise.resolve({ status: 'succeeded' }),
+      stop: () => undefined,
+    } as unknown as ReturnType<JobsService['track']> & JobHandle);
+    const terms = {
+      ...plan().terms,
+      target: { kind: 'strategy' as const, strategy_id: 'momentum_1' },
+    };
+    const el = await render(plan({ terms }));
+    expect(el.querySelector('app-plan-replay')!.textContent).toContain(
+      'counts as one more look at its results',
+    );
+    button(el, 'Replay the past').click();
+    const asked = await nextRequest(http, '/api/plans/pln_1/replay', 'POST');
+    expect(asked.request.body.start).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    asked.flush({ id: 'job_1', kind: 'backtest', status: 'queued', progress: 0 });
+    const out = { name: 'x', deposited: 1200, return_is_yearly: false, worst_fall: -0.05 };
+    (await nextRequest(http, '/api/lab/backtests/job_1/result')).flush({
+      start: '2025-01-15',
+      end: '2025-06-30',
+      checks: { asked_end: '2026-01-31', n_checks: 3 },
+      benchmark: null,
+      money: {
+        deposits: 6,
+        strategy: { ...out, value: 1290, money_return: 0.075 },
+        cash: { ...out, value: 1200, money_return: 0, worst_fall: 0 },
+        benchmark: null,
+      },
+    });
+    await settle();
+    expect(track).toHaveBeenCalledWith('job_1', expect.anything());
+    const text = el.querySelector('app-plan-replay')!.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('Dates worked: 6');
+    expect(text).toContain('7.5%');
+    expect(text).toContain('Later months are kept back for the final check of the strategy.');
+    expect(el.querySelector('app-plan-replay .starts')).toBeNull();
   });
 
   it('reads in Greek', async () => {

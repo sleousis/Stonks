@@ -235,6 +235,7 @@ API's answer. The full `outputSchema` of each tool is in `mcp-tools.json`.
 | [`register_draft`](#register_draft) | guarded | yes |
 | [`reject_model_version`](#reject_model_version) | guarded | yes |
 | [`replay_plan`](#replay_plan) | read | no |
+| [`replay_strategy_plan`](#replay_strategy_plan) | job | no |
 | [`retire_strategy`](#retire_strategy) | guarded | yes |
 | [`retrain_models`](#retrain_models) | guarded | yes |
 | [`risk_snapshots`](#risk_snapshots) | read | no |
@@ -3566,6 +3567,24 @@ Adds: `preview`, `outside_text`, `truncated`.
 |-------|------|----------|---------|-------------|
 | `draft_id` | string | yes |  | a Studio draft id from list_drafts |
 | `own` | list[string] \| null | no | `null` | up to 5 tickers of your own to add |
+
+### `replay_strategy_plan`
+
+Queue the replay of a plan on a followed strategy: a backtest of
+the strategy that gets the plan's amount on each due date. It counts
+as a test of the strategy. Use wait_for_job, then read `money`. A
+plan on a fixed mix uses replay_plan.
+
+Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
+
+Adds: `preview`, `truncated`.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+| `start` | string \| null | no | `null` | YYYY-MM-DD, default 5 years ago |
+| `end` | string \| null | no | `null` | YYYY-MM-DD, default today |
+| `benchmark` | string \| null | no | `null` | one ticker to compare with |
 
 ### `run_backtest`
 

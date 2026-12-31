@@ -611,7 +611,8 @@ def with_trades(
         trades,
         fills,
         equity_dates=report.equity_dates,
-        equity_curve=report.equity_curve,
+        # turnover and cost drag are shares of what the book was worth
+        equity_curve=report.value_curve or report.equity_curve,
         reference_price=reference_price,
     )
     # Tulchinsky's daily turnover, on the curve's own calendar (RS-32).

@@ -89,3 +89,5 @@ The `plans` job runs 43 minutes after the close, before the trading run ([operat
 ## In the code
 
 `src/stonks/plans/` holds the terms, the schedule and the runner. `src/stonks/app/plans.py` is the service behind the API, the CLI and MCP. The buying step is `allocate_contribution` in `src/stonks/portfolio/contributions.py`, and the replay uses the same one.
+
+A plan on a followed strategy only adds money, so its replay is a backtest of the strategy that gets the plan's amount on every due date (`src/stonks/app/plan_strategy_replay.py`). It counts as a test of the strategy and stops at its practice end. The return of such a backtest leaves the deposits out, and `money` in its result is the return on what was put in.

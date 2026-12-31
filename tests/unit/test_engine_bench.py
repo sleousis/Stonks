@@ -11,7 +11,7 @@ from tools.engine_bench import cli
 from tools.engine_bench.cases import CASES, CostRule
 from tools.engine_bench.compare import VALUE_TOLERANCE, EngineResult, compare, trade_digest
 from tools.engine_bench.data import read_bars, stamps, write_bars
-from tools.engine_bench.engines import engines
+from tools.engine_bench.engines import engines, nautilus
 from tools.engine_bench.rule import Trade, run_rule
 
 REQUIRED = ("stonks", "nautilus", "lean")
@@ -115,11 +115,43 @@ def test_engines_are_discovered_in_table_order():
     assert list(engines())[:3] == ["stonks", "nautilus", "lean"]
 
 
-def test_an_engine_without_an_adapter_says_why():
+def test_an_engine_that_cannot_run_says_why():
     registry = engines()
-    for name in ("nautilus", "lean"):
-        assert registry[name].missing()
+    assert registry["lean"].missing()
     assert registry["stonks"].missing() is None
+
+
+def test_nautilus_runs_only_in_its_pinned_version(monkeypatch):
+    engine = nautilus.NautilusEngine()
+    monkeypatch.setattr(nautilus.importlib.util, "find_spec", lambda _name: None)
+    assert f"nautilus_trader=={nautilus.PINNED}" in (engine.missing() or "")
+    monkeypatch.setattr(nautilus.importlib.util, "find_spec", lambda _name: object())
+    monkeypatch.setattr(nautilus, "package_version", lambda _name: "9.9.9")
+    assert "9.9.9" in (engine.missing() or "")
+    monkeypatch.setattr(nautilus, "package_version", lambda _name: nautilus.PINNED)
+    assert engine.missing() is None
+
+
+@pytest.mark.skipif(
+    engines()["nautilus"].missing() is not None, reason="the pinned NautilusTrader is not installed"
+)
+@pytest.mark.parametrize(
+    ("case_id", "scale"), [("daily_ma", 0.03), ("minute_ma", 0.02), ("sweep", 0.004)]
+)
+def test_nautilus_makes_the_trades_of_the_written_rule(tmp_path, case_id, scale):
+    """Run with ``uv run --with nautilus_trader==<PINNED> pytest``."""
+    case = CASES[case_id].scaled(scale)
+    cost = CostRule(fee_per_order=1.0)
+    bars = write_bars(case, tmp_path / "bars")
+    engine = engines()["nautilus"]
+    engine.prepare(case, bars, tmp_path / "work")
+    runs = engine.run(case, tmp_path / "work", cost)
+    assert len(runs) == len(case.trial_params())
+    for run, (fast, slow) in zip(runs, case.trial_params(), strict=True):
+        expected = run_rule(case, read_bars(bars), cost, fast, slow)
+        assert len(expected.trades) > 4
+        assert run.trades == expected.trades
+        assert run.final_value == pytest.approx(expected.final_value, rel=VALUE_TOLERANCE)
 
 
 @pytest.mark.parametrize("case_id", ["daily_ma", "minute_ma"])

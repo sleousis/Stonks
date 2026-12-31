@@ -337,16 +337,14 @@ import {
         </div>
       </section>
 
-      @if (p.terms.target.kind === 'mix') {
-        <section *appSection class="page-section" aria-labelledby="replay-title">
-          <header class="section-head">
-            <h2 id="replay-title">{{ 'How it would have gone' | t }}</h2>
-          </header>
-          <div class="section-body">
-            <app-plan-replay [plan]="p" />
-          </div>
-        </section>
-      }
+      <section *appSection class="page-section" aria-labelledby="replay-title">
+        <header class="section-head">
+          <h2 id="replay-title">{{ 'How it would have gone' | t }}</h2>
+        </header>
+        <div class="section-body">
+          <app-plan-replay [plan]="p" />
+        </div>
+      </section>
     }
   `,
   styles: `

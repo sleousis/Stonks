@@ -33,6 +33,8 @@ from stonks.app.plan_views import (
     PlanReplayPoint,
     PlanReplayView,
     PlanSavingView,
+    PlanStartMonthsView,
+    PlanStartMonthView,
     PlanWeightView,
     PlanWholeFundView,
     aware,
@@ -43,7 +45,7 @@ from stonks.plans import runner
 from stonks.plans.books import AT_BROKER, PlanBook, plan_book
 from stonks.plans.drift import Drift, mix_drift
 from stonks.plans.runner import PlanRow
-from stonks.plans.schedule import due_dates, next_due, open_day
+from stonks.plans.schedule import due_date, due_dates, next_due, open_day
 from stonks.plans.sizing import (
     MAX_SAVING_DATES,
     REASONS,
@@ -64,6 +66,7 @@ __all__ = [
     "drift_view",
     "next_lines",
     "own_plan_view",
+    "plan_rhythm",
     "preview_terms",
     "rebalance",
     "replay",
@@ -587,12 +590,14 @@ def replay(
     end: date | None,
     benchmark: str | None,
 ) -> PlanReplayView:
+    import pandas as pd
+
     from stonks.backtest.plan_replay import replay_plan
 
     terms = plan.terms
     if not isinstance(terms.target, MixTarget):
         raise ValidationError(
-            "a plan on a strategy only adds money. Run a backtest of the strategy instead"
+            "a plan on a strategy is replayed as a backtest of the strategy, which runs as a job"
         )
     last = min(end or today, today)
     first = start or last - timedelta(days=365 * REPLAY_YEARS)
@@ -612,25 +617,24 @@ def replay(
     dues = [
         d
         for d in due_dates(
-            _rhythm(terms.first_date, first, terms.cadence), terms.cadence, first, last
+            plan_rhythm(terms.first_date, first, terms.cadence), terms.cadence, first, last
         )
         if d >= begin
     ]
     if not dues:
         raise ConflictError("no due date falls in this range")
     rules = _page_rules(actions, plan, "paper")
+    how = {
+        "amount": terms.amount,
+        "targets": terms.target.weights,
+        "lots": rules.lots,
+        "asset_classes": rules.asset_classes,
+        "cost_model": rules.cost_model,
+    }
     try:
-        out = replay_plan(
-            closes,
-            due_dates=dues,
-            amount=terms.amount,
-            targets=terms.target.weights,
-            lots=rules.lots,
-            asset_classes=rules.asset_classes,
-            cost_model=rules.cost_model,
-            benchmark=bench,
-            end=last,
-        )
+        out = replay_plan(closes, due_dates=dues, benchmark=bench, end=last, **how)
+        since = closes.loc[closes.index >= pd.Timestamp(begin)]
+        months = _start_months(since, terms, how)
     except ValueError as exc:
         raise ValidationError(str(exc)) from None
     notes = [
@@ -652,11 +656,52 @@ def replay(
         cash=_outcome(out.cash, terms.currency),
         benchmark=_outcome(out.benchmark, terms.currency) if out.benchmark is not None else None,
         curve=_curve(out, terms.currency),
+        start_months=months,
         notes=notes,
     )
 
 
-def _rhythm(anchor: date, before: date, cadence: str) -> date:
+#: Due dates a year.
+_PER_YEAR = {"weekly": 52, "monthly": 12, "quarterly": 4}
+#: The longest run of each start month, in years.
+MAX_START_YEARS = 10
+
+
+def _start_months(closes: Any, terms: PlanTerms, how: Mapping[str, Any]) -> Any:
+    """The worst and best month to have started in (REQ-LEAD-SIM-3): each
+    start runs for half the range, in whole years, so every start has the
+    same number of dates and at least half the range to start in."""
+    from stonks.backtest.plan_replay import start_months
+
+    days = (closes.index[-1] - closes.index[0]).days
+    years = min(max(int(days / 365.25 / 2), 1), MAX_START_YEARS)
+    n = years * _PER_YEAR[terms.cadence]
+    found = start_months(
+        closes, schedule=lambda first: [due_date(first, terms.cadence, i) for i in range(n)], **how
+    )
+    if found.worst is None or found.best is None or len(found.tried) < 2:
+        return None
+
+    def view(month: Any) -> PlanStartMonthView:
+        return PlanStartMonthView(
+            month=month.month,
+            money_return=month.money_return,
+            lump_sum_better=month.lump_sum_better,
+        )
+
+    return PlanStartMonthsView(
+        tried=len(found.tried),
+        dates=found.dates,
+        # one year of dates spans under a year, two years of them over one
+        return_is_yearly=years > 1,
+        worst=view(found.worst),
+        best=view(found.best),
+        lump_sum_better=found.lump_sum_better,
+        note=found.note,
+    )
+
+
+def plan_rhythm(anchor: date, before: date, cadence: str) -> date:
     """A date of the plan's own rhythm on or before ``before``: whole weeks
     back for a weekly plan, else whole years back, which keep the day of
     the month and the quarter."""

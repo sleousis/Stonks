@@ -8,7 +8,7 @@ person applies in the web app (REQ-LEAD-EASE-3)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import typer
@@ -357,6 +357,63 @@ def rebalance(plan_id: str = _PLAN, user: str = _USER, as_json: bool = JSON_FLAG
         _say("tax is not known: you bought these shares at your own broker")
 
 
+def _outcomes(rows: Iterable[tuple[str, Any]]) -> None:
+    """Where the same money ended, one row for each way."""
+    table = Table()
+    for col in ("", "put in", "worth", "return on money", "worst fall"):
+        table.add_column(col)
+    for name, o in rows:
+        if o is None:
+            continue
+        yearly = " a year" if o.return_is_yearly else ""
+        table.add_row(
+            name,
+            f"{o.deposited:,.2f}",
+            f"{o.value:,.2f}",
+            f"{o.money_return:.1%}{yearly}" if o.money_return is not None else "-",
+            f"{o.worst_fall:.1%}" if o.worst_fall is not None else "-",
+        )
+    console.print(table)
+
+
+def _strategy_replay(
+    context: Any,
+    service: Any,
+    person: Any,
+    plan_id: str,
+    start: str | None,
+    end_day: str | None,
+    benchmark: str | None,
+    as_json: bool,
+) -> None:
+    """A plan on a followed strategy: a backtest of it with the plan's
+    deposits, counted like any other test of the strategy."""
+    from stonks.app.plan_strategy_replay import replay_now
+
+    request = call(
+        lambda: service.strategy_replay(
+            person,
+            plan_id,
+            start=parse_day(start, "--start") if start else None,
+            end=parse_day(end_day, "--end") if end_day else None,
+            benchmark=benchmark,
+        )
+    )
+    result = call(lambda: replay_now(context, request, owner_id=person.user_id))
+    if as_json:
+        print_json(result)
+        return
+    money = result.money
+    if money is None:
+        _say("the strategy had no prices to trade on in this range")
+        return
+    _say(f"{money.deposits} dates from {result.start} to {result.end}")
+    names = ("this plan", "kept in cash", result.benchmark.name if result.benchmark else "")
+    _outcomes(zip(names, (money.strategy, money.cash, money.benchmark), strict=True))
+    if result.checks is not None:
+        _say(f"Checks of this strategy so far: {result.checks.n_checks}")
+
+
 @app.command("replay")
 def replay(
     plan_id: str = _PLAN,
@@ -368,6 +425,10 @@ def replay(
 ) -> None:
     """The plan's own terms over past prices, beside cash and a benchmark."""
     context, service = _service()
+    person = person_principal(context, user)
+    if call(lambda: service.get(person, plan_id)).terms.target.kind == "strategy":
+        _strategy_replay(context, service, person, plan_id, start, end_day, benchmark, as_json)
+        return
     view = call(
         lambda: service.replay(
             person_principal(context, user),
@@ -381,21 +442,19 @@ def replay(
         print_json(view)
         return
     _say(f"{view.dates} dates from {view.start} to {view.end}")
-    table = Table()
-    for col in ("", "put in", "worth", "return on money", "worst fall"):
-        table.add_column(col)
-    for o in (view.plan, view.cash, view.benchmark):
-        if o is None:
-            continue
-        yearly = " a year" if o.return_is_yearly else ""
-        table.add_row(
-            o.name,
-            f"{o.deposited:,.2f}",
-            f"{o.value:,.2f}",
-            f"{o.money_return:.1%}{yearly}" if o.money_return is not None else "-",
-            f"{o.worst_fall:.1%}" if o.worst_fall is not None else "-",
+    _outcomes((o.name, o) for o in (view.plan, view.cash, view.benchmark) if o is not None)
+    if (months := view.start_months) is not None:
+        yearly = " a year" if months.return_is_yearly else ""
+        _say(
+            f"started in {months.tried} different months, {months.dates} dates each:"
+            f" worst {months.worst.month} ({months.worst.money_return:.1%}{yearly}),"
+            f" best {months.best.month} ({months.best.money_return:.1%}{yearly})"
         )
-    console.print(table)
+        _say(
+            f"all the money at once ended higher in {months.lump_sum_better}"
+            f" of {months.tried} months"
+        )
+        _say(months.note)
     for note in view.notes:
         _say(note)
 

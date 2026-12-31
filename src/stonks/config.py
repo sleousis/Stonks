@@ -44,6 +44,7 @@ from stonks.ingest.quality_config import (
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel_settings import ParallelSettings
+from stonks.lab.rented.settings import RentedMachineSettings
 from stonks.lab.verify_settings import LabVerifySettings
 from stonks.lab.walk_forward_settings import WalkForwardConfig
 from stonks.lifecycle.settings import ModelLifecycleSettings
@@ -1014,6 +1015,8 @@ class LabSettings(BaseModel):
     #: ``[lab.offload]``: run heavy lab jobs in a separate worker process
     #: (roadmap 14.9). Env: ``STONKS_LAB_EXECUTOR``.
     offload: LabOffloadSettings = LabOffloadSettings()
+    #: ``[lab.rented]``: renting a machine for one run (REQ-LEAD-RENT-1). Off.
+    rented: RentedMachineSettings = RentedMachineSettings()
     #: ``[lab.verify]``: reruns from the stored manifest (roadmap 23.9).
     verify: LabVerifySettings = LabVerifySettings()
     #: ``[lab.limits]``: the largest run, backtest and sweep (owner LAB8).

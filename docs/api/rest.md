@@ -876,6 +876,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/plans/{plan_id}/drafts/{draft_id}/discard` | Discard Plan Draft | `portfolio.manage` |  | [PlanView](#planview) |
 | GET | `/api/plans/{plan_id}/rebalance` | Rebalance Plan | sign-in |  | [PlanRebalanceView](#planrebalanceview) |
 | GET | `/api/plans/{plan_id}/replay` | Replay Plan | sign-in |  | [PlanReplayView](#planreplayview) |
+| POST | `/api/plans/{plan_id}/replay` | Replay Strategy Plan | `lab.run` | [PlanReplayAsk](#planreplayask) | [Job](#job) |
 | POST | `/api/plans/{plan_id}/whole-fund` | Set Plan Whole Fund | `portfolio.manage` | [PlanWholeFundAnswer](#planwholefundanswer) | [PlanView](#planview) |
 
 ## platform endpoints
@@ -2134,6 +2135,17 @@ What a backtest's trades cost and which fee rules priced them.
 | `taxes` | list[[MarketTaxPaidView](#markettaxpaidview)] | no | Taxes markets took on the trades, such as UK stamp duty, largest first. They are in the total and not in the fees. |
 | `total` | number \| null | yes | Everything the trades cost. |
 
+### BacktestMoneyView
+
+The money of a backtest with deposits, beside the same deposits kept in cash and put into the benchmark (fractions, no costs).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | [MoneyOutcomeView](#moneyoutcomeview) \| null | no |  |
+| `cash` | [MoneyOutcomeView](#moneyoutcomeview) | yes |  |
+| `deposits` | integer | yes | Times money went in, the first included. |
+| `strategy` | [MoneyOutcomeView](#moneyoutcomeview) | yes |  |
+
 ### BacktestRequest
 
 Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member at some point in the window, delisted names included.
@@ -2143,6 +2155,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `account_currency` | string \| null | no |  |
 | `benchmark` | string \| null | no |  |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| [CostModelSettings](#costmodelsettings) \| null | no |  |
+| `deposits` | list[[Deposit](#deposit)] | no | Money added on set days, on top of `initial_cash`. Returns leave it out. |
 | `end` | date | yes |  |
 | `fee_per_trade` | number | no |  |
 | `initial_cash` | number | no |  |
@@ -2182,6 +2195,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `lots` | [LotView](#lotview) \| null | no |  |
 | `max_dd_duration_bars` | integer | no |  |
 | `max_drawdown` | number \| null | yes |  |
+| `money` | [BacktestMoneyView](#backtestmoneyview) \| null | no |  |
 | `no_trades` | [NoTradesView](#notradesview) \| null | no |  |
 | `profit_factor` | number \| null | yes |  |
 | `sharpe` | number \| null | yes |  |
@@ -4112,6 +4126,15 @@ The Deploys view for admins (REQ-OPS-CD-26). Every field is always present, so t
 | `rollback` | [RollbackOption](#rollbackoption) | yes |  |
 | `running` | [ReleaseRef](#releaseref) \| null | yes |  |
 | `state` | [DeployState](#deploystate) \| null | yes |  |
+
+### Deposit
+
+Money added to a backtest's book on the way.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes |  |
+| `day` | date | yes |  |
 
 ### DigestCategoryItem
 
@@ -8613,6 +8636,16 @@ The admin's model block (CHAT-MODEL-33).
 | `updated_at` | string | yes |  |
 | `version` | integer | yes |  |
 
+### MoneyOutcomeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `deposited` | number | yes |  |
+| `money_return` | number \| null | yes | Return on the money put in. |
+| `return_is_yearly` | boolean \| null | yes | False: a range shorter than a year. |
+| `value` | number | yes |  |
+| `worst_fall` | number \| null | yes |  |
+
 ### MonthlyICView
 
 | Field | Type | Required | Description |
@@ -10901,6 +10934,14 @@ The trades of a full rebalance of what the plan holds. Nothing is ordered: a pla
 | `tax_known` | boolean | yes | False: the plan has no tax lots for what you bought. |
 | `trades` | [RebalancePlanView](#rebalanceplanview) | yes |  |
 
+### PlanReplayAsk
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | string \| null | no |  |
+| `end` | date \| null | no | Today by default. |
+| `start` | date \| null | no | 5 years before the end by default. |
+
 ### PlanReplayPoint
 
 | Field | Type | Required | Description |
@@ -10928,6 +10969,7 @@ The plan's own terms over past prices, beside cash and a benchmark.
 | `notes` | list[string] | no |  |
 | `plan` | [PlanOutcomeView](#planoutcomeview) | yes |  |
 | `start` | date | yes |  |
+| `start_months` | [PlanStartMonthsView](#planstartmonthsview) \| null | no | Null when the range is too short to compare start months. |
 
 ### PlanRequest
 
@@ -10970,6 +11012,28 @@ A ticker whose one share costs more than the plan's amount.
 | `months` | integer | yes | The same as months. |
 | `price` | number | yes |  |
 | `ticker` | string | yes |  |
+
+### PlanStartMonthView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `lump_sum_better` | boolean | yes | The whole amount put in on the first date would have ended higher. |
+| `money_return` | number | yes | Return on the money put in. |
+| `month` | string | yes | YYYY-MM. |
+
+### PlanStartMonthsView
+
+The plan started in every month of the range (REQ-LEAD-SIM-3), each start run for the same number of dates.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `best` | [PlanStartMonthView](#planstartmonthview) | yes |  |
+| `dates` | integer | yes | Due dates of each start. |
+| `lump_sum_better` | integer | yes | Start months in which the whole amount at once ended higher. |
+| `note` | string | yes |  |
+| `return_is_yearly` | boolean | yes |  |
+| `tried` | integer | yes | Start months tried. |
+| `worst` | [PlanStartMonthView](#planstartmonthview) | yes |  |
 
 ### PlanStopView
 

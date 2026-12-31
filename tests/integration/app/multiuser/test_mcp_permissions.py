@@ -1090,6 +1090,10 @@ CASES: dict[str, Case] = {
     "get_plan": _c("GET", "/api/plans/{plan_id}", lambda i: {"plan_id": i["plan"]}),
     "list_plan_dates": _c("GET", "/api/plans/{plan_id}/dates", lambda i: {"plan_id": i["plan"]}),
     "replay_plan": _c("GET", "/api/plans/{plan_id}/replay", lambda i: {"plan_id": i["plan"]}),
+    # a mix has its own replay: 422 once the permission passed
+    "replay_strategy_plan": _c(
+        "POST", "/api/plans/{plan_id}/replay", lambda i: {"plan_id": i["plan"]}
+    ),
     "get_plan_rebalance": _c(
         "GET", "/api/plans/{plan_id}/rebalance", lambda i: {"plan_id": i["plan"]}
     ),

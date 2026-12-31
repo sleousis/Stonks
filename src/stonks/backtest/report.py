@@ -210,6 +210,12 @@ class BacktestReport:
     currency: str | None = None
     #: The other currencies whose shares were converted into it.
     converted_from: tuple[str, ...] = ()
+    #: What the book was worth on each date when money was added on the way
+    #: (``BacktestConfig.deposits``). ``equity_curve`` then has the money put
+    #: in taken out. ``None``: nothing was added.
+    value_curve: list[float] | None = None
+    #: ``(bar, amount)`` of the money added on the way.
+    deposits: tuple[tuple[datetime, float], ...] = ()
 
     @property
     def profit_factor(self) -> float:

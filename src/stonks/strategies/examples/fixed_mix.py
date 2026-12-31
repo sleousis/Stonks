@@ -21,7 +21,10 @@ stocks and 40% bonds.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
+
+import numpy as np
 
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Order, Portfolio
@@ -30,6 +33,7 @@ from stonks.portfolio.mix import FixedMix as MixTarget
 from stonks.portfolio.mix import fill_in
 from stonks.portfolio.orders import orders_from_targets
 from stonks.strategies.base import BaseStrategy
+from stonks.strategies.block import constant_block
 from stonks.strategies.examples._cross_section import session_cutoff
 
 NEVER = "never"
@@ -98,6 +102,13 @@ class FixedMix(BaseStrategy):
         """The name's share, so a portfolio that sizes by score keeps the
         proportions."""
         return self.mix.weights.get(ticker)
+
+    def score_block(
+        self, tickers: Sequence[str], stamps: Sequence[datetime], lake: Any
+    ) -> dict[str, np.ndarray]:
+        """:meth:`estimate_return` for every ticker and stamp at once
+        (REQ-LEAD-SPEED-5)."""
+        return constant_block(tickers, stamps, self.mix.weights)
 
     def decide(
         self,

@@ -3062,11 +3062,11 @@ mcp = "get_plan_rebalance"
 [[capability]]
 id = "plans.replay"
 domain = "portfolio"
-title = "A plan replayed over past prices, beside putting all the money in at once"
-routes = ["GET /api/plans/{plan_id}/replay"]
-console = "replayPlan"
+title = "A plan replayed over past prices, a plan on a strategy as a counted backtest with its deposits"
+routes = ["GET /api/plans/{plan_id}/replay", "POST /api/plans/{plan_id}/replay"]
+console = ["replayPlan", "replayStrategyPlan"]
 cli = "stonks plans replay"
-mcp = "replay_plan"
+mcp = ["replay_plan", "replay_strategy_plan"]
 
 [[capability]]
 id = "plans.run"

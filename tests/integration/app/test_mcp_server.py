@@ -275,6 +275,7 @@ READ_TOOLS = {
 # Not destructive: queue research jobs, or create / smoke-check a draft.
 JOB_TOOLS = {
     "run_backtest",
+    "replay_strategy_plan",
     "run_lab",
     "run_ingest",
     "run_signal_ic",

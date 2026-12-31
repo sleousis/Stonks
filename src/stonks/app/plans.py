@@ -34,7 +34,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, ClassVar, NoReturn
+from typing import TYPE_CHECKING, Any, ClassVar, NoReturn
 
 from stonks.accounts import NotFound, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
@@ -84,6 +84,9 @@ from stonks.plans.store import change_plan, create_plan, set_status, skip_next
 from stonks.plans.terms import MixTarget, PlanTerms, StrategyTarget
 from stonks.portfolio.plan_cash import MissedChoice
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.app.lab import BacktestRequest
 
 __all__ = [
     "DRAFT_ONLY",
@@ -287,6 +290,30 @@ class PlanService:
             return previews.replay(
                 self._ctx, self._actions(state), plan, self.today(), start, end, benchmark
             )
+
+    def strategy_replay(
+        self,
+        principal: Principal,
+        plan_id: str,
+        *,
+        start: date | None = None,
+        end: date | None = None,
+        benchmark: str | None = None,
+    ) -> BacktestRequest:
+        """The backtest that replays a plan on a followed strategy with the
+        plan's deposits (REQ-LEAD-SIM-4). The lab runs and counts it."""
+        from stonks.app.buyable import BuyableService
+        from stonks.app.plan_strategy_replay import strategy_replay_request
+
+        require(principal, Permission.LAB_RUN)
+        with self._ctx.state() as state:
+            plan = self._owned(state, principal, plan_id)
+            universe: list[str] = []
+            if isinstance(plan.terms.target, StrategyTarget):
+                universe = BuyableService(self._ctx).choices(state, plan.terms.target.strategy_id)
+        return strategy_replay_request(
+            plan.terms, universe, today=self.today(), start=start, end=end, benchmark=benchmark
+        )
 
     # ---- writes ------------------------------------------------------------------------
 

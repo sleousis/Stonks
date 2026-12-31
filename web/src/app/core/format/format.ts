@@ -310,6 +310,13 @@ export function formatDate(value: string | null | undefined): string {
   return dateFormat(wordsLocale(), { dateStyle: 'medium', timeZone: zone }).format(d);
 }
 
+/** A calendar month in words, from `2024-03`: "March 2024". */
+export function formatMonth(value: string): string {
+  const d = new Date(`${value}-01T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return value;
+  return dateFormat(wordsLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
+}
+
 /** Date and time in the preferred zone: "2026-09-26 14:05" or the locale's style. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return MISSING;

@@ -19,6 +19,7 @@ TOOLS = (
     "run_lab",
     "run_sweep",
     "run_backtest",
+    "replay_strategy_plan",
     "run_draft_backtest",
     "run_draft_lab",
     "get_job",
