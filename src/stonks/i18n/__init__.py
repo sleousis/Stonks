@@ -164,6 +164,12 @@ def _texts(part: Part, language: str) -> dict[str, str]:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
 
+def read_catalogues(part: Part) -> None:
+    """Read ``part`` in every language now, before a write transaction needs it."""
+    for language in languages():
+        catalogue(part, language)
+
+
 def translated(part: Part, text: str, language: str | None) -> str:
     """``text`` in ``language``, or unchanged when it has no such words."""
     if not text or language is None:

@@ -55,7 +55,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, get_args
 from urllib.parse import quote
 
-from stonks.i18n import translated
+from stonks.i18n import read_catalogues, translated
 from stonks.i18n.reader import reader_language
 from stonks.logging import get_logger
 from stonks.notify.amounts import MARKET_CATEGORIES, hide_amounts, hide_for_category
@@ -139,9 +139,11 @@ class NotificationRouter:
         ids: list[int] = []
         deduped: list[str] = []
         deliveries = 0
+        read_catalogues("notifications")
         with self._state.transaction():
             for user_id in self.resolve(event.audience):
                 book = self._book_for(user_id, event, live)
+                # transaction-io: the package's word lists, read before this block
                 out = self._publish_one(user_id, event, title, body, full, now, book)
                 if out is None:
                     deduped.append(user_id)

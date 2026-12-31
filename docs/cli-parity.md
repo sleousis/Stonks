@@ -471,10 +471,12 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/price-alerts/evaluate` | `stonks price-alerts run` |
 | `DELETE /api/price-alerts/{alert_id}` | `stonks price-alerts delete` |
 | `PATCH /api/price-alerts/{alert_id}` | - |
+| `POST /api/price-alerts/{alert_id}/restore` | - |
 | `DELETE /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions/status` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
+| `POST /api/push/subscriptions/{device_id}/restore` | - |
 | `POST /api/records/publishing/checks` | `stonks record publishing legal-check`, `stonks record publishing data-agreement` |
 | `PUT /api/records/publishing/switch` | `stonks record publishing switch` |
 | `POST /api/records/{record_id}/publish` | - |
@@ -491,6 +493,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PATCH /api/screener/screens/{screen_id}` | - |
 | `DELETE /api/screener/screens/{screen_id}/alert` | `stonks screener alert-delete` |
 | `PUT /api/screener/screens/{screen_id}/alert` | `stonks screener alert` |
+| `POST /api/screener/screens/{screen_id}/alert/restore` | - |
+| `POST /api/screener/screens/{screen_id}/restore` | - |
 | `POST /api/screener/size` | - |
 | `POST /api/screener/universes` | `stonks screener universe` |
 | `PUT /api/settings/system/{key}` | `stonks settings set` |
@@ -566,5 +570,6 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/watchlists` | - |
 | `DELETE /api/watchlists/{watchlist_id}` | - |
 | `PATCH /api/watchlists/{watchlist_id}` | - |
+| `POST /api/watchlists/{watchlist_id}/restore` | - |
 | `POST /api/watchlists/{watchlist_id}/tickers` | - |
 | `POST /api/whats-new/seen` | - |

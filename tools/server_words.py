@@ -215,7 +215,9 @@ def error_texts() -> Found:
     for path, tree in _trees().items():
         reader = _Reader(tree)
         for call, scope in _calls(tree):
-            if ast.unparse(call.func).split(".")[-1] not in family or not call.args:
+            name = ast.unparse(call.func).split(".")[-1]
+            # A SaidError is raised with its text in every language.
+            if name == "SaidError" or name not in family or not call.args:
                 continue
             said = [self_said for a in call.args if (self_said := reader.texts(a, scope))]
             found.add(_module(path), [t for s in said for t in s] if said else None)
