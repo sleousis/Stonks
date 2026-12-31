@@ -589,9 +589,11 @@ class AssistantService:
         self.slot: ModelSlot | None = slot
         #: "Answer now" flags of running turns, by conversation (CHAT-THINK-5).
         self._answer_now: dict[str, threading.Event] = {}
-        #: Chats with a turn of the deprecated message route running now. Such
-        #: a turn takes the person's one place, as a chat turn does.
-        self._open_turns: set[str] = set()
+        #: The chat of each turn of the deprecated message route running now,
+        #: by its "answer now" flag: a refused second turn in the same chat
+        #: takes away only its own entry. Such a turn takes the person's one
+        #: place, as a chat turn does.
+        self._open_turns: dict[threading.Event, str] = {}
         #: Set by ``Services.create``: that place is free again, so the
         #: person's next queued chat message may start.
         self.on_turn_end: Callable[[str], None] | None = None
@@ -599,7 +601,7 @@ class AssistantService:
         self.scheduled_place: ModelPlace | None = None
 
     def has_open_turn(self, conversation_id: str) -> bool:
-        return conversation_id in self._open_turns
+        return conversation_id in self._open_turns.values()
 
     def start(self) -> None:
         """Start the model slot (in the background; it never blocks startup)."""
@@ -905,7 +907,7 @@ class AssistantService:
             write_check = guard.write_limiter(principal.user_id, envelope, clock=self._clock)
             if conversation_id is not None:
                 self._answer_now[conversation_id] = stop
-                self._open_turns.add(conversation_id)
+                self._open_turns[stop] = conversation_id
             model = self.model_factory(cfg)
             bridge = self.bridge_factory(app, principal)
             loop = AgentLoop(
@@ -934,8 +936,7 @@ class AssistantService:
         finally:
             if conversation_id is not None and self._answer_now.get(conversation_id) is stop:
                 self._answer_now.pop(conversation_id, None)
-            if conversation_id is not None:
-                self._open_turns.discard(conversation_id)
+            self._open_turns.pop(stop, None)
             if ticket is not None:
                 ticket.release()
             if self.on_turn_end is not None:

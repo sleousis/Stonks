@@ -214,7 +214,15 @@ def test_a_message_sent_during_a_turn_of_the_old_route_starts_when_it_ends(
     sent = _send(client, alice["headers"], cid, "hello", "c-00000001").json()
     assert sent["queueItem"]["state"] == "waiting_other_chat"
     _sweep(client, services.assistant_chat)
-    assert store.running_turn(alice["id"]) is not None  # the sweep knows it runs
+    first = store.running_turn(alice["id"])
+    assert first is not None and first.conversation_id == old  # the sweep knows it runs
+    # a second question to the same chat is refused and changes nothing for the first
+    url = f"{API}/{old}/legacy-messages"
+    refused = client.post(url, json={"content": "again"}, headers=alice["headers"])
+    assert "Another answer is still running" in refused.text, refused.text
+    _sweep(client, services.assistant_chat)
+    still = store.running_turn(alice["id"])
+    assert still is not None and still.id == first.id
     gate.set()
     asking.join(20)
     assert got and got[0].status_code == 200
