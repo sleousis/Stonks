@@ -184,6 +184,27 @@ def test_an_approved_order_says_where_it_goes_and_stays_in_sight(browse, stack, 
     v.guard.assert_clean()
 
 
+def test_the_approval_of_a_run_shows_its_whole_deadline(browse, stack, viewport):
+    """The send-by time names the exchange's time too, which a phone cut off."""
+    v, pid = _trader(browse, stack, "run", viewport)
+    _tickets(stack, pid, ["AAA.US", "BBB.US"])
+
+    def ask(page: Page) -> None:
+        page.locator("section.run .run-head button").first.click()
+        sheet = page.get_by_role("dialog")
+        expect(sheet.locator(".ticket-lines")).to_contain_text("New York")
+        cut = sheet.locator(".ticket-lines").evaluate(
+            """list => [...list.querySelectorAll('dd')].filter(d =>
+              d.scrollWidth > d.clientWidth + 1 ||
+              d.getBoundingClientRect().right > list.getBoundingClientRect().right + 1
+            ).map(d => d.textContent.trim())"""
+        )
+        assert cut == []
+
+    _both_languages(v, "/orders/approvals", "approve-run", ask, axe="en")
+    v.guard.assert_clean()
+
+
 def test_the_plan_form_helps_at_once(browse, stack, viewport):
     v, pid = _trader(browse, stack, "plan", viewport)
 
