@@ -296,7 +296,7 @@ The live channel stays SSE with the existing 1 s poll fallback in `JobsService`.
 - Bar fill is cobalt (Stonks acting). Failed step tone is loss red. Stall note is the orange warning tone with a hairline all round. No brass anywhere, since no job moves money. A tick job on a live book still uses cobalt; the LIVE stamp elsewhere on the page carries the money signal.
 - The component is a section with hairline rows, not a card. The tree is indented 16 px per level, rows 36 px on desktop and 44 px on touch, status shown by a small glyph plus a text label for screen readers (done, running, waiting, failed, stopped, skipped).
 - On a phone nothing scrolls sideways: long labels and details wrap; counts and durations sit on a second line under 360 px.
-- No text under 11 px.
+- No text under 12 px.
 
 ## 7. State inventory
 

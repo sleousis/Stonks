@@ -2135,7 +2135,7 @@ assistant, the MCP tools and the guides for traders.
 
 `scripts/check-tokens.mjs` runs in the same lint. It fails on a raw colour,
 a pixel font size, a shadow or a layer number outside
-`src/styles/_tokens.scss`, and on text under 11 px.
+`src/styles/_tokens.scss`, and on text under 12 px.
 
 Names, not ids: `strategyDisplayName()` (`shared/strategy-names.ts`)
 turns `stocks_on_the_move_3fa9c21b` into "Stocks on the move 3fa9" (a
