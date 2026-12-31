@@ -42,7 +42,12 @@ class QuitRuleHook(PostTickHook):
             return load_history(lake, tickers, as_of, bars=bars)
 
         checks = apply_quit_rule(
-            ctx.state, closes, ctx.as_of, quit_settings(ctx.settings), registry=ctx.registry
+            ctx.state,
+            closes,
+            ctx.as_of,
+            quit_settings(ctx.settings),
+            system=ctx.settings,
+            registry=ctx.registry,
         )
         breached = [c.as_dict() for c in checks if c.breached]
         return {"quit_rule": breached} if breached else None

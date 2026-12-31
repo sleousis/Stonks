@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "Real money is marked the same way everywhere"
+el = "Τα πραγματικά χρήματα σημειώνονται παντού με τον ίδιο τρόπο"
+
+[body]
+en = "The page where you review strategies now says LIVE when any portfolio trades real money, not only when the main broker does. If Stonks can't check, it treats an approval as real money instead of calling it paper. The assistant's suggested orders follow the same rule."
+el = "Η σελίδα όπου ελέγχετε τις στρατηγικές δείχνει πλέον LIVE όταν έστω ένα χαρτοφυλάκιο συναλλάσσεται με πραγματικά χρήματα, όχι μόνο όταν το κάνει ο κύριος χρηματιστής. Αν το Stonks δεν μπορεί να το ελέγξει, θεωρεί ότι η έγκριση αφορά πραγματικά χρήματα. Το ίδιο ισχύει και για τις εντολές που προτείνει ο βοηθός."
