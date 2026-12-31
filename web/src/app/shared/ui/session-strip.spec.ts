@@ -476,6 +476,25 @@ describe('SessionStrip', () => {
     }
   });
 
+  it('keeps every word of a chip the rail may cut in its title (REQ-UX-SHELL-18)', async () => {
+    me.set(ADMIN);
+    overview.mockResolvedValue({ ...schedule(), running: false, market: MARKET });
+    status.set('unknown');
+    others.set([
+      { id: 9, kind: 'kill', scope: 'portfolio', halt: 'all', active: true } as HaltView,
+    ]);
+    const el = await renderEl();
+    const title = (chip: string) => el.querySelector(chip)!.getAttribute('title');
+    expect(title('.phase')).toContain(el.querySelector('.phase-label')!.textContent!.trim());
+    expect(title('.phase')).toContain(el.querySelector('.phase-event')!.textContent!.trim());
+    expect(title('.next.stopped')).toBe('Scheduler stopped: no run will fire');
+    expect(el.querySelector('.next.stopped .in-short')!.textContent!.trim()).toBe(
+      'Scheduler stopped',
+    );
+    expect(title('.unknown')).toBe('Halt state unknown');
+    expect(title('.others')).toBe(el.querySelector('.others .words')!.textContent!.trim());
+  });
+
   it('turns red while a kill switch is on and gives an admin the same resume ticket (F85)', async () => {
     me.set(ADMIN);
     active.set([{ id: 1, kind: 'kill', scope: 'global', halt: 'all', active: true } as HaltView]);

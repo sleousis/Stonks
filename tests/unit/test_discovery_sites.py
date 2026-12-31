@@ -331,7 +331,7 @@ def test_option_structures() -> None:
 
     got = structures.structures()
     assert list(got) == sorted(got) and len(got) >= 5
-    assert all(callable(fn) for fn in got.values())
+    assert all(s.name == name and callable(s.build) for name, s in got.items())
 
 
 def test_retention_rules() -> None:
