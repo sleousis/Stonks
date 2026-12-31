@@ -868,7 +868,8 @@ def list_flow_proposals(
     page: PageDep,
 ) -> Page[FlowProposal]:
     """The suggestions for a draft that wait for your answer, newest first."""
-    return page_of(_call(services, lambda s: s.proposals.open_for(draft_id, principal)), page)
+    waiting = _call(services, lambda s: s.proposals.open_for(draft_id, principal))
+    return page_of(waiting, page)
 
 
 @router.get("/proposals/{proposal_id}", response_model=FlowProposal, operation_id="getFlowProposal")
