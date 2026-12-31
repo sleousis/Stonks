@@ -62,7 +62,7 @@ interface Row {
             }
           </ul>
           @if (o.n_changes > o.changes.length) {
-            <p>{{ 'And {n} more changes.' | t: { n: o.n_changes - o.changes.length } }}</p>
+            <p>{{ 'More changes not listed here: {n}.' | t: { n: o.n_changes - o.changes.length } }}</p>
           }
         }
         @for (r of rows(); track r.sub.id) {

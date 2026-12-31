@@ -51,7 +51,7 @@ describe('NewerVersion (REQ-LEAD-LIB-7)', () => {
     expect([...el.querySelectorAll('li')].map((l) => l.textContent!.trim())).toEqual([
       '“lookback” went from 90 to 120.',
     ]);
-    expect(el.textContent).toContain('And 2 more changes.');
+    expect(el.textContent).toContain('More changes not listed here: 2.');
   });
 
   it('says so when the rules are the same or cannot be read', () => {
