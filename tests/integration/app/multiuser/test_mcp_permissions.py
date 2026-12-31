@@ -824,6 +824,11 @@ CASES: dict[str, Case] = {
         "/api/factors/tearsheets",
         lambda i: {"factor": "KMID", "universe": ["UP.US"]} | _WINDOW,
     ),
+    "run_factor_bench": _c(
+        "POST",
+        "/api/factors/bench",
+        lambda i: {"factors": "KMID", "universe": ["UP.US"]} | _WINDOW,
+    ),
     "run_rank_test": _c(
         "POST",
         "/api/factors/rank-tests",

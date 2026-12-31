@@ -266,7 +266,8 @@ def test_every_chat_tool_that_starts_a_job_records_it():
 
 def test_a_read_records_a_job_only_when_it_had_to_start_one():
     slow = {"job": {"id": "job_1"}, "next": "too slow for one call"}
-    for name in ("get_factor_values", "run_screen"):
+    reads = ("get_factor_values", "get_ranking_scores", "explain_ranking_score", "run_screen")
+    for name in reads:
         assert catalog.created_object(name, slow) == ("job", "job_1")
         assert catalog.created_object(name, {"id": "momentum_12_1"}) is None
 
