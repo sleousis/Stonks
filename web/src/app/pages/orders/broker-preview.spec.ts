@@ -1,5 +1,5 @@
 import type { FillView, ManualOrderResult } from '../../api/models';
-import { BROKER_NOTES, brokerCostLines, brokerQuoteLine } from './broker-preview';
+import { BROKER_NOTES, bookLines, brokerCostLines, brokerQuoteLine } from './broker-preview';
 import { feeInBookCurrency } from './fill-source';
 import { orderLines } from './manual-ticket.page';
 
@@ -83,6 +83,39 @@ describe('broker preview lines', () => {
     expect(value(lines, 'From the broker')).toContain('gives no cost or margin preview');
     expect(value(lines, 'Broker warning')).toBe('Order size is small');
     expect(value(lines, 'Margin change')).toBeUndefined();
+  });
+
+  const DEPTH = {
+    bid: 100.4,
+    ask: 100.6,
+    spread: 0.2,
+    spread_bps: 19.9,
+    levels: 3,
+    quantity: 5,
+    beyond: 0,
+    average_price: 100.65,
+    worst_price: 100.7,
+    cost: 0.75,
+    cost_bps: 14.9,
+    currency: 'USD',
+    as_of: '2026-04-02T15:00:00Z',
+  };
+
+  it('shows the spread and the cost through the order book (REQ-LEAD-TICK-5)', () => {
+    const lines = orderLines(result({ ...BROKER, depth: DEPTH }), 'Live book');
+    expect(value(lines, 'Spread')).toMatch(/0\.20, 19\.9 bps/);
+    expect(value(lines, 'Cost to fill now')).toMatch(/about .*0\.75, 14\.9 bps/);
+    expect(value(lines, 'Average fill price')).toMatch(/100\.65, the last part at .*100\.70/);
+    expect(value(lines, 'Not covered')).toBeUndefined();
+  });
+
+  it('says what the book cannot fill, and falls back to the normal lines without a book', () => {
+    const thin = bookLines(result({ ...BROKER, depth: { ...DEPTH, quantity: 3, beyond: 2 } }));
+    expect(value(thin, 'Not covered')).toContain('3 of 5');
+    expect(bookLines(result({ ...BROKER, depth: null }))).toEqual([]);
+    expect(bookLines(result(null))).toEqual([]);
+    const plain = orderLines(result({ ...BROKER, depth: null }), 'Live book');
+    expect(plain.map((l) => l.label)).toContain('Broker commission');
   });
 
   it('a paper order has no broker lines', () => {

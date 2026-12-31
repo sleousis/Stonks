@@ -1860,6 +1860,7 @@
      {
       "above": null,
       "below": null,
+      "can_try": false,
       "choices": [
        {
         "id": "drift",
@@ -1903,6 +1904,7 @@
      {
       "above": null,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 5,
       "help": {
@@ -1924,6 +1926,7 @@
      {
       "above": null,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 128,
       "help": null,
@@ -3180,6 +3183,7 @@
      {
       "above": null,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 60,
       "help": {
@@ -3201,6 +3205,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 0.08,
       "help": {
@@ -3222,6 +3227,7 @@
      {
       "above": null,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 0.01,
       "help": null,
@@ -3240,6 +3246,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": null,
       "help": {
@@ -3261,6 +3268,7 @@
      {
       "above": null,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": false,
       "help": {
@@ -3391,6 +3399,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 0.03,
       "help": {
@@ -3412,6 +3421,7 @@
      {
       "above": null,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 20,
       "help": {
@@ -3433,6 +3443,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 0.25,
       "help": {
@@ -3454,6 +3465,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 1.0,
       "help": {
@@ -3516,6 +3528,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 0.01,
       "help": {
@@ -3537,6 +3550,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 0.25,
       "help": {
@@ -3558,6 +3572,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 1.0,
       "help": {
@@ -3634,6 +3649,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 0.25,
       "help": {
@@ -3655,6 +3671,7 @@
      {
       "above": 0.0,
       "below": null,
+      "can_try": false,
       "choices": null,
       "default": 1.0,
       "help": {

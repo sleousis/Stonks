@@ -1,0 +1,11 @@
+kind = "new"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Keep every trade of a few tickers"
+el = "Κρατήστε κάθε συναλλαγή λίγων συμβόλων"
+
+[body]
+en = "Turn it on in System settings, choose up to 20 tickers, and Stonks keeps each of their trades, within a size and a number of days you set. You can also fetch past days of US shares. You see how much space and time it takes before it starts, and any stored day can be drawn second by second."
+el = "Ενεργοποιήστε το στις Ρυθμίσεις συστήματος, διαλέξτε έως 20 σύμβολα, και το Stonks κρατά κάθε συναλλαγή τους, μέσα σε ένα μέγεθος και έναν αριθμό ημερών που ορίζετε εσείς. Μπορείτε επίσης να λάβετε παλιές ημέρες για μετοχές των ΗΠΑ. Βλέπετε πόσο χώρο και χρόνο θέλει πριν ξεκινήσει, και κάθε αποθηκευμένη ημέρα σχεδιάζεται δευτερόλεπτο προς δευτερόλεπτο."

@@ -494,6 +494,39 @@ class QuoteSource(Protocol):
     def quotes(self, tickers: Sequence[str]) -> Mapping[str, Quote]: ...
 
 
+#: Most price levels a side that a book is read to, and most books read at
+#: once: a broker counts market depth against a small allowance (IBKR: three).
+MAX_DEPTH_LEVELS = 10
+MAX_DEPTH_TICKERS = 3
+
+
+@dataclass(frozen=True)
+class BookLevel:
+    price: float
+    size: float
+
+
+@dataclass(frozen=True)
+class OrderBook:
+    """The orders waiting at a market, the best price of each side first."""
+
+    ticker: str
+    bids: tuple[BookLevel, ...]
+    asks: tuple[BookLevel, ...]
+    #: When the broker last changed it.
+    as_of: datetime
+
+
+@runtime_checkable
+class DepthSource(Protocol):
+    """Optional capability: market depth from the login the broker trades
+    with (REQ-LEAD-TICK-5). At most :data:`MAX_DEPTH_TICKERS` books are open
+    at once and at most :data:`MAX_DEPTH_LEVELS` levels a side come back. A
+    ticker the login has no depth for is left out of the answer."""
+
+    def depth(self, tickers: Sequence[str]) -> Mapping[str, OrderBook]: ...
+
+
 @runtime_checkable
 class BorrowLocator(Protocol):
     """Optional capability: the broker's own borrow answer for short sales
@@ -567,6 +600,7 @@ CAPABILITIES: tuple[tuple[str, type], ...] = (
     ("what_if", MarginPreviewer),
     ("executions", ExecutionSource),
     ("quotes", QuoteSource),
+    ("depth", DepthSource),
     ("open_orders", OpenOrderSource),
     ("borrow", BorrowLocator),
     ("prefund", BatchFunder),

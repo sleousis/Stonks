@@ -10,7 +10,10 @@ Stonks' estimate:
   own currency and says which one;
 - the **latest quote** (bid, ask, last, and whether it is delayed) next to
   the lake's close the order was checked at. The quote is the one the live
-  safeguards just read, so the broker is asked once.
+  safeguards just read, so the broker is asked once;
+- the **order against the order book**, when the login has market depth: the
+  spread and what filling the order through the levels costs
+  (:mod:`stonks.execution.depth`).
 
 Each part is optional: a broker without the capability or a failed answer
 leaves its part out with a plain reason, and the preview still stands on
@@ -30,8 +33,10 @@ from stonks.execution.brokers.base import (
     LiveAccountState,
     MarginPreview,
     MarginPreviewer,
+    OrderBook,
     Quote,
 )
+from stonks.execution.depth import FillCost, fill_cost, read_book
 from stonks.fx import load_fx_rates
 from stonks.fx.units import instrument_currencies
 from stonks.logging import get_logger
@@ -78,6 +83,9 @@ class BrokerPreview:
     warning: str | None = None
     #: Why there is no what-if answer, in plain words.
     note: str | None = None
+    #: The order against the broker's order book, when the login has market
+    #: depth and the book is fresh (REQ-LEAD-TICK-5).
+    depth: FillCost | None = None
 
 
 def broker_preview(
@@ -93,8 +101,11 @@ def broker_preview(
     Sends nothing and never raises for a what-if that failed."""
     account = live.account if live is not None else None
     quote = live.quotes.get(order.ticker) if live is not None else None
+    book = read_book(broker, order.ticker)
     base = BrokerPreview(
-        quote=quote, quote_currency=instrument_currencies(lake, [order.ticker]).get(order.ticker)
+        quote=quote,
+        quote_currency=instrument_currencies(lake, [order.ticker]).get(order.ticker),
+        depth=_against(book, order) if book is not None else None,
     )
     if not isinstance(broker, MarginPreviewer):
         return replace(base, note=NO_WHAT_IF)
@@ -118,6 +129,15 @@ def broker_preview(
         margin=_margin(answer, account, own, to_book),
         warning=answer.warning,
     )
+
+
+def _against(book: OrderBook, order: Order) -> FillCost | None:
+    """``order`` through the book. A stop waits for its price, so today's
+    book says nothing about it."""
+    if order.order_type not in ("market", "limit"):
+        return None
+    limit = order.limit_price if order.order_type == "limit" else None
+    return fill_cost(book, order.side, order.quantity, limit)
 
 
 def _margin(

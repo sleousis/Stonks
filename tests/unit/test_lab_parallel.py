@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import os
 import pickle
+import time
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from stonks.core.interval import Interval
+from stonks.core.timing import measure, timed
 from stonks.lab.dataset import LabDataset
 from stonks.lab.parallel import PortableLake, PortableStrategy, default_max_workers, run_tasks
 from stonks.store.lake import DuckDBLake
@@ -183,3 +185,19 @@ def test_lake_handle_opens_in_each_worker(lake):
 
 def _identity(payload):
     return payload
+
+
+def _timed_task(state, task):
+    with timed("scoring"):
+        time.sleep(task)
+    return task
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_the_seconds_of_every_task_reach_the_run_that_asked(workers):
+    """REQ-LEAD-SPEED-6: a worker's seconds count, the wait for it does not."""
+    with measure() as run:
+        assert run_tasks(_timed_task, [0.05, 0.06], max_workers=workers) == [0.05, 0.06]
+    split = run.split()
+    assert 0.1 <= split.scoring < 0.6
+    assert split.slowest == "scoring"

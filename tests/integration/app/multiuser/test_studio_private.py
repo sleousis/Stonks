@@ -38,6 +38,8 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     },
     ("post", "/{draft_id}/register"): {},
     ("post", "/{draft_id}/export"): {},
+    ("post", "/{draft_id}/copies"): {},
+    ("delete", "/{draft_id}/copies"): {},
     ("post", "/{draft_id}/lockbox"): {"revision": 1, "reason": "because it is mine now"},
     ("post", "/{draft_id}/enable"): {"reason": "because it is mine now"},
     ("post", "/{draft_id}/disable"): {"reason": "because it is mine now"},

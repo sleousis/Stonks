@@ -384,6 +384,13 @@ def unjudged(result: Any) -> Any:
             "fitness": None,
             "trade_stats": stats.model_copy(update={"win_rate": None}) if stats else None,
             "benchmark": unjudged_benchmark(result.benchmark),
+            "fill_sources": (
+                sources.model_copy(
+                    update={"bar_only": sources.bar_only.model_copy(update={"sharpe": None})}
+                )
+                if (sources := result.fill_sources) is not None
+                else None
+            ),
         }
     )
 

@@ -3,12 +3,15 @@ roles, validation, the operator check and the feed it writes."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
 from stonks.app.price_alerts import PriceAlertService
+from stonks.calendars.store import CalendarStore
+from stonks.ingest.calendar_schemas import EarningsEventRow
 from stonks.notify.router import NotificationRouter
+from stonks.store.lake import DuckDBLake
 from stonks.streaming.access import key_holder
 
 NOW = datetime(2026, 4, 1, 22, 0, tzinfo=UTC)
@@ -208,3 +211,50 @@ def test_a_rule_says_when_it_last_fired(client, people):
     assert listed["times_fired"] == 1
     fired = datetime.fromisoformat(listed["last_fired_at"].replace("Z", "+00:00"))
     assert fired.tzinfo is not None
+
+
+def test_an_event_rule_with_its_own_lead_time(client, people, settings):
+    """REQ-NOTIF-EVENT-3: earnings within N days, on a ticker you need not hold."""
+    alice = people["alice"]["headers"]
+    with DuckDBLake(settings.lake.path) as lake:
+        CalendarStore(lake).upsert_earnings(
+            [
+                EarningsEventRow(
+                    ticker="UP.US", period_end=date(2026, 3, 31), report_date=date(2026, 4, 7)
+                )
+            ],
+            source="fake",
+        )
+    body = {"condition": "earnings_within", "ticker": "UP.US"}
+    for days in (None, 0, 31):
+        bad = client.post("/api/price-alerts", json=body | {"days_ahead": days}, headers=alice)
+        assert bad.status_code == 422, bad.text
+    made = client.post("/api/price-alerts", json=body | {"days_ahead": 7}, headers=alice)
+    assert made.status_code == 201, made.text
+    rule = made.json()
+    assert (rule["days_ahead"], rule["level"], rule["cooldown_hours"]) == (7, None, None)
+    ran = client.post("/api/price-alerts/evaluate", json={}, headers=people["ada"]["headers"])
+    assert ran.json()["fired"] == 1, ran.text
+    [event] = client.get("/api/price-alerts/events", headers=alice).json()["items"]
+    assert (event["price"], event["event_date"]) == (None, "2026-04-07")
+    [notice] = client.get("/api/notifications", headers=alice).json()["items"]
+    assert notice["title"] == "UP.US: earnings on 2026-04-07"
+    ref = notice["deep_link"].partition("?alert=")[2]
+    trigger = client.get(f"/api/alert-triggers/{ref}", headers=alice).json()
+    assert (trigger["condition"], trigger["days_ahead"]) == ("earnings_within", 7)
+    assert trigger["title"] == notice["title"]
+    assert trigger["price"] == 200.0  # the close of the day it fired
+    changed = client.patch(f"/api/price-alerts/{rule['id']}", json={"days_ahead": 3}, headers=alice)
+    assert changed.json()["days_ahead"] == 3
+
+
+def test_an_event_rule_needs_no_prices(client, people):
+    """A date alert reads the calendars, so a ticker without closes is fine."""
+    alice = people["alice"]["headers"]
+    body = {"ticker": "NOPRICE.US"}
+    price = body | {"condition": "crosses_above", "level": 5}
+    assert client.post("/api/price-alerts", json=price, headers=alice).status_code == 422
+    dates = body | {"condition": "ex_dividend_within", "days_ahead": 2}
+    made = client.post("/api/price-alerts", json=dates, headers=alice)
+    assert made.status_code == 201, made.text
+    assert made.json()["fetch_job_id"] is None
