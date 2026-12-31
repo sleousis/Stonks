@@ -94,9 +94,11 @@ def test_a_registered_strategy_shows_its_rules_to_read(browse, stack, viewport):
     for view in ("Map", "Steps", "In words"):
         show(page, view)
         expect(rules).to_contain_text("Buy when")
-        expect(rules.locator(".add-btn, input, select, textarea")).to_have_count(0)
+        # finding a block in the map changes nothing
+        changes = ".add-btn, input:not([type=search]), select, textarea"
+        expect(rules.locator(changes)).to_have_count(0)
         v.check_page(f"strategy-rules-{view.lower().replace(' ', '-')}")
     show(page, "Map")
     step(page, "Buy when").click()
-    expect(rules.locator("div.block")).to_contain_text("How hard it fell or rose is under 10")
+    expect(rules.locator("div.block")).to_contain_text("“How hard it fell or rose” is under 10")
     v.guard.assert_clean()
