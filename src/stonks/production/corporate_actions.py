@@ -752,9 +752,8 @@ def _last_bar_dates(lake: Any, tickers: Sequence[str], as_of: date) -> dict[str,
         ),
     )
     out: dict[str, date] = {}
-    for row in df.itertuples(index=False):
-        latest = row.latest
-        out[row.ticker] = latest.date() if isinstance(latest, datetime) else latest
+    for ticker, latest in zip(df["ticker"], df["latest"], strict=True):
+        out[ticker] = latest.date() if isinstance(latest, datetime) else latest
     return out
 
 

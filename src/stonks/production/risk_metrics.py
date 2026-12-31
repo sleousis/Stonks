@@ -550,9 +550,9 @@ def _marks(lake: Any, tickers: Sequence[str], as_of: date) -> dict[str, float]:
     )
     scales = price_scales(lake, tickers)
     return {
-        str(r.ticker): float(r.close) * scales.get(str(r.ticker), 1.0)
-        for r in df.itertuples(index=False)
-        if r.close
+        str(ticker): float(close) * scales.get(str(ticker), 1.0)
+        for ticker, close in zip(df["ticker"], df["close"], strict=True)
+        if close
     }
 
 

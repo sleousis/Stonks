@@ -11,6 +11,7 @@ either way.
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date, timedelta
 from typing import Any
@@ -18,6 +19,7 @@ from typing import Any
 import duckdb
 import pandas as pd
 
+from stonks.frames import column, rows
 from stonks.logging import get_logger
 from stonks.store.bars import prices_relation
 
@@ -85,13 +87,13 @@ def read_newest(
     if not names or not _indexed(lake):
         return near
     whole = near.dropna(subset=list(needs)) if needs else near
-    counts = whole["ticker"].value_counts()
-    found = set(counts[counts >= bars].index)
+    counts = Counter(column(whole, "ticker"))
+    found = {ticker for ticker, rows_found in counts.items() if rows_found >= bars}
     rest = [t for t in names if t not in found]
     if not rest:
         return near
     further = read(prices_relation(lake, rest), rest)
-    kept = near[near["ticker"].isin(found)]
+    kept = rows(near, column(near, "ticker").isin(list(found)))
     if kept.empty:
         return further
     return kept if further.empty else pd.concat([kept, further], ignore_index=True)

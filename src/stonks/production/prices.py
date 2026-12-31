@@ -228,5 +228,5 @@ def _opens(order: Order, positions: Mapping[str, float] | None) -> bool:
     return qty >= 0 if order.side == "buy" else qty <= 1e-12
 
 
-def held_tickers(positions: dict[str, float]) -> list[str]:
+def held_tickers(positions: Mapping[str, float]) -> list[str]:
     return [t for t, q in positions.items() if abs(q) > 1e-12]
