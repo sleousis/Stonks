@@ -12,7 +12,6 @@ import { SessionService } from '../../core/auth/session.service';
 import { type Permission, traderMay } from '../../core/auth/permissions';
 import { TraderAccessService } from '../../core/auth/trader-access.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { BusyButton } from './busy-button';
 
 /**
  * A one-line reason next to an action the current user may not take
@@ -36,7 +35,7 @@ import { BusyButton } from './busy-button';
  */
 @Component({
   selector: 'app-permission-note',
-  imports: [BusyButton, RouterLink, TranslatePipe],
+  imports: [RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (reason(); as r) {
@@ -56,7 +55,7 @@ import { BusyButton } from './busy-button';
             <button
               type="button"
               class="btn-link ask"
-              [appBusy]="access.busy()"
+              [disabled]="access.busy()"
               (click)="access.ask()"
             >
               {{ 'Request trader access' | t }}

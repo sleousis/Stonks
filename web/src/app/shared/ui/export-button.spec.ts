@@ -54,23 +54,6 @@ describe('ExportButton', () => {
     expect(clicked).toEqual([csvName('orders', 'pf_1')]);
   });
 
-  it('keeps the focus while the file is made and asks for it once (WCAG 2.4.3)', async () => {
-    const fixture = render('orders');
-    document.body.appendChild(fixture.nativeElement);
-    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    button.focus();
-    button.click();
-    fixture.detectChanges();
-    expect(button.getAttribute('aria-busy')).toBe('true');
-    button.click();
-    expect(document.activeElement).toBe(button);
-    (await nextRequest(http, '/api/exports/orders')).flush(new Blob(['client_id\r\n']));
-    await tick(5);
-    fixture.detectChanges();
-    expect(button.hasAttribute('aria-disabled')).toBe(false);
-    expect(document.activeElement).toBe(button);
-  });
-
   it('names and announces a file the row cap cut (REQ-BOOKS-X-14)', async () => {
     const info = vi.spyOn(TestBed.inject(ToastService), 'info');
     const fixture = render('orders');
@@ -130,5 +113,22 @@ describe('ExportButton', () => {
     const doc = document;
     saveFile(doc, { blob: new Blob(['a']), filename: 'x.csv' });
     expect(clicked).toEqual(['x.csv']);
+  });
+
+  it('keeps the focus while the file is made and asks for it once (WCAG 2.4.3)', async () => {
+    const fixture = render('orders');
+    document.body.appendChild(fixture.nativeElement);
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    button.click();
+    expect(document.activeElement).toBe(button);
+    (await nextRequest(http, '/api/exports/orders')).flush(new Blob(['client_id\r\n']));
+    await tick(5);
+    fixture.detectChanges();
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+    expect(document.activeElement).toBe(button);
   });
 });
