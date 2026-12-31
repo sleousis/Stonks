@@ -269,44 +269,48 @@ def test_missing_quote_days_and_wider_fills_cost_money(data):
     assert gaps.n_fills <= base.n_fills
 
 
+class _BuyWithACall(OptionStrategy):
+    """Buys 100 shares and a 110 call on the first day, then holds."""
+
+    id = "buy"
+
+    @classmethod
+    def parameter_spec(cls):
+        return []
+
+    def decide(self, ctx):
+        if ctx.as_of != START:
+            return []
+        call = max(
+            (
+                q.contract
+                for q in ctx.chains["X.US"].filter(right="call", two_sided=True)
+                if q.contract.strike == 110
+            ),
+            key=lambda c: c.expiry,
+        )
+        return [
+            ComboOrder(
+                "bw",
+                (ComboLeg("buy", 100, shares="X.US"), ComboLeg("buy", 1, call)),
+            )
+        ]
+
+
+def _split_market(days: list[date], split_day: date, dividend_day: date) -> OptionMarketData:
+    """X.US at 100, a 0.50 dividend, then a 2:1 split to 50."""
+    data = market({d: 100.0 if d < split_day else 50.0 for d in days})
+    actions = CorporateActions.from_events(
+        [Split("X.US", split_day, 2.0), Dividend("X.US", dividend_day, 0.5)]
+    )
+    return replace(data, actions=actions)
+
+
 def test_split_and_dividend_are_applied_to_the_book():
     days = business_days(30)
-    closes = dict.fromkeys(days, 100.0)
     split_day = days[10]
-    for d in days[10:]:
-        closes[d] = 50.0
-    data = market(closes)
-    actions = CorporateActions.from_events(
-        [Split("X.US", split_day, 2.0), Dividend("X.US", days[5], 0.5)]
-    )
-    data = OptionMarketData(closes=data.closes, chains=data.chains, actions=actions)
-
-    class Buy(OptionStrategy):
-        id = "buy"
-
-        @classmethod
-        def parameter_spec(cls):
-            return []
-
-        def decide(self, ctx):
-            if ctx.as_of == START:
-                call = max(
-                    (
-                        q.contract
-                        for q in ctx.chains["X.US"].filter(right="call", two_sided=True)
-                        if q.contract.strike == 110
-                    ),
-                    key=lambda c: c.expiry,
-                )
-                return [
-                    ComboOrder(
-                        "bw",
-                        (ComboLeg("buy", 100, shares="X.US"), ComboLeg("buy", 1, call)),
-                    )
-                ]
-            return []
-
-    result = OptionsBacktester(Buy(), data, config()).run()
+    data = _split_market(days, split_day, days[5])
+    result = OptionsBacktester(_BuyWithACall(), data, config()).run()
     kinds = [e.kind for e in result.events]
     assert "dividend" in kinds and "split" in kinds, result.rejections
     assert result.ledger.shares["X.US"] == 200
@@ -320,6 +324,58 @@ def test_split_and_dividend_are_applied_to_the_book():
     assert result.report.equity_curve[i] == pytest.approx(
         result.report.equity_curve[i - 1], rel=0.02
     )
+
+
+@pytest.mark.parametrize("other_trades", [False, True])
+def test_a_missing_bar_on_the_ex_date_loses_no_split_or_dividend(other_trades):
+    """The stock has no bar on either ex-date. With another underlying in
+    the run those days are still in the loop, at the last known price."""
+    days = business_days(30)
+    split_day, dividend_day = days[10], days[5]
+    data = _split_market(days, split_day, dividend_day)
+    holes = {split_day, dividend_day}
+    closes = {"X.US": {d: c for d, c in data.closes["X.US"].items() if d not in holes}}
+    if other_trades:
+        closes["Y.US"] = dict.fromkeys(days, 20.0)
+    spots: dict[date, float | None] = {}
+
+    class Hold(_BuyWithACall):
+        def decide(self, ctx):
+            spots[ctx.as_of] = ctx.spot("X.US")
+            return super().decide(ctx)
+
+    result = OptionsBacktester(
+        Hold(), replace(data, closes=closes), config(underlyings=list(closes))
+    ).run()
+    assert [e.kind for e in result.events if e.kind in ("split", "dividend")] == [
+        "dividend",
+        "split",
+        "split",
+    ]
+    assert result.ledger.shares["X.US"] == 200
+    assert next(iter(result.ledger.options)).endswith(":C:55")
+    assert next(e for e in result.events if e.kind == "dividend").cash_delta == pytest.approx(50.0)
+    curve = result.report.equity_curve
+    # flat prices, so nothing but the option's decay moves the book
+    assert all(b == pytest.approx(a, rel=0.01) for a, b in zip(curve[1:], curve[2:], strict=False))
+    if other_trades:
+        assert spots[split_day] == pytest.approx(50.0)
+
+
+def test_events_from_before_the_run_leave_the_book_alone():
+    days = business_days(20)
+    data = replace(
+        market(dict.fromkeys(days, 100.0)),
+        actions=CorporateActions.from_events(
+            [
+                Split("X.US", START - timedelta(days=30), 2.0),
+                Dividend("X.US", START - timedelta(days=9), 1.0),
+            ]
+        ),
+    )
+    result = OptionsBacktester(_BuyWithACall(), data, config()).run()
+    assert {e.kind for e in result.events} <= {"fill", "share_fill"}
+    assert result.ledger.shares["X.US"] == 100
 
 
 def _seen_dividends(declared: date | None, amount: float) -> dict[date, dict]:
@@ -394,6 +450,60 @@ def test_short_option_guard_blocks_spreads_below_level_three(data):
     result = OptionsBacktester(cls({"iv_ratio": 0.8}), data, config(rules=rules)).run()
     assert result.n_fills == 0
     assert all("level 3" in a.reason for a in result.risk_adjustments)
+
+
+class _CountedCloses(dict[date, float]):
+    """Closes that count how often they are read from end to end."""
+
+    reads = 0
+
+    def items(self):
+        self.reads += 1
+        return super().items()
+
+    def __iter__(self):
+        self.reads += 1
+        return super().__iter__()
+
+
+def test_the_price_history_is_built_once_for_the_whole_run(data):
+    """Each day's history is every close so far, oldest first, without
+    going through all the closes again every day."""
+    first = START - timedelta(days=30)
+    warmup = dict.fromkeys(business_days(20, first), 90.0)
+    # stored newest first, so the order comes from the engine
+    series = _CountedCloses(sorted({**warmup, **data.closes["X.US"]}.items(), reverse=True))
+    seen: dict[date, list[tuple[date, float]]] = {}
+
+    class Watch(OptionStrategy):
+        id = "watch"
+
+        @classmethod
+        def parameter_spec(cls):
+            return []
+
+        def decide(self, ctx):
+            seen[ctx.as_of] = list(ctx.history["X.US"])
+            return []
+
+    result = OptionsBacktester(Watch(), replace(data, closes={"X.US": series}), config()).run()
+    assert result.report.n_bars == 160 and len(seen) == 159
+    assert series.reads <= 5
+    want = sorted(dict(series).items())
+    for day, history in seen.items():
+        assert history == [(d, c) for d, c in want if d <= day]
+
+
+def test_a_contract_quoted_on_many_days_is_kept_once(lake):
+    days = business_days(10)
+    src = SyntheticOptionSource(
+        {"X.US": path(days)}, SyntheticChainSpec(horizon_days=40), fixed_strikes={"X.US": STRIKES}
+    )
+    ingest_option_quotes(src, lake, ["X.US"])
+    quotes = OptionStore(lake).quotes("X.US", days[0], days[-1])
+    assert len(quotes) > 5 * len({q.contract_id for q in quotes})
+    assert len({id(q.contract) for q in quotes}) == len({q.contract for q in quotes})
+    assert not hasattr(quotes[0], "__dict__")
 
 
 def test_from_lake_reads_what_the_ingest_wrote(lake):

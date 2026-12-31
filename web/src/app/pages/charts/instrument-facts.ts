@@ -240,6 +240,13 @@ export function webLink(url: string | null | undefined): string | null {
       display: list-item;
       line-height: 44px;
     }
+    /* The whole row height is the target, not the text alone. */
+    .links li a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      line-height: 1.5;
+    }
     .list li {
       line-height: 1.5;
       padding: var(--space-1) 0;

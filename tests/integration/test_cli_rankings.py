@@ -25,7 +25,7 @@ TREE = {
 def test_save_score_and_delete(runner, workdir, tmp_path):  # noqa: F811
     saved = runner.invoke(app, ["factors", "ranking", "save", "Trend", "--spec", json.dumps(TREE)])
     assert saved.exit_code == 0, saved.output
-    rid = saved.output.split()[1]
+    rid = saved.stdout.split()[1]
     assert rid.startswith("rks_") and "2 factors" in saved.output
     assert rid in runner.invoke(app, ["factors", "ranking", "list"]).output
     shown = runner.invoke(app, ["factors", "ranking", "show", rid])
@@ -80,7 +80,7 @@ def test_rank_gap_shows_both_ways_and_counts_them(runner, workdir):  # noqa: F81
 def test_a_ranking_system_goes_where_a_factor_goes(runner, workdir, tmp_path):  # noqa: F811
     """REQ-LEAD-RANK-2, -6: values, a dataset, a lab run and its version."""
     saved = runner.invoke(app, ["factors", "ranking", "save", "Trend", "--spec", json.dumps(TREE)])
-    rid = saved.output.split()[1]
+    rid = saved.stdout.split()[1]
     names = ["--tickers", "AAA.US,BBB.US,CCC.US"]
     values = runner.invoke(app, ["factors", "values", rid, "--as-of", AS_OF, *names, "--json"])
     assert values.exit_code == 0, values.output

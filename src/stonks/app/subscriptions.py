@@ -29,7 +29,8 @@ repository (design section 4, decision 2026-09-26).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import json
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, ClassVar, Literal
@@ -153,9 +154,7 @@ class SubscriptionService:
         require(principal, Permission.READ)
         with self._ctx.state() as state, _errors():
             repo = self._repo(state)
-            return [
-                self._view(state, repo, principal, s) for s in repo.list_for_user(principal.scope)
-            ]
+            return _views(state, repo, principal, repo.list_for_user(principal.scope))
 
     def subscribe(self, principal: Principal, request: SubscribeRequest) -> SubscriptionView:
         require(principal, Permission.PAPER_MANAGE)
@@ -255,23 +254,41 @@ class SubscriptionService:
     def _view(
         state: SqliteState, repo: SubscriptionRepository, principal: Principal, s: Subscription
     ) -> SubscriptionView:
-        rows = state.sql("SELECT status FROM strategies WHERE id = ?", [s.strategy_id])
-        blockers = [] if s.mode.trades_live and not s.auto_paused else None
-        if blockers is None:
-            blockers = repo.auto_blockers(principal.scope, s.id)
-        return SubscriptionView(
+        return _views(state, repo, principal, [s])[0]
+
+
+def _views(
+    state: SqliteState,
+    repo: SubscriptionRepository,
+    principal: Principal,
+    subs: Sequence[Subscription],
+) -> list[SubscriptionView]:
+    ids = sorted({s.strategy_id for s in subs})
+    statuses = {
+        str(r["id"]): r["status"]
+        for r in state.sql(
+            "SELECT id, status FROM strategies WHERE id IN (SELECT value FROM json_each(?))",
+            [json.dumps(ids)],
+        )
+    }
+    names, authors = strategy_names(state, ids), strategy_authors(state, ids)
+    # a follow that places real orders now has passed the checklist already
+    running = {s.id for s in subs if s.mode.trades_live and not s.auto_paused}
+    blockers = repo.list_auto_blockers(principal.scope, [s for s in subs if s.id not in running])
+    return [
+        SubscriptionView(
             id=s.id,
             strategy_id=s.strategy_id,
-            strategy_name=strategy_names(state, [s.strategy_id])[s.strategy_id],
-            strategy_author=strategy_authors(state, [s.strategy_id])[s.strategy_id],
-            strategy_status=rows[0]["status"] if rows else None,
+            strategy_name=names[s.strategy_id],
+            strategy_author=authors[s.strategy_id],
+            strategy_status=statuses.get(s.strategy_id),
             portfolio_id=s.portfolio_id,
             mode=s.mode.value,
             weight=s.weight,
             enabled=s.enabled,
             paper_days_completed=s.paper_days_completed,
             paper_days_required=MIN_PAPER_DAYS_FOR_AUTO,
-            auto_blockers=blockers,
+            auto_blockers=[] if s.id in running else blockers[s.id],
             paused_reason=s.paused_reason,
             auto_enabled_at=datetime.fromisoformat(s.auto_enabled_at)
             if s.auto_enabled_at
@@ -279,6 +296,8 @@ class SubscriptionService:
             created_at=datetime.fromisoformat(s.created_at),
             updated_at=datetime.fromisoformat(s.updated_at),
         )
+        for s in subs
+    ]
 
 
 def _only_stops(sub: Subscription, request: SubscriptionUpdate) -> bool:

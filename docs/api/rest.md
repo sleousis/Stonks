@@ -458,6 +458,8 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/factors` | List Factors | sign-in |  | [FactorCatalogView](#factorcatalogview) |
+| POST | `/api/factors/bench` | Start Factor Bench | `lab.run` | [FactorBenchRequest](#factorbenchrequest) | [Job](#job) |
+| GET | `/api/factors/bench/{job_id}/result` | Get Factor Bench Result | sign-in |  | [FactorBenchView](#factorbenchview) |
 | POST | `/api/factors/check` | Check Expression | `data.read` | [ExpressionCheckRequest](#expressioncheckrequest) | [ExpressionCheckView](#expressioncheckview) |
 | POST | `/api/factors/rank-tests` | Start Rank Test | `lab.run` | [RankTestRequest](#ranktestrequest) | [Job](#job) |
 | GET | `/api/factors/rank-tests/{job_id}/result` | Get Rank Test Result | sign-in |  | [RankTestView](#ranktestview) |
@@ -472,6 +474,8 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | PATCH | `/api/factors/rankings/{ranking_id}` | Update Ranking | `lab.run` | [RankingSystemUpdate](#rankingsystemupdate) | [RankingSystemView](#rankingsystemview) |
 | DELETE | `/api/factors/rankings/{ranking_id}` | Delete Ranking | `lab.run` |  |  |
 | POST | `/api/factors/rankings/{ranking_id}/explain` | Explain Ranking Score | `data.read` | [RankingExplainRequest](#rankingexplainrequest) | [RankingExplainView](#rankingexplainview) |
+| POST | `/api/factors/rankings/{ranking_id}/explain/jobs` | Start Ranking Explain | `data.read` | [RankingExplainRequest](#rankingexplainrequest) | [Job](#job) |
+| GET | `/api/factors/rankings/{ranking_id}/explain/jobs/{job_id}/result` | Get Ranking Explain Result | `data.read` |  | [RankingExplainView](#rankingexplainview) |
 | POST | `/api/factors/rankings/{ranking_id}/scores` | Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [RankingScoresView](#rankingscoresview) |
 | POST | `/api/factors/rankings/{ranking_id}/scores/jobs` | Start Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [Job](#job) |
 | GET | `/api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result` | Get Ranking Scores Result | `data.read` |  | [RankingScoresView](#rankingscoresview) |
@@ -2405,6 +2409,83 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the signals of the strategies that were active on the entry day. |
 | `win_rate` | number \| null | yes | Null for fewer than min_rate_trades closed trades, as in every group. |
 
+### BenchCostsView
+
+The best less the worst fifth of the names, as yearly returns.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `costs_annual` | number \| null | no |  |
+| `gross_annual` | number \| null | no |  |
+| `net_annual` | number \| null | no |  |
+| `net_t` | number \| null | no |  |
+| `one_way_bps` | number \| null | no |  |
+
+### BenchCountsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alive` | integer | no |  |
+| `dead` | integer | no |  |
+| `no_score` | integer | no |  |
+| `reversed` | integer | no |  |
+
+### BenchGroupView
+
+Factors that make the same bet, under the best of them.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `lead` | string | yes |  |
+| `members` | list[[BenchNearView](#benchnearview)] | yes |  |
+
+### BenchHorizonView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `horizon` | integer | yes |  |
+| `n_dates` | integer | yes |  |
+| `score` | number \| null | no |  |
+| `t_stat` | number \| null | no |  |
+
+### BenchNearView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `factor_id` | string | yes |  |
+| `likeness` | number | yes |  |
+
+### BenchRowView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `costs` | [BenchCostsView](#benchcostsview) \| null | no |  |
+| `delisted_gap_years` | list[integer] | no |  |
+| `description` | string | no |  |
+| `direction` | integer | yes |  |
+| `factor_id` | string | yes |  |
+| `family` | string | yes |  |
+| `horizons` | list[[BenchHorizonView](#benchhorizonview)] | no |  |
+| `kind` | string | no |  |
+| `label` | "alive" \| "reversed" \| "dead" \| "n/a" | yes |  |
+| `mean_ic` | number \| null | no |  |
+| `n_dates` | integer | yes |  |
+| `nearest` | list[[BenchNearView](#benchnearview)] | no |  |
+| `note` | string | no |  |
+| `p_value` | number \| null | no |  |
+| `post_publication_ic` | number \| null | no |  |
+| `score` | number \| null | no |  |
+| `t_stat_hac` | number \| null | no |  |
+| `years` | list[[BenchYearView](#benchyearview)] | no |  |
+
+### BenchYearView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `n_dates` | integer | yes |  |
+| `score` | number \| null | no |  |
+| `year` | integer | yes |  |
+
 ### BenchmarkStatsView
 
 A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios are ``None`` when not finite.
@@ -3922,10 +4003,11 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `change` | number \| null | yes |  |
-| `change_pct` | number \| null | yes | change / the previous value (0.01 = +1%). |
+| `change` | number \| null | yes | What the book made since previous_day, deposits and withdrawals taken out: new money is never a gain. Null also when one of them has no exchange rate. |
+| `change_pct` | number \| null | yes | The time-weighted return behind change (0.01 = +1%). |
 | `currency` | string \| null | no | The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read. |
 | `day` | date | yes | The trading day of the latest snapshot. |
+| `net_flows` | number | no | Deposits less withdrawals since previous_day. In value, not in change. |
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
 | `prices_from` | date \| null | no | The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4). |
 | `stale` | boolean | no | The newest price behind the figure (``day``) is older than one trading day (REQ-PORT-PNL-13). |
@@ -5258,6 +5340,50 @@ The owner's own holdings and hand-placed orders: never drift.
 | `orders` | list[[ExternalOrderView](#externalorderview)] | yes |  |
 | `positions` | dict[str, number] | yes |  |
 
+### FactorBenchRequest
+
+Score many factors at once (roadmap 23.13). ``factors`` takes set names, ids and formulas, or ``all`` for the whole library.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end` | date | yes |  |
+| `every_bars` | integer | no |  |
+| `factors` | string | no |  |
+| `horizon` | integer | no |  |
+| `horizons` | list[integer] | no |  |
+| `interval` | string | no |  |
+| `min_names` | integer | no |  |
+| `q` | number | no |  |
+| `record` | boolean | no |  |
+| `start` | date | yes |  |
+| `universe` | list[string] \| null | no |  |
+| `universe_id` | string \| null | no |  |
+
+### FactorBenchView
+
+:class:`stonks.factors.bench.BenchResult`; NaN is null.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `counts` | [BenchCountsView](#benchcountsview) | yes |  |
+| `every_bars` | integer | yes |  |
+| `evidence` | [EvidenceView](#evidenceview) | no |  |
+| `groups` | list[[BenchGroupView](#benchgroupview)] | no |  |
+| `horizon` | integer | yes |  |
+| `horizons` | list[integer] | no |  |
+| `interval` | string | yes |  |
+| `likeness_dates` | integer | no |  |
+| `lockbox_start` | string \| null | no |  |
+| `n_tickers` | integer | yes |  |
+| `n_trials_family` | integer | no |  |
+| `note` | string | no |  |
+| `q` | number | yes |  |
+| `rows` | list[[BenchRowView](#benchrowview)] | no |  |
+| `run_id` | string \| null | no |  |
+| `status` | "ok" \| "n/a" | yes |  |
+| `universe_id` | string \| null | no |  |
+| `window` | list[any] | yes |  |
+
 ### FactorCatalogView
 
 | Field | Type | Required | Description |
@@ -5660,7 +5786,7 @@ How often a strategy was checked and which months are kept back.
 | `n_checks` | integer | yes | Results of this strategy seen so far, with its copies. |
 | `n_checks_before` | integer | no | Results already seen of the strategy this one was copied from, when it was copied. 0 for a strategy that is no copy of somebody else's. |
 | `n_checks_person` | integer | yes | Results its maker saw in the last 12 months, over all strategies. |
-| `names_chosen` | boolean | no | Its names were chosen knowing what happened later. |
+| `names_chosen` | boolean | no | Its stocks were chosen knowing what happened later. |
 | `names_chosen_on` | date \| null | no | With names_chosen: the day of the list, when it is known. |
 | `practice_end` | date \| null | yes | The last day its tests may read. Null when no months are kept back. |
 | `practice_end_latest` | date \| null | yes | The latest day the practice end can move to, null when it cannot move. |
@@ -7222,7 +7348,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `entry_at` | date-time | yes |  |
 | `entry_client_id` | string | yes |  |
 | `entry_price` | number | yes |  |
-| `excursions_missing` | "no_bars" \| "partial_bars" \| "other_currency" \| null | no | Why worst move, best move and exit efficiency are empty: no_bars (no daily bars), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25). |
+| `excursions_missing` | "no_bars" \| "partial_bars" \| "other_currency" \| null | no | Why worst move, best move and exit efficiency are empty: no_bars (no daily bar falls inside the trade, the ticker may have others), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25). |
 | `exit_at` | date-time \| null | yes |  |
 | `exit_client_id` | string \| null | yes |  |
 | `exit_efficiency` | number \| null | yes |  |
@@ -10719,6 +10845,7 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 | `change_pct` | number \| null | yes | change / start_value (0.05 = +5%). |
 | `end_day` | date | yes |  |
 | `end_value` | number | yes | In the `history_currency` of the answer. |
+| `gain` | number \| null | no | What the portfolio made: change less net_flows and unconfirmed_flows, so a deposit is never a gain. The figure to show first. Null without a start value, or when a deposit or withdrawal has no exchange rate. In the `history_currency` of the answer. |
 | `net_flows` | number | no | Deposits less withdrawals inside the period (roadmap 20.5). |
 | `not_final` | boolean | no | The return can still change: the period holds unconfirmed_flows. |
 | `period` | "1d" \| "1w" \| "1m" \| "3m" \| "ytd" \| "1y" \| "inception" | yes |  |

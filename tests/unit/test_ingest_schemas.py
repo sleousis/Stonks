@@ -499,7 +499,7 @@ def test_ticker_profile_optional_everything_but_id():
     t = TickerProfile(id="AAPL.US")
     assert t.id == "AAPL.US"
     assert t.sector is None
-    assert t.is_delisted is False  # default
+    assert t.is_delisted is None  # not said, which is not a no
 
     full = TickerProfile(
         id="AAPL.US",

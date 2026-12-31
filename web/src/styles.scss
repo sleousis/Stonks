@@ -1,5 +1,5 @@
 // Global styles: tokens, fonts and the shared partials every page uses
-// (base, controls, tables, sections, chrome). Component styles stay in the
+// (base, controls, tables, sections, chrome, forced colours). Component styles stay in the
 // component and stay small: a shared look belongs in a partial. See
 // docs/ui.md for the conventions.
 @use 'tokens';
@@ -8,6 +8,7 @@
 @use 'tables';
 @use 'sections';
 @use 'chrome';
+@use 'forced-colors';
 
 // The console's type (owner decision, 2026-12-05, "Exchange Board"): Archivo
 // and Martian Mono, both OFL, self-hosted from public/fonts (licences next

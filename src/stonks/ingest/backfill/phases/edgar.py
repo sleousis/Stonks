@@ -29,6 +29,7 @@ from stonks.ingest.backfill.base import (
     Outcome,
     instrument_priority,
     instrument_rows,
+    pipeline_outcome,
 )
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.state import Unit, UnitSpec
@@ -110,7 +111,7 @@ class EdgarPhase(BackfillPhase):
         out: dict[str, Outcome] = {}
         for unit, results in fetched:
             pipeline = ctx.make_pipeline(ReplaySource(SOURCE, results))
-            failed: list[int] = []
+            problems: list[str] = []
             for key in results:
                 kind, _, name = key.partition(":")
                 if kind == "holdings":
@@ -121,13 +122,11 @@ class EdgarPhase(BackfillPhase):
                     result = pipeline.run_filed_facts([name])
                 else:
                     result = pipeline.run_insider_filings([name])
-                if result.tickers_failed:
-                    failed.append(result.run_id)
+                error = pipeline_outcome(result, name, 0).error
+                if error is not None:
+                    problems.append(f"{kind}: {error}")
             rows = sum(len(v) for v in results.values())
-            if failed:
-                out[unit.key] = Outcome(error=f"ingest runs {failed} could not store it")
-            else:
-                out[unit.key] = Outcome(rows=rows)
+            out[unit.key] = Outcome(error="; ".join(problems)) if problems else Outcome(rows=rows)
         return out
 
 

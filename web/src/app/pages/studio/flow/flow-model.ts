@@ -219,7 +219,7 @@ export function valueWords(
     if (setting.unit === 'candles') return lengthWords(value, doc);
     if (setting.unit === 'share') return percent(value);
     if (setting.unit === 'times') return value === 1 ? t('1 time') : t('{n} times', { n: value });
-    if (setting.unit === 'names') return value === 1 ? t('1 name') : t('{n} names', { n: value });
+    if (setting.unit === 'names') return value === 1 ? t('1 stock') : t('{n} stocks', { n: value });
     return String(value);
   }
   if (Array.isArray(value)) return listWords(value.map(String));
@@ -297,7 +297,7 @@ export function namesRead(rows: readonly Part[]): Set<string> {
   return found;
 }
 
-/** A row in words: "“How hard it fell or rose” is under 30". */
+/** A row in words: "“RSI (0 to 100)” is under 30". */
 export function rowWords(
   row: Row,
   rule: FlowBlock,
@@ -402,7 +402,7 @@ function settingsSentence(
       if (Array.isArray(tickers)) {
         return tickers.length
           ? t('{what}: {names}.', { names: listWords(tickers.map(String)), what })
-          : t('No names typed yet.');
+          : t('No stocks typed yet.');
       }
       return t('Everything the daily trading run trades: {what}.', { what });
     }
@@ -415,8 +415,8 @@ function settingsSentence(
         if (!from) return say(kind.sentence);
         const what = shortName(doc, catalogue, from);
         return value('how') === 'distance'
-          ? t('How far “{what}” stands from the average of all names that day.', { what })
-          : t('The place of “{what}” among all names that day, from 0 to 1.', { what });
+          ? t('How far “{what}” stands from the average of all stocks that day.', { what })
+          : t('The place of “{what}” among all stocks that day, from 0 to 1.', { what });
       }
       // "Over the last 14 days.", then one sentence per setting changed from its default.
       const parts: string[] = [];
@@ -467,7 +467,7 @@ function settingsSentence(
         const from = source(block, 'says');
         const share = percent(typeof least === 'number' ? least : 0.5);
         if (!from) return say(kind.sentence);
-        return t('It buys only while at least {share} of all names say yes to “{rule}”.', {
+        return t('It buys only while at least {share} of all stocks say yes to “{rule}”.', {
           share,
           rule: ruleName(doc, catalogue, from),
         });
@@ -487,7 +487,7 @@ function settingsSentence(
     case 'how_much': {
       const share = value('share');
       if (block.kind === 'size.equal' && typeof share === 'number') {
-        return t('{share} of the money, split equally between the names it holds.', {
+        return t('{share} of the money, split equally between the stocks it holds.', {
           share: percent(share),
         });
       }
@@ -533,7 +533,8 @@ function holdWords(
   const fallback = kind.settings.find((s) => s.name === 'most')?.default;
   const most = typeof set['most'] === 'number' ? set['most'] : Number(fallback ?? 5);
   const rank = source(block, 'rank');
-  const head = most === 1 ? t('Holds 1 name at most.') : t('Holds {n} names at most.', { n: most });
+  const head =
+    most === 1 ? t('Holds 1 stock at most.') : t('Holds {n} stocks at most.', { n: most });
   const market = marketWords(set);
   const tail = market ? ` ${market}` : '';
   if (!rank) return `${head}${tail}`;

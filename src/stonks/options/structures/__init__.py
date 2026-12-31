@@ -4,8 +4,9 @@ A structure turns an :class:`~stonks.options.strategy.OptionIntent` into a
 :class:`~stonks.options.orders.ComboOrder`, picking its contracts from the
 day's chain with a :class:`~stonks.options.selector.LegSelector`. Every
 module in this package is imported on the first lookup and each function
-decorated with ``@register_structure(name)`` joins the registry, so a new
-structure is one new module.
+decorated with ``@register_structure(name, params=..., holds_shares=...)``
+joins the registry with the facts the payoff view needs, so a new structure
+is one new module.
 
 A builder returns ``None`` when the chain cannot supply the legs (no
 expiry in the window, no liquid strike): the intent is then skipped and
@@ -40,17 +41,42 @@ class BuildRequest:
 
 Builder = Callable[[BuildRequest], "ComboOrder | None"]
 
-_STRUCTURES: dict[str, Builder] = {}
+
+@dataclass(frozen=True)
+class Structure:
+    """One registered structure: its builder and what others must know."""
+
+    name: str
+    build: Builder
+    #: The settings a person picks it by, read from the intent.
+    params: tuple[str, ...]
+    #: Written against shares held, so its payoff includes one contract's
+    #: worth of them (a covered call is shares plus a short call).
+    holds_shares: bool
+    #: Exits a position group rather than opening one.
+    exits: bool = False
 
 
-def register_structure(name: str) -> Callable[[Builder], Builder]:
+_STRUCTURES: dict[str, Structure] = {}
+#: The builders by name, which the duplicate rule compares.
+_BUILDERS: dict[str, Builder] = {}
+
+
+def register_structure(
+    name: str, *, params: tuple[str, ...], holds_shares: bool, exits: bool = False
+) -> Callable[[Builder], Builder]:
+    """``params`` and ``holds_shares`` have no default: a structure that
+    left one out would show a wrong payoff."""
+
     def add(fn: Builder) -> Builder:
-        return register_into(_STRUCTURES, name, fn, what="structure")
+        register_into(_BUILDERS, name, fn, what="structure")
+        _STRUCTURES[name] = Structure(name, fn, params, holds_shares, exits)
+        return fn
 
     return add
 
 
-def structures() -> dict[str, Builder]:
+def structures() -> dict[str, Structure]:
     import_once("stonks.options.structures", skip=())
     return dict(sorted(_STRUCTURES.items()))
 
@@ -60,7 +86,7 @@ def build(request: BuildRequest) -> ComboOrder | None:
     name = request.intent.structure
     if name not in registry:
         raise ValueError(f"unknown structure {name!r}; choose one of {sorted(registry)}")
-    combo = registry[name](request)
+    combo = registry[name].build(request)
     if combo is None:
         _log.info(
             "options.structure.skipped",

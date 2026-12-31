@@ -338,7 +338,8 @@ class ChartService:
         try:
             with self._ctx.lake() as lake:
                 df = lake.sql(
-                    "SELECT name, asset_class, is_delisted, delisted_date FROM instruments"
+                    "SELECT name, asset_class, coalesce(is_delisted, false) AS is_delisted,"
+                    " delisted_date FROM instruments"
                     " WHERE id = ? LIMIT 1",
                     [ticker],
                 )
@@ -356,7 +357,7 @@ class ChartService:
         return {
             "name": name or None,
             "asset_class": clean(row["asset_class"]),
-            "is_delisted": bool(clean(row["is_delisted"]) or False),
+            "is_delisted": bool(row["is_delisted"]),
             "delisted_on": date.fromisoformat(str(day)[:10]) if day is not None else None,
         }
 
@@ -369,9 +370,10 @@ class ChartService:
         limit: int = DEFAULT_CHART_BARS,
         window: int = DEFAULT_ROLLING_WINDOW,
     ) -> CompareView:
-        """Daily adjusted closes of ``tickers`` (the latest ``limit`` bars
-        each) on one scale, with drawdown and rolling Sharpe. The ``window``
-        bars before those feed the first rolling Sharpe points."""
+        """Daily adjusted closes of ``tickers`` (from ``start``, the latest
+        ``limit`` bars each) on one scale, with drawdown and rolling Sharpe.
+        The ``window`` bars before those feed the first rolling Sharpe
+        points: they are never shown and never part of a return."""
         names = _compare_tickers(tickers)
         if not MIN_ROLLING_WINDOW <= window <= MAX_ROLLING_WINDOW:
             raise ValidationError(
@@ -381,10 +383,11 @@ class ChartService:
             raise ValidationError(f"limit must be between 1 and {MAX_CHART_BARS}")
         closes: dict[str, list[tuple[date, float]]] = {}
         missing: list[str] = []
+        # ``window`` extra bars so the rolling Sharpe starts on the first shown day
+        read_from = start - timedelta(days=_calendar_days(window)) if start else None
         for name in names:
-            # ``window`` extra bars so the rolling Sharpe starts on the first shown day
             series = self._market.bars(
-                name, interval="1d", start=start, end=end, limit=limit + window
+                name, interval="1d", start=read_from, end=end, limit=limit + window
             )
             rows = [
                 (b.timestamp.date(), float(price))
@@ -392,13 +395,21 @@ class ChartService:
                 if (price := b.adj_close if b.adj_close is not None else b.close) is not None
                 and price > 0
             ]
-            if rows:
+            if rows and (start is None or rows[-1][0] >= start):
                 closes[name] = rows
             else:
                 missing.append(name)
-        if not closes:
+        common: date | None = None
+        while closes:
+            common = max(_first_shown(rows, start, limit) for rows in closes.values())
+            # one that stopped trading before the others start shares no day with them
+            gone = [name for name, rows in closes.items() if rows[-1][0] < common]
+            if not gone:
+                break
+            missing.extend(gone)
+            closes = {name: rows for name, rows in closes.items() if name not in gone}
+        if common is None or not closes:
             return CompareView(start=None, end=None, window=window, series=[], missing=missing)
-        common = max(rows[-limit:][0][0] for rows in closes.values())
         crypto = self._crypto(list(closes))
         out = [
             _compare_series(name, rows, common, window, 365.0 if name in crypto else 252.0)
@@ -598,6 +609,18 @@ def _compare_tickers(tickers: list[str]) -> list[str]:
     if len(names) > MAX_COMPARE:
         raise ValidationError(f"compare at most {MAX_COMPARE} tickers")
     return names
+
+
+def _calendar_days(bars: int) -> int:
+    """Calendar days that hold at least ``bars`` trading days: five of seven,
+    and two weeks for holidays."""
+    return bars * 7 // 5 + 14
+
+
+def _first_shown(rows: list[tuple[date, float]], start: date | None, limit: int) -> date:
+    """The first of the latest ``limit`` days of ``rows`` from ``start`` on."""
+    days = [d for d, _ in rows if start is None or d >= start]
+    return days[-limit:][0]
 
 
 def _compare_series(

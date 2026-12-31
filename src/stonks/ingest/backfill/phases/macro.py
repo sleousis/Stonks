@@ -6,7 +6,12 @@ from collections.abc import Iterable, Sequence
 from datetime import timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
+from stonks.ingest.backfill.base import (
+    BackfillContext,
+    BackfillPhase,
+    Outcome,
+    pipeline_outcome,
+)
 from stonks.ingest.backfill.countries import MACRO_COUNTRIES
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.state import Unit, UnitSpec
@@ -46,8 +51,5 @@ class MacroPhase(BackfillPhase):
             country, _, indicator = unit.key.partition(":")
             pipeline = ctx.make_pipeline(ReplaySource(ctx.source.source_id, {unit.key: rows}))
             result = pipeline.run_macro_indicators([country], [indicator])
-            if result.tickers_failed:
-                out[unit.key] = Outcome(error=f"ingest run {result.run_id} failed")
-            else:
-                out[unit.key] = Outcome(rows=len(rows))
+            out[unit.key] = pipeline_outcome(result, unit.key, len(rows))
         return out

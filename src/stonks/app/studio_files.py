@@ -45,8 +45,8 @@ FILE_VERSION = 1
 MAX_FILE_BYTES = 512 * 1024
 _PURPOSE = "strategy-file"
 
-_PRIVATE = Words("private list, {n} names", "ιδιωτική λίστα, {n} τίτλοι")
-_PRIVATE_ONE = Words("private list, 1 name", "ιδιωτική λίστα, 1 τίτλος")
+_PRIVATE = Words("private list, {n} stocks", "ιδιωτική λίστα, {n} τίτλοι")
+_PRIVATE_ONE = Words("private list, 1 stock", "ιδιωτική λίστα, 1 τίτλος")
 _PRIVATE_PLAIN = Words("private list", "ιδιωτική λίστα")
 _NOT_A_FILE = Words(
     "This is not a strategy file from Stonks.", "Αυτό δεν είναι αρχείο στρατηγικής του Stonks."

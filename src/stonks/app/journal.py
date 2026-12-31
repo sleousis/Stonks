@@ -15,12 +15,14 @@ one person, and a trade can only use a playbook of the portfolio's owner.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+import hashlib
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
+import pandas.util as pd_util
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.accounts import DEFAULT_OWNER_ID, Role, Scope
@@ -47,7 +49,7 @@ from stonks.journal.analytics import (
     group_stats,
     pnl_calendar,
 )
-from stonks.journal.ledger_cache import LEDGERS
+from stonks.journal.ledger_cache import LEDGERS, TRADES
 from stonks.journal.store import (
     MAX_IMAGE_BYTES,
     MAX_IMAGES,
@@ -367,8 +369,9 @@ class JournalTradeView(_SleeveNamed):
     excursions_missing: ExcursionsMissing | None = Field(
         default=None,
         description="Why worst move, best move and exit efficiency are empty: no_bars (no daily "
-        "bars), partial_bars (a hole in them while held) or other_currency (the trade's price "
-        "is in another currency than the bars) (REQ-BOOKS-JRN-25).",
+        "bar falls inside the trade, the ticker may have others), partial_bars (a hole in them "
+        "while held) or other_currency (the trade's price is in another currency than the bars) "
+        "(REQ-BOOKS-JRN-25).",
     )
     #: stop, signal, exit_no_pick, risk_rule, halt, manual, or how an option
     #: ended: assignment, exercise or expiry.
@@ -728,7 +731,7 @@ class JournalService:
 
     def trade(self, portfolio_id: str, trade_id: int) -> JournalTradeDetailView:
         """One trade with every leg and its review."""
-        book = self._book(portfolio_id)
+        book = self._book(portfolio_id, bars_of=trade_id)
         legs = [t for t in book.trades if t.trade_id == trade_id]
         if not legs:
             raise NotFoundError(f"trade {trade_id} not found")
@@ -780,7 +783,7 @@ class JournalService:
             **_given(since=since, until=until, sleeve=sleeve, origin=origin),
         )
         since, until = f.since, f.until
-        book = self._book(portfolio_id)
+        book = self._book(portfolio_id, bars_of=None)
         chosen = self._filter(book, f)
         cal = pnl_calendar(chosen, lambda t: book.money[t.leg_id][1])
         notes = self.day_notes(portfolio_id, since=since, until=until)
@@ -968,7 +971,7 @@ class JournalService:
     def mistake_flags(self, portfolio_id: str) -> MistakeFlagsView:
         """The mistake tags that cost money in 3 or more trades of the last
         30 days (REQ-BOOKS-JRN-20): what happened, never advice."""
-        book = self._book(portfolio_id)
+        book = self._book(portfolio_id, bars_of=None)
         today = self._clock().date()
 
         def mistakes_of(trade_id: int) -> Sequence[str]:
@@ -1301,10 +1304,13 @@ class JournalService:
             raise NotFoundError(f"portfolio {portfolio_id!r} not found")
         return str(rows[0]["owner_id"])
 
-    def _book(self, portfolio_id: str) -> _Book:
+    def _book(self, portfolio_id: str, *, bars_of: int | Literal["all"] | None = "all") -> _Book:
+        """The portfolio's trades with their money and notes. ``bars_of`` is
+        the one trade whose best and worst price and last close are wanted,
+        ``all`` of them, or ``None`` for a reader of closed results only."""
         now = self._clock()
         with self._context.state() as state:
-            ledger = self._ledger(state, portfolio_id)
+            ledger = kept = self._ledger(state, portfolio_id)
             annotations = load_annotations(state, portfolio_id)
             found = state.sql(
                 "SELECT owner_id, base_currency FROM portfolios WHERE id = ?", [portfolio_id]
@@ -1321,21 +1327,37 @@ class JournalService:
         tickers = sorted({f.ticker for f in ledger.fills})
         start = min((f.filled_at for f in ledger.fills), default=now)
         reported = {f.currency for f in ledger.fills if f.currency}
-        bars, currencies, fx, marks = self._market(tickers, start, now, base, reported)
+        priced = {f.ticker for f in ledger.fills if bars_of in ("all", f.fill_id)}
+        bars, currencies, fx, marks = self._market(tickers, priced, start, now, base, reported)
         ledger = openings_in_trade_currency(ledger, fx)
         foreign = _foreign_priced(ledger, currencies)
         if bars is not None and foreign:
             bars = pd.DataFrame(bars[~bars["ticker"].isin(sorted(foreign))])
-        trades = [
-            replace(t, excursions_missing="other_currency") if t.ticker in foreign else t
-            for t in build_trades(
-                ledger,
-                bars=bars,
-                now=now,
-                marks={cid: price for cid, (price, _) in marks.items()},
-                mark_days={cid: day for cid, (_, day) in marks.items()},
+
+        def build() -> list[JournalTrade]:
+            return [
+                replace(t, excursions_missing="other_currency") if t.ticker in foreign else t
+                for t in build_trades(
+                    ledger,
+                    bars=bars,
+                    now=now,
+                    marks={cid: price for cid, (price, _) in marks.items()},
+                    mark_days={cid: day for cid, (_, day) in marks.items()},
+                )
+            ]
+
+        if isinstance(bars_of, int):
+            # one trade's view: a copy of the whole book per trade opened
+            # would push the lists out and fill the memory
+            trades = build()
+        else:
+            trades = TRADES.trades(
+                (str(self._context.settings.state.path), portfolio_id, bars_of),
+                kept,
+                (ledger.fills, _content_of(bars), foreign, marks),
+                now,
+                build,
             )
-        ]
         series: dict[int, Literal["paper", "live"]] = {
             t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades
         }
@@ -1366,37 +1388,33 @@ class JournalService:
     def _market(
         self,
         tickers: Sequence[str],
+        priced: Collection[str],
         start: datetime,
         now: datetime,
         base: str,
         reported: Iterable[str] = (),
     ) -> tuple[pd.DataFrame | None, dict[str, str], FxRates | None, dict[str, tuple[float, date]]]:
-        """Daily bars from the first entry day, instrument currencies, FX
+        """Daily bars of ``priced`` from the first entry day, instrument currencies, FX
         (also for the ``reported`` currencies of outside trades) and the
         latest quote mark (per share, with its day) of each option."""
-        from stonks.core.interval import Interval
         from stonks.fx import load_fx_rates
 
         if not tickers:
             return None, {}, None, {}
-        lo = datetime.combine(start.date(), time.min)
-        hi = datetime.combine(now.date(), time.max)
-        frames: list[pd.DataFrame] = []
+        bars: pd.DataFrame | None = None
         fx: FxRates | None = None
         options = {t for t in tickers if is_option_id(t)}
         with self._context.lake() as lake:
             # fills are in the major unit (pounds), so are the bars they meet
             units = money_units(lake, tickers)
-            for ticker in (t for t in tickers if t not in options):
-                df = lake.get_bars(ticker, Interval.DAY_1, lo, hi)
-                if not df.empty:
-                    frames.append(units.bars_in_major(df, ticker=ticker).assign(ticker=ticker))
+            if wanted := sorted(set(priced) - options):
+                found = lake.daily_ranges(wanted, start.date(), now.date())
+                bars = None if found.empty else units.bars_in_major(found)
             currencies = dict(units.currencies)
             marks = option_marks(lake, sorted(options)) if options else {}
             needed = {*currencies.values(), *reported, base}
             if needed != {base}:
                 fx = load_fx_rates(lake, needed)
-        bars = pd.concat(frames, ignore_index=True) if frames else None
         return bars, currencies, fx, marks
 
     def _filter(self, book: _Book, f: TradeFilter) -> list[JournalTrade]:
@@ -1553,6 +1571,14 @@ def _refuse_export_opening(trade_id: int) -> None:
             "a review needs the trade that bought these shares: they came from a holdings"
             " export, so import that trade first"
         )
+
+
+def _content_of(bars: pd.DataFrame | None) -> bytes | None:
+    """A digest of every bar, so a corrected price is never missed."""
+    if bars is None:
+        return None
+    row_hashes: Any = pd_util.hash_pandas_object
+    return hashlib.sha256(row_hashes(bars, index=False).to_numpy()).digest()
 
 
 def _foreign_priced(ledger: Ledger, currencies: dict[str, str]) -> set[str]:

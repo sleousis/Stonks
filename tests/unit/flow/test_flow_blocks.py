@@ -26,6 +26,16 @@ BANNED = re.compile(
 )
 
 
+#: What a strategy buys is a stock in every text, never "a name" (U-17).
+STOCK_AS_NAME = re.compile(r"\bnames\b|\b(every|each|lowest|average|a|1) name\b", re.IGNORECASE)
+
+#: What makes a text a person reads.
+SAID_BY = {"Words", "Said", "ValidationError"}
+
+#: The article a measure's subject may add to its name.
+ARTICLE = re.compile(r"^(The|This|Ο|Η|Το|Τα|Αυτός ο|Αυτή η|Αυτό το) ")
+
+
 def _texts(block: Block) -> Iterator[tuple[str, Words]]:
     yield "name", block.name
     yield "trade name", block.trade_name
@@ -70,6 +80,16 @@ def test_every_block_has_english_and_greek_words(kind: str):
         assert set(fact["choices"] or ()) == set(block.settings[name].choices), f"{kind}.{name}"
 
 
+@pytest.mark.parametrize("kind", [k for k in block_registry() if k.startswith("measure.")])
+def test_a_measure_has_one_name_in_the_block_and_in_a_sentence(kind: str):
+    """U-17: the block list, a rule and the reason of a trade call one
+    number by one name, so nobody looks for a second one."""
+    block = block_registry()[kind]
+    for name, subject in zip(block.name.texts(), block.subject.texts(), strict=True):
+        plain = re.sub(r" \([^)]*\)$", "", name)
+        assert ARTICLE.sub("", subject).casefold() == plain.casefold(), f"{name} / {subject}"
+
+
 def test_the_shared_words_are_in_both_languages():
     for state, words in STATE_WORDS.items():
         check_words(state, words)
@@ -101,6 +121,22 @@ def test_every_error_text_in_the_source_is_in_both_languages():
                     seen += 1
                     _plain(where, text.strip())
     assert seen > 300
+
+
+def test_every_studio_text_of_the_server_says_stocks_and_never_names():
+    root = Path(str(flow_package.__file__)).parent
+    app = root.parents[1] / "app"
+    found = []
+    for path in [*root.rglob("*.py"), *app.glob("studio*.py"), *app.glob("flow*.py")]:
+        for node in ast.walk(ast.parse(path.read_text("utf-8"))):
+            if not (isinstance(node, ast.Call) and getattr(node.func, "id", "") in SAID_BY):
+                continue
+            for c in ast.walk(node):
+                if isinstance(c, ast.Constant) and isinstance(c.value, str):
+                    said = re.sub(r"\{\w+\}", "", c.value)
+                    if " " in said and STOCK_AS_NAME.search(said):
+                        found.append(f"{path.name}:{c.lineno}: {said}")
+    assert found == []
 
 
 def test_a_block_starts_with_working_settings():

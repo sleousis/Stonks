@@ -532,7 +532,12 @@ class OperationsService:
         today = datetime.now(UTC).date()
         held = [t for t, q in snapshots[-1].positions.items() if q] if snapshots else []
         headline = DayChangeView.of(
-            rows, tickers=held, today=today, old_prices=old_prices, currency=currency
+            rows,
+            None if flow_missing else flows,
+            tickers=held,
+            today=today,
+            old_prices=old_prices,
+            currency=currency,
         )
         return PnlSeries(
             strategy_id=None,

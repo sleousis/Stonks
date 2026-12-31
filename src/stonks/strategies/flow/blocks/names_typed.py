@@ -15,10 +15,10 @@ from stonks.strategies.flow.words import Words
 class NamesTyped(ChooseFrom):
     kind = "names.typed"
     place = 20
-    name = Words("Names you type", "Τίτλοι που γράφετε")
+    name = Words("Stocks you type", "Τίτλοι που γράφετε")
     trade_name = Words("Fixed ticker list", "Σταθερή λίστα συμβόλων")
     sentence = Words(
-        "Only the names you type. You pick them knowing how they did since, so results look "
+        "Only the stocks you type. You pick them knowing how they did since, so results look "
         "better than they should.",
         "Μόνο οι τίτλοι που γράφετε. Τους διαλέγετε ξέροντας πώς πήγαν στη συνέχεια, οπότε τα "
         "αποτελέσματα δείχνουν καλύτερα απ' όσο πρέπει.",
@@ -33,14 +33,14 @@ class NamesTyped(ChooseFrom):
 
     settings: ClassVar[Mapping[str, Setting]] = {
         "tickers": Setting(
-            Words("Names", "Τίτλοι"),
+            Words("Stocks", "Τίτλοι"),
             Words("For example AAPL.US or BTC-USD.CC.", "Για παράδειγμα AAPL.US ή BTC-USD.CC."),
         ),
         "asset_classes": ASSET_CLASSES,
         "made_on": Setting(
             Words("List made on", "Η λίστα έγινε στις"),
             Words(
-                "The last day these names changed. Stonks writes it.",
+                "The last day these stocks changed. Stonks writes it.",
                 "Η τελευταία μέρα που άλλαξαν οι τίτλοι. Τη γράφει το Stonks.",
             ),
             stamped=True,

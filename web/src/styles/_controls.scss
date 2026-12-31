@@ -530,6 +530,7 @@ select.input {
     > .btn,
     > * > .btn {
       width: 100%;
+      white-space: normal;
     }
 
     // In a grid of full-width cells a ghost needs its edge, or its label

@@ -8,6 +8,7 @@ money, so the level is the same for everybody (REQ-LEAD-LIB-5).
 from __future__ import annotations
 
 import importlib
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any
 
@@ -17,8 +18,8 @@ from stonks.core.protocols import needed
 from stonks.lab.lockbox_answers import code_key, first_answer, rules_key
 from stonks.logging import get_logger
 from stonks.production.evidence_level import EvidenceLevel, evidence_level
-from stonks.production.golive import load_paper_period
-from stonks.production.pnl import load_pnl
+from stonks.production.golive import PaperPeriod, load_paper_period
+from stonks.production.pnl import PnlRow, load_pnl
 from stonks.registry.store import StrategyHandle, StrategyRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.rules.meaning import rule_inside
@@ -49,9 +50,21 @@ class EvidenceReader:
         self._registry = registry
         self._settings = settings
 
-    def read(self, handle: StrategyHandle, strategy: Any | None) -> EvidenceLevel:
-        """``strategy`` is :func:`built_strategy` of the handle."""
-        period = load_paper_period(self._state, self._registry, handle.id)
+    def read(
+        self,
+        handle: StrategyHandle,
+        strategy: Any | None,
+        *,
+        paper: tuple[PaperPeriod, Sequence[PnlRow]] | None = None,
+    ) -> EvidenceLevel:
+        """``strategy`` is :func:`built_strategy` of the handle. ``paper`` is
+        its paper period and its whole test book, when the caller has them."""
+        if paper is None:
+            paper = (
+                load_paper_period(self._state, self._registry, handle.id),
+                load_pnl(self._state, strategy_id=handle.id),
+            )
+        period, book = paper
         key = (
             code_key(handle.class_path, handle.params) if strategy is None else rules_key(strategy)
         )
@@ -60,7 +73,7 @@ class EvidenceReader:
         answer = first_answer(self._state, key, since=since)
         return evidence_level(
             period,
-            load_pnl(self._state, strategy_id=handle.id),
+            book,
             self._settings.golive,
             tested=not needed(period.reports) and self._seen_tested(handle.id, strategy),
             lockbox=None if answer is None else answer.answer,

@@ -2,9 +2,24 @@
 
 How the app reads secrets, memory limits and stored paths when it runs in a container. The settings work the same in a native install.
 
+## Which `.env` is read
+
+Every entry point loads at most one file. A variable that is already set wins over it.
+
+| The code runs from | File it loads |
+|---|---|
+| A checkout or a release folder (`src/stonks` next to a `pyproject.toml`) | `.env` at that root |
+| An installed copy in a virtual environment | `.env` in the folder that holds the environment (`/app` in the image) |
+| Anywhere, with `STONKS_ENV_FILE=<path>` set | That file and no other. A missing file stops the start with exit code 2 |
+
+- A `.env` in the working folder or in a folder above the root is never loaded. A git worktree inside a checkout does not see the checkout's `.env`, so give it its own, or set `STONKS_ENV_FILE`.
+- When a `.env` above the root is left alone and `STONKS_DATA_DIR` is not set, the start says so in one line on stderr.
+- With no file and no `STONKS_DATA_DIR`, the data folder is the one in `config/default.toml`: `data` under the working folder. A relative `STONKS_DATA_DIR` also counts from the working folder, so use a full path if you run `stonks` from other folders.
+- The home PC launcher (`run-app.ps1`) and Compose read their own env file and hand the app its variables. They need nothing here.
+
 ## Secrets from files
 
-Every entry point (`stonks ...`, `stonks serve`, the `python -m stonks.*` tools) starts by loading `.env`, then reads secret files:
+Every entry point (`stonks ...`, `stonks serve`, the `python -m stonks.*` tools) starts by loading `.env` as above, then reads secret files:
 
 | You set | The app sets |
 |---|---|

@@ -29,9 +29,9 @@ class TypeWords:
 
 TYPE_WORDS: dict[FlowType, TypeWords] = {
     "names": TypeWords(
-        Words("Names", "Τίτλοι"),
-        Words("gives a list of names", "δίνει μια λίστα τίτλων"),
-        Words("needs a list of names", "χρειάζεται μια λίστα τίτλων"),
+        Words("Stocks", "Τίτλοι"),
+        Words("gives a list of stocks", "δίνει μια λίστα τίτλων"),
+        Words("needs a list of stocks", "χρειάζεται μια λίστα τίτλων"),
     ),
     "prices": TypeWords(
         Words("Prices", "Τιμές"),
@@ -55,16 +55,16 @@ TYPE_WORDS: dict[FlowType, TypeWords] = {
     ),
     "picks": TypeWords(
         Words("Picks", "Επιλογές"),
-        Words("gives the names to hold", "δίνει τους τίτλους προς κατοχή"),
-        Words("needs the names to hold", "χρειάζεται τους τίτλους προς κατοχή"),
+        Words("gives the stocks to hold", "δίνει τους τίτλους προς κατοχή"),
+        Words("needs the stocks to hold", "χρειάζεται τους τίτλους προς κατοχή"),
     ),
     "targets": TypeWords(
         Words("Targets", "Στόχοι"),
         Words(
-            "gives a share of the money for each name", "δίνει ένα ποσοστό των χρημάτων ανά τίτλο"
+            "gives a share of the money for each stock", "δίνει ένα ποσοστό των χρημάτων ανά τίτλο"
         ),
         Words(
-            "needs a share of the money for each name",
+            "needs a share of the money for each stock",
             "χρειάζεται ένα ποσοστό των χρημάτων ανά τίτλο",
         ),
     ),
