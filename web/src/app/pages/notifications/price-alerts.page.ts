@@ -28,6 +28,7 @@ import {
   checkTimeText,
   conditionText,
   distanceToLevel,
+  isEventAlert,
   frequencyText,
   lastPrice,
   levelText,
@@ -64,7 +65,7 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
     <app-page-header
       [title]="'Price alerts' | t"
       [description]="
-        'Get told when a price crosses a level or moves fast. Alerts read each closing price, and with real-time prices also the price during the day.'
+        'Get told when a price crosses a level or moves fast, or before earnings and ex-dividend dates. Alerts read each closing price, and with real-time prices also the price during the day.'
           | t
       "
     />
@@ -297,7 +298,7 @@ export class PriceAlertsPage {
     {
       key: 'level',
       label: msg('Level'),
-      value: (a) => (a.condition === 'moves_pct' ? a.pct : a.level),
+      value: (a) => a.level ?? a.pct ?? a.days_ahead ?? null,
       display: (a) => levelText(a),
       format: 'number',
       align: 'end',
@@ -311,7 +312,7 @@ export class PriceAlertsPage {
       currency: (a) => a.currency,
       mobile: 'figure',
       help: false,
-      missing: t('No price yet'),
+      missing: (a) => (isEventAlert(a) ? null : t('No price yet')),
     },
     {
       key: 'distance',

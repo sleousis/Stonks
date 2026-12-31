@@ -33,7 +33,7 @@ unchanged.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
@@ -43,12 +43,14 @@ from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.delisting import DelistingRecord
 from stonks.backtest.trades import RoundTrip, TradeStats
 from stonks.core.interval import Interval
+from stonks.core.timing import TimeSplit
 from stonks.core.types import AssetClass, Order, Portfolio
 
 if TYPE_CHECKING:
     from stonks.backtest.costs_paid import CostsPaid
     from stonks.backtest.no_trades import NoTradeReason
     from stonks.backtest.simulated_broker import FinancingEvent
+    from stonks.backtest.tick_fills import FillSources
     from stonks.portfolio.lots import LotReport
 
 _TRADING_DAYS_PER_YEAR = 252
@@ -210,6 +212,13 @@ class BacktestReport:
     currency: str | None = None
     #: The other currencies whose shares were converted into it.
     converted_from: tuple[str, ...] = ()
+    #: Seconds the run spent reading, scoring, building orders, filling and
+    #: reporting (REQ-LEAD-SPEED-6). Never part of a comparison: two runs
+    #: with the same result are equal however long they took.
+    timing: TimeSplit | None = field(default=None, compare=False)
+    #: Which fills came from stored trades, quotes and bars, beside the same
+    #: run on bars alone (REQ-LEAD-TICK-4). ``None`` when it was not asked for.
+    fill_sources: FillSources | None = None
 
     @property
     def profit_factor(self) -> float:

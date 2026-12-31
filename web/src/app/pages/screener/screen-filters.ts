@@ -1,13 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
 
 import type { MetricView } from '../../api/models';
-import { type FilterRow, MAX_FILTERS, NEEDS_PLAN, filterRow } from './screen-form';
+import {
+  type FilterRow,
+  type ScreenRange,
+  MAX_FILTERS,
+  NEEDS_PLAN,
+  filterRow,
+  rangeText,
+} from './screen-form';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * The metric filter builder: one row per bound (a metric, at least, at
- * most), grouped by price and fundamentals, with Add and Remove. The
+ * most), grouped by price, fundamentals and calendar, with Add and Remove. The
  * screener and the rule universe form both use it, so a rule reads like a
  * screen. Percent metrics are typed in percent; `screen-form.ts` turns the
  * rows into a spec.
@@ -50,10 +57,20 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                   </option>
                 }
               </optgroup>
+              @if (calendarMetrics().length) {
+                <optgroup [label]="'Calendar' | t">
+                  @for (m of calendarMetrics(); track m.id) {
+                    <option [value]="m.id" [selected]="f.metric === m.id">{{ m.label }}</option>
+                  }
+                </optgroup>
+              }
             </select>
             <span class="hint" [id]="idPrefix() + '-f-hint-' + f.key"
-              >{{ metric(f.metric)?.description }} {{ unitHint(f.metric) }}</span
-            >
+              >{{ metric(f.metric)?.description }} {{ unitHint(f.metric) }}
+              @if (range(f.metric); as r) {
+                <span class="range">{{ r }}</span>
+              }
+            </span>
           </div>
           <div class="field bound">
             <label [for]="idPrefix() + '-f-min-' + f.key">{{ 'At least' | t }}</label>
@@ -111,6 +128,14 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
       font-size: var(--text-sm);
     }
 
+    /* The figures to type between, on their own line. */
+    .range {
+      display: block;
+      margin-top: var(--space-1);
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+    }
+
     .filters {
       margin: 0;
       padding: 0;
@@ -163,6 +188,8 @@ export class ScreenFilters {
   readonly filters = model<FilterRow[]>([]);
   /** No fundamentals stored: their metrics match nothing, so they are greyed out. */
   readonly fundamentalsMissing = input(false);
+  /** Each metric's range among the names the screen starts from, when known. */
+  readonly ranges = input<ReadonlyMap<string, ScreenRange>>(new Map());
 
   protected readonly maxFilters = MAX_FILTERS;
   protected readonly needsPlan = NEEDS_PLAN;
@@ -171,6 +198,9 @@ export class ScreenFilters {
   );
   protected readonly fundamentalMetrics = computed(() =>
     this.metrics().filter((m) => m.group === 'fundamental'),
+  );
+  protected readonly calendarMetrics = computed(() =>
+    this.metrics().filter((m) => m.group === 'calendar'),
   );
 
   protected add(): void {
@@ -187,6 +217,12 @@ export class ScreenFilters {
 
   protected metric(id: string): MetricView | undefined {
     return this.metrics().find((m) => m.id === id);
+  }
+
+  protected range(id: string): string {
+    const range = this.ranges().get(id);
+    const unit = this.metric(id)?.unit;
+    return range && unit ? rangeText(range, unit) : '';
   }
 
   protected unitHint(id: string): string {

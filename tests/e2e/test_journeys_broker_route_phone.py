@@ -39,6 +39,11 @@ GREEK: dict[str, str] = json.loads(
     (REPO / "web/src/app/core/i18n/el.json").read_text(encoding="utf-8")
 )
 BROKER = "Test trading broker (development only)"
+#: What the console says of an approved order, by the account that gets it.
+GOES_TO = {
+    "broker": "It goes to your broker before {time}.",
+    "broker_paper": "It goes to your broker's paper account before {time}.",
+}
 
 
 @pytest.fixture
@@ -123,11 +128,15 @@ def _approve_the_first_order(v: Visit, say: Speaks) -> None:
     page = v.go("/orders/approvals")
     ticket = page.locator("article.ticket")
     expect(ticket).to_have_count(1)
+    [sends_to] = [t["sends_to"] for t in v.api("GET", "/api/tickets").json()["items"]]
     _follows_the_rules(v, f"approve-{say.language}")
     v.guard.expect_refusal(403, r"/api/tickets/approve$", "a stale code asks for a fresh one")
     ticket.get_by_role("button", name=say("Approve"), exact=True).click()
-    done = say("{what} is approved. It goes to your broker before the open.").split("{what}")
-    _until(v, say, page.locator(".toast", has_text=max(done, key=len).strip()))
+    done = say("{what} is approved.").split("{what}")
+    toast = page.locator(".toast", has_text=max(done, key=len).strip())
+    _until(v, say, toast)
+    # It names the account the order goes to, real or paper (REQ-EXEC-TKT-20).
+    expect(toast.first).to_contain_text(say(GOES_TO[sends_to]).split("{time}")[0].strip())
     expect(ticket).to_have_count(0)
 
 

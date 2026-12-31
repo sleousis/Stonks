@@ -29,7 +29,15 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { settleTickerFields } from '../ticker-settle';
-import { type AlertCondition, CONDITIONS, conditionText, targetText } from './price-alert-text';
+import {
+  type AlertCondition,
+  type AlertSubject,
+  CONDITIONS,
+  SUBJECTS,
+  conditionText,
+  isEventAlert,
+  targetText,
+} from './price-alert-text';
 
 type Target = 'ticker' | 'watchlist';
 type Trigger = 'once' | 'every';
@@ -47,7 +55,8 @@ const TARGETS: SegmentOption<Target>[] = [
 /**
  * Make a price alert, or change one. An alert watches one ticker or every
  * ticker of a watchlist, and fires when the price rises above or falls below
- * a level, or moves by a percent either way over a number of days. Editing
+ * a level, moves by a percent either way over a number of days, or when the
+ * company reports earnings or goes ex-dividend within some days. Editing
  * keeps the target and the condition (make a new alert for another one) and
  * starts the alert fresh from the next price.
  *
@@ -68,7 +77,7 @@ const TARGETS: SegmentOption<Target>[] = [
         @if (editing(); as a) {
           <p class="fixed">
             <span class="muted">{{ 'Watches' | t }}</span> {{ fixedTarget() }}.
-            <span class="muted">{{ 'Fires when it' | t }}</span> {{ conditionLabel(a.condition) }}.
+            <span class="muted">{{ 'Fires when it' | t }}</span> {{ conditionLabel(a) }}.
             <span class="hint">{{ 'To watch something else, make a new alert.' | t }}</span>
           </p>
         } @else {
@@ -119,16 +128,46 @@ const TARGETS: SegmentOption<Target>[] = [
             </div>
           }
           <div class="field">
-            <span class="label">{{ 'Fires when the price' | t }}</span>
-            <app-segmented
-              [label]="'Fires when the price' | t"
-              [options]="conditions"
-              [(value)]="condition"
-            />
+            <span class="label">{{ 'Tell me about' | t }}</span>
+            <app-segmented [label]="'Tell me about' | t" [options]="subjects" [(value)]="subject" />
           </div>
+          @if (subject() === 'price') {
+            <div class="field">
+              <span class="label">{{ 'Fires when the price' | t }}</span>
+              <app-segmented
+                [label]="'Fires when the price' | t"
+                [options]="conditions"
+                [(value)]="priceCondition"
+              />
+            </div>
+          }
         }
 
-        @if (condition() === 'moves_pct') {
+        @if (isEvent()) {
+          <div class="field">
+            <label for="pa-ahead">{{ 'How many days before' | t }}</label>
+            <input
+              id="pa-ahead"
+              class="input num"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="30"
+              step="1"
+              [value]="ahead()"
+              [attr.aria-invalid]="!!errors()['ahead']"
+              [attr.aria-describedby]="errors()['ahead'] ? 'pa-ahead-error' : 'pa-ahead-hint'"
+              (input)="ahead.set($any($event.target).value)"
+            />
+            @if (errors()['ahead']; as e) {
+              <span id="pa-ahead-error" class="hint error">{{ e }}</span>
+            } @else {
+              <span id="pa-ahead-hint" class="hint">{{
+                'From 1 to 30 days. You hear again if an earnings date you were told moves.' | t
+              }}</span>
+            }
+          </div>
+        } @else if (condition() === 'moves_pct') {
           <div class="form-grid form-grid-2">
             <div class="field">
               <label for="pa-pct">{{ 'Percent move' | t }}</label>
@@ -217,6 +256,8 @@ const TARGETS: SegmentOption<Target>[] = [
           <span class="hint">
             @if (trigger() === 'once') {
               {{ 'Fires once, then turns itself off.' | t }}
+            } @else if (isEvent()) {
+              {{ 'Fires once before every date.' | t }}
             } @else {
               {{ 'Fires on every crossing, then waits the cooldown.' | t }}
             }
@@ -224,7 +265,7 @@ const TARGETS: SegmentOption<Target>[] = [
         </div>
 
         <div class="form-grid form-grid-2">
-          @if (trigger() === 'every') {
+          @if (trigger() === 'every' && !isEvent()) {
             <div class="field">
               <label for="pa-cooldown">{{ 'Cooldown in hours' | t }}</label>
               <input
@@ -334,6 +375,7 @@ export class PriceAlertEditor {
   readonly cancelled = output<void>();
 
   protected readonly targets = TARGETS;
+  protected readonly subjects = SUBJECTS;
   protected readonly conditions = CONDITIONS;
   protected readonly triggers = TRIGGERS;
   /** Today as YYYY-MM-DD, the earliest end date. */
@@ -342,10 +384,18 @@ export class PriceAlertEditor {
   protected readonly target = signal<Target>('ticker');
   protected readonly ticker = signal('');
   protected readonly watchlist = signal('');
-  protected readonly condition = signal<AlertCondition>('crosses_above');
+  protected readonly subject = signal<AlertSubject>('price');
+  protected readonly priceCondition = signal<AlertCondition>('crosses_above');
+  protected readonly condition = computed<AlertCondition>(() => {
+    const subject = this.subject();
+    return subject === 'price' ? this.priceCondition() : subject;
+  });
+  protected readonly isEvent = computed(() => isEventAlert({ condition: this.condition() }));
   protected readonly level = signal('');
   protected readonly pct = signal('');
   protected readonly days = signal('5');
+  /** Days before the event (REQ-NOTIF-EVENT-3). */
+  protected readonly ahead = signal('7');
   protected readonly name = signal('');
   /** A new alert fires once by default (REQ-NOTIF-PRICE-8). */
   protected readonly trigger = signal<Trigger>('once');
@@ -356,10 +406,11 @@ export class PriceAlertEditor {
 
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
 
-  /** The ticker the alert watches, when it watches one. */
+  /** The ticker whose price the alert watches, when it watches one. A date needs no price. */
   private readonly watchedTicker = computed(() => {
     const a = this.editing();
-    if (a) return a.target_kind === 'ticker' ? (a.ticker ?? '') : '';
+    if (a) return a.target_kind === 'ticker' && !isEventAlert(a) ? (a.ticker ?? '') : '';
+    if (this.isEvent()) return '';
     return this.target() === 'ticker' ? this.ticker().trim().toUpperCase() : '';
   });
 
@@ -396,9 +447,11 @@ export class PriceAlertEditor {
     return a ? targetText(a, this.watchlists()) : '';
   });
 
-  protected conditionLabel(c: AlertCondition): string {
-    const label = CONDITIONS.find((o) => o.value === c)?.label;
-    return (label ? t(label) : c).toLowerCase();
+  protected conditionLabel(a: PriceAlertView): string {
+    if (a.condition === 'earnings_within') return t('reports earnings soon');
+    if (a.condition === 'ex_dividend_within') return t('goes ex-dividend soon');
+    const label = CONDITIONS.find((o) => o.value === a.condition)?.label;
+    return (label ? t(label) : a.condition).toLowerCase();
   }
 
   /** What the alert will say, as the name's placeholder. */
@@ -408,6 +461,7 @@ export class PriceAlertEditor {
       level: Number(this.level()) || 0,
       pct: Number(this.pct()) || 0,
       window_days: Number(this.days()) || 1,
+      days_ahead: Number(this.ahead()) || 1,
     }),
   );
 
@@ -422,7 +476,12 @@ export class PriceAlertEditor {
         out['watchlist'] = t('Pick a list.');
       }
     }
-    if (this.condition() === 'moves_pct') {
+    if (this.isEvent()) {
+      const ahead = Number(this.ahead());
+      if (!(Number.isInteger(ahead) && ahead >= 1 && ahead <= 30)) {
+        out['ahead'] = t('Enter whole days from 1 to 30.');
+      }
+    } else if (this.condition() === 'moves_pct') {
       const pct = Number(this.pct());
       if (!(pct > 0 && pct <= 1000)) out['pct'] = t('Enter a percent above 0, up to 1000.');
       const days = Number(this.days());
@@ -432,7 +491,7 @@ export class PriceAlertEditor {
     } else if (!(Number(this.level()) > 0)) {
       out['level'] = t('Enter a price above zero.');
     }
-    if (this.trigger() === 'every') {
+    if (this.trigger() === 'every' && !this.isEvent()) {
       const hours = Number(this.cooldown());
       if (!(Number.isInteger(hours) && hours >= 0 && hours <= 8760)) {
         out['cooldown'] = t('Enter whole hours from 0 to 8760.');
@@ -448,14 +507,16 @@ export class PriceAlertEditor {
     this.tried.set(true);
     await settleTickerFields(this.tickerFields());
     if (Object.keys(this.errors()).length) return;
+    const event = this.isEvent();
     const moves = this.condition() === 'moves_pct';
     const thresholds = {
-      level: moves ? null : Number(this.level()),
+      level: moves || event ? null : Number(this.level()),
       pct: moves ? Number(this.pct()) : null,
       window_days: moves ? Number(this.days()) : null,
+      days_ahead: event ? Number(this.ahead()) : null,
       name: this.name().trim() || null,
       trigger_mode: this.trigger(),
-      cooldown_hours: this.trigger() === 'every' ? Number(this.cooldown()) : null,
+      cooldown_hours: this.trigger() === 'every' && !event ? Number(this.cooldown()) : null,
       expires_on: this.ends() || null,
     };
     this.busy.set(true);
@@ -464,7 +525,11 @@ export class PriceAlertEditor {
       let result: PriceAlertView;
       if (editing) {
         result = await this.api.update(editing.id, thresholds);
-        this.toasts.success(t('Saved the alert. It starts fresh from the next price.'));
+        this.toasts.success(
+          event
+            ? t('Saved the alert.')
+            : t('Saved the alert. It starts fresh from the next price.'),
+        );
       } else {
         const q = this.quote.hasValue() ? this.quote.value() : null;
         const body: PriceAlertCreate = {
@@ -506,12 +571,19 @@ export class PriceAlertEditor {
       this.level.set('');
       this.pct.set('');
       this.days.set('5');
+      this.ahead.set('7');
       return;
     }
     this.target.set(a.target_kind);
-    this.condition.set(a.condition);
+    if (a.condition === 'earnings_within' || a.condition === 'ex_dividend_within') {
+      this.subject.set(a.condition);
+    } else {
+      this.subject.set('price');
+      this.priceCondition.set(a.condition);
+    }
     this.level.set(a.level === null ? '' : String(a.level));
     this.pct.set(a.pct === null ? '' : String(a.pct));
     this.days.set(a.window_days === null ? '5' : String(a.window_days));
+    this.ahead.set(String(a.days_ahead ?? 7));
   }
 }

@@ -281,7 +281,7 @@ class IntradaySetupService:
             return _PRICES_OFF
         if no_prices := _NO_PRICES.get(self._live_prices()):
             return no_prices
-        if not may_use_live(state, principal.scope.user_id):
+        if not may_use_live(state, principal.scope.user_id, settings.streaming.source):
             return _NOT_YOURS
         if self._too_small_to_day_trade(state, book):
             return _TOO_SMALL

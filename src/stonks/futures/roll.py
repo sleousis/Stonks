@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import date, timedelta
 
 from stonks.core.futures import FuturesContract
-from stonks.logging import get_logger
+from stonks.scheduling.calendar import business_days_between, weekdays_between
 
 __all__ = [
     "SessionsLeft",
@@ -23,20 +23,13 @@ __all__ = [
     "weekday_sessions",
 ]
 
-_log = get_logger("stonks.futures.roll")
-
 #: Sessions after ``as_of`` up to and including ``deadline``.
 SessionsLeft = Callable[[date, date], int]
 
 
 def weekday_sessions(as_of: date, deadline: date) -> int:
     """Weekdays after ``as_of`` up to ``deadline`` (a calendar-free count)."""
-    days = 0
-    d = as_of + timedelta(days=1)
-    while d <= deadline:
-        days += d.weekday() < 5
-        d += timedelta(days=1)
-    return days
+    return weekdays_between(as_of + timedelta(days=1), deadline + timedelta(days=1))
 
 
 def calendar_sessions(code: str) -> SessionsLeft:
@@ -44,15 +37,7 @@ def calendar_sessions(code: str) -> SessionsLeft:
     calendar does not know the code or the dates."""
 
     def count(as_of: date, deadline: date) -> int:
-        if deadline <= as_of:
-            return 0
-        try:
-            from stonks.scheduling.calendar import get_calendar
-
-            return len(get_calendar(code).sessions(as_of + timedelta(days=1), deadline))
-        except Exception as exc:
-            _log.warning("futures.roll.calendar_fallback", code=code, error=str(exc))
-            return weekday_sessions(as_of, deadline)
+        return business_days_between(code, as_of + timedelta(days=1), deadline + timedelta(days=1))
 
     return count
 

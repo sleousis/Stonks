@@ -84,6 +84,8 @@ A universe is out of date (`stale` on the API) when two NYSE session closes have
 
 ### Members per year
 
+The universe's page downloads two CSV files: the members on the picked date (`GET /api/exports/universe-members`) and every membership span (`GET /api/exports/universe-history`). A cell that starts with `=`, `+`, `-` or `@` gets a `'` in front, so a spreadsheet never runs it. The span file has the columns `joined` and `left`. `left` is the first day the name is no longer a member. The members file feeds the CSV import of a list.
+
 `GET /api/universes/{id}/coverage` (MCP `get_universe_coverage`, CLI `stonks universe coverage`, the page's Members per year section) counts the members on 30 June of each past year since the first dated change, and today, against the count today. A year under 90 percent of today is thin, and a warning says so: a history that names fewer members going back favours the names that survived (P14). For example, EODHD named 476 S&P 500 members on 2020-06-01 and 304 on 2010-06-01.
 
 ### Dates
@@ -235,7 +237,7 @@ These commands open the lake. While `stonks serve` runs, use the API or the cons
 
 ## Screener
 
-A screen filters instruments on price and fundamental metrics, on the lake as it was on a date. It is built on the `rule` universe, so a screen you like becomes a universe for the lab.
+A screen filters instruments on price, fundamental and calendar metrics, on the lake as it was on a date. It is built on the `rule` universe, so a screen you like becomes a universe for the lab.
 
 ```mermaid
 flowchart LR
@@ -270,6 +272,7 @@ Funds and ETFs are equities, because the asset classes are a closed set (`equity
 | price | `price`, `dollar_volume_20d`, `traded_value_median_20d`, `return_1m`, `return_3m`, `return_6m`, `return_12m`, `volatility_3m`, `from_high_52w` |
 | technical | `rsi_14` (Wilder's RSI over 14 sessions), `from_sma_20`, `from_sma_50`, `from_sma_200` (last close against the simple average), `relative_volume` (last session's volume over the 20 before), `atr_pct` (mean true range of 14 sessions over the close), `beta` (against `beta_benchmark`, `SPY.US` by default, up to a year of daily returns) |
 | fundamental | `market_cap`, `pe_ratio`, `pb_ratio`, `ps_ratio`, `dividend_yield`, `net_margin`, `roe`, `debt_to_equity`, `revenue_growth` |
+| calendar | `days_to_earnings`, `days_to_ex_dividend`: calendar days to the next event, 0 on the day itself. A maximum of 7 keeps names that report within a week |
 
 `traded_value_median_20d` is the median day of close times volume over the last 20 sessions, so one block trade cannot make a thin name look liquid. With `base_currency` set, every money metric compares in that currency at the rate known on the date. A rule universe with `"base_currency": "EUR"` and filters on `price`, `market_cap` and `traded_value_median_20d` keeps only the names above those floors in euro on each rebalance date, before any ranking reads it.
 
@@ -278,6 +281,8 @@ Funds and ETFs are equities, because the asset classes are a closed set (`equity
 The sector filter uses the sector Stonks knew on the screen date (`instrument_sector_versions`), not today's label. With a base currency, `min_price` and `min_adv` compare in it too, at the FX rate known on the date.
 
 Every value is point in time (P12). Returns use adjusted closes up to the date. A last bar more than 10 days old means no price. Flows (revenue, net income) sum the last four quarters filed before the date, else the last annual statement. A statement counts from the day after its filing date, and one with no filing date counts as known 90 days after its period end. Each period uses the version Stonks knew on the date, so a later restatement never leaks back. The balance sheet is the latest one filed. For a US company, the figures it filed with the SEC come first and the vendor's fill the rest, as for [factors](factors.md#where-a-value-comes-from). A balance only the SEC has gives no debt to equity, because the SEC data here has no short term debt. The market cap is the stored one near the date, else price times shares.
+
+The calendar metrics read the dates Stonks had seen by the end of the screen date, without the ones the source had stopped listing by then. A screen on a day before Stonks first stored the calendars has no values for them.
 
 A ticker with no value for a metric fails that metric's filter and sorts last. A loss has no P/E. Negative equity has no P/B or ROE. P/E, P/B and P/S compare like with like: the statement figures are converted from their reporting currency to the quote currency at the FX rate known on the screen date, so a London name quoted in pence that reports in dollars gets a true ratio. With no rate the ratio is left out and the ticker is named in `fx_missing`.
 
@@ -299,9 +304,9 @@ flowchart LR
 - **A candidate cap.** When the rule keeps more than `max_candidates` names, the screen stops before it reads any metric. The API answers 422 with the count, the cap and how to narrow it: a universe, asset classes, sectors, exchanges, `min_price` or `min_adv`.
 - **A background job.** `POST /api/screener/size` counts the candidates and says `use_job` above `job_threshold`. `POST /api/screener/jobs` queues the `screen_run` job. Follow it at `/api/jobs/{id}` or its event stream, with one progress step per metric, and cancel it there. Read the rows at `GET /api/screener/jobs/{id}/result`. The console does this by itself above the threshold.
 - **A time limit in a request.** A screen that is still running after `request_seconds` is stopped and answered with 409 `needs_job`. The console and the MCP tool then start the job. The job has no such limit, and cancelling it stops the query that is running.
-- **A short cache.** The same spec on the same date returns the stored result for `cache_seconds`, marked `cached: true`. A write of bars, statements, market caps, dividends, splits, sectors or FX rates drops it at once.
+- **A short cache.** The same spec on the same date returns the stored result for `cache_seconds`, marked `cached: true`. A write of bars, statements, market caps, dividends, splits, calendar events, sectors or FX rates drops it at once.
 
-A result says how fresh its data is: `last_bar_date`, `last_statement_date`, and `stale` (`bars` before `last_session`, the last closed session, or `statements` more than 200 days before the screen date) with the same in plain `warnings`. `filter_drops` counts what each filter removes on its own, so an empty screen can say which one to loosen. A screen that fails on the lake answers `screen_failed` with a plain sentence, and the raw error for admins only. The console downloads the matches as CSV (formula cells escaped) and adds picked or all matches to a watchlist (`POST /api/watchlists/{id}/tickers`).
+A result says how fresh its data is: `last_bar_date`, `last_statement_date`, and `stale` (`bars` before `last_session`, the last closed session, or `statements` more than 200 days before the screen date) with the same in plain `warnings`. `filter_drops` counts what each filter removes on its own, so an empty screen can say which one to loosen. `metric_ranges` gives the lowest and highest value of each filter's metric among the candidates, before the filters. `POST /api/screener/ranges` gives the same for any metrics without a run, and the console shows it next to each filter. A screen that fails on the lake answers `screen_failed` with a plain sentence, and the raw error for admins only. The console downloads the matches as CSV (formula cells escaped) and adds picked or all matches to a watchlist (`POST /api/watchlists/{id}/tickers`).
 
 Metrics come from a few set-based DuckDB queries over all candidates at once, never a loop per ticker. The point-in-time rules above do not change, and a test checks the batched values against the old per-ticker ones and against data that arrives after the date.
 
@@ -355,14 +360,14 @@ uv run stonks screener run --screen ID
 uv run stonks screener universe ID (--spec JSON | --screen ID) [--mode rule|snapshot] [--start ... --end ...] [--rebalance monthly]
 ```
 
-- API: `GET /api/screener/metrics`, `GET /api/screener/presets`, `POST /api/screener/run`, `POST /api/screener/size`, `POST /api/screener/jobs` with `GET /api/screener/jobs/{id}/result`, `/api/screener/screens` (list, create, get, update, delete) and `POST /api/screener/universes`.
+- API: `GET /api/screener/metrics`, `GET /api/screener/presets`, `POST /api/screener/run`, `POST /api/screener/size`, `POST /api/screener/ranges`, `POST /api/screener/jobs` with `GET /api/screener/jobs/{id}/result`, `/api/screener/screens` (list, create, get, update, delete) and `POST /api/screener/universes`.
 - MCP: `list_screen_metrics`, `list_screen_presets`, `run_screen`, `list_screens`, `get_screen`, `create_screen`, `update_screen`, and the guarded `save_screen_as_universe` and `delete_screen`, which need `confirm=true`.
 
 Running a screen, as a job too, needs `data.read`. Saving one needs `portfolio.manage`. Saving it as a universe needs `lab.run`.
 
 ### Screen alerts
 
-A saved screen can run daily or weekly after the price update and notify you about names that newly match (roadmap 23.17). The first run only notes the matches. See [operations](operations.md#screen-alerts).
+A saved screen can run daily or weekly after the price update and notify you about names that newly match (roadmap 23.17), and about names that drop out when you turn that on for the alert. The first run only notes the matches. See [operations](operations.md#screen-alerts).
 
 An alert is a research match, not a signal, and the message says so. It never places or drafts an order. A test fails if the code of screens, universes, factors or calendars imports the code that trades. A person holds at most 20 alerts.
 

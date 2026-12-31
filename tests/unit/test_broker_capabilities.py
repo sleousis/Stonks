@@ -74,6 +74,9 @@ class _LiveBroker:
     def quotes(self, tickers):
         return {}
 
+    def depth(self, tickers):
+        return {}
+
 
 def test_a_live_broker_has_every_capability():
     broker = _LiveBroker()
@@ -88,6 +91,7 @@ def test_a_live_broker_has_every_capability():
         "what_if",
         "executions",
         "quotes",
+        "depth",
     }
 
 

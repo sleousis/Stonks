@@ -40,6 +40,25 @@ class MarginUseView(BaseModel):
     buying_power_after: float | None = None
 
 
+class DepthView(BaseModel):
+    """The order against the broker's order book at the time shown. Prices
+    are in the instrument's own currency."""
+
+    bid: float
+    ask: float
+    spread: float
+    spread_bps: float
+    levels: int = Field(description="Price levels the order takes, at most 10.")
+    quantity: float = Field(description="What those levels fill of the order.")
+    beyond: float = Field(description="What is left of the order after them.")
+    average_price: float
+    worst_price: float
+    cost: float = Field(description="Paid over the middle of the spread, for the filled part.")
+    cost_bps: float
+    currency: str | None = None
+    as_of: UtcDatetime
+
+
 class BrokerPreviewView(BaseModel):
     """What the broker says about the order. Nothing was sent."""
 
@@ -51,6 +70,11 @@ class BrokerPreviewView(BaseModel):
     margin: MarginUseView | None = None
     warning: str | None = Field(default=None, description="The broker's warning on the order.")
     note: str | None = Field(default=None, description="Why the cost or margin is missing.")
+    depth: DepthView | None = Field(
+        default=None,
+        description="Filling the order through the order book. null: the login has no market "
+        "depth, or no book of the last 5 seconds.",
+    )
 
 
 class BrokerSilentError(UpstreamUnavailable):
@@ -89,6 +113,28 @@ def broker_preview_view(preview: BrokerPreview) -> BrokerPreviewView:
         else None,
         warning=preview.warning,
         note=preview.note,
+        depth=_depth_view(preview),
+    )
+
+
+def _depth_view(preview: BrokerPreview) -> DepthView | None:
+    found = preview.depth
+    if found is None:
+        return None
+    return DepthView(
+        bid=found.bid,
+        ask=found.ask,
+        spread=found.spread,
+        spread_bps=found.spread_bps,
+        levels=found.levels,
+        quantity=found.quantity,
+        beyond=found.beyond,
+        average_price=found.average_price,
+        worst_price=found.worst_price,
+        cost=found.cost,
+        cost_bps=found.cost_bps,
+        currency=preview.quote_currency,
+        as_of=found.as_of,
     )
 
 
