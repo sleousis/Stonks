@@ -169,6 +169,7 @@ AREAS: tuple[Area, ...] = (
             "test_journeys.py",
             "test_journeys_strategies.py",
             "test_journeys_subscribe.py",
+            "test_journeys_newer_version.py",
             "test_journeys_ux_lab.py",
             "test_journeys_no_broker.py",
             "test_accessibility*.py",
