@@ -1,6 +1,7 @@
-"""The phone sweep (REQ-QUAL-LIFT-6): every page at 360 and 430 px wide has no
-sideways page scroll, controls of at least 44 x 44 px and no action that only
-shows on hover.
+"""The phone sweep (REQ-QUAL-LIFT-6): every page, with touch, at 320, 360, 430,
+768, 1024 and 1280 px wide has no sideways page scroll, controls of at least
+44 x 44 px, fields of 16 px, no text under 12 px and no action that only shows
+on hover.
 
 - every page the admin, a trader and a signed-out visitor can open;
 - the money pages with something on them: a waiting ticket and its reject
@@ -34,7 +35,15 @@ from stonks.ingest.calendar_schemas import (
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from tests.e2e.conftest import Visit, serve_stack
-from tests.e2e.phone_rules import WIDTHS, hover_only, phone_problems, sideways_scroll, small_targets
+from tests.e2e.phone_rules import (
+    PHONES,
+    hover_only,
+    phone_problems,
+    sideways_scroll,
+    small_fields,
+    small_targets,
+    small_text,
+)
 from tests.e2e.stack import Stack
 from tests.e2e.test_accessibility import (
     ADMIN_PAGES,
@@ -167,6 +176,25 @@ def test_the_phone_checks_find_planted_faults(page):
     assert [h for h in hover_only(page) if "Delete row" in h]
     page.evaluate("() => { document.body.style.width = '500px' }")
     assert sideways_scroll(page)
+    page.set_content('<dialog style="width:200px"><p style="width:400px">Wide</p></dialog>')
+    page.evaluate("() => document.querySelector('dialog').showModal()")
+    assert [p for p in sideways_scroll(page) if p.startswith("dialog")]
+
+
+def test_small_fields_and_small_text_are_found(page: Page):
+    page.set_content(
+        """<style>* { font-size: 16px } .s { font-size: 11.5px } .f { font-size: 13.5px }</style>
+        <label>Name <input id="a"></label> <label>Price <input class="f"></label>
+        <select class="f" aria-label="Side"><option>Buy</option></select>
+        <input type="checkbox" class="s"> <input type="hidden" class="s">
+        <p>Fine</p><p class="s" aria-hidden="true">Too small</p>
+        <span class="visually-hidden s">Only for a screen reader</span>"""
+    )
+    assert small_fields(page) == [
+        'field text under 16 px: input "Price" 13.5 px',
+        'field text under 16 px: select "Side" 13.5 px',
+    ]
+    assert small_text(page) == ['text under 12 px: p.s "Too small" 11.5 px']
 
 
 @pytest.mark.parametrize("shift", [0, 0.25, 0.5, 0.75])
@@ -262,6 +290,28 @@ def test_a_ticket_is_approved_and_rejected_on_a_phone(browse, stack):
     sheet.get_by_role("button", name="Reject", exact=True).click()
     expect(page.locator(".toast", has_text="is rejected")).to_be_visible()
     expect(tickets).to_have_count(0)
+
+
+@pytest.mark.parametrize("language", ["en", "el"])
+def test_approving_every_order_fits_a_narrow_phone(browse, stack, language):
+    """WCAG 1.4.10: the ticket names a portfolio and an amount, and Greek runs longer."""
+    person = _trader(stack, f"phone-all-{language}")
+    pid = _portfolio(stack, person, "A portfolio with a rather long name")
+    _tickets(stack, pid, ["AAA.US", "BBB.US"])
+    v = browse(person)
+    assert v.api("PUT", "/api/auth/me/language", data={"language": language}).ok
+    v.page.evaluate("(l) => localStorage.setItem('stonks.language', l)", language)
+    page = v.go("/orders/approvals")
+    name = {"en": "Approve all 2", "el": "Έγκριση και των 2"}[language]
+    page.get_by_role("button", name=name).click()
+    dialog = page.locator("dialog:modal")
+    expect(dialog.locator(".ticket-lines")).to_be_visible()
+    _check(page, f"approve every order, {language}")
+    page.set_viewport_size({"width": 320, "height": 568})
+    torn = dialog.locator(".whole").evaluate_all(
+        "(all) => all.filter((e) => e.getClientRects().length > 1).map((e) => e.textContent)"
+    )
+    assert not torn, f"figures on two lines: {torn}"
 
 
 def test_the_manual_ticket_is_a_bottom_sheet_on_a_phone(browse, stack):
@@ -365,7 +415,7 @@ def test_screen_results_keep_the_ticker_and_sort_metric_in_sight(browse, stack):
     results = page.locator("section.results")
     row = results.locator("tbody tr", has_text="AAA.US").first
     expect(row).to_be_visible()
-    for width in WIDTHS:
+    for width in PHONES:
         page.set_viewport_size({"width": width, "height": 800})
         row.scroll_into_view_if_needed()
         _in_sight(page, row.get_by_role("link", name="AAA.US"), "the ticker")
