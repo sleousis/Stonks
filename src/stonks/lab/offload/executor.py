@@ -44,7 +44,8 @@ class LabExecutor(ABC):
         return False
 
     def request_cancel(self, job_id: str) -> bool:
-        """Ask a running offloaded job to stop; False when it is not one."""
+        """Ask a running offloaded job to stop, or end it at once when its
+        worker is gone. False when it is not one."""
         return False
 
 
@@ -88,6 +89,8 @@ class WorkerLabExecutor(LabExecutor):
         return self.queue.is_pending(job_id)
 
     def request_cancel(self, job_id: str) -> bool:
+        if self.queue.cancel_lost(job_id, self.settings.lease_seconds):
+            return True
         return self.queue.request_cancel(job_id)
 
 

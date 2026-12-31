@@ -22,6 +22,8 @@ Every method needs :attr:`Permission.LAB_WORKER`.
 
 from __future__ import annotations
 
+import threading
+import time
 import uuid
 from collections.abc import Iterator
 from typing import Any, Literal
@@ -164,6 +166,45 @@ class LabWorkerService:
     def __init__(self, context: AppContext, runner: JobRunner) -> None:
         self._ctx = context
         self._runner = runner
+        self._up_since = time.monotonic()
+        self._stop = threading.Event()
+        self._watch: threading.Thread | None = None
+
+    # ---- lost jobs -------------------------------------------------------------
+
+    def reap_lost(self) -> list[str]:
+        """Fail the jobs of workers that sent no heartbeat for a lease.
+        Nothing until this app has run that long itself: while it was down no
+        worker could reach it, and one may hold a finished job."""
+        lease = self._offload.lease_seconds
+        if time.monotonic() - self._up_since < lease:
+            return []
+        reaped = self._queue().reap_stale(lease)
+        if reaped:
+            _log.warning("lab_worker.reaped_lost_jobs", jobs=reaped)
+        return reaped
+
+    def start_hosted(self) -> None:
+        """Look for lost jobs once per lease from now on, so the job of the
+        only worker ends too when that worker never comes back."""
+        if self._watch is not None:
+            return
+        self._stop.clear()
+        self._watch = threading.Thread(target=self._look, name="stonks-lab-lost-jobs", daemon=True)
+        self._watch.start()
+
+    def stop_hosted(self) -> None:
+        self._stop.set()
+        watch, self._watch = self._watch, None
+        if watch is not None:
+            watch.join(timeout=5)
+
+    def _look(self) -> None:
+        while not self._stop.wait(self._offload.lease_seconds):
+            try:
+                self.reap_lost()
+            except Exception as exc:  # a locked database: the next look tries again
+                _log.warning("lab_worker.reap_failed", error=str(exc))
 
     @property
     def _offload(self) -> Any:
@@ -210,9 +251,7 @@ class LabWorkerService:
         require(principal, Permission.LAB_WORKER)
         queue = self._queue()
         offload = self._offload
-        reaped = queue.reap_stale(offload.lease_seconds)
-        if reaped:
-            _log.warning("lab_worker.reaped_lost_jobs", jobs=reaped)
+        self.reap_lost()
         queue.beat_worker(worker_id, None)
         kinds = self.config().kinds
         job_id = queue.claim_next(

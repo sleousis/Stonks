@@ -210,7 +210,7 @@ A personal token never places, changes or cancels a real-money order: those need
 
 **The safety ceiling.** Every credential (one browser session, one token) may make 600 requests a minute, reads and writes together (`[api] rate_ceiling_per_minute`). Over it the answer is `429 rate_limited` with `Retry-After`. It only stops a runaway script: there are no per-person quotas and no other request limits.
 
-**Body size.** A request body over 10 MB answers `413 too_large` (`[api] max_body_bytes`). Uploads (a multipart body, a statement CSV, a ticker list, an index history) may be 50 MB (`max_upload_bytes`).
+**Body size.** A request body over 10 MB answers `413 too_large` (`[api] max_body_bytes`). Uploads (a multipart body, a statement CSV, a ticker list, an index history, a lab worker's result) may be 50 MB (`max_upload_bytes`).
 
 **Idempotency keys.** A `POST` may carry an `Idempotency-Key` header. A repeat with the same key and body within 24 hours gets the first answer back with `Idempotent-Replayed: true` and acts only once. The same key with another body is `422 idempotency_key_reused`; a repeat while the first still runs is `409 idempotency_key_in_flight`. Keys belong to one person. An answer that is shown only once (a new token, recovery codes, an enrolment secret, an invite or share link) is never kept: the server remembers only that the request went through, and a repeat is `409 conflict`. The body of a request is remembered only as a salted hash. The console sends a key with every `POST`, and the server refuses a console `POST` without one (`400 idempotency_key_required`, sign-in routes excepted). Scripts with a token may leave it out.
 
