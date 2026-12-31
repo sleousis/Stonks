@@ -111,7 +111,7 @@ This follows eToro's API reference. It has not been checked against a live Londo
 
 ## What Stonks supports
 
-- **Reads.** A connection reads the account id, cash, equity and positions, and closed trades as activities. Each open position becomes a buy activity, and each closed trade a buy and a sell, so Insights, the behaviour report and tax lots work.
+- **Reads.** A connection reads the account id, cash, equity and positions, and closed trades as activities. Each open position becomes a buy activity, and each closed trade a buy and a sell (the buy adds up every close of the position, also those before the days a sync asks for), so Insights, the behaviour report and tax lots work.
 - **Trading, off by default.** With `[connections.etoro] trading = true`, a linked portfolio's auto and approve books, manual orders and approved tickets trade through the connection. The trader:
   - takes market orders only
   - opens long positions only, with leverage 1 and settlement `real`
