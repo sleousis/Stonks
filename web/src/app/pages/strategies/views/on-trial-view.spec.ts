@@ -286,7 +286,7 @@ describe('OnTrialView (Strategies > On trial)', () => {
     const decisions = el.querySelector('section[aria-labelledby="decisions-title"]')!;
     expect(decisions.querySelector('app-side-tag')?.textContent).toContain('Buy');
     const run = decisions.querySelector('a[href="/orders/ticks/t3"]');
-    expect(run?.getAttribute('aria-label')).toMatch(/^Open the trading run of \d{4}-\d{2}-\d{2}$/);
+    expect(run?.textContent?.trim()).toMatch(/^Trading run of \d{4}-\d{2}-\d{2}$/);
     expect(decisions.textContent).not.toContain('View run');
     // Order states in the status words, never a raw "working".
     expect(decisions.textContent).not.toMatch(/\bworking\b/);

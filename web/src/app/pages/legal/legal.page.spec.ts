@@ -22,7 +22,8 @@ describe('LegalPage', () => {
     await settle();
     return { http, settle, el: fixture.nativeElement as HTMLElement };
   }
-  const read = (http: HttpTestingController) => http.match((r) => r.url.includes('/api/legal'));
+  const read = (http: HttpTestingController) =>
+    http.match((r) => r.url.startsWith('/api/auth/legal/'));
 
   it('holds the place of the text, with the links under it, until the text is there', async () => {
     const { http, settle, el } = await open();

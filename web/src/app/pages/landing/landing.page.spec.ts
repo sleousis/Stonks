@@ -254,7 +254,7 @@ describe('LandingPage', () => {
 
   it('offers to replay the day', () => {
     const el = render();
-    const replay = el.querySelector<HTMLButtonElement>('button.replay');
+    const replay = el.querySelector<HTMLButtonElement>('button.replay:not(.pause)');
     expect(replay?.textContent?.trim()).toBe('Replay the day');
     replay!.click();
     fixture.detectChanges();

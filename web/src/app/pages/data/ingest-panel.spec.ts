@@ -255,9 +255,8 @@ describe('IngestPanel', () => {
     post.flush(job('queued'), { status: 202, statusText: 'Accepted' });
     await tick();
     fixture.detectChanges();
-    expect(el.querySelector<HTMLButtonElement>('.actions button[type=submit]')!.disabled).toBe(
-      true,
-    );
+    const update = el.querySelector<HTMLButtonElement>('.actions button[type=submit]')!;
+    expect(update.getAttribute('aria-disabled')).toBe('true');
 
     (await nextRequest(http, '/api/jobs/job_1')).flush(job('running', 0.5));
     await tick(5);

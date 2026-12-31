@@ -132,7 +132,7 @@ describe('StatementImportPage', () => {
     expect(pre.request.body.mapping).toBeUndefined();
     // A long file says it is being read (REQ-BOOKS-IMP-17).
     fixture.detectChanges();
-    expect(button(root, 'Reading…').disabled).toBe(true);
+    expect(button(root, 'Reading…').getAttribute('aria-disabled')).toBe('true');
     pre.flush(PREVIEW);
     await tick();
     fixture.detectChanges();
