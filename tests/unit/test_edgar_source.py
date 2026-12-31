@@ -291,6 +291,32 @@ def test_a_rate_refusal_is_a_rate_limit_not_a_failure(status):
         source.fetch_filings("AAPL.US")
 
 
+def test_a_403_for_one_page_is_told_from_a_client_edgar_refuses():
+    """The SEC answers 403 for a client that goes too fast, one it does not
+    accept and a page it does not give out. Only the last is about the page."""
+    from stonks.ingest.sources.base import RateLimitedError, is_transient
+    from stonks.ingest.sources.edgar import EdgarPageRefusedError
+
+    class _Refuses(_Session):
+        def __init__(self, needle: str) -> None:
+            super().__init__()
+            self.needle = needle
+
+        def get(self, url: str, headers: dict[str, str], timeout: float) -> _Response:
+            if self.needle in url:
+                self.calls.append((url, headers))
+                return _Response(403, b"")
+            return super().get(url, headers, timeout)
+
+    page = _Refuses("CIK0000789019")
+    with pytest.raises(EdgarPageRefusedError, match=r"CIK0000789019\.json only") as refused:
+        _source(page).fetch_filings("MSFT.US")
+    assert not is_transient(refused.value)
+
+    with pytest.raises(RateLimitedError, match="user_agent"):
+        _source(_Refuses("https://")).fetch_filings("MSFT.US")
+
+
 # ---- REQ-DATA-SRC-10: name, contact, pace, and the skip message -------------------
 
 
@@ -506,10 +532,14 @@ def _holdings(source: EdgarDataSource) -> list[Any]:
 @pytest.mark.parametrize("status", [403, 429, 500, 503])
 def test_a_server_that_refuses_half_way_never_returns_half_the_reports(fetch, status):
     from stonks.ingest.sources.base import RateLimitedError, SourceUnavailableError
+    from stonks.ingest.sources.edgar import EdgarPageRefusedError
 
     assert len({r.filing_date for r in fetch(_source(_ManyReports()))}) == 8
     session = _ManyReports(good=4, then=status)
-    expected = RateLimitedError if status in (403, 429) else SourceUnavailableError
+    # after a 403 the pages every client may read still answer here
+    expected = {403: EdgarPageRefusedError, 429: RateLimitedError}.get(
+        status, SourceUnavailableError
+    )
     with pytest.raises(expected):
         fetch(_source(session))
     # one refused document with its retries, not one for every report left

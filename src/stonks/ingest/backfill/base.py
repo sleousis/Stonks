@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, ClassVar
@@ -192,11 +192,17 @@ def passed_day(key: str) -> bool:
 
 
 def pipeline_outcomes(
-    result: IngestRunResult, keys: Collection[str], rows: dict[str, int]
+    result: IngestRunResult,
+    keys: Collection[str],
+    rows: Mapping[str, int],
+    *,
+    stored: Callable[[str], Outcome] | None = None,
 ) -> dict[str, Outcome]:
-    """Outcomes of a pipeline run over ``keys``: the units the pipeline
-    could not store get an error naming the run, and the error itself when
-    no vendor explains it (REQ-DATA-ING-7)."""
+    """Outcomes of a pipeline run over ``keys`` (the names the pipeline
+    gives its units): the units the pipeline could not store get an error
+    naming the run, and the error itself when no vendor explains it
+    (REQ-DATA-ING-7). ``stored`` makes the outcome of a unit that was
+    stored, for a phase whose units have a next step."""
     failed = set(result.failed)
     generic = f"the ingest pipeline could not store it (ingest run {result.run_id})"
 
@@ -204,9 +210,18 @@ def pipeline_outcomes(
         detail = result.unexpected_errors.get(key)
         return generic if detail is None else f"{detail} (ingest run {result.run_id})"
 
-    return {
-        k: Outcome(error=error(k)) if k in failed else Outcome(rows=rows.get(k, 0)) for k in keys
-    }
+    done = stored or (lambda key: Outcome(rows=rows.get(key, 0)))
+    return {k: Outcome(error=error(k)) if k in failed else done(k) for k in keys}
+
+
+def pipeline_outcome(
+    result: IngestRunResult, name: str, rows: int, *, stored: Outcome | None = None
+) -> Outcome:
+    """:func:`pipeline_outcomes` of a run with the one unit ``name``."""
+    done = stored or Outcome(rows=rows)
+    # a failed run whose unit goes by another name must not read as stored
+    key = result.failed[0] if result.failed else name
+    return pipeline_outcomes(result, [key], {}, stored=lambda _: done)[key]
 
 
 def instrument_rows(

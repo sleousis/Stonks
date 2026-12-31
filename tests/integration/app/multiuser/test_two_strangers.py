@@ -168,6 +168,13 @@ CASES: dict[str, Case] = {
         status=404,
     ),
     "getFactorTearsheetResult": _get("/api/factors/tearsheets/{tearsheet}/result", 404),
+    "startFactorBench": Case(
+        "POST",
+        "/api/factors/bench",
+        {"factors": "KMID", "universe_id": "{universe}", **WINDOW},
+        status=404,
+    ),
+    "getFactorBenchResult": _get("/api/factors/bench/{factor_bench}/result", 404),
     "startRankTest": Case(
         "POST",
         "/api/factors/rank-tests",
@@ -216,6 +223,15 @@ CASES: dict[str, Case] = {
         "/api/factors/rankings/{ranking}/explain",
         {"ticker": "UP.US", "universe": ["UP.US"], "as_of": "2026-03-31"},
         status=404,
+    ),
+    "startRankingExplain": Case(
+        "POST",
+        "/api/factors/rankings/{ranking}/explain/jobs",
+        {"ticker": "UP.US", "universe": ["UP.US"], "as_of": "2026-03-31"},
+        status=404,
+    ),
+    "getRankingExplainResult": _get(
+        "/api/factors/rankings/{ranking}/explain/jobs/{ranking_explain}/result", 404
     ),
     # calendars
     "getCalendar": _get("/api/calendars", 404, scope="holdings", portfolio_id="{portfolio}"),
@@ -332,6 +348,13 @@ def alice_ids(client, people, settings) -> dict[str, str]:
     ids["ranking_scores"] = done(
         f"/api/factors/rankings/{ids['ranking']}/scores/jobs",
         {"universe": ["UP.US"], "as_of": "2026-03-31"},
+    )
+    ids["ranking_explain"] = done(
+        f"/api/factors/rankings/{ids['ranking']}/explain/jobs",
+        {"ticker": "UP.US", "universe": ["UP.US"], "as_of": "2026-03-31"},
+    )
+    ids["factor_bench"] = done(
+        "/api/factors/bench", {"factors": "KMID", "universe_id": uid, **WINDOW}
     )
     ids["rank_test"] = done(
         "/api/factors/rank-tests", {"factor": "KMID", "universe_id": uid, **WINDOW}

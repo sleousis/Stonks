@@ -202,7 +202,7 @@ Wave 2 is about 19 to 28 days.
 | 3A Why the value changed | Price, currency, trades, dividends, costs and cash per holding and period | 6 to 8 | It uses real fills and fees, so little is left over, and it shows what is. |
 | 3B Trades and holdings of a backtest | List the trades, then holdings on any day | 7 to 11 | Each trade opens the signal and rule that caused it. |
 | 3C Rankings as strategies | Screen metrics as factors, rankings by id, versions, then paper | 8 to 13 | The strategy keeps the version it was tested with, and only as-known data enters. |
-| 3D Bench page | The factor bench as a job with a page | 4 to 6 | It stops at the holdout, counts each try and shows cost beside the score. |
+| 3D Bench page (built: [The factor bench](../factors.md#the-factor-bench)) | The factor bench as a job with a page | 4 to 6 | It stops at the holdout, counts each try and shows cost beside the score. |
 | 3E Stops at eToro | Set, move and cancel a stop on a position | 6 to 9 | It passes the same stop tests as IBKR and is checked daily against the broker. |
 | 3F Ask about a period | Selection on the chart, news by date, then indicators | 7 to 10 | Works by keyboard and on a phone, and carries news and your own trades from that period. |
 
@@ -229,7 +229,7 @@ These stay on the list until a wave ends early or the owner asks for one: free o
 
 ### Candidate requirement rows
 
-Not added yet: price and volume basis, market taxes and fee schedules in backtests, company figures and holders, instrument check on tool calls, named sums, value change by cause, factor bench in the console, trades and holdings of a backtest, a person's own tasks, asking about a chart period, unfilled orders in a result, reason and review date, general holdings import, paper from a copy, your own price files.
+Not added yet: price and volume basis, market taxes and fee schedules in backtests, company figures and holders, instrument check on tool calls, named sums, value change by cause, trades and holdings of a backtest, a person's own tasks, asking about a chart period, unfilled orders in a result, reason and review date, general holdings import, paper from a copy, your own price files.
 
 ## Licences and origin
 

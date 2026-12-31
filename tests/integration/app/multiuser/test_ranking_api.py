@@ -165,3 +165,26 @@ def test_a_rank_test_of_a_saved_system_runs_as_a_job(client, people, market):
     assert got.status_code == 200, got.text
     assert got.json()["status"] in ("ok", "n/a") and got.json()["n_buckets"] == 5
     assert client.get(f"{tests}/{job.json()['id']}/result", headers=bob).status_code == 404
+
+
+def test_the_parts_of_a_score_in_a_big_universe_run_as_a_job(client, people, market, settings):
+    """The request says it needs a job, and there is one (REQ-LEAD-RANK-5)."""
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    rid = client.post(BASE, json={"name": "Slow", "spec": _tree()}, headers=alice).json()["id"]
+    body = {
+        "universe": ["AAA.US", "BBB.US", "CCC.US"], "as_of": END.isoformat(), "ticker": "AAA.US",
+    }  # fmt: skip
+    path = f"{BASE}/{rid}/explain"
+    direct = client.post(path, json=body, headers=alice).json()
+    settings.factors.request_seconds = 1e-9
+    refused = client.post(path, json=body, headers=alice)
+    assert (refused.status_code, refused.json()["code"]) == (409, "needs_job")
+    queued = client.post(f"{path}/jobs", json=body, headers=alice)
+    assert queued.status_code == 202, queued.text
+    job = queued.json()
+    assert job["kind"] == "ranking_explain"
+    client.app.state.services.runner.wait(job["id"], timeout=60)
+    result = f"{path}/jobs/{job['id']}/result"
+    assert client.get(result, headers=alice).json() == direct
+    assert client.get(result, headers=bob).status_code == 404
+    assert client.post(f"{path}/jobs", json=body, headers=bob).status_code == 404

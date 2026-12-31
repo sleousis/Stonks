@@ -7,12 +7,14 @@ import {
   deleteRankingSystem,
   explainRankingScore,
   getRankTestResult,
+  getRankingExplainResult,
   getRankingScores,
   getRankingScoresResult,
   getRankingSystem,
   getRankingVersions,
   listRankingSystems,
   startRankTest,
+  startRankingExplain,
   startRankingScores,
   updateRankingSystem,
 } from './generated/sdk.gen';
@@ -74,11 +76,25 @@ export class RankingsService {
     return unwrap(getRankingScoresResult({ path: { ranking_id: ref, job_id: jobId } }));
   }
 
-  /** Why one name has its score. Silent: the row shows its own error. */
+  /**
+   * Why one name has its score. Silent: the row shows its own error. Too
+   * many names or too slow is a `needs_job` error: use `startExplain`.
+   */
   explain(ref: string, body: RankingExplainRequest) {
     return unwrap(
       explainRankingScore({ path: { ranking_id: ref }, body, headers: SILENT_HEADERS }),
     );
+  }
+
+  /** The same parts as a background job, for a big universe. */
+  startExplain(ref: string, body: RankingExplainRequest) {
+    return unwrap(
+      startRankingExplain({ path: { ranking_id: ref }, body, headers: SILENT_HEADERS }),
+    );
+  }
+
+  explainResult(ref: string, jobId: string) {
+    return unwrap(getRankingExplainResult({ path: { ranking_id: ref, job_id: jobId } }));
   }
 
   /** A rank test of a factor id, a formula or a ranking (`rks_...@3`). */

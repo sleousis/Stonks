@@ -123,11 +123,12 @@ def test_a_migration_that_fails_still_stops_the_start(settings, monkeypatch):
 
 def _lose_the_lake(context: AppContext) -> None:
     """A checkpoint that cannot be written, as on a full disk: DuckDB gives
-    up the database every connection of this process shares."""
+    up the database every connection of this process shares. ``FORCE`` waits
+    for a short write of the app's own services to end."""
     with context.lake() as lake:
         lake.con.execute("CREATE OR REPLACE TABLE scratch AS SELECT * FROM range(1000)")
         lake.con.execute("PRAGMA debug_checkpoint_abort='before_header'")
-        lake.con.execute("CHECKPOINT")
+        lake.con.execute("FORCE CHECKPOINT")
 
 
 @pytest.fixture
@@ -175,7 +176,7 @@ def test_a_loss_the_caller_kept_to_itself_is_found_at_the_next_use(running):
         try:
             lake.con.execute("CREATE TABLE scratch AS SELECT * FROM range(1000)")
             lake.con.execute("PRAGMA debug_checkpoint_abort='before_header'")
-            lake.con.execute("CHECKPOINT")
+            lake.con.execute("FORCE CHECKPOINT")
         except duckdb.Error:
             pass
     with running.lake() as lake:
