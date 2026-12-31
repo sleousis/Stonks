@@ -17,6 +17,7 @@ from stonks.ingest.backfill.base import (
     exchange_of,
     instrument_priority,
     instrument_rows,
+    pipeline_outcomes,
 )
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.settings import BackfillSettings
@@ -77,25 +78,20 @@ class IntradayPhase(BackfillPhase):
         results = {unit.key: rows for unit, (_s, _e, rows) in fetched}
         pipeline = ctx.make_pipeline(ReplaySource(ctx.source.source_id, results))
         result = pipeline.run_intraday_bars(list(results), self.interval)
-        failed = set(result.failed)
-        out: dict[str, Outcome] = {}
-        for unit, (_start, end, rows) in fetched:
-            if unit.key in failed:
-                out[unit.key] = Outcome(error=f"ingest run {result.run_id} failed")
-                continue
-            if end >= ctx.today:
-                out[unit.key] = Outcome(rows=len(rows))
-                continue
-            nxt = end + timedelta(days=1)
-            if not rows:
-                first = _first_daily_bar(ctx, unit.key)
+        ends = {unit.key: end for unit, (_s, end, _r) in fetched}
+
+        def stored(key: str) -> Outcome:
+            rows = results[key]
+            nxt = ends[key] + timedelta(days=1)
+            if not rows and nxt <= ctx.today:
+                first = _first_daily_bar(ctx, key)
                 if first is not None and first > nxt:
                     nxt = first
             if nxt > ctx.today:
-                out[unit.key] = Outcome(rows=len(rows))
-            else:
-                out[unit.key] = Outcome(rows=len(rows), finished=False, cursor=nxt.isoformat())
-        return out
+                return Outcome(rows=len(rows))
+            return Outcome(rows=len(rows), finished=False, cursor=nxt.isoformat())
+
+        return pipeline_outcomes(result, results, {}, stored=stored)
 
 
 def _first_daily_bar(ctx: BackfillContext, ticker: str) -> date | None:

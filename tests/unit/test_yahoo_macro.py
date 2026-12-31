@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import date, datetime
 
 import pandas as pd
+import pytest
 
+from stonks.ingest.sources.base import UnsupportedCapabilityError
 from stonks.ingest.sources.yahoo import MACRO_SERIES
 from tests.unit.test_yahoo_source import FakeYF, make_source
 
@@ -47,10 +49,11 @@ def test_vix3m_maps_to_its_symbol():
     assert MACRO_SERIES[("USA", "vix_3m")] == "^VIX3M"
 
 
-def test_other_pairs_and_empty_frames_give_no_rows():
+def test_other_pairs_are_refused_and_empty_frames_give_no_rows():
     fake = FakeYF(frames=[pd.DataFrame()])
     source = make_source(fake)
-    assert list(source.fetch_macro_indicator("USA", "real_gdp_total")) == []
+    with pytest.raises(UnsupportedCapabilityError, match="real_gdp_total"):
+        source.fetch_macro_indicator("USA", "real_gdp_total")
     assert fake.calls == []
     assert list(source.fetch_macro_indicator("USA", "vix_spot")) == []
 
