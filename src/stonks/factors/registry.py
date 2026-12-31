@@ -6,12 +6,14 @@ Each public module there has a ``factors()`` function returning its
 new module; no list is edited. Ids are unique across the library.
 
 :func:`resolve_factor` also accepts a formula typed by a person, which
-becomes an unnamed :class:`~stonks.factors.base.ExpressionFactor`.
+becomes an unnamed :class:`~stonks.factors.base.ExpressionFactor`, and the
+frozen text of a saved ranking system (:mod:`stonks.factors.ranking_ref`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+from collections.abc import Callable, Sequence
 from functools import cache
 from typing import Any, cast
 
@@ -19,7 +21,21 @@ import stonks.factors.library as _library
 from stonks.core.discovery import public_modules
 from stonks.factors.base import ExpressionFactor, Factor
 
-__all__ = ["factor_catalog", "factor_sets", "get_factor", "resolve_factor", "resolve_factors"]
+__all__ = [
+    "FROZEN_PREFIX",
+    "RANKING_PREFIX",
+    "factor_catalog",
+    "factor_sets",
+    "get_factor",
+    "resolve_factor",
+    "resolve_factors",
+    "split_top_level",
+]
+
+#: The start of a saved ranking system's id.
+RANKING_PREFIX = "rks_"
+#: The start of a ranking system written out whole; the JSON object follows.
+FROZEN_PREFIX = "ranking:"
 
 
 @cache
@@ -56,9 +72,18 @@ def factor_sets() -> dict[str, list[str]]:
 
 def split_top_level(text: str) -> list[str]:
     """``text`` split on commas outside parentheses, so a formula such as
-    ``Ref($close, 5)`` stays whole."""
+    ``Ref($close, 5)`` stays whole. A ranking system written out whole
+    stays whole too, commas and all."""
     parts, depth, current = [], 0, []
-    for ch in text:
+    at = 0
+    while at < len(text):
+        if text.startswith(FROZEN_PREFIX + "{", at):
+            end = _object_end(text, at + len(FROZEN_PREFIX))
+            current.append(text[at:end])
+            at = end
+            continue
+        ch = text[at]
+        at += 1
         if ch == "," and depth == 0:
             parts.append("".join(current))
             current = []
@@ -69,9 +94,21 @@ def split_top_level(text: str) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
-def resolve_factors(spec: str | Sequence[str]) -> list[Factor]:
+def _object_end(text: str, start: int) -> int:
+    """Where the JSON object that starts at ``start`` ends; the end of the
+    text when it is broken."""
+    try:
+        return json.JSONDecoder().raw_decode(text, start)[1]
+    except (ValueError, RecursionError):
+        return len(text)
+
+
+def resolve_factors(
+    spec: str | Sequence[str], resolve: Callable[[str], Factor] | None = None
+) -> list[Factor]:
     """Factors named by ``spec``: comma-separated (or a list of) set names,
-    library ids and formulas, in order, without repeats."""
+    library ids, formulas and ranking systems, in order, without repeats.
+    ``resolve`` reads one of them (default :func:`resolve_factor`)."""
     parts = split_top_level(spec) if isinstance(spec, str) else list(spec)
     sets = factor_sets()
     out: dict[str, Factor] = {}
@@ -82,7 +119,7 @@ def resolve_factors(spec: str | Sequence[str]) -> list[Factor]:
             for fid in sets[part]:
                 out.setdefault(fid, get_factor(fid))
             continue
-        factor = resolve_factor(part)
+        factor = (resolve or resolve_factor)(part)
         out.setdefault(factor.id, factor)
     if not out:
         raise ValueError("name at least one factor, factor set or formula")
@@ -103,10 +140,22 @@ def get_factor(factor_id: str) -> Factor:
 
 
 def resolve_factor(text: str) -> Factor:
-    """A library factor by id, else ``text`` parsed as a formula (raising
-    :class:`~stonks.factors.expression.ExpressionError` when it is neither)."""
+    """A library factor by id, a ranking system written out whole
+    (``ValueError`` when it is broken), else ``text`` parsed as a formula
+    (:class:`~stonks.factors.expression.ExpressionError` when it is neither)."""
     name = text.strip()
     catalog = _discover()
     if name in catalog:
         return catalog[name]
+    if name.startswith(FROZEN_PREFIX):
+        from stonks.factors.ranking_ref import FrozenRanking
+
+        found = FrozenRanking.read(name)
+        assert found is not None  # the prefix was just checked
+        return found.factor()
+    if name.startswith(RANKING_PREFIX):
+        raise ValueError(
+            f"{name!r} is a saved ranking system. It belongs to a person, so it can only be "
+            "read where Stonks knows who is asking"
+        )
     return ExpressionFactor.adhoc(name)

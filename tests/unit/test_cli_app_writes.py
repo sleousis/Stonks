@@ -190,6 +190,26 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
     ),
     ("factors ranking delete rks_1", [("DELETE", "/api/factors/rankings/rks_1", None)]),
     (
+        "factors ranktest rks_1 --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US",
+        [("POST", "/api/factors/rank-tests", {"factor": "rks_1", "universe": ["AAPL.US"]})],
+    ),
+    (
+        "factors ranking-model save ml --recipe recipe.json",
+        [("POST", "/api/factors/ranking-models", {"name": "ml"})],
+    ),
+    (
+        "factors ranking-model train rkm_1 --through 2025-12-31",
+        [("POST", "/api/factors/ranking-models/rkm_1/train", {"through": "2025-12-31"})],
+    ),
+    (
+        "factors ranking-model delete rkm_1",
+        [("DELETE", "/api/factors/ranking-models/rkm_1", None)],
+    ),
+    (
+        "ingest europe --tickers EX.PA --since 2022-01-01",
+        [("POST", "/api/ingest/runs", {"kind": "europe", "tickers": ["EX.PA"]})],
+    ),
+    (
         "screener universe cheap --screen scr_1 --mode snapshot",
         [("POST", "/api/screener/universes", {"screen_id": "scr_1", "refresh": True})],
     ),
@@ -249,6 +269,11 @@ def _invoke(line: str) -> Any:
 
 @pytest.fixture
 def answers(app, tmp_path) -> FakeApp:
+    (tmp_path / "recipe.json").write_text(
+        '{"factors": "alpha158", "universe_id": "sp500", "first_cutoff": "2020-12-31",'
+        ' "last_cutoff": "2024-12-31"}',
+        encoding="utf-8",
+    )
     (tmp_path / "history.csv").write_text(
         "date,ticker,action\n2024-01-02,AAPL.US,add\n", encoding="utf-8"
     )
@@ -260,6 +285,7 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/universes/index-history": {"constituents": 1, "changes": 0},
         "/api/screener/screens": {"id": "scr_1", "name": "cheap"},
         "/api/factors/rankings": {"id": "rks_1", "name": "top", "factor_count": 1},
+        "/api/factors/ranking-models": {"id": "rkm_1", "name": "ml", "untrained": 1},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
         "/api/price-alerts/evaluate": alerts,
         "/api/orders/manual": _ORDER,
@@ -401,10 +427,13 @@ def test_pinned_lab_params_go_along(app):
 #: Read the lake, or only print. While the app holds it they end with one
 #: sentence and exit code 3: the console and the API show the same thing.
 READS = {
-    "audit filed-facts", "audit filing-review draw", "audit filing-review score", "audit sample-check", "calendars earnings-check", "calendars news", "calendars show",
+    "audit filed-facts", "audit filing-review draw", "audit filing-review score", "audit sample-check",
+    "audit source-compare", "calendars earnings-check", "calendars news", "calendars show",
     "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
-    "factors rank-gap", "factors ranking list", "factors ranking scores", "factors ranking show",
+    "factors rank-gap", "factors ranking explain", "factors ranking-model list",
+    "factors ranking-model show", "factors ranking list", "factors ranking scores", "factors ranking show",
+    "factors ranking versions",
     "factors ranktest", "factors ranktest-verify", "factors show", "factors sources",
     "factors tearsheet",
     "factors values", "ingest exchanges",

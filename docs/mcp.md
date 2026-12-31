@@ -339,7 +339,9 @@ never orders):
 | `run_sweep` (a lab run of every strategy, or the ones named, ranked, and never registers) | `POST /api/lab/sweeps` |
 | `run_signal_ic` (IC, ICIR, decay, quantile spread, turnover of `estimate_return`; 10+ tickers) | `POST /api/lab/signal-ic` |
 | `run_factor_tearsheet` (IC by horizon, sector, asset class and size, quantile returns, alpha and beta, monthly IC; 10+ tickers) | `POST /api/factors/tearsheets` |
-| `run_ingest` (also `openWorld`: calls market-data vendors) | `POST /api/ingest/runs` |
+| `run_rank_test` (buckets by score of a factor, a formula, a saved ranking system or a recipe, up to 5,000 names on daily bars, each run counts as a trial) | `POST /api/factors/rank-tests` |
+| `create_ranking_model`, `train_ranking_model` (a trained score used as one factor, with one dated version per cutoff) | `POST /api/factors/ranking-models`, `POST /api/factors/ranking-models/{id}/train` |
+| `run_ingest` (also `openWorld`: calls market-data vendors, and kind `europe` reads European yearly reports) | `POST /api/ingest/runs` |
 | `create_draft` | `POST /api/studio/drafts` |
 | `validate_draft` (smoke run; a code draft's Python runs in the sandbox) | `POST /api/studio/drafts/{id}/validate` |
 | `run_draft_backtest`, `run_draft_lab` | `POST /api/studio/drafts/{id}/backtests`, `/lab-runs` |
