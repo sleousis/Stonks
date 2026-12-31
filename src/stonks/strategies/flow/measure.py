@@ -24,6 +24,7 @@ LENGTH = Setting(
     Words("Length", "Διάρκεια"),
     Words("How many candles it looks back over.", "Πόσα κεριά πίσω κοιτάζει."),
     unit="candles",
+    can_try=True,
 )
 
 SOURCE = Setting(

@@ -25,6 +25,7 @@ import {
   getDraftLockbox,
   getDraftTradingView,
   getDraftTrialCheck,
+  getStrategyFlow,
   getStrategyTradingView,
   getStudioCapabilities,
   getRuleSpecSchema,
@@ -54,6 +55,7 @@ import {
   validateRuleSpec,
 } from './generated/sdk.gen';
 import type {
+  BlockCatalogue,
   DraftBacktestRequest,
   DraftCreate,
   DraftLabRunRequest,
@@ -294,13 +296,27 @@ export class StudioService {
   }
 
   /** Every block, or those of the Add list that match `q` in English or Greek. */
-  catalogue(q = '') {
-    return unwrap(getBlockCatalogue({ query: q ? { q } : undefined }));
+  catalogue(q = ''): Promise<BlockCatalogue> {
+    if (q) return unwrap(getBlockCatalogue({ query: { q } }));
+    // Read once: the editor and the names in a comparison share it. A failed
+    // read is asked again.
+    this.blocks ??= unwrap(getBlockCatalogue({})).catch((e: unknown) => {
+      this.blocks = null;
+      throw e;
+    });
+    return this.blocks;
   }
+
+  private blocks: Promise<BlockCatalogue> | null = null;
 
   /** A rule draft as blocks, with its check and the revision to edit. */
   flow(draftId: string) {
     return unwrap(getDraftFlow({ path: { draft_id: draftId } }));
+  }
+
+  /** The rules a registered strategy runs, as blocks to read (REQ-FLOW-MIG-3). */
+  strategyFlow(strategyId: string) {
+    return unwrap(getStrategyFlow({ path: { strategy_id: strategyId } }));
   }
 
   /**

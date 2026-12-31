@@ -94,6 +94,8 @@ describe('OptionsPage', () => {
     switch (path) {
       case '/api/options/underlyings':
         return req.flush({ items: underlyings, total: underlyings.length, limit: 100, offset: 0 });
+      case '/api/options/runs':
+        return req.flush({ items: [], total: 0, limit: 100, offset: 0 });
       case '/api/options/strategies':
         return req.flush(STRATEGIES);
       case '/api/options/structures':
@@ -133,15 +135,15 @@ describe('OptionsPage', () => {
     return b as HTMLButtonElement;
   }
 
-  it('says it is research only and opens the first stored chain', async () => {
+  it('says that a run here is on paper and opens the first stored chain', async () => {
     await open();
     // The standfirst is built from the chain it opened.
     expect(el.querySelector('app-page-header .standfirst')!.textContent).toMatch(
-      /^AAPL\.US at (?:US)?\$[\d.]+\. \d+ strikes, expiry in \d+ days\. Nothing here trades\.$/,
+      /^AAPL\.US at (?:US)?\$[\d.]+\. \d+ strikes, expiry in \d+ days\.$/,
     );
     expect(el.querySelector('app-page-header')!.textContent).not.toContain('Greeks');
     expect(el.querySelector('[role="note"]')!.textContent).toContain(
-      'Research only, nothing on this page trades options.',
+      'What you start on this page trades on paper.',
     );
     const chain = panel('Chain');
     expect(chain.textContent).toContain('Generated chains, not market quotes');
@@ -389,9 +391,11 @@ describe('OptionsPage', () => {
     await open();
     expect(el.textContent).toContain('No option chains stored yet');
     expect(el.querySelector('app-options-backtest')).toBeNull();
-    // OPTVIEW-14: what the page does and that it is research only, no command for a trader.
+    // OPTVIEW-14: what the page does and that it trades on paper, no command for a trader.
     expect(el.querySelector('.first-run')!.textContent).toContain('Once chains are stored');
-    expect(el.querySelector('[role="note"]')!.textContent).toContain('Research only');
+    expect(el.querySelector('[role="note"]')!.textContent).toContain(
+      'What you start on this page trades on paper.',
+    );
     expect(el.querySelector('.admin-load')).toBeNull();
   });
 

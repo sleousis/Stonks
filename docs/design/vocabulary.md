@@ -22,7 +22,7 @@ flowchart LR
   end
   subgraph P[Your portfolio's stage]
     direction LR
-    p0[Simulated] --> pr[Broker read-only] --> p1[Broker paper] --> p2[Real money, small] --> p3[Real money, full]
+    p0[Simulated] --> pr[Broker read-only] --> p1[Broker paper or Practice] --> p2[Real money, small] --> p3[Real money, full]
   end
 ```
 
@@ -39,6 +39,7 @@ flowchart LR
 | Portfolio stage | `sim_paper` | Simulated | Simulated fills only. |
 | | `gateway_readonly` | Broker read-only | Connected to the broker to read holdings, cash and prices and to reconcile. No order is sent. |
 | | `broker_paper` | Broker paper | The broker's paper account. No real money. |
+| | `exchange_practice` | Practice | Only at an exchange with no paper account: Stonks fills orders at the exchange's current prices. No real money. Greek: Εξάσκηση. |
 | | `live_small` | Real money, small | Real money with the allocation you set and tight caps. |
 | | `live_scale` | Real money, full | Real money at your full allocation. |
 
@@ -71,7 +72,7 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 | Live prices, live risk (not real money) | Real-time prices, current risk |
 | The path to real money for one portfolio | Going live (the checklist page) |
 | Live engine (the intraday engine page) | Intraday engine |
-| Studio (in the menu) | Build a strategy (the page keeps the title Studio) |
+| Studio (in the menu and as the page's title) | Strategy Studio. Build a strategy stays the words of a button that opens it |
 | Welcome, first-run guide | Get set up |
 | Check order, then a second confirm (manual orders) | Review order, one step |
 | Paper days: 4 of 20 | Your paper days: 4 of 20 |
@@ -81,13 +82,13 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 
 | Words people see | Meaning |
 |---|---|
-| Code strategy | A strategy written in Python in Build a strategy. |
+| Code strategy | A strategy written in Python in Strategy Studio. |
 | Sandbox | Where a code strategy runs: walled off from Stonks, the internet and everyone's data. |
 | Stopped: it ran too long | A code strategy step passed its time limit and was stopped. |
 
 ## Block words
 
-A strategy drawn in Build a strategy is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
+A strategy drawn in Strategy Studio is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
 
 | Words people see | Greek | Meaning |
 |---|---|---|
@@ -355,6 +356,12 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |
 | Auto-demote | Passing the stop point moves the strategy back to On trial by itself. |
 | A strategy you follow stopped | The question a retired strategy leaves its followers. The answers are "Sell at the next run" and "Keep them". Nothing is sold before an answer. |
+| Regular investing, Plan | A set amount into one of your portfolios every week, month or quarter. |
+| Remind me, Ask me first, Automatic (a plan) | What happens on a plan's date: you get a list and buy yourself, Stonks waits for your yes, or it buys by itself. |
+| Carried | Money of a plan's date that bought nothing and waits for the next date. |
+| Not bought for now | Tickers a plan stopped buying, with the reason. Their money is kept, and nothing replaces them. |
+| The mix has drifted | A ticker is further from its share of the plan than the band you set. Stonks suggests a full rebalance and never does it for you. |
+| A change waits for you | A change to a plan that the assistant, MCP or an API token drafted. It does nothing until you make it. |
 | What moves together | The Insights page on which holdings rise and fall alike. Never "correlation matrix". |
 | Share of the risk | A holding's part of the portfolio's ups and downs, always beside its Share of the money. Never "risk contribution". |
 | Independent bets | How many equal, unrelated holdings would spread risk as well. |
@@ -434,8 +441,11 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Stop this engine book | The Stop trading button on an engine book. It stops the whole portfolio, the daily trading run included, until someone resumes trading. |
 | The engine's tickers | The tickers an engine book owns when it shares a portfolio with the daily trading run. The daily run never trades them. |
 | Paused by the exchange | A ticker the exchange halted (a limit up limit down pause or a regulatory halt). It gets no orders until it trades again. |
-| Price streams on | The admin switch for live price streams. |
-| Intraday engine on | The admin switch for the intraday engine. |
+| Real-time prices on | The admin switch for real-time prices. Off, intraday trading stops too. |
+| Intraday trading on | The admin switch for everyone's intraday portfolios. |
+| Trade during the day | Put an intraday strategy on one of your own paper portfolios. |
+| The replay | After the close the day's prices go through the same strategy again. It says whether the engine decided the same. |
+| Day trading rule | What the broker applies to day trades on a margin account: the old 25,000 USD rule, the new intraday margin rule or none. |
 | Real-money options on | The admin switch for option orders with real money. Changing it needs a fresh second factor and a reason. |
 | Option chain snapshot | The job that keeps each day's option prices for what people hold or watch. |
 | GPU, CPU | Where a forecasting model runs. The assistant has the GPU first. |

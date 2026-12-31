@@ -34,13 +34,13 @@ import { CarryBlock, FlowDrag } from './flow-drag';
 import { FlowDay } from './flow-day';
 import { FlowLive } from './flow-live';
 import { FlowWhy } from './flow-why';
-import { type FlowEdit, LANES, type Lane, WIDE_QUERY, kinds, say, shortName } from './flow-model';
+import { type FlowEdit, LANES, type Lane, kinds, say, shortName } from './flow-model';
 import { FlowSteps } from './flow-steps';
+import { type FlowView, WIDE_QUERY } from './flow-view';
 import { FlowWords } from './flow-words';
 import { FlowMap } from './map/flow-map';
 import { ValuesStrip } from './values-strip';
 
-export type FlowView = 'map' | 'steps' | 'words';
 /** The view a person picked last on a wide screen, kept in this browser. */
 export const VIEW_KEY = 'stonks.studio.view';
 const VIEWS: readonly FlowView[] = ['map', 'steps', 'words'];

@@ -83,10 +83,20 @@ def test_an_unreadable_switch_closes_the_gate(state):
     assert not gate_lookup(state, "pf_default", live=boom)().allowed
 
 
-def test_the_default_settings_keep_options_off():
+def test_the_install_switch_only_turns_options_off(state):
+    """REQ-LEAD-OPT-5: nobody needs an admin to start. The shipped switch
+    opens nothing by itself: the trader's level and the stage still decide."""
     from stonks.config import load_settings
 
-    assert load_settings().production.options.live is False
+    assert load_settings().production.options.live is True
+    gate = gate_lookup(state, "pf_default", live=lambda: True)
+    assert not gate().allowed and gate().level == "none"
+    promote_to(state, "pf_default", "live_small")
+    assert not gate().allowed
+    set_approval(state, "pf_default", "covered", actor="user:usr_owner", reason="go")
+    assert gate().allowed
+    off = gate_lookup(state, "pf_default", live=lambda: False)()
+    assert not off.allowed and "turned off for the whole install" in (off.refusal or "")
 
 
 def test_no_option_quotes_closes_the_gate_with_that_reason():

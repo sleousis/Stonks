@@ -24,12 +24,12 @@ p {
   max-width: 70ch;
 }
 
-// The way to real money: four steps on one track, no boxes. The current
+// The way to real money: five steps on one track, no boxes. The current
 // step's segment is accent (brass at a real-money stage), done steps are
 // green, the rest a hairline.
 .ladder {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0 var(--space-1);
   margin: 0;
   padding: 0;
@@ -122,9 +122,19 @@ p {
     margin: var(--space-1) 0 0;
     font-family: var(--font-mono);
     font-size: var(--text-stat);
+    // "None yet" is words, and longer in Greek: it wraps in its own cell.
+    white-space: normal;
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums slashed-zero;
     letter-spacing: -0.03em;
+  }
+
+  // A missing figure is words, not a figure: words wrap in the narrow cells.
+  dd.none {
+    font-family: inherit;
+    font-size: var(--text-md);
+    letter-spacing: normal;
+    white-space: normal;
   }
 }
 
@@ -221,6 +231,22 @@ p {
 
 .kept-report {
   margin-top: var(--space-1);
+}
+
+.order-checks {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding-bottom: var(--space-2);
+
+  h4 {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .checks {
+    width: 100%;
+  }
 }
 
 .paper-notes {

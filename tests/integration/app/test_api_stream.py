@@ -37,7 +37,10 @@ def test_status_with_no_engine(client):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["engines"] == []
-    assert body["streaming_enabled"] is False
+    # on by default, with no portfolio that trades during the day (LEAD7)
+    assert body["streaming_enabled"] is True and body["engine_enabled"] is True
+    assert body["engine_books"] == 0
+    assert "Set one up on the page of a paper portfolio" in body["engine_note"]
     assert body["deadman_minutes"] == 5
     assert body["intraday_pnl"]["available"] is False
     assert "not kept" in body["intraday_pnl"]["note"]

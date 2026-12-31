@@ -35,6 +35,13 @@ ID_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]{0,31}$"
 BlockId = Annotated[str, StringConstraints(pattern=ID_PATTERN)]
 BlockKind = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_.]{0,63}$")]
 
+#: A setting, or a condition by its path in the block's rows.
+TryName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z_]{0,31}(\[\d{1,2}\]){0,16}$")]
+#: The lowest and the highest value to try.
+Span = Annotated[
+    list[Annotated[float, Field(allow_inf_nan=False)]], Field(min_length=2, max_length=2)
+]
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -53,6 +60,12 @@ class FlowBlock(_Strict):
         default_factory=dict,
         alias="in",
         description="What it reads: the name of the input and the id of the block that feeds it.",
+    )
+    tries: dict[TryName, Span] = Field(
+        default_factory=dict,
+        alias="try",
+        description="Values the lab may try: the lowest and the highest, by the name of the "
+        "setting or the place of the condition (`all[0]`).",
     )
     off: bool = Field(
         default=False,
@@ -104,7 +117,7 @@ class FlowDocument(_Strict):
             {
                 k: v
                 for k, v in b.model_dump(mode="json", by_alias=True).items()
-                if v or k not in ("set", "in", "off")
+                if v or k not in ("set", "in", "try", "off")
             }
             for b in self.blocks
         ]

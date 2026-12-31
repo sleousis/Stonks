@@ -54,6 +54,9 @@ class Setting:
     choices: Mapping[str, Words] = default(default_factory=dict)
     #: The server writes it. An edit cannot.
     stamped: bool = False
+    #: The lab may try a range of values of it, or of the numbers in its
+    #: conditions (REQ-STRAT-STUDIO-20).
+    can_try: bool = False
 
 
 @dataclass(frozen=True)

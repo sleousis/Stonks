@@ -13,11 +13,16 @@ interface PortfolioMode {
 
 /**
  * A broker portfolio that neither trades real money nor sits at Broker
- * paper is a real account Stonks only reads: a read-only connection or CSV
+ * paper or Practice is a real account Stonks only reads: a read-only connection or CSV
  * imports (DEGIRO). It is never paper money.
  */
 export function isReadOnly(p: PortfolioMode): boolean {
-  return p.kind === 'broker' && p.trading !== 'live' && p.live_stage !== 'broker_paper';
+  return (
+    p.kind === 'broker' &&
+    p.trading !== 'live' &&
+    p.live_stage !== 'broker_paper' &&
+    p.live_stage !== 'exchange_practice'
+  );
 }
 
 function modeNote(p: PortfolioMode): string {

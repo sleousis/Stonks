@@ -290,6 +290,7 @@ def _evaluate_one(
     strategy = strategies(strategy_id)
 
     orders: list[Order] = []
+    portfolio.last_decided = since
     if lake is not None:
         # a stop counts from the price this book paid, as in the real tick
         portfolio.entries = book_entries(

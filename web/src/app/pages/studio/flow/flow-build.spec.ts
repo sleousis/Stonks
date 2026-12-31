@@ -439,6 +439,10 @@ describe('FlowBuild, the step list', () => {
     expect(fields).toEqual([{ op: 'set_fields', id: 'rsi14', set: { period: 10 } }]);
     note(fields);
 
+    // set_try: a range the lab may try.
+    button('Try a range', form).click();
+    note(await sent());
+
     // connect and disconnect: what a block reads.
     form = await open('Hold');
     change(form.querySelector<HTMLSelectElement>('#in-rank')!, 'sma50');

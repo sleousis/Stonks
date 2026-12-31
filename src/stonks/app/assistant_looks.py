@@ -163,7 +163,7 @@ class AssistantLooks:
     def _count(self, state: Any, line: str) -> _Count:
         store = LineageStore(state)
         lineage = store.get(line)
-        n = store.n_looks(line) + lineage.earlier_checks
+        n = store.n_looks(line) + lineage.checks_before
         words = Words(str(n), str(n))
         return _Count(
             _AT_LEAST.fill(n=n) if lineage.earlier_unknown else words, self._mine(state, line)
@@ -216,7 +216,7 @@ class AssistantLooks:
 
     def _line_words(self, state: Any, line: str) -> Words | None:
         store = LineageStore(state)
-        if not store.n_looks(line) and not store.get(line).earlier_checks:
+        if not store.n_looks(line) and not store.get(line).checks_before:
             return None
         said = _AFTER.fill(n=self._count(state, line).n)
         tests = self._tests(state, line)

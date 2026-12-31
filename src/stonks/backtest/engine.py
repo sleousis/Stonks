@@ -464,6 +464,9 @@ class Backtester:
         self._lot_rule = lots.rule()
         self._lot_stats = LotStats(lots)
         self._pipeline_lots: LotResult | None = None
+        #: The day being decided and the day decided before it.
+        self._decided_day: date | None = None
+        self._decided_before: date | None = None
         #: Decisions, signals and orders of the last :meth:`run`.
         self.activity = Activity()
 
@@ -473,6 +476,7 @@ class Backtester:
         self._scorers = [TickerScorer(s) for s in self._strategies]
         self._equity, self._attribution, self._fill_owner, self._fill_seq = [], {}, {}, 0
         self._open_lots = OpenLots()
+        self._decided_day = self._decided_before = None
         self._pit = PitSession(
             self._lake, listed=self._config.listed_tickers, traded=self._config.universe
         )
@@ -1039,6 +1043,9 @@ class Backtester:
         scales = self.money.units.scales
         portfolio.entries = self._open_lots.entries(portfolio.positions, scales)
         portfolio.price_units = scales
+        if as_of.date() != self._decided_day:
+            self._decided_before, self._decided_day = self._decided_day, as_of.date()
+        portfolio.last_decided = self._decided_before
         fx = self.money.at_close(as_of)
         if self._config.construction_settings is not None:
             self._pipeline_lots = None

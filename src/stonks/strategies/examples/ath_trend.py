@@ -46,6 +46,7 @@ from stonks.strategies.examples._forecast_trend import (
 
 class AllTimeHighTrend(ForecastTrendStrategy):
     id = "ath_trend"
+    decides = "weekly"
     title = "All-time high trend"
     summary = (
         "Buys stocks and coins at new all-time highs and holds while the trend lasts, with a "

@@ -29,6 +29,7 @@ import {
   inputsOf,
   nameOf,
   neverSells,
+  notesOf,
   roleOf,
   say,
   sellsWords,
@@ -197,13 +198,7 @@ export class FlowMap {
 
   protected readonly sells = computed(() => sellsWords(this.doc()));
   protected readonly neverSells = computed(() => neverSells(this.doc()));
-  protected readonly notes = computed(() => {
-    const out = new Map<string, string[]>();
-    for (const n of this.editor.flow()?.notes ?? []) {
-      out.set(n.block, [...(out.get(n.block) ?? []), say(n.text)]);
-    }
-    return out;
-  });
+  protected readonly notes = computed(() => notesOf(this.editor.flow()?.notes));
 
   private readonly tools = viewChild(MapTools);
   private gesture: Gesture | null = null;

@@ -45,6 +45,14 @@
           [summary]="chartSummary()"
           [height]="260"
         />
+        @if (range(); as r) {
+          <app-compare-with
+            [start]="r.start"
+            [end]="r.end"
+            [idPrefix]="'record-' + portfolioId()"
+            (linesChange)="compared.set($event)"
+          />
+        }
         <dl class="facts">
           <div>
             <dt>{{ 'Since' | t }}</dt>
@@ -75,6 +83,9 @@
             </dd>
           </div>
         </dl>
+        @if (v.gap_months?.length) {
+          <app-gap-months [months]="v.gap_months!" />
+        }
         @if (v.expectation; as e) {
           <section class="expected" aria-labelledby="record-expected-title">
             <h3 id="record-expected-title">{{ 'What its test expected' | t }}</h3>

@@ -64,8 +64,12 @@
         <!-- What its score means beside other strategies (REQ-FLOW-BLOCK-7). -->
         <p class="about scale">{{ s }}</p>
       }
-      @if (k.hindsight) {
-        <p class="hindsight callout" data-tone="warn">{{ say(k.hindsight) }}</p>
+      @for (note of notes(); track $index) {
+        <p class="hindsight callout" data-tone="warn">{{ note }}</p>
+      } @empty {
+        @if (k.hindsight) {
+          <p class="hindsight callout" data-tone="warn">{{ say(k.hindsight) }}</p>
+        }
       }
     } @else {
       <p class="about">{{ 'Stonks does not know this kind of block any more.' | t }}</p>
@@ -364,6 +368,8 @@
       }
     </fieldset>
   }
+
+  <app-try-range [block]="b" (changed)="setRange($event)" />
 
   <div class="form-foot">
     @if (canSwitchOff()) {

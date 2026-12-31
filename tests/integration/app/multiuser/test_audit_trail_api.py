@@ -151,8 +151,16 @@ _NO_REASON = {
     " that a step outside Stonks is done, kept with its date, and it opens no gate",
     ("POST", "/api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm"): "the owner's yes"
     " to what changed while Stonks was off is the record, kept with who and when",
+    ("POST", "/api/portfolios/{portfolio_id}/live/order-checks"): "the exchange reads the orders"
+    " and places none, and only its answers are kept",
+    ("POST", "/api/portfolios/{portfolio_id}/live/options/documents"): "its required note says"
+    " where the document is or why there is none, kept with who and when",
     ("POST", "/api/portfolios/{portfolio_id}/live/rehearsals"): "Stonks checks the outcome itself"
     " and records it with the person, reads the broker and places nothing",
+    ("PUT", "/api/records/{record_id}/timestamps"): "the switch is the record, kept on the audit"
+    " row, and only a hash ever leaves",
+    ("POST", "/api/records/{record_id}/withdraw"): "taking your own page down needs no excuse, and"
+    " the audit row keeps who and when",
 }
 
 

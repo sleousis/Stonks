@@ -6,7 +6,7 @@ import type { DraftPage } from './draft.page';
 export default [
   {
     path: '',
-    title: msg('Build a strategy'),
+    title: msg('Strategy Studio'),
     loadComponent: () => import('./studio.page').then((m) => m.StudioPage),
   },
   {

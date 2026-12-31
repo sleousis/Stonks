@@ -188,7 +188,7 @@ def _utc_day(value: str) -> date:
     return (parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)).astimezone(UTC).date()
 
 
-def _latest_metrics(state: SqliteState, strategy_id: str) -> dict[str, dict[str, Any]]:
+def latest_metrics(state: SqliteState, strategy_id: str) -> dict[str, dict[str, Any]]:
     rows = state.sql(
         "SELECT test_id, metrics_json FROM survival_reports WHERE strategy_id = ? ORDER BY id",
         [strategy_id],
@@ -244,7 +244,7 @@ def evaluate_quit_rule(
     checks: list[QuitCheck] = []
     active = state.sql("SELECT id FROM strategies WHERE status = 'active' ORDER BY id")
     for (sid,) in active:
-        limit = quit_limit(_latest_metrics(state, sid), settings)
+        limit = quit_limit(latest_metrics(state, sid), settings)
         if limit is None:
             _log.info("quit_rule.no_limit", strategy_id=sid)
             continue

@@ -221,6 +221,7 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         "price-alerts run --as-of 2026-01-02",
         [("POST", "/api/price-alerts/evaluate", {"as_of": "2026-01-02"})],
     ),
+    ("plans run", [("POST", "/api/plans/run", {})]),
     ("lab verify run_1", [("POST", "/api/lab/verify", {"targets": ["run_1"], "alert": False})]),
     (
         "registry retrain s_1 --force",
@@ -288,6 +289,9 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/factors/ranking-models": {"id": "rkm_1", "name": "ml", "untrained": 1},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
         "/api/price-alerts/evaluate": alerts,
+        "/api/plans/run": dict.fromkeys(
+            ("plans", "worked", "skipped", "missed", "waiting", "failed"), 0
+        ),
         "/api/orders/manual": _ORDER,
         "/api/orders/c1/change": _ORDER,
         "/api/orders/c1/cancel": {"cancelled": True, "client_id": "c1", "status": "cancelled"},
@@ -422,6 +426,27 @@ def test_pinned_lab_params_go_along(app):
     assert app.calls[0][2]["strategy"]["params"] == {"lookback_days": 50}
 
 
+def test_the_day_of_the_options_strategies_runs_in_the_app(app):
+    """With no strategy there is no lake to open, so this one starts one."""
+    from stonks.accounts.portfolios import PortfolioRepository
+    from stonks.accounts.scope import Scope
+    from stonks.accounts.users import UserRepository
+    from stonks.options.live.strategy_runs import start_run
+    from stonks.store.state import SqliteState
+
+    with SqliteState(cli._settings().state.path) as state:
+        tess = UserRepository(state).create(display_name="Tess", role="trader", actor="test")
+        scope = Scope(user_id=tess.id, role="trader")
+        book = PortfolioRepository(state).create(scope, name="Paper", initial_cash=1_000.0)
+        start_run(state, book.id, "vertical_spread", {}, ["AAPL.US"], actor=scope.actor)
+    day = {"strategy": "vertical_spread", "status": "ok", "filled": 0, "tickets": 2}
+    app.answers["/api/options/runs/evaluate"] = {"skipped": False, "detail": {"osr_1": day}}
+    result = _invoke("options paper-day --as-of 2026-01-02")
+    assert result.exit_code == 0, result.output
+    assert app.calls == [("POST", "/api/options/runs/evaluate", {"as_of": "2026-01-02"})]
+    assert "vertical_spread: ok, 0 filled, 2 new" in result.output
+
+
 # ---- every command is in one of these groups -------------------------------------------
 
 #: Read the lake, or only print. While the app holds it they end with one
@@ -450,10 +475,10 @@ READS = {
 #: Write the state database only, which takes many writers, so they work
 #: next to the running app.
 STATE_ONLY_GROUPS = {
-    "algos", "halts", "imports", "journal", "live", "price-alerts", "reconcile", "registry",
+    "algos", "halts", "imports", "journal", "live", "plans", "price-alerts", "reconcile", "registry",
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
     "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
-    "ideas",
+    "ideas", "options runs", "options paper-start", "options paper-stop",
 }  # fmt: skip
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.
@@ -473,7 +498,7 @@ def _commands(command: Any, path: tuple[str, ...] = ()) -> list[str]:
 
 def test_every_command_is_classified():
     """A new command that writes the lake needs a way through the app."""
-    forwarded = {"plan confirm"}
+    forwarded = {"plan confirm", "options paper-day"}
     names = set(_commands(typer.main.get_command(cli.app)))
     for line, _ in FORWARDED:
         forwarded |= {name for name in names if line.startswith(f"{name} ") or line == name}

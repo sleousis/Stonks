@@ -21,6 +21,7 @@ from stonks.insights.returns import (
     mwr,
     mwr_is_annualized,
     twr,
+    unconfirmed,
 )
 
 
@@ -82,6 +83,7 @@ def monthly_returns(
                 value=value if known else None,
                 start_day=window[0] if window else None,
                 end_day=window[1] if window else None,
+                not_final=bool(window and unconfirmed([(window[0], 0.0), (window[1], 0.0)], flows)),
             )
         )
     return out

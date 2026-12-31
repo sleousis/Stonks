@@ -39,7 +39,9 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.app.data_holds")
 
-HoldReason = Literal["stale_price", "price_gap", "quarantine", "backup_source", "source_gone"]
+HoldReason = Literal[
+    "stale_price", "price_gap", "quarantine", "not_trading", "backup_source", "source_gone"
+]
 
 #: A bar set aside this many days before the trading run explains a price
 #: that is not fresh.
@@ -104,6 +106,7 @@ _DETAIL: Mapping[HoldReason, str] = {
         "The newest prices failed the checks and were set aside, so new buys were left out."
         " Sells still go out."
     ),
+    "not_trading": "It no longer trades, so new buys were left out.",
     "backup_source": (
         "The newest price came from a backup source, so new real-money buys wait."
         " Sells still go out."
@@ -128,10 +131,10 @@ class DataHoldsService:
                 pid: tickers for pid, tickers in held_by_portfolio(state).items() if pid in books
             }
             check = latest_check(state)
-            tick_day, dropped, backup = _dropped_buys(state, set(books))
+            tick_day, dropped, gone, backup = _dropped_buys(state, set(books))
             halt = _data_halt(state, check, books)
         gaps = self._gaps(check, tick_day)
-        orders = self._orders(books, holdings, tick_day, dropped, backup, gaps, check)
+        orders = self._orders(books, holdings, tick_day, dropped, gone, backup, gaps, check)
         return DataHoldsView(
             halt=halt, held_orders=orders, held_tickers=_held_tickers(books, holdings)
         )
@@ -151,6 +154,7 @@ class DataHoldsService:
         holdings: Mapping[str, list[str]],
         tick_day: date | None,
         dropped: Mapping[str, set[str]],
+        gone: set[str],
         backup: set[str],
         gaps: set[str],
         check: dict[str, Any] | None,
@@ -160,12 +164,14 @@ class DataHoldsService:
             for ticker in tickers:
                 if ticker in gaps:
                     by_ticker.setdefault(ticker, set()).add(pid)
-        stale = sorted(t for t in by_ticker if t not in gaps and t not in backup)
+        stale = sorted(t for t in by_ticker if t not in gaps | gone | backup)
         aside = self._set_aside(stale, tick_day)
         out: list[HeldOrderView] = []
         for ticker in sorted(by_ticker):
             reason: HoldReason = (
-                "price_gap"
+                "not_trading"
+                if ticker in gone
+                else "price_gap"
                 if ticker in gaps
                 else "backup_source"
                 if ticker in backup
@@ -230,10 +236,11 @@ def _held_tickers(
 
 def _dropped_buys(
     state: SqliteState, mine: set[str]
-) -> tuple[date | None, dict[str, set[str]], set[str]]:
+) -> tuple[date | None, dict[str, set[str]], set[str], set[str]]:
     """The day of the newest finished trading run, the buys it left out for
-    want of a fresh price (ticker to the reader's portfolios), and which of
-    those tickers had a price from a backup source only."""
+    want of a fresh price (ticker to the reader's portfolios), those of them
+    it left out because the name no longer trades, and those that had a price
+    from a backup source only."""
     rows = state.sql(
         "SELECT id, started_at, summary_json FROM tick_runs WHERE status IN ('ok', 'partial')"
         " AND summary_json IS NOT NULL ORDER BY started_at DESC, rowid DESC LIMIT 20"
@@ -251,15 +258,17 @@ def _dropped_buys(
         if not isinstance(per_book, dict):
             per_book = {summary.get("portfolio_id", DEFAULT_PORTFOLIO_ID): summary}
         dropped: dict[str, set[str]] = {}
+        gone: set[str] = set()
         backup: set[str] = set()
         for pid, book in per_book.items():
             if pid not in mine or not isinstance(book, dict):
                 continue
             for ticker in book.get("stale_buys_dropped") or []:
                 dropped.setdefault(str(ticker), set()).add(pid)
+            gone.update(str(t) for t in book.get("not_trading_dropped") or [])
             backup.update(str(t) for t in book.get("fallback_buys_dropped") or [])
-        return day, dropped, backup
-    return None, {}, set()
+        return day, dropped, gone, backup
+    return None, {}, set(), set()
 
 
 def _data_halt(

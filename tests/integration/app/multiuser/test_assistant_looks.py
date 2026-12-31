@@ -11,6 +11,7 @@ from stonks.app.assistant_looks import ASK_FROM, AssistantLooks
 from stonks.assistant.figures.facts import ToolData
 from stonks.auth import ApiScope, Principal
 from stonks.core.clock import SYSTEM_CLOCK
+from stonks.lab.lineage import LineageStore
 from tests.integration.app.multiuser.test_studio_files_api import _flow
 from tests.integration.app.multiuser.test_studio_flow_api import _Caller
 
@@ -100,3 +101,11 @@ def test_only_its_own_looks_of_the_last_day_are_its_own(client, people, alice, l
     with client.app.state.services.context.state() as state:
         state.execute("UPDATE assistant_created_objects SET created_at = '2020-01-01'")
     assert "24 hours: 0." in looks.before("run_draft_backtest", {"draft_id": draft}).en
+
+
+def test_what_the_author_of_a_copied_strategy_saw_is_counted(client, alice, looks):
+    draft = alice.draft(spec={}, flow=_flow("UP.US", "DOWN.US"))
+    with client.app.state.services.context.state() as state:
+        line = state.sql("SELECT lineage_id FROM strategy_drafts WHERE id = ?", [draft])[0][0]
+        LineageStore(state).keep_copied(line, looks=7, tries=30)
+    assert "so far: 7." in looks.before("run_draft_backtest", {"draft_id": draft}).en

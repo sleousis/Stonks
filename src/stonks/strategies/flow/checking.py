@@ -28,6 +28,7 @@ from stonks.strategies.flow.document import (
     free_id,
 )
 from stonks.strategies.flow.problems import Problem, Problems
+from stonks.strategies.flow.ranges import check_ranges
 from stonks.strategies.flow.registry import block_registry, get_block
 from stonks.strategies.flow.rules_v1 import compile_rules
 from stonks.strategies.flow.types import TYPE_WORDS, FlowType
@@ -90,6 +91,7 @@ def check(raw: Any) -> Check:
     _check_behind(graph, found)
     _check_pace(document, graph, found)
     unused = graph.unused if graph.holdings else ()
+    check_ranges(graph.blocks, unused, found, {p.blocks[0] for p in found.items if p.blocks})
     items = [p.lighter() if p.blocks and p.blocks[0] in unused else p for p in found.items]
     if not any(p.code == "off_but_needed" for p in items):
         items += [_unused_problem(graph, i) for i in unused]
@@ -191,6 +193,7 @@ _PART_WORDS: dict[str, Words] = {
     "v": Words("The block's version", "Η έκδοση του μπλοκ"),
     "set": Words("The block's settings", "Οι ρυθμίσεις του μπλοκ"),
     "in": Words("The block's connections", "Οι συνδέσεις του μπλοκ"),
+    "try": Words("The values to try", "Οι τιμές για δοκιμή"),
 }
 
 

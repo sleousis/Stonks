@@ -69,6 +69,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#price-alerts">price-alerts</a></li>
     <li><a href="#push">push</a></li>
     <li><a href="#reconcile">reconcile</a></li>
+    <li><a href="#records">records</a></li>
     <li><a href="#requests">requests</a></li>
     <li><a href="#retirement-choices">retirement-choices</a></li>
     <li><a href="#risk">risk</a></li>
@@ -327,9 +328,9 @@ export TOKEN=stk_...</code></pre>
   <pre tabindex="0"><code>curl -s "$STONKS/api/ops/logs" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="options">options</h2>
-  <h3>List Strategies</h3>
-  <p><code>GET /api/options/strategies</code>. It needs the <code>data.read</code> permission.</p>
-  <pre tabindex="0"><code>curl -s "$STONKS/api/options/strategies" \
+  <h3>List Option Runs</h3>
+  <p><code>GET /api/options/runs</code>. It needs the <code>data.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/options/runs" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="orders">orders</h2>
   <h3>Place a paper order</h3>
@@ -420,6 +421,11 @@ export TOKEN=stk_...</code></pre>
   <h3>List Reconcile Reports</h3>
   <p><code>GET /api/reconcile/reports</code>. It needs the <code>data.read</code> permission.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/reconcile/reports" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="records">records</h2>
+  <h3>Get Publishing</h3>
+  <p><code>GET /api/records/publishing</code>. It needs the <code>data.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/records/publishing" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="requests">requests</h2>
   <h3>What became of a POST, by its Idempotency-Key</h3>

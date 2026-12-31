@@ -21,6 +21,8 @@ from stonks.app.studio import (
 )
 from stonks.app.studio_lockbox import LockboxRequest
 from stonks.core.protocols import SurvivalReport
+from stonks.lab.lockbox_answers import first_answer, rules_key
+from stonks.strategies.rule_based import RuleStrategy
 from tests.integration.app.test_studio import TREND
 
 pytestmark = pytest.mark.lockbox
@@ -124,6 +126,11 @@ def test_it_runs_once_answers_in_words_and_marks_what_comes_later(services, stud
     assert "needs at least 120 days" in answer["reason"]["en"]
     assert answer["kept_back"]["start"] == str(KEPT) and answer["practice"]["end"] == "2026-01-14"
 
+    # the evidence level reads the same answer (REQ-LEAD-LIB-2)
+    with services.context.state() as state:
+        key = rules_key(RuleStrategy({"spec": copy.deepcopy(RULES)}))
+        assert first_answer(state, key).answer == "too_little"
+
     after = studio.lockbox.view(draft.id)
     assert _waits(after) == ["done"] and after.opened.status == "answered"
     assert after.opened.result.answer == "too_little" and after.opened.revision == view.revision
@@ -220,6 +227,15 @@ def test_a_list_made_after_the_practice_end_is_not_a_clean_check(services, studi
     draft = studio.create_draft(DraftCreate(name="typed", flow=flow))
     view = studio.lockbox.view(draft.id)
     assert not view.clean and view.unclean[0].en.startswith("Not a clean check: its list")
+
+    # a list nobody can date is no better
+    flow["blocks"][0]["set"]["made_on"] = None
+    with services.context.state() as state:
+        state.execute(
+            "UPDATE strategy_drafts SET flow_json = ? WHERE id = ?", [json.dumps(flow), draft.id]
+        )
+    view = studio.lockbox.view(draft.id)
+    assert not view.clean and "nobody knows when" in view.unclean[0].en
 
 
 def test_a_model_that_knows_these_months_is_not_a_clean_check(services, studio, monkeypatch):

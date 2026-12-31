@@ -113,6 +113,7 @@ def closed_trades(
     Fills before the window still set the average cost. Manual orders are
     left out: they are the person's (``manual_discipline`` reads them)."""
     from stonks.production.ledger import ledger_columns  # the accounts import cycle
+    from stonks.production.live.practice import own_fills
 
     cols = ledger_columns(state, "orders")
     ctx_col = "o.decision_context_json" if "decision_context_json" in cols else "NULL"
@@ -122,7 +123,7 @@ def closed_trades(
         f"SELECT o.strategy_id, f.ticker, o.side, f.quantity, f.price, f.filled_at, {ctx_col}"
         " AS ctx FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
         f" WHERE f.portfolio_id = ? AND substr(f.filled_at, 1, 10) <= ?{manual}"
-        " ORDER BY f.filled_at, f.id",
+        f"{own_fills(state, portfolio_id)} ORDER BY f.filled_at, f.id",
         [portfolio_id, as_of.isoformat()],
     )
     fills = [

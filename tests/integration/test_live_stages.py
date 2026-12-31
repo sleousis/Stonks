@@ -17,6 +17,8 @@ from stonks.production.live.stages import (
     next_stage,
     sends_orders,
     stage_history,
+    stage_index,
+    stage_path,
     trades_real_money,
 )
 
@@ -34,12 +36,48 @@ def test_every_portfolio_starts_in_sim_paper(state):
 
 
 def test_stage_order_and_real_money():
-    assert STAGES == ("sim_paper", "gateway_readonly", "broker_paper", "live_small", "live_scale")
+    assert stage_path() == (
+        "sim_paper", "gateway_readonly", "broker_paper", "live_small", "live_scale",
+    )  # fmt: skip
     assert next_stage("sim_paper") == "gateway_readonly"
     assert next_stage("gateway_readonly") == "broker_paper"
     assert next_stage("live_scale") is None
-    assert [trades_real_money(s) for s in STAGES] == [False, False, False, True, True]
-    assert [sends_orders(s) for s in STAGES] == [True, False, True, True, True]
+    assert [trades_real_money(s) for s in STAGES] == [False, False, False, False, True, True]
+    assert [sends_orders(s) for s in STAGES] == [True, False, True, True, True, True]
+
+
+def test_an_exchange_with_no_test_account_practises_instead_of_broker_paper(state):
+    assert stage_path(test_account=False) == (
+        "sim_paper", "gateway_readonly", "exchange_practice", "live_small", "live_scale",
+    )  # fmt: skip
+    assert stage_index("exchange_practice") == stage_index("broker_paper")
+    assert next_stage("gateway_readonly", test_account=False) == "exchange_practice"
+    assert next_stage("exchange_practice", test_account=False) == "live_small"
+    for target in ("gateway_readonly", "exchange_practice", "live_small"):
+        change_stage(state, PF, target, actor="u", reason="up",
+                     gate_report=_report(target=target), test_account=False)  # fmt: skip
+    change_stage(state, PF, "exchange_practice", actor="u", reason="down", test_account=False)
+    assert get_stage(state, PF) == "exchange_practice"
+
+
+@pytest.mark.parametrize(
+    ("stage", "test_account"), [("exchange_practice", True), ("broker_paper", False)]
+)
+def test_the_other_paths_stage_is_refused_up_and_down(state, stage, test_account):
+    change_stage(state, PF, "gateway_readonly", actor="u", reason="r", gate_report=_report())
+    with pytest.raises(StageError, match="test account"):
+        change_stage(state, PF, stage, actor="u", reason="r",
+                     gate_report=_report(target=stage), test_account=test_account)  # fmt: skip
+    assert get_stage(state, PF) == "gateway_readonly"
+
+
+def test_the_two_practice_stages_are_not_a_step_apart(state):
+    for target in ("gateway_readonly", "broker_paper"):
+        change_stage(state, PF, target, actor="u", reason="r", gate_report=_report(target=target))
+    with pytest.raises(StageError, match="same step"):
+        change_stage(state, PF, "exchange_practice", actor="u", reason="r",
+                     gate_report=_report(target="exchange_practice"),
+                     test_account=False)  # fmt: skip
 
 
 def test_a_promotion_moves_one_step_and_is_logged_with_its_report(state):

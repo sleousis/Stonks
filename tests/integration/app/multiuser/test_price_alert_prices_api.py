@@ -131,11 +131,11 @@ def test_a_rule_without_closes_is_flagged_on_the_rule(client, people, settings):
     assert view["no_price_runs"] == 5
 
 
-def test_an_intraday_check_skips_while_streaming_is_off(client, people):
+def test_an_intraday_check_leaves_the_app_s_own_stream_to_the_app(client, people):
     r = client.post(
         "/api/price-alerts/evaluate",
         json={"as_of": "2026-04-01", "intraday": True},
         headers=people["ada"]["headers"],
     )
     assert r.status_code == 200, r.text
-    assert r.json()["skipped"] == "[streaming] enabled = false" and r.json()["intraday"]
+    assert r.json()["skipped"].startswith("the app checks") and r.json()["intraday"]

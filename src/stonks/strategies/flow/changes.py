@@ -35,6 +35,15 @@ _VERSION = Words(
 )
 _SETTING = Words("“{b}”: {s} went from {x} to {y}.", "«{b}»: {s} από {x} σε {y}.")
 _LIMIT = Words("“{b}”: a limit went from {x} to {y}.", "«{b}»: ένα όριο από {x} σε {y}.")
+_TRIES = Words(
+    "“{b}”: the lab may now try {x} to {y} for “{s}”.",
+    "«{b}»: το εργαστήριο μπορεί πλέον να δοκιμάσει από {x} έως {y} για «{s}».",
+)
+_TRIES_NOT = Words(
+    "“{b}”: the lab no longer tries other values for “{s}”.",
+    "«{b}»: το εργαστήριο δεν δοκιμάζει πια άλλες τιμές για «{s}».",
+)
+_CONDITION = Words("a condition", "μια συνθήκη")
 _ROWS = Words("The conditions of “{b}” changed.", "Άλλαξαν οι συνθήκες στο «{b}».")
 _NAMES = Words(
     "“{b}”: {x} names became {y}, {n} of them new.",
@@ -122,6 +131,7 @@ def _block_changes(was: FlowBlock, now: FlowBlock, names: Mapping[str, Words]) -
         out.append(_conditions(was.set, now.set).fill_name(name))
     else:
         out += _settings(block, was.set, now.set, name)
+    out += _ranges(block, was, now, name)
     for key in dict.fromkeys((*was.inputs, *now.inputs)):
         source = now.inputs.get(key)
         if was.inputs.get(key) == source:
@@ -190,6 +200,23 @@ def _settings(
             continue
         label = Words(f"“{setting.label.en}”", f"«{setting.label.el}»")
         out.append(_SETTING.fill(b=name, s=label, x=_value(x, setting), y=_value(y, setting)))
+    return out
+
+
+def _ranges(block: Block, was: FlowBlock, now: FlowBlock, name: Words) -> list[Words]:
+    """The values the lab may try, which change how often it is tested."""
+    out: list[Words] = []
+    for key in dict.fromkeys((*was.tries, *now.tries)):
+        span = now.tries.get(key)
+        if was.tries.get(key) == span:
+            continue
+        setting = block.settings.get(key)
+        label = setting.label if setting is not None else _CONDITION
+        if span is None:
+            out.append(_TRIES_NOT.fill(b=name, s=label))
+            continue
+        low, high = (number(v) if setting is None else _value(v, setting) for v in span)
+        out.append(_TRIES.fill(b=name, s=label, x=low, y=high))
     return out
 
 

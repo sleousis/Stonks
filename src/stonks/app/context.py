@@ -34,11 +34,13 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 
 import duckdb
 
 from stonks.app.errors import ConfigurationError, LakeUnavailableError, ValidationError
 from stonks.config import Settings
+from stonks.engine.settings import EngineBookSettings
 from stonks.ingest.sources.base import DataSource
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -98,6 +100,8 @@ class AppContext:
         self._effective: Settings | None = None
         self._read_at = 0.0
         self._override_problems: dict[str, str] = {}
+        #: The console's intraday portfolios as last read.
+        self._books: list[EngineBookSettings] = []
         self._lock = threading.Lock()
         self._source_factory = source_factory
         self._anchor: DuckDBLake | None = None
@@ -142,25 +146,41 @@ class AppContext:
 
     def _with_overrides(self) -> Settings:
         from stonks.config_overrides import (
+            OverrideStore,
             apply_overrides,
-            load_override_values,
             with_stored_gateways,
         )
+        from stonks.engine.stored_books import merge_books
 
+        values: dict[str, object] = {}
+        path = Path(self._base.state.path)
         try:
-            values = load_override_values(self._base.state.path)
+            if path.exists():  # reading never creates it
+                with SqliteState(path) as state:  # one connection: this runs every 2 s
+                    values = OverrideStore(state).values()
+                    self._read_books(state)
             base = with_stored_gateways(self._base)
         except Exception:  # a locked or broken state file never takes the app down
             _log.warning("app.context.overrides_unreadable", exc_info=True)
             return self._effective or self._base
         if not values:
             self._override_problems = {}
-            return base
+            return merge_books(base, self._books)
         effective, problems = apply_overrides(base, values)
         if problems and problems != self._override_problems:
             _log.warning("app.context.overrides_skipped", keys=sorted(problems))
         self._override_problems = problems
-        return effective
+        return merge_books(effective, self._books)
+
+    def _read_books(self, state: SqliteState) -> None:
+        """The intraday portfolios people set up in the console
+        (:mod:`stonks.engine.stored_books`)."""
+        from stonks.engine.stored_books import read_stored_books
+
+        try:
+            self._books = read_stored_books(state)
+        except Exception:  # keep the last list: a book must not vanish for a busy file
+            _log.warning("app.context.books_unreadable", exc_info=True)
 
     # ---- lifecycle ---------------------------------------------------------
 

@@ -30,6 +30,7 @@ import {
   inputsOf,
   nameOf,
   namesRead,
+  notesOf,
   percent,
   problemsOf,
   roleOf,
@@ -48,6 +49,7 @@ import { sizeChoices, swapEdits } from './flow-add';
 import { FlowLive } from './flow-live';
 import { FlowRows, type SideOption } from './flow-rows';
 import { LimitLine } from './limit-line';
+import { type RangeChange, TryRange } from './try-range';
 import { barsPerYear, countText, limitAt, rowOfLimit, sameRow, setLimitAt } from './value-words';
 
 /**
@@ -58,7 +60,7 @@ import { barsPerYear, countText, limitAt, rowOfLimit, sameRow, setLimitAt } from
 @Component({
   selector: 'app-block-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, FlowRows, BlockStateMark, BlockValueMark, LimitLine],
+  imports: [TranslatePipe, FlowRows, BlockStateMark, BlockValueMark, LimitLine, TryRange],
   templateUrl: './block-form.html',
   styleUrl: './block-form.scss',
 })
@@ -99,6 +101,10 @@ export class BlockForm {
   });
   protected readonly state = computed(() => stateOf(this.editor.check(), this.blockId()));
   protected readonly stateWords = computed(() => stateName(this.catalogue(), this.state()));
+  /** What every view says beside the block, with the day of its list (REQ-FLOW-BLOCK-16). */
+  protected readonly notes = computed(
+    () => notesOf(this.editor.flow()?.notes).get(this.blockId()) ?? [],
+  );
   /** The unit of a length: days on a daily strategy, candles on any other. */
   protected readonly unit = computed(() => (this.daily() ? t('days') : t('candles')));
   protected readonly daily = computed(() => (this.doc()?.decides?.interval ?? '1d') === '1d');
@@ -490,6 +496,10 @@ export class BlockForm {
     if (low !== null) return t('More than {low}.', { low: show(low) });
     if (high !== null) return t('Less than {high}.', { high: show(high) });
     return '';
+  }
+
+  protected setRange(change: RangeChange): void {
+    this.apply([change.edit], change.label);
   }
 
   // ---- problems and removing -------------------------------------------------

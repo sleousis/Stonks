@@ -119,6 +119,7 @@
                       [class.on-path]="!!path()?.has(n.id)"
                       [class.off-path]="!!path() && !path()?.has(n.id)"
                       [class.said-no]="live?.firstNo() === n.id"
+                      [class.noted]="notes().has(n.id)"
                       [attr.aria-current]="selected() === n.id ? 'true' : null"
                       (click)="opened.emit(n.id)"
                       (mouseenter)="pointed.set(n.id)"
@@ -127,7 +128,14 @@
                       (blur)="pointed.set(null)"
                     >
                       <span class="block-name">{{ c.name }}</span>
-                      <span class="block-sentence">{{ c.sentence }}</span>
+                      <!-- A block with a note shows it in place of its sentence: there is
+                           room for one, and the sentence stays for a screen reader. -->
+                      <span class="block-sentence" [class.visually-hidden]="notes().has(n.id)">{{
+                        c.sentence
+                      }}</span>
+                      @if (notes().get(n.id); as said) {
+                        <span class="block-note">{{ said.join(' ') }}</span>
+                      }
                       <span class="block-foot">
                         @if (marks()?.get(n.id); as change) {
                           <span class="change-mark">
@@ -159,9 +167,6 @@
                         }
                       </span>
                       <span class="visually-hidden">{{ c.reads }}</span>
-                      @for (note of notes().get(n.id) ?? []; track $index) {
-                        <span class="visually-hidden">{{ note }}</span>
-                      }
                     </button>
                     @if (spots) {
                       <!-- The places that take the connection, over the block's own words. -->

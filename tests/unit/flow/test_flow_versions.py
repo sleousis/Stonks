@@ -273,3 +273,19 @@ def test_a_typed_list_says_how_many_are_new() -> None:
     after["blocks"][0]["set"]["tickers"] = ["B.US", "C.US", "D.US"]
     (change,) = changes(FlowDocument.model_validate(doc), FlowDocument.model_validate(after))
     assert change.text.en == "“Names you type”: 2 names became 3, 2 of them new."
+
+
+def test_a_range_the_lab_may_try_is_named_as_a_change() -> None:
+    """A lab run then counts more tries, so nobody accepts one unsaid."""
+    plain = state(DIP)
+    span = {"op": "set_try", "id": "rsi", "field": "period", "low": 10, "high": 20}
+    row = {"op": "set_try", "id": "buy", "field": "all[0]", "low": 25, "high": 35}
+    tried = edit(plain, span, row).state
+    said = [c.text for c in changes(plain.document, tried.document)]
+    assert [w.en.split(": ")[1] for w in said] == [
+        "the lab may now try 10 to 20 for “Length”.",
+        "the lab may now try 25 to 35 for “a condition”.",
+    ]
+    assert "από 10 έως 20" in said[0].el
+    back = [c.text.en for c in changes(tried.document, plain.document)]
+    assert len(back) == 2 and all("no longer tries" in text for text in back)

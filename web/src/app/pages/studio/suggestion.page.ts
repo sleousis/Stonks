@@ -25,7 +25,8 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { FlowEditor } from './flow/flow-editor';
-import { type FlowEdit, WIDE_QUERY, say } from './flow/flow-model';
+import { type FlowEdit, say } from './flow/flow-model';
+import { WIDE_QUERY } from './flow/flow-view';
 import { type BlockChange, FlowMap } from './flow/map/flow-map';
 import { UndoHandover } from './flow/undo-later';
 

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/plans"
+
+[title]
+en = "Your plan tells you when it can't buy something"
+el = "Το πλάνο σας σάς ενημερώνει όταν δεν μπορεί να αγοράσει κάτι"
+
+[body]
+en = "If a share in your regular plan leaves the market, or you may no longer buy it, Stonks tells you the same day and keeps its part of the money. Nothing else is bought in its place. You can swap it for another one on the plan's page."
+el = "Αν μια μετοχή του τακτικού σας πλάνου φύγει από την αγορά ή δεν επιτρέπεται πια να την αγοράσετε, το Stonks σάς ενημερώνει την ίδια μέρα και κρατά το μερίδιό της από τα χρήματα. Δεν αγοράζεται τίποτα άλλο στη θέση της. Μπορείτε να την αλλάξετε με μια άλλη στη σελίδα του πλάνου."

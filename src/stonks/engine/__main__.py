@@ -25,7 +25,7 @@ import json
 import signal
 import sys
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -92,11 +92,13 @@ def _serve(
     strategies: Mapping[str, Strategy] | None = None,
 ) -> int:
     from stonks.core.clock import SYSTEM_CLOCK, FakeClock
+    from stonks.engine.after_close import AfterClose
     from stonks.engine.book_checks import EngineBookError
     from stonks.engine.control import EngineAlreadyRunningError
     from stonks.engine.crash_guard import EngineCrashLoopError
-    from stonks.engine.process import build_engine, session_window
+    from stonks.engine.process import build_engine, engine_universe, session_window
     from stonks.engine.replay_state import ReplayStateError
+    from stonks.engine.session_log import SessionLog, log_path
     from stonks.execution.order_state import ReconciliationPendingError
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
@@ -105,7 +107,11 @@ def _serve(
 
     cfg = settings.engine
     if not cfg.books:
-        print("no engine books: add [[engine.books]] first", file=sys.stderr)
+        print(
+            "no portfolio trades during the day: set one up on a paper portfolio's page, or add"
+            " [[engine.books]]",
+            file=sys.stderr,
+        )
         return 2
     if replay is not None:
         try:
@@ -151,7 +157,7 @@ def _serve(
                 runner = build_runner(
                     settings, lake=lake, state=state, clock=SYSTEM_CLOCK, source_id=cfg.source
                 )
-                runner.tickers = list(cfg.universe or settings.streaming.tickers)
+                runner.tickers = engine_universe(settings)
                 process = build_engine(
                     settings,
                     lake=lake,
@@ -161,6 +167,7 @@ def _serve(
                     control=control,
                     strategies=strategies,
                 )
+                SessionLog(log_path(control.dir, session)).attach(process)
             _on_signals(process)
             try:
                 process.start()
@@ -180,6 +187,14 @@ def _serve(
         return 2
     finally:
         lock.release()
+    if replay is None:
+        # the run stored its own minutes, so there is nothing to wait for
+        AfterClose(
+            lambda: settings,
+            state=lambda: SqliteState(settings.state.path),
+            lake=lambda: DuckDBLake(settings.lake.path),
+            wait=timedelta(0),
+        ).check(session)
     return 0
 
 
@@ -277,6 +292,9 @@ def main(
     if args.command == "run":
         if not settings.engine.enabled:
             print("the engine is off: set [engine] enabled = true first", file=sys.stderr)
+            return 2
+        if not settings.streaming.enabled:
+            print("real-time prices are off: set [streaming] enabled = true first", file=sys.stderr)
             return 2
         if settings.engine.run_in_app:
             # the app holds the lake and runs the engine itself (REQ-ADV-STREAM-13)

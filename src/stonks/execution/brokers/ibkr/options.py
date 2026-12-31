@@ -122,13 +122,17 @@ def option_id_for_contract(c: IbContract) -> str | None:
 def whole_contracts(quantity: float, what: str) -> int:
     contracts = math.floor(quantity + 1e-9)
     if contracts < 1 or abs(quantity - contracts) > 1e-9:
-        raise OrderRejectedError(f"{what}: {quantity:g} is not a whole number of contracts")
+        raise OrderRejectedError(
+            f"{what}: {quantity:g} is not a whole number of contracts", reason="whole_shares"
+        )
     return contracts
 
 
 def _check_tif(order_tif: str | None, what: str) -> None:
     if order_tif not in (None, "day"):
-        raise OrderRejectedError(f"{what}: option orders are day orders, not {order_tif}")
+        raise OrderRejectedError(
+            f"{what}: option orders are day orders, not {order_tif}", reason="order_type"
+        )
 
 
 def to_ib_option_order(
@@ -136,13 +140,18 @@ def to_ib_option_order(
 ) -> IbOrderRequest:
     """One option leg as an IBKR order: a day limit, whole contracts."""
     if not account:
-        raise OrderRejectedError(f"{order.client_id}: no IBKR account to trade")
+        raise OrderRejectedError(
+            f"{order.client_id}: no IBKR account to trade", reason="no_account"
+        )
     if order.outside_rth:
-        raise OrderRejectedError(f"{order.client_id}: orders outside regular hours are refused")
+        raise OrderRejectedError(
+            f"{order.client_id}: orders outside regular hours are refused", reason="order_type"
+        )
     if order.order_type != "limit" or order.limit_price is None:
         raise OrderRejectedError(
             f"{order.client_id}: option orders are limit orders at the mid, never "
-            f"{order.order_type} orders"
+            f"{order.order_type} orders",
+            reason="order_type",
         )
     _check_tif(order.time_in_force, order.client_id)
     return IbOrderRequest(
@@ -160,7 +169,7 @@ def snap_net(price: float, tick: float) -> float:
     """A combo's net limit on the tick grid, never a worse price: the
     ``BAG`` is always bought, so it rounds down (a credit grows)."""
     if not math.isfinite(price):
-        raise OrderRejectedError(f"net limit {price!r} is not a number")
+        raise OrderRejectedError(f"net limit {price!r} is not a number", reason="incomplete")
     step = Decimal(str(tick))
     ticks = (Decimal(str(price)) / step).to_integral_value(rounding=ROUND_FLOOR)
     return float(ticks * step)
@@ -169,12 +178,16 @@ def snap_net(price: float, tick: float) -> float:
 def combo_contract(combo: ComboOrder, con_ids: Sequence[int], currency: str) -> IbContract:
     """The ``BAG`` contract of ``combo``: one leg per combo leg, in order."""
     if len(con_ids) != len(combo.legs):
-        raise OrderRejectedError(f"{combo.client_id}: a contract for every leg is needed")
+        raise OrderRejectedError(
+            f"{combo.client_id}: a contract for every leg is needed", reason="incomplete"
+        )
     legs: list[IbComboLeg] = []
     for leg, con_id in zip(combo.legs, con_ids, strict=True):
         ratio = leg.ratio
         if abs(ratio - round(ratio)) > 1e-9 or round(ratio) < 1:
-            raise OrderRejectedError(f"{combo.client_id}: leg ratios must be whole numbers")
+            raise OrderRejectedError(
+                f"{combo.client_id}: leg ratios must be whole numbers", reason="incomplete"
+            )
         legs.append(
             IbComboLeg(
                 con_id=con_id, ratio=round(ratio), action="BUY" if leg.side == "buy" else "SELL"
@@ -182,7 +195,9 @@ def combo_contract(combo: ComboOrder, con_ids: Sequence[int], currency: str) -> 
         )
     underlyings = sorted(combo.underlyings)
     if len(underlyings) != 1:
-        raise OrderRejectedError(f"{combo.client_id}: a combo trades one underlying")
+        raise OrderRejectedError(
+            f"{combo.client_id}: a combo trades one underlying", reason="order_type"
+        )
     base, _ = split_ticker(underlyings[0])
     return IbContract(
         con_id=0,
@@ -199,10 +214,13 @@ def to_ib_combo_order(
 ) -> IbOrderRequest:
     """A combo as one ``BAG`` day limit order at its net limit per unit."""
     if not account:
-        raise OrderRejectedError(f"{combo.client_id}: no IBKR account to trade")
+        raise OrderRejectedError(
+            f"{combo.client_id}: no IBKR account to trade", reason="no_account"
+        )
     if combo.net_limit is None:
         raise OrderRejectedError(
-            f"{combo.client_id}: a combo needs a net limit at the mid, never a market order"
+            f"{combo.client_id}: a combo needs a net limit at the mid, never a market order",
+            reason="incomplete",
         )
     return IbOrderRequest(
         action="BUY",
