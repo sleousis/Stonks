@@ -11,7 +11,7 @@ import importlib
 import os
 import sys
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -486,7 +486,7 @@ def ingest_prices(
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_prices(ticker_list, since=since_d, until=until_d)
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("fundamentals")
@@ -545,6 +545,7 @@ def ingest_fundamentals(
 
     _print_result(result)
     _print_audit(report)
+    _fail_when_nothing_worked([result])
 
 
 def _audit(settings: Settings, lake: DuckDBLake, tickers: list[str] | None) -> Any:
@@ -602,7 +603,7 @@ def ingest_metadata(
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_metadata(ticker_list)
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("intraday")
@@ -643,7 +644,7 @@ def ingest_intraday(
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_intraday_bars(ticker_list, parsed, since=since_d, until=until_d)
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("macro")
@@ -706,7 +707,7 @@ def ingest_macro(
             indicators=indicator_list,
         )
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("tvl")
@@ -749,7 +750,7 @@ def ingest_tvl(
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_defi_tvl(chain_list, since=since_d)
 
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("fx")
@@ -801,7 +802,7 @@ def ingest_fx(
                 return
         # a first day you give wins over each pair's own
         result = pipeline.run_fx_rates(pair_list, since=since_d, starts=None if since_d else starts)
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("borrow")
@@ -832,7 +833,7 @@ def ingest_borrow(
         lake.migrate()
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_borrow_rates(chosen)
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("funds")
@@ -858,7 +859,7 @@ def ingest_funds(
         lake.migrate()
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_fund_holdings(_parse_tickers(tickers))
-    _print_result(result)
+    _finish(result)
 
 
 @ingest_app.command("edgar")
@@ -921,15 +922,21 @@ def ingest_edgar(
 
         source.use_ciks(delisted_us_ciks(lake))  # delisted names (REQ-LEAD-HIST-11)
         pipeline = build_ingest_pipeline(settings, source, lake)
+        results: list[IngestRunResult] = []
         if "filings" in chosen:
             forms = list(settings.sources.edgar.forms) or None
-            _print_result(pipeline.run_filings(names, since=since_d, until=until_d, forms=forms))
+            results.append(pipeline.run_filings(names, since=since_d, until=until_d, forms=forms))
+            _print_result(results[-1])
         if "insiders" in chosen:
-            _print_result(pipeline.run_insider_filings(names, since=since_d, until=until_d))
+            results.append(pipeline.run_insider_filings(names, since=since_d, until=until_d))
+            _print_result(results[-1])
         if "holdings" in chosen:
-            _print_result(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
+            results.append(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
+            _print_result(results[-1])
         if "facts" in chosen:
-            _print_result(pipeline.run_filed_facts(names))
+            results.append(pipeline.run_filed_facts(names))
+            _print_result(results[-1])
+    _fail_when_nothing_worked(results)
 
 
 @ingest_app.command("aggregate")
@@ -1010,7 +1017,7 @@ def ingest_all_intervals(
         ticker_list = _parse_tickers(tickers)
         pipeline = build_ingest_pipeline(settings, source, lake)
 
-        ingest_every_interval(
+        results = ingest_every_interval(
             pipeline,
             lake,
             ticker_list,
@@ -1021,6 +1028,21 @@ def ingest_all_intervals(
             on_result=_print_result,
             on_failure=lambda line: err_console.print(line, style="red", markup=False),
         )
+    _fail_when_nothing_worked(results)
+
+
+def _finish(result: IngestRunResult) -> None:
+    """Print the run and end the command."""
+    _print_result(result)
+    _fail_when_nothing_worked([result])
+
+
+def _fail_when_nothing_worked(results: Sequence[IngestRunResult]) -> None:
+    """Exit 1 when every ticker of every run failed (REQ-API-CLI-3), the
+    rule that also fails the app's ingest job. A partly failed update exits 0
+    and its line has the counts."""
+    if any(r.tickers_failed for r in results) and not any(r.tickers_ok for r in results):
+        raise typer.Exit(ExitCode.FAILED)
 
 
 def _print_result(result: IngestRunResult) -> None:
