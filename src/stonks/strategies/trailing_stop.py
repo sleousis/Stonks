@@ -155,7 +155,7 @@ class TrailingStopWrapper(SignalReplayWrapper):
         stopped = self.is_stopped(ticker, as_of, lake)
         # asked either way, so the inner strategy counts a stopped name too
         # and does not hand its share to the others
-        estimate = self._inner.estimate_return(ticker, as_of, lake)
+        estimate = self._estimate_inner(ticker, as_of, lake)
         return None if stopped else estimate
 
     def decide(

@@ -24,7 +24,7 @@ from stonks.core.types import Order
 from stonks.logging import get_logger
 from stonks.portfolio.base import ConstructionInput, PortfolioConstructor
 from stonks.portfolio.orders import orders_from_targets
-from stonks.strategies._common import as_datetime
+from stonks.strategies._common import DayMemo, as_datetime
 
 _log = get_logger("stonks.strategies.cross_section")
 
@@ -63,8 +63,9 @@ def lake_universe(lake: Any, asset_classes: Iterable[str]) -> list[str]:
 class CrossSectionMemo:
     """Per-instance memo of one cross section per ``(lake, as_of day)``.
 
-    Keeps only the latest day per lake (backtests move forward) and holds
-    lakes weakly, so the lab's permuted lakes never share results."""
+    Keeps only the latest day per lake (backtests move forward), or the days
+    a wrapper replays (:class:`~stonks.strategies._common.DayMemo`), and
+    holds lakes weakly, so the lab's permuted lakes never share results."""
 
     def __init__(self) -> None:
         self._by_lake: weakref.WeakKeyDictionary[Any, dict[str, Any]] = weakref.WeakKeyDictionary()
@@ -74,9 +75,9 @@ class CrossSectionMemo:
             slot = self._by_lake.setdefault(lake, {})
         except TypeError:  # a lake that can't be weakly referenced
             return compute()
-        if slot.get("day") != day:
-            slot["value"], slot["day"] = compute(), day
-        return slot["value"]
+        if "days" not in slot:
+            slot["days"] = DayMemo()
+        return slot["days"].get(day, compute)
 
     def universe(self, lake: Any, compute: Callable[[], list[str]]) -> list[str]:
         try:

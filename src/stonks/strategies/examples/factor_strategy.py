@@ -234,9 +234,16 @@ class FactorStrategy(BaseStrategy):
         if lake is None:
             return None
         day, _ = session_cutoff(as_of)
-        held = self._memo.get(
-            lake, day, lambda: self.score_universe(self._universe(lake), as_of, lake)
-        )
+
+        def rank() -> tuple[dict[str, float], Any, dict[str, int]]:
+            held = self.score_universe(self._universe(lake), as_of, lake)
+            return held, self._band_names, self._ranks[day]
+
+        # the band and the ranks go with the day asked about, also when a
+        # wrapper asked about older days in between
+        held, self._band_names, ranks = self._memo.get(lake, day, rank)
+        if day not in self._ranks:
+            self._keep_ranks(day, ranks)
         return held.get(ticker)
 
     def explain(self, ticker: str, as_of: Any, lake: Any) -> dict[str, Any]:
@@ -252,9 +259,12 @@ class FactorStrategy(BaseStrategy):
         day, _ = session_cutoff(as_of)
         direction = self._factor.direction
         ordered = sorted(values, key=lambda t: (-direction * values[t], t))
+        self._keep_ranks(day, {t: i + 1 for i, t in enumerate(ordered)})
+
+    def _keep_ranks(self, day: Any, ranks: dict[str, int]) -> None:
         if len(self._ranks) >= _RANK_DAYS_KEPT:
             self._ranks.pop(next(iter(self._ranks)))
-        self._ranks[day] = {t: i + 1 for i, t in enumerate(ordered)}
+        self._ranks[day] = ranks
 
     def decide(
         self,
