@@ -161,7 +161,8 @@ def rows_of(answer: Any) -> Iterator[Any]:
 
 def declared_row(method: str) -> Any:
     """The row type the seam promises (``Iterable[X]`` gives ``X``)."""
-    hint = get_type_hints(getattr(DataSource, method))["return"]
+    # the seam imports pandas for type checkers only
+    hint = get_type_hints(getattr(DataSource, method), localns={"pd": pd})["return"]
     if get_origin(hint) is None:
         return hint
     args = [a for a in get_args(hint) if a is not type(None)]
