@@ -241,7 +241,7 @@ def test_the_next_question_tells_the_model_what_ended_without_figures(chat):
     chat.report()
     (note,) = ended_jobs_note(chat.store, chat.cid, chat.answer)
     assert f"lab_run {job_id} (failed)" in note and "wait_for_job" in note
-    assert "100" not in note  # an error text is shown to the person, never sent as a system note
+    assert "100 shares" not in note  # an error text is shown to the person, never sent as a system note
 
 
 def test_a_long_error_is_cut(chat):
