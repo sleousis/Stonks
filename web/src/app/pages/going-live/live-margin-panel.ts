@@ -15,6 +15,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { marginLevelWords } from '../../shared/live-rules';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { brokerWhy } from './broker-why';
 
 /** How full the margin meter is: maintenance margin over equity, 0 to 1. */
 export function marginMeter(v: Pick<MarginView, 'account'>): number {
@@ -84,6 +85,7 @@ export class LiveMarginPanel {
     return v ? pdtText(v) : null;
   });
 
+  protected readonly brokerWhy = brokerWhy;
   protected readonly money = formatMoney;
   protected readonly pct = formatPercent;
   protected readonly dateTime = formatDateTime;

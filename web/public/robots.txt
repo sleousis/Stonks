@@ -1,0 +1,4 @@
+# Every page may be read. The console files hold no private data, and
+# private reads need a sign-in.
+User-agent: *
+Disallow:

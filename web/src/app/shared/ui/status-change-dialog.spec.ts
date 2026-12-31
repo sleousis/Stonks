@@ -4,11 +4,8 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { StatusChangeRequest } from '../../api/models';
 import { tick } from '../../../testing/http';
 import { dialogForm, fillDialog, goLiveReport } from '../../../testing/status-dialog';
-import {
-  OVERRIDE_MIN_REASON,
-  type StatusChangeOptions,
-  StatusChangeDialog,
-} from './status-change-dialog';
+import { OVERRIDE_MIN_REASON } from '../override-reason';
+import { type StatusChangeOptions, StatusChangeDialog } from './status-change-dialog';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

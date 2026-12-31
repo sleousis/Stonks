@@ -1,0 +1,10 @@
+kind = "better"
+link = "/"
+
+[title]
+en = "Stonks has less to download when it opens"
+el = "Το Stonks κατεβάζει λιγότερα δεδομένα όταν ανοίγει"
+
+[body]
+en = "Your browser now needs less data before Stonks can start. You notice it most on a phone, or on a slow connection. The button to stop trading still comes with the first download, so it is there even if your connection drops."
+el = "Ο περιηγητής σας χρειάζεται πλέον λιγότερα δεδομένα για να ξεκινήσει το Stonks. Το προσέχετε περισσότερο στο κινητό ή σε αργή σύνδεση. Το κουμπί που σταματά τις συναλλαγές έρχεται και πάλι με την πρώτη λήψη, ώστε να υπάρχει ακόμη κι αν χαθεί η σύνδεσή σας."

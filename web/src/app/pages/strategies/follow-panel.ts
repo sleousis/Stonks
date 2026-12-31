@@ -6,24 +6,24 @@ import {
   inject,
   input,
   linkedSignal,
+  output,
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { StrategyStatus } from '../../api/models';
 import { type SubscriptionView, SubscriptionsService } from '../../api/subscriptions.service';
-import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { BuyCheck } from '../../shared/buy-check/buy-check';
 import { FollowControl } from '../../shared/follow/follow-control';
+import { type FollowMode, FollowStart, followedText } from '../../shared/follow/follow-start';
+import { MODES, type ModeOption, ON_TRIAL_RULE, modeLabel } from '../../shared/governance-labels';
 import { liveReads } from '../../shared/live-reads';
-import { MODES, type ModeOption, modeLabel } from '../../shared/governance-labels';
 import { offText } from '../../shared/off-steps';
 import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
 import { strategyDisplayName } from '../../shared/strategy-names';
@@ -35,9 +35,6 @@ import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StrategyMute } from '../../shared/ui/strategy-mutes';
 
-/** How a new follower starts. Approve each trade and Automatic are never starting modes. */
-export type FollowMode = 'notify' | 'paper';
-
 /** The starting modes, in the same words as the follow control (UX-31). */
 export const FOLLOW_MODES = MODES.filter(
   (m): m is ModeOption & { value: FollowMode } => m.value === 'notify' || m.value === 'paper',
@@ -45,7 +42,8 @@ export const FOLLOW_MODES = MODES.filter(
 
 /**
  * Strategy page: follow this strategy (M8). Not followed yet: start with
- * Alerts only, or Paper in one of your portfolios. Followed: the same
+ * Alerts only, or Paper in one of your portfolios, open to everyone who
+ * signed up (U-02). The starting mode is the guide's own (`FollowStart`). Followed: the same
  * follow control as Today, one per portfolio, to switch it on or off and
  * change the mode (Approve each trade and Automatic open after 20 trading
  * days on Paper and ask for a code).
@@ -55,7 +53,6 @@ export const FOLLOW_MODES = MODES.filter(
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
-    RouterLink,
     BuyCheck,
     FollowControl,
     HelpTip,
@@ -80,7 +77,7 @@ export const FOLLOW_MODES = MODES.filter(
           [error]="err"
           (retry)="subs.reload()"
         />
-      } @else if (!shown()) {
+      } @else if (!shown() || (!mine().length && !start.ready())) {
         <app-loading-state [label]="'Loading what you follow' | t" [rows]="2" />
       } @else if (mine().length) {
         <div class="panel-body following">
@@ -88,7 +85,7 @@ export const FOLLOW_MODES = MODES.filter(
             <p class="book-note callout off-steps" data-tone="warn">{{ text }}</p>
           }
           <p class="lead">{{ followLine() }}</p>
-          @if (status() && status() !== 'active' && trades()) {
+          @if (status() === 'shadow' && trades()) {
             <p class="muted days">{{ 'It trades for you only once it is approved.' | t }}</p>
           }
           @if (daysLine(); as line) {
@@ -132,8 +129,8 @@ export const FOLLOW_MODES = MODES.filter(
               'Get its signals, or let it trade your paper portfolio. Approve each trade and Automatic need a broker portfolio and 20 paper days.'
                 | t
             }}
-            @if (status() && status() !== 'active' && mode() === 'paper') {
-              {{ 'It is not approved yet, so it trades for you only once it is.' | t }}
+            @if (status() === 'shadow') {
+              {{ onTrialRule | t }}
             }
           </p>
           @if (offSteps(); as text) {
@@ -164,8 +161,8 @@ export const FOLLOW_MODES = MODES.filter(
                     name="follow-mode"
                     [value]="m.value"
                     [checked]="mode() === m.value"
-                    [disabled]="!canTrade()"
-                    (change)="mode.set(m.value)"
+                    [disabled]="!canStart()"
+                    (change)="start.remember(m.value)"
                   />
                   <span class="mode-text">
                     <strong>{{ m.label }}</strong>
@@ -179,11 +176,10 @@ export const FOLLOW_MODES = MODES.filter(
           @if (mode() === 'paper') {
             @if (portfolios().length === 0) {
               <p class="note callout">
-                {{ 'You have no portfolio yet.' | t }}
-                <a routerLink="/welcome" [queryParams]="{ step: 'portfolio' }">{{
-                  'Open a paper portfolio' | t
-                }}</a>
-                {{ 'first.' | t }}
+                {{
+                  'You have no paper portfolio yet. Follow opens one for you with 100,000 in pretend money.'
+                    | t
+                }}
               </p>
             } @else {
               <div class="field">
@@ -192,7 +188,7 @@ export const FOLLOW_MODES = MODES.filter(
                   <select
                     id="follow-portfolio"
                     class="input"
-                    [disabled]="!canTrade()"
+                    [disabled]="!canStart()"
                     [value]="portfolioId()"
                     (change)="portfolioId.set($any($event.target).value)"
                   >
@@ -227,8 +223,8 @@ export const FOLLOW_MODES = MODES.filter(
             >
               {{ busy() ? ('Following…' | t) : ('Follow' | t) }}
             </button>
-            @if (!canTrade()) {
-              <app-permission-note permission="portfolio.trade" />
+            @if (!canStart()) {
+              <app-permission-note permission="paper.manage" />
             }
           </div>
         </form>
@@ -379,10 +375,11 @@ export class FollowPanel {
   readonly status = input<StrategyStatus | null>(null);
   /** Trial days the approval check needs before approval, when known. */
   readonly trialDaysNeeded = input<number | null>(null);
+  /** You followed it, or changed how you follow it. */
+  readonly changed = output<void>();
 
   private readonly api = inject(SubscriptionsService);
   private readonly ctx = inject(PortfolioContextService);
-  private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
 
@@ -394,7 +391,10 @@ export class FollowPanel {
   protected readonly loadError = computed(() => (this.shown() ? null : this.subs.error()));
   /** The list as shown, updated in place by the follow control's answers. */
   private readonly items = linkedSignal(() => this.shown() ?? []);
-  protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
+  /** The starting mode, the portfolios and who may follow: one rule with the guide. */
+  protected readonly start = inject(FollowStart);
+  protected readonly canStart = this.start.allowed;
+  protected readonly onTrialRule = ON_TRIAL_RULE;
   protected readonly name = computed(
     () => this.strategyName()?.trim() || strategyDisplayName(this.strategyId()),
   );
@@ -448,19 +448,15 @@ export class FollowPanel {
   protected readonly offSteps = computed(() =>
     this.notes.hasValue() ? offText(this.notes.value().off) : null,
   );
-  protected readonly portfolios = computed(() =>
-    this.ctx.options().filter((p) => p.status !== 'archived'),
-  );
-  protected readonly mode = signal<FollowMode>('notify');
-  protected readonly portfolioId = linkedSignal(
-    () => this.ctx.current()?.id ?? this.portfolios()[0]?.id ?? '',
-  );
+  protected readonly portfolios = this.start.books;
+  protected readonly mode = this.start.mode;
+  protected readonly portfolioId = linkedSignal(() => this.start.book());
   protected readonly busy = signal(false);
   protected readonly canFollow = computed(
     () =>
-      this.canTrade() &&
+      this.canStart() &&
       !this.busy() &&
-      (this.mode() === 'notify' || (!!this.portfolioId() && this.portfolios().length > 0)),
+      (this.mode() === 'notify' || !!this.portfolioId() || this.start.opensOne()),
   );
 
   constructor() {
@@ -510,6 +506,7 @@ export class FollowPanel {
 
   protected replace(updated: SubscriptionView): void {
     this.items.update((list) => list.map((s) => (s.id === updated.id ? updated : s)));
+    this.changed.emit();
   }
 
   /**
@@ -532,27 +529,32 @@ export class FollowPanel {
 
   protected async follow(): Promise<void> {
     if (!this.canFollow()) return;
-    const paper = this.mode() === 'paper';
+    const mode = this.mode();
+    const paper = mode === 'paper';
     const name = this.name();
-    const where = paper ? this.portfolioName(this.portfolioId()) : null;
+    let where: string | null = null;
     if (!(await this.confirmFirst(paper))) return;
     this.busy.set(true);
     try {
+      let portfolio = this.portfolioId();
+      if (paper) {
+        // Paper with no portfolio yet: open one, as Get set up does (U-13).
+        if (!portfolio) portfolio = await this.start.openPaperPortfolio();
+        where = this.portfolioName(portfolio);
+      }
       // Quiet: a refusal is said here in the panel's own words, never "Conflict".
       await this.api.subscribe(
         {
           strategy_id: this.strategyId(),
-          mode: this.mode(),
-          portfolio_id: paper ? this.portfolioId() : null,
+          mode,
+          portfolio_id: paper ? portfolio : null,
         },
         true,
       );
+      this.start.remember(mode);
       this.subs.reload();
-      this.toasts.success(
-        paper
-          ? t('You follow {name} on Paper in {where}.', { name, where: where ?? '' })
-          : t('You follow {name} for alerts.', { name }),
-      );
+      this.changed.emit();
+      this.toasts.success(followedText(name, mode, where, this.status()));
     } catch (err) {
       const already = alreadyFollowing(err);
       if (already) {

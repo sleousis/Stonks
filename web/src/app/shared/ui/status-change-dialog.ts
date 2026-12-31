@@ -11,9 +11,6 @@ import { HoldButton } from './sheet-hold-button';
 import { StatusPill } from './status-pill';
 import { REASON_MIN } from '../../core/confirm/reason';
 
-/** A promotion override needs a reason of at least this many characters (API rule). */
-export const OVERRIDE_MIN_REASON = 20;
-
 /** Failed checks listed before the rest fold under "Show all" (m13). */
 export const FAILING_SHOWN = 3;
 
@@ -355,7 +352,9 @@ export class StatusChangeDialog {
 
   protected readonly failing = computed<CheckRow[]>(() => {
     const g = this.current()?.golive;
-    return g ? g.checks.filter((c) => !c.passed).map((c) => checkRow(c, g.strategy_id)) : [];
+    return g
+      ? g.checks.filter((c) => !c.passed).map((c) => checkRow(c, g.strategy_id, g.source))
+      : [];
   });
   protected readonly failingFirst = computed(() => this.failing().slice(0, FAILING_SHOWN));
   protected readonly failingRest = computed(() => this.failing().slice(FAILING_SHOWN));

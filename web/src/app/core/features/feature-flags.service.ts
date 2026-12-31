@@ -1,9 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 
-import { AssistantService } from '../../api/assistant.service';
-import { ModelVersionsService } from '../../api/model-versions.service';
-import { OptionsService } from '../../api/options.service';
-import { StreamService } from '../../api/stream.service';
+import { FeaturesService } from '../../api/features.service';
 import { SessionService } from '../auth/session.service';
 
 /**
@@ -24,10 +21,7 @@ export type Feature = 'assistant' | 'options' | 'intraday' | 'models';
 @Injectable({ providedIn: 'root' })
 export class FeatureFlagsService {
   private readonly session = inject(SessionService);
-  private readonly assistant = inject(AssistantService);
-  private readonly options = inject(OptionsService);
-  private readonly stream = inject(StreamService);
-  private readonly models = inject(ModelVersionsService);
+  private readonly api = inject(FeaturesService);
 
   private readonly flags = signal<Partial<Record<Feature, boolean>>>({});
   private loadedFor: string | null = null;
@@ -63,15 +57,10 @@ export class FeatureFlagsService {
   private async load(): Promise<void> {
     const admin = untracked(() => this.session.isAdmin());
     await Promise.all([
-      this.read('assistant', async () => (await this.assistant.status()).enabled),
-      this.read('options', async () => (await this.options.underlyings()).length > 0),
-      admin
-        ? this.read('intraday', async () => {
-            const s = await this.stream.status();
-            return !!s.engine_books || s.engines.length > 0;
-          })
-        : null,
-      admin ? this.read('models', async () => (await this.models.candidates()).length > 0) : null,
+      this.read('assistant', () => this.api.assistant()),
+      this.read('options', () => this.api.options()),
+      admin ? this.read('intraday', () => this.api.intraday()) : null,
+      admin ? this.read('models', () => this.api.models()) : null,
     ]);
   }
 

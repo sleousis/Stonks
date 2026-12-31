@@ -3,7 +3,7 @@ import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from
 
 import { JobsApiService } from '../../api/jobs-api.service';
 import type { Job } from '../../api/models';
-import { jobKindLabel } from '../../shared/progress-words';
+import { jobKindLabel } from '../../shared/job-words';
 
 /** How often the shell re-reads the running jobs: faster while any runs. */
 export interface RunningJobsTiming {

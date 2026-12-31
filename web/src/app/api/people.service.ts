@@ -9,7 +9,7 @@ import {
   sendPersonTestNotification,
   signOutPerson,
   unlockPerson,
-} from './generated/sdk.gen';
+} from './generated/sdk/people.gen';
 
 /**
  * The people portal (REQ-ACCT-PPL, admins only): what keeps Stonks from

@@ -40,7 +40,9 @@ const CSRF_COOKIES = ['__Host-stonks_csrf', 'stonks_csrf'] as const;
  * The session itself is an HttpOnly cookie the console never sees. This
  * service keeps the CSRF token (from the sign-in responses, else the
  * readable CSRF cookie after a reload) for the session
- * interceptor, and the caller's identity from `GET /api/auth/me`.
+ * interceptor, and the caller's identity from `GET /api/auth/me`. A browser
+ * with neither that cookie nor an API token has nobody to ask about, so it
+ * asks the public sign-up settings only whether reads are open here.
  * An API token saved in Settings (token mode) wins over the session, as it
  * does on the server.
  *
@@ -350,6 +352,12 @@ export class SessionService {
   private async fetch(): Promise<SessionStatus> {
     let status: SessionStatus;
     try {
+      // The server sets the CSRF cookie with the session cookie, for as long.
+      if (!this.meSignal() && !this.tokens.hasToken() && !this.csrfToken()) {
+        const { reads_open } = await this.api.visitorConfig();
+        this.statusSignal.set(reads_open ? 'open' : 'signed-out');
+        return this.statusSignal();
+      }
       const me = await this.api.me();
       this.meSignal.set(me);
       this.stepSignal.set(null);

@@ -23,7 +23,7 @@ describe('sessionInterceptor', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
-    document.cookie = 'stonks_csrf=; Max-Age=0; path=/';
+    document.cookie = 'stonks_csrf=test; path=/';
     TestBed.configureTestingModule({
       // provideApi() registers [authInterceptor, errorInterceptor, sessionInterceptor].
       providers: [

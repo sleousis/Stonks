@@ -245,7 +245,7 @@ export class HomeStore {
    */
   readonly guide = resource({
     params: () =>
-      this.wants('guide') && this.session.signedIn() && this.session.can('portfolio.manage')
+      this.wants('guide') && this.session.signedIn() && this.session.can('paper.manage')
         ? {}
         : undefined,
     loader: async (): Promise<OnboardingView | null> => {

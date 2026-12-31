@@ -20,7 +20,7 @@ import {
   listAssistantModelSwitches,
   retryAssistantModelSwitch,
   switchAssistantModel,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
 import type { ModelSlotView, SwitchView } from './generated/types.gen';
 
 /**

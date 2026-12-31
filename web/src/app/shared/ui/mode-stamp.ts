@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import { t } from '../../core/i18n/translate';
-import { paperStampLabel } from '../live-stages';
+import { paperStampLabel } from '../mode-words';
 
 /**
  * A stamp for where money moves: a dashed "PAPER" for simulated money

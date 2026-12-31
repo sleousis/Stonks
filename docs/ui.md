@@ -59,6 +59,9 @@ When the backend changes a route: `uv run python -m stonks.api.openapi` (writes
   zoneless, OnPush everywhere), TypeScript 6 strict with strict templates.
 - `@hey-api/openapi-ts` generates `src/app/api/generated/` (Angular HttpClient
   client, so interceptors apply). Never edit it; ESLint and Prettier skip it.
+  The calls come out in one file per API tag (`generated/sdk/orders.gen.ts`),
+  because the bundler keeps whole files together: one file with every call
+  puts them all into the first download (`openapi-ts.config.ts`).
 - TradingView Lightweight Charts, behind the `ChartEngine` seam.
 - `@angular/service-worker` for the app-shell cache and Web Push.
 - Archivo and Martian Mono, self-hosted woff2 files in `public/fonts/` (see [Identity](#identity)).
@@ -146,8 +149,9 @@ implementation.
   place and the other sections go on. It adds no element, so the layout
   stays as it is (REQ-UX-RESIL-3). `npm run lint` fails on a section without it.
 - Call domain services in `src/app/api/`; never import from
-  `api/generated/sdk.gen` or `api/generated/client` in components (ESLint
-  enforces it). Types come from `api/models`.
+  `api/generated/` in components (ESLint enforces it). Types come from
+  `api/models`. A service imports its calls from the file of their tag,
+  `./generated/sdk/<tag>.gen`.
 - Missing a call? Add a method to the matching domain service, one line per
   route: `get(id: string) { return unwrap(getThing({ path: { thing_id: id } })); }`.
 - Reads use `resource()`, one per panel, so one failing route never blanks the
@@ -1063,7 +1067,9 @@ top of Settings, System. It reads `GET /api/settings/system` through
   (`src/stonks/reporting/html.py`), and a test holds the two together.
 - **Strategy status.** One vocabulary in `shared/governance-labels.ts`
   (`docs/design/vocabulary.md`): Put on trial, Approve, Back on trial,
-  Retire, and the ladder Draft, On trial, Approved, Retired. A strategy is
+  Retire, and the ladder Draft, On trial, Approved, Retired. One approved
+  without a passing check reads Approved by override (`strategyStatusWord`).
+  What a follow does while on trial is one sentence, `ON_TRIAL_RULE`. A strategy is
   never "live". Studio and the strategy page both use it. An approval the
   go-live check allows needs a reason and a one-second hold
   (`app-hold-button`); an override still needs the typed word. The approval
@@ -1203,7 +1209,18 @@ flowchart LR
   to 5 stocks the daily trading run does not trade
   (`GET /api/studio/drafts/{id}/trial-check`). On trial it says when the next
   trading run is, where its trades show and how to get its signals as alerts.
-- **Follow.** The follow panel says when the picked portfolio ignores the
+  What the newest test of the draft says stands above the button
+  (`studio/last-test.ts`): the verdict, what to do first and a button that
+  leads there. Until the test speaks for a trial, that button is the primary
+  one. Put on trial stays allowed and repeats the verdict in its dialog.
+- **Test tab.** The quick test is the main one for a rule draft. Own stocks
+  and dates, the comparison and the lab run fold under "More ways to test",
+  which opens when one of them ran or a next step leads there.
+- **Follow.** One default everywhere (`shared/follow/follow-start.ts`): the
+  way you followed last time, else Paper when you have or may open a paper
+  portfolio, else Alerts only. The first follow on Paper opens a paper
+  portfolio. Viewers may do both (`core/auth/paper-access.ts`).
+  The follow panel says when the picked portfolio ignores the
   strategy's own stops and sizing, and when its score is not on one scale with
   the other strategies there (`GET /api/subscriptions/notes`).
   The tab then says it is on trial and offers Approve, Open the strategy and
@@ -1308,7 +1325,7 @@ same things on every page:
 | What is true | What the page shows |
 |---|---|
 | Always | Backtest, Paper or Live, and the first and last day: "Paper, 2026-08-01 to 2026-09-25" |
-| On trial for fewer days than the approval check needs | "Day 12 of at least 63" in place of the return and the Sharpe ratio |
+| Fewer days than the approval check needs, whatever the status | "Day 12 of at least 63" in place of the return and the Sharpe ratio |
 | A whole trading day passed with no new value | A Stale tag, with the reason when it is known |
 | The figures cannot be worked out | "Figures unavailable", with the reason for admins. Other rows are not affected |
 
@@ -1470,20 +1487,19 @@ flowchart LR
 
 | Page | Route | What it does |
 |---|---|---|
-| Going live | `/going-live?portfolio=` | The checklist of every step from paper to real money for one portfolio, in order, each done or not with a link (F52) |
+| Going live | `/going-live?portfolio=` | One list of every step from paper to real money for one portfolio, in order, with one count and one next step (F52, U-15) |
 | Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Real-money options: off" by default) with the options approval level, the options strategy that runs there and the key information documents |
 | Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, today's order messages per filled order against the broker's limit, and the auto strategies it paused |
 
 ```mermaid
 flowchart LR
-  G[Going live checklist] --> S1[Broker connected]
-  S1 --> S2[Server linked to Interactive Brokers, IBKR only]
-  S2 --> S3[Portfolio stage]
-  S3 --> S4[Allocation]
-  S4 --> S5[Account profile]
-  S5 --> S6[Safeguards]
-  S6 --> S7[Preview the next orders]
-  S7 --> S8[Switch a follow to Approve each trade or Automatic]
+  G[Going live checklist] --> S1[Paper days, a clean replay, approved strategies]
+  S1 --> S2[Broker connected and linked to the server]
+  S2 --> S3[Your account checks]
+  S3 --> S4[Read-only and broker paper stages, sessions, tests by the admin]
+  S4 --> S5[Allocation, account profile, safeguards, preview]
+  S5 --> S6[Real money stage]
+  S6 --> S7[Switch a follow to Approve each trade or Automatic]
   P[Portfolios: your portfolios] -->|broker portfolios| L[Real-money settings]
   L --> A[Allocation: set by hand, reason, fresh code]
   L --> C[Account profile: US, EU or UK, cash or margin, retail or professional]
@@ -1492,23 +1508,23 @@ flowchart LR
 
 - **Going live checklist** (`pages/going-live/`). One page walks the whole
   path for the portfolio on screen, or `?portfolio=`, with a picker when
-  there are several: Broker connected (the portfolio is linked to a broker
-  connection that can trade), Server linked to Interactive Brokers (only
-  for a provider with `needs_gateway`: the server's IB Gateway lists and
-  connects this portfolio, `GET /api/brokers/gateways`), Portfolio stage
-  (done at a Real money stage, otherwise the checks still missing for the
-  next stage), Allocation, Account profile, Safeguards (every safeguard
-  on), Preview the next orders (a dry-run preview ran on this device), and
-  Switch a follow to Approve each trade or Automatic. Before a broker is
-  linked, the steps that need one fold into one muted line ("Steps 2 to 6
-  open once a broker is linked."). A CSV portfolio such as DEGIRO stays
-  read only. Each step reads Done, Not yet, Waiting for your admin or Needs
-  an earlier step, with one sentence and a link to where it is done; the
-  first step still yours is the primary button. The page only reads. Brass
-  and LIVE show only once the portfolio is at a Real money stage. The logic
-  is `goingLiveSteps()` in `going-live-steps.ts`; the preview date is kept in
-  the browser (`preview-memory.ts`). Real-money settings and Broker
-  connections link to it.
+  there are several. It is one list with one count: the server's gates
+  (`GET /api/portfolios/{id}/live/path`) and, before the last gate, what the
+  console knows (Account profile, Safeguards, Preview the next orders), then
+  Switch a follow to Approve each trade or Automatic. Broker connected is
+  done only when the connection can trade and, for a provider with
+  `needs_gateway`, the server's link to it is up too. The first step that is
+  yours reads Next step and has the only primary button. Finished steps fold
+  behind their count and keep their number. Before a broker is linked, the
+  steps that need one read Needs a broker. A CSV portfolio such as DEGIRO
+  stays read only. The steps only the broker sees are the person's own notes,
+  folded under the list. The record, the real-money settings and your own
+  limits fold below. A step's link, or a `#fragment` in the address, opens
+  the right fold and goes there. The closed settings say the stage and the
+  allocation in one line. Brass and LIVE show only at a Real money stage. The logic is `goingLiveSteps()` in
+  `going-live-steps.ts`, the words of the gates are in `path-words.ts`, and
+  the preview date is kept in the browser (`preview-memory.ts`).
+  Real-money settings and Broker connections link to it.
 - **What your broker offers** (`live-capabilities-card.ts`,
   `GET /api/portfolios/{id}/live/capabilities`). The real-money settings
   list each broker capability the portfolio needs by its account profile:
@@ -2224,7 +2240,7 @@ about the same thing.
 | Leaderboard, tear sheet | `/api/strategies/leaderboard`, `.../tearsheet` | none | `get_leaderboard`, `get_tear_sheet` |
 | Your risk limits | `/api/risk/limits` | none | `get_my_risk_limits` |
 | Real-money settings (allocation, account profile, safeguards, account rules) | `/api/portfolios/{id}/live/*` | none | none |
-| Going live checklist | the reads above, `/api/brokers/gateways`, `/api/connections`, `/api/subscriptions` | none | none |
+| Going live checklist | the reads above, `/api/portfolios/{id}/live/path`, `/api/brokers/gateways`, `/api/connections`, `/api/subscriptions` | none | none |
 | Broker gateways (Health) | `/api/brokers/gateways` | none | none |
 | Intraday engine | `/api/stream/status` | none | `get_stream_status` |
 | Download CSV | `/api/exports/*` | none | none |
@@ -2316,10 +2332,16 @@ which admins also see without a single recipient.
   moment (`core/pwa/sw-registration.ts`). Its first install fetches every
   chunk; registered earlier it held the landing page's own requests back by
   about 1.5 s.
-- `stonks serve` gzips text files once per file version (in memory) for a
-  client that accepts gzip, and sends the hashed bundles (`main-<hash>.js`,
-  `chunk-<hash>.js`, `styles-<hash>.css`) with a one-year `immutable` cache
-  (`api/static.py`).
+- `npm run build` writes a Brotli copy (`.br`) next to each text file
+  (`scripts/pack-brotli.mjs`). `stonks serve` sends that to a browser that
+  takes it, else gzip (packed once per file version, in memory), else the
+  plain file, each with its own `ETag` (`api/static.py`). The hashed bundles
+  (`main-<hash>.js`, `chunk-<hash>.js`, `styles-<hash>.css`) and the fonts
+  are cached for one year as `immutable`. A font's name holds no hash, so **a
+  changed font gets a new file name**; `tests/unit/test_console_public_files.py`
+  fails when one changes under its old name.
+- `public/robots.txt` blocks nothing. Without the file the server would
+  answer with the console page, which is no robots.txt.
 
 ### Tests
 
@@ -2730,8 +2752,28 @@ every main page. Dropping below a line is a bug.
 | Chart `/charts/AAA.US` | 99 | 100 | 100 | 2.0 s | 0.002 | 60 ms |
 
 Measured 2026-09-27. Over plain HTTP/1.1 (six connections, so the chunks
-queue) the same pages score 91 to 96, with LCP near 3 s. Initial JS and CSS:
-472 kB raw, 126 kB transferred (the build warns at 600 kB, fails at 1 MB).
+queue) the same pages score 91 to 96, with LCP near 3 s.
+
+Measured again 2026-12-31 (Lighthouse 12.8, phone, median of 3, the same test
+stack with its scheduler stopped), before and after the first download was
+made smaller:
+
+| | Before | After |
+|---|---|---|
+| Initial JS and CSS, raw | 886 kB | 732 kB |
+| Initial JS and CSS, on the wire | 245 kB (gzip) | 180 kB (Brotli) |
+| Landing | 94, LCP 2.6 s | 97, LCP 2.4 s |
+| Orders | 91, LCP 2.9 s | 93, LCP 2.6 s |
+| Today | 73, LCP 3.1 s | 77, LCP 2.8 s |
+| Best practices, landing | 96 | 100 |
+| SEO, these three pages | 91 | 100 |
+
+Today is held back by a layout shift (CLS 0.34), not by the download. Work
+merged later the same day brought the download to 739 kB raw, 182 kB sent.
+The build warns over 740 kB raw and fails over 750 kB (`angular.json`), and
+fails when the service worker's install passes 230 kB gzipped
+(`scripts/sw-prefetch.mjs`). Raise a limit only for something the frame itself
+needs.
 
 CI checks it whenever every journey runs (each push to main, each night and
 pull requests that touch shared code). The `perf` job in
@@ -2742,7 +2784,7 @@ the table above.
 
 | What | How | Budget |
 |---|---|---|
-| Lighthouse on Today, Portfolio and Strategies | Fast 4G, 4x CPU, median of 3 | LCP 2.5 s, CLS 0.1, TBT 200 ms |
+| Lighthouse on Today, Portfolio and Strategies | Fast 4G, 4x CPU, median of 3 | LCP 2.5 s, CLS 0.1, TBT 200 ms, best practices and SEO 100 |
 | The same pages at 320 px wide | scroll width | no sideways scroll |
 | Today, Portfolio, Strategies, Orders, Insights | 5 cold loads, p75 (Today also the median) | LCP 2.5 s, CLS 0.1 |
 | Options and the intraday engine | 5 cold loads, p75 | first content 2.5 s |
@@ -2769,8 +2811,18 @@ What keeps it there:
   changes between builds, so the Content-Security-Policy allows it by hash
   ([security.md](security.md#content-security-policy)). Critical CSS
   inlining is off: its loader is an inline script the policy would block.
-- The command palette, shortcut sheet, step-up prompt and kill sheet are
-  `@defer`red until first use (the kill sheet on idle).
+- The command palette, shortcut sheet and step-up prompt are `@defer`red
+  until first use. The Stop trading sheet is not: it is part of the first
+  download on purpose, so it opens even when the connection drops right after
+  the page loads (REQ-UX-RESIL-2). Never defer it to save bytes.
+- The words of the API's error codes load after the first screen
+  (`core/http/error-codes.ts`). A failure before that, or offline, still says
+  what to do, from its status.
+- What the frame needs from a page's words sits in its own small file
+  (`shared/version-text.ts`, `shared/source-label.ts`, `shared/humanize.ts`),
+  and the menu asks which features are on through `api/features.service.ts`.
+  One import of a page file from the frame pulls that whole page file, and all
+  it imports, into the first download.
 - Archivo text (30 kB) and Martian Mono (16 kB) are preloaded as Latin
   files; Archivo Expanded (22 kB) and Condensed (14 kB) load when a page
   shows a headline or a headline figure, and the Latin Extended files only
@@ -2852,7 +2904,10 @@ flowchart LR
   the tab's own API token clears it and goes to sign-in. A reload in the
   middle of signing in shows "Signing in" until the next step is known.
 - **Session.** `SessionService` asks `GET /api/auth/me` once (with the tab's
-  API token when there is one, as the server prefers it). Statuses:
+  API token when there is one, as the server prefers it). With no API token
+  and no `stonks_csrf` cookie nobody can be signed in, so it reads the public
+  `GET /api/auth/signup` instead: its `reads_open` tells `open` from
+  `signed-out`, and the browser logs no refused request. Statuses:
   `signed-in`, `mfa-pending`, `open` (no one signed in but reads work: dev
   profile, pages behave as before), `signed-out`, `unreachable`.
 - **Session interceptor** (`core/auth/session.interceptor.ts`, after the

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 
 import { DeploysService } from '../../api/deploys.service';
 import { SessionService } from '../../core/auth/session.service';
-import { versionText } from '../../pages/ops/deploy-labels';
+import { versionText } from '../version-text';
 
 /**
  * The version this server runs, "Stonks 1.0.0 · abc1234 (#112)", in small

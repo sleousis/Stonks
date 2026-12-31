@@ -23,7 +23,7 @@ describe('SessionService', () => {
     kept = fakeCacheStorage({ [KEPT_CHATS]: ['/api/assistant/conversations'] });
     vi.stubGlobal('caches', kept.storage);
     sessionStorage.clear();
-    document.cookie = 'stonks_csrf=; Max-Age=0; path=/';
+    document.cookie = 'stonks_csrf=test; path=/';
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),

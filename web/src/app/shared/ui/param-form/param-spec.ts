@@ -1,5 +1,8 @@
 import type { ParameterInfo } from '../../../api/models';
 import { t } from '../../../core/i18n/translate';
+import { humanize } from '../../humanize';
+
+export { humanize };
 
 /**
  * Turns a strategy's declared parameter space (`ParameterInfo` from the
@@ -139,12 +142,6 @@ export function rangeText(field: ParamField): string | null {
     if (field.max !== null) return `≤ ${field.max}`;
   }
   return null;
-}
-
-/** `lookback_days` → "Lookback days". */
-export function humanize(name: string): string {
-  const words = name.replace(/[_-]+/g, ' ').trim();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : name;
 }
 
 function isScalar(v: unknown): v is string | number | boolean {
