@@ -42,7 +42,7 @@ describe('the blocks of the engine', () => {
   it('says a score, a stored list and a schedule in words', () => {
     let doc = added(dip(), 'measure.score');
     expect(said(doc, 'score')).toMatch(
-      /^The place of “.+” among all names that day, from 0 to 1\.$/,
+      /^The place of “.+” among all stocks that day, from 0 to 1\.$/,
     );
     doc = added(doc, 'decide.schedule');
     expect(said(doc, 'schedule')).toContain('last trading day of the month');
@@ -61,9 +61,9 @@ describe('the blocks of the engine', () => {
     expect(said(doc, 'market')).toBe('It buys only while SPY.US is above its 200-day average.');
     doc = added(doc, 'decide.share');
     expect(doc.blocks!.find((b) => b.id === 'market')!.in!['also']).toBe('share');
-    expect(said(doc, 'market')).toContain('And only while “Enough names say yes”.');
+    expect(said(doc, 'market')).toContain('And only while “Enough stocks say yes”.');
     expect(said(doc, 'share')).toBe(
-      'It buys only while at least 50% of all names say yes to “Buy when”.',
+      'It buys only while at least 50% of all stocks say yes to “Buy when”.',
     );
   });
 
@@ -106,10 +106,10 @@ describe('the blocks of the engine', () => {
   it('says how many names a score skipped (REQ-FLOW-BLOCK-3)', () => {
     const value = { id: 's', kind: 'number', current: 0.5, chart: [] } as const;
     expect(countText({ ...value, count: { yes: 6, unknown: 1, of: 7 } } as never)).toBe(
-      'Names compared: 6. Skipped: 1.',
+      'Stocks compared: 6. Skipped: 1.',
     );
     expect(countText({ ...value, count: { yes: 6, unknown: 0, of: 6 } } as never)).toBe(
-      'Names compared: 6.',
+      'Stocks compared: 6.',
     );
   });
 });

@@ -22,7 +22,7 @@ import { LabNav } from './lab-nav';
 import { strategyTitle } from './lab-requests';
 import { className } from './ledger.page';
 import { BlockNames } from '../studio/block-names';
-import { type NamedRun, runGroups, runNote, runSide } from './run-compare';
+import { type NamedRun, runGroups, runNames, runNote, runSide } from './run-compare';
 
 /** How many recent runs the two lists offer. */
 const PAGE = 100;
@@ -210,7 +210,13 @@ export class LabComparePage {
     return this.options().some((r) => r.id === id);
   }
 
+  private readonly runLabels = computed(() => runNames(this.options(), (r) => this.plainName(r)));
+
   protected nameOf(r: LedgerRunView): string {
+    return this.runLabels().get(r.id) ?? this.plainName(r);
+  }
+
+  private plainName(r: LedgerRunView): string {
     return `${this.strategyName(r.strategy_class)}, ${formatDateTime(r.started_at)}`;
   }
 

@@ -6,7 +6,7 @@ const check = (c: Partial<TestCheck>): TestCheck => ({ n_checks: 1, ...c }) as T
 describe('what every result says about its check', () => {
   it('says how the names were chosen, with the day when it is known (REQ-FLOW-BLOCK-16)', () => {
     expect(windowSentences(check({ names_chosen: true, names_chosen_on: '2026-12-01' }))).toEqual([
-      'Its names were chosen knowing what happened later. List made on 2026-12-01.',
+      'Its stocks were chosen knowing what happened later. List made on 2026-12-01.',
     ]);
     expect(windowSentences(check({ names_chosen: true }))[0]).toContain('is not known');
     expect(windowSentences(check({}))).toEqual([]);

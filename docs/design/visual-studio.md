@@ -264,8 +264,8 @@ This is the strategy of the sketches:
 | Measure | Formula and library factor. Every price measure can read weekly or monthly candles | 3 |
 | Measure | Forecast | 4 |
 | Decide | Buy when, Sell when, Hold (most names, ranking, stops) | 1 |
-| Measure | Score: each name's place among all names of the day | 3 |
-| Decide | Market is calm, Enough names say yes, Decide on set days (once a week or month) | 3 |
+| Measure | Score: each stock's place among all stocks of the day | 3 |
+| Decide | Market is calm, Enough stocks say yes, Decide on set days (once a week or month) | 3 |
 | Decide | Pairs, shorts | 4 |
 | How much | Equal parts as in version 1 | 1 |
 | How much | Own sizes: by volatility, by score, by risk | 4 |
@@ -288,18 +288,18 @@ Nine types. Seven are for single names, and two stand for one answer for everybo
 | Type | Example | Goes into |
 |---|---|---|
 | Names | The stocks to choose from on that day | Measure, Hold |
-| Prices | Daily bars of each name | Measure |
+| Prices | Daily bars of each stock | Measure |
 | Number | RSI is 41 | Conditions, Score, Formula |
 | Yes or no | RSI is under 30: yes, no or unknown | Hold, gates |
 | Score | Place among all names, on one scale | Hold, How much |
 | For the market | The market is above its average: one yes or no | Hold's "Buy only while" |
 | Days | The last trading day of the month | Hold's "Decide on" |
-| Picks | The names to hold, with entry price and stops | How much |
+| Picks | The stocks to hold, with entry price and stops | How much |
 | Targets | 20% of the money in each | Holdings |
 
 A connection that does not fit is refused at once, in words: "The average price is a number. Buy needs a yes or no. Add a comparison?" The last part is a button.
 
-A whole-market value may feed a per-name block. The other way needs a block that combines names: "Enough names say yes" asks every name and gives one answer, and a refused connection offers to put it in between.
+A whole-market value may feed a per-name block. The other way needs a block that combines stocks: "Enough stocks say yes" asks every stock and gives one answer, and a refused connection offers to put it in between.
 
 **Why it ends in holdings.** Limits, risk rules, halts, the paper period and the go-live check belong to the portfolio and the platform. A strategy says what it would like to hold. It cannot order, and it cannot loosen a limit.
 

@@ -9,13 +9,21 @@ import type {
   PriceMarker,
 } from '../../shared/chart/chart-engine';
 
-/** Ranges the chart offers, in daily bars. */
+/** The most candles any range draws. One request holds 5,000 bars: these and
+ * the ones before them that the averages need. */
+export const MOST_SHOWN = 4_800;
+
+/**
+ * Ranges the chart offers, in calendar months back from the last close, so
+ * "1Y" is a year for a share (about 252 candles) and for crypto (365).
+ * `bars` is the most daily candles a range can hold, for the request.
+ */
 export const RANGES = [
-  { id: '3m', label: msg('3M'), bars: 63 },
-  { id: '6m', label: msg('6M'), bars: 126 },
-  { id: '1y', label: msg('1Y'), bars: 252 },
-  { id: '3y', label: msg('3Y'), bars: 756 },
-  { id: 'all', label: msg('All'), bars: 4_800 },
+  { id: '3m', label: msg('3M'), months: 3, bars: 95 },
+  { id: '6m', label: msg('6M'), months: 6, bars: 187 },
+  { id: '1y', label: msg('1Y'), months: 12, bars: 369 },
+  { id: '3y', label: msg('3Y'), months: 36, bars: 1_099 },
+  { id: 'all', label: msg('All'), months: null, bars: MOST_SHOWN },
 ] as const;
 export type RangeId = (typeof RANGES)[number]['id'];
 
@@ -29,7 +37,8 @@ export const AVERAGES: readonly { length: number; color: ChartColor; dashed: boo
 export const WARMUP = 199;
 
 export interface ChartOptions {
-  bars: number;
+  /** Calendar months back from the last close; null shows the newest `MOST_SHOWN` candles. */
+  months: number | null;
   averages: readonly number[];
   fills: boolean;
   signals: boolean;
@@ -39,6 +48,54 @@ export interface ChartOptions {
 /** `YYYY-MM-DD` of a bar or fill time (daily charts key on the day). */
 export function dayOf(iso: string): string {
   return iso.slice(0, 10);
+}
+
+/** The day `months` calendar months before `day`; 31 May less 3 months is 28 February. */
+export function monthsBefore(day: string, months: number): string {
+  const [year, month, date] = day.slice(0, 10).split('-').map(Number);
+  const first = new Date(Date.UTC(year, month - 1 - months, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0));
+  first.setUTCDate(Math.min(date, last.getUTCDate()));
+  return first.toISOString().slice(0, 10);
+}
+
+/** The first candle a range shows: the last one on or before its first day,
+ * so the change over the range starts at that day's close. */
+function firstShown(candles: readonly Candle[], months: number | null): number {
+  const last = candles.at(-1);
+  const oldest = Math.max(0, candles.length - MOST_SHOWN);
+  if (!last || months === null) return oldest;
+  const from = monthsBefore(String(last.time), months);
+  const after = candles.findIndex((c) => dayOf(String(c.time)) > from);
+  return after < 0 ? candles.length - 1 : Math.max(oldest, after - 1);
+}
+
+/**
+ * What one share made from the close of `from` to the close of `to`, splits and
+ * dividends counted (the adjusted closes), the same rule as Compare. The
+ * candles stay the prices as traded: a 2 for 1 split halves them and is no
+ * loss. Null when either close is missing.
+ */
+export function shareReturn(view: ChartView, from: Candle['time'], to: Candle['time']) {
+  const bar = (time: Candle['time']) =>
+    view.bars.find((b) => dayOf(b.timestamp) === dayOf(String(time)));
+  const [first, last] = [bar(from), bar(to)];
+  const start = first?.adj_close ?? first?.close;
+  const end = last?.adj_close ?? last?.close;
+  return start && start > 0 && end != null ? end / start - 1 : null;
+}
+
+/** How far back the shown candles reach. `whole` is false when the history
+ * is shorter than the range, so nobody reads eight months as a year. */
+export function shownRange(
+  data: PriceChartData,
+  months: number | null,
+): { start: string; whole: boolean } | null {
+  const [first, last] = [data.candles[0], data.candles.at(-1)];
+  if (!first || !last) return null;
+  const start = dayOf(String(first.time));
+  const from = months === null ? null : monthsBefore(String(last.time), months);
+  return { start, whole: from !== null && start <= from };
 }
 
 /** Simple moving average; `null` until `length` values are in. */
@@ -110,7 +167,7 @@ export function toMarkers(
 export function chartData(view: ChartView, options: ChartOptions): PriceChartData {
   const all = toCandles(view);
   const closes = all.map((c) => c.close);
-  const start = Math.max(0, all.length - options.bars);
+  const start = firstShown(all, options.months);
   const candles = all.slice(start);
   const overlays: ChartSeries[] = [];
   for (const avg of AVERAGES) {
@@ -143,11 +200,11 @@ export function chartData(view: ChartView, options: ChartOptions): PriceChartDat
 }
 
 /** One or two sentences for screen readers and the chart's caption. */
-export function chartSummary(ticker: string, data: PriceChartData): string {
+export function chartSummary(ticker: string, view: ChartView, data: PriceChartData): string {
   const first = data.candles[0];
   const last = data.candles.at(-1);
   if (!first || !last) return t('No prices for {ticker} in this range.', { ticker });
-  const change = first.close > 0 ? last.close / first.close - 1 : 0;
+  const change = shareReturn(view, first.time, last.time);
   const fills = data.markers.filter((m) => m.kind === 'buy' || m.kind === 'sell').length;
   const signals = data.markers.length - fills;
   const marks: string[] = [];
@@ -158,11 +215,11 @@ export function chartSummary(ticker: string, data: PriceChartData): string {
     ? ` ${t('Marked: {marks}.', { marks: marks.join(` ${t('and')} `) })}`
     : '';
   return (
-    t('{ticker} closed at {price} on {date}, {change} since {start}.', {
+    t('{ticker} closed at {price} on {date}, {change} since {start}, dividends in.', {
       ticker,
       price: formatPrice(last.close, data.currency),
       date: formatDate(last.time),
-      change: formatPercent(change, { signed: true }),
+      change: change === null ? t('not available') : formatPercent(change, { signed: true }),
       start: formatDate(first.time),
     }) + tail
   );

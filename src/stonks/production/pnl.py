@@ -25,12 +25,16 @@ import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.core.instruments import market_of
 from stonks.production.ledger import ledger_filter
 from stonks.scheduling.calendar import business_days_between
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.insights.returns import Flow
 
 DEFAULT_MAX_GAP_DAYS = 4
 
@@ -197,8 +201,10 @@ def daily_pnl(
 @dataclass(frozen=True)
 class DayChange:
     """The headline "value and change on the day" of a book: its last daily
-    row against the one before. The one source for every page that shows
-    a book's day change (Today, Dashboard, Insights), so they never differ."""
+    row against the one before, with the deposits and withdrawals between
+    them taken out, so new money is never a gain. The one source for every
+    page that shows a book's day change (Today, Dashboard, Insights), so they
+    never differ."""
 
     day: date
     value: float
@@ -206,22 +212,41 @@ class DayChange:
     previous_day: date | None
     change: float | None
     change_pct: float | None
+    #: Deposits less withdrawals after ``previous_day``, not in ``change``.
+    net_flows: float = 0.0
 
 
-def day_change(rows: Sequence[PnlRow]) -> DayChange | None:
-    """The day change of the last of ``rows`` (``None`` without rows)."""
+def day_change(rows: Sequence[PnlRow], flows: Sequence[Flow] | None = ()) -> DayChange | None:
+    """The day change of the last of ``rows`` (``None`` without rows), with
+    ``flows`` taken out. A flow lands at the start of its day, as in
+    :func:`stonks.insights.returns.twr`, so the percent is the day's
+    time-weighted return. ``flows=None`` says one has no exchange rate: the
+    change is then unknown, never a guess."""
     if not rows:
         return None
     last = rows[-1]
-    previous = None
-    if last.daily_change is not None and last.days_elapsed is not None:
+    previous, change, pct, moved = None, last.daily_change, None, 0.0
+    if change is not None and last.days_elapsed is not None:
         previous = date.fromordinal(last.day.toordinal() - last.days_elapsed)
+        if flows is None:
+            change = None
+        else:
+            inside = [f for f in flows if previous < f.day <= last.day]
+            moved = sum(f.amount for f in inside if f.confirmed)
+            pct = last.daily_return
+            if inside:
+                # cash nobody confirmed as a deposit yet is no gain either
+                came = sum(f.amount for f in inside)
+                base = last.total_value - change + came
+                change -= came
+                pct = change / base if base > 0 else None
     return DayChange(
         day=last.day,
         value=last.total_value,
         previous_day=previous,
-        change=last.daily_change,
-        change_pct=last.daily_return if last.daily_change is not None else None,
+        change=change,
+        change_pct=pct,
+        net_flows=moved,
     )
 
 

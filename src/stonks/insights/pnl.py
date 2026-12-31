@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from stonks.insights.labels import return_label
 from stonks.insights.models import Period, PeriodPnl
-from stonks.insights.returns import Flow, net_flows, twr, unconfirmed
+from stonks.insights.returns import Flow, net_flows, twr, unconfirmed, value_change
 
 #: Calendar days back from the last value for each fixed period.
 _DAYS: dict[Period, int] = {"1w": 7, "1m": 30, "3m": 91, "1y": 365}
@@ -31,6 +31,7 @@ def _row(
             end_value=end[1],
             change=None,
             change_pct=None,
+            gain=None,
         )
     change = end[1] - start[1]
     window = [p for p in points if start[0] <= p[0] <= end[0]] or [start, end]
@@ -44,6 +45,7 @@ def _row(
         end_value=end[1],
         change=change,
         change_pct=change / start[1] if start[1] else None,
+        gain=value_change([start, end], flows),
         net_flows=net_flows([start, end], flows),
         unconfirmed_flows=sum(f.amount for f in open_moves),
         not_final=bool(open_moves),
@@ -52,23 +54,26 @@ def _row(
     )
 
 
-#: Longest gap in calendar days the ``1d`` row spans (a long weekend). The
-#: app passes ``production.pnl.DEFAULT_MAX_GAP_DAYS`` so the ``1d`` row and
-#: the headline day change follow one rule.
-MAX_1D_GAP_DAYS = 4
+#: How far from the day a period starts its start value may lie, in calendar
+#: days (a long weekend). The app passes ``production.pnl.DEFAULT_MAX_GAP_DAYS``
+#: so every period and the headline day change follow one rule.
+MAX_GAP_DAYS = 4
 
 
 def period_pnl(
     points: Sequence[tuple[date, float]],
     flows: Sequence[Flow] = (),
     *,
-    max_gap_days: int = MAX_1D_GAP_DAYS,
+    max_gap_days: int = MAX_GAP_DAYS,
 ) -> list[PeriodPnl]:
-    """For each period, the change from the last value on or before the
-    period's start to the latest value, and the time-weighted return with
-    ``flows`` (deposits and withdrawals) taken out. ``points`` are
-    ``(day, value)``, oldest first. A period longer than the history has no
-    start, and ``1d`` has none across a gap longer than ``max_gap_days``."""
+    """For each period, what the book made (``gain``: the change with
+    ``flows``, the deposits and withdrawals, taken out) and its time-weighted
+    return, from the last value on or before the period's start to the latest
+    value. ``points`` are ``(day, value)``, oldest first.
+
+    A period longer than the history has no start. Neither has one whose
+    last value before the start is more than ``max_gap_days`` older than the
+    start (for ``1d``: than the latest value): 26 days are not a week."""
     if not points:
         return []
     days = [d for d, _ in points]
@@ -76,7 +81,9 @@ def period_pnl(
 
     def on_or_before(day: date) -> tuple[date, float] | None:
         i = bisect_right(days, day)
-        return points[i - 1] if i else None
+        if not i or (day - days[i - 1]).days > max_gap_days:
+            return None
+        return points[i - 1]
 
     def row(period: Period, start: tuple[date, float] | None) -> PeriodPnl:
         return _row(period, start, end, points, flows)

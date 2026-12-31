@@ -23,7 +23,7 @@ from typing import Any, Literal, cast
 from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
-from stonks.app.leaderboard import install_track_record, twin_candidate
+from stonks.app.leaderboard import StrategyReads, install_track_record, twin_candidate
 from stonks.app.strategy_access import author_ids
 from stonks.app.strategy_evidence import EvidenceReader, built_strategy
 from stonks.app.strategy_names import strategy_names
@@ -176,11 +176,14 @@ class LibraryService:
             ids = [h.id for h in handles]
             names, authors = strategy_names(state, ids), author_ids(state, ids)
             reader = EvidenceReader(state, registry, self._ctx.settings)
+            reads = StrategyReads(state, registry, self._ctx.settings)
             entries = [
-                _strategy_entry(h, names[h.id], _author(h, authors.get(h.id), principal), reader)
+                _strategy_entry(
+                    h, names[h.id], _author(h, authors.get(h.id), principal), reader, reads
+                )
                 for h in handles
             ]
-            record = install_track_record(state, registry, handles, self._ctx.settings.golive)
+            record = install_track_record(reads, handles, self._ctx.settings.golive)
         return _folded(entries, handles), record
 
     # ---- built-in ideas --------------------------------------------------------
@@ -234,7 +237,11 @@ def _author(
 
 
 def _strategy_entry(
-    handle: StrategyHandle, name: str, author: LibraryAuthor, reader: EvidenceReader
+    handle: StrategyHandle,
+    name: str,
+    author: LibraryAuthor,
+    reader: EvidenceReader,
+    reads: StrategyReads,
 ) -> LibraryEntry:
     strategy = built_strategy(handle.class_path, handle.params)
     private = handle.class_path.startswith(USER_CODE_NAMESPACE)
@@ -243,7 +250,8 @@ def _strategy_entry(
         copying = "rules"
     unavailable = False
     try:
-        evidence = reader.read(handle, strategy)
+        paper = (reads.period(handle), reads.book(handle.id))
+        evidence = reader.read(handle, strategy, paper=paper)
     except Exception as exc:  # one broken strategy never hides the others
         _log.warning("library.strategy_failed", strategy_id=handle.id, error=type(exc).__name__)
         evidence, unavailable = EvidenceLevel("idea"), True
