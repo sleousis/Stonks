@@ -74,14 +74,14 @@ def make(**kw) -> EodhdStreamSource:
 
 def test_plan_groups_tickers_by_feed():
     src = make(quotes=True)
-    plan = src.plan(["AAPL.US", "MSFT.US", "BTC-USD.CC", "EURUSD.FOREX", "VOD.LSE"])
+    plan = src.plan(["AAPL.US", "MSFT.US", "BTC-USD.CC", "EURUSD.FOREX", "SHOP.TO"])
     assert plan == {
         "us": {"AAPL": "AAPL.US", "MSFT": "MSFT.US"},
         "us-quote": {"AAPL": "AAPL.US", "MSFT": "MSFT.US"},
         "crypto": {"BTC-USD": "BTC-USD.CC"},
         "forex": {"EURUSD": "EURUSD.FOREX"},
     }
-    assert src.supports("AAPL.US") and not src.supports("VOD.LSE")
+    assert src.supports("AAPL.US") and not src.supports("SHOP.TO")
     assert not src.supports("NOSUFFIX")
 
 

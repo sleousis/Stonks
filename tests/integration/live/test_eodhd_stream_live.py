@@ -2,7 +2,8 @@
 
 Gated behind ``STONKS_RUN_LIVE_TESTS=1`` and ``EODHD_API_KEY``. The crypto
 feed trades around the clock, so it runs at any hour. The US trade feed only
-has trades in market hours and skips outside them. A plan without websocket
+has trades in market hours and skips outside them. The European one covers
+fourteen of the exchanges and is checked on four (REQ-LEAD-LIVE-4). A plan without websocket
 access skips on the refused login, never fails.
 """
 
@@ -73,3 +74,25 @@ def test_us_trades_in_market_hours():
     src = EodhdStreamSource(os.environ["EODHD_API_KEY"], heartbeat_seconds=2.0)
     got = first_events(src, ["AAPL.US", "MSFT.US"], 3)
     assert got and all(e.ticker in ("AAPL.US", "MSFT.US") for e in got)
+
+
+#: One large name on each of four European exchanges.
+EUROPE = {"XLON": "GSK.LSE", "XETR": "SAP.XETRA", "XAMS": "ASML.AS", "XPAR": "MC.PA"}
+
+
+def test_european_trades_in_market_hours():
+    """REQ-LEAD-LIVE-4: real-time trades of at least three European
+    exchanges, in the unit the lake quotes them in (pence in London)."""
+    from datetime import UTC, datetime
+
+    now = datetime.now(UTC)
+    tickers = [t for code, t in EUROPE.items() if get_calendar(code).is_open_at(now)]
+    if len(tickers) < 3:
+        pytest.skip("fewer than three European markets are open")
+    src = EodhdStreamSource(os.environ["EODHD_API_KEY"], heartbeat_seconds=2.0)
+    got = first_events(src, tickers, 60)
+    seen = {e.ticker for e in got}
+    assert seen <= set(tickers) and len(seen) >= 3, f"only {sorted(seen)}"
+    assert all(e.price > 0 for e in got)
+    london = [e.price for e in got if e.ticker == "GSK.LSE"]
+    assert all(p > 100 for p in london), "London quotes in pence"

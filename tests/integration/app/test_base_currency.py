@@ -162,3 +162,41 @@ def test_book_with_unknown_or_no_currency_reports_in_its_base(settings, seeded, 
     view = services.portfolio.current("pf_default")
     assert view.positions and view.currency == "EUR"
     assert view.total_value_base == pytest.approx(view.total_value)
+
+
+def test_a_bar_without_a_close_does_not_move_the_price_day(settings, seeded, services):
+    """The shown day is the day of the price, not of a later empty bar."""
+    before = services.portfolio.current("pf_default").positions[0]
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "INSERT INTO bars (ticker, timestamp, interval, close)"
+            " VALUES ('UP.US', '2026-12-01', '1d', NULL)"
+        )
+    after = services.portfolio.current("pf_default").positions[0]
+    assert (after.price, after.price_date) == (before.price, before.price_date)
+
+
+def test_the_daily_pnl_reads_no_closes_from_before_the_book(
+    settings, foreign, services, monkeypatch
+):
+    """A long price history adds nothing to a young book's read."""
+    _add_rate(settings, "EUR", "USD", date(2026, 1, 1), 2.0)
+    before = services.operations.pnl(portfolio_id="pf_default")
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "INSERT INTO bars (ticker, timestamp, interval, close) SELECT 'UP.US', d, '1d', 7.0"
+            " FROM generate_series(TIMESTAMP '2000-01-01', TIMESTAMP '2009-12-31',"
+            " INTERVAL 1 DAY) AS s(d)"
+        )
+    sizes: list[int] = []
+    real = DuckDBLake.sql
+
+    def counted(self, *args, **kwargs):
+        df = real(self, *args, **kwargs)
+        sizes.append(len(df))
+        return df
+
+    monkeypatch.setattr(DuckDBLake, "sql", counted)
+    after = services.operations.pnl(portfolio_id="pf_default")
+    assert after.base_rows == before.base_rows
+    assert max(sizes) < 1_000

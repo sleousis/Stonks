@@ -19,7 +19,7 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -34,7 +34,6 @@ from stonks.production.golive import required_paper_days
 from stonks.production.halts import active_halts
 from stonks.production.pnl import PnlRow, stale_as_of
 from stonks.registry.store import StrategyHandle
-from stonks.scheduling.calendar import CalendarRangeError, UnknownCalendarError, get_calendar
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -59,8 +58,6 @@ ReturnSource = Literal["backtest", "paper", "live"]
 #: (``no_run``).
 StaleReason = Literal["run_failed", "book_failed", "halted", "data_missing", "no_run"]
 
-#: The trading run follows the NYSE calendar (``scheduling.config.default_jobs``).
-_RUN_CALENDAR = "XNYS"
 _TICK_DAY = re.compile(r"^tick_(\d{4}-\d{2}-\d{2})_")
 #: Newest runs read to explain old figures.
 _RUNS_READ = 50
@@ -241,18 +238,7 @@ class FigureReader:
     def _is_old(self, as_of: date) -> bool:
         """A whole trading session passed since ``as_of`` without a value.
         Exchange holidays do not count."""
-        if not stale_as_of(as_of, self._today):
-            return False
-        try:
-            cal = get_calendar(_RUN_CALENDAR)
-            day = as_of + timedelta(days=1)
-            while day < self._today:
-                if cal.is_trading_day(day):
-                    return True
-                day += timedelta(days=1)
-        except (UnknownCalendarError, CalendarRangeError):
-            return True
-        return False
+        return stale_as_of(as_of, self._today)
 
     def _why_old(self, strategy_id: str, as_of: date) -> StaleReason | None:
         run = next((r for r in self._read_runs() if r.day > as_of), None)

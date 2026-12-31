@@ -39,7 +39,7 @@ from stonks.connections.outside_trades import outside_trades
 from stonks.core.corporate_actions import Split
 from stonks.core.instruments import InstrumentBook
 from stonks.fx import FxRates, load_fx_rates
-from stonks.fx.units import MoneyUnits, money_units
+from stonks.fx.units import MoneyUnits, latest_marks, money_units
 from stonks.insights.flows import flows_between, lake_fx_loader
 from stonks.insights.models import Period, PeriodPnl
 from stonks.insights.pnl import period_pnl
@@ -58,7 +58,6 @@ from stonks.insights.value_change import (
 )
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl
-from stonks.store.bars import prices_relation
 from stonks.store.corporate_actions import LakeCorporateActions, new_events
 from stonks.store.fills import AS_TRADED
 
@@ -317,7 +316,10 @@ class ValueChangeService:
         }
         with self._ctx.lake() as lake:
             units = money_units(lake, symbols)
-            closes = {d: _closes(lake, symbols, units, d) for d in {start.day, end.day}}
+            closes = {
+                d: {t: m.price for t, m in latest_marks(lake, symbols, d, units=units).items()}
+                for d in {start.day, end.day}
+            }
             splits = _splits(lake, symbols, ledger, start.day)
             needed = {*units.currencies.values(), *money} if book.at_broker else set()
             fx = (
@@ -627,22 +629,6 @@ def _splits(
         elif s.ex_date > since:
             out.append(replace(s, booked_on=date.max))
     return out
-
-
-def _closes(lake: Any, symbols: set[str], units: MoneyUnits, day: date) -> dict[str, float]:
-    """The last close on or before ``day`` in the major unit."""
-    if not symbols:
-        return {}
-    names = sorted(symbols)
-    df = lake.sql(
-        f"SELECT ticker, arg_max(close, date) AS close FROM {prices_relation(lake, names)}"
-        " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
-        [names, day],
-    )
-    return {
-        str(t): units.price(str(t), float(c))
-        for t, c in zip(df["ticker"], df["close"], strict=True)
-    }
 
 
 def _moment(value: Any) -> datetime:

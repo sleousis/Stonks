@@ -18,6 +18,7 @@ import { FlowResult } from './flow-result';
 import { EvidenceSection } from './evidence-section';
 import { PreflightIssues } from './preflight-issues';
 import { TestCheckNote } from './test-check-note';
+import { TimeSplitLine } from './time-split-line';
 import { neededReports, testHint, testLabel, testReason } from './survival-tests';
 import {
   type Figure,
@@ -135,6 +136,7 @@ function paramText(v: unknown): string {
     StatTile,
     StatusPill,
     TestCheckNote,
+    TimeSplitLine,
     TranslatePipe,
   ],
   template: `
@@ -264,6 +266,7 @@ function paramText(v: unknown): string {
           <strong>{{ 'How the search ran:' | t }}</strong> {{ r.search_note }}
         </p>
       }
+      <app-time-split-line [timing]="r.timing" />
 
       <section aria-labelledby="best-params-title">
         <h3 id="best-params-title">{{ 'Best settings' | t }}</h3>
