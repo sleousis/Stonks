@@ -9,12 +9,12 @@ export STONKS=http://127.0.0.1:8000
 export TOKEN=stk_...
 ```
 
-## List Strategies
+## List Option Runs
 
-`GET /api/options/strategies`. It needs the `data.read` permission.
+`GET /api/options/runs`. It needs the `data.read` permission.
 
 ```bash
-curl -s "$STONKS/api/options/strategies" \
+curl -s "$STONKS/api/options/runs" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

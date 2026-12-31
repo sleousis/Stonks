@@ -1,9 +1,10 @@
 """OptionsLiveService: where a portfolio stands for live options (roadmap 17.8).
 
-Live options are off by default. The view says whether an option order
-may open in the portfolio and, when not, every reason: the
-``[production.options] live`` switch, the live stage (``live_small`` or
-higher), the options approval level, and whether option quotes came
+Live options are off in a portfolio until its own trader sets a level. The
+view says whether an option order may open in the portfolio and, when not,
+every reason: the options approval level, the live stage (``live_small`` or
+higher), the admin's off switch for the whole install
+(``[production.options] live``), and whether option quotes came
 back the last time the broker was asked ("no option quotes" without the
 IBKR options data add-on, REQ-ADV-OPTLIVE-12).
 
@@ -57,11 +58,13 @@ class OptionsLevelView(BaseModel):
 
 class OptionsLiveView(BaseModel):
     """A portfolio's live options state. ``allowed`` is true only when the
-    switch is on, the stage is ``live_small`` or higher and the level is
-    above ``none``."""
+    level is above ``none``, the stage is ``live_small`` or higher and no
+    admin turned live options off."""
 
     portfolio_id: str
-    enabled: bool = Field(description="[production.options] live, set by the admin")
+    enabled: bool = Field(
+        description="False when an admin turned live options off for the whole install"
+    )
     stage: str | None
     level: ApprovalLevel
     allowed: bool

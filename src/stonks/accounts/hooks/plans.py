@@ -14,6 +14,7 @@ class PlansHook(AccountDataHook):
     personal: ClassVar[tuple[tuple[str, str], ...]] = (
         ("invest_plan_drafts", "owner_id"),
         ("invest_plan_stops", "owner_id"),
+        ("invest_plan_whole_funds", "owner_id"),
         ("invest_plan_paper_days", "owner_id"),
         ("invest_plan_lines", "owner_id"),
         ("invest_plan_dates", "owner_id"),

@@ -87,6 +87,7 @@ import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-chan
 import { ExportButton } from '../../shared/ui/export-button';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
+import { StrategyRules } from './strategy-rules';
 import { StrategyVerdict } from '../../shared/ui/strategy-verdict';
 import { assetClassWords } from '../lab/lab-requests';
 import { OrderStatus } from '../orders/order-status';
@@ -96,6 +97,7 @@ import { GoliveCheckList } from './golive-check-list';
 import { MANAGERS_ONLY, ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
 import {
+  ALPHA_FAMILY_LABELS,
   builtByAnotherMember,
   changeActor,
   formatParam,
@@ -117,9 +119,16 @@ import { openWord } from '../../core/http/open-enum';
  * figures), Review (the approval check and status changes), Details (why it
  * should work, parameters, robustness tests, history) and Model versions.
  */
-export type DetailTab = 'overview' | 'results' | 'review' | 'details' | 'versions';
+export type DetailTab = 'overview' | 'results' | 'rules' | 'review' | 'details' | 'versions';
 
-const TABS: readonly DetailTab[] = ['overview', 'results', 'review', 'details', 'versions'];
+const TABS: readonly DetailTab[] = [
+  'overview',
+  'results',
+  'rules',
+  'review',
+  'details',
+  'versions',
+];
 
 export function asTab(value: string | null | undefined): DetailTab {
   return TABS.includes(value as DetailTab) ? (value as DetailTab) : 'overview';
@@ -199,19 +208,6 @@ export function paperPerformance(rows: readonly PnlRowView[]): PaperPerformance 
 }
 
 /** Research-card labels for the metadata enums. */
-export const ALPHA_FAMILY_LABELS: Record<StrategyMetadataView['alpha_family'], string> = {
-  trend: msg('Trend'),
-  reversion: msg('Mean reversion'),
-  carry: msg('Carry'),
-  value: msg('Value'),
-  quality: msg('Quality'),
-  growth: msg('Growth'),
-  sentiment: msg('Sentiment'),
-  data_driven: msg('Data-driven'),
-  benchmark: msg('Benchmark'),
-  other: msg('Other'),
-};
-
 const PREMISE_LABELS: Record<StrategyMetadataView['premise'], string> = {
   trend: msg('Trends persist'),
   mean_reversion: msg('Prices return to a mean'),
@@ -353,6 +349,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     GoliveCheckList,
     ModelVersionsPanel,
     WhyNotPanel,
+    StrategyRules,
     MonthlyReturns,
     PermissionNote,
     PageTabs,
@@ -420,6 +417,7 @@ export class StrategyDetailPage {
   protected readonly tabs = computed<PageTab[]>(() => [
     { id: 'overview', label: msg('Overview') },
     { id: 'results', label: msg('Results') },
+    ...(this.isRules() ? [{ id: 'rules', label: msg('Rules') }] : []),
     { id: 'review', label: msg('Review') },
     { id: 'details', label: msg('Details') },
     ...(this.canSeeVersions() ? [{ id: 'versions', label: msg('Model versions') }] : []),

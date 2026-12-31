@@ -64,6 +64,7 @@ from stonks.execution.brokers.base import (
     OrderOutcomeUnknownError,
     OrderRejectedError,
     OrderState,
+    PlanInstrument,
     StopSupport,
     UnsupportedTickerError,
 )
@@ -181,17 +182,6 @@ class _Eligibility:
     amount_only: bool
     min_exposure: float | None
     max_units: float | None
-
-
-@dataclass(frozen=True)
-class PlanInstrument:
-    """What a plan may do with one eToro instrument (REQ-LEAD-BUY-8)."""
-
-    allowed: bool
-    #: True only where the client owns part of the real share.
-    fractional_share: bool
-    #: Why it is refused, in plain words (``None`` when allowed).
-    reason: str | None
 
 
 class EtoroBroker:

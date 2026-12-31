@@ -24,12 +24,14 @@ from stonks.app.plan_views import (
     PlanDraftCreate,
     PlanDraftView,
     PlanLineMark,
+    PlanMoneyChoice,
     PlanPreviewAsk,
     PlanPreviewView,
     PlanRebalanceView,
     PlanReplayView,
     PlanRunView,
     PlanView,
+    PlanWholeFundAnswer,
 )
 from stonks.auth import Permission
 from stonks.plans.terms import PlanTerms
@@ -245,6 +247,42 @@ def catch_up_plan_date(
 ) -> PlanDateView:
     """Buy a missed date after all. Works once."""
     return services.plans.catch_up(principal, plan_id, due_date)
+
+
+@router.post(
+    "/{plan_id}/dates/{due_date}/money",
+    response_model=PlanDateView,
+    operation_id="choosePlanMoney",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def choose_plan_money(
+    plan_id: PlanId,
+    due_date: date,
+    body: PlanMoneyChoice,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> PlanDateView:
+    """Answer for a date that was missed because its money never reached your
+    broker: skip it (also what no answer does), invest what arrived, or wait
+    5 more trading days. Never more than the plan's amount."""
+    return services.plans.choose_money(principal, plan_id, due_date, body.choice)
+
+
+@router.post(
+    "/{plan_id}/whole-fund",
+    response_model=PlanView,
+    operation_id="setPlanWholeFund",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def set_plan_whole_fund(
+    plan_id: PlanId, body: PlanWholeFundAnswer, services: ServicesDep, principal: PrincipalDep
+) -> PlanView:
+    """Say once that one broad fund may be the whole of this plan, or take it
+    back. Only for a mix of one fund whose holdings Stonks can see and that
+    has no part above your limit for one name. Only this plan's own buys pass
+    that limit. Not from an API token, and a fresh second factor when the
+    plan trades real money."""
+    return services.plans.set_whole_fund(principal, plan_id, body.ticker, yes=body.yes)
 
 
 @router.post(

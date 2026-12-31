@@ -106,6 +106,15 @@ describe('ValueChange (REQ-PORT-PNL-22)', () => {
     expect(account?.querySelectorAll('td, th')[1]?.textContent).not.toMatch(/\d/);
   });
 
+  it('shows no gain when cash went up with no listed reason (REQ-LEAD-CASH-5)', async () => {
+    const el = await render({ ...VALUE_CHANGE, gain: null, unconfirmed: 500 });
+    expect(block(el, '.sum')).not.toMatch(/\d/);
+    const reasons = el.querySelector('.reasons')?.textContent;
+    expect(reasons).toContain('500');
+    expect(reasons).toContain('not confirmed as a deposit');
+    expect(reasons).not.toContain('could not be converted');
+  });
+
   it('says so when nothing is left over', async () => {
     const el = await render({
       ...VALUE_CHANGE,

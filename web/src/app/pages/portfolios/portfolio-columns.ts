@@ -42,6 +42,10 @@ export const PORTFOLIO_COLUMNS: TableColumn<PortfolioRef>[] = [
   {
     key: 'total_return_label',
     label: msg('Return covers'),
+    value: (p) =>
+      p.total_return_label && p.total_return_not_final
+        ? t('{covers}, not final', { covers: p.total_return_label })
+        : p.total_return_label,
     priority: 3,
     group: msg('Returns'),
     hoist: 'never',

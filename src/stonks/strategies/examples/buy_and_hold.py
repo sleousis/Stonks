@@ -26,6 +26,7 @@ class BuyAndHold(BaseStrategy):
         "fails only when the asset itself falls."
     )
     alpha_family = "benchmark"
+    decides = "once"
     premise = "none"
     label_horizon_bars = 0
     parallel_scoring = True

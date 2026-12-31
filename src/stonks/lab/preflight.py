@@ -14,7 +14,7 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``late_start``: a ticker's first bar is well after the window start
   (the EODHD free tier keeps one year);
 * ``insufficient_history``: fewer bars up to the window end than the
-  strategy's ``required_history_bars``, so it can never act;
+  strategy's ``required_history_bars``, so it cannot act, or acts without its filter;
 * ``short_warmup``: fewer bars before the window start than
   ``required_history_bars``, so the start of the window is spent warming up;
 * ``ensure_incomplete``: the data fetch before the run failed, or missed
@@ -539,7 +539,8 @@ def _coverage(
         add(
             "insufficient_history",
             f"the strategy needs {required} bars of history but {_names(never)} "
-            f"have at most {max(total[t] for t in never)} up to {end}, so it can never act",
+            f"have at most {max(total[t] for t in never)} up to {end}, "
+            "so it cannot act, or acts without its filter",
             tickers=never,
             required_history_bars=required,
         )

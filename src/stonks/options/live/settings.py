@@ -1,10 +1,13 @@
 """``[production.options]``: live options at a real broker (roadmap 17.8).
 
-Off by default. An option order opens only when all three hold:
+Every portfolio starts with options off. An option order opens only when:
 
-1. ``live = true`` here;
+1. its own trader set an options approval level above ``none``, with a
+   fresh second factor and a reason;
 2. the portfolio stands at ``live_small`` or higher (its live stage);
-3. its owner set an options approval level above ``none``.
+3. no admin turned live options off for the whole install (``live =
+   false`` here). That switch can only turn them off (LEAD23,
+   REQ-LEAD-OPT-5): on its own ``true`` opens nothing.
 
 Closing an option position never needs them (P28): a book can always wind
 down. The limits of the option risk rules stay under
@@ -43,9 +46,10 @@ class ExpirySettings(BaseModel):
 class OptionsLiveSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    #: The master switch. ``false``: nothing about options reaches a
-    #: broker, and the ``options_live`` job skips.
-    live: bool = False
+    #: The admin's switch for the whole install. ``false``: no option order
+    #: opens anywhere, whatever a trader set. Closes, expiry closes and
+    #: expiry alerts go on, so a held option is never left alone (P28).
+    live: bool = True
     #: A limit sits at the mid plus this share of the half spread (0: at
     #: the mid, 1: at the touch). Option orders are never market orders.
     collar_share: float = Field(default=0.0, ge=0.0, le=1.0)
