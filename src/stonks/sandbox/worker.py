@@ -9,6 +9,7 @@ until its input closes. Only JSON goes back to the server.
 from __future__ import annotations
 
 import base64
+import copy
 import dataclasses
 import inspect
 import os
@@ -201,6 +202,8 @@ class _Worker:
         if op == "drop":
             self._instances.pop(int(request["iid"]), None)
             return None
+        if op == "copy":
+            return self._add(copy.deepcopy(inst))
         if op == "estimate_return":
             lake = _LakeHandle(self)
             return inst.estimate_return(request["ticker"], request["as_of"], lake)
@@ -260,6 +263,9 @@ class _LakeHandle:
 
     def __init__(self, worker: _Worker) -> None:
         self.__worker = worker
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> _LakeHandle:
+        return self  # a copied strategy that kept its handle reads the same lake
 
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):

@@ -19,7 +19,7 @@ from datetime import date
 
 import numpy as np
 
-from stonks.features.sessions import last_session_of_month
+from stonks.features.rhythm import is_month_end_due
 
 __all__ = [
     "formation_window",
@@ -79,7 +79,12 @@ def information_discreteness(closes: np.ndarray) -> float | None:
     return sign * (pct_neg - pct_pos)
 
 
-def is_quarter_rebalance_day(day: date, months: Iterable[int] = QUARTER_REBALANCE_MONTHS) -> bool:
-    """True on the last session of a month in ``months``. Answered from the
-    exchange calendar, so it never needs the next bar."""
-    return day.month in set(months) and day == last_session_of_month(day.year, day.month)
+def is_quarter_rebalance_day(
+    day: date,
+    months: Iterable[int] = QUARTER_REBALANCE_MONTHS,
+    last_decided: date | None = None,
+) -> bool:
+    """True on the last session of a month in ``months``, and on the first
+    day after it when the book last decided before it (``last_decided``).
+    Answered from the exchange calendar, so it never needs the next bar."""
+    return is_month_end_due(day, frozenset(months), last_decided)
