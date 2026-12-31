@@ -139,7 +139,7 @@ export function feeWords(f: CryptoFeesView, currency: string | null): string {
                   </p>
                 }
                 @if (v.holdings_at; as at) {
-                  <p class="hint">{{ 'Read {time}.' | t: { time: when(at) } }}</p>
+                  <p class="read">{{ 'Read {time}.' | t: { time: when(at) } }}</p>
                 }
               </section>
             } @else {
@@ -220,7 +220,8 @@ export function feeWords(f: CryptoFeesView, currency: string | null): string {
       padding: var(--space-3) 0;
       border-top: 1px solid var(--line);
     }
-    li p {
+    li p,
+    .read {
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-sm);
@@ -238,6 +239,7 @@ export function feeWords(f: CryptoFeesView, currency: string | null): string {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2);
+      margin-top: var(--space-1);
     }
   `,
 })

@@ -291,6 +291,11 @@ class LibraryClient:
         if isinstance(params, list):
             return [self._order(path, p, fields) for p in cast("list[Any]", params)]
         given = dict(params)
+        for name, only in self.profile.order_extras.items():
+            if name in given and str(given[name]) != only:  # one value, never another
+                raise EndpointRefused(
+                    f"Stonks sends no such {name!r} to {self.profile.display_name}"
+                )
         check = self.profile.check_only
         as_check = bool(check) and all(str(given.get(k)) == v for k, v in check.items())
         if as_check != self._checking or (not as_check and any(k in given for k in check)):

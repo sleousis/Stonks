@@ -6,5 +6,5 @@ en = "Stonks leaves your own coins alone"
 el = "Το Stonks δεν αγγίζει τα δικά σας κρυπτονομίσματα"
 
 [body]
-en = "Open a portfolio and choose Coins. At a connected exchange you see which coins Stonks bought and which came from you. Stonks never sells yours, unless you hand them over. In a paper portfolio you choose the currency for coins and the exchange whose fees you pay. When an exchange closes a market, your order waits, says why, and tries again until its time runs out."
-el = "Ανοίξτε ένα χαρτοφυλάκιο και επιλέξτε Κρυπτονομίσματα. Σε συνδεδεμένο ανταλλακτήριο βλέπετε ποια αγόρασε το Stonks και ποια είναι δικά σας. Τα δικά σας δεν τα πουλάει ποτέ, εκτός αν του τα παραδώσετε. Σε εικονικό χαρτοφυλάκιο επιλέγετε το νόμισμα για τα κρυπτονομίσματα και το ανταλλακτήριο που ορίζει τις χρεώσεις. Όταν ένα ανταλλακτήριο κλείνει μια αγορά, η εντολή σας περιμένει, λέει γιατί και ξαναδοκιμάζει μέχρι να τελειώσει ο χρόνος της."
+en = "Open a portfolio and choose Coins to see which coins Stonks bought and which are yours. Stonks never sells yours unless you hand them over. There you also choose the currency for coins and the exchange whose fees you pay."
+el = "Ανοίξτε ένα χαρτοφυλάκιο και επιλέξτε Κρυπτονομίσματα για να δείτε ποια αγόρασε το Stonks και ποια είναι δικά σας. Τα δικά σας δεν τα πουλάει ποτέ, εκτός αν του τα παραδώσετε. Εκεί επιλέγετε και το νόμισμα για τα κρυπτονομίσματα και το ανταλλακτήριο που ορίζει τις χρεώσεις."

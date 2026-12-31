@@ -9,7 +9,7 @@ import {
   submitButton,
   tickerChips,
 } from '../../../testing/ticker-field';
-import { nextRequest } from '../../../testing/http';
+import { nextRequest, tick } from '../../../testing/http';
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import type { BacktestRequest, MeView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
@@ -131,6 +131,21 @@ describe('BacktestFormView', () => {
     setTickers(fixture, 'bt-tickers', ['BTC-EUR.CC']);
     fixture.detectChanges();
     expect(el.querySelector('#bt-coin-fees')).not.toBeNull();
+    (await nextRequest(controller, '/api/lab/crypto-exchanges')).flush([
+      {
+        name: 'kraken',
+        label: 'Kraken Pro spot',
+        maker_bps: 40,
+        taker_bps: 80,
+        minimum: 0,
+        max_fraction: null,
+        source: '',
+        checked: '',
+      },
+    ]);
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('#bt-coin-fees')!.textContent).toContain('Kraken Pro spot');
     submit();
     expect(emitted[0]).not.toHaveProperty('crypto_exchange');
     fixture.componentInstance['patch']({ coinFees: 'kraken' });

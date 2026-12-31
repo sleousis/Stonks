@@ -209,6 +209,11 @@ describe('LabRunFormView', () => {
     fixture.detectChanges();
     // The typed tickers step aside for the universe.
     expect(el.querySelector('#lr-tickers-input')).toBeNull();
+    // A stored universe may hold coins, so their fees can be chosen.
+    (await nextRequest(controller, '/api/lab/crypto-exchanges')).flush([]);
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('#lr-coin-fees')).not.toBeNull();
     // The picked universe links to its page.
     expect(el.querySelector('a[href="/universes/sp500"]')?.textContent).toContain(
       'See its members',

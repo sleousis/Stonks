@@ -230,6 +230,7 @@ describe('LabPage', () => {
       case '/api/lab/tuners':
         return req.flush(LAB_TUNERS);
       case '/api/lab/survival-presets':
+      case '/api/lab/crypto-exchanges':
         return req.flush([]);
       case '/api/universes':
         return req.flush({ items: universes, total: universes.length, limit: 200, offset: 0 });

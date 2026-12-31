@@ -18,7 +18,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 from stonks.connections.base import KeyReading, RateLimit
 from stonks.execution.brokers.base import LookupPlace, MarketStatus
@@ -202,7 +202,7 @@ class ExchangeProfile(ABC):
         """What ``order`` paid, from the library's reading of it."""
         base, _, quote = str(order.get("symbol") or "").partition("/")
         average = float(order.get("average") or order.get("price") or 0.0)
-        fees = order.get("fees") or [order.get("fee") or {}]
+        fees = cast("list[dict[str, Any]]", order.get("fees") or [order.get("fee") or {}])
         money = units = 0.0
         for fee in fees:
             cost = float(fee.get("cost") or 0.0)
@@ -219,9 +219,10 @@ class ExchangeProfile(ABC):
         return bool(permissions) and cls.movements_key not in (None, *permissions)
 
     def movements(self, client: LibraryClient, since: datetime) -> list[Movement]:
-        """Everything since ``since`` that changed the balance: transfers in and out, rewards, purchases with the exchange's
-        own buy button, and trades whose fee was taken in the coin. Empty where
-        the exchange has no such list."""
+        """Everything since ``since`` that changed the balance: transfers in
+        and out, rewards, purchases with the exchange's own buy button, and
+        trades whose fee was taken in the coin. Empty where the exchange has
+        no such list."""
         return []
 
     def problem(self) -> str | None:

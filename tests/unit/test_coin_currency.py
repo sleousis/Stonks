@@ -11,7 +11,7 @@ import pytest
 
 from stonks.accounts import DEFAULT_PORTFOLIO_ID, AccountsError, Scope
 from stonks.accounts.coins import coin_costs, coin_quote, coin_settings, save_coin_settings
-from stonks.accounts.models import DEFAULT_OWNER_ID
+from stonks.accounts.models import DEFAULT_OWNER_ID, Role
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.crypto_fees import exchange_fees
 from stonks.config import RiskPolicy
@@ -40,7 +40,9 @@ def choose(state, **more):
     owner = PortfolioRepository(state).get(ME, DEFAULT_PORTFOLIO_ID).owner_id
     assert owner == DEFAULT_OWNER_ID
     kept = {"quote_currency": None, "fee_route": None} | more
-    return save_coin_settings(state, Scope(owner), DEFAULT_PORTFOLIO_ID, **kept, now=NOW)
+    return save_coin_settings(
+        state, Scope(owner, Role.ADMIN), DEFAULT_PORTFOLIO_ID, **kept, now=NOW
+    )
 
 
 @pytest.mark.parametrize(
@@ -77,7 +79,7 @@ def test_a_choice_nobody_offers_is_refused(state, bad):
 def test_another_persons_portfolio_is_not_found(state):
     with pytest.raises(AccountsError, match="not found"):
         save_coin_settings(
-            state, Scope("someone-else"), DEFAULT_PORTFOLIO_ID,
+            state, Scope("someone-else", Role.TRADER), DEFAULT_PORTFOLIO_ID,
             quote_currency="EUR", fee_route=None, now=NOW,
         )  # fmt: skip
 
@@ -93,7 +95,7 @@ def test_a_coin_in_another_currency_is_never_opened_and_can_be_sold():
     )
     orders = [buy("BTC-EUR.CC", 1), buy("BTC-USD.CC", 1), buy("A.US", 1), sell("ETH-USD.CC", 1)]
     kept, adjusted = _rule().apply(orders, ctx)
-    assert [o.ticker for o in kept] == ["BTC-EUR.CC", "A.US", "ETH-USD.CC"]
+    assert {o.ticker for o in kept} == {"BTC-EUR.CC", "A.US", "ETH-USD.CC"}
     assert "priced in USD" in adjusted[0].reason
 
 

@@ -13,7 +13,7 @@ from stonks.accounts.coins import coin_settings, save_coin_settings
 from stonks.connections.base import ConnectionsError
 from stonks.connections.exchange_state import exchange_state
 from stonks.core.types import Order
-from stonks.execution.reconcile import reconcile_open_orders
+from stonks.execution.reconcile import reconcile_orders
 from stonks.production.coin_holdings import adopt_coin, coin_holdings
 from stonks.production.ownership import ledger_positions_at, owned_positions
 from tests.fakes.kraken_server import LEDGER_KEY, FakeKraken
@@ -48,7 +48,7 @@ def trade(state, svc, alice, portfolio, clock, cid, side, quantity):
     )
     broker = svc.open_trader(alice, portfolio)
     broker.place_order(order)
-    reconcile_open_orders(state, broker, portfolio_id=portfolio)
+    reconcile_orders(broker, state, portfolio_id=portfolio)
 
 
 def owned(state, portfolio, clock) -> float:

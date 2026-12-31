@@ -14,6 +14,7 @@ from stonks.api import create_app
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.services import Services
+from stonks.backtest.costs import CostModelSettings
 from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.settings import ConnectionsConfig
 from stonks.security import KeyRing, SecretBox, generate_key
@@ -131,6 +132,8 @@ def test_a_paper_portfolio_chooses_and_a_test_of_a_coin_pays_that_exchange(clien
     assert lab.portfolio_fees(share, DEFAULT_OWNER_ID).crypto_exchange is None
     flat = BacktestRequest(universe=["BTC-EUR.CC"], fee_per_trade=1.0, **base)
     assert lab.portfolio_fees(flat, DEFAULT_OWNER_ID).crypto_exchange is None
+    own = BacktestRequest(universe=["BTC-EUR.CC"], cost_model=CostModelSettings(), **base)
+    assert lab.portfolio_fees(own, DEFAULT_OWNER_ID).crypto_exchange is None
     named = BacktestRequest(universe=["BTC-EUR.CC"], crypto_exchange="kraken", **base)
     assert lab.portfolio_fees(named, DEFAULT_OWNER_ID).crypto_exchange == "kraken"
 

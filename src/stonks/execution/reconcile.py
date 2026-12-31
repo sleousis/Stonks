@@ -569,7 +569,7 @@ def _fill_by_exec(state: SqliteState, exec_id: str, portfolio_id: str) -> Any:
 
 def _status_from_booked(state: SqliteState, client_id: str, now: datetime) -> int:
     order = state.sql("SELECT quantity FROM orders WHERE client_id = ?", [client_id])[0]
-    booked, _, _ = _booked(state, client_id)
+    booked, *_ = _booked(state, client_id)
     status: OrderState = (
         "filled" if booked >= float(order["quantity"]) - QTY_EPSILON else "partially_filled"
     )

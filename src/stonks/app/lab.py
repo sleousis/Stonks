@@ -2159,14 +2159,18 @@ class LabService:
         """``request`` with the exchange of its portfolio written in, so the
         job, its rerun and its check all pay the fees it was queued with
         (REQ-LEAD-COIN-1). With no portfolio named it is the owner's first.
-        Unchanged for a test with no coin or with flat costs."""
+        Unchanged for a test with no coin, with flat costs, or with cost
+        settings of its own and no portfolio named."""
         fields: Any = request
         flat = getattr(request, "slippage_bps", 0) or getattr(request, "fee_per_trade", 0)
         tickers = [str(t).upper() for t in getattr(request, "universe", None) or []]
         if fields.crypto_exchange is not None or flat:
             return request
         named = fields.portfolio_id
-        if named is None and tickers and not any(t.endswith(".CC") for t in tickers):
+        if named is None and (
+            isinstance(getattr(request, "cost_model", None), CostModelSettings)
+            or (tickers and not any(t.endswith(".CC") for t in tickers))
+        ):
             return request
         with self._ctx.state() as state:
             if named is not None:
