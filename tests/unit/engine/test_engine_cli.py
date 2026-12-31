@@ -258,6 +258,40 @@ def test_build_engine_takes_the_delayed_quote_settings(settings, tmp_path) -> No
         lake.close()
 
 
+def test_a_paper_book_pays_the_coin_fees_its_portfolio_chose(settings, tmp_path) -> None:
+    """REQ-LEAD-COIN-1, on the engine's own simulated broker."""
+    from datetime import UTC, datetime
+
+    from stonks.accounts import Scope
+    from stonks.accounts.coins import save_coin_settings
+    from stonks.backtest.costs import Trade
+    from stonks.engine.process import build_engine
+    from stonks.store.lake import DuckDBLake
+    from stonks.streaming.sources.replay import ReplaySource
+
+    source = ReplaySource(record(day_frame(DAYS[0]), tmp_path / "rec"))
+    pid = settings.engine.books[0].portfolio_id
+    lake = DuckDBLake(settings.lake.path, read_only=True)
+    try:
+        with SqliteState(settings.state.path) as state:
+
+            def fee(route: str) -> float:
+                save_coin_settings(
+                    state, Scope.service("test"), pid, quote_currency="EUR", fee_route=route,
+                    now=datetime.now(UTC),
+                )  # fmt: skip
+                process = build_engine(settings, lake=lake, state=state, session=DAYS[0],
+                                       source=source, strategies=strategies())  # fmt: skip
+                costs = process.books[0].cost_model
+                coin = Trade("BTC-EUR.CC", "buy", 1.0, 10_000.0, "crypto")
+                return costs.cost(coin).fee
+
+            assert fee("kraken") == pytest.approx(80.0, rel=0.01)
+            assert fee("ibkr_crypto") == pytest.approx(18.0, rel=0.01)
+    finally:
+        lake.close()
+
+
 def test_run_refuses_when_the_engine_belongs_in_the_app(settings, capsys) -> None:
     """``[engine] run_in_app``: the app runs the engine (REQ-ADV-STREAM-13),
     so the command line never opens the lake as a second writer."""

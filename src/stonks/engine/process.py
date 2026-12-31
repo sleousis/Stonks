@@ -1352,7 +1352,8 @@ def build_engine(
     if not universe:
         raise ValueError("[engine] has no universe and [streaming] no tickers")
     # the market taxes a daily paper fill and a backtest charge too (P21)
-    costs = with_tax_facts(settings.backtest.costs, lake, universe, end=session).build()
+    cost_settings = with_tax_facts(settings.backtest.costs, lake, universe, end=session)
+    costs = cost_settings.build()
     splits = load_corporate_actions(
         lake, traded_tickers(state, [b.portfolio_id for b in cfg.books])
     )
@@ -1386,13 +1387,14 @@ def build_engine(
             coin_currency=coin_settings(state, b.portfolio_id).quote_currency,
         )
         broker = None if b.broker == "simulated" else factories[b.broker](settings, b.portfolio_id)
+        paper = coin_costs(state, b.portfolio_id, cost_settings) if broker is None else None
         books.append(
             EngineBook(
                 spec=spec,
                 broker=broker,
                 initial_cash=b.initial_cash,
                 # a paper book pays what a backtest pays
-                cost_model=coin_costs(state, b.portfolio_id, costs) if broker is None else None,
+                cost_model=paper.build() if paper is not None else None,
             )
         )
     # the day trading rule each book's broker applies (ENGINE-12, INTRA-6)

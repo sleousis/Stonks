@@ -226,7 +226,7 @@
           <a class="touch-link" [href]="e.keys_url" target="_blank" rel="noopener noreferrer"
             >{{ 'Make a key at {broker}' | t: { broker: p.display_name }
             }}<span class="visually-hidden"> {{ '(opens in a new tab)' | t }}</span></a
-          >
+          >.
           @if (e.history_permission; as permission) {
             {{
               'Also turn on "{permission}", so Stonks sees deposits, withdrawals and coins you buy yourself.'
