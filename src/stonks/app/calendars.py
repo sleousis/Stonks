@@ -14,6 +14,7 @@ Economic events are market wide: every scope shows them, filtered by
 The refresh job (``calendars_refresh``, on the lake write lane) pulls the
 calendars through :meth:`IngestPipeline.run_calendars` and then sends the
 upcoming-event notifications (:func:`stonks.calendars.alerts.check_event_alerts`).
+The Google Calendar pushes it queues run as jobs of their own, off the lane.
 """
 
 from __future__ import annotations
@@ -192,8 +193,9 @@ class CalendarService:
     ) -> None:
         self._ctx = context
         self._clock = clock
-        #: Runs after each refresh with alerts (the Google Calendar push);
-        #: a failure there never fails the refresh.
+        #: Runs after each refresh with alerts and must return at once (it
+        #: queues the Google Calendar pushes); a failure there never fails
+        #: the refresh.
         self._after_refresh = after_refresh
         if runner is not None:
             runner.register(
@@ -431,7 +433,8 @@ class CalendarService:
                 summary = EventAlertSummary(
                     people=report.people, sent=report.sent, repeats=report.repeats
                 )
-                self._push_after_refresh()
+        if request.alerts:
+            self._push_after_refresh()
         return CalendarRefreshView(
             run_id=result.run_id,
             status=total.status,

@@ -98,7 +98,9 @@ def test_lead_counts_future_bars_and_factors_refuse_them():
 
 def test_next_open_label_matches_the_signal_convention():
     label = next_open_label(5)
-    assert str(label) == "Sub(Div(Ref($open,-6),Ref($open,-1)),1)"
+    assert str(label) == (
+        "Sub(Div(Ref(Mask($open,Gt($open,0)),-6),Ref(Mask($open,Gt($open,0)),-1)),1)"
+    )
     assert lead(label) == 6
     with pytest.raises(ValueError):
         next_open_label(0)
