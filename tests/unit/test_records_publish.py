@@ -530,7 +530,7 @@ def test_the_page_asks_nothing_of_anybody(state, record, settings):
         assert "default-src 'none'" in page
         assert not re.search(r"<iframe|<img|https?://(?!\.\.\.)|@import|<form|\ssrc=", page)
         # the one script is the page's own, and the policy names its hash
-        [script] = re.findall(r"<script>(.*?)</script>", page, re.DOTALL)
+        script = page.partition("<script>")[2].partition("</script>")[0]
         assert page.count("<script") == 1
         digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
         assert f"script-src 'sha256-{digest}'" in page
