@@ -87,6 +87,16 @@ def test_too_few_days_on_trial_is_too_early(state, registry, settings, days, ear
     assert (got.too_early, got.days, got.min_days) == (early, days, 5)
 
 
+@pytest.mark.parametrize("status", ["active", "retired"])
+@pytest.mark.parametrize(("days", "early"), [(0, False), (4, True), (5, False)])
+def test_too_few_days_are_too_early_in_every_status(state, registry, settings, status, days, early):
+    """U-06: a Sharpe of 77 after four days is noise, approved or not."""
+    registry.set_status("bah", status, actor="t", reason="x" * 30, override=status == "active")
+    _book(state, date(2026, 2, 10), days)
+    got = _read(state, registry, settings)
+    assert (got.too_early, got.days) == (early, days)
+
+
 def test_the_days_asked_for_are_the_go_live_checks_own(settings):
     assert required_paper_days([], settings.golive) == 5
     settings.golive.use_min_trl = True

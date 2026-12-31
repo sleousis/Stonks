@@ -37,6 +37,7 @@ from stonks.app.strategy_access import (
 )
 from stonks.app.strategy_figures import StrategyProvenance, load_provenance
 from stonks.app.strategy_names import (
+    approved_by_override,
     draft_refs,
     status_label,
     strategy_authors,
@@ -272,7 +273,12 @@ class StrategySummary(BaseModel):
     status: StrategyStatus
     status_label: str = Field(
         default="",
-        description="The status in the console's words: On trial, Approved or Retired.",
+        description="The status in the console's words: On trial, Approved, Approved by "
+        "override or Retired.",
+    )
+    approved_by_override: bool = Field(
+        default=False,
+        description="Approved without a passing approval check, by an override with a reason.",
     )
     params: dict[str, Any]
     applicable_asset_classes: list[str]
@@ -401,7 +407,13 @@ class StrategyService:
         with self._ctx.state() as state:
             drafts = draft_refs(state, [h.id for h in page])
             reviews = self._reviews(state, [h.id for h in page])
-        items = [self._summary(h, drafts.get(h.id), reviews.get(h.id), principal) for h in page]
+            overridden = approved_by_override(state, [h.id for h in page])
+        items = [
+            self._summary(
+                h, drafts.get(h.id), reviews.get(h.id), principal, override=h.id in overridden
+            )
+            for h in page
+        ]
         return Page[StrategySummary](items=items, total=len(handles), limit=limit, offset=offset)
 
     def counts(self) -> StrategyStatusCounts:
@@ -426,12 +438,13 @@ class StrategyService:
             draft = draft_refs(state, [strategy_id]).get(strategy_id)
             author = strategy_authors(state, [strategy_id])[strategy_id]
             review = self._reviews(state, [strategy_id]).get(strategy_id)
+            override = strategy_id in approved_by_override(state, [strategy_id])
             quit_view = self._quit_view(state, strategy_id, reports)
             can_manage = manages(state, principal, strategy_id)
             names = actor_names(state, (c.actor for c in history))
             n_trials = strategy_trials(state, strategy_id, handle.class_path)
         return StrategyDetail(
-            **self._summary(handle, draft, review, principal).model_dump(),
+            **self._summary(handle, draft, review, principal, override=override).model_dump(),
             author=author,
             n_trials=n_trials,
             survival_reports=[
@@ -731,6 +744,8 @@ class StrategyService:
         draft: tuple[str, str] | None = None,
         review: StrategyReviewView | None = None,
         principal: Principal | None = None,
+        *,
+        override: bool = False,
     ) -> StrategySummary:
         from stonks.starter import starter_info
 
@@ -746,7 +761,8 @@ class StrategyService:
             retrainable=retrainable,
             class_path=h.class_path,
             status=h.status,  # type: ignore[arg-type]
-            status_label=status_label(h.status) or "",
+            status_label=status_label(h.status, override=override) or "",
+            approved_by_override=override,
             params=to_jsonable(h.params),
             applicable_asset_classes=list(meta.applicable_asset_classes),
             metadata=StrategyMetadataView(
@@ -967,7 +983,7 @@ def _change_view(c: StatusChange, names: dict[str, str]) -> StatusChangeView:
         from_status=c.from_status,
         to_status=c.to_status,
         from_label=status_label(c.from_status),
-        to_label=status_label(c.to_status),
+        to_label=status_label(c.to_status, override=c.override),
         actor=c.actor,
         actor_name=names.get(c.actor),
         automatic=_is_automatic(c.actor),

@@ -43,7 +43,7 @@ from stonks.app.price_currency import model_book_currencies, price_views
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
 from stonks.app.strategy_figures import FigureReader, StrategyFigures, may_read_details
-from stonks.app.strategy_names import StrategyNamed
+from stonks.app.strategy_names import StrategyNamed, approved_by_override
 from stonks.app.strategy_trials import strategy_trials
 from stonks.app.strategy_twins import (
     StrategyTwin,
@@ -108,6 +108,8 @@ class LeaderboardRow(StrategyNamed):
     #: The go-live gate's verdict; null for a stopped strategy or when the
     #: check could not run.
     golive_passed: bool | None
+    #: Approved without a passing approval check, by an override (U-14).
+    approved_by_override: bool = False
     #: An approved strategy past its periodic review date (REQ-STRAT-MON-4).
     review_due: bool = False
     #: The entry listed above that this one is almost the same as, so a list
@@ -282,9 +284,11 @@ class LeaderboardService:
                 )
                 if r.due
             }
+            overridden = approved_by_override(state, [h.id for h in handles])
             for h in handles:
                 trades = (model_trades.get(h.id, 0), book_trades.get(h.id, 0))
                 row = _row(state, registry, reader, h, trades, due=h.id in due)
+                row.approved_by_override = h.id in overridden
                 day = row.paper.latest_day
                 if day and (latest is None or day > latest):
                     latest = day

@@ -53,9 +53,13 @@ def test_an_approval_says_how_many_people_it_told(client, seeded, settings):
     )
     assert resp.status_code == 200, resp.json()
     body = resp.json()
-    # The new status and its history row come back with the change.
-    assert body["status_label"] == "Approved"
-    assert body["status_history"][-1]["to_label"] == "Approved"
+    # The new status and its history row come back with the change, named as
+    # an override on every page (U-14).
+    assert body["status_label"] == "Approved by override"
+    assert body["approved_by_override"] is True
+    assert body["status_history"][-1]["to_label"] == "Approved by override"
+    rows = client.get("/api/strategies/leaderboard", headers=AUTH).json()["rows"]
+    assert {r["strategy_id"]: r["approved_by_override"] for r in rows}[sid] is True
     # The auto follow was paused, and its owner (the caller) was told.
     assert body["notified"] == {"people": 1, "you": True}
 
