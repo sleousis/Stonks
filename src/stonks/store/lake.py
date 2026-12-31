@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import re
 import time
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -123,6 +123,12 @@ CREATE TABLE {name} (
 """
 _BAR_BACKEND_KEY = "bars_backend"
 _INSTRUMENT_IDS = "instrument_ids"
+#: How a later profile changes ``instruments.exchange``: a code that is only
+#: the ticker's own suffix fills a gap, any other one replaces what is stored.
+_VENUE_RULE = """CASE
+    WHEN upper(CAST(EXCLUDED.exchange AS VARCHAR)) = upper(string_split(EXCLUDED.id, '.')[-1])
+    THEN COALESCE(instruments.exchange, CAST(EXCLUDED.exchange AS VARCHAR))
+    ELSE COALESCE(CAST(EXCLUDED.exchange AS VARCHAR), instruments.exchange) END"""
 _MIGRATE_HINT = (
     "run `python -m stonks.store.bars_migrate` (or DuckDBLake.migrate_bars_to_parquet / "
     "migrate_bars_to_duckdb) to move the bars first"
@@ -1567,6 +1573,7 @@ class DuckDBLake:
         table: str,
         cols: tuple[str, ...],
         pk: tuple[str, ...],
+        updates: Mapping[str, str] | None = None,
     ) -> int:
         """Variant of :meth:`_upsert` that uses ``COALESCE(EXCLUDED.col,
         <table>.col)`` in the UPDATE clause so a NULL in the input does
@@ -1582,14 +1589,17 @@ class DuckDBLake:
         DataFrame (whose absent columns arrive as ``DOUBLE`` NaN after
         ``reindex``) can be coalesced against ``DATE`` / ``VARCHAR``
         columns without DuckDB's strict-type binder rejecting the mix.
+
+        ``updates`` gives a column its own SQL in place of the COALESCE.
         """
         if df.empty:
             return 0
         col_types = self._column_types(table)
         non_pk = [c for c in cols if c not in pk]
-        update_clause = ", ".join(
-            f"{c} = COALESCE(CAST(EXCLUDED.{c} AS {col_types[c]}), {table}.{c})" for c in non_pk
-        )
+        rules = {
+            c: f"COALESCE(CAST(EXCLUDED.{c} AS {col_types[c]}), {table}.{c})" for c in non_pk
+        } | dict(updates or {})
+        update_clause = ", ".join(f"{c} = {rule}" for c, rule in rules.items())
         with self._registered(_last_per_key(columns(df, cols), pk)):
             self.con.execute(
                 f"INSERT INTO {table} ({', '.join(cols)}) "
@@ -3284,7 +3294,9 @@ class DuckDBLake:
         """Profiles arrive from several sources of differing richness (EODHD
         carries ISIN/CIK/IPO date, Yahoo doesn't), so a NULL or absent field
         from a later source keeps the earlier source's value instead of
-        clearing it. Real values still overwrite.
+        clearing it. Real values still overwrite. An ``exchange`` that only
+        repeats the ticker's suffix (``US``) says no more than the ticker,
+        so it fills a gap and never replaces a listing venue (``NASDAQ``).
 
         A sector that changes is also kept in ``instrument_sector_versions``
         (migration 022), stamped ``known_at`` (now, in naive UTC, by
@@ -3296,6 +3308,7 @@ class DuckDBLake:
             table="instruments",
             cols=self._INSTRUMENT_PROFILE_COLS,
             pk=("id",),
+            updates={"exchange": _VENUE_RULE},
         )
         stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
         tickers = [str(t) for t in df["id"].dropna().unique()]

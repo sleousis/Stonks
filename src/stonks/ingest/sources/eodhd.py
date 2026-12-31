@@ -914,6 +914,13 @@ def _coerce_optional_int(value: Any) -> int | None:
     return int(v) if v is not None else None
 
 
+def _coerce_optional_bool(value: Any) -> bool | None:
+    """``None`` when the vendor gives no flag, which is not a no."""
+    if isinstance(value, bool | int):
+        return bool(value)
+    return {"true": True, "1": True, "false": False, "0": False}.get(str(value).strip().lower())
+
+
 def _str_tuple(value: Any) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
@@ -972,9 +979,9 @@ def parse_profile_from_fundamentals(ticker: str, payload: Any) -> TickerProfile 
         gic_industry=general.get("GicIndustry"),
         gic_sub_industry=general.get("GicSubIndustry"),
         ipo_date=_parse_date(general.get("IPODate")),
-        is_delisted=bool(general.get("IsDelisted", False)),
+        is_delisted=_coerce_optional_bool(general.get("IsDelisted")),
         delisted_date=_parse_date(general.get("DelistedDate")),
-        is_bank=bool(general.get("IsBank", False)),
+        is_bank=_coerce_optional_bool(general.get("IsBank")),
         fiscal_year_end=general.get("FiscalYearEnd"),
         security_type=_normalize_security_type(general.get("Type")),
         cusip=general.get("CUSIP"),
