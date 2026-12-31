@@ -92,21 +92,23 @@ def test_nothing_is_cut_off_or_lost_when_zoomed_or_narrow(browse, stack, viewpor
 
 def test_greek_fits_at_every_width(browse, stack, viewport):
     """REQ-UX-PHONE-10: Greek runs longer, so it is what leaves a box or the page first."""
-    person = stack.reader("greek-reflow")
-    visit = browse(person)
+    visit = browse(stack.admin)
     visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     _in_greek(visit)
     found: dict[str, list[str]] = {}
-    for path in (*PAGES, "/lab/research", "/universes"):
-        page = visit.go(path)
-        expect(page.get_by_role("heading", level=1)).to_be_visible()
-        _settle(page, path)
-        for width in GREEK_WIDTHS[viewport]:
-            _resized(page, {"width": width, "height": VIEWPORTS[viewport]["height"]})
-            problems = a11y.sideways_scroll(page) + a11y.clipped_text(page)
-            if problems:
-                found[f"{path} in Greek at {width} px"] = problems
-        _resized(page, VIEWPORTS[viewport])
+    try:
+        for path in (*PAGES, "/lab/research", "/universes"):
+            page = visit.go(path)
+            expect(page.get_by_role("heading", level=1)).to_be_visible()
+            _settle(page, path)
+            for width in GREEK_WIDTHS[viewport]:
+                _resized(page, {"width": width, "height": VIEWPORTS[viewport]["height"]})
+                problems = a11y.sideways_scroll(page) + a11y.clipped_text(page)
+                if problems:
+                    found[f"{path} in Greek at {width} px"] = problems
+            _resized(page, VIEWPORTS[viewport])
+    finally:
+        visit.api("PUT", "/api/auth/me/language", data={"language": "en"})
     assert not found, "Greek does not fit:\n" + _report(found)
 
 

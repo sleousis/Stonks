@@ -115,7 +115,8 @@ _SMALL_FIELDS = """(min) => {
   const out = new Set();
   for (const e of root.querySelectorAll('input, select, textarea')) {
     if (e.matches(quiet) || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-    if (e.closest('[inert]')) continue;
+    // The sign-up trap for bots: nobody sees it or can reach it.
+    if (e.closest('[inert]') || (e.tabIndex < 0 && e.closest('[aria-hidden=true]'))) continue;
     const size = parseFloat(getComputedStyle(e).fontSize);
     if (size >= min) continue;
     const name = e.labels?.[0]?.textContent || e.getAttribute('aria-label') || e.id;

@@ -5,6 +5,7 @@ import { type FormatPrefs, FormatService, LOCALE_OPTIONS } from '../../core/form
 import { TimeZoneService } from '../../core/format/time-zone.service';
 import { PrivacyService } from '../../core/privacy/privacy.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { WholeFigures } from './whole-figures';
 
 const SAMPLE_TIME = '2026-09-26T14:05:00Z';
 
@@ -14,7 +15,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
  */
 @Component({
   selector: 'app-display-prefs',
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, WholeFigures],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel" aria-labelledby="display-title">
@@ -95,7 +96,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
           {{ 'For sharing a screen. Percentages stay. Press h, or Alt+Shift+H, anywhere.' | t }}
         </p>
         <p id="pref-sample" class="sample" aria-live="polite">
-          {{ 'Looks like' | t }} <span class="num">{{ sample() }}</span>
+          {{ 'Looks like' | t }} <app-whole-figures class="num" [text]="sample()" />
         </p>
       </div>
     </section>
@@ -138,6 +139,7 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
     .sample .num {
       color: var(--ink);
       font-weight: var(--weight-medium);
+      white-space: normal;
     }
   `,
 })
