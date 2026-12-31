@@ -517,8 +517,8 @@ class ExecutionService:
         with self._ctx.state() as state:
             holdings, outside = self._holdings(state, account, book)
             holdings = replace(holdings, cash=holdings.cash + money)
-            unpriced = sorted({*holdings.positions, *outside} - set(prices))
-            marks = prices | self._market(unpriced, as_of)[0]
+            unplanned = sorted({*holdings.positions, *outside} - set(prices))
+            marks = prices | self._market(unplanned, as_of)[0]
             with self._ctx.lake() as lake:
                 risk = self._risk(
                     state,
@@ -602,12 +602,11 @@ class ExecutionService:
             now = self._clock()
             with self._ctx.state() as state:
                 holdings, outside = self._holdings(state, account, book)
-            prices, classes = self._market(sorted(set(todo) | set(holdings.positions)), as_of)
-            # the rules take each price in the instrument's currency and convert it once
-            marks = prices | self._market(sorted(set(outside) - set(prices)), as_of)[0]
-            fx = self._book_fx(account, book, prices, as_of)
-            if fx is not None:
-                prices = fx.convert_prices(prices)
+            # every price in the instrument's currency: the rules convert it
+            # once, as they do for a manual order (REQ-PORT-CON-19)
+            prices, classes = self._market(sorted({*todo, *holdings.positions, *outside}), as_of)
+            planned = {t: p for t, p in prices.items() if t in todo or t in holdings.positions}
+            self._book_fx(account, book, planned, as_of)  # refuses when a rate is missing
             model = taxed_costs(
                 self._ctx, self._ctx.settings.backtest.costs, sorted(todo), as_of
             ).build()
@@ -652,7 +651,6 @@ class ExecutionService:
                 )
             if not orders:
                 return out
-            orders = [_native(o, fx) for o in orders]
             with self._ctx.state() as state, self._ctx.lake() as lake:
                 risk = self._risk(
                     state,
@@ -661,7 +659,7 @@ class ExecutionService:
                     book,
                     holdings,
                     outside,
-                    marks,
+                    prices,
                     as_of,
                     whole_fund=whole_fund,
                 )
