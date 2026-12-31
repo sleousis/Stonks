@@ -329,7 +329,7 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 
 **The Stamp Is The Only Capital Rule.** Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.
 
-**The Measure Rule.** Text to read keeps to 80 characters a line: `max-width: var(--measure)` (57ch, because `ch` is the width of a zero and Archivo's letters are narrower). Leads, hints, muted notes and callouts have it already. Charts and tables take the full width.
+**The Measure Rule.** Text to read keeps to 80 characters a line: `max-width: var(--measure)` (49ch: `ch` is the width of a zero, and Archivo's letters are narrower). Leads, hints, muted notes and callouts have it already. Charts and tables take the full width.
 
 **The Twelve Pixel Floor Rule.** No text is smaller than 12px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it. Inline figures are `max(12px, 0.92em)`, so a figure inside a figure stays on it too. A size in em from 0.85 up is fine, a smaller one is held with `max(var(--text-2xs), ...)`. `npm run lint` checks it (`web/scripts/check-tokens.mjs`).
 
