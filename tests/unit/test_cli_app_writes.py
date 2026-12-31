@@ -152,6 +152,10 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         [("POST", "/api/ingest/backfill/start", {"exchanges": ["US"], "budget": 10})],
     ),
     ("options ingest --underlyings AAPL.US", [("POST", INGEST, {"kind": "options"})]),
+    (
+        "options ingest --underlyings AAPL.US --strike-band 0.5 --max-expiry-days 90",
+        [("POST", INGEST, {"kind": "options", "strike_band": 0.5, "max_expiry_days": 90})],
+    ),
     ("audit statements", [("POST", INGEST, {"kind": "statement_audit", "tickers": []})]),
     (
         "calendars refresh --countries us --no-alerts",
@@ -587,7 +591,6 @@ def test_the_rest_end_with_one_sentence(app, monkeypatch, capsys, line):
     "line",
     [
         "universe refresh mine --as-of 2026-01-02",
-        "options ingest --underlyings AAPL.US --strike-band 0.5",
         "ingest backfill run --max-calls 5",
         "lab verify run_1 --json",
         "health --notify",

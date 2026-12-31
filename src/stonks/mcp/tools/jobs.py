@@ -666,6 +666,14 @@ def register(t: ToolContext) -> None:
         intraday_since: Annotated[
             IsoDate | None, Field(description="for all_intervals: first day of intraday bars")
         ] = None,
+        max_expiry_days: Annotated[
+            int | None,
+            Field(description="for options: keep contracts that expire within this many days"),
+        ] = None,
+        strike_band: Annotated[
+            float | None,
+            Field(description="for options: keep strikes within this share of spot, e.g. 0.3"),
+        ] = None,
         reason: Annotated[
             str | None,
             Field(description="why, kept in the audit log; a person has to give one"),
@@ -692,6 +700,8 @@ def register(t: ToolContext) -> None:
                 "filers": filers,
                 "target_interval": target_interval,
                 "intraday_since": iso(intraday_since),
+                "max_expiry_days": max_expiry_days,
+                "strike_band": strike_band,
                 "reason": reason,
             }
         )

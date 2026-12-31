@@ -7,7 +7,6 @@ Mounted by :mod:`stonks.cli`."""
 from __future__ import annotations
 
 import json
-from contextlib import nullcontext
 from typing import Any
 
 import typer
@@ -18,7 +17,6 @@ from stonks.cli_common import (
     JSON_FLAG,
     check_tickers,
     console,
-    err_console,
     json_object,
     parse_day,
     print_json,
@@ -26,6 +24,7 @@ from stonks.cli_common import (
     split_csv,
 )
 from stonks.cli_forward import through_app
+from stonks.cli_ingest import Requests, ingest_request, loads_data
 
 app = typer.Typer(
     help="Options research: chains, strategies, backtests (Phase 17)", no_args_is_help=True
@@ -33,7 +32,7 @@ app = typer.Typer(
 
 
 @app.command("ingest")
-@through_app(app_writes.options_ingest, audit="ingest.start")
+@loads_data("options ingest")
 def ingest(
     underlyings: str = typer.Option(
         ..., "--underlyings", callback=check_tickers, help="comma-separated, e.g. AAPL.US"
@@ -41,68 +40,24 @@ def ingest(
     since: str | None = typer.Option(None, "--since", help="first day (YYYY-MM-DD)"),
     until: str | None = typer.Option(None, "--until", help="last day (YYYY-MM-DD)"),
     source_id: str = typer.Option("eodhd", "--source", help="options data source"),
-    max_expiry_days: int | None = typer.Option(365, "--max-expiry-days"),
-    strike_band: float | None = typer.Option(
+    max_expiry_days: int = typer.Option(
+        365, "--max-expiry-days", min=1, help="keep contracts that expire within this many days"
+    ),
+    strike_band: float = typer.Option(
         0.3, "--strike-band", help="keep strikes within this share of spot"
     ),
-) -> None:
+) -> Requests:
     """Fetch end-of-day option chains into the lake (EODHD needs its
     Marketplace options subscription)."""
-    from stonks.cli import _build_source, _open_lake, _settings
-    from stonks.options.data.budget import (
-        METERED_SOURCES,
-        estimate_calls,
-        options_budget,
-        request_cost,
-        store_spent,
+    return ingest_request(
+        kind="options",
+        source=source_id,
+        tickers=split_csv(underlyings),
+        since=parse_day(since or None, "--since"),
+        until=parse_day(until or None, "--until"),
+        max_expiry_days=max_expiry_days,
+        strike_band=strike_band,
     )
-    from stonks.options.ingest import ingest_option_quotes
-    from stonks.store.state import SqliteState
-
-    first, last = parse_day(since or None, "--since"), parse_day(until or None, "--until")
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    names = split_csv(underlyings)
-    metered = source.source_id in METERED_SOURCES
-    with SqliteState(settings.state.path) if metered else nullcontext() as state:
-        # the backfill's daily allowance meters this run too (REQ-ADV-OPTDATA-15)
-        budget = options_budget(settings, source, state) if metered else None
-        with _open_lake(settings.lake.path) as lake:
-            lake.migrate()
-            try:
-                result = ingest_option_quotes(
-                    source,
-                    lake,
-                    names,
-                    since=first,
-                    until=last,
-                    max_expiry_days=max_expiry_days,
-                    strike_band=strike_band,
-                    budget=budget,
-                    calls_needed=estimate_calls(
-                        len(names),
-                        first,
-                        last,
-                        cost_per_request=request_cost(settings, source.source_id),
-                    ),
-                )
-            finally:
-                if budget is not None:
-                    store_spent(budget, state)
-    if result.refused:
-        err_console.print(
-            f"[yellow]options ingest #{result.run_id} did not start: "
-            f"{next(iter(result.failed.values()), '')}[/yellow]"
-        )
-        raise typer.Exit(1)
-    console.print(
-        f"options ingest #{result.run_id}: {result.status}, {result.rows} quotes, "
-        f"ok {len(result.ok)}, failed {len(result.failed)}"
-    )
-    for underlying, error in result.failed.items():
-        err_console.print(f"  [red]{underlying}[/red] {error}")
-        if underlying in result.resume:
-            err_console.print(f"    stored in part, go on with --since {result.resume[underlying]}")
 
 
 @app.command("chain")

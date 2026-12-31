@@ -70,7 +70,7 @@ CTX: Any = SimpleNamespace(
 
 def _run(lake: Any, **fields: Any) -> IngestRunResult:
     request = IngestRequest.model_validate(fields)
-    return ingest_kinds.RUNS[request.kind](CTX, request, lake)
+    return ingest_kinds.RUNS[request.kind](CTX, request, lake, ingest_kinds.IngestTold())
 
 
 def test_every_kind_is_one_the_request_accepts():
@@ -101,6 +101,9 @@ def test_a_request_without_its_list_is_refused(kind):
         {"kind": "macro", "countries": ["USA"], "exchange": "US"},
         {"kind": "tvl", "chains": ["ethereum"], "markets": ["usa"]},
         {"kind": "filings", "tickers": ["A.US"], "since": "2026-02-01", "until": "2026-01-01"},
+        {"kind": "fundamentals", "tickers": ["AAPL.US", "BTC-USD.CC"]},
+        {"kind": "prices", "tickers": ["A.US"], "strike_band": 0.5},
+        {"kind": "options", "tickers": ["A.US"], "max_expiry_days": 0},
     ],
     ids=lambda f: f"{f['kind']}-{len(f)}",
 )
@@ -138,6 +141,21 @@ def test_each_series_kind_runs_its_pipeline(pipeline):
         ("run_filed_facts", ["A.US"]),
     ]
     assert all(kw["since"] == day for _, _, kw in pipeline.calls[:3])
+
+
+def test_a_first_day_asked_for_wins_over_each_pairs_own(pipeline, monkeypatch):
+    from contextlib import nullcontext
+
+    own = {("EUR", "USD"): date(2024, 1, 1)}
+    monkeypatch.setattr("stonks.fx.needs.needed_conversions", lambda *_a, **_k: [])
+    monkeypatch.setattr("stonks.fx.needs.pairs_to_load", lambda *_a: own)
+    ctx: Any = SimpleNamespace(state=lambda: nullcontext())
+    told = ingest_kinds.IngestTold()
+    for since in (None, date(2026, 1, 2)):
+        ingest_kinds.RUNS["fx"](ctx, IngestRequest(kind="fx", since=since), None, told)  # type: ignore[arg-type]
+    plain, asked = (kw for _, _, kw in pipeline.calls)
+    assert (plain["since"], plain["starts"]) == (None, own)
+    assert (asked["since"], asked["starts"]) == (date(2026, 1, 2), None)
 
 
 def test_aggregate_derives_and_records_one_run():

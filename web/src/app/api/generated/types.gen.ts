@@ -14853,6 +14853,10 @@ export type IngestStart = {
      */
     markets?: Array<string>;
     /**
+     * Max Expiry Days
+     */
+    max_expiry_days?: number;
+    /**
      * Pairs
      */
     pairs?: Array<string>;
@@ -14874,6 +14878,10 @@ export type IngestStart = {
      * Source
      */
     source?: 'eodhd' | 'yahoo' | 'defillama';
+    /**
+     * Strike Band
+     */
+    strike_band?: number;
     /**
      * Target Interval
      */

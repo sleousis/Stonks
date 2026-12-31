@@ -11,7 +11,7 @@ import importlib
 import os
 import sys
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -32,18 +32,17 @@ from stonks.cli_common import (
     err_console,
     json_object,
     print_json,
+    split_csv,
     typed_phrase,
 )
 from stonks.cli_forward import RunningApp, through_app
+from stonks.cli_ingest import Requests, ingest_request, loads_data
 from stonks.config import Settings, configured_secrets, load_settings
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.core.types import AssetClass
-from stonks.ingest.pipeline import IngestRunResult
 from stonks.ingest.sources.base import DataSource, DataSourceError
 from stonks.ingest.sources.eodhd import (
-    EODHD_DEFAULT_MACRO_INDICATOR,
-    EODHD_MACRO_INDICATORS,
     EodhdFreeTierError,
     classify_asset_class,
     eodhd_exchange_for_asset_class,
@@ -54,7 +53,6 @@ from stonks.ingest.sources.registry import (
     SourceConfigError,
     build_source,
 )
-from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.logging import configure_logging, get_logger, logs_to_stderr
 from stonks.notify import notifier_from_settings
 from stonks.ops.commands import app as ops_app
@@ -444,7 +442,7 @@ def ingest_exchanges(source_id: str = _source_option(), as_json: bool = JSON_FLA
 
 
 @ingest_app.command("prices")
-@through_app(app_writes.ingest_prices, audit="ingest.start")
+@loads_data("price ingest")
 def ingest_prices(
     tickers: str | None = typer.Option(
         None,
@@ -476,30 +474,20 @@ def ingest_prices(
         None, "--until", help="latest date (YYYY-MM-DD)", callback=_validate_iso_date
     ),
     source_id: str = _source_option(),
-) -> None:
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
+) -> Requests:
     names = price_tickers(tickers, exchange, asset_class)
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = names.tickers
-        if not ticker_list and names.exchange:
-            ticker_list = _list_tickers_or_usage_error(source, names.exchange)
-        if not ticker_list:
-            raise typer.BadParameter("provide --tickers or --exchange (or --asset-class)")
-
-        since_d = date.fromisoformat(since) if since else None
-        until_d = date.fromisoformat(until) if until else None
-
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_prices(ticker_list, since=since_d, until=until_d)
-
-    _finish(result)
+    return ingest_request(
+        kind="prices",
+        source=source_id,
+        tickers=names.tickers or None,
+        exchange=names.exchange,
+        since=since,
+        until=until,
+    )
 
 
 @ingest_app.command("fundamentals")
-@through_app(app_writes.ingest_fundamentals, audit="ingest.start")
+@loads_data("fundamentals ingest")
 def ingest_fundamentals(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -515,7 +503,7 @@ def ingest_fundamentals(
         callback=_validate_asset_class,
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Pull income / balance-sheet / cash-flow statements per ticker.
 
     Deliberately does not auto-discover a universe via `--asset-class`
@@ -525,59 +513,17 @@ def ingest_fundamentals(
     are rejected up-front rather than letting the EODHD adapter silently
     no-op the request.
     """
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
     if asset_class is not None and asset_class != "equity":
         raise typer.BadParameter(
             f"`ingest fundamentals` is equity-only (income / balance / cashflow "
             f"statements). --asset-class={asset_class} is not supported here; "
             "use `ingest metadata` for crypto / bond / commodity profile data."
         )
-
-    ticker_list = _parse_tickers(tickers)
-    non_equity = [t for t in ticker_list if classify_asset_class(t) != "equity"]
-    if non_equity:
-        joined = ", ".join(non_equity)
-        raise typer.BadParameter(
-            f"`ingest fundamentals` is equity-only (income / balance / cashflow "
-            f"statements). The following tickers are non-equity: {joined}. "
-            "Use `ingest metadata` for crypto / bond / commodity profile data."
-        )
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_fundamentals(ticker_list)
-        # BL-36: re-check the accounting identities of what just landed.
-        report = _audit(settings, lake, ticker_list)
-
-    _print_result(result)
-    _print_audit(report)
-    _fail_when_nothing_worked([result])
-
-
-def _audit(settings: Settings, lake: DuckDBLake, tickers: list[str] | None) -> Any:
-    """Run the statement audit at the ``[audit]`` tolerances."""
-    from stonks.store.audit import audit_statements, build_checks
-
-    return audit_statements(lake, tickers, checks=build_checks(settings.audit.tolerances()))
-
-
-def _print_audit(report: Any) -> None:
-    if not report.counts:
-        console.print("statement audit: [green]no flags[/green]")
-        return
-    table = Table(title=f"statement audit: {counted(report.n_flags, 'flag')}")
-    for col in ("check", "flags"):
-        table.add_column(col)
-    for check_id, n in sorted(report.counts.items()):
-        table.add_row(check_id, str(n))
-    console.print(table)
+    return ingest_request(kind="fundamentals", source=source_id, tickers=split_csv(tickers))
 
 
 @ingest_app.command("metadata")
-@through_app(app_writes.ingest_metadata, audit="ingest.start")
+@loads_data("metadata ingest")
 def ingest_metadata(
     tickers: str | None = typer.Option(
         None, "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -593,7 +539,7 @@ def ingest_metadata(
         callback=_validate_asset_class,
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Pull the full metadata bundle per ticker.
 
     For equity tickers, that's profile + dividends + splits + insider
@@ -603,20 +549,13 @@ def ingest_metadata(
     skipped and only the asset-class-specific profile (crypto_profile /
     bond_profile / commodity_contract) is populated.
     """
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = metadata_tickers(tickers, asset_class, lambda: source)
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_metadata(ticker_list)
-
-    _finish(result)
+    # The request takes tickers only, so a class is listed here first.
+    names = metadata_tickers(tickers, asset_class, lambda: _build_source(_settings(), source_id))
+    return ingest_request(kind="metadata", source=source_id, tickers=names)
 
 
 @ingest_app.command("intraday")
-@through_app(app_writes.ingest_intraday, audit="ingest.start")
+@loads_data("intraday ingest")
 def ingest_intraday(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -634,30 +573,23 @@ def ingest_intraday(
         None, "--until", help="latest date (YYYY-MM-DD)", callback=_validate_iso_date
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Pull sub-daily OHLCV bars at a native intraday interval (EODHD:
     1m, 5m, 1h; Yahoo: 1m, 5m, 15m, 30m, 1h within Yahoo's lookback
     limits). Coarser sub-daily bars (4h, 6h, 12h) are produced by
     ``stonks ingest aggregate``."""
-    from stonks.core.interval import Interval
-
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    parsed = Interval.parse(interval)
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = _parse_tickers(tickers)
-        since_d = date.fromisoformat(since) if since else None
-        until_d = date.fromisoformat(until) if until else None
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_intraday_bars(ticker_list, parsed, since=since_d, until=until_d)
-
-    _finish(result)
+    return ingest_request(
+        kind="intraday",
+        source=source_id,
+        tickers=split_csv(tickers),
+        interval=interval,
+        since=since,
+        until=until,
+    )
 
 
 @ingest_app.command("macro")
-@through_app(app_writes.ingest_macro, audit="ingest.start")
+@loads_data("macro ingest")
 def ingest_macro(
     countries: str = typer.Option(
         ...,
@@ -675,7 +607,7 @@ def ingest_macro(
         ),
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Pull macroeconomic time series for one or more countries and indicators.
 
     Each (country, indicator) pair is one EODHD call; rows are upserted into
@@ -683,44 +615,18 @@ def ingest_macro(
     ``(country_iso, indicator, observation_date)``. Re-running is idempotent;
     vendor revisions to a previously-published value land in place.
     """
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
-    country_list = _parse_tickers(countries)
-    if not country_list:
-        raise typer.BadParameter("--countries requires at least one ISO-3 code")
-    # ``isalpha()`` returns True for non-ASCII letters (Greek, Cyrillic,
-    # accented Latin); the explicit ``isascii()`` keeps the check aligned
-    # with the "three ASCII letters" promise we make to operators.
-    bad_countries = [c for c in country_list if len(c) != 3 or not (c.isascii() and c.isalpha())]
-    if bad_countries:
-        raise typer.BadParameter(
-            f"--countries entries must be ISO 3166-1 alpha-3 (e.g. USA); invalid: {bad_countries}"
-        )
-    country_list = [c.upper() for c in country_list]
-
-    if indicators is None:
-        indicator_list: list[str] = [EODHD_DEFAULT_MACRO_INDICATOR]
-    elif indicators.strip().lower() == "all":
-        indicator_list = list(EODHD_MACRO_INDICATORS)
-    else:
-        indicator_list = _parse_tickers(indicators)
-        if not indicator_list:
-            raise typer.BadParameter("--indicators must be non-empty (or omitted, or 'all')")
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_macro_indicators(
-            countries=country_list,
-            indicators=indicator_list,
-        )
-
-    _finish(result)
+    wanted = split_csv(indicators)
+    if indicators is not None and not wanted:
+        raise typer.BadParameter("--indicators must be non-empty (or omitted, or 'all')")
+    if [w.lower() for w in wanted] == ["all"]:
+        wanted = ["all"]
+    return ingest_request(
+        kind="macro", source=source_id, countries=split_csv(countries), indicators=wanted
+    )
 
 
 @ingest_app.command("tvl")
-@through_app(app_writes.ingest_tvl, audit="ingest.start")
+@loads_data("TVL ingest")
 def ingest_tvl(
     chains: str = typer.Option(
         ...,
@@ -739,31 +645,17 @@ def ingest_tvl(
         help=f"data source ({'|'.join(SOURCE_IDS)}); TVL is served by defillama",
         callback=_validate_source,
     ),
-) -> None:
+) -> Requests:
     """Pull daily DeFi total value locked per chain into ``defi_tvl``.
 
     Each chain is one unit in the ``ingest_runs`` row (an unknown chain
     soft-fails without blocking the rest). Re-running is idempotent.
     """
-    from stonks.ingest.sources.defillama import normalize_chain
-
-    chain_list = [normalize_chain(c) for c in _parse_tickers(chains)]
-    if not chain_list:
-        raise typer.BadParameter("--chains requires at least one chain name")
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    since_d = date.fromisoformat(since) if since else None
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_defi_tvl(chain_list, since=since_d)
-
-    _finish(result)
+    return ingest_request(kind="tvl", source=source_id, chains=split_csv(chains), since=since)
 
 
 @ingest_app.command("fx")
-@through_app(app_writes.ingest_fx, audit="ingest.start")
+@loads_data("FX ingest")
 def ingest_fx(
     pairs: str | None = typer.Option(
         None,
@@ -780,42 +672,18 @@ def ingest_fx(
         help=f"data source ({'|'.join(SOURCE_IDS)}); FX rates are served by eodhd",
         callback=_validate_source,
     ),
-) -> None:
+) -> Requests:
     """Pull daily FX rates into ``fx_rates``: the pairs you name, or with
     none the ones the portfolios need (what the daily ``ingest_fx`` job does).
     Each pair is one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
-    from stonks.ingest.fx import parse_pairs
-
-    try:
-        pair_list = parse_pairs(pairs) if pairs is not None else []
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc), param_hint="--pairs") from None
-    if pairs is not None and not pair_list:
+    wanted = split_csv(pairs)
+    if pairs is not None and not wanted:
         raise typer.BadParameter("--pairs requires at least one pair", param_hint="--pairs")
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    since_d = date.fromisoformat(since) if since else None
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        starts = None
-        if pairs is None:
-            from stonks.fx.needs import needed_conversions, pairs_to_load
-
-            with SqliteState(settings.state.path) as state:
-                today = SYSTEM_CLOCK.now().date()
-                starts = pairs_to_load(lake, needed_conversions(state, lake, today=today))
-            pair_list = list(starts)
-            if not pair_list:
-                typer.echo("no exchange rate needed: every holding is in its base currency")
-                return
-        # a first day you give wins over each pair's own
-        result = pipeline.run_fx_rates(pair_list, since=since_d, starts=None if since_d else starts)
-    _finish(result)
+    return ingest_request(kind="fx", source=source_id, pairs=wanted, since=since)
 
 
 @ingest_app.command("borrow")
-@through_app(app_writes.ingest_borrow, audit="ingest.start")
+@loads_data("borrow rate ingest")
 def ingest_borrow(
     markets: str | None = typer.Option(
         None,
@@ -823,30 +691,18 @@ def ingest_borrow(
         help="comma-separated IBKR short stock markets, e.g. usa,uk "
         "(default: \\[sources.ibkr_borrow] markets)",
     ),
-) -> None:
+) -> Requests:
     """Pull today's stock borrow rates from IBKR's public short stock files
     into ``borrow_rates``. Each market is one unit of the
     ``ingest_runs`` row. Re-running the same day is idempotent."""
-    from stonks.ingest.sources.ibkr_borrow import SHORT_STOCK_MARKETS, IbkrBorrowDataSource
-
-    settings = _settings()
-    cfg = settings.sources.ibkr_borrow
-    chosen = [m.lower() for m in _parse_tickers(markets)] if markets else list(cfg.markets)
-    unknown = [m for m in chosen if m not in SHORT_STOCK_MARKETS]
-    if unknown or not chosen:
-        raise typer.BadParameter(
-            f"--markets must be some of {sorted(SHORT_STOCK_MARKETS)}", param_hint="--markets"
-        )
-    source = IbkrBorrowDataSource.from_config(cfg)
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_borrow_rates(chosen)
-    _finish(result)
+    chosen = split_csv(markets)
+    if markets is not None and not chosen:
+        raise typer.BadParameter("--markets requires at least one market", param_hint="--markets")
+    return ingest_request(kind="borrow", markets=chosen)
 
 
 @ingest_app.command("funds")
-@through_app(app_writes.ingest_funds, audit="ingest.start")
+@loads_data("fund holdings ingest")
 def ingest_funds(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated funds, e.g. SPY.US,QQQ.US"
@@ -857,22 +713,20 @@ def ingest_funds(
         help=f"data source ({'|'.join(SOURCE_IDS)})",
         callback=_validate_source,
     ),
-) -> None:
+) -> Requests:
     """Pull each fund's latest holdings (an ETF's stocks and their weights)
     into ``fund_holdings``. Insights then show your real
     weight in a name across the funds you hold. Each fund is one unit of
     the ``ingest_runs`` row, and a re-run is idempotent."""
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_fund_holdings(_parse_tickers(tickers))
-    _finish(result)
+    return ingest_request(kind="funds", source=source_id, tickers=split_csv(tickers))
+
+
+#: What ``ingest edgar --kinds`` takes, in the order it loads them.
+_EDGAR_KINDS = ("filings", "insiders", "holdings", "facts")
 
 
 @ingest_app.command("edgar")
-@through_app(app_writes.ingest_edgar, audit="ingest.start")
+@loads_data("EDGAR {kind} ingest")
 def ingest_edgar(
     tickers: str | None = typer.Option(
         None,
@@ -894,62 +748,31 @@ def ingest_edgar(
     until: str | None = typer.Option(
         None, "--until", help="latest acceptance day (YYYY-MM-DD)", callback=_validate_iso_date
     ),
-) -> None:
+) -> Requests:
     """Pull SEC EDGAR filings into the lake: filings with
     their acceptance time and 8-K items, Form 4 insider trades, 13F
     holdings and statement figures as filed, each correction a new version.
     Needs \\[sources.edgar] user_agent (a name and an email)."""
-    from stonks.ingest.sources.base import DataSourceError
-    from stonks.ingest.sources.edgar import EdgarDataSource
-
-    chosen = {k.strip() for k in kinds.split(",") if k.strip()}
-    unknown = chosen - {"filings", "insiders", "holdings", "facts"}
-    if unknown or not chosen:
+    chosen = set(split_csv(kinds))
+    if chosen - set(_EDGAR_KINDS) or not chosen:
         raise typer.BadParameter(
             "--kinds takes filings, insiders, holdings and facts", param_hint="--kinds"
         )
-    names = _parse_tickers(tickers) if tickers else []
-    ciks = [c.strip() for c in (filers or "").split(",") if c.strip()]
-    if chosen & {"filings", "insiders", "facts"} and not names:
-        raise typer.BadParameter(
-            "name --tickers for filings, insiders or facts", param_hint="--tickers"
+    names = {"holdings": {"filers": split_csv(filers)}}
+    return [
+        ingest_request(
+            kind=kind,
+            **names.get(kind, {"tickers": split_csv(tickers)}),
+            since=since,
+            until=until,
         )
-    if "holdings" in chosen and not ciks:
-        raise typer.BadParameter("name --filers for holdings", param_hint="--filers")
-    if not all(c.isdigit() for c in ciks):
-        raise typer.BadParameter("a filer is a numeric CIK", param_hint="--filers")
-    settings = _settings()
-    try:
-        source = EdgarDataSource.from_config(settings.sources.edgar)
-    except DataSourceError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    since_d = date.fromisoformat(since) if since else None
-    until_d = date.fromisoformat(until) if until else None
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        from stonks.ingest.sec_match import delisted_us_ciks
-
-        source.use_ciks(delisted_us_ciks(lake))  # delisted names (REQ-LEAD-HIST-11)
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        results: list[IngestRunResult] = []
-        if "filings" in chosen:
-            forms = list(settings.sources.edgar.forms) or None
-            results.append(pipeline.run_filings(names, since=since_d, until=until_d, forms=forms))
-            _print_result(results[-1])
-        if "insiders" in chosen:
-            results.append(pipeline.run_insider_filings(names, since=since_d, until=until_d))
-            _print_result(results[-1])
-        if "holdings" in chosen:
-            results.append(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
-            _print_result(results[-1])
-        if "facts" in chosen:
-            results.append(pipeline.run_filed_facts(names))
-            _print_result(results[-1])
-    _fail_when_nothing_worked(results)
+        for kind in _EDGAR_KINDS
+        if kind in chosen
+    ]
 
 
 @ingest_app.command("europe")
-@through_app(app_writes.ingest_europe, audit="ingest.start")
+@loads_data("ingest of European yearly reports")
 def ingest_europe(
     tickers: str | None = typer.Option(
         None,
@@ -960,26 +783,16 @@ def ingest_europe(
     since: str | None = typer.Option(
         None, "--since", help="first year to read, by any day in it", callback=_validate_iso_date
     ),
-) -> None:
+) -> Requests:
     """Pull the yearly figures of EU and UK companies from the free European
     filings index. Each figure counts only from the day after the index added
     its report. The index is not complete, and Germany and Ireland are
     missing."""
-    from stonks.app.ingest_kinds import run_europe
-
-    settings = _settings()
-    since_d = date.fromisoformat(since) if since else None
-    names = _parse_tickers(tickers) if tickers else None
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        try:
-            _print_result(run_europe(settings, lake, names, since=since_d))
-        except ValueError as exc:
-            raise typer.BadParameter(str(exc)) from None
+    return ingest_request(kind="europe", tickers=split_csv(tickers), since=since)
 
 
 @ingest_app.command("aggregate")
-@through_app(app_writes.ingest_aggregate, audit="ingest.start")
+@loads_data("aggregation")
 def ingest_aggregate(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -993,30 +806,20 @@ def ingest_aggregate(
         help="target interval (must be coarser, e.g. 4h, 3d, 6mo)",
         callback=bar_interval,
     ),
-) -> None:
+) -> Requests:
     """Derive coarser-interval bars by time-bucketing stored source bars.
     Source bars must already be in the lake (from ``ingest prices`` or
     ``ingest intraday``)."""
-    from stonks.core.interval import Interval
-
-    settings = _settings()
-    src_iv = Interval.parse(source_interval)
-    tgt_iv = Interval.parse(target_interval)
-    if tgt_iv.seconds <= src_iv.seconds:
-        raise typer.BadParameter(
-            f"{tgt_iv.code} must be coarser than {src_iv.code}", param_hint="--to"
-        )
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = _parse_tickers(tickers)
-        for ticker in ticker_list:
-            delta = lake.aggregate_bars(ticker, src_iv, tgt_iv)
-            console.print(f"[green]{ticker}[/green] {src_iv.code} → {tgt_iv.code}  +{delta} rows")
+    return ingest_request(
+        kind="aggregate",
+        tickers=split_csv(tickers),
+        interval=source_interval,
+        target_interval=target_interval,
+    )
 
 
 @ingest_app.command("all-intervals")
-@through_app(app_writes.ingest_all_intervals, audit="ingest.start")
+@loads_data("ingest of every interval")
 def ingest_all_intervals(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -1038,57 +841,17 @@ def ingest_all_intervals(
         callback=_validate_iso_date,
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Populate every canonical interval for each ticker: native 1m / 5m /
     1h / 1d from the source, plus derived 4h / 6h / 12h / 3d / 5d / 1w /
     1mo / 6mo / 1y / 5y via aggregation."""
-    from stonks.ingest.derive import ingest_all_intervals as ingest_every_interval
-
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
-    since_d = date.fromisoformat(since) if since else None
-    until_d = date.fromisoformat(until) if until else None
-    intraday_since_d = date.fromisoformat(intraday_since) if intraday_since else since_d
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = _parse_tickers(tickers)
-        pipeline = build_ingest_pipeline(settings, source, lake)
-
-        results = ingest_every_interval(
-            pipeline,
-            lake,
-            ticker_list,
-            since=since_d,
-            until=until_d,
-            intraday_since=intraday_since_d,
-            on_step=lambda line: err_console.print(f"[bold]→ {line}[/bold]"),
-            on_result=_print_result,
-            on_failure=lambda line: err_console.print(line, style="red", markup=False),
-        )
-    _fail_when_nothing_worked(results)
-
-
-def _finish(result: IngestRunResult) -> None:
-    """Print the run and end the command."""
-    _print_result(result)
-    _fail_when_nothing_worked([result])
-
-
-def _fail_when_nothing_worked(results: Sequence[IngestRunResult]) -> None:
-    """Exit 1 when every ticker of every run failed (REQ-API-CLI-3), the
-    rule that also fails the app's ingest job. A partly failed update exits 0
-    and its line has the counts."""
-    if any(r.tickers_failed for r in results) and not any(r.tickers_ok for r in results):
-        raise typer.Exit(ExitCode.FAILED)
-
-
-def _print_result(result: IngestRunResult) -> None:
-    color = {"ok": "green", "partial": "yellow", "error": "red"}.get(result.status, "white")
-    console.print(
-        f"[{color}]run #{result.run_id} — kind={result.kind} status={result.status} "
-        f"ok={result.tickers_ok} failed={result.tickers_failed}[/{color}]"
+    return ingest_request(
+        kind="all_intervals",
+        source=source_id,
+        tickers=split_csv(tickers),
+        since=since,
+        until=until,
+        intraday_since=intraday_since,
     )
 
 
@@ -2171,7 +1934,7 @@ app.add_typer(audit_app, name="audit")
 
 
 @audit_app.command("statements")
-@through_app(app_writes.audit_statements)
+@loads_data("statement audit", audit=None)
 def audit_statements_cmd(
     tickers: str | None = typer.Option(
         None,
@@ -2179,14 +1942,10 @@ def audit_statements_cmd(
         callback=check_tickers,
         help="comma-separated tickers; default every ticker with statements",
     ),
-) -> None:
+) -> Requests:
     """Check the three statements against each other (BL-36) and replace
     the audited tickers' rows in statement_flags. Tolerances: \\[audit]."""
-    settings = _settings()
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        report = _audit(settings, lake, _parse_tickers(tickers) or None)
-    _print_audit(report)
+    return ingest_request(kind="statement_audit", tickers=split_csv(tickers))
 
 
 _DATA_SET_OPT = typer.Option(
@@ -2403,7 +2162,6 @@ def audit_source_compare_cmd(
     the record is not enough to add the source. Reads the lake only."""
     from pydantic import ValidationError
 
-    from stonks.core.clock import SYSTEM_CLOCK
     from stonks.production import source_comparison as sc
     from stonks.production.filing_review import vendor_statement_values
     from stonks.store.lake import DuckDBLake

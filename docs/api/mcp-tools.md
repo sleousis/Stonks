@@ -3821,6 +3821,8 @@ Adds: `preview`, `truncated`.
 | `filers` | list[string] \| null | no | `null` | for holdings: managers' numeric CIKs |
 | `target_interval` | string \| null | no | `null` | for aggregate: the coarser interval, e.g. 4h |
 | `intraday_since` | date \| null | no | `null` | for all_intervals: first day of intraday bars |
+| `max_expiry_days` | integer \| null | no | `null` | for options: keep contracts that expire within this many days |
+| `strike_band` | number \| null | no | `null` | for options: keep strikes within this share of spot, e.g. 0.3 |
 | `reason` | string \| null | no | `null` | why, kept in the audit log; a person has to give one |
 
 ### `run_options_backtest`

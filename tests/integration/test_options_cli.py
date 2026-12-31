@@ -61,7 +61,7 @@ def run(*args: str):
 
 
 def test_ingest_chain_strategies_and_backtest(data_dir):
-    result = run("ingest", "--underlyings", "X.US", "--source", "synthetic")
+    result = run("ingest", "--underlyings", "X.US")
     assert result.exit_code == 0, result.output
     assert "ok 1, failed 0" in result.output
 
@@ -92,8 +92,9 @@ def test_ingest_chain_strategies_and_backtest(data_dir):
 
 
 def test_ingest_reports_failures(data_dir):
-    result = run("ingest", "--underlyings", "NOPE.US", "--source", "synthetic")
-    assert result.exit_code == 0 and "failed 1" in result.output and "NOPE.US" in result.output
+    """Every underlying failed, so the command does too (REQ-API-CLI-3)."""
+    result = run("ingest", "--underlyings", "NOPE.US")
+    assert result.exit_code == 1 and "failed 1" in result.output and "NOPE.US" in result.output
 
 
 def test_a_strategy_runs_on_paper_from_the_shell(data_dir):
@@ -103,7 +104,7 @@ def test_a_strategy_runs_on_paper_from_the_shell(data_dir):
         UserRepository(state).create(
             display_name="Tess", role="trader", actor="test", email="tess@example.com"
         )
-    assert run("ingest", "--underlyings", "X.US", "--source", "synthetic").exit_code == 0
+    assert run("ingest", "--underlyings", "X.US").exit_code == 0
     who = ("--user", "tess@example.com")
 
     started = run("paper-start", "vertical_spread", *who, "--underlyings", "X.US", "--cash", "5000")
@@ -142,7 +143,7 @@ def test_a_bad_start_from_the_shell_says_why(data_dir):
 
 def test_chain_says_stale_and_flat_and_iv_history_shows(data_dir):
     """REQ-ADV-OPTDATA-10, -14 and REQ-ADV-OPTPRICE-11 at the terminal."""
-    assert run("ingest", "--underlyings", "X.US", "--source", "synthetic").exit_code == 0
+    assert run("ingest", "--underlyings", "X.US").exit_code == 0
     shown = run("chain", "X.US", "--as-of", DAYS[5].isoformat())
     assert shown.exit_code == 0, shown.output
     assert "Stale: quotes from" in shown.output

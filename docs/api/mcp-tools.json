@@ -23473,6 +23473,18 @@
             "default": null,
             "description": "for borrow: IBKR short stock markets, e.g. usa"
           },
+          "max_expiry_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for options: keep contracts that expire within this many days"
+          },
           "pairs": {
             "anyOf": [
               {
@@ -23554,6 +23566,18 @@
             ],
             "default": null,
             "description": "data source; the default one when left out (see list_sources)"
+          },
+          "strike_band": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for options: keep strikes within this share of spot, e.g. 0.3"
           },
           "target_interval": {
             "anyOf": [

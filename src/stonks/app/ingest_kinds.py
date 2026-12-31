@@ -1,13 +1,13 @@
 """The ingest kinds that are not "one source, a list of tickers".
 
-Each is one function here, named in :data:`RUNS`. :class:`IngestService`
-runs them as the same job as the rest (``POST /api/ingest/runs``), so
-``stonks serve`` stays the lake's one writer (REQ-API-CLI-10)."""
+Each is one function here, named in :data:`RUNS`. :class:`IngestRuns` runs
+them like the rest: in the app as a job (``POST /api/ingest/runs``), and in
+a shell command when no app holds the lake (REQ-API-CLI-10)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from stonks.app.errors import ValidationError
@@ -23,6 +23,28 @@ if TYPE_CHECKING:
 
 #: ``ingest_runs.source`` of work that reads the lake itself.
 LAKE_SOURCE = "lake"
+
+
+def _nobody(*_told: Any) -> None:
+    pass
+
+
+@dataclass(frozen=True)
+class IngestTold:
+    """What a run says as it goes, for a shell command to print. A job says
+    nothing here: its progress and its ``ingest_runs`` rows show it."""
+
+    #: The part that starts now.
+    step: Callable[[str], None] = _nobody
+    #: One finished ``ingest_runs`` row (an ``IngestRunResult`` or an
+    #: ``OptionIngestResult``).
+    result: Callable[[Any], None] = _nobody
+    #: A part that failed while the rest goes on.
+    problem: Callable[[str], None] = _nobody
+    #: Bars derived for one ticker: ticker, from, to, new rows.
+    derived: Callable[[str, Interval, Interval, int], None] = _nobody
+    #: The flags per check of a statement audit.
+    audited: Callable[[dict[str, int]], None] = _nobody
 
 
 def audit_statements_of(
@@ -64,7 +86,9 @@ def _lake_run(lake: DuckDBLake, kind: str, ok: int, failed: int) -> IngestRunRes
     )
 
 
-def _macro(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _macro(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     from stonks.ingest.sources.eodhd import EODHD_DEFAULT_MACRO_INDICATOR, EODHD_MACRO_INDICATORS
 
     wanted = request.indicators or [EODHD_DEFAULT_MACRO_INDICATOR]
@@ -75,14 +99,18 @@ def _macro(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestR
     )
 
 
-def _tvl(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _tvl(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     from stonks.ingest.sources.defillama import normalize_chain
 
     chains = [normalize_chain(c) for c in request.chains]
     return _source_pipeline(ctx, request, lake).run_defi_tvl(chains, since=request.since)
 
 
-def _fx(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _fx(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     from stonks.ingest.fx import parse_pairs
 
     pipeline = _source_pipeline(ctx, request, lake)
@@ -97,10 +125,18 @@ def _fx(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunR
         starts = pairs_to_load(
             lake, needed_conversions(state, lake, today=SYSTEM_CLOCK.now().date())
         )
-    return pipeline.run_fx_rates(list(starts), until=request.until, starts=starts)
+    # a first day asked for wins over each pair's own
+    return pipeline.run_fx_rates(
+        list(starts),
+        since=request.since,
+        until=request.until,
+        starts=None if request.since else starts,
+    )
 
 
-def _filings(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _filings(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     return _edgar_pipeline(ctx, lake).run_filings(
         request.tickers,
         since=request.since,
@@ -109,28 +145,30 @@ def _filings(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> Inges
     )
 
 
-def _insiders(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _insiders(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     return _edgar_pipeline(ctx, lake).run_insider_filings(
         request.tickers, since=request.since, until=request.until
     )
 
 
-def _holdings(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _holdings(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     return _edgar_pipeline(ctx, lake).run_institutional_holdings(
         request.filers, since=request.since, until=request.until
     )
 
 
-def _facts(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _facts(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     return _edgar_pipeline(ctx, lake).run_filed_facts(request.tickers)
 
 
-def _europe(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
-    return run_europe(ctx.settings, lake, request.tickers or None, since=request.since)
-
-
-def run_europe(
-    settings: Any, lake: DuckDBLake, tickers: list[str] | None, *, since: date | None = None
+def _europe(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
 ) -> IngestRunResult:
     """The yearly figures of the named EU and UK companies, or of every one
     whose LEI the lake knows (REQ-LEAD-HIST-14). The European format starts
@@ -138,33 +176,42 @@ def run_europe(
     from stonks.ingest.sources.european_filings import EuropeanFilingsSource
     from stonks.store.european_facts import leis_of
 
-    leis = leis_of(lake, tickers)
-    if tickers is None:  # a US company files with the SEC
+    leis = leis_of(lake, request.tickers or None)
+    if not request.tickers:  # a US company files with the SEC
         leis = {k: v for k, v in leis.items() if not all(t.endswith(".US") for t in v)}
     if not leis:
-        raise ValueError(
+        raise ValidationError(
             "none of these companies has an LEI in the lake: run stonks ingest metadata first"
         )
-    source: Any = EuropeanFilingsSource.from_config(settings.sources.european_filings)
-    first = max(2020, since.year if since else 2020)
+    source: Any = EuropeanFilingsSource.from_config(ctx.settings.sources.european_filings)
+    first = max(2020, request.since.year if request.since else 2020)
     years = range(first, SYSTEM_CLOCK.now().year + 1)
-    return build_ingest_pipeline(settings, source, lake).run_european_facts(
+    return build_ingest_pipeline(ctx.settings, source, lake).run_european_facts(
         sorted(leis), list(years)
     )
 
 
-def _aggregate(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _aggregate(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     source = Interval.parse(request.interval or "")
     target = Interval.parse(request.target_interval or "")
     for ticker in request.tickers:
-        lake.aggregate_bars(ticker, source, target)
+        told.derived(ticker, source, target, lake.aggregate_bars(ticker, source, target))
     return _lake_run(lake, "aggregate", len(request.tickers), 0)
 
 
-def _all_intervals(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _all_intervals(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     from stonks.ingest.derive import ingest_all_intervals
 
     failures: list[str] = []
+
+    def failed_part(line: str) -> None:
+        failures.append(line)
+        told.problem(line)
+
     results = ingest_all_intervals(
         _source_pipeline(ctx, request, lake),
         lake,
@@ -172,18 +219,24 @@ def _all_intervals(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) ->
         since=request.since,
         until=request.until,
         intraday_since=request.intraday_since,
-        on_failure=failures.append,
+        on_step=told.step,
+        on_result=told.result,
+        on_failure=failed_part,
     )
     failed = sum(r.tickers_failed for r in results) + len(failures)
     return _lake_run(lake, "all_intervals", sum(r.tickers_ok for r in results), failed)
 
 
-def _statement_audit(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
-    audit_statements_of(ctx, lake, request.tickers or None)
+def _statement_audit(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
+    told.audited(audit_statements_of(ctx, lake, request.tickers or None))
     return _lake_run(lake, "statement_audit", len(request.tickers), 0)
 
 
-def _stream_final(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _stream_final(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     """The vendor's final minutes for the days the stream wrote
     (REQ-LEAD-LIVE-11), one closing row that adds up the runs it made."""
     from stonks.streaming.final_bars import finalize
@@ -193,7 +246,9 @@ def _stream_final(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> 
     return _lake_run(lake, "stream_final", ok, sum(r.tickers_failed for r in results))
 
 
-def _estimates(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+def _estimates(
+    ctx: AppContext, request: IngestRequest, lake: DuckDBLake, told: IngestTold
+) -> IngestRunResult:
     """Analyst estimates of ``tickers``, or of the index stocks due this
     week within the day's calls (REQ-LEAD-HIST-6)."""
     from stonks.ingest.estimates_refresh import run_estimates_refresh
@@ -210,7 +265,7 @@ def _estimates(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> Ing
     return result
 
 
-RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResult]] = {
+RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake, IngestTold], IngestRunResult]] = {
     "macro": _macro,
     "tvl": _tvl,
     "fx": _fx,
