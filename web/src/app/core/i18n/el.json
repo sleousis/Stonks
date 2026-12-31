@@ -3854,6 +3854,8 @@
   "No costs": "Χωρίς κόστη",
   "no daily bars": "δεν υπάρχουν ημερήσιες τιμές",
   "No daily prices stored yet.": "Δεν έχουν αποθηκευτεί ακόμη ημερήσιες τιμές.",
+  "a stored price file is damaged, the next price update fetches it again": "ένα αποθηκευμένο αρχείο τιμών έχει χαλάσει, η επόμενη ενημέρωση τιμών το κατεβάζει ξανά",
+  "A stored price file is damaged. The next daily update fetches the prices again.": "Ένα αποθηκευμένο αρχείο τιμών έχει χαλάσει. Η επόμενη ημερήσια ενημέρωση κατεβάζει ξανά τις τιμές.",
   "No data sources": "Καμία πηγή δεδομένων",
   "No data updates yet": "Καμία ενημέρωση δεδομένων ακόμη",
   "No day was worse than expected {normal}": "Καμία ημέρα δεν ήταν χειρότερη από το αναμενόμενο {normal}",
