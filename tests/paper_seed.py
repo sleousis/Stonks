@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from stonks.core.protocols import SurvivalReport
+from stonks.production.portfolio_runs import PortfolioRun, record_run
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
@@ -139,7 +140,34 @@ def seed_fills(
         )
 
 
-def days(n: int, start: date = date(2026, 1, 1)) -> list[date]:
-    from datetime import timedelta
+def seed_paper_days(
+    state: SqliteState,
+    subscription_id: str,
+    n: int,
+    portfolio_id: str = "pf_default",
+    last: date = date(2026, 8, 31),
+) -> None:
+    """``n`` completed paper days of a follow, the last on ``last``, as the
+    tick writes them: one ``portfolio_runs`` row per weekday."""
+    day = last
+    while n > 0:
+        if day.weekday() < 5:
+            record_run(
+                state,
+                PortfolioRun(
+                    tick_id=f"tick-{subscription_id}-{day}",
+                    portfolio_id=portfolio_id,
+                    as_of=day,
+                    mode="paper",
+                    status="ok",
+                    paper_subscriptions=(subscription_id,),
+                    started_at=f"{day}T21:00:00+00:00",
+                    finished_at=f"{day}T21:00:05+00:00",
+                ),
+            )
+            n -= 1
+        day -= timedelta(days=1)
 
+
+def days(n: int, start: date = date(2026, 1, 1)) -> list[date]:
     return [start + timedelta(days=i) for i in range(n)]
