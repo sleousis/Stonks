@@ -338,7 +338,7 @@ def test_force_restore_rolls_back_when_copying_fails(tmp_path, monkeypatch):
     def boom(src_dir, dst_dir):
         raise OSError("disk full")
 
-    monkeypatch.setattr(restore_module, "_place_tree", boom)
+    monkeypatch.setattr(restore_module, "place_tree", boom)
     with pytest.raises(RestoreError, match="disk full"):
         restore_backup(backup, target, force=True)
     assert _bar_count(target.lake) == 37

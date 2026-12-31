@@ -10,6 +10,7 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.strategies import change_status
 from stonks.config import GoLivePolicy
 from stonks.core.protocols import SurvivalReport
+from stonks.production.live.stages import change_stage
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
@@ -206,5 +207,11 @@ def test_mon7_the_detail_states_the_quit_limit_and_auto_demote(services, ready_i
             " VALUES ('sub_live', 'usr_owner', ?, 'pf_ibkr', 'auto', 1.0, '{}', 'x', 'x')",
             [ready_id],
         )
+    # a broker portfolio before a real-money stage trades paper money
+    assert services.strategies.get(ready_id).quit_rule.auto_demote is False
+    with SqliteState(services.strategies._ctx.settings.state.path) as state:
+        for step in ("gateway_readonly", "broker_paper", "live_small"):
+            change_stage(state, "pf_ibkr", step, actor="t", reason="setup",
+                         gate_report={"target": step, "passed": True})  # fmt: skip
     quit = services.strategies.get(ready_id).quit_rule
     assert quit.followed_with_real_money is True and quit.auto_demote is True

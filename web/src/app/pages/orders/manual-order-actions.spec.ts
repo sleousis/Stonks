@@ -26,6 +26,8 @@ function order(over: Partial<OrderView> = {}): OrderView {
     status: 'pending',
     order_type: 'limit',
     limit_price: 24,
+    asked_order_type: 'limit',
+    asked_limit_price: 24,
     broker_order_id: null,
     strategy_id: null,
     strategy_name: null,
