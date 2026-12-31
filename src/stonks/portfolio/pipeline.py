@@ -113,6 +113,7 @@ from stonks.portfolio.unscored import (
     unscored_holdings,
     without_closes,
 )
+from stonks.production.asked_price import with_asked
 from stonks.production.prices import drop_stale_opens
 from stonks.production.risk import RiskAdjustment, RiskContext, RiskResult, apply_risk
 from stonks.strategies.soft_fail import ScoreFailure
@@ -424,7 +425,11 @@ def _single_winner(
     if strategies is None:
         raise ValueError("the single_winner route needs the strategies that decide")
     decider = strategies(winner)
-    decided = decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
+    decided = [
+        # a limit the strategy set itself is not the price band's
+        with_asked(o) if o.order_type == "limit" else o
+        for o in decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
+    ]
     if book.allow_short:
         decided = _split_at_zero(decided, book.portfolio, _supports_short(decider))
     keep = unscored_holdings(

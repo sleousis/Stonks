@@ -9,6 +9,10 @@ never added, so a server that pretends to be yours gets nothing. What goes
 up is encrypted before it leaves the machine (``file_crypto``), like every
 store.
 
+``stonks backup offsite setup`` makes the folder on the server and marks it.
+A folder that is gone, or empty and unmarked (a volume the server did not
+mount), is an error, and a copy goes only into a marked one.
+
 An upload writes ``<key>.uploading-<random>`` and renames it into place, so
 a broken connection never leaves something that looks like a backup.
 Install the extra: ``uv sync --extra sftp``.
@@ -19,13 +23,21 @@ from __future__ import annotations
 import contextlib
 import posixpath
 import stat
+import tempfile
 import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from stonks.ops.offsite.store import ObjectInfo, ObjectStore, ObjectStoreError, register_store
+from stonks.ops.offsite.store import (
+    READY_FILE,
+    ObjectInfo,
+    ObjectStore,
+    ObjectStoreError,
+    not_ready,
+    register_store,
+)
 
 if TYPE_CHECKING:
     from stonks.ops.config import OffsiteConfig
@@ -126,10 +138,26 @@ class SftpObjectStore(ObjectStore):
 
     # ---- the store ----------------------------------------------------------------
 
+    def setup(self) -> None:
+        marker = posixpath.join(self.root, READY_FILE)
+
+        def go(client: SftpClient) -> None:
+            _makedirs(client, self.root)
+            if _exists(client, marker):
+                return
+            with tempfile.TemporaryDirectory(prefix="stonks-") as folder:
+                empty = Path(folder) / "ready"
+                empty.touch()
+                client.put(str(empty), marker)
+
+        self._run("setup", go)
+
     def upload(self, key: str, source: Path) -> None:
         dest = self._path(key)
 
         def go(client: SftpClient) -> None:
+            if not _exists(client, posixpath.join(self.root, READY_FILE)):
+                raise not_ready(self.describe(), exists=_exists(client, self.root))
             _makedirs(client, posixpath.dirname(dest))
             tmp = posixpath.join(posixpath.dirname(dest), f"{_TMP}{uuid.uuid4().hex}")
             try:
@@ -163,6 +191,13 @@ class SftpObjectStore(ObjectStore):
 
     def list(self, prefix: str) -> list[ObjectInfo]:
         def go(client: SftpClient) -> list[ObjectInfo]:
+            try:
+                names = [entry.filename for entry in client.listdir_attr(self.root)]
+            except FileNotFoundError:
+                raise not_ready(self.describe(), exists=False) from None
+            # Copies from before the marker can still be read back.
+            if not names:
+                raise not_ready(self.describe(), exists=True)
             out: list[ObjectInfo] = []
             _walk(client, self.root, "", prefix, out)
             return sorted(out, key=lambda o: o.key)
@@ -180,6 +215,14 @@ class SftpObjectStore(ObjectStore):
 
     def describe(self) -> str:
         return f"{self._where} {self.root}"
+
+
+def _exists(client: SftpClient, path: str) -> bool:
+    try:
+        client.stat(path)
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def _makedirs(client: SftpClient, folder: str) -> None:
@@ -208,7 +251,7 @@ def _walk(client: SftpClient, folder: str, rel: str, prefix: str, out: list[Obje
             # only folders that can hold a key under the prefix
             if prefix.startswith(f"{key}/") or key.startswith(prefix) or not prefix:
                 _walk(client, posixpath.join(folder, name), f"{key}/", prefix, out)
-        elif not name.startswith(_TMP) and key.startswith(prefix):
+        elif not name.startswith(_TMP) and name != READY_FILE and key.startswith(prefix):
             mtime = entry.st_mtime
             modified = datetime.fromtimestamp(mtime, UTC) if mtime is not None else None
             out.append(ObjectInfo(key, int(entry.st_size or 0), modified))

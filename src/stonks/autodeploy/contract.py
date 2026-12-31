@@ -100,6 +100,9 @@ DEPLOY_LOCK = "deploy.lock"
 INSTANCE_LOCK = "deployer.pid"
 CONTROL_DIR = "control"
 INBOX_DIR = "control/inbox"
+#: The Roll back or Restart that runs now. It stays in the inbox until it is
+#: answered, and never runs twice (CD-34).
+CLAIM_FILE = "control/running.jsonl"
 DONE_DIR = "control/done"
 #: Present while the deployer swaps releases; the launcher waits (at most
 #: 30 minutes) before it starts the app again.
