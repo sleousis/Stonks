@@ -3,17 +3,7 @@
     @let b = broker.value();
     <p class="money-line">
       <app-mode-stamp size="sm" [live]="realMoney(b)" />
-      @if (realMoney(b)) {
-        {{
-          'Approving lets portfolios at {broker} send real orders for it.'
-            | t: { broker: brokerName(b) }
-        }}
-      } @else {
-        {{
-          'Approving moves no real money: {broker} trades paper money.'
-            | t: { broker: brokerName(b) }
-        }}
-      }
+      {{ moneyLine(b) }}
     </p>
   } @else {
     <p class="money-line">

@@ -62,7 +62,7 @@ from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.production.own_lists import OwnList
 from stonks.registry.store import StrategyRegistry
-from stonks.store.bars import prices_relation
+from stonks.store.bars import prices_relation, read_without_damaged
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession, PointInTimeLake
 from stonks.strategies._common import is_recent, strategy_view
@@ -337,11 +337,16 @@ class Ranker:
         sold."""
         if len(universe) < 2:
             return None
-        rows = self._lake.sql(
-            "SELECT count(DISTINCT ticker) AS names, max(date) AS last"
-            f" FROM {prices_relation(self._lake, universe)}"
-            " WHERE ticker = ANY(?) AND date <= ?",
-            [list(universe), as_of],
+        rows, _ = read_without_damaged(
+            self._lake,
+            universe,
+            "1d",
+            lambda names: self._lake.sql(
+                "SELECT count(DISTINCT ticker) AS names, max(date) AS last"
+                f" FROM {prices_relation(self._lake, names)}"
+                " WHERE ticker = ANY(?) AND date <= ?",
+                [names, as_of],
+            ),
         )
         last = rows["last"].iloc[0]
         if int(rows["names"].iloc[0]) < 2 or is_recent(pd.Timestamp(last), as_of):
@@ -473,12 +478,14 @@ class StrategyPool:
         if instance is None:
             instance = bind_costs(self._registry.load(strategy_id), self._costs)
             self._instances[strategy_id] = instance
-        uses = self._uses[strategy_id]
-        self._uses[strategy_id] += 1
-        if uses == 0:
+        if self._uses[strategy_id] == 0:
+            # counted after the copy: when that fails it fails for every
+            # book, and none decides with an instance that forgot the scoring
             if self._expected[strategy_id] > 1:
                 self._pristine[strategy_id] = self._fork(strategy_id, instance)
+            self._uses[strategy_id] += 1
             return instance
+        self._uses[strategy_id] += 1
         base = self._pristine.get(strategy_id)
         if base is None:
             # More consumers than declared: the scoring instance may already

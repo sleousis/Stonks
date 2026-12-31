@@ -233,7 +233,7 @@ from stonks.production.paper_fills import (
     record_open_fills,
     sweep_paper_orders,
 )
-from stonks.production.portfolio_runs import PortfolioRun, record_run, runs_recorded
+from stonks.production.portfolio_runs import PortfolioRun, last_decided, record_run, runs_recorded
 from stonks.production.price_loss import (
     PriceEvidence,
     VendorWatch,
@@ -902,6 +902,13 @@ class _TickRun:
             if found:
                 self.log.info("tick.not_trading", tickers=sorted(found))
         return {t: n for t, n in self._not_trading.items() if t in book.fresh}
+
+    def buyable(self, book: PriceBook) -> frozenset[str]:
+        """The tickers of ``book`` any book of this run may buy, one that
+        trades or a model book: a fresh close, the bar of the due session,
+        no hold by the day's price check, and a name that still trades."""
+        held = self.price_holds | set(self.not_trading(book))
+        return _buyable(book, self.settings.bars_due) - held
 
     def check_time(self) -> None:
         """Raise ``TickTimeoutError`` when the running phase is past its limit."""
@@ -1875,7 +1882,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     )
     asset_classes = _asset_classes(lake, [*universe, *portfolio.positions])
     not_trading = run.not_trading(book_prices)
-    buyable = _buyable(book_prices, settings.bars_due) - run.price_holds - set(not_trading)
+    buyable = run.buyable(book_prices)
     if vendor is not None:
         buyable -= vendor.held_back(buyable)
     market = MarketView(
@@ -1976,6 +1983,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         actions=actions,
     )
     portfolio.price_units = price_scales(lake, list(prices))
+    portfolio.last_decided = last_decided(state, portfolio_id, as_of) if run.scoped else None
     no_entry = unknown_entries(portfolio.entries)
     owners: dict[str, dict[str, float]] = {}
     if run.scoped:
@@ -2580,12 +2588,7 @@ def _live_context(
         run.log.error("tick.live_context_failed", portfolio_id=book.portfolio_id, error=str(exc))
         return LiveContext(portfolio_id=book.portfolio_id)
     account = live.account
-    # an external broker without our account type (Alpaca) is not a margin book
-    if (
-        isinstance(account, LiveAccountState)
-        and account.account_type == "margin"
-        and not run.dry_run
-    ):
+    if account is not None and account.account_type == "margin" and not run.dry_run:
         _check_margin(run, book, account)
     return live
 
@@ -3681,7 +3684,7 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
             run.as_of,
             run.tick_id,
             settings,
-            buyable=book.fresh,
+            buyable=run.buyable(book),
             volumes=book.volumes,
             corporate_actions=shadow_actions,
             strategies=checkout,
@@ -3744,7 +3747,7 @@ def _version_book_phase(
             run.tick_id,
             settings,
             strategies=strategy,
-            buyable=book.fresh,
+            buyable=run.buyable(book),
             volumes=book.volumes,
             corporate_actions=actions,
             risk_context=base_context,

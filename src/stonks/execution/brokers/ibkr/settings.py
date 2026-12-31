@@ -265,9 +265,13 @@ class IbkrBrokerConfig(BaseModel):
     #: clients read every open order with ``reqAllOpenOrders`` (19.17).
     master_client_id: int | None = Field(default=None, ge=0)
     connect_timeout_seconds: float = Field(default=5.0, gt=0)
-    #: Seconds a request (a submit, a what-if, a snapshot) may take. A submit
+    #: Seconds a request (a submit, a what-if) may take. A submit
     #: that times out leaves its order ``unknown`` until reconciliation.
     request_timeout_seconds: float = Field(default=10.0, gt=0)
+    #: Seconds a quote snapshot may take. IBKR ends the snapshot of a quiet
+    #: ticker about 11 seconds after the request. The tickers that answered
+    #: by then are used and the others are left out.
+    snapshot_timeout_seconds: float = Field(default=13.0, gt=0)
     #: Reconnect attempts (backoff with jitter, capped at 60 seconds) stop
     #: this many seconds after the first failure.
     reconnect_deadline_seconds: float = Field(default=120.0, gt=0)

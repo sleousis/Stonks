@@ -65,11 +65,14 @@ from stonks.strategies.base import strategy_data_tickers
 __all__ = [
     "MAX_STALENESS_DAYS",
     "BarCache",
+    "DayMemo",
     "LakeBarCaches",
     "as_datetime",
+    "asks_past_days",
     "close_all",
     "closes_only",
     "current_decision_interval",
+    "days_asked",
     "decision_interval",
     "equal_weight_new_picks",
     "get_last_n_bars",
@@ -100,6 +103,9 @@ _DECISION_INTERVAL: ContextVar[Interval | None] = ContextVar(
     "stonks_decision_interval", default=None
 )
 _ONE_DAY = timedelta(days=1)
+#: What a replay announces when only today's bar is new: that bar and the
+#: decision itself, which may be stamped apart.
+REPLAY_NOW = 2
 
 
 @contextmanager
@@ -117,6 +123,52 @@ def decision_interval(interval: Interval | None) -> Iterator[None]:
 def current_decision_interval() -> Interval | None:
     """The bar length :func:`decision_interval` declared, or ``None``."""
     return _DECISION_INTERVAL.get()
+
+
+#: Past decisions the block running now asks about (:func:`days_asked`).
+_DAYS_ASKED: ContextVar[int] = ContextVar("stonks_days_asked", default=0)
+
+
+@contextmanager
+def days_asked(count: int) -> Iterator[None]:
+    """Say that the block asks a strategy about ``count`` decisions, once per
+    name, so every :class:`DayMemo` keeps that many and each day is worked
+    out once for all names. Blocks inside each other add up."""
+    token = _DAYS_ASKED.set(_DAYS_ASKED.get() + count)
+    try:
+        yield
+    finally:
+        _DAYS_ASKED.reset(token)
+
+
+def asks_past_days() -> bool:
+    """Whether the block running now asks about more than one new day."""
+    return _DAYS_ASKED.get() > REPLAY_NOW
+
+
+class DayMemo:
+    """Values worked out once per decision: a cross section every name reads.
+
+    Keeps the ``keep`` newest days (backtests move forward), or as many as
+    :func:`days_asked` announced. The next value worked out for a single day
+    drops the rest."""
+
+    def __init__(self, keep: int = 1) -> None:
+        self._keep = keep
+        self._days: dict[Any, Any] = {}
+
+    def __len__(self) -> int:
+        return len(self._days)
+
+    def get(self, day: Any, compute: Callable[[], Any]) -> Any:
+        if day in self._days:
+            return self._days[day]
+        value = compute()
+        room = max(self._keep, _DAYS_ASKED.get()) - 1
+        for old in sorted(self._days)[: max(0, len(self._days) - room)]:
+            del self._days[old]
+        self._days[day] = value
+        return value
 
 
 def visible_cutoff(as_of: Any, interval: Interval) -> datetime:

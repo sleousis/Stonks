@@ -357,7 +357,8 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           <input
             class="input reason"
             [attr.aria-label]="'Why you rebalance' | t"
-            [placeholder]="'Why you rebalance' | t"
+            aria-required="true"
+            [placeholder]="'Why you rebalance (needed)' | t"
             name="reason"
             [(ngModel)]="reason"
           />

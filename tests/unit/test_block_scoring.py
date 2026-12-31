@@ -3,6 +3,7 @@ in one call, with the same scores, orders and fills as one by one."""
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import numpy as np
@@ -283,3 +284,19 @@ def test_a_block_too_large_for_memory_scores_one_by_one(tmp_path, monkeypatch):
         assert _fills(engine) == _fills(plain)
     finally:
         lake.close()
+
+
+def test_a_block_counts_as_scoring_in_the_time_split(tmp_path, monkeypatch):
+    """REQ-LEAD-SPEED-6: block scoring is scoring, not everything else."""
+    real = block_module.load_block
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        time.sleep(0.2)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(block_module, "load_block", slow)
+    with DuckDBLake(tmp_path / "lake.duckdb") as lake:
+        lake.migrate()
+        _seed(lake, 3, split=False)
+        report, _ = _run(lake, Momentum({"lookback_days": 10, "skip_days": 0}), block=True)
+    assert report.timing is not None and report.timing.scoring >= 0.2

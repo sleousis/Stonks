@@ -28,7 +28,7 @@ import os
 import re
 import statistics
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from importlib.metadata import PackageNotFoundError
@@ -67,6 +67,7 @@ from stonks.autodeploy.contract import (
     Roster,
     RosterEntry,
 )
+from stonks.autodeploy.history import left_by_rollback, left_by_rollback_reason
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 
@@ -535,10 +536,14 @@ def _migration_numbers(pointer: ReleasePointer) -> set[str]:
 
 
 def rollback_option(
-    current: ReleasePointer | None, previous: ReleasePointer | None
+    current: ReleasePointer | None,
+    previous: ReleasePointer | None,
+    records: Sequence[HistoryRecord] = (),
 ) -> RollbackOption:
     """Roll back from the console only when the running release applied no
-    migration the previous one lacks (REQ-OPS-CD-27, section 7)."""
+    migration the previous one lacks, and the previous one is not the release
+    the last rollback left (REQ-OPS-CD-27, section 7). ``records``: the
+    history, oldest first."""
     if previous is None:
         return RollbackOption(
             available=False,
@@ -560,6 +565,10 @@ def rollback_option(
                     "previous version can't run on it. Restore the backup taken before the "
                     "update on the PC: stonks-deploy rollback --restore <backup id>."
                 ),
+            )
+        if left_by_rollback(current, previous, reversed(records)):
+            return RollbackOption(
+                available=False, target=target, reason=left_by_rollback_reason(previous)
             )
     return RollbackOption(available=True, target=target, reason="")
 
@@ -814,7 +823,8 @@ class DeployService:
         if running is None and state is not None and state.running is not None:
             r = state.running
             running = ReleaseRef(sha=r.sha, pr=r.pr, title=r.title, since=r.since)
-        rollback = rollback_option(current, previous)
+        records = home.records()
+        rollback = rollback_option(current, previous, records)
         if rollback.available and state is not None and state.phase in BUSY_PHASES:
             rollback = rollback.model_copy(
                 update={
@@ -832,7 +842,7 @@ class DeployService:
             previous=ReleaseRef.of(previous) if previous else None,
             rollback=rollback,
             history=home.history(),
-            dora=dora(home.records(), now=now),
+            dora=dora(records, now=now),
             commands=home.commands(),
         )
 
@@ -902,7 +912,7 @@ class DeployService:
         second factor, and is refused when a migration ran since."""
         require(principal, Permission.DEPLOY_ROLLBACK)
         home = self._enabled_home()
-        option = rollback_option(home.current(), home.previous())
+        option = rollback_option(home.current(), home.previous(), home.records())
         if not option.available:
             raise ConflictError(option.reason)
         return self._send(principal, "rollback", body.reason)

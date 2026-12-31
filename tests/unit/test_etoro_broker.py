@@ -4,6 +4,7 @@ account reads (hermetic: a fake eToro)."""
 
 from __future__ import annotations
 
+import httpx2
 import pytest
 
 from stonks.core.types import Order
@@ -21,6 +22,7 @@ from stonks.execution.brokers.etoro.account import EtoroAccount
 from stonks.execution.brokers.etoro.broker import EtoroBroker, request_id
 from stonks.execution.brokers.etoro.client import EtoroClient
 from stonks.execution.brokers.etoro.instruments import InstrumentCatalog
+from stonks.execution.brokers.etoro.rules import MAX_AGE_SECONDS, RuleBook
 from stonks.execution.brokers.etoro.settings import EtoroConfig
 from stonks.execution.refusals import SENTENCES, refusal_sentence
 from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro, FakeInstrument
@@ -300,6 +302,101 @@ def test_lot_specs_follow_etoros_trading_rules():
     assert "ZZZZ.US" not in specs
 
 
+def _many(fake: FakeEtoro, count: int) -> list[str]:
+    for i in range(count):
+        fake.instruments[2000 + i] = FakeInstrument(2000 + i, f"T{i}")
+    return [f"T{i}.US" for i in range(count)]
+
+
+ELIGIBILITY = "/api/v2/trading/info/demo/eligibility"
+
+
+def test_a_book_of_thirty_names_is_sized_in_a_few_calls():
+    fake = FakeEtoro()
+    tickers = _many(fake, 30)
+    b = broker(fake)
+    specs = b.lot_specs(tickers)
+    assert len(specs) == 30 and all(s.fractional for s in specs.values())
+    assert fake.calls.count(("POST", ELIGIBILITY)) == 1
+    assert len(fake.calls) <= 4
+    before = len(fake.calls)
+    assert all(p.allowed for p in b.plan_instruments(tickers).values())
+    assert len(fake.calls) == before
+
+
+@pytest.mark.parametrize("path", [ELIGIBILITY, "/api/v2/market-data/instruments"])
+def test_a_refused_batch_is_asked_one_by_one(path):
+    fake = FakeEtoro()
+    tickers = _many(fake, 3)
+    fake.queue(path, 400)
+    assert set(broker(fake).lot_specs(tickers)) == set(tickers)
+
+
+def test_rules_that_cannot_be_read_leave_the_ticker_out():
+    fake = FakeEtoro()
+    tickers = _many(fake, 3)
+    fake.queue(ELIGIBILITY, 403)
+    assert broker(fake).lot_specs(tickers) == {}
+    assert fake.calls.count(("POST", ELIGIBILITY)) == 1  # the same key, the same answer
+
+
+def test_the_rules_are_shared_until_they_are_a_day_old():
+    fake = FakeEtoro()
+    now = [0.0]
+    book = RuleBook(monotonic=lambda: now[0])
+
+    def fresh() -> EtoroBroker:
+        b = broker(fake)
+        b._rulebook = book
+        return b
+
+    fresh().lot_specs(["AAPL.US"])
+    fake.instruments[1001].units_type = "whole"
+    assert fresh().lot_specs(["AAPL.US"])["AAPL.US"].fractional is True
+    now[0] = MAX_AGE_SECONDS + 1
+    assert fresh().lot_specs(["AAPL.US"])["AAPL.US"].fractional is False
+
+
+def test_a_closed_opening_is_asked_again_at_the_next_buy():
+    fake = FakeEtoro()
+    fake.instruments[1001].allow_open = False
+    b = broker(fake)
+    with pytest.raises(OrderRejectedError, match="does not allow opening"):
+        b.place_order(buy(cid="c-1"))
+    fake.instruments[1001].allow_open = True
+    b.place_order(buy(cid="c-2"))
+    assert len(fake.orders) == 1
+
+
+def test_a_refused_partial_close_is_asked_again_at_the_next_sale():
+    fake = FakeEtoro()
+    fake.add_position(1001, 4, 150.0)
+    fake.instruments[1001].allow_partial_close = False
+    b = broker(fake)
+    with pytest.raises(OrderRejectedError, match="closing part"):
+        b.place_order(sell(cid="c-1", qty=1))
+    fake.instruments[1001].allow_partial_close = True
+    b.place_order(sell(cid="c-2", qty=1))
+    assert len(fake.close_orders) == 1
+
+
+def test_one_instrument_etoro_refuses_costs_few_calls():
+    """The rules share the order budget, so a refused batch must not turn
+    into one call per instrument."""
+    fake = FakeEtoro()
+    tickers = _many(fake, 64)
+    answer = fake._eligibility
+
+    def refuse_one(body):
+        if 2005 in body["instrumentIds"]:
+            return httpx2.Response(400, json={"errorMessage": "bad instrument"})
+        return answer(body)
+
+    fake._eligibility = refuse_one  # type: ignore[method-assign]
+    assert set(broker(fake).lot_specs(tickers)) == set(tickers) - {"T5.US"}
+    assert fake.calls.count(("POST", ELIGIBILITY)) <= 13
+
+
 # ---- a close whose answer never came (platform review 173) ------------------------------
 
 
@@ -392,6 +489,55 @@ def test_a_lost_close_that_executed_is_booked_filled_from_the_account():
     # sent once only, and a repeat sends nothing
     b.place_order(sell(qty=4))
     assert fake.calls.count(("POST", f"{CLOSE_PATH}{pid}")) == 1
+
+
+def garbled(fake: FakeEtoro, method: str) -> None:
+    """eToro takes the next ``method`` order call, and the answer that comes
+    back says 200 with a page instead of JSON."""
+    handle, done = fake.handle, []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        response = handle(request)
+        order_call = "/trading/execution/" in request.url.path
+        if done or request.method != method or not order_call:
+            return response
+        done.append(True)
+        return httpx2.Response(200, text="<html>one moment</html>")
+
+    fake.handle = answer  # type: ignore[method-assign]
+
+
+def test_a_close_etoro_took_with_an_unreadable_answer_is_not_a_refusal():
+    fake = FakeEtoro()
+    pid = fake.add_position(1001, 4, 150.0)
+    garbled(fake, "POST")
+    b = broker(fake)
+    with pytest.raises(OrderOutcomeUnknownError):
+        b.place_order(sell(qty=4))
+    b.place_order(sell(qty=4))  # a repeat sends nothing
+    assert fake.calls.count(("POST", f"{CLOSE_PATH}{pid}")) == 1
+    state = b.get_order_state("c-sell")
+    assert state is not None and state.state != "rejected"
+
+
+def test_an_open_etoro_took_with_an_unreadable_answer_is_found_again():
+    fake = FakeEtoro()
+    garbled(fake, "POST")
+    # the eligibility read is a POST too, but no order call
+    b = broker(fake)
+    with pytest.raises(OrderOutcomeUnknownError):
+        b.place_order(buy())
+    state = b.get_order_state("c-buy")
+    assert state is not None and state.state == "filled"
+
+
+def test_a_cancel_with_an_unreadable_answer_is_no_success():
+    fake = FakeEtoro(fill_mode="wait")
+    garbled(fake, "DELETE")
+    b = broker(fake)
+    b.place_order(buy())
+    with pytest.raises(BrokerUnavailableError):
+        b.cancel_order("c-buy")
 
 
 def test_a_lost_close_that_waits_for_the_market_takes_its_order_id():

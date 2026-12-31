@@ -225,3 +225,50 @@ def test_retention_keeps_copies_still_under_their_lock(locked_bucket, tmp_path, 
         result = push_offsite(settings, environ=env, now=at)
     assert result.pruned == [] and result.kept_locked == ["stonks-20261206T050000Z"]
     assert read_status(settings).locked_until is not None
+
+
+@pytest.mark.parametrize("code", ["AccessDenied", "StorageCapExceeded"])
+def test_a_refused_upload_is_recorded_as_a_failed_push(s3, tmp_path, monkeypatch, code):
+    """boto3 wraps the refusal of a managed upload in an error of its own."""
+    from botocore.stub import Stubber
+
+    from stonks.ops.backup import run_configured_backup
+    from stonks.ops.offsite.service import (
+        OffsiteError,
+        offsite_health,
+        push_offsite,
+        read_status,
+    )
+    from stonks.ops.offsite.target import OffsiteTarget
+    from stonks.security.crypto import KeyRing, generate_key
+    from tests.integration.test_ops_offsite import T0, _settings
+
+    settings = _settings(tmp_path, monkeypatch)
+    run_configured_backup(settings, now=T0)
+    store = _store()
+    target = OffsiteTarget(
+        store,
+        prefix="stonks/",
+        keyring=KeyRing.parse(f"b1:{generate_key()}"),
+        workdir=tmp_path / "w",
+    )
+    with Stubber(store._client) as stub:
+        stub.add_response("list_objects_v2", {"IsTruncated": False})
+        stub.add_client_error("put_object", code, http_status_code=403)
+        with pytest.raises(OffsiteError, match=code):
+            push_offsite(settings, target=target, now=T0)
+    assert code in (read_status(settings).last_error or "")
+    assert "last push failed" in offsite_health(settings, now=T0).detail
+
+
+def test_a_failed_managed_download_is_a_store_error(s3, tmp_path, monkeypatch):
+    from boto3.exceptions import RetriesExceededError
+
+    store = _store()
+
+    def gives_up(*_args, **_kwargs):
+        raise RetriesExceededError(OSError("reset"))
+
+    monkeypatch.setattr(store._client, "download_file", gives_up)
+    with pytest.raises(ObjectStoreError, match="RetriesExceededError"):
+        store.download("stonks/a", tmp_path / "x")

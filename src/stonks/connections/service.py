@@ -38,6 +38,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
@@ -92,6 +93,7 @@ from stonks.connections.words import ACCOUNT_GONE, NOT_FINISHED, connection_word
 from stonks.core.clock import FixedClock
 from stonks.execution.brokers.conformance import guard_route
 from stonks.logging import get_logger
+from stonks.scheduling.calendar import business_days_between
 from stonks.security import SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
 
@@ -140,9 +142,11 @@ def trading_date(ts: datetime) -> date:
 
 def next_sync_after(ts: datetime, config: ConnectionsConfig) -> datetime:
     """Every ``market_hours_sync_minutes`` during US market hours, every
-    ``off_hours_sync_minutes`` otherwise."""
+    ``off_hours_sync_minutes`` otherwise (a holiday too)."""
     local = ts.astimezone(_MARKET_TZ)
-    open_now = local.weekday() < 5 and _MARKET_OPEN <= local.time() < _MARKET_CLOSE
+    day = local.date()
+    trades = business_days_between("US", day, day + timedelta(days=1)) > 0
+    open_now = trades and _MARKET_OPEN <= local.time() < _MARKET_CLOSE
     minutes = config.market_hours_sync_minutes if open_now else config.off_hours_sync_minutes
     return ts + timedelta(minutes=minutes)
 
@@ -937,7 +941,9 @@ class ConnectionService:
             external_account_id=pf.target.account_id,
             snapshot_id=snapshot_id,
             positions=len(merged),
-            unmapped=tuple(sorted(p.raw_symbol for p in merged.values() if p.ticker is None)),
+            unmapped=tuple(
+                sorted(p.raw_symbol for p in merged.values() if p.ticker is None and not p.is_cash)
+            ),
             activities_new=new,
             activities_seen=len(pf.activities),
         )
@@ -1004,14 +1010,20 @@ class ConnectionService:
     # ---- trading (auto mode, S6) -----------------------------------------------------------
 
     def open_trader(
-        self, scope: Scope, portfolio_id: str, *, session: Literal["tick", "api"] = "tick"
+        self,
+        scope: Scope,
+        portfolio_id: str,
+        *,
+        session: Literal["tick", "api"] = "tick",
+        lake_path: str | Path | None = None,
     ) -> Any:
         """The ``Broker`` placing orders in the account ``portfolio_id``
         mirrors, through its connection's trading adapter. Refused when the
         portfolio isn't linked, the provider is disabled or can't trade.
         Provider errors come back redacted. ``session`` names the calling
         process, so a provider with one session per process (IBKR's client
-        ids) opens the right one: ``api`` for the API (roadmap 19.17)."""
+        ids) opens the right one: ``api`` for the API (roadmap 19.17).
+        ``lake_path`` lets the trader read a stored FX rate."""
 
         portfolio = owned_portfolio(self._state, scope, portfolio_id)
         if not portfolio.broker_connection_id or not portfolio.external_account_id:
@@ -1033,6 +1045,7 @@ class ConnectionService:
                 extra={
                     "state": self._state,
                     "session": session,
+                    "lake_path": lake_path,
                     "clock": FixedClock(self._clock()),
                 },
             )

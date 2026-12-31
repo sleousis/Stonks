@@ -18,6 +18,7 @@ be connected at once (roadmap 19.17).
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Literal
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
@@ -63,6 +64,7 @@ def linked_trader(
     *,
     session: BrokerSession = "tick",
     one_try: bool = False,
+    lake_path: str | Path | None = None,
 ) -> Broker:
     """The trading adapter of ``account``'s connection. The connections
     config and the master key load here, on first use, so a broken
@@ -75,7 +77,7 @@ def linked_trader(
         config = config.model_copy(update={"ibkr": _tried_once(config.ibkr)})
     service = ConnectionService(state, config)
     actor = Scope.service("scheduler" if session == "tick" else "api")
-    return service.open_trader(actor, account.id, session=session)
+    return service.open_trader(actor, account.id, session=session, lake_path=lake_path)
 
 
 def open_portfolio_broker(
@@ -104,7 +106,9 @@ def open_portfolio_broker(
     account = AccountPortfolio.from_row(rows[0])
     if trader is not None:
         return trader(account)
-    return linked_trader(state, account, session=session, one_try=one_try)
+    return linked_trader(
+        state, account, session=session, one_try=one_try, lake_path=settings.lake.path
+    )
 
 
 def open_api_broker(

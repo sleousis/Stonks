@@ -67,7 +67,9 @@ class FundamentalsPhase(BackfillPhase):
     phase_id = "fundamentals"
     order = 40
     title = "Fundamentals, profiles and holdings"
-    batch_size = 5
+    # The statements of a batch are one write, whose time hardly depends on
+    # how many companies it holds.
+    batch_size = 25
     # a company reports once a quarter
     refresh_after = timedelta(days=90)
 

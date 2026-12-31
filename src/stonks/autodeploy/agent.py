@@ -23,6 +23,7 @@ from stonks.autodeploy.contract import (
     Blocker,
     CommitRef,
     ControlCommand,
+    ControlOutcome,
     DeployerInfo,
     DeployNotice,
     DeployPhase,
@@ -221,6 +222,11 @@ def build_parts(
     )
 
 
+def _verdict(record: HistoryRecord) -> tuple[ControlOutcome, str]:
+    ok = record.result in ("deployed", "rolled_back")
+    return "done" if ok else "failed", f"{record.result}: {record.reason or ''}".strip(": ")
+
+
 class Agent:
     def __init__(self, parts: Parts) -> None:
         self.p = parts
@@ -377,14 +383,56 @@ class Agent:
             instance.release()
 
     def recover(self) -> None:
+        """Finish what a crash, a reboot or an error left open, and answer
+        the command that asked for it."""
         done = self.p.pipeline.recover()
         if done is not None:
             self._after(done)
+        self._answer_interrupted()
+
+    def _answer_interrupted(self) -> None:
+        """A Roll back or Restart that was cut off never runs again (CD-34):
+        its outcome is what the recovery made of it."""
+        inbox = self.p.inbox
+        claimed = inbox.claimed()
+        if claimed is None or self.p.journal.open_deploy() is not None:
+            return
+        command = next((c for c in inbox.pending() if c.id == claimed), None)
+        if command is None:  # answered already
+            inbox.unclaim()
+            return
+        ran = next(
+            (
+                r
+                for r in self.p.history.recent()
+                if r.kind == command.action
+                and r.actor == command.actor
+                and r.started_at >= command.at
+            ),
+            None,
+        )
+        now = self.clock.now()
+        if ran is not None:
+            inbox.complete(command, *_verdict(ran), now)
+            return
+        inbox.complete(
+            command,
+            "failed",
+            "the deployer stopped before it changed anything; send it again if you still want it",
+            now,
+        )
 
     def tick(self) -> None:
         now = self.clock.now()
         self.blockers = []
+        claimed = self.p.inbox.claimed()
+        if claimed is not None:
+            self.recover()
+            if self.exit_code is not None:
+                return
         for command in self.p.inbox.pending():
+            if command.id == claimed and self.p.inbox.claimed() == claimed:
+                continue  # cut off, and another process still holds the lock
             self.handle(command)
             if self.exit_code is not None:
                 return
@@ -766,7 +814,7 @@ class Agent:
     def handle(self, command: ControlCommand) -> None:
         now = self.clock.now()
         inbox = self.p.inbox
-        holder = self.p.lock.holder()
+        holder = self.p.lock.blocking(now)
         if command.action in ("deploy_now", "rollback", "restart") and holder is not None:
             busy = LockBusy(holder)
             inbox.complete(command, "refused", str(busy), now)
@@ -802,21 +850,17 @@ class Agent:
                 now,
             )
         elif command.action == "rollback":
+            inbox.claim(command)
             outcome = self.p.pipeline.manual_rollback(command.actor, command.reason)
             self._complete_with(command, outcome, now)
         elif command.action == "restart":
+            inbox.claim(command)
             outcome = self.p.pipeline.restart(command.actor, command.reason)
             self._complete_with(command, outcome, now)
 
     def _complete_with(self, command: ControlCommand, outcome: Outcome, now: datetime) -> None:
         if isinstance(outcome, Done):
-            ok = outcome.record.result in ("deployed", "rolled_back")
-            self.p.inbox.complete(
-                command,
-                "done" if ok else "failed",
-                f"{outcome.record.result}: {outcome.record.reason or ''}".strip(": "),
-                now,
-            )
+            self.p.inbox.complete(command, *_verdict(outcome.record), now)
             self._after(outcome)
         else:
             self.p.inbox.complete(command, "refused", outcome.reason, now)

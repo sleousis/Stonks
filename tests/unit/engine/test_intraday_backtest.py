@@ -183,3 +183,12 @@ def test_needs_a_strategy(lake) -> None:
     config = IntradayBacktestConfig(start=DAYS[0], end=DAYS[-1], universe=TICKERS)
     with pytest.raises(ValueError, match="strateg"):
         IntradayBacktester([], broker(), lake, config)
+
+
+def test_a_run_says_where_its_time_went(lake) -> None:
+    """REQ-LEAD-SPEED-6, on the intraday driver too."""
+    _, report, _, _ = run_intraday(lake)
+    split = report.timing
+    assert split is not None
+    assert split.reading > 0 and split.scoring > 0 and split.orders > 0 and split.filling > 0
+    assert split.slowest is not None

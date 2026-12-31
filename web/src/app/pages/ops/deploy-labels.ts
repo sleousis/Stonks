@@ -2,7 +2,8 @@ import type { BrokerInfo, HistoryRecord, VersionView } from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
-import { isLiveBroker, realMoneyBooksRow } from '../orders/tick-confirm';
+import { tradesRealMoney } from '../../shared/governance';
+import { realMoneyBooksRow } from '../orders/tick-confirm';
 
 /** The deployer's phase in plain words (docs/design/auto-deploy.md section 6). */
 const PHASE_WORDS: Readonly<Record<string, string>> = {
@@ -124,7 +125,7 @@ export function liveImpactLine(broker: BrokerInfo | null): string {
     );
   }
   const books = broker.real_money_books ?? 0;
-  if (!isLiveBroker(broker)) {
+  if (!tradesRealMoney(broker)) {
     return t('No portfolio trades real money, so no live order is affected.');
   }
   const who =
@@ -143,19 +144,14 @@ export function withLiveImpact(options: ConfirmOptions, broker: BrokerInfo | nul
   return {
     ...options,
     message: `${options.message} ${liveImpactLine(broker)}`,
-    ...(restartTouchesLive(broker)
+    ...(broker && tradesRealMoney(broker)
       ? {
           ticket: {
             kind: t('Restart'),
             live: true,
-            lines: broker ? [realMoneyBooksRow(broker)] : [],
+            lines: [realMoneyBooksRow(broker)],
           },
         }
       : {}),
   };
-}
-
-/** True when a restart can touch real money: a live broker, a real-money portfolio or no answer. */
-export function restartTouchesLive(broker: BrokerInfo | null): boolean {
-  return broker !== null && isLiveBroker(broker);
 }

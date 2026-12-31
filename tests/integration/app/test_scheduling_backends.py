@@ -32,6 +32,7 @@ from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
 from tests.integration.app.conftest import API_TOKEN
+from tests.integration.app.live_books import live_book
 
 BASE = "http://127.0.0.1:8000"
 _HOP = {"content-length", "content-encoding", "transfer-encoding"}
@@ -360,3 +361,22 @@ def test_the_in_process_backend_reads_a_crashed_jobs_raw_error(services):
 
 def test_in_process_reruns_the_strategies_on_trial(settings, services):
     _check_trial_rerun(settings, InProcessExecutor(services))
+
+
+@pytest.mark.parametrize("backend", ["api", "in_process"])
+def test_the_gate_day_job_stores_the_real_money_record_while_the_server_holds_the_lake(
+    settings, request, backend
+):
+    if backend == "api":
+        ex = request.getfixturevalue("api_executor")
+    else:
+        ex = InProcessExecutor(request.getfixturevalue("services"))
+    pid = live_book(settings, "usr_owner", stages=("broker_paper", "live_small"))
+    ctx, _ = _ctx(settings, ex, "live_gate_days", date(2026, 4, 1))
+    with DuckDBLake(settings.lake.path):  # the server's own open connection
+        out = ex.execute(ctx)
+    assert out.status == "succeeded", out.detail
+    assert out.detail["real_money_records"] == 1
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql("SELECT portfolio_id, session_date FROM live_record_days")
+    assert [tuple(r) for r in rows] == [(pid, "2026-04-01")]

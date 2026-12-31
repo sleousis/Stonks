@@ -164,6 +164,8 @@ def test_the_band_sets_a_collared_limit_from_the_live_quote():
     assert b.limit_price == pytest.approx(50.0 * (1 - 0.01))
     assert b.quantity == 10.0
     assert all(x.adjusted_quantity == x.original_quantity for x in adj)
+    # the order still says it was decided as a market order (REQ-EXEC-ORD-16)
+    assert [(o.decision_context or {})["asked"] for o in kept] == [{"order_type": "market"}] * 2
 
 
 def test_the_band_clamps_an_existing_limit_but_never_loosens_it():

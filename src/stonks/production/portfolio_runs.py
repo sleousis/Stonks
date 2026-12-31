@@ -132,6 +132,24 @@ def _record(state: SqliteState, run: PortfolioRun) -> None:
     )
 
 
+def last_decided(state: SqliteState, portfolio_id: str, before: date) -> date | None:
+    """The newest day before ``before`` on which the portfolio's run could
+    trade: it did not fail, was not paused, its strategies were scored and no
+    full halt held it. ``None`` when there is no such run."""
+    if not runs_recorded(state):
+        return None
+    rows = state.sql(
+        f"SELECT MAX(as_of) AS day FROM {TABLE} r WHERE portfolio_id = ? AND as_of < ?"
+        " AND status IN ('ok', 'partial', 'noop') AND COALESCE(halted, '') <> 'all'"
+        # a run over one book keeps its summary at the top level
+        " AND NOT EXISTS (SELECT 1 FROM tick_runs t WHERE t.id = r.tick_id AND 'not_scored' IN ("
+        "json_extract(t.summary_json, '$.reason'),"
+        " json_extract(t.summary_json, '$.portfolios.\"' || r.portfolio_id || '\".reason')))",
+        [portfolio_id, before.isoformat()],
+    )
+    return date.fromisoformat(rows[0]["day"]) if rows[0]["day"] else None
+
+
 def list_runs(state: SqliteState, portfolio_id: str, *, limit: int = 100) -> list[PortfolioRun]:
     """The portfolio's runs, newest first."""
     rows = state.sql(
