@@ -50,3 +50,43 @@ def test_a_deputy_stops_everything_and_nothing_else(browse, stack, viewport, lif
 
     page.get_by_role("button", name="Sign out").click()
     expect(page).to_have_url(re.compile(r"/(login|landing)"))
+
+
+def test_the_deputy_practises_on_a_paper_portfolio(browse, stack, viewport):
+    """REQ-OPS-ABS-6: an admin asks, the deputy stops that one portfolio and
+    says what was unclear, and the admin reads it."""
+    email = f"{viewport}@e2e.test"
+    boss = sign_in(browse, fresh_person(stack, "admin", f"boss-{email}", "Ada"))
+    name = f"Practice {viewport}"
+    made = boss.api("POST", "/api/portfolios", data={"name": name})
+    assert made.ok, made.text()
+    book = made.json()["id"]
+
+    admin = boss.go("/ops/schedule")
+    card = admin.locator("app-deputy-practice-card")
+    card.scroll_into_view_if_needed()
+    card.get_by_label("Paper portfolio to stop").select_option(label=name)
+    card.get_by_role("button", name="Ask the deputy to practise").click()
+    expect(card.get_by_role("status")).to_contain_text("has not started yet")
+    boss.check_page("schedule-practice")
+    boss.check_touch_targets("schedule-practice")
+
+    helper = sign_in(browse, fresh_person(stack, "deputy", f"helper-{email}", "Dora"))
+    page = helper.page
+    practice = page.locator("app-deputy-practice")
+    practice.get_by_role("button", name="Start the practice").click()
+    helper.check_page("deputy-practice")
+    helper.check_touch_targets("deputy-practice")
+    practice.get_by_role("button", name="Stop the paper portfolio").click()
+    expect(practice.get_by_text("The paper portfolio is stopped.")).to_be_visible()
+    # everyone else still trades
+    expect(page.get_by_text("Trading is not stopped.")).to_be_visible()
+    practice.get_by_label("What was unclear?").fill("Which button came first?")
+    practice.get_by_role("button", name="Finish the practice").click()
+    expect(practice.get_by_text("The practice is finished")).to_be_visible()
+
+    halts = [h for h in boss.api("GET", "/api/halts").json()["items"] if h["active"]]
+    assert [h["scope"] for h in halts if h["portfolio_id"] == book] == ["portfolio"]
+    assert not [h for h in halts if h["scope"] == "global"]
+    boss.go("/ops/schedule")
+    expect(admin.locator("app-deputy-practice-card")).to_contain_text("Which button came first?")

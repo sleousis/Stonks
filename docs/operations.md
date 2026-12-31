@@ -372,9 +372,11 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `access_rates` (Sign-ups and failed sign-ins) | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
 | `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
 | `deputy` (Someone else can stop trading) | A warning while a portfolio trades real money and no active deputy with a second factor is named, or none signed in for this many days (REQ-OPS-ABS-1). It never names the person. | `deputy_sign_in_days` (90) |
+| `deputy_practice` (Practice stop) | A warning while a portfolio trades real money and the deputy never practised a stop on a paper portfolio, or not for this many days (REQ-OPS-ABS-6). | `deputy_practice_days` (365) |
 | `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 | `mail_domain` (Mail address setup) | A warning: the domain of `STONKS_SMTP_FROM` has no SPF, DKIM or DMARC record in DNS (REQ-QUAL-OPEN-26). Read in the background every 6 hours. A DNS failure never warns. No check while email is not set up. | [signup.md](signup.md) |
 | `power` (Power) | A warning: the machine runs on its battery or UPS, or `expect_power_backup` is on and the system sees none (REQ-QUAL-PORT-7). Connect the UPS by USB so the system sees it. | `expect_power_backup` (false), `STONKS_EXPECT_POWER_BACKUP` |
+| `disk_encryption` (Disk encryption) | A warning, for admins only: a disk that holds the market data or the state database is not encrypted, or its encryption is paused (REQ-QUAL-THR-3). Turn on BitLocker or device encryption in the Windows settings, and keep the recovery key away from the PC. Read in the background every 6 hours. No check where the machine cannot tell, such as inside a container. It never opens a halt. | none |
 | `notification_backlog` (Notifications waiting) | A notification has been due for more than N minutes. Rows held by quiet hours or a retry are not due yet. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_worker` (Notification sender) | No delivery worker ran for N minutes. A warning while nothing waits, and fine on a machine where none ever ran and nothing waits. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_dead` (Notifications given up) | A delivery went dead in the last 24 hours, counted per channel. Always a warning. | none |
@@ -410,6 +412,16 @@ Some parts of the app keep serving while they are slow or down. The report lists
 Each check waits at most 2 s and then serves its last result. `GET /api/health` adds only the `degraded` flag, from the last results, so the probe never waits on a check.
 
 **Slow reads.** The routes over a slow source (coverage, summaries, the health report, live risk and margin, the IB Gateways) answer within `[api] slow_read_wait_seconds` (3). A read that takes longer goes on in the background, once however many people ask. Meanwhile the route sends the last answer, up to an hour old, with its age in the `X-Stonks-Age-Seconds` header. With no answer yet it sends 503 `still_reading` with `Retry-After`. The console asks again by itself, and says when figures are old. The list is in `src/stonks/api/slow_reads.py`.
+
+### A damaged bar file
+
+A power cut or a failing disk can leave one Parquet bar file that nobody can read. It costs one ticker, not the whole update:
+
+- The other tickers keep their prices, and the daily run goes on for them. A book that holds the ticker fails its run, because it cannot be valued without a price. A strategy that reads the bars of all its tickers in one query has no new signals until the file is back.
+- `freshness:<ticker>` fails and says that a bar file is damaged. Like a ticker with no bars, it opens the operational halt, which stops new buys in every book and clears by itself once the file is back.
+- The next daily price update fetches the whole series of that ticker again and writes the file anew. The damaged file moves to `<lake dir>/bars/_damaged/`, so nothing is lost. You can delete it once the ticker is healthy.
+- When the source no longer has the whole year, the file stays where it is and the ticker keeps failing. Restore that one file from a backup (`lake/bars/interval=1d/ticker=<ticker>/year=<year>/`) while the app is stopped.
+- Intraday updates fetch only the last days, so they do not repair a file by themselves. Run a backfill or a lab run with `--ensure-data` over the whole year, or restore the file from a backup.
 
 ### A lake that does not open
 
@@ -638,7 +650,7 @@ uv run stonks backup prune
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. It also keeps the backup a deploy took until the new version has passed one full trading day ([deploy.md](deploy.md#5-upgrade)). A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
-Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. The index is written from the live store, and verify compares the files in the backup with it in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
+Parquet bars are millions of small files, so a backup copies them without opening them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. The index is written from the live store, and verify compares the files in the backup with it in one folder walk. Writers never change a bar file in place, so the size check covers all of them. Verify also decodes about 500 of them, others each time, to find files a disk or a power cut damaged. `stonks backup verify` and the Verify button name such a file and fail. The backup is still kept and can be restored, because the live store holds the same file and everything else in the backup is sound. The Parquet bar row count is not in the manifest, because counting would read every file.
 
 A backup job shows its steps in the console (state, lake, bar files, manifest, verify, prune) with counts. Cancel stops it within seconds, except during the single DuckDB copy of `lake.duckdb`. A cancelled or failed backup is renamed `<id>.deleting` and removed in the background. Pruned backups are removed the same way, so a backup is done as soon as it is checked and stored. The next backup goes on with any `.deleting` folder left behind, also in the background, and clears away the `<id>.partial` folder of a run that a crash or a forced restart cut off. Neither is ever listed. The `stonks backup backup` command waits for the removal, because it ends after it.
 
@@ -1961,6 +1973,16 @@ A restore after a lost machine needs the backup keys (`STONKS_BACKUP_KEYS`), the
 - For something this install does not use, write "not used".
 - The `key_locations` check warns until all three are recorded, and asks for a new confirmation every 365 days (`[production.health] key_location_confirm_days`).
 - The record is in the app, so it is gone while the app is down. Keep a paper copy with the printed [owner-away page](runbooks/owner-away.md).
+
+### The deputy's practice
+
+Once a year the deputy stops one paper portfolio with the printed [owner-away page](runbooks/owner-away.md) alone (REQ-OPS-ABS-6).
+
+1. An admin picks one of their own paper portfolios under Practice stop on Schedule and backups. A portfolio that trades real money is refused.
+2. The deputy signs in and sees the practice under the real stop button. They start the clock, stop the paper portfolio and write what was unclear. They never see which portfolio it is.
+3. The admin reads the day, the time and the words on the same page, and resumes the portfolio on the Halts page. The deputy cannot.
+
+`GET /api/deputy-practice/history` holds every practice (state table `deputy_practices`). The `deputy_practice` health check warns while a portfolio trades real money and no practice was finished for 365 days.
 
 ### A trader away from real money
 

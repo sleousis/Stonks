@@ -13,10 +13,10 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.ingest.redact import REDACTED, redact_secrets
 from stonks.notify.base import Notification, Notifier
 from stonks.store.state import SqliteState
@@ -54,7 +54,7 @@ class StoreNotifier(Notifier):
                     redact_text(notification.title, secrets),
                     redact_text(notification.message, secrets),
                     json.dumps(context, sort_keys=True),
-                    datetime.now(UTC).isoformat(timespec="seconds"),
+                    SYSTEM_CLOCK.now().isoformat(timespec="seconds"),
                 ],
             )
 

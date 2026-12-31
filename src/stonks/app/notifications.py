@@ -566,6 +566,11 @@ class NotificationsAppService:
         with self._state() as state:
             notify.remove_push_subscription(state, scope, device_id)
 
+    def restore_device(self, scope: Scope, device_id: str) -> PushDeviceView:
+        """Turn a device you just removed back on (Undo, REQ-UX-SAFE-9)."""
+        with self._state() as state:
+            return _device(notify.restore_push_subscription(state, scope, device_id))
+
     def devices(self, scope: Scope) -> list[PushDeviceView]:
         with self._state() as state:
             return [_device(d) for d in notify.list_push_subscriptions(state, scope)]

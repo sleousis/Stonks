@@ -20,7 +20,7 @@ import { NavState } from './nav';
 import { NAV_ITEMS, type NavItem, navItemVisible, navViewer } from './nav-items';
 import { LANGUAGES } from '../core/i18n/language';
 import { LanguageService } from '../core/i18n/language.service';
-import { msg } from '../core/i18n/translate';
+import { msg, t } from '../core/i18n/translate';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 const ROLE_LABEL: Readonly<Record<Role, string>> = {
@@ -364,7 +364,8 @@ export class AccountMenu {
   protected readonly role = computed(() => {
     const me = this.session.me();
     if (!me) return '';
-    return ROLE_LABEL[me.role] + (me.via === 'session' ? '' : ', API token');
+    const role = t(ROLE_LABEL[me.role]);
+    return me.via === 'session' ? role : t('{role}, API token', { role });
   });
 
   /** The line under the name: a viewer reads what the role means. */

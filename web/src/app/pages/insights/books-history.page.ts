@@ -1,12 +1,6 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  linkedSignal,
-  resource,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 
+import { queryPage } from '../../core/router/url-state';
 import { CashFlowsService } from '../../api/cash-flows.service';
 import type { BookChange, BooksEntryView } from '../../api/models';
 import { MONEY_MASK, humanizeTag, moneyHidden } from '../../core/format/format';
@@ -152,10 +146,7 @@ export class BooksHistoryPage {
     this.book() === 'ready' ? (this.ctx.current()?.id ?? null) : null,
   );
   protected readonly pageSize = PAGE;
-  protected readonly offset = linkedSignal({
-    source: () => this.portfolioId(),
-    computation: () => 0,
-  });
+  protected readonly offset = queryPage('page', PAGE, () => this.portfolioId());
   protected readonly history = resource({
     params: () => {
       const id = this.portfolioId();

@@ -363,6 +363,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'While a portfolio trades real money, a deputy is named on the People page and has signed in lately, so trading can be stopped when you are away.',
     ),
   },
+  deputy_practice: {
+    title: msg('Practice stop'),
+    meaning: msg(
+      'While a portfolio trades real money, the deputy practises once a year on a paper portfolio. Ask for it on Schedule and backups.',
+    ),
+  },
   key_locations: {
     title: msg('Where the keys are kept'),
     meaning: msg(
@@ -401,6 +407,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Power'),
     meaning: msg(
       'Whether the computer runs on mains power, and has a battery or UPS for a power cut.',
+    ),
+  },
+  disk_encryption: {
+    title: msg('Disk encryption'),
+    meaning: msg(
+      'Whether the disks that hold your data are encrypted, so nobody can read them without your key.',
     ),
   },
   notification_backlog: {
@@ -545,6 +557,9 @@ export function plainDetail(check: HealthCheckView): string {
   let m: RegExpExecArray | null;
   if (isFreshness(check.name) || check.name === 'freshness') {
     if (d === 'no daily bars') return t('No daily prices stored yet.');
+    if (d.startsWith('a stored price file is damaged')) {
+      return t('A stored price file is damaged. The next daily update fetches the prices again.');
+    }
     if (d.startsWith(NO_DATA_YET)) return t('No data yet. Next step: run the first data update.');
     if ((m = /^latest bar (\S+) \((\d+) sessions? missed/.exec(d))) {
       const n = Number(m[2]);
@@ -587,6 +602,12 @@ export function plainDetail(check: HealthCheckView): string {
     case 'lake_open':
       if (d === 'open') return t('The file is open.');
       break;
+    case 'disk_encryption':
+      return check.ok
+        ? t('The disks that hold your data are encrypted.')
+        : t(
+            'A disk that holds your data is not encrypted, or its encryption is paused. Turn on BitLocker or device encryption in the Windows settings.',
+          );
     case 'clock':
       if ((m = /^(\S+) s ahead of the time server/.exec(d))) {
         return t('Ahead of the time server by {n} s.', { n: m[1] });

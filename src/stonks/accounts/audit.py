@@ -15,6 +15,7 @@ from typing import Any
 from stonks.accounts.credential import Credential, current_credential, note_audit_row
 from stonks.accounts.models import AccountsError, AuditEntry
 from stonks.accounts.scope import Scope, owned_portfolio
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.state import SqliteState
 
 
@@ -102,4 +103,4 @@ def _shell(actor: str) -> Credential | None:
 
 
 def iso_now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return SYSTEM_CLOCK.now().isoformat(timespec="seconds")

@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.security.crypto import Sealed, SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
 
@@ -109,7 +110,7 @@ def rewrap(
 ) -> RewrapReport:
     """Seal every secret again under ``box``'s active key. One transaction
     per column; one audit row when anything changed (none in a dry run)."""
-    stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
+    stamp = (now or SYSTEM_CLOCK.now()).astimezone(UTC).isoformat(timespec="seconds")
     reports = [
         _rewrap_column(state, box, column, dry_run=dry_run, stamp=stamp)
         for column in (list(columns) if columns is not None else sealed_columns())

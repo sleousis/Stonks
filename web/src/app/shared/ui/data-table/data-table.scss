@@ -94,6 +94,18 @@ th {
   white-space: nowrap;
 }
 
+// A ticker with its instrument's name under it and Watch after it.
+.ticker-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+.ticker-main {
+  min-width: 0;
+}
+
 // Figures: mono, tabular.
 td.num {
   font-family: var(--font-mono);

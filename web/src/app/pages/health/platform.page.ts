@@ -175,6 +175,7 @@ interface Figure {
             <h2 id="services-title">{{ 'Services' | t }}</h2>
           </div>
           <app-data-table
+            urlKey="containers"
             [caption]="'Containers on this server' | t"
             [rows]="v.services"
             [columns]="columns"

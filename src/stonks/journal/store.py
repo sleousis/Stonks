@@ -15,9 +15,9 @@ import secrets
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Literal
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.state import SqliteState
 
 LabelKind = Literal["tag", "mistake"]
@@ -75,7 +75,7 @@ class TradeSnapshot:
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return SYSTEM_CLOCK.now().isoformat(timespec="seconds")
 
 
 def normalize_labels(labels: Iterable[str]) -> tuple[str, ...]:

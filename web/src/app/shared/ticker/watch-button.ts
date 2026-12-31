@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 
 import { SessionService } from '../../core/auth/session.service';
 import { msg, t } from '../../core/i18n/translate';
+import { ToastService } from '../../core/notify/toast.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { PermissionNote } from '../ui/permission-note';
@@ -14,17 +15,21 @@ import { PermissionNote } from '../ui/permission-note';
  * compact rows, where the page around them says it once.
  *
  *   <app-watch-button [ticker]="row.ticker" compact />
+ *   <app-watch-button [ticker]="row.ticker" icon />   in a table row
  */
 @Component({
   selector: 'app-watch-button',
   imports: [PermissionNote, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[attr.data-compact]': 'compact() ? "" : null' },
+  host: {
+    '[attr.data-compact]': 'compact() || icon() ? "" : null',
+    '[attr.data-icon]': 'icon() ? "" : null',
+  },
   template: `
     @if (allowed()) {
       <button
         type="button"
-        class="btn watch"
+        [class]="icon() ? 'watch icon-only' : 'btn watch'"
         [class.btn-compact]="compact()"
         [attr.aria-pressed]="watching()"
         [disabled]="busy()"
@@ -38,20 +43,22 @@ import { PermissionNote } from '../ui/permission-note';
             <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.6" />
           }
         </svg>
-        {{ watching() ? ('Watching' | t) : ('Watch' | t)
-        }}<span class="visually-hidden"> {{ ticker() }}</span>
+        <span [class.visually-hidden]="icon()">{{
+          watching() ? ('Watching' | t) : ('Watch' | t)
+        }}</span><span class="visually-hidden"> {{ ticker() }}</span>
       </button>
       <span class="visually-hidden" role="status">{{ said() }}</span>
-      @if (failed()) {
+      @if (failed() && !icon()) {
         <span class="failed" role="alert">{{
           'Your watchlist did not change. Try again.' | t
         }}</span>
       }
-    } @else if (!compact()) {
+    } @else if (!compact() && !icon()) {
       <app-permission-note permission="portfolio.manage" [action]="watchAction" />
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: inline-flex;
       align-items: center;
@@ -66,6 +73,40 @@ import { PermissionNote } from '../ui/permission-note';
       height: 14px;
       flex: none;
     }
+    // A row's own action: the 24px check or plus after the ticker, a full
+    // 44px press area on touch without making the row taller.
+    .icon-only {
+      display: inline-grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--r-ctl);
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+
+      &:hover {
+        background: var(--hover);
+        color: var(--ink);
+      }
+
+      &[aria-pressed='true'] {
+        color: var(--accent);
+      }
+
+      &[disabled] {
+        cursor: default;
+        opacity: 0.5;
+      }
+
+      @include bp.coarse {
+        width: var(--touch-min);
+        height: var(--touch-min);
+        margin: calc((24px - var(--touch-min)) / 2);
+      }
+    }
     .failed {
       font-size: var(--text-sm);
       color: var(--warn);
@@ -77,7 +118,11 @@ export class WatchButton {
   /** The 32px row size, for tables and lists. */
   readonly compact = input(false, { transform: (v: boolean | '') => v === '' || v });
 
+  /** Only the plus or the check, for a ticker inside a table row. */
+  readonly icon = input(false, { transform: (v: boolean | '') => v === '' || v });
+
   private readonly session = inject(SessionService);
+  private readonly toasts = inject(ToastService);
   private readonly lists = inject(WatchlistContextService);
 
   protected readonly watchAction = msg('Watch');
@@ -109,6 +154,8 @@ export class WatchButton {
       );
     } catch {
       this.failed.set(true);
+      // A row has no room for a sentence.
+      if (this.icon()) this.toasts.error(t('Your watchlist did not change. Try again.'));
     } finally {
       this.busy.set(false);
     }
