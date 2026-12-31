@@ -69,7 +69,7 @@
                     form="receipt"
                     [tone]="checkPill[checkState(c)].tone"
                   />
-                  <span class="check-detail">{{ c.detail | t }}</span>
+                  <span class="check-detail">{{ checkDetail(c.detail) }}</span>
                 </li>
               }
             </ul>

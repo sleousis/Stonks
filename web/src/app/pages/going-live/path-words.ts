@@ -1,5 +1,6 @@
 import type { PathItemView } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
+import { checkLabel } from '../../shared/live-stages';
 import type { StepLink } from './going-live-steps';
 
 /** Each gate's name in console words, by its key (the server's title otherwise). */
@@ -50,6 +51,8 @@ export const PATH_SENTENCES: readonly string[] = [
   msg('Open the stage to see what each check needs.'),
 ];
 
+const STILL_NEEDED = 'Still needed: ';
+
 /** The one action that clears a gate, except for the admin's own commands. */
 function pathAction(item: PathItemView): string {
   if (!item.action || item.state === 'done') return '';
@@ -73,6 +76,12 @@ export function pathDetail(item: PathItemView): string {
     });
   } else if (item.key === 'recent_replay' && item.state === 'done' && item.value) {
     where = t('The last {n} sessions replay without a problem.', count);
+  } else if (item.key.startsWith('stage_') && item.detail.startsWith(STILL_NEEDED)) {
+    // The server lists its checks by name: say them as the stage card does.
+    const checks = item.detail.slice(STILL_NEEDED.length).replace(/\.$/, '').split(', ');
+    where = t('Still needed: {checks}.', {
+      checks: checks.map((c) => checkLabel(c.replaceAll(' ', '_'))).join(', '),
+    });
   } else if (item.key.startsWith('stage_') && item.state === 'later') {
     where = t('Comes after the stage before it.');
   }

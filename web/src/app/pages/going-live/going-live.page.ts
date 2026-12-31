@@ -839,12 +839,20 @@ export class GoingLivePage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
+  /** The link this page has already gone to. */
+  private arrived: string | null = null;
+
   constructor() {
     void this.ctx.load();
-    // Arriving with a fragment: its section renders only after the reads.
+    // Arriving with a fragment: its section renders only after the reads, and
+    // the steps above it push it down. Once per link, so a later read of the
+    // steps never moves the page.
     effect(() => {
       const id = this.fragment();
-      if (id && (foldOf(id) !== 'settings' || this.stageLoaded())) untracked(() => this.reveal(id));
+      if (id === this.arrived || !(this.path.hasValue() || this.path.error())) return;
+      if (id && foldOf(id) === 'settings' && !this.stageLoaded()) return;
+      this.arrived = id;
+      if (id) untracked(() => this.reveal(id));
     });
   }
 

@@ -34,6 +34,14 @@ describe('path words', () => {
     );
   });
 
+  it('names what a stage still needs as the stage card does', () => {
+    const item = {
+      ...gate('stage_live_small'),
+      detail: 'Still needed: paper days, account profile set.',
+    };
+    expect(pathDetail(item)).toMatch(/^Still needed: Paper days done, Account profile saved\./);
+  });
+
   it('never claims a replay that did not run', () => {
     const off = { ...gate('recent_replay'), value: null, detail: 'The replay is switched off.' };
     expect(pathDetail(off)).toBe('The replay is switched off.');

@@ -113,16 +113,17 @@ export function failReason(c: GoLiveCheckView, source?: GoLiveReport['source']):
   if (known && sinceApproval(source)) {
     const values = { value: count(c.value), limit: count(c.limit) };
     if (c.name === 'min_days') {
-      return t(
-        'Since its approval it traded on {value} days, and the check asks for {limit}.',
-        values,
-      );
+      return c.value === 1
+        ? t('Since its approval it traded on 1 day, and the check asks for {limit}.', values)
+        : t(
+            'Since its approval it traded on {value} days, and the check asks for {limit}.',
+            values,
+          );
     }
     if (c.name === 'min_trades') {
-      return t(
-        'Since its approval it made {value} trades, and the check asks for {limit}.',
-        values,
-      );
+      return c.value === 1
+        ? t('Since its approval it made 1 trade, and the check asks for {limit}.', values)
+        : t('Since its approval it made {value} trades, and the check asks for {limit}.', values);
     }
     if (c.name === 'max_drawdown') {
       return t('Its worst drop since approval, {value}, is deeper than the {limit} allowed.', {

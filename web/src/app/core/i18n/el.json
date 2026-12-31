@@ -4024,7 +4024,8 @@
   "No system alerts": "Δεν υπάρχουν ειδοποιήσεις συστήματος",
   "No system checks": "Κανένας έλεγχος συστήματος",
   "No tag": "Χωρίς ετικέτα",
-  "no TCA gap interval yet (needs two orders with a cost estimate)": "δεν υπάρχει ακόμα διάστημα απόκλισης κόστους (χρειάζονται δύο εντολές με εκτίμηση κόστους)",
+  "no check against the broker yet": "δεν έγινε ακόμα έλεγχος με τον χρηματιστή",
+  "it needs two orders with a cost estimate first": "χρειάζεται πρώτα δύο εντολές με εκτίμηση κόστους",
   "No term matches \"{query}\". Try a shorter word.": "Κανένας όρος δεν ταιριάζει με «{query}». Δοκιμάστε μια πιο σύντομη λέξη.",
   "No test book days yet. Both get a value after the next trading run.": "Καμία ημέρα δοκιμαστικού βιβλίου ακόμη. Και τα δύο παίρνουν αξία μετά τον επόμενο κύκλο συναλλαγών.",
   "No test book decisions yet": "Καμία απόφαση δοκιμαστικού βιβλίου ακόμη",
@@ -12506,6 +12507,8 @@
   "You can follow it now: Alerts only sends its signals, and Paper starts to trade once it is approved.": "Μπορείτε να την ακολουθήσετε από τώρα: το Μόνο ειδοποιήσεις στέλνει τα σήματά της και το Εικονικά αρχίζει συναλλαγές μόλις εγκριθεί.",
   "Approved: it trades for the people who follow it.": "Εγκεκριμένη: κάνει συναλλαγές για όσους την ακολουθούν.",
   "It stops trading for the people who follow it on Paper or above, and Alerts only goes on. Its test book keeps deciding on every run. Positions it already holds are not closed.": "Σταματά τις συναλλαγές για όσους την ακολουθούν σε Εικονικά ή πάνω, ενώ το Μόνο ειδοποιήσεις συνεχίζει. Το δοκιμαστικό της βιβλίο συνεχίζει να αποφασίζει σε κάθε κύκλο. Οι θέσεις που έχει ήδη δεν κλείνουν.",
+  "Since its approval it traded on 1 day, and the check asks for {limit}.": "Από την έγκρισή της έκανε συναλλαγές σε 1 ημέρα και ο έλεγχος ζητά {limit}.",
+  "Since its approval it made 1 trade, and the check asks for {limit}.": "Από την έγκρισή της έκανε 1 συναλλαγή και ο έλεγχος ζητά {limit}.",
   "Since its approval it traded on {value} days, and the check asks for {limit}.": "Από την έγκρισή της έκανε συναλλαγές σε {value} ημέρες και ο έλεγχος ζητά {limit}.",
   "Since its approval it made {value} trades, and the check asks for {limit}.": "Από την έγκρισή της έκανε {value} συναλλαγές και ο έλεγχος ζητά {limit}.",
   "Its worst drop since approval, {value}, is deeper than the {limit} allowed.": "Η μεγαλύτερη πτώση της από την έγκριση, {value}, είναι βαθύτερη από το επιτρεπτό {limit}."

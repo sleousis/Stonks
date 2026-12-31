@@ -14,6 +14,7 @@ import {
   goLiveReport,
   isHoldDialog,
 } from '../../../testing/status-dialog';
+import { flowSummary } from '../../../testing/flow-fixtures';
 import { makeDraft } from '../../../testing/studio-fixtures';
 import { DraftShip } from './draft-ship';
 
@@ -97,6 +98,41 @@ describe('DraftShip', () => {
     req.flush(registered('shadow'));
     await tick();
     expect(emitted.at(-1)?.strategy_status).toBe('shadow');
+  });
+
+  it('reads what the newest test found, which its list leaves out (U-18)', async () => {
+    setup(makeDraft());
+    const job = {
+      id: 'job_q',
+      kind: 'backtest',
+      status: 'succeeded',
+      progress: 1,
+      params: {},
+      created_at: '2026-12-31T06:00:00Z',
+      finished_at: '2026-12-31T06:01:00Z',
+      result: null,
+    };
+    (await nextRequest(controller, JOBS)).flush({
+      backtest: { job, request: {}, rules_changed: false, quick: { names: 4, own: [], years: 5 } },
+      lab_run: null,
+    });
+    const summary = flowSummary();
+    (await nextRequest(controller, '/api/jobs/job_q')).flush({
+      ...job,
+      result: {
+        summary: {
+          ...summary,
+          verdict: { ...summary.verdict, code: 'too_few' },
+          next: { ...summary.next, code: 'longer' },
+        },
+      },
+    });
+    await tick(2);
+    fixture.detectChanges();
+    const stand = el.querySelector('.stand')!;
+    expect(stand.textContent).toContain('Too few trades to judge.');
+    expect(stand.textContent).toContain('Quick test');
+    expect(buttonNamed(LIFECYCLE.paper.label).classList).not.toContain('btn-primary');
   });
 
   it('carries the test verdict and what to do first, before the button (U-18)', async () => {

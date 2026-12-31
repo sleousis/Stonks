@@ -25,7 +25,7 @@ const ON_BUILD = new Set<FlowNext['code']>(['loosen', 'change_one']);
 /** Steps that come after a good test: nothing stands before the trial. */
 const AFTER = new Set<FlowNext['code']>(['trial', 'follow']);
 
-interface TestResult {
+export interface TestResult {
   summary?: FlowResultView | null;
   robustness?: 'survived' | 'did_not_survive';
 }
@@ -38,10 +38,16 @@ function endedAt(run: DraftJob): string {
   return run.job.finished_at ?? run.job.created_at;
 }
 
-export function testStand(jobs: DraftJobs): TestStand {
+/** The test that finished last, a lab run or a backtest. */
+export function newestTest(jobs: DraftJobs): DraftJob | null {
   const backtest = done(jobs.backtest);
   const lab = done(jobs.lab_run);
-  const newest = lab && (!backtest || endedAt(lab) >= endedAt(backtest)) ? lab : backtest;
+  return lab && (!backtest || endedAt(lab) >= endedAt(backtest)) ? lab : backtest;
+}
+
+/** `result` is the newest test's own: the list of a draft's jobs leaves it out. */
+export function testStand(jobs: DraftJobs, result: TestResult | null): TestStand {
+  const newest = newestTest(jobs);
   if (!newest) {
     return {
       ready: false,
@@ -57,10 +63,13 @@ export function testStand(jobs: DraftJobs): TestStand {
       },
     };
   }
-  const result = (newest.job.result ?? {}) as TestResult;
   const base = {
     source:
-      newest === lab ? ('lab' as const) : newest.quick ? ('quick' as const) : ('backtest' as const),
+      newest === jobs.lab_run
+        ? ('lab' as const)
+        : newest.quick
+          ? ('quick' as const)
+          : ('backtest' as const),
     finishedAt: endedAt(newest),
   };
   if (newest.rules_changed) {
@@ -75,7 +84,7 @@ export function testStand(jobs: DraftJobs): TestStand {
       },
     };
   }
-  if (result.robustness === 'did_not_survive') {
+  if (result?.robustness === 'did_not_survive') {
     return {
       ...base,
       ready: false,
@@ -87,7 +96,7 @@ export function testStand(jobs: DraftJobs): TestStand {
       },
     };
   }
-  const summary = result.summary;
+  const summary = result?.summary;
   if (!summary) return { ...base, ready: true, verdict: t('Its last test finished.'), first: null };
   const code = summary.next.code;
   const words = NEXT_TEXTS[code] as { step: string; reason: string } | undefined;

@@ -1,7 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input, output } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
@@ -238,6 +238,24 @@ describe('GoingLivePage', () => {
     // No real money yet: a PAPER stamp and no brass.
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('PAPER');
     expect(el.querySelector('ol.open-steps')!.classList).not.toContain('live');
+  });
+
+  it('goes to the section a link names once the steps above it are there', async () => {
+    const went: string[] = [];
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      went.push(this.id);
+    };
+    try {
+      await TestBed.inject(Router).navigate(['/going-live'], { fragment: 'limits' });
+      const el = await render();
+      expect(went).toEqual([]);
+      await answerBroker();
+      expect(el.querySelector<HTMLDetailsElement>('#limits-fold')!.open).toBe(true);
+      expect(went).toEqual(['limits']);
+    } finally {
+      Element.prototype.scrollIntoView = scroll;
+    }
   });
 
   it('opens the fold a step leads into', async () => {

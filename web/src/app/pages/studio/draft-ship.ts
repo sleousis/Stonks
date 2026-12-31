@@ -14,6 +14,7 @@ import { RouterLink } from '@angular/router';
 
 import type { Draft, TrialCheckView } from '../../api/models';
 import { StrategiesService } from '../../api/strategies.service';
+import { JobsApiService } from '../../api/jobs-api.service';
 import { StudioService } from '../../api/studio.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SystemService } from '../../api/system.service';
@@ -29,7 +30,7 @@ import { demoteOptions, followerBooks, promoteThroughGate } from '../../shared/g
 import { LIFECYCLE, ON_TRIAL_RULE } from '../../shared/governance-labels';
 import { formatDate } from '../../core/format/format';
 import { say } from './flow/flow-model';
-import { testStand } from './last-test';
+import { type TestResult, newestTest, testStand } from './last-test';
 import { StageBar } from '../strategies/stage-bar';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
@@ -68,6 +69,7 @@ type Stage = 'draft' | 'shadow' | 'active' | 'retired';
 })
 export class DraftShip {
   private readonly studio = inject(StudioService);
+  private readonly jobsApi = inject(JobsApiService);
   private readonly strategies = inject(StrategiesService);
   private readonly dialog = viewChild.required(StatusChangeDialog);
   private readonly confirm = inject(ConfirmService);
@@ -128,11 +130,15 @@ export class DraftShip {
       this.shown() && this.stage() === 'draft' && this.canTrial()
         ? { id: this.draft().id, at: this.draft().updated_at }
         : undefined,
-    loader: ({ params }) => this.studio.jobs(params.id),
+    loader: async ({ params }) => {
+      const jobs = await this.studio.jobs(params.id);
+      const run = newestTest(jobs);
+      // The list says which tests there are, never what they found.
+      const found = run ? (await this.jobsApi.get(run.job.id)).result : null;
+      return testStand(jobs, (found as TestResult | null) ?? null);
+    },
   });
-  protected readonly stand = computed(() =>
-    this.tests.hasValue() ? testStand(this.tests.value()) : null,
-  );
+  protected readonly stand = computed(() => (this.tests.hasValue() ? this.tests.value() : null));
   protected readonly testsFailed = computed(() => !!this.tests.error());
   /** "Quick test, Dec 31, 2026." */
   protected readonly standSource = computed(() => {

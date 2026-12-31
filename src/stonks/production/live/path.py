@@ -404,6 +404,13 @@ def _paper_sessions(
     )
 
 
+def _said(detail: str) -> str:
+    """A check's own words as a sentence. The command after the colon is the
+    admin's, and the item's action names it (U-15)."""
+    fact = detail.split(": ")[0]
+    return f"{fact[:1].upper()}{fact[1:]}."
+
+
 def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
     title = "Stop trading drill"
     if passed_gate or check.passed:
@@ -415,7 +422,7 @@ def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
         "kill_switch_drill",
         title,
         "waiting",
-        f"{check.detail[:1].upper()}{check.detail[1:]}.",
+        _said(check.detail),
         "Your admin runs the Stop trading drill (stonks halts drill).",
         "admin",
         value=check.value,

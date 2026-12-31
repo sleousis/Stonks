@@ -36,6 +36,7 @@ import {
   checkState,
   dirtyReasons,
   lowerStages,
+  stageText,
   stageWords,
 } from '../../shared/live-stages';
 import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
@@ -135,6 +136,8 @@ export class LiveStageCard {
   protected readonly reasonMax = REASON_MAX;
   protected readonly words = stageWords;
   protected readonly checkLabel = checkLabel;
+  /** A check's own words, with the stage in the console's words (U-15). */
+  protected readonly checkDetail = (text: string) => stageText(t(text));
   protected readonly checkState = checkState;
   protected readonly checkWords = CHECK_STATE_WORDS;
   protected readonly checkPill = CHECK_STATE_PILL;

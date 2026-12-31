@@ -143,6 +143,8 @@ def test_broker_paper_shows_its_sessions_drill_and_allocation(state):
     assert items["broker_paper_sessions"].state == "todo"
     assert items["broker_paper_sessions"].required == SETTINGS.min_broker_paper_sessions
     assert items["kill_switch_drill"].state == "waiting"
+    # Plain words: the command is the admin's, in the action (U-15).
+    assert items["kill_switch_drill"].detail == "No passing Stop trading drill yet."
     # REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8: the rehearsals wait for the person at the PC
     assert items["rehearsals"].state == "waiting" and items["rehearsals"].place == "admin"
     assert "weekly re-authentication" in items["rehearsals"].detail
