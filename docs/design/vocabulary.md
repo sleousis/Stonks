@@ -331,6 +331,7 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Quiet hours | Hours when alerts wait for a morning summary. Only halts, rejected orders, drift and failures on a real-money portfolio come through. |
 | Fill alert | "Order filled" on a real-money portfolio. Paper fills never alert; they show in the daily summary. |
 | Briefing | The assistant's morning note. Its own alert kind, apart from system alerts. |
+| Task | A question the assistant asks for you on a schedule. A Job is work the server does. |
 | Once, Every time | How often a price alert fires. Once (the default) turns the alert off after it fires. Every time waits a cooldown between firings. |
 | Ends on | The date after which a price alert stops checking. |
 | Clear feed | Hide every alert in your feed. Stonks keeps its own copy for the audit trail. |
@@ -482,6 +483,7 @@ The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). T
 | Stop trading | Διακοπή συναλλαγών |
 | Dry run | Δοκιμαστική εκτέλεση |
 | Backtest, Lab run | Ιστορική δοκιμή, Εκτέλεση εργαστηρίου |
+| Task (the assistant's) | Προγραμματισμένη ερώτηση |
 | Sweep, trial (one setting tried) | Σάρωση, παραλλαγή |
 | Robustness tests | Έλεγχοι αντοχής |
 | Fill | Εκτέλεση |

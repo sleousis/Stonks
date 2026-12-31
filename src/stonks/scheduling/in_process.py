@@ -572,7 +572,7 @@ def in_process_briefings(ctx: RunContext) -> JobOutcome:
 
     services = _executor(ctx).services
     kind = str(ctx.params.get("kind", "pre_open"))
-    view = anyio.run(services.briefings.run, services.asgi_app, kind, ctx.fire.as_of)
+    view = anyio.run(services.briefings.run, kind, ctx.fire.as_of)
     return briefing_outcome(view.model_dump(mode="json"))
 
 

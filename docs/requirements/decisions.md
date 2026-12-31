@@ -194,6 +194,14 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 | S10 | Real money is the full responsibility of each trader alone, who has been warned and accepted the risk notice. Admins have no part in it. Replaces S2 and ACCT13. | 2026-12-13 | REQ-ACCT-REG-20, REQ-OPS-ABS-5 |
 | FLOW18 | A trader opens the lockbox of their own strategy once, without an admin, and always sees how often they have opened those months. Replaces LAB2 for a person's own strategies. | 2026-12-14 | REQ-FLOW-HONEST-8, REQ-LAB-DATA-12 |
 
+## Repeated tasks for the assistant
+
+The owner asked for repeated tasks on 2026-12-24. The limits are the recommendation of [the study](../design/vibe-trading-study.md), lane 4A.
+
+| ID | Decision | Reason | Date | Changes |
+|---|---|---|---|---|
+| TASK1 | A person can save questions that the assistant repeats on a schedule, and such a task may send a notice when it ends. A person has about ten tasks, one switch pauses all of them, and nothing is sent when nothing changed. Tasks never place, draft or approve an order. | Setting up the task is the person's own act, so its notice is not a call to come back. All tasks share one graphics card. | 2026-12-24 | CHAT-SAFE-29, CHAT-TASK-1 to CHAT-TASK-6 |
+
 ## Visual strategy building: decided by Claude
 
 On 2026-12-14 the owner asked for visual strategy building in the Studio and asked Claude to decide. These are Claude's choices, not the owner's answers, and the owner can change any of them. The owner approved the plan on 2026-12-14. The reasons in full are in [visual-studio.md](../design/visual-studio.md).

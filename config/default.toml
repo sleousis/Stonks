@@ -1506,6 +1506,21 @@ person_seconds = 120.0
 # models, so a briefing starts no model switch (CHAT-MODEL-28).
 use_loaded_model = true
 
+[assistant.tasks]
+# Questions people save and repeat on a schedule (docs/assistant.md, "Tasks").
+# Each runs as a read-only chat turn of its own, one at a time.
+enabled = true
+max_per_person = 10
+# A run that could not start this long after its time is missed. The person
+# hears it once a day, and it is not caught up later.
+late_minutes = 60.0
+# The longest one run may take, its wait for the model included.
+run_minutes = 10.0
+# Runs kept per task for its history.
+keep_runs = 30
+# Answer with the loaded model, as for briefings (CHAT-MODEL-28).
+use_loaded_model = true
+
 [platform]
 # The console's Platform tab (admins, platform.read) reads the native platform
 # monitor on loopback (docs/monitoring.md). Its token is env only:

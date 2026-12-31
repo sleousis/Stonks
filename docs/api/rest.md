@@ -166,6 +166,13 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/assistant/skills/{skill_id}/versions` | Skill Versions | sign-in |  | list[[SkillVersionView](#skillversionview)] |
 | GET | `/api/assistant/starters` | List Starters | sign-in |  | list[[stonks__app__assistant_views__StarterView](#stonks__app__assistant_views__starterview)] |
 | GET | `/api/assistant/status` | Assistant Status | sign-in |  | [AssistantStatusView](#assistantstatusview) |
+| GET | `/api/assistant/tasks` | Get Tasks | sign-in |  | [TasksView](#tasksview) |
+| POST | `/api/assistant/tasks` | Create Task | `notifications.manage` | [TaskWrite](#taskwrite) | [TaskView](#taskview) |
+| PUT | `/api/assistant/tasks/pause` | Pause Tasks | `notifications.manage` | [TasksPause](#taskspause) | [TasksView](#tasksview) |
+| PUT | `/api/assistant/tasks/{task_id}` | Change Task | `notifications.manage` | [TaskWrite](#taskwrite) | [TaskView](#taskview) |
+| DELETE | `/api/assistant/tasks/{task_id}` | Delete Task | `notifications.manage` |  |  |
+| POST | `/api/assistant/tasks/{task_id}/run` | Run Task | `notifications.manage` |  | [TaskStarted](#taskstarted) |
+| GET | `/api/assistant/tasks/{task_id}/runs` | List Task Runs | sign-in |  | [TaskRunsView](#taskrunsview) |
 | GET | `/api/assistant/tool-results/{tool_call_id}` | Get Tool Result | sign-in |  | [ToolResultView](#toolresultview) |
 | GET | `/api/assistant/tools` | List Tools | sign-in |  | [ToolCatalogView](#toolcatalogview) |
 | POST | `/api/assistant/turns/{turn_id}/continue` | Continue Turn | `data.read` |  | [TurnAccepted](#turnaccepted) |
@@ -3657,6 +3664,17 @@ An object a chat created, and the chat to link back to (CHAT-TOOL-10).
 | `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
+
+### DailySchedule
+
+At a time of the person's own day, every day or on chosen days.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | time | yes |  |
+| `timezone` | string | yes |  |
+| `type` | "daily" | no |  |
+| `weekdays` | list[integer] \| null | no |  |
 
 ### DataCoverage
 
@@ -12896,6 +12914,17 @@ One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the dep
 | `quarter` | string | yes |  |
 | `window_days` | integer | yes |  |
 
+### SessionSchedule
+
+Around the open or the close of an exchange, on its trading days.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `anchor` | "open" \| "close" | no |  |
+| `calendar` | string | yes |  |
+| `offsetMinutes` | integer | no |  |
+| `type` | "session" | no |  |
+
 ### SessionTimesView
 
 | Field | Type | Required | Description |
@@ -14447,6 +14476,74 @@ Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds eac
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
 | `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning. |
+
+### TaskRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string \| null | yes |  |
+| `finishedAt` | date-time \| null | yes |  |
+| `id` | string | yes |  |
+| `manual` | boolean | yes |  |
+| `reason` | string \| null | yes |  |
+| `scheduledFor` | date-time | yes |  |
+| `startedAt` | date-time | yes |  |
+| `status` | "running" \| "told" \| "quiet" \| "failed" \| "missed" \| "stopped" | yes |  |
+
+### TaskRunsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[TaskRunView](#taskrunview)] | yes |  |
+
+### TaskStarted
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string | yes |  |
+
+### TaskView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `condition` | string \| null | yes |  |
+| `enabled` | boolean | yes |  |
+| `id` | string | yes |  |
+| `lastRun` | [TaskRunView](#taskrunview) \| null | yes |  |
+| `nextRunAt` | date-time \| null | yes |  |
+| `portfolioId` | string \| null | yes |  |
+| `question` | string | yes |  |
+| `schedule` | [DailySchedule](#dailyschedule) \| [SessionSchedule](#sessionschedule) | yes |  |
+| `title` | string | yes |  |
+
+### TaskWrite
+
+A task as the person sets it. A change sends the whole task again.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `condition` | string \| null | no |  |
+| `enabled` | boolean | no |  |
+| `portfolioId` | string \| null | no |  |
+| `question` | string | yes |  |
+| `schedule` | [DailySchedule](#dailyschedule) \| [SessionSchedule](#sessionschedule) | yes |  |
+| `title` | string | no |  |
+
+### TasksPause
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `paused` | boolean | yes |  |
+
+### TasksView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `calendars` | list[string] | yes |  |
+| `items` | list[[TaskView](#taskview)] | yes |  |
+| `limit` | integer | yes |  |
+| `paused` | boolean | yes |  |
 
 ### TaxActionView
 
