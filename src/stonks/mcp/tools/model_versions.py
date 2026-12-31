@@ -60,7 +60,12 @@ def register(t: ToolContext) -> None:
     async def get_model_version_history(strategy_id: StrategyId) -> dict[str, Any]:
         """A strategy's append-only version log (baseline, candidate, swap,
         reject, supersede, fail), with actor, reason and swap check result."""
-        return items(await t.get(f"/api/strategies/{seg(strategy_id)}/versions/history"))
+        return items(
+            await t.get(
+                f"/api/strategies/{seg(strategy_id)}/versions/history",
+                {"limit": 500},
+            )
+        )
 
     @server.tool(annotations=READ)
     async def list_model_candidates(limit: Limit = 100, offset: Offset = 0) -> dict[str, Any]:

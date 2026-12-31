@@ -20,6 +20,8 @@ from stonks.mcp.tools.common import (
     BarInterval,
     Confirm,
     IsoDate,
+    Limit,
+    Offset,
     Ticker,
     ToolContext,
     drop_none,
@@ -27,6 +29,7 @@ from stonks.mcp.tools.common import (
     items,
     seg,
 )
+from stonks.mcp.tools.jobs import MinNames
 
 FactorRef = Annotated[
     str,
@@ -163,6 +166,7 @@ def register(t: ToolContext) -> None:
                 ge=2, le=20, description="how many equal groups to split the ranked tickers into"
             ),
         ] = 5,
+        min_names: MinNames = 5,
     ) -> dict[str, Any]:
         """Queue a factor tear sheet: IC per horizon and by sector, asset
         class and size, returns per quantile, factor alpha and beta, a
@@ -180,6 +184,7 @@ def register(t: ToolContext) -> None:
                 "horizons": horizons,
                 "every_bars": every_bars,
                 "n_quantiles": n_quantiles,
+                "min_names": min_names,
             }
         )
         return await t.post("/api/factors/tearsheets", body)
@@ -211,6 +216,7 @@ def register(t: ToolContext) -> None:
                 description="what cash is counted in; refused when the names trade in another",
             ),
         ] = None,
+        min_names: MinNames = 5,
     ) -> dict[str, Any]:
         """Queue a rank test: the names in buckets by the factor or ranking
         system on each decision bar, each bucket a book after costs. Up to
@@ -229,6 +235,7 @@ def register(t: ToolContext) -> None:
                 "benchmark": benchmark,
                 "cash": cash,
                 "currency": currency,
+                "min_names": min_names,
             }
         )
         return await t.post("/api/factors/rank-tests", body)
@@ -255,6 +262,15 @@ def register(t: ToolContext) -> None:
         q: Annotated[
             float, Field(gt=0, lt=1, description="the share of false finds to accept")
         ] = 0.1,
+        min_names: MinNames = 5,
+        every_bars: Annotated[int, Field(ge=1, description="sample every N bars")] = 5,
+        horizons: Annotated[
+            list[int] | None,
+            Field(
+                max_length=10,
+                description="every horizon to report, in bars; default [1, 5, 21, 63]",
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Queue a factor bench: many factors scored on one universe at once,
         each labelled alive, reversed, dead or n/a after a false discovery
@@ -273,14 +289,20 @@ def register(t: ToolContext) -> None:
                 "interval": interval,
                 "horizon": horizon,
                 "q": q,
+                "min_names": min_names,
+                "every_bars": every_bars,
+                "horizons": horizons,
             }
         )
         return await t.post("/api/factors/bench", body)
 
     @server.tool(annotations=READ)
-    async def list_ranking_systems() -> dict[str, Any]:
+    async def list_ranking_systems(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Your ranking systems, oldest first: weighted trees of factors."""
-        return items(await t.get(_RANKINGS, params={"limit": 500}))
+        return items(await t.get(_RANKINGS, params={"limit": limit, "offset": offset}))
 
     @server.tool(annotations=READ)
     async def get_ranking_system(
@@ -406,10 +428,13 @@ def register(t: ToolContext) -> None:
         return await t.post_or_job(path, body, f"{path}/jobs")
 
     @server.tool(annotations=READ)
-    async def list_ranking_models() -> dict[str, Any]:
+    async def list_ranking_models(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Your trained ranking models with their recipe and dated versions.
         Use a model's id as a factor in a ranking system."""
-        return items(await t.get(_MODELS, params={"limit": 500}))
+        return items(await t.get(_MODELS, params={"limit": limit, "offset": offset}))
 
     @server.tool(annotations=WRITE)
     async def create_ranking_model(

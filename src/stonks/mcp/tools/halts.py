@@ -14,7 +14,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, Limit, ToolContext, drop_none, items
+from stonks.mcp.tools.common import READ, Confirm, Limit, Offset, ToolContext, drop_none, items
 
 #: Stops new orders; engaging again returns the open switch.
 KILL = ToolAnnotations(
@@ -38,11 +38,15 @@ def register(t: ToolContext) -> None:
         include_cleared: Annotated[
             bool, Field(description="also list halts no longer in force")
         ] = False,
+        limit: Limit = 100,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Halts you can see, newest first: Stop trading, circuit-breaker
         trips (month loss, week loss, latched drawdown) and the operational
         halt. By default only those in force today."""
-        query = {"include_cleared": "true"} if include_cleared else None
+        query: dict[str, Any] = {"limit": limit, "offset": offset}
+        if include_cleared:
+            query["include_cleared"] = "true"
         return items(await t.get("/api/halts", params=query))
 
     @server.tool(annotations=READ)
@@ -50,13 +54,20 @@ def register(t: ToolContext) -> None:
         portfolio_id: Annotated[
             str | None, Field(description="one of your portfolios; default all of yours")
         ] = None,
+        offset: Offset = 0,
         limit: Limit = 20,
     ) -> dict[str, Any]:
         """The latest checks of your live portfolios against their brokers,
         newest first. Status clean, warn (an alert only), drift (opened the
         broker_drift halt and paused auto), outage (the day was skipped) or
         fault (auto paused)."""
-        query = drop_none({"portfolio_id": portfolio_id, "limit": limit})
+        query = drop_none(
+            {
+                "portfolio_id": portfolio_id,
+                "limit": limit,
+                "offset": offset,
+            }
+        )
         return items(await t.get("/api/reconcile/reports", params=query))
 
     @server.tool(annotations=READ)

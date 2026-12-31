@@ -15,8 +15,10 @@ from stonks.mcp.tools.common import (
     READ,
     PortfolioId,
     RouteRead,
+    Since,
     Ticker,
     ToolContext,
+    iso,
     register_route_reads,
 )
 
@@ -99,23 +101,37 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/insights/value-change", query)
 
     @server.tool(annotations=READ)
-    async def get_strategy_returns(portfolio_id: PortfolioId = None) -> dict[str, Any]:
+    async def get_strategy_returns(
+        portfolio_id: PortfolioId = None,
+        since: Since = None,
+    ) -> dict[str, Any]:
         """Each strategy one of your portfolios follows: its own
         time-weighted return, yearly return (over a year or more), Sharpe
         ratio and worst drop."""
-        return await t.get("/api/insights/strategy-returns", {"portfolio_id": portfolio_id})
+        return await t.get(
+            "/api/insights/strategy-returns", {"portfolio_id": portfolio_id, "since": iso(since)}
+        )
 
     @server.tool(annotations=READ)
     async def get_look_through(
         portfolio_id: PortfolioId = None,
         top: Annotated[int, Field(ge=1, le=100, description="single names to list")] = 20,
+        as_of: Annotated[
+            date | None,
+            Field(
+                description="YYYY-MM-DD; read the holdings lists known on this day; default today"
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Look-through exposure of one of your portfolios: each held fund
         (an ETF) split into what it holds, then summed by sector, country
         and single name. Your real Apple weight counts AAPL plus its share
         of SPY and QQQ. Funds without a holdings list stay whole, and a
         list older than 120 days is marked ``stale``."""
-        return await t.get("/api/insights/look-through", {"portfolio_id": portfolio_id, "top": top})
+        return await t.get(
+            "/api/insights/look-through",
+            {"portfolio_id": portfolio_id, "top": top, "as_of": iso(as_of)},
+        )
 
     @server.tool(annotations=READ)
     async def get_moves_together(
@@ -135,6 +151,16 @@ def register(t: ToolContext) -> None:
             Literal["3m", "6m", "1y", "3y", "5y"], Field(description="how far back")
         ] = "1y",
         as_of: Annotated[date | None, Field(description="last day; default today")] = None,
+        start: Annotated[
+            date | None, Field(description="YYYY-MM-DD; first day, instead of a period")
+        ] = None,
+        currency: Annotated[
+            str | None,
+            Field(
+                pattern=r"^[A-Za-z]{3}$",
+                description="currency of a watchlist or a list of tickers; default the one its names share",
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """What moves together and what carries the risk in one of your
         portfolios, a watchlist or a list of tickers. ``closest`` and
@@ -157,6 +183,10 @@ def register(t: ToolContext) -> None:
             body["basket"] = basket
         if as_of:
             body["as_of"] = as_of.isoformat()
+        if start:
+            body["start"] = start.isoformat()
+        if currency:
+            body["currency"] = currency
         return await t.post("/api/insights/together", body)
 
     @server.tool(annotations=READ)

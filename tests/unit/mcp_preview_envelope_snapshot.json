@@ -1755,7 +1755,8 @@
    "universe_id": "cheap_tech",
    "screen_id": "scr1",
    "mode": "rule",
-   "rebalance": "monthly"
+   "rebalance": "monthly",
+   "refresh": true
   },
   "warnings": [
    "stores a new universe definition and queues a refresh job"
@@ -1771,7 +1772,8 @@
    "universe_id": "cheap_tech",
    "screen_id": "scr1",
    "mode": "rule",
-   "rebalance": "monthly"
+   "rebalance": "monthly",
+   "refresh": true
   },
   "id": "s1",
   "name": "n",
@@ -1835,7 +1837,8 @@
    "universe_id": "cheap_tech",
    "screen_id": "scr1",
    "mode": "snapshot",
-   "rebalance": "monthly"
+   "rebalance": "monthly",
+   "refresh": true
   },
   "warnings": [
    "stores a new universe definition and queues a refresh job",
@@ -1852,7 +1855,8 @@
    "universe_id": "cheap_tech",
    "screen_id": "scr1",
    "mode": "snapshot",
-   "rebalance": "monthly"
+   "rebalance": "monthly",
+   "refresh": true
   },
   "id": "s1",
   "name": "n",
@@ -2285,7 +2289,8 @@
   "request": {
    "strategy_id": "s1",
    "mode": "paper",
-   "portfolio_id": "pf1"
+   "portfolio_id": "pf1",
+   "weight": 1.0
   },
   "warnings": [
    "s1 starts in paper mode for portfolio pf1"
@@ -2301,7 +2306,8 @@
    "sent": {
     "strategy_id": "s1",
     "mode": "paper",
-    "portfolio_id": "pf1"
+    "portfolio_id": "pf1",
+    "weight": 1.0
    },
    "id": "s1",
    "name": "n",

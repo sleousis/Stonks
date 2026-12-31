@@ -23,6 +23,7 @@ from stonks.mcp.tools.common import (
     drop_none,
     iso,
     items,
+    page_of_list,
     seg,
 )
 
@@ -57,9 +58,12 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def list_universes() -> dict[str, Any]:
+    async def list_universes(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Stored universes: id, kind, spec, last refresh and member count."""
-        return items(await t.get("/api/universes"))
+        return items(await t.get("/api/universes", {"limit": limit, "offset": offset}))
 
     @server.tool(annotations=READ)
     async def get_universe(universe_id: UniverseId) -> dict[str, Any]:
@@ -73,13 +77,17 @@ def register(t: ToolContext) -> None:
             IsoDate | None,
             Field(description="YYYY-MM-DD; the members on this day; default today (UTC)"),
         ] = None,
+        limit: Limit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Members of a universe on a date (default today's UTC date, and
         ``as_of_default`` is then true), point in time: names that later
-        died are members on the days they were listed."""
-        return await t.get(
+        died are members on the days they were listed. `count`
+        is all of them: page a long list with limit and offset."""
+        answer = await t.get(
             f"/api/universes/{seg(universe_id)}/members", drop_none({"as_of": iso(as_of)})
         )
+        return page_of_list(answer, "tickers", limit, offset)
 
     @server.tool(annotations=UNIVERSE_WRITE)
     async def create_universe(
@@ -145,10 +153,13 @@ def register(t: ToolContext) -> None:
         return await t.get(f"/api/universes/{seg(universe_id)}/coverage")
 
     @server.tool(annotations=READ)
-    async def list_universe_exchanges() -> dict[str, Any]:
+    async def list_universe_exchanges(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Exchanges our instruments name, with instrument counts, for an
         exchange universe's spec. The data source may list more."""
-        return await t.get("/api/universes/exchanges", {"limit": 500})
+        return await t.get("/api/universes/exchanges", {"limit": limit, "offset": offset})
 
     @server.tool(annotations=UNIVERSE_WRITE)
     async def update_universe(

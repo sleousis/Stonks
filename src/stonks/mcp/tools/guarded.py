@@ -101,6 +101,12 @@ def register(t: ToolContext) -> None:
         asset_class: Annotated[
             AssetClass | None, Field(description="trade this asset class only; default all")
         ] = None,
+        scoped: Annotated[
+            bool | None,
+            Field(
+                description="trade only the run's tickers and leave other holdings alone, not even selling them; default true when tickers or asset_class narrow the run"
+            ),
+        ] = None,
         reason: Reason = None,
     ) -> dict[str, Any]:
         """Queue one trading run (rank active strategies, then trade the winner).
@@ -114,6 +120,7 @@ def register(t: ToolContext) -> None:
                 "as_of": iso(as_of),
                 "tickers": tickers,
                 "asset_class": asset_class,
+                "scoped": scoped,
                 "reason": reason,
             }
         )

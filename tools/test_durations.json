@@ -1485,7 +1485,7 @@
   "tests/unit/test_mcp_contract.py": 12.2,
   "tests/unit/test_mcp_docs.py": 8.0,
   "tests/unit/test_mcp_guards.py": 4.1,
-  "tests/unit/test_mcp_ingest_parity.py": 2.3,
+  "tests/unit/test_mcp_route_parity.py": 2.3,
   "tests/unit/test_mcp_preview_envelope.py": 1.8,
   "tests/unit/test_mcp_principal.py": 1.2,
   "tests/unit/test_mcp_prompts.py": 4.0,

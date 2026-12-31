@@ -16,6 +16,8 @@ from stonks.mcp.tools.common import (
     READ,
     WRITE,
     BarInterval,
+    Limit,
+    Offset,
     PortfolioId,
     StrategyId,
     Ticker,
@@ -125,9 +127,12 @@ def register(t: ToolContext) -> None:
         return await t.get(f"/api/strategies/{seg(strategy_id)}/tearsheet")
 
     @server.tool(annotations=READ)
-    async def list_watchlists() -> dict[str, Any]:
+    async def list_watchlists(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Your watchlists (named ticker lists), oldest first."""
-        return items(await t.get("/api/watchlists", params={"limit": 500}))
+        return items(await t.get("/api/watchlists", params={"limit": limit, "offset": offset}))
 
     @server.tool(annotations=READ)
     async def get_watchlist(

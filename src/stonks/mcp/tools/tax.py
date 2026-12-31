@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from stonks.mcp.tools.common import READ, PortfolioId, ToolContext, drop_none, items
+from stonks.mcp.tools.common import READ, Limit, Offset, PortfolioId, ToolContext, drop_none, items
 
 Currency = Annotated[str, Field(pattern=r"^[A-Za-z]{3}$", description="ISO code, e.g. EUR")]
 
@@ -31,9 +31,18 @@ def register(t: ToolContext) -> None:
         sell_fill_id: Annotated[
             int | None, Field(description="only the picks of this sell (its fill id)")
         ] = None,
+        limit: Limit = 100,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """The specific lots each sell closes (used with lot method specific)."""
-        query = drop_none({"portfolio_id": portfolio_id, "sell_fill_id": sell_fill_id})
+        query = drop_none(
+            {
+                "portfolio_id": portfolio_id,
+                "sell_fill_id": sell_fill_id,
+                "limit": limit,
+                "offset": offset,
+            }
+        )
         return items(await t.get("/api/tax/lots/picks", query))
 
     @server.tool(annotations=READ)

@@ -109,6 +109,19 @@ Confirm = Annotated[
 StrategyStatus = Literal["active", "shadow", "retired"]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]
 AssetClass = Literal["equity", "crypto", "commodity", "bond"]
+#: The kinds of message Stonks sends.
+AlertCategory = Literal[
+    "signal",
+    "order",
+    "risk",
+    "system",
+    "price_alert",
+    "event_alert",
+    "screen_alert",
+    "briefing",
+    "fill",
+    "deploy",
+]
 #: A tuner name. Not a fixed list, so a new tuner (or a plugin) needs no
 #: edit here: ``list_lab_tuners`` names them and the API checks them.
 TunerName = Annotated[
@@ -278,6 +291,15 @@ def drop_none(body: dict[str, Any]) -> dict[str, Any]:
 def items(data: Any) -> Any:
     """Wrap a JSON list so a tool's structured output is always an object."""
     return {"items": data} if isinstance(data, list) else data
+
+
+def page_of_list(answer: dict[str, Any], key: str, limit: int, offset: int) -> dict[str, Any]:
+    """One page of the long list ``answer[key]``, for a route that gives it
+    whole: ``count`` is its full length, ``next_offset`` where to go on."""
+    rows = answer[key]
+    end = offset + limit
+    more = {"next_offset": end} if end < len(rows) else {}
+    return {**answer, key: rows[offset:end], "count": len(rows), **more}
 
 
 @dataclass(frozen=True)

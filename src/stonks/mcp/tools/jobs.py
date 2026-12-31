@@ -124,6 +124,23 @@ def _need_universe(universe: list[str] | None, universe_id: str | None) -> None:
         raise ToolError("give universe (tickers) or universe_id")
 
 
+TunerOptions = Annotated[
+    dict[str, Any] | None,
+    Field(
+        description="settings of the chosen tuner, checked by it (see list_lab_tuners), e.g. "
+        '{"grid_size": 7} for grid or {"sampler": "nsga2", "prune": true} for optuna'
+    ),
+]
+FillFrom = Annotated[
+    Literal["bars", "trades"],
+    Field(
+        description="trades: fill from stored trades and quotes where there are some "
+        "(intraday intervals only), beside the same test on bars alone"
+    ),
+]
+MinNames = Annotated[int, Field(ge=2, le=1000, description="skip a day with fewer names than this")]
+
+
 class _Options(BaseModel):
     """Lab-run option block. Unset fields are not sent, so the API's
     request models own the defaults and the bounds."""
@@ -184,6 +201,20 @@ class HeatmapOptions(_Options):
     )
 
 
+WalkForward = Annotated[
+    WalkForwardOptions | None,
+    Field(description="walk_forward test settings; add 'walk_forward' to survival_tests"),
+]
+Mcpt = Annotated[
+    McptOptions | None,
+    Field(description="permutation (MCPT) settings; add 'permutation' to survival_tests"),
+]
+Heatmap = Annotated[
+    HeatmapOptions | None,
+    Field(description="parameter heatmap around the tuned set (22.5)"),
+]
+
+
 def strategy_ref(
     strategy_id: str | None, class_path: str | None, params: dict[str, Any] | None
 ) -> dict[str, Any]:
@@ -239,13 +270,7 @@ def register(t: ToolContext) -> None:
         ] = None,
         benchmark: Benchmark = None,
         account_currency: AccountCurrency = None,
-        fill_from: Annotated[
-            Literal["bars", "trades"],
-            Field(
-                description="trades: fill from stored trades and quotes where there are some "
-                "(intraday intervals only), beside the same test on bars alone"
-            ),
-        ] = "bars",
+        fill_from: FillFrom = "bars",
     ) -> dict[str, Any]:
         """Queue a backtest of one strategy over typed tickers (universe) or a
         stored universe (universe_id) and a date window. Returns the job. Use
@@ -288,6 +313,7 @@ def register(t: ToolContext) -> None:
             Field(description="survival suite; server default when omitted"),
         ] = None,
         tuner: TunerName = "random",
+        tuner_options: TunerOptions = None,
         sampler: Annotated[
             SamplerName, Field(description="optuna tuner: tpe, nsga2 (Pareto over multi) or random")
         ] = "tpe",
@@ -315,22 +341,13 @@ def register(t: ToolContext) -> None:
         cost_model: LabCostModel = None,
         hypothesis: Hypothesis = None,
         premortem: Premortem = None,
-        walk_forward: Annotated[
-            WalkForwardOptions | None,
-            Field(description="walk_forward test settings; add 'walk_forward' to survival_tests"),
-        ] = None,
-        mcpt: Annotated[
-            McptOptions | None,
-            Field(description="permutation (MCPT) settings; add 'permutation' to survival_tests"),
-        ] = None,
+        walk_forward: WalkForward = None,
+        mcpt: Mcpt = None,
         test_options: TestOptions = None,
         benchmark: Benchmark = None,
         account_currency: AccountCurrency = None,
         embargo_bars: EmbargoBars = None,
-        heatmap: Annotated[
-            HeatmapOptions | None,
-            Field(description="parameter heatmap around the tuned set (22.5)"),
-        ] = None,
+        heatmap: Heatmap = None,
     ) -> dict[str, Any]:
         """Queue a lab run: tune a strategy class, fit, run the survival suite and
         give a pass/fail verdict. Returns the job; use wait_for_job for the result.
@@ -352,6 +369,7 @@ def register(t: ToolContext) -> None:
                 "end": iso(end),
                 "survival_tests": survival_tests,
                 "tuner": tuner,
+                "tuner_options": tuner_options,
                 "sampler": sampler if tuner == "optuna" else None,
                 "prune": prune or None,
                 "objective": objective,
@@ -399,6 +417,7 @@ def register(t: ToolContext) -> None:
             Field(description="survival suite for every strategy, the server default when omitted"),
         ] = None,
         tuner: TunerName = "random",
+        tuner_options: TunerOptions = None,
         objective: ObjectiveName = "sharpe",
         budget: Annotated[int, Field(ge=1, le=1000, description="tuner trials each")] = 20,
         train_ratio: Annotated[
@@ -421,6 +440,10 @@ def register(t: ToolContext) -> None:
         strict_preflight: StrictPreflight = None,
         hypothesis: Hypothesis = None,
         premortem: Premortem = None,
+        walk_forward: WalkForward = None,
+        mcpt: Mcpt = None,
+        test_options: TestOptions = None,
+        heatmap: Heatmap = None,
     ) -> dict[str, Any]:
         """Queue a sweep: a lab run of every strategy (or the ones named) on
         the same tickers or stored universe and window, ranked best first.
@@ -440,6 +463,7 @@ def register(t: ToolContext) -> None:
                 "preset": preset,
                 "survival_tests": survival_tests,
                 "tuner": tuner,
+                "tuner_options": tuner_options,
                 "objective": objective,
                 "budget": budget,
                 "train_ratio": train_ratio,
@@ -453,6 +477,10 @@ def register(t: ToolContext) -> None:
                 "strict_preflight": strict_preflight,
                 "hypothesis": hypothesis,
                 "premortem": premortem,
+                "walk_forward": walk_forward.body() if walk_forward else None,
+                "mcpt": mcpt.body() if mcpt else None,
+                "test_options": test_options,
+                "heatmap": heatmap.body() if heatmap else None,
             }
         )
         return await t.post("/api/lab/sweeps", body)
@@ -492,6 +520,7 @@ def register(t: ToolContext) -> None:
                 ge=2, le=20, description="how many equal groups to split the ranked tickers into"
             ),
         ] = 5,
+        min_names: MinNames = 5,
     ) -> dict[str, Any]:
         """Queue a signal IC analysis: does the strategy's estimate_return rank
         future returns across the universe? Reports mean IC, ICIR, HAC t-stat
@@ -508,6 +537,7 @@ def register(t: ToolContext) -> None:
                 "horizons": horizons,
                 "every_bars": every_bars,
                 "n_quantiles": n_quantiles,
+                "min_names": min_names,
             }
         )
         return await t.post("/api/lab/signal-ic", body)
@@ -522,13 +552,29 @@ def register(t: ToolContext) -> None:
             float | None,
             Field(ge=0.0, description="allowed score drift (default [lab.verify] tolerance)"),
         ] = None,
+        on_snapshot: Annotated[
+            bool, Field(description="rescore strategies on the data kept with them, not today's")
+        ] = False,
+        suite: Annotated[
+            bool,
+            Field(
+                description="also rerun every survival test and list those whose result changed (slow)"
+            ),
+        ] = False,
     ) -> dict[str, Any]:
         """Queue a rerun of lab results from their stored manifests: per
         target the stored and rerun objective score, whether it moved beyond
         the tolerance, and the tickers whose bars or corporate actions changed
         since (vendor restatements). Returns the job; use wait_for_job for the
         result. Research only: writes nothing."""
-        body = drop_none({"targets": targets, "tolerance": tolerance})
+        body = drop_none(
+            {
+                "targets": targets,
+                "tolerance": tolerance,
+                "on_snapshot": on_snapshot or None,
+                "suite": suite or None,
+            }
+        )
         return await t.post("/api/lab/verify", body)
 
     @server.tool(annotations=JOB_OPEN_WORLD)
