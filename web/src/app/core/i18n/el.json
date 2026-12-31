@@ -11927,7 +11927,7 @@
   "Stonks holds figures from later days. Pick a later day to see them.": "Το Stonks έχει στοιχεία από μεταγενέστερες ημέρες. Επιλέξτε μια πιο πρόσφατη ημέρα για να τα δείτε.",
   "These figures come with a data update that covers companies. Some companies have none.": "Αυτά τα στοιχεία έρχονται με μια ενημέρωση δεδομένων που καλύπτει εταιρείες. Ορισμένες εταιρείες δεν έχουν.",
   "Read these with care": "Διαβάστε τα με προσοχή",
-  "The figures for {dates} do not add up in our checks.": "Τα στοιχεία για {dates} δεν συμφωνούν στους ελέγχους μας.",
+  "The figures for {dates} do not add up in our latest checks.": "Τα στοιχεία για {dates} δεν συμφωνούν στους πιο πρόσφατους ελέγχους μας.",
   "Accounts of {ticker}": "Οικονομικές καταστάσεις: {ticker}",
   "Some were loaded after the day they were reported, so they may hold later corrections.": "Ορισμένα φορτώθηκαν μετά την ημέρα που δημοσιεύτηκαν, οπότε μπορεί να περιέχουν μεταγενέστερες διορθώσεις.",
   "Where no report day is given, the source did not say.": "Όπου δεν φαίνεται ημέρα δημοσίευσης, δεν την έδωσε η πηγή.",
@@ -11941,6 +11941,7 @@
   "Each row holds from the day Stonks first saw it. The source does not name the currency of the estimates. These are opinions, not advice.": "Κάθε γραμμή ισχύει από την ημέρα που την είδε πρώτη φορά το Stonks. Η πηγή δεν αναφέρει το νόμισμα των εκτιμήσεων. Είναι απόψεις, όχι συμβουλές.",
   "Largest holders of {ticker}": "Μεγαλύτεροι μέτοχοι: {ticker}",
   "Holders report weeks after the period ends, so they may have bought or sold since. The data provider gives only the largest ones.": "Οι μέτοχοι δηλώνουν εβδομάδες μετά το τέλος της περιόδου, οπότε μπορεί από τότε να αγόρασαν ή να πούλησαν. Ο πάροχος δεδομένων δίνει μόνο τους μεγαλύτερους.",
+  "Such reports are due 45 days after the period for institutions and 60 for funds. The day each one came out is not stored, so on a past day they count from then.": "Τέτοιες εκθέσεις πρέπει να δημοσιευτούν 45 ημέρες μετά το τέλος της περιόδου για τους θεσμικούς επενδυτές και 60 για τα αμοιβαία κεφάλαια. Η ημέρα που βγήκε η καθεμία δεν αποθηκεύεται, οπότε για μια παλιότερη ημέρα μετρούν από τότε.",
   "In the last {days} days, market purchases: {bought} ({boughtValue}). Market sales: {sold} ({soldValue}).": "Τις τελευταίες {days} ημέρες, αγορές στην αγορά: {bought} ({boughtValue}). Πωλήσεις: {sold} ({soldValue}).",
   "The company in figures": "Η εταιρεία σε αριθμούς"
 }

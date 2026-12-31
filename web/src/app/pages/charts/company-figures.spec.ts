@@ -145,6 +145,24 @@ describe('CompanyFigures', () => {
     expect(text(fixture)).toContain('Nothing was known on');
   });
 
+  it('waits for a whole year and never names a day to come over the figures of now', async () => {
+    const fixture = await render();
+    await answer(fixture, 'statements', ACCOUNTS);
+    const input = fixture.nativeElement.querySelector('input[type=date]') as HTMLInputElement;
+    for (const [typed, left] of [
+      ['0002-01-02', '0002-01-02'],
+      ['2999-01-02', ''],
+    ]) {
+      input.value = typed;
+      input.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(input.value).toBe(left);
+    }
+    // nothing more was fetched (afterEach)
+    expect(text(fixture)).not.toContain('What was known on');
+  });
+
   it('is not there for a coin', async () => {
     const fixture = await render();
     await answer(fixture, 'statements', { ...ACCOUNTS, periods: [], missing: 'not_a_company' });

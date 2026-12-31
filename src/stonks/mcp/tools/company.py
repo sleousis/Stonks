@@ -37,7 +37,8 @@ def register(t: ToolContext) -> None:
         """A company's stored accounts: income statement, balance sheet or
         cash flow, newest period first. Amounts are in the period's currency.
         ``sources`` says which filing or provider each line came from, and
-        ``failed_checks`` marks a period to read with care. Nothing stored:
+        ``failed_checks`` (from the latest audit, also for a past day) marks
+        a period to read with care. Nothing stored:
         ``missing`` and ``note`` say why, so never fill the gap yourself."""
         return await t.get(
             f"/api/market/instruments/{seg(ticker)}/statements",

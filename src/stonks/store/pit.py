@@ -478,24 +478,12 @@ class PointInTimeLake:
         """The vendor's rows known at the decision with the SEC's figures as
         filed in place of its values (REQ-LEAD-HIST-12), and, ``with_sources``,
         where each value came from."""
-        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
-
         full = self._versions(table, ticker, 90, False)
         filed = self._filed(full)
         facts = self._sec_facts(ticker)
 
         def merge() -> tuple[pd.DataFrame, pd.DataFrame | None]:
-            known = known_versions(full, self._reach, filed)
-            grades = pd.Series(known[GRADE]) if GRADE in known.columns else None
-            picked = known.drop(columns=["available_date", GRADE], errors="ignore")
-            figures = (
-                sec_figures(facts.known(), table, picked.columns)
-                if facts is not None
-                else pd.DataFrame()
-            )
-            return overlay_sec_figures(
-                picked, figures, vendor_grades=grades, with_sources=with_sources
-            )
+            return self._merge_known(table, full, filed, facts, with_sources=with_sources)
 
         if facts is None or with_sources:
             return merge()
@@ -503,6 +491,29 @@ class PointInTimeLake:
             ("statement_with_sec", table, ticker), self._statement_state(full, filed, facts), merge
         )
         return merged.copy(), None
+
+    def _merge_known(
+        self,
+        table: str,
+        full: pd.DataFrame,
+        filed: pd.Series,
+        facts: _KnownFacts | None,
+        *,
+        with_sources: bool,
+    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        """The versions of ``full`` known at the decision among the rows
+        ``filed`` allows, with the known SEC figures in place."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
+
+        known = known_versions(full, self._reach, filed)
+        grades = pd.Series(known[GRADE]) if GRADE in known.columns else None
+        picked = known.drop(columns=["available_date", GRADE], errors="ignore")
+        figures = (
+            sec_figures(facts.known(), table, picked.columns)
+            if facts is not None
+            else pd.DataFrame()
+        )
+        return overlay_sec_figures(picked, figures, vendor_grades=grades, with_sources=with_sources)
 
     def _statement_state(
         self, full: pd.DataFrame, filed: pd.Series, facts: _KnownFacts
@@ -585,21 +596,10 @@ class PointInTimeLake:
         first, and where each value came from (as :meth:`statement_sources`).
         A row with no filing date is here too, from
         ``missing_filing_lag_days`` after its period end."""
-        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
-
         full = self._versions(statement, ticker, missing_filing_lag_days, True)
-        known = known_versions(
-            full, self._reach, _on_or_before(pd.Series(full["available_date"]), self._filed_by)
-        )
-        picked = known.drop(columns=["available_date", GRADE], errors="ignore")
-        facts = self._sec_facts(ticker)
-        figures = (
-            sec_figures(facts.known(), statement, picked.columns)
-            if facts is not None
-            else pd.DataFrame()
-        )
-        rows, sources = overlay_sec_figures(
-            picked, figures, vendor_grades=pd.Series(known[GRADE]), with_sources=True
+        filed = _on_or_before(pd.Series(full["available_date"]), self._filed_by)
+        rows, sources = self._merge_known(
+            statement, full, filed, self._sec_facts(ticker), with_sources=True
         )
         return rows, sources if sources is not None else pd.DataFrame()
 

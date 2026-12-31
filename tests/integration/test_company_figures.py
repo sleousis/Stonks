@@ -130,6 +130,25 @@ def test_unknown_names_and_days_to_come_are_refused(company):
         company.holders(ANN, ACME, as_of=date(2026, 6, 2))
 
 
+def test_a_half_typed_year_is_refused_not_a_crash(lake, company):
+    lake.upsert_analyst_forecasts(
+        pd.DataFrame(
+            [
+                {
+                    "ticker": ACME,
+                    "period_end": date(2026, 12, 31),
+                    "period_relative": "current_year",
+                    "eps_estimate_avg": 1.0,
+                }
+            ]
+        ),
+        known_at=datetime(2026, 1, 5),
+    )
+    for read in (company.statements, company.insiders, company.analysts, company.holders):
+        with pytest.raises(ValidationError):
+            read(ANN, ACME, as_of=date(1, 1, 2))
+
+
 def _trade(day, filed, code="P", *, known_at=None, owner="A. Boss", link="https://sec.gov/x"):
     return {
         "ticker": "USCO.US",

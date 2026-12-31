@@ -73,6 +73,8 @@ MAIN_LINES: dict[StatementKind, tuple[str, ...]] = {
 #: Statement columns that name the period and hold no figure.
 _PERIOD_COLUMNS = frozenset({"ticker", "period_end", "frequency", "filing_date", "currency"})
 
+#: No figure is older. A half-typed year (0002) is refused, not computed on.
+FIRST_DAY = date(1900, 1, 1)
 DEFAULT_PERIODS = 4
 MAX_PERIODS = 40
 DEFAULT_ROWS = 20
@@ -136,7 +138,7 @@ class StatementPeriod(BaseModel):
     values: dict[str, float]
     sources: list[FigureSource]
     #: The checks of the statement audit this period fails: read its figures
-    #: with care.
+    #: with care. From the latest audit, also when a past day is asked for.
     failed_checks: list[str] = []
 
 
@@ -407,6 +409,8 @@ class CompanyService:
         today = self._clock().date()
         if as_of is not None and as_of > today:
             raise FieldError("as_of", "in_future", "Pick today or a day before it.")
+        if as_of is not None and as_of < FIRST_DAY:
+            raise FieldError("as_of", "too_early", "Pick a day from 1900 on.")
         return today
 
 

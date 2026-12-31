@@ -86,9 +86,10 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
               id="company-day"
               class="input num"
               type="date"
+              [min]="firstDay"
               [max]="today"
               [value]="day()"
-              (change)="pickDay($any($event.target).value)"
+              (change)="pickDay($any($event.target))"
             />
             @if (day()) {
               <button type="button" class="btn" (click)="day.set('')">{{ 'Show now' | t }}</button>
@@ -165,7 +166,7 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                         <p class="callout-title">{{ 'Read these with care' | t }}</p>
                         <p>
                           {{
-                            'The figures for {dates} do not add up in our checks.'
+                            'The figures for {dates} do not add up in our latest checks.'
                               | t: { dates: dates(s.doubted) }
                           }}
                         </p>
@@ -311,6 +312,12 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                       'Holders report weeks after the period ends, so they may have bought or sold since. The data provider gives only the largest ones.'
                         | t
                     }}
+                    @if (day()) {
+                      {{
+                        'Such reports are due 45 days after the period for institutions and 60 for funds. The day each one came out is not stored, so on a past day they count from then.'
+                          | t
+                      }}
+                    }
                   </p>
                 }
               }
@@ -417,6 +424,8 @@ export class CompanyFigures {
   private readonly api = inject(MarketService);
 
   protected readonly today = isoDay();
+  /** A year half typed (0002) is no day yet. */
+  protected readonly firstDay = '1900-01-01';
   /** The day the figures are read for, '' for now. */
   protected readonly day = signal('');
   protected readonly view = signal<View>('accounts');
@@ -667,8 +676,12 @@ export class CompanyFigures {
     },
   ];
 
-  protected pickDay(value: string): void {
-    this.day.set(value && value < this.today ? value : '');
+  protected pickDay(input: HTMLInputElement): void {
+    const value = input.value;
+    if (value && value < this.firstDay) return;
+    // a day to come has no figures: the field must not name it over today's
+    if (value > this.today) input.value = '';
+    this.day.set(value < this.today ? value : '');
   }
 
   protected date(value: string): string {
