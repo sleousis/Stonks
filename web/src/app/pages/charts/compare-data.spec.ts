@@ -66,7 +66,7 @@ describe('compare data', () => {
   });
 
   it('writes the takeaway for screen readers', () => {
-    expect(compareSummary(VIEW)).toContain('UP.US +10.0%, DOWN.US -20.0%');
+    expect(compareSummary(VIEW)).toContain('UP.US +10.00%, DOWN.US -20.00%');
     expect(compareSummary(VIEW)).toContain('No prices for NOPE.US');
     expect(compareSummary({ ...VIEW, series: [], start: null })).toBe(
       'No prices to compare in this range.',
@@ -81,7 +81,7 @@ describe('compare data', () => {
     const rows = compareRows(VIEW);
     expect(rows[0]).toEqual({
       ticker: 'UP.US',
-      change: '+10.0%',
+      change: '+10.00%',
       worst: '-5.0%',
       sharpe: '1.2',
       tone: 'gain',

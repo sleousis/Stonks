@@ -72,9 +72,10 @@ export function performanceSeries(series: CompareSeriesView, window: number): Ch
   ];
 }
 
-/** A change for a table cell: the one empty mark when unknown (F115). */
+/** A change with the digits of the figure under the title (U-23), the one empty
+ * mark when unknown (F115). */
 const signed = (v: number | null | undefined) =>
-  v === null || v === undefined ? MISSING : formatPercent(v, { signed: true, digits: 1 });
+  v === null || v === undefined ? MISSING : formatPercent(v, { signed: true });
 
 /** One or two sentences with the takeaway, for screen readers. */
 export function compareSummary(view: CompareView): string {
