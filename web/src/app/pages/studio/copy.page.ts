@@ -214,9 +214,10 @@ export class CopyPage {
     params: () => ({ token: this.token() }),
     loader: ({ params }) => this.studio.copyPreview(params.token),
   });
+  /** Used, too old or your own. A refused or a failed read says so instead. */
   protected readonly gone = computed(() => {
     const err = this.read.error();
-    return err instanceof ApiError && err.status >= 400 && err.status < 500;
+    return err instanceof ApiError && (err.status === 404 || err.status === 422);
   });
   protected readonly until = computed(() =>
     this.read.hasValue() ? formatDateTime(this.read.value().expires_at) : '',

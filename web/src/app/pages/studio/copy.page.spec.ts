@@ -78,4 +78,14 @@ describe('CopyPage (REQ-FLOW-SHARE-2)', () => {
     await settle();
     expect(el.textContent).toContain('This link does not work any more');
   });
+
+  it('never calls a link used when the read was refused', async () => {
+    (await nextRequest(controller, URL)).flush(
+      { title: 'Forbidden', status: 403, code: 'forbidden', detail: 'Your role may not.' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await settle();
+    expect(el.querySelector('app-error-state')).not.toBeNull();
+    expect(el.textContent).not.toContain('This link does not work any more');
+  });
 });
