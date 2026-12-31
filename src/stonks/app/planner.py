@@ -51,6 +51,7 @@ from stonks.fx.units import instrument_currencies, price_scales
 from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.portfolio.planner import PlanError, RebalancePlan, plan_rebalance
 from stonks.production.algo_slices import ParentView, list_parents
+from stonks.production.asked_price import ASKED_KEY
 from stonks.production.manual import ManualBook
 from stonks.production.risk import RiskResult
 from stonks.store.bars import prices_relation
@@ -374,6 +375,7 @@ class ExecutionService:
                     decision_context={
                         "trigger": PLANNER_TRIGGER,
                         "source": "planner",
+                        ASKED_KEY: {"order_type": "market", "limit_price": None},
                         "plan_key": key,
                         "planned_from": (
                             body.strategy_id if body.source == "strategy" else "targets"

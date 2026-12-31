@@ -10,7 +10,7 @@ from stonks.backtest.fills import FillModelSettings
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.corporate_actions import CorporateActions, Split
 from stonks.core.types import Order, Portfolio
-from stonks.production.paper_fills import OpenBar, WorkingOrder, fill_at_next_open
+from stonks.production.paper_fills import OpenBar, WorkingOrder, fill_at_next_open, session_time
 
 MON, TUE, WED = date(2026, 3, 16), date(2026, 3, 17), date(2026, 3, 18)
 
@@ -153,3 +153,18 @@ def test_the_days_events_come_before_the_days_fills():
         ),
     )
     assert seen == [(TUE, 0.0), (WED, 10.0)]
+
+
+@pytest.mark.parametrize(
+    ("ticker", "opened"),
+    [
+        ("A.US", datetime(2026, 3, 17, 13, 30, tzinfo=UTC)),
+        ("A.XETRA", datetime(2026, 3, 17, 8, 0, tzinfo=UTC)),
+        # no calendar, and a session that opens on the UTC day before
+        ("A.NOWHERE", datetime(2026, 3, 17, tzinfo=UTC)),
+        ("A.AU", datetime(2026, 3, 17, tzinfo=UTC)),
+    ],
+)
+def test_a_fill_at_the_open_carries_the_time_the_market_opened(ticker, opened):
+    """REQ-EXEC-ORD-12: not midnight UTC, and always on the day of its bar."""
+    assert session_time(ticker, TUE) == opened

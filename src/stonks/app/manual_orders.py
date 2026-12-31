@@ -54,6 +54,7 @@ from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import BrokerUnavailableError, close_broker
 from stonks.execution.cost_estimate import OrderCostEstimate
 from stonks.logging import get_logger
+from stonks.production.asked_price import AskedPrice, asked_price
 from stonks.production.fat_finger import LargeOrder
 from stonks.production.live.stamp import BookStamps, ModeName, book_stamp
 from stonks.production.manual import (
@@ -290,7 +291,21 @@ class ManualOrderResult(Priced):
         description="What has filled so far. A partly filled order shows the rest as working "
         "(REQ-EXEC-ORD-10).",
     )
-    reason: str | None = Field(default=None, description="Why it ended in its status.")
+    reason: str | None = Field(
+        default=None,
+        description="Why it ended in its status. In a preview: why it would not fill "
+        "(fills_now is false).",
+    )
+    fills_now: bool | None = Field(
+        default=None,
+        description="A preview of a simulated portfolio: false when the limit does not meet the "
+        "last close, so placing it would only be refused. Null at a broker, where it can wait.",
+    )
+    price_limit: float | None = Field(
+        default=None,
+        description="The worst price the order may trade at, when the price band set or "
+        "tightened it. order_type and limit_price are what you asked for.",
+    )
     adjustments: list[RiskAdjustmentView] = Field(default_factory=list)
     duplicate: bool = Field(default=False, description="The client id was placed before.")
     halt: str | None = Field(default=None, description="A halt that limits the book.")
@@ -826,18 +841,41 @@ class ManualOrdersService:
     ) -> ManualOrderResult:
         mode = book_stamp(state, self._ctx.settings, portfolio_id).mode
         rows = state.sql(
-            "SELECT ticker, side, order_type, limit_price, stop_price, time_in_force"
-            " FROM orders WHERE client_id = ?",
+            "SELECT ticker, side, order_type, limit_price, stop_price, time_in_force, tick_id,"
+            " decision_context_json FROM orders WHERE client_id = ?",
             [result.client_id],
         )
         row: dict[str, Any] = dict(rows[0]) if rows else {}
+        # what you asked for, apart from the limit the price band puts on it
+        sent = result.order
+        asked = (
+            asked_price(
+                row["order_type"],
+                row["limit_price"],
+                ticker=row["ticker"],
+                tick_id=row["tick_id"],
+                context=row["decision_context_json"],
+            )
+            if row
+            else asked_price(
+                sent.order_type,
+                sent.limit_price,
+                ticker=sent.ticker,
+                tick_id=None,
+                context=sent.decision_context,
+            )
+            if sent is not None
+            else AskedPrice(order.order_type, order.limit_price)
+        )
         view = ManualOrderResult(
             client_id=result.client_id,
             portfolio_id=portfolio_id,
             ticker=row.get("ticker") or order.ticker,
             side=row.get("side") or order.side,
-            order_type=row.get("order_type") or order.order_type,
-            limit_price=row["limit_price"] if row else order.limit_price,
+            order_type=asked.order_type,  # type: ignore[arg-type]
+            limit_price=asked.limit_price,
+            price_limit=asked.price_limit,
+            fills_now=result.fills_now,
             trigger_price=row["stop_price"] if row else order.trigger_price,
             time_in_force=(row["time_in_force"] if row else order.time_in_force) or None,
             status=result.status,
@@ -862,7 +900,7 @@ class ManualOrdersService:
             ).estimate(
                 side=row.get("side") or order.side,
                 quantity=result.quantity,
-                price=(row["limit_price"] if row else order.limit_price)
+                price=asked.limit_price
                 or (row["stop_price"] if row else order.trigger_price)
                 or result.reference_price,
                 ticker=row.get("ticker") or order.ticker,

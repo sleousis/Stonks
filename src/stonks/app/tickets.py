@@ -49,7 +49,8 @@ from stonks.auth.policy import POLICY, Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.options.live.notices import option_ticket_notices
-from stonks.production.live.stamp import BookStamps
+from stonks.production.asked_price import asked_price
+from stonks.production.live.stamp import BookStamps, SendsTo
 from stonks.production.tickets import (
     Ticket,
     TicketNotFound,
@@ -116,6 +117,17 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     quantity: float
     order_type: str
     limit_price: float | None
+    asked_order_type: str = Field(
+        default="market",
+        description="What the strategy asked for. A market order goes out as a limit at the "
+        "worst price the price band allows (price_limit).",
+    )
+    asked_limit_price: float | None = None
+    price_limit: float | None = Field(
+        default=None,
+        description="The worst price it may trade at, when the price band set it. Null when the "
+        "order goes out as asked.",
+    )
     position_effect: Literal["open", "close"] | None
     reference_price: float | None = Field(description="The price the book decided at.")
     notional: float | None = Field(description="quantity x (limit, else the reference price).")
@@ -131,6 +143,11 @@ class TicketView(StrategyNamed, BookStamped, Priced):
         )
     )
     status: TicketStatusName
+    sends_to: SendsTo = Field(
+        description="Where it goes once approved: broker (real money), broker_paper (the "
+        "broker's paper account) or none. None: the portfolio trades at no broker, so nothing "
+        "is sent and the ticket expires."
+    )
     submit_after: UtcDatetime
     expires_at: UtcDatetime = Field(description="The submit deadline: unsent, it expires.")
     decided_by: str | None
@@ -246,6 +263,13 @@ def _view(
         quantity=t.quantity,
         order_type=t.order.order_type,
         limit_price=t.limit_price,
+        **asked_price(
+            t.order.order_type,
+            t.limit_price,
+            ticker=t.ticker,
+            tick_id=t.tick_id,
+            context=t.order.decision_context,
+        ).fields(),
         position_effect=effect if effect in ("open", "close") else None,
         reference_price=reference,
         notional=t.preview.get("notional"),
@@ -256,6 +280,7 @@ def _view(
         rules=rules,
         hold=t.hold,
         status=t.status,
+        sends_to=stamps.sends_to(t.portfolio_id),
         submit_after=t.submit_after,
         expires_at=t.expires_at,
         decided_by=t.decided_by,
