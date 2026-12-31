@@ -510,7 +510,8 @@ class Scheduler:
                     _log.info("scheduler.stop_before_run", job=due.spec.name, run_key=due.fire.key)
                     break
                 results.append(
-                    self.run_one(due.spec, due.fire, catch_up=due.catch_up, paused=due.paused)
+                    self._skip_late(due)
+                    or self.run_one(due.spec, due.fire, catch_up=due.catch_up, paused=due.paused)
                 )
                 self._pending[key] -= 1
                 with self._plan_lock:
@@ -525,6 +526,24 @@ class Scheduler:
                     if name in mine and name not in waiting:
                         self._cursors[name] = now
         return results
+
+    def _skip_late(self, due: DueRun) -> RunResult | None:
+        """Record a run that comes too late to be of use (``late_grace``) as
+        skipped, or None when it should run. The health check
+        ``missed_fires`` tells the admins of it, as of every late run."""
+        spec, fire, now = due.spec, due.fire, self.clock.now()
+        late = now - fire.scheduled_for
+        if spec.late_grace is None or due.paused is not None or late <= spec.late_grace:
+            return None
+        run_id = self.store.claim(
+            spec, fire, instance_id=self.instance_id, now=now, catch_up=due.catch_up
+        )
+        if run_id is None:
+            return RunResult(spec.name, None, fire, "already_claimed", due.catch_up, {})
+        detail = {"reason": "missed_window", "late_minutes": int(late.total_seconds() // 60)}
+        self._finish(run_id, JobOutcome("skipped", detail), None)
+        _log.warning("scheduler.missed_window", job=spec.name, run_key=fire.key, **detail)
+        return RunResult(spec.name, run_id, fire, "skipped", due.catch_up, detail)
 
     def run_one(
         self,

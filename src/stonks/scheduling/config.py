@@ -129,6 +129,10 @@ class JobConfig(BaseModel):
     #: day. Unset: a job with ``retries`` and the actions in
     #: :data:`REPEATABLE_ACTIONS`. Any other cut off run is reported.
     repeat_interrupted: bool | None = None
+    #: Skip a run that could only start this many minutes after its time: the
+    #: PC slept, or the lane was busy (REQ-OPS-SCHED-25). Unset: a late run
+    #: is still worth having.
+    late_grace_minutes: float | None = Field(default=None, gt=0)
     #: Dead-man ping URL (healthchecks.io style). URLs embed a token, so
     #: prefer ``ping_url_env`` and keep the URL in ``.env``.
     ping_url: SecretStr | None = None
@@ -573,6 +577,7 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=-45),
             params={"kind": "pre_open"},
             catch_up="none",
+            late_grace_minutes=45,  # until the open
         ),
         JobConfig(
             name="briefing_post_close",
@@ -580,6 +585,7 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=100),
             params={"kind": "post_close"},
             catch_up="none",
+            late_grace_minutes=240,
         ),
         # The live stages' gate metrics for the session, after the tick
         # wrote its snapshots (roadmap 19.9). A dirty week only alerts.
@@ -614,13 +620,14 @@ def default_jobs() -> list[JobConfig]:
             catch_up="none",
         ),
         # The intraday engine process (roadmap 21.2.5). Both skip while
-        # [engine] is off. A missed start is not caught up: a late start
-        # would join a session already under way.
+        # [engine] is off. A missed start is not caught up, nor is one the
+        # PC slept through: it would join a session already under way.
         JobConfig(
             name="engine_start",
             action="engine_start",
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=-15),
             catch_up="none",
+            late_grace_minutes=15,  # until the open
         ),
         JobConfig(
             name="engine_stop",

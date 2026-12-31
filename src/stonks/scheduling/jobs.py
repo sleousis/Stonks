@@ -94,6 +94,8 @@ class JobSpec:
     #: A run that ended with its process starts again at the next start
     #: (REQ-OPS-SCHED-24). Otherwise it is reported.
     repeat_interrupted: bool = False
+    #: A run later than this is skipped (REQ-OPS-SCHED-25).
+    late_grace: timedelta | None = None
 
 
 @dataclass(frozen=True)
@@ -698,6 +700,9 @@ def build_job_specs(
                 retry_outages=job.retry_outages,
                 timeout=timedelta(minutes=job.timeout_minutes) if job.timeout_minutes else None,
                 lane=job.lane or job_lane(config, job.action),
+                late_grace=(
+                    timedelta(minutes=job.late_grace_minutes) if job.late_grace_minutes else None
+                ),
                 repeat_interrupted=(
                     job.repeat_interrupted
                     if job.repeat_interrupted is not None

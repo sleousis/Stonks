@@ -346,6 +346,37 @@ def test_which_jobs_start_again_after_a_crash():
     assert not again & never
 
 
+@pytest.mark.parametrize(("minutes", "status"), [(10, "succeeded"), (200, "skipped")])
+def test_a_run_the_pc_slept_through_is_skipped_when_it_comes_too_late(store, minutes, status):
+    """A PC that sleeps over the open must not start the engine at midday."""
+    spec = JobSpec(
+        "ingest",
+        "test_record",
+        SessionTrigger("XNYS", "open", timedelta(minutes=-15)),
+        catch_up="none",
+        late_grace=timedelta(minutes=15),
+    )
+    clock = FakeClock(_utc(2026, 9, 25, 13, 10))  # the open is at 13:30
+    s = _sched(store, [spec], clock)
+    s.start()
+    clock.advance(minutes=5 + minutes)
+    [r] = s.run_pending()
+    assert r.status == status and len(calls) == (status == "succeeded")
+    if status == "skipped":
+        run = store.get("ingest", "2026-09-25")
+        assert run.detail == {"reason": "missed_window", "late_minutes": 200}
+    assert s.run_pending() == []
+
+
+def test_the_engine_never_starts_late_and_a_late_stop_order_run_still_counts():
+    from stonks.scheduling.jobs import build_job_specs
+
+    specs = {s.name: s for s in build_job_specs(SchedulerConfig())}
+    for name in ("engine_start", "briefing_pre_open"):
+        assert specs[name].late_grace == -specs[name].trigger.offset  # until the open
+    assert specs["live_stops"].late_grace is None
+
+
 def test_start_marks_interrupted_runs_failed(store):
     notifier = Recorder()
     spec = _close_job()
