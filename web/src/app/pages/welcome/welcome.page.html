@@ -235,7 +235,7 @@
                           [error]="err"
                           (retry)="strategies.reload()"
                         />
-                      } @else if (!strategies.hasValue()) {
+                      } @else if (!strategies.hasValue() || !start.ready()) {
                         <app-loading-state [label]="'Loading the strategies' | t" [rows]="2" />
                       } @else if (strategies.value().length === 0) {
                         <p class="muted">
@@ -253,7 +253,7 @@
                                 type="radio"
                                 name="welcome-mode"
                                 [checked]="followMode() === 'notify'"
-                                (change)="pickMode('notify')"
+                                (change)="start.remember('notify')"
                               />
                               {{ 'Alerts only' | t }}
                             </label>
@@ -262,12 +262,12 @@
                                 type="radio"
                                 name="welcome-mode"
                                 [checked]="followMode() === 'paper'"
-                                (change)="pickMode('paper')"
+                                (change)="start.remember('paper')"
                               />
                               {{ 'Paper' | t }}
                             </label>
                           </fieldset>
-                          @if (followMode() === 'paper' && portfolios.options().length > 1) {
+                          @if (followMode() === 'paper' && start.books().length > 1) {
                             <div class="field">
                               <label for="wf-book">{{ 'Portfolio' | t }}</label>
                               <select
@@ -275,7 +275,7 @@
                                 class="input"
                                 (change)="followPortfolio.set($any($event.target).value)"
                               >
-                                @for (p of portfolios.options(); track p.id) {
+                                @for (p of start.books(); track p.id) {
                                   <option [value]="p.id" [selected]="followBook() === p.id">
                                     {{ p.name }}
                                   </option>
@@ -283,13 +283,18 @@
                               </select>
                             </div>
                           }
+                          @if (anyOnTrial()) {
+                            <p class="muted on-trial-rule">
+                              {{ 'On trial' | t }}: {{ onTrialRule | t }}
+                            </p>
+                          }
                           <!-- One tap each: a list to pick from, then a button, is two more. -->
                           <ul class="follow-list" [attr.aria-label]="'Strategies to follow' | t">
                             @for (st of strategyRows(); track st.id) {
                               <li>
                                 <span class="follow-name">
                                   {{ strategyName(st) }}
-                                  <span class="muted">{{ statusWord(st.status) }}</span>
+                                  <span class="muted">{{ statusWord(st) }}</span>
                                 </span>
                                 <button
                                   type="button"

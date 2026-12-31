@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/cor
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { portfolioModeNote } from '../live-stages';
+import { portfolioModeNote } from '../mode-words';
 
 interface PortfolioMode {
   kind?: string;

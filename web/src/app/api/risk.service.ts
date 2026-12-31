@@ -9,7 +9,7 @@ import {
   getPortfolioGreeks,
   listRiskSnapshots,
   setMyRiskLimits,
-} from './generated/sdk.gen';
+} from './generated/sdk/risk.gen';
 import type { ListRiskSnapshotsData } from './models';
 
 /** Live risk (VaR, ES, violations, decay) and its daily history, for the picked portfolio. */

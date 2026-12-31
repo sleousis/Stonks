@@ -34,7 +34,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
 from stonks.core.interval import Interval
-from stonks.factors.base import ExpressionFactor, Factor, FactorKind
+from stonks.factors.base import Factor, FactorKind, factor_values
 from stonks.factors.engine import PanelRequest
 from stonks.factors.panels import FactorEngine
 from stonks.factors.registry import resolve_factor
@@ -310,18 +310,8 @@ class RankingFactor(Factor):
         self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """``(scores, missing counts)`` over ``request``'s window."""
-        from stonks.factors.leaf_panels import node_panels
-
-        # the formulas share one read of the bars (REQ-LEAD-RANK-11)
-        formulas = [
-            (i, f.node) for i, (_, f) in enumerate(self._leaves) if isinstance(f, ExpressionFactor)
-        ]
-        found = node_panels([node for _, node in formulas], lake, request, dates)
-        values = {i: panel for (i, _), panel in zip(formulas, found, strict=True)}
-        engine = FactorEngine(lake)  # leaves that read one scorecard share it
-        for i, (_, factor) in enumerate(self._leaves):
-            if i not in values:
-                values[i] = engine.panel(factor, request, dates)
+        # the leaves share one read of the bars or a scorecard (REQ-LEAD-RANK-11)
+        values = dict(enumerate(FactorEngine(lake).panels(self.leaf_factors(), request, dates)))
         return score_frame(self.spec, values, self.signs())
 
     def panel(
@@ -344,10 +334,10 @@ class RankingFactor(Factor):
             return {}, {}
         stamp = pd.Timestamp(as_of)
         values = {
-            i: pd.DataFrame(
-                [f.values_at(lake, names, as_of, interval)], index=[stamp], columns=names
-            ).astype(float)
-            for i, (_, f) in enumerate(self._leaves)
+            i: pd.DataFrame([got], index=[stamp], columns=names).astype(float)
+            for i, got in enumerate(
+                factor_values(self.leaf_factors(), lake, names, as_of, interval)
+            )
         }
         scores, missing = score_frame(self.spec, values, self.signs())
         row, gaps = scores.iloc[0], missing.iloc[0]

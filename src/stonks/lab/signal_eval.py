@@ -5,13 +5,16 @@ Any catalogued strategy's ``estimate_return`` is treated as a signal and
 scored across its universe, before sizing and costs mix into a backtest:
 
 - **Scores** ``s[t, i]``: ``estimate_return(ticker_i, t, lake)`` at bar
-  ``t`` of the dataset interval, every ``every_bars`` bars of the union
-  timeline, and only where the ticker has a bar at ``t``. ``None`` (or a
-  non-finite value) is a missing score. A strategy that returns ``None``
+  ``t`` of the dataset interval, every ``every_bars`` steps of the
+  universe's shared clock (:mod:`stonks.features.forward_returns`: every
+  stamp any ticker has, and in a universe of stocks and crypto only those
+  the stocks trade at), and only where the ticker has a bar at ``t``.
+  ``None`` (or a non-finite value) is a missing score. A strategy that returns ``None``
   below its entry threshold (``Momentum``) is scored on the names it would
   consider only, so its IC describes the ranking among those.
-- **Forward returns** ``r_h[t, i] = O[t+1+h] / O[t+1] - 1`` on the
-  ticker's own bars, with ``O`` the split- and dividend-adjusted open. The
+- **Forward returns** ``r_h[t, i] = O[t+1+h] / O[t+1] - 1``: from the
+  ticker's next open after ``t`` to its next open after the step ``h``
+  later, with ``O`` the split- and dividend-adjusted open. The
   score at ``t`` sees data up to ``t``'s close; the backtest engine fills
   at the next open, so returns start there (a score that peeks at the gap
   into ``t+1`` earns nothing). Returns never read a bar after the window
@@ -71,9 +74,16 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.core.json_safe import json_safe
 from stonks.core.protocols import Strategy
 from stonks.core.timeutil import day_end, day_start
-from stonks.features.price_adjustment import SeriesAdjustment
+from stonks.features.forward_returns import (
+    NoSharedTimeError,
+    TickerBars,
+    bars_by_ticker,
+    forward_returns_on,
+    shared_clock,
+)
 from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import (
     DatasetSpec,
@@ -83,8 +93,8 @@ from stonks.lab.parallel import (
     run_tasks,
 )
 from stonks.logging import get_logger
-from stonks.stats.buckets import bucket_shares, tied_dates, tied_note
-from stonks.stats.hac import newey_west_se
+from stonks.stats.buckets import tied_dates, tied_note
+from stonks.stats.cross_section import MIN_UNIVERSE, HorizonIC, horizon_ic, rank_ic, turnover
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.strategies._common import decision_interval
@@ -108,21 +118,11 @@ __all__ = [
 ]
 
 DEFAULT_HORIZONS: tuple[int, ...] = (1, 5, 21)
-#: Fewer tickers than this and the IC analysis is ``n/a``.
-MIN_UNIVERSE = 10
 #: Horizon ``ic_estimate`` uses when the strategy declares no label horizon.
 DEFAULT_IC_HORIZON = 21
 
 
 # ---- bars and forward returns ---------------------------------------------
-
-
-@dataclass(frozen=True)
-class TickerBars:
-    """One ticker's bars inside a window: timestamps and adjusted opens."""
-
-    timestamps: pd.DatetimeIndex
-    opens: np.ndarray
 
 
 def window_bars(dataset: Any, window: tuple[date, date]) -> dict[str, TickerBars]:
@@ -142,15 +142,7 @@ def window_bars(dataset: Any, window: tuple[date, date]) -> dict[str, TickerBars
         [universe, interval.code, day_start(window[0]), day_end(window[1])],
     )
     actions = LakeCorporateActions(dataset.lake).load(universe)
-    out: dict[str, TickerBars] = {}
-    for ticker, bars in frame.groupby("ticker", sort=False):
-        bars = bars.reset_index(drop=True)
-        adjusted = SeriesAdjustment.build(bars, actions.for_ticker(str(ticker))).apply(
-            bars, 0, len(bars)
-        )
-        opens = adjusted["open"].to_numpy(dtype=float)
-        opens = np.where(opens > 0, opens, np.nan)
-        out[str(ticker)] = TickerBars(pd.DatetimeIndex(pd.to_datetime(bars["timestamp"])), opens)
+    out = bars_by_ticker(frame, actions)
     return dict(sorted(out.items(), key=lambda kv: universe.index(kv[0])))
 
 
@@ -161,53 +153,18 @@ def _positions(bars: TickerBars, timeline: pd.DatetimeIndex) -> np.ndarray:
     return np.asarray(pos, dtype=int)
 
 
-def forward_returns_from_bars(
-    bars: Mapping[str, TickerBars],
-    horizons: Sequence[int],
-    timeline: pd.DatetimeIndex,
-    columns: Sequence[str],
-) -> dict[int, pd.DataFrame]:
-    """``{h: frame}`` of ``O[t+1+h] / O[t+1] - 1`` (see module doc), one
-    row per ``timeline`` stamp and one column per ticker in ``columns``."""
-    out = {h: np.full((len(timeline), len(columns)), np.nan) for h in horizons}
-    for j, ticker in enumerate(columns):
-        tb = bars.get(ticker)
-        if tb is None:
-            continue
-        pos = _positions(tb, timeline)
-        n = len(tb.opens)
-        for h in horizons:
-            ok = (pos >= 0) & (pos + 1 + h < n)
-            entry = np.full(len(pos), np.nan)
-            exit_ = np.full(len(pos), np.nan)
-            entry[ok] = tb.opens[pos[ok] + 1]
-            exit_[ok] = tb.opens[pos[ok] + 1 + h]
-            out[h][:, j] = exit_ / entry - 1.0
-    return {h: pd.DataFrame(v, index=timeline, columns=list(columns)) for h, v in out.items()}
-
-
 def forward_returns(
     dataset: Any,
     window: tuple[date, date],
     horizons: Sequence[int],
     timeline: Sequence[Any],
 ) -> dict[int, pd.DataFrame]:
-    """Forward returns from the next open for every stamp of ``timeline``
+    """Forward returns from the next open
+    (:mod:`stonks.features.forward_returns`) for every stamp of ``timeline``
     and ticker of ``dataset.universe``, reading only bars in ``window``."""
+    bars = window_bars(dataset, window)
     index = pd.DatetimeIndex(pd.to_datetime(list(timeline)))
-    return forward_returns_from_bars(
-        window_bars(dataset, window), horizons, index, list(dataset.universe)
-    )
-
-
-def sampled_timeline(bars: Mapping[str, TickerBars], every_bars: int) -> pd.DatetimeIndex:
-    """Every ``every_bars``-th stamp of the union of the tickers' bars."""
-    if not bars:
-        return pd.DatetimeIndex([])
-    union = bars[next(iter(bars))].timestamps
-    for tb in list(bars.values())[1:]:
-        union = union.union(tb.timestamps)
-    return pd.DatetimeIndex(union.sort_values()[::every_bars])
+    return forward_returns_on(bars, horizons, index, list(dataset.universe), shared_clock(bars))
 
 
 # ---- scoring over the process pool ------------------------------------------
@@ -355,152 +312,21 @@ def score_panel(
     if every_bars < 1:
         raise ValueError(f"every_bars must be >= 1, got {every_bars}")
     bars = window_bars(dataset, window)
-    return scores_on(
-        strategy, dataset, bars, sampled_timeline(bars, every_bars), max_workers=max_workers
-    )
+    timeline = shared_clock(bars).sampled(every_bars)
+    return scores_on(strategy, dataset, bars, timeline, max_workers=max_workers)
 
 
 # ---- statistics -------------------------------------------------------------
 
 
-def _spearman_rows(a: np.ndarray, b: np.ndarray, min_names: int) -> np.ndarray:
-    """Row-wise Spearman correlation of two ``T x N`` arrays over the
-    columns finite in both; NaN with fewer than ``min_names`` or no spread."""
-    out = np.full(a.shape[0], np.nan)
-    for t in range(a.shape[0]):
-        ok = np.isfinite(a[t]) & np.isfinite(b[t])
-        if ok.sum() < min_names:
-            continue
-        ra = pd.Series(a[t, ok]).rank().to_numpy()
-        rb = pd.Series(b[t, ok]).rank().to_numpy()
-        if ra.std() == 0 or rb.std() == 0:
-            continue
-        out[t] = float(np.corrcoef(ra, rb)[0, 1])
-    return out
-
-
 def ic_by_date(scores: pd.DataFrame, fwd: pd.DataFrame, *, min_names: int = 5) -> pd.Series:
     """Spearman IC per date (row) of ``scores`` against ``fwd``."""
     return pd.Series(
-        _spearman_rows(scores.to_numpy(float), fwd.to_numpy(float), min_names), index=scores.index
+        rank_ic(scores.to_numpy(float), fwd.to_numpy(float), min_names), index=scores.index
     )
-
-
-def _mean_se(x: np.ndarray, lags: int) -> tuple[float, float, float, float]:
-    """``(mean, std ddof=1, iid se, HAC se)`` of the finite values.
-
-    The HAC se keeps the dates of missing values (RS-28): the lag-``l``
-    autocovariance sums only pairs of observed values that are ``l`` dates
-    apart, divided by the number of observed dates (Parzen's amplitude-
-    modulated series). Dropping the gaps first would pair dates further
-    apart than ``l`` and break the ``ceil(h/k) - 1`` overlap the lags model.
-    With no gaps this is :func:`~stonks.stats.hac.newey_west_se`."""
-    ok = np.isfinite(x)
-    v = x[ok]
-    if v.size < 2:
-        return (float(v.mean()) if v.size else math.nan, math.nan, math.nan, math.nan)
-    return (
-        float(v.mean()),
-        float(v.std(ddof=1)),
-        newey_west_se(v, 0),
-        _gap_aware_hac_se(x, lags) if not ok.all() else newey_west_se(v, lags),
-    )
-
-
-def _gap_aware_hac_se(x: np.ndarray, lags: int) -> float:
-    ok = np.isfinite(x)
-    n = int(ok.sum())
-    d = np.where(ok, x - x[ok].mean(), 0.0)
-    n_lags = min(max(int(lags), 0), len(x) - 1)
-    s = float(d @ d) / n
-    for lag in range(1, n_lags + 1):
-        s += 2 * (1 - lag / (n_lags + 1)) * float(d[lag:] @ d[:-lag]) / n
-    return math.sqrt(max(s, 0.0) / n)
-
-
-def _ratio(a: float, b: float) -> float:
-    """``a / b``; a non-zero ``a`` over a zero spread is infinitely sure."""
-    if not (math.isfinite(a) and math.isfinite(b)) or b < 0:
-        return math.nan
-    if b == 0:
-        return math.copysign(math.inf, a) if a != 0 else math.nan
-    return a / b
-
-
-def _quantile_returns(
-    scores: np.ndarray, fwd: np.ndarray, n_quantiles: int, min_names: int
-) -> np.ndarray:
-    """``T x n_quantiles`` mean forward return per score bucket per date
-    (NaN rows where too few names have both)."""
-    out = np.full((scores.shape[0], n_quantiles), np.nan)
-    need = max(n_quantiles, min_names)
-    for t in range(scores.shape[0]):
-        ok = np.isfinite(scores[t]) & np.isfinite(fwd[t])
-        if ok.sum() < need:
-            continue
-        shares = bucket_shares(scores[t, ok], n_quantiles)
-        out[t] = fwd[t, ok] @ shares / shares.sum(axis=0)
-    return out
-
-
-def _turnover(scores: np.ndarray, n_quantiles: int, min_names: int) -> tuple[float, float]:
-    """``(1 - mean rank autocorrelation, mean top-bucket replacement)``
-    between consecutive dates with enough scored names."""
-    corr: list[float] = []
-    replaced: list[float] = []
-    prev: np.ndarray | None = None
-    for t in range(scores.shape[0]):
-        row = scores[t]
-        if np.isfinite(row).sum() < max(min_names, n_quantiles):
-            continue
-        if prev is not None:
-            c = _spearman_rows(prev[None, :], row[None, :], min_names)[0]
-            if math.isfinite(c):
-                corr.append(c)
-            replaced.append(1.0 - _overlap(_top(prev, n_quantiles), _top(row, n_quantiles)))
-        prev = row
-    return (
-        1.0 - float(np.mean(corr)) if corr else math.nan,
-        float(np.mean(replaced)) if replaced else math.nan,
-    )
-
-
-def _top(row: np.ndarray, n_quantiles: int) -> np.ndarray:
-    """Each name's share of the top bucket, 0 for a name with no score."""
-    out = np.zeros(len(row))
-    known = np.isfinite(row)
-    out[known] = bucket_shares(row[known], n_quantiles)[:, -1]
-    return out
-
-
-def _overlap(before: np.ndarray, after: np.ndarray) -> float:
-    """The part of ``after`` that ``before`` held already."""
-    size = float(after.sum())
-    return float(np.minimum(before, after).sum()) / size if size else 1.0
 
 
 # ---- results ----------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class HorizonIC:
-    horizon: int
-    #: Sampled dates with an IC (enough names with a score and a return).
-    n_dates: int
-    mean_ic: float
-    ic_std: float
-    icir: float
-    #: Share of dates with a positive IC.
-    hit_rate: float
-    se_iid: float
-    se_hac: float
-    hac_lags: int
-    t_stat_hac: float
-    #: Mean forward return per score bucket, lowest scores first.
-    quantile_means: list[float]
-    #: Mean top-minus-bottom bucket return, and its HAC t-stat.
-    spread_mean: float
-    spread_t_hac: float
 
 
 @dataclass(frozen=True)
@@ -524,7 +350,7 @@ class SignalICResult:
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON-ready data; NaN becomes ``None``."""
-        return _clean(dataclasses.asdict(self))
+        return json_safe(dataclasses.asdict(self))
 
     def metrics(self) -> dict[str, float]:
         """Flat float metrics (a ``SurvivalReport``'s ``metrics``)."""
@@ -541,16 +367,6 @@ class SignalICResult:
             out[f"ic_t_hac_h{h.horizon}"] = h.t_stat_hac
             out[f"spread_h{h.horizon}"] = h.spread_mean
         return out
-
-
-def _clean(value: Any) -> Any:
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {k: _clean(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_clean(v) for v in value]
-    return value
 
 
 def _ic_horizon(strategy: Any, horizons: Sequence[int]) -> int:
@@ -604,53 +420,36 @@ def signal_ic(
             note=f"universe has {len(universe)} tickers; IC analysis needs at least {MIN_UNIVERSE}",
         )
     bars = window_bars(dataset, window)
-    timeline = sampled_timeline(bars, every_bars)
+    try:
+        clock = shared_clock(bars)
+    except NoSharedTimeError as exc:
+        return SignalICResult(**base, n_dates=0, status="n/a", note=str(exc))
+    timeline = clock.sampled(every_bars)
     _log.info(
         "signal_ic.start", strategy=base["strategy_id"], tickers=len(universe), dates=len(timeline)
     )
     scores = scores_on(strategy, dataset, bars, timeline, max_workers=max_workers)
-    fwd = forward_returns_from_bars(bars, hs, timeline, universe)
+    fwd = forward_returns_on(bars, hs, timeline, universe, clock)
     s = scores.to_numpy(float)
     per_h: list[HorizonIC] = []
     for h in hs:
-        r = fwd[h].to_numpy(float)
-        lags = max(0, math.ceil(h / every_bars) - 1)
-        ic = _spearman_rows(s, r, min_names)
-        mean, std, se_iid, se_hac = _mean_se(ic, lags)
-        valid = ic[np.isfinite(ic)]
-        q = _quantile_returns(s, r, n_quantiles, min_names)
-        spread = q[:, -1] - q[:, 0]
-        spread_mean, _, _, spread_se = _mean_se(spread, lags)
-        per_h.append(
-            HorizonIC(
-                horizon=h,
-                n_dates=int(valid.size),
-                mean_ic=mean,
-                ic_std=std,
-                icir=_ratio(mean, std),
-                hit_rate=float((valid > 0).mean()) if valid.size else math.nan,
-                se_iid=se_iid,
-                se_hac=se_hac,
-                hac_lags=lags,
-                t_stat_hac=_ratio(mean, se_hac) if math.isfinite(mean) else math.nan,
-                quantile_means=[
-                    float(np.nanmean(q[:, k])) if np.isfinite(q[:, k]).any() else math.nan
-                    for k in range(n_quantiles)
-                ],
-                spread_mean=spread_mean,
-                spread_t_hac=_ratio(spread_mean, spread_se)
-                if math.isfinite(spread_mean)
-                else math.nan,
-            )
+        summary, _ = horizon_ic(
+            s,
+            fwd[h].to_numpy(float),
+            h,
+            every_bars=every_bars,
+            n_quantiles=n_quantiles,
+            min_names=min_names,
         )
-    turnover, top_turnover = _turnover(s, n_quantiles, min_names)
+        per_h.append(summary)
+    score_turnover, top_turnover = turnover(s, n_quantiles, min_names)
     ic_h = _ic_horizon(strategy, hs)
     return SignalICResult(
         **base,
         n_dates=len(timeline),
         status="ok",
         horizons=per_h,
-        score_turnover=turnover,
+        score_turnover=score_turnover,
         top_quantile_turnover=top_turnover,
         tied_dates=tied_dates(s, n_quantiles, min_names),
         ic_horizon=ic_h,

@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { checkBuyable } from './generated/sdk.gen';
+import { checkBuyable } from './generated/sdk/plans.gen';
 
 /** What to check: a list of tickers, or everything one strategy can choose. */
 export interface BuyableAsk {

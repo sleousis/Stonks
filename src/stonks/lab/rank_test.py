@@ -41,6 +41,7 @@ import pandas as pd
 
 from stonks.backtest.costs import CostModel
 from stonks.backtest.metrics import cagr, years_spanned
+from stonks.core.json_safe import json_safe
 from stonks.lab.capacity import Capacity, cost_doubling_cash
 from stonks.lab.vectorized import MarketPanel, PortfolioRun, simulate_portfolio
 from stonks.stats.buckets import bucket_shares, tied_dates, tied_note
@@ -141,17 +142,7 @@ class RankTestResult:
     universe_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return _clean(asdict(self))
-
-
-def _clean(value: Any) -> Any:
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {k: _clean(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_clean(v) for v in value]
-    return value
+        return json_safe(asdict(self))
 
 
 def bucket_targets(

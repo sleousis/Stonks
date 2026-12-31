@@ -64,7 +64,6 @@ def _report(found: dict[str, list[str]]) -> str:
 def test_nothing_is_cut_off_or_lost_when_zoomed_or_narrow(browse, stack, viewport):
     """REQ-UX-PHONE-10 (phone, 320 px) and REQ-UX-A11Y-13 (desktop, 200 %)."""
     visit = browse(stack.admin)
-    visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     zoom, size = REFLOW[viewport]
     found: dict[str, list[str]] = {}
     for path in PAGES:
@@ -85,7 +84,6 @@ def test_a_phone_on_its_side_shows_every_page(browse, stack, viewport):
     if viewport != "phone":
         pytest.skip("orientation is a phone's")
     visit = browse(stack.admin)
-    visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     found: dict[str, list[str]] = {}
     for path in PAGES:
         page = visit.go(path)

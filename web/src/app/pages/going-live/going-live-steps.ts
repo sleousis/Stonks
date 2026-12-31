@@ -5,14 +5,16 @@ import type {
   GatewayHealthView,
   LiveAllocationView,
   LiveRulesView,
-  LiveStageView,
+  PathItemView,
   ProviderView,
+  RealMoneyPathView,
   SubscriptionView,
 } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
 import { formatDate, formatMoney } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
-import { atBroker, checkLabel, stageWords } from '../../shared/live-stages';
+import { atBroker, checkLabel } from '../../shared/live-stages';
+import { pathDetail, pathLink, pathTitle } from './path-words';
 
 /**
  * Done, still yours to do, waiting for your admin, waiting on an earlier
@@ -29,23 +31,26 @@ export interface StepLink {
 }
 
 export interface GoingLiveStep {
-  key:
-    'gateway' | 'broker' | 'stage' | 'allocation' | 'profile' | 'safeguards' | 'preview' | 'mode';
+  /** The server's gate key (`paper_days`, `broker`, ...), or one of the console's own. */
+  key: string;
   title: string;
   state: StepState;
   /** One plain sentence: what is true now, or what to do. */
   detail: string;
   link: StepLink | null;
+  /** The earliest day the step can be done, for a step that counts sessions. */
+  due?: string | null;
 }
 
 /** What the checklist knows about one portfolio. `undefined`: still loading. */
 export interface GoingLiveFacts {
   portfolio: PortfolioRef;
+  /** Every gate between paper and real money, checked by the server now. */
+  path: RealMoneyPathView | undefined;
   isAdmin: boolean;
   gateways: GatewayHealthView | undefined;
   connections: readonly ConnectionView[] | undefined;
   providers: readonly ProviderView[] | undefined;
-  stage: LiveStageView | undefined;
   report: GateReportView | undefined;
   allocation: LiveAllocationView | undefined;
   /** `null`: no profile saved yet. */
@@ -65,7 +70,7 @@ export const STATE_WORDS: Record<StepState, string> = {
   checking: msg('Checking'),
 };
 
-const checking = (key: GoingLiveStep['key'], title: string): GoingLiveStep => ({
+const checking = (key: string, title: string): GoingLiveStep => ({
   key,
   title,
   state: 'checking',
@@ -80,18 +85,6 @@ export { atBroker };
  * full before a broker is linked, so the whole effort shows up front.
  */
 const LOCKED_STEPS: readonly Pick<GoingLiveStep, 'key' | 'title' | 'detail'>[] = [
-  {
-    key: 'stage',
-    title: msg('Portfolio stage'),
-    detail: msg(
-      'Move up one stage at a time, from Broker paper to Real money, once its checks pass.',
-    ),
-  },
-  {
-    key: 'allocation',
-    title: msg('Allocation'),
-    detail: msg('Set the most Stonks may hold in the account. Only you change it.'),
-  },
   {
     key: 'profile',
     title: msg('Account profile'),
@@ -109,102 +102,176 @@ const LOCKED_STEPS: readonly Pick<GoingLiveStep, 'key' | 'title' | 'detail'>[] =
   },
 ];
 
+/** The gate into real money: the console's own steps come just before it. */
+const REAL_MONEY = 'stage_live_small';
+
 /**
- * The whole path to real money for one portfolio, in order (F52): the
- * broker connection, the server's link to Interactive Brokers (only for an
- * IBKR account), the portfolio's stage, the allocation, the account
- * profile, the safeguards, a dry-run preview, and a follow switched to
+ * The whole way to real money for one portfolio, in one ordered list with
+ * one count (F52, U-15): the server's gates (paper days to the Real money
+ * stage) and, just before the last gate, what only the console knows (the
+ * account profile, the safeguards, a preview), then a follow switched to
  * Approve each trade or Automatic. Each step says whether it is done, who
  * acts, and where. Before a broker is linked, the steps that need one are
  * listed locked, each with what it asks (F34). Their links lead to the
  * sections of the same Going live page (F3).
  */
 export function goingLiveSteps(f: GoingLiveFacts): GoingLiveStep[] {
-  const p = f.portfolio;
-  const settings = (fragment: string, label: string): StepLink => ({
+  if (f.path === undefined) return [];
+  const linked = atBroker(f.portfolio);
+  const steps = f.path.items.map((item) => gateStep(f, item, linked));
+  const at = steps.findIndex((s) => s.key === REAL_MONEY);
+  steps.splice(at < 0 ? steps.length : at, 0, ...ownSteps(f, linked));
+  return [...steps, modeStep(f)];
+}
+
+/** Where a step is done on this page. */
+function here(f: GoingLiveFacts, fragment: string, label: string): StepLink {
+  return {
     label: t(label),
     path: '/going-live',
-    query: { portfolio: p.id },
+    query: { portfolio: f.portfolio.id },
     fragment,
-  });
+  };
+}
 
-  if (!atBroker(p)) {
-    return [
-      brokerStep(f),
-      ...LOCKED_STEPS.map((s) => ({
-        ...s,
-        title: t(s.title),
-        detail: t(s.detail),
-        state: 'locked' as const,
-        link: null,
-      })),
-      modeStep(f),
-    ];
-  }
+/** The server's gates that need a broker before anyone can act on them. */
+const NEEDS_BROKER = new Set([
+  'stage_gateway_readonly',
+  'stage_broker_paper',
+  'broker_paper_sessions',
+  'kill_switch_drill',
+  'rehearsals',
+  'allocation',
+  REAL_MONEY,
+]);
 
+const GATE_STATES: Record<PathItemView['state'], StepState> = {
+  done: 'done',
+  todo: 'todo',
+  waiting: 'admin',
+  later: 'blocked',
+};
+
+/** One of the server's gates, in console words. */
+function gateStep(f: GoingLiveFacts, item: PathItemView, linked: boolean): GoingLiveStep {
+  if (item.key === 'broker') return brokerAndLink(f);
+  if (item.key === 'allocation' && linked) return allocationStep(f);
+  const state = GATE_STATES[item.state];
+  const locked = !linked && state !== 'done' && NEEDS_BROKER.has(item.key);
+  return {
+    key: item.key,
+    title: pathTitle(item),
+    state: locked ? 'locked' : state,
+    detail: (state === 'todo' ? stillNeeded(f, item) : null) ?? pathDetail(item, locked),
+    link: locked ? null : gateLink(f, item),
+    due: item.due ?? null,
+  };
+}
+
+function gateLink(f: GoingLiveFacts, item: PathItemView): StepLink | null {
+  const link = pathLink(item.place, f.portfolio.id);
+  return item.state === 'done' ? null : link;
+}
+
+/** What the next stage still needs, in the names the stage card uses. */
+function stillNeeded(f: GoingLiveFacts, item: PathItemView): string | null {
+  if (!f.report?.target || item.key !== `stage_${f.report.target}`) return null;
+  const missing = f.report.checks
+    .filter((c) => c.passed === false)
+    .map((c) => t(checkLabel(c.name)));
+  return missing.length
+    ? t('Still needed: {checks}.', { checks: missing.join(', ') })
+    : t('Every check passes. Move up when you are ready.');
+}
+
+/** The broker connection and the server's link to it: one step, done when both are. */
+function brokerAndLink(f: GoingLiveFacts): GoingLiveStep {
+  const broker = brokerStep(f);
+  if (broker.state !== 'done') return broker;
   const gateway = gatewayStep(f);
-  return [
-    brokerStep(f),
-    ...(gateway ? [gateway] : []),
-    stageStep(f, settings('stage', msg('Open the stage'))),
-    f.allocation === undefined
-      ? checking('allocation', t('Allocation'))
-      : f.allocation.amount == null
-        ? {
-            key: 'allocation',
-            title: t('Allocation'),
-            state: 'todo',
-            detail: t('Set the most Stonks may hold in this account. Nothing opens until you do.'),
-            link: settings('allocation', msg('Set the allocation')),
-          }
-        : {
-            key: 'allocation',
-            title: t('Allocation'),
-            state: 'done',
-            detail: t('Set to {amount}. Only you change it.', {
-              amount: formatMoney(f.allocation.amount, {
-                currency: f.allocation.currency ?? p.base_currency,
-              }),
-            }),
-            link: settings('allocation', msg('Change it')),
-          },
-    f.profile === undefined
-      ? checking('profile', t('Account profile'))
-      : f.profile === null
-        ? {
-            key: 'profile',
-            title: t('Account profile'),
-            state: 'todo',
-            detail: t('Say where the broker holds the account and whether it is cash or margin.'),
-            link: settings('account-profile', msg('Save the profile')),
-          }
-        : {
-            key: 'profile',
-            title: t('Account profile'),
-            state: 'done',
-            detail: t('Saved. It picks the account rules for this account.'),
-            link: settings('account-profile', msg('Review it')),
-          },
-    safeguardsStep(f, settings),
-    f.previewedAt
-      ? {
-          key: 'preview',
-          title: t('Preview the next orders'),
-          state: 'done',
-          detail: t('Previewed on {date} on this device. Nothing was sent.', {
-            date: formatDate(f.previewedAt),
-          }),
-          link: settings('preview', msg('Preview again')),
-        }
-      : {
-          key: 'preview',
-          title: t('Preview the next orders'),
-          state: 'todo',
-          detail: t("Run a dry run through the broker's own check. It never sends an order."),
-          link: settings('preview', msg('Preview now')),
-        },
-    modeStep(f),
-  ];
+  if (!gateway) return broker;
+  if (gateway.state !== 'done') return { ...gateway, key: broker.key, title: broker.title };
+  return { ...broker, detail: `${broker.detail} ${gateway.detail}` };
+}
+
+function allocationStep(f: GoingLiveFacts): GoingLiveStep {
+  const title = t('Allocation');
+  if (f.allocation === undefined) return checking('allocation', title);
+  if (f.allocation.amount == null) {
+    return {
+      key: 'allocation',
+      title,
+      state: 'todo',
+      detail: t('Set the most Stonks may hold in this account. Nothing opens until you do.'),
+      link: here(f, 'allocation', msg('Set the allocation')),
+    };
+  }
+  return {
+    key: 'allocation',
+    title,
+    state: 'done',
+    detail: t('Set to {amount}. Only you change it.', {
+      amount: formatMoney(f.allocation.amount, {
+        currency: f.allocation.currency ?? f.portfolio.base_currency,
+      }),
+    }),
+    link: here(f, 'allocation', msg('Change it')),
+  };
+}
+
+/** What the server's path does not list: the profile, the safeguards and a preview. */
+function ownSteps(f: GoingLiveFacts, linked: boolean): GoingLiveStep[] {
+  if (!linked) {
+    return LOCKED_STEPS.map((s) => ({
+      ...s,
+      title: t(s.title),
+      detail: t(s.detail),
+      state: 'locked' as const,
+      link: null,
+    }));
+  }
+  return [profileStep(f), safeguardsStep(f), previewStep(f)];
+}
+
+function profileStep(f: GoingLiveFacts): GoingLiveStep {
+  const title = t('Account profile');
+  if (f.profile === undefined) return checking('profile', title);
+  return f.profile === null
+    ? {
+        key: 'profile',
+        title,
+        state: 'todo',
+        detail: t('Say where the broker holds the account and whether it is cash or margin.'),
+        link: here(f, 'account-profile', msg('Save the profile')),
+      }
+    : {
+        key: 'profile',
+        title,
+        state: 'done',
+        detail: t('Saved. It picks the account rules for this account.'),
+        link: here(f, 'account-profile', msg('Review it')),
+      };
+}
+
+function previewStep(f: GoingLiveFacts): GoingLiveStep {
+  const title = t('Preview the next orders');
+  return f.previewedAt
+    ? {
+        key: 'preview',
+        title,
+        state: 'done',
+        detail: t('Previewed on {date} on this device. Nothing was sent.', {
+          date: formatDate(f.previewedAt),
+        }),
+        link: here(f, 'preview', msg('Preview again')),
+      }
+    : {
+        key: 'preview',
+        title,
+        state: 'todo',
+        detail: t("Run a dry run through the broker's own check. It never sends an order."),
+        link: here(f, 'preview', msg('Preview now')),
+      };
 }
 
 /**
@@ -332,46 +399,12 @@ function brokerStep(f: GoingLiveFacts): GoingLiveStep {
   };
 }
 
-function stageStep(f: GoingLiveFacts, link: StepLink): GoingLiveStep {
-  const title = t('Portfolio stage');
-  if (f.stage === undefined) return checking('stage', title);
-  const now = t(stageWords(f.stage.stage).label);
-  if (f.stage.real_money) {
-    return {
-      key: 'stage',
-      title,
-      state: 'done',
-      detail: t('At {stage}: real money moves, within your allocation.', { stage: now }),
-      link,
-    };
-  }
-  const next = f.report?.target ? t(stageWords(f.report.target).label) : null;
-  const missing = (f.report?.checks ?? [])
-    .filter((c) => c.passed === false)
-    .map((c) => t(checkLabel(c.name)));
-  const still = missing.length
-    ? ` ${t('Still needed: {checks}.', { checks: missing.join(', ') })}`
-    : '';
-  return {
-    key: 'stage',
-    title,
-    state: 'todo',
-    detail: next
-      ? `${t('At {stage}. Next is {next}, one stage at a time.', { stage: now, next })}${still}`
-      : `${t('At {stage}.', { stage: now })}${still}`,
-    link,
-  };
-}
-
-function safeguardsStep(
-  f: GoingLiveFacts,
-  settings: (fragment: string, label: string) => StepLink,
-): GoingLiveStep {
+function safeguardsStep(f: GoingLiveFacts): GoingLiveStep {
   const title = t('Safeguards');
   if (f.rules === undefined) return checking('safeguards', title);
   const all = f.rules.safeguards;
   const on = all.filter((r) => r.on).length;
-  const link = settings('safeguards', msg('See the safeguards'));
+  const link = here(f, 'safeguards', msg('See the safeguards'));
   if (all.length > 0 && on === all.length) {
     return {
       key: 'safeguards',

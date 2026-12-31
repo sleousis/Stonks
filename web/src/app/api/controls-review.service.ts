@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { getControlsReview, signOffControlsReview } from './generated/sdk.gen';
+import { getControlsReview, signOffControlsReview } from './generated/sdk/controls-review.gen';
 import type { SignOffRequest } from './models';
 
 /** The quarterly controls review (PORT8): admins read the checklist and sign it off. */

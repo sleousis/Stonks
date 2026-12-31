@@ -20,7 +20,7 @@ import {
   removeSymbolChange,
   shareUniverse,
   updateUniverse,
-} from './generated/sdk.gen';
+} from './generated/sdk/universes.gen';
 import type {
   EnsureDataRequest,
   IndexHistoryImport,

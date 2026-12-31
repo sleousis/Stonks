@@ -17383,6 +17383,10 @@ export type LatestPricesView = {
 export type LeaderboardRow = {
     almost_same_as?: StrategyTwin | null;
     /**
+     * Approved By Override
+     */
+    approved_by_override?: boolean;
+    /**
      * Book Trades
      */
     book_trades: number;
@@ -37627,6 +37631,10 @@ export type SignupConfigView = {
      */
     mode: 'open' | 'approval' | 'closed';
     password: PasswordRulesView;
+    /**
+     * Reads Open
+     */
+    reads_open: boolean;
     versions: LegalVersionsView;
 };
 
@@ -39277,6 +39285,12 @@ export type StrategyDetail = {
      */
     applicable_asset_classes: Array<string>;
     /**
+     * Approved By Override
+     *
+     * Approved without a passing approval check, by an override with a reason.
+     */
+    approved_by_override?: boolean;
+    /**
      * Author
      */
     author?: string | null;
@@ -39367,7 +39381,7 @@ export type StrategyDetail = {
     /**
      * Status Label
      *
-     * The status in the console's words: On trial, Approved or Retired.
+     * The status in the console's words: On trial, Approved, Approved by override or Retired.
      */
     status_label?: string;
     /**
@@ -39431,7 +39445,7 @@ export type StrategyFigures = {
     /**
      * Too Early
      *
-     * On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio.
+     * Fewer days on its test book than min_days, whatever its status: say 'Day N of at least M', never the return or a ratio such as the Sharpe.
      */
     too_early?: boolean;
     /**
@@ -39835,6 +39849,12 @@ export type StrategySummary = {
      */
     applicable_asset_classes: Array<string>;
     /**
+     * Approved By Override
+     *
+     * Approved without a passing approval check, by an override with a reason.
+     */
+    approved_by_override?: boolean;
+    /**
      * Class Path
      */
     class_path: string;
@@ -39902,7 +39922,7 @@ export type StrategySummary = {
     /**
      * Status Label
      *
-     * The status in the console's words: On trial, Approved or Retired.
+     * The status in the console's words: On trial, Approved, Approved by override or Retired.
      */
     status_label?: string;
     /**
@@ -74970,9 +74990,11 @@ export type GetAccountProfileError = GetAccountProfileErrors[keyof GetAccountPro
 
 export type GetAccountProfileResponses = {
     /**
+     * Response Getaccountprofile
+     *
      * Successful Response
      */
-    200: AccountProfileView;
+    200: AccountProfileView | null;
 };
 
 export type GetAccountProfileResponse = GetAccountProfileResponses[keyof GetAccountProfileResponses];

@@ -21,6 +21,12 @@ def test_every_status_code_has_the_console_word(code, label):
     assert STATUS_LABELS[code] == label
 
 
+def test_an_approval_by_override_has_its_own_word():
+    # U-14: "Approved" means that it passed the approval check.
+    assert status_label("active", override=True) == "Approved by override"
+    assert status_label("shadow", override=True) == "On trial"
+
+
 def test_no_status_reads_live():
     # "Live" only means real money at a broker, never a strategy's status.
     assert all("live" not in word.lower() for word in STATUS_LABELS.values())

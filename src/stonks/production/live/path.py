@@ -43,6 +43,7 @@ from stonks.production.live.gates import (
 )
 from stonks.production.live.owner_steps import OwnerStep
 from stonks.production.live.path_dates import PathTimeline, path_dates
+from stonks.production.live.replay import NO_PRICES, NO_STRATEGY
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import PRACTICE, LiveStage, stage_index, stage_path
 from stonks.store.state import SqliteState
@@ -151,7 +152,7 @@ def real_money_path(
         _paper_days(subs, settings.min_paper_days, past_first_gate)
         if plan is None
         else _plan_paper_days(plan, settings.min_paper_days, past_first_gate),
-        _replay(report),
+        _replay(report, mix=plan is not None),
         _go_live(subs, timeline) if plan is None else _MIX_NEEDS_NO_TEST,
         _broker(facts.broker_linked),
         _account(account_blockers),
@@ -252,7 +253,9 @@ _MIX_NEEDS_NO_TEST = PathItem(
 )
 
 
-def _replay(report: GateReport) -> PathItem:
+def _replay(report: GateReport, *, mix: bool = False) -> PathItem:
+    """The replay of recent sessions. One that had nothing to replay blocks
+    no promotion, but it is not done either (U-15)."""
     title = "Recent replay"
     check = _check(report, "recent_replay")
     if report.target is None:
@@ -275,7 +278,38 @@ def _replay(report: GateReport) -> PathItem:
             "Fix what the replay names, then check again.",
             "stage",
         )
-    return PathItem("recent_replay", title, "done", check.detail, None, None)
+    if check.passed is None and check.detail == NO_STRATEGY and mix:
+        return PathItem(
+            "recent_replay", title, "done", "A fixed mix has no strategy to replay.", None, None
+        )
+    if check.passed is None and check.detail == NO_STRATEGY:
+        return PathItem(
+            "recent_replay",
+            title,
+            "todo",
+            "There is nothing to replay before a strategy trades here.",
+            "Follow an approved strategy here on Paper.",
+            "strategies",
+        )
+    if check.passed is None and check.detail == NO_PRICES:
+        return PathItem(
+            "recent_replay",
+            title,
+            "waiting",
+            "There are no prices to replay yet.",
+            "Your admin downloads the prices.",
+            "admin",
+        )
+    replayed = check.value.get("sessions") if isinstance(check.value, dict) else None
+    return PathItem(
+        "recent_replay",
+        title,
+        "done",
+        f"{check.detail[:1].upper()}{check.detail[1:]}.",
+        None,
+        None,
+        value=len(replayed) if replayed else None,
+    )
 
 
 def _go_live(subs: Sequence[TradedFollow], timeline: PathTimeline | None = None) -> PathItem:
@@ -286,7 +320,7 @@ def _go_live(subs: Sequence[TradedFollow], timeline: PathTimeline | None = None)
             title,
             "todo",
             "No followed strategy to check yet.",
-            "Follow a strategy that passed its approval check.",
+            "Follow an approved strategy.",
             "strategies",
         )
     inactive = sorted(f.strategy_id for f in subs if f.status != "active")
@@ -309,9 +343,7 @@ def _go_live(subs: Sequence[TradedFollow], timeline: PathTimeline | None = None)
             value=None if slowest is None else slowest.days,
             required=None if slowest is None else slowest.need,
         )
-    return PathItem(
-        "go_live", title, "done", "Every followed strategy passed its approval check.", None, None
-    )
+    return PathItem("go_live", title, "done", "Every followed strategy is approved.", None, None)
 
 
 def _broker(linked: bool) -> PathItem:
@@ -430,10 +462,17 @@ def _paper_sessions(
     )
 
 
+def _said(detail: str) -> str:
+    """A check's own words as a sentence. The command after the colon is the
+    admin's, and the item's action names it (U-15)."""
+    fact = detail.split(": ")[0]
+    return f"{fact[:1].upper()}{fact[1:]}."
+
+
 def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
     title = "Stop trading drill"
     if passed_gate or check.passed:
-        detail = check.detail if check.passed else "Passed at the gate into real money."
+        detail = check.detail if check.passed else "passed at the gate into real money"
         return PathItem(
             "kill_switch_drill", title, "done", f"{detail[:1].upper()}{detail[1:]}.", None, None
         )
@@ -441,7 +480,7 @@ def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
         "kill_switch_drill",
         title,
         "waiting",
-        f"{check.detail[:1].upper()}{check.detail[1:]}.",
+        _said(check.detail),
         "Your admin runs the Stop trading drill (stonks halts drill).",
         "admin",
         value=check.value,
