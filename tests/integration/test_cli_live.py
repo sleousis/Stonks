@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from stonks.cli import app
 from stonks.production.live.stages import change_stage, get_stage, stage_history
 from stonks.store.state import SqliteState
+from tests.paper_seed import seed_paper_days
 
 CONFIG = """
 [lake]
@@ -96,10 +97,11 @@ def _broker_portfolio_ready(home) -> str:
         )
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
-            " paper_days_completed, created_at, updated_at)"
-            " VALUES ('sub_live', 'usr_owner', 's_live', ?, 'auto', 20, 'x', 'x')",
+            " created_at, updated_at)"
+            " VALUES ('sub_live', 'usr_owner', 's_live', ?, 'auto', 'x', 'x')",
             [pid],
         )
+        seed_paper_days(state, "sub_live", 20, pid)
     return pid
 
 

@@ -213,6 +213,37 @@ def service[T](
     return context, factory(context)
 
 
+#: A shell run over this many names waits for this much free memory first.
+BIG_RUN_NAMES = 1000
+BIG_RUN_FREE_GB = 4.0
+
+
+def wait_for_memory(
+    n_names: int,
+    *,
+    free: Callable[[], int | None] | None = None,
+    sleep: Callable[[float], None] | None = None,
+) -> None:
+    """Hold a big run in the shell until the PC has
+    :data:`BIG_RUN_FREE_GB` free (owner LEAD8), as the app's job queue does.
+    An unknown amount of memory never holds it."""
+    import time
+
+    from stonks.memory import GB, free_ram_bytes
+
+    if n_names <= BIG_RUN_NAMES:
+        return
+    probe, wait, said = free or free_ram_bytes, sleep or time.sleep, False
+    while (now := probe()) is not None and now < BIG_RUN_FREE_GB * GB:
+        if not said:
+            console.print(
+                f"{n_names:,} names need {BIG_RUN_FREE_GB:g} GB of free memory, "
+                f"{now / GB:.1f} GB is free now. Waiting, Ctrl+C stops it"
+            )
+            said = True
+        wait(15.0)
+
+
 def call[T](fn: Callable[[], T]) -> T:
     """Run a service call. A refusal becomes a usage error with its text.
 

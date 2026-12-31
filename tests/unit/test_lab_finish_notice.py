@@ -141,6 +141,7 @@ def test_other_long_jobs_tell_too(kind, result, title, words, link):
     [
         ("assistant_research", {"status": "failed", "stop_reason": "model error: down"}),
         ("model_retrain", {"candidates": 0, "failed": 2, "skipped": 0}),
+        ("ranking_model_train", {"versions": [], "untrained": 1}),
         ("ideas_recheck", {"checked": [], "moved": [], "failed": ["value"]}),
         ("calendars_refresh", {"calendars_ok": 3, "calendars_failed": 1}),
         ("backfill_topup", {"units_done": 9, "units_failed": 1}),

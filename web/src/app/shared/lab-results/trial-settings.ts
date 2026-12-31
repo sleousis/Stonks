@@ -1,6 +1,7 @@
 import type { ParameterInfo } from '../../api/models';
 import { MISSING, activeFormat, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
+import { rankingParam } from '../ranking-param';
 
 /**
  * Pure helpers for the lab's trials view (docs/design/live-progress.md,
@@ -167,6 +168,8 @@ export function formatSetting(
   if (typeof value === 'boolean') return { text: value ? t('On') : t('Off') };
   if (typeof value === 'number') return { text: numberText(value, param, digits) };
   if (typeof value === 'string') {
+    const ranking = rankingParam(value);
+    if (ranking) return { text: ranking };
     const parts = value
       .split(',')
       .map((p) => p.trim())

@@ -106,7 +106,9 @@ uv run stonks audit filing-review draw --out review.csv [--filings 30 --correcte
 uv run stonks audit filing-review score review.csv [--required 150 --allowed-misses 2 --json review.json]
 ```
 
-`draw` picks filings at random, 10 of them later corrected, with five figures each as that filing reported them and a link to the filing on EDGAR. A person opens each filing and types the figure they read into `document_value`. `score` tallies the sheet: at least 148 of 150 figures must match within 0.5%, and it exits 1 while the review fails or is not finished. It also reports what share of the first filed values the data vendor's statements now report otherwise (more than 0.1% apart). That share is what storing figures as filed adds over a source that fills values back. If it is small, it says so.
+`draw` picks filings at random, 10 of them later corrected, with five figures each as that filing reported them and a link to the filing on EDGAR. A person opens each filing and types the figure they read into `document_value`. `score` tallies the sheet: at least 148 of 150 figures must match within 0.5%, and it exits 1 while the review fails or is not finished. It also reports what share of the first filed values the data vendor's statements now report otherwise (more than 0.1% apart). That share is what storing figures as filed adds over a source that fills values back. If it is small, it says so. The share is taken on the fixed 200 companies of the load check, or on `--tickers`.
+
+The console has the same review for admins under **Data, Filing review**. It draws the filings, hides each stored figure until a person has typed what the filing says, keeps every reading and shows the score and the vendor's share on one page.
 
 ### Sample check against a second source
 

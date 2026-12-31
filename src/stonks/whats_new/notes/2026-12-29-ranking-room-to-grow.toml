@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "See what the sell rule of a ranking strategy costs"
+el = "Δείτε τι κοστίζει ο κανόνας πώλησης μιας στρατηγικής κατάταξης"
+
+[body]
+en = "Lab results of a strategy that ranks companies now compare it with and without its separate sell rule: how much it traded, what that cost and what it earned. They also say how much money it could hold before its trading costs double."
+el = "Τα αποτελέσματα του εργαστηρίου για μια στρατηγική που κατατάσσει εταιρείες τη συγκρίνουν πλέον με και χωρίς τον ξεχωριστό κανόνα πώλησης: πόσο συναλλάχθηκε, τι κόστισε αυτό και τι κέρδισε. Λένε επίσης πόσα χρήματα θα μπορούσε να διαχειριστεί πριν διπλασιαστούν τα κόστη συναλλαγών της."

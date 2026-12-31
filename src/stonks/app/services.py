@@ -37,6 +37,7 @@ from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.filed_accounts import FiledAccountsService
+from stonks.app.filing_reviews import FilingReviewService
 from stonks.app.filing_text import FilingTextService
 from stonks.app.http_metrics import HttpMetrics
 from stonks.app.ideas_recheck import IdeasRecheckService
@@ -69,6 +70,7 @@ from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
+from stonks.app.ranking_models import RankingModelService
 from stonks.app.real_money import RealMoneyService
 from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.sample_checks import SampleCheckService
@@ -336,6 +338,7 @@ class Services:
     operations: OperationsService
     price_checks: PriceCheckService
     sample_checks: SampleCheckService
+    filing_reviews: FilingReviewService
     brokers: BrokerService
     studio: StudioService
     alerts: AlertService
@@ -368,6 +371,8 @@ class Services:
     factors: FactorService
     #: Saved ranking systems and their scores (REQ-LEAD-RANK-1).
     ranking: RankingService
+    #: Trained ranking models, each a factor for a system (REQ-LEAD-RANK-18).
+    ranking_models: RankingModelService
     options: OptionsService
     calendars: CalendarService
     #: The iCalendar feed behind a revocable token (REQ-UNIV-CAL-17).
@@ -549,6 +554,7 @@ class Services:
             ),
             price_checks=PriceCheckService(context),
             sample_checks=SampleCheckService(context),
+            filing_reviews=FilingReviewService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
             ),
@@ -588,7 +594,8 @@ class Services:
             telegram=TelegramService(context),
             briefings=BriefingService(context, assistant, assistant_chat),
             factors=FactorService(context, runner),
-            ranking=RankingService(context),
+            ranking=RankingService(context, runner),
+            ranking_models=RankingModelService(context, runner),
             options=OptionsService(context, runner, portfolio),
             calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
             calendar_feeds=calendar_feeds,

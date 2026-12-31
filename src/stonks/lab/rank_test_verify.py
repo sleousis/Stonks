@@ -33,7 +33,9 @@ __all__ = [
 #: Where a rank test's rerun record sits in its run's manifest.
 MANIFEST_KEY = "rank_test"
 #: Figures read per period of a bucket or the universe.
-_PERIOD_FIGURES = ("yearly_return", "turnover", "cost")
+#: The name a figure is stored under, and its field in the result. A stored
+#: name never changes: a rerun would read every older run as drifted.
+_PERIOD_FIGURES = {"yearly_return": "yearly_return", "turnover": "turnover", "cost": "costs"}
 
 
 @dataclass(frozen=True)
@@ -110,8 +112,8 @@ def rank_test_figures(result: Mapping[str, Any]) -> dict[str, float | None]:
     rows.append(("universe", result.get("universe") or []))
     for label, periods in rows:
         for p in periods:
-            for name in _PERIOD_FIGURES:
-                out[f"{label}.{p['period']}.{name}"] = _number(p.get(name))
+            for name, field_name in _PERIOD_FIGURES.items():
+                out[f"{label}.{p['period']}.{name}"] = _number(p.get(field_name))
     return out
 
 

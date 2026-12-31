@@ -37,6 +37,7 @@ describe('LabNav', () => {
       'Sweep',
       'Signal check',
       'Check again',
+      'Rankings',
       'Forecasting models',
       'Research sessions',
     ]);

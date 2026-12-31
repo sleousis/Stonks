@@ -94,7 +94,12 @@ from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, listed_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.evidence import strategy_evidence
-from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
+from stonks.lab.governance import (
+    check_request_limits,
+    check_sweep_limits,
+    hypothesis_problem,
+    ranks_universe,
+)
 from stonks.lab.heatmap import HeatmapOptions
 from stonks.lab.manifest import backtest_fingerprint
 from stonks.lab.objectives import (
@@ -1998,9 +2003,13 @@ class LabService:
         quotas.check(owner_id, "lab_jobs_running")
         self._fairness.check_submit(owner_id)
 
-    def check_request_limits(self, request: Any, *, owner_id: str | None = None) -> None:
+    def check_request_limits(
+        self, request: Any, *, owner_id: str | None = None, ranking: bool = False
+    ) -> None:
         """REQ-LAB-PERF-1: refuse, in words and before any job starts, a
         request over ``[lab.limits]`` (tickers, and window per interval).
+        ``ranking``: the strategy ranks its universe, so daily bars take more
+        tickers (owner LEAD8).
         A stored universe counts its members over the window, and must be one
         ``owner_id`` may read (REQ-UNIV-SET-23)."""
         interval = _parse_interval(request.interval)
@@ -2022,6 +2031,7 @@ class LabService:
                 start=request.start,
                 end=request.end,
                 n_tickers=n,
+                ranking=ranking,
             )
         except ValueError as exc:
             raise ValidationError(str(exc)) from None
@@ -2109,11 +2119,12 @@ class LabService:
         it a quick test)."""
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
         request, asked = self.cut_to_practice(
             strategy, None, request, owner_id=owner_id, draft_id=draft_id
         )
-        self.check_request_limits(request, owner_id=owner_id)
+        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(strategy))
         with self._ctx.lake() as lake:
             refuse_untradeable(strategy, request, lake)
         params = request.model_dump(mode="json") | asked
@@ -2193,12 +2204,13 @@ class LabService:
     def submit_lab_run(self, request: LabRunRequest, *, owner_id: str | None = None) -> Job:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         cls = self._strategies.strategy_class(request.strategy)
         pinned = self._lab_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
         check_search_size(cls, request, pinned)
         request, asked = self.cut_to_practice(cls, pinned, request, owner_id=owner_id)
-        self.check_request_limits(request, owner_id=owner_id)
+        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(cls))
         self.check_window(request)
         opening = self.check_lockbox(request, owner_id=owner_id)
         if request.ensure_data:
