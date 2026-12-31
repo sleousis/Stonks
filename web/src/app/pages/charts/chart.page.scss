@@ -409,9 +409,27 @@ a.chip:hover:not([aria-current='page']) {
     margin-left: 0;
   }
 
-  .figures-table th:nth-child(3),
-  .figures-table td:nth-child(3) {
-    display: none;
+  // Every figure stays on a phone: the headings wrap and the columns sit closer.
+  .figures-table {
+    th,
+    td {
+      padding-inline: var(--space-1);
+
+      &:first-child {
+        padding-left: 0;
+      }
+
+      &:last-child {
+        padding-right: 0;
+      }
+    }
+
+    thead th {
+      height: auto;
+      padding-block: var(--space-2);
+      white-space: normal;
+      vertical-align: bottom;
+    }
   }
 }
 

@@ -391,7 +391,9 @@ export class InsightsPage {
     // The API's one headline change (`day_change`), the same as Today and Dashboard (M2).
     const day =
       dayChangeFrom(view.day_change) ??
-      (period ? { change: period.change, pct: period.change_pct, day: period.end_day } : null);
+      (period
+        ? { change: period.gain ?? null, pct: period.twr ?? null, day: period.end_day }
+        : null);
     if (!day || day.change == null) return null;
     return dayChangeLine(day.change, day.pct, day.day, this.currency());
   });
@@ -429,6 +431,9 @@ export class InsightsPage {
   );
 
   protected readonly periodLabel = (p: PeriodPnl) => t(PERIOD_LABELS[p.period]);
+  /** Why a period has no amount: no saved value near its first day, or no exchange rate. */
+  protected readonly noGain = (p: PeriodPnl) =>
+    p.start_day ? t('Not available') : t('No saved value to start from');
   /** The time-weighted return of a period: deposits and withdrawals left out. */
   protected readonly twrText = (p: PeriodPnl) => (p.twr == null ? '–' : this.pct(p.twr, true));
   /** "TWR, 24 Sep to 25 Sep 2026": the method and days of the percent beside it. */

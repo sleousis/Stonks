@@ -7,6 +7,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { FeatureFlagsService } from '../../core/features/feature-flags.service';
 import { JobsService } from '../../core/jobs/jobs.service';
+import { formatDate } from '../../core/format/format';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { trigger } from '../../../testing/alert-trigger-fixtures';
@@ -120,14 +121,15 @@ describe('ChartPage', () => {
     await loading;
   });
 
-  // The instrument facts and the forecast fan load on their own; their
-  // panels have their own specs.
+  // The instrument facts, the forecast fan and the live price load on their
+  // own, the last after a timer; they have their own specs.
   afterEach(() => {
     http.match(
       (r) =>
         r.url.startsWith('/api/market/instruments/') ||
         r.url.split('?')[0].endsWith('/forecast') ||
-        r.url === '/api/charts/forecast-models',
+        r.url === '/api/charts/forecast-models' ||
+        r.url.startsWith('/api/live-prices'),
     );
     http.verify();
   });
@@ -149,11 +151,14 @@ describe('ChartPage', () => {
   it('draws candles, averages, your fills and signals for the ticker', async () => {
     const fixture = await render('up.us');
     const req = await nextRequest(http, '/api/charts/UP.US');
-    expect(limitOf(req.request.urlWithParams)).toBe(String(252 + 199));
-    req.flush(view(300));
+    expect(limitOf(req.request.urlWithParams)).toBe(String(369 + 199));
+    req.flush(view(400));
     const cmp = await nextRequest(http, '/api/charts/compare');
     expect(param(cmp.request.urlWithParams, 'tickers')).toBe('UP.US');
-    expect(param(cmp.request.urlWithParams, 'limit')).toBe('252');
+    expect(param(cmp.request.urlWithParams, 'limit')).toBe(String(369 + 199));
+    // The very days the candles show: a year back from 4 February 2026 (U-23).
+    expect(param(cmp.request.urlWithParams, 'start')).toBe('2025-02-04');
+    expect(param(cmp.request.urlWithParams, 'end')).toBe('2026-02-04');
     cmp.flush(comparison(['UP.US']));
     await tick(5);
     fixture.detectChanges();
@@ -161,7 +166,7 @@ describe('ChartPage', () => {
     fixture.detectChanges();
 
     const drawn = engine.lastPrice!;
-    expect(drawn.candles.length).toBe(252);
+    expect(drawn.candles.length).toBe(366);
     expect(drawn.overlays.map((o) => o.id)).toEqual(['ma50', 'ma200']);
     expect(drawn.markers).toEqual([
       { time: drawn.candles.at(-1)!.time, kind: 'buy', text: 'B' },
@@ -215,10 +220,10 @@ describe('ChartPage', () => {
     threeYears.click();
     fixture.detectChanges();
     const wider = await nextRequest(http, '/api/charts/UP.US');
-    expect(limitOf(wider.request.urlWithParams)).toBe(String(756 + 199));
-    wider.flush(view(300));
+    expect(limitOf(wider.request.urlWithParams)).toBe(String(1_099 + 199));
+    wider.flush(view(400));
     const wideCmp = await nextRequest(http, '/api/charts/compare');
-    expect(param(wideCmp.request.urlWithParams, 'limit')).toBe('756');
+    expect(param(wideCmp.request.urlWithParams, 'limit')).toBe(String(1_099 + 199));
     wideCmp.flush(comparison(['UP.US']));
     await tick(5);
   });
@@ -312,8 +317,10 @@ describe('ChartPage', () => {
     const again = await nextRequest(http, '/api/charts/NEW.US');
     expect(track).toHaveBeenCalledWith('job_1', expect.anything());
     again.flush(view(300));
+    // The days to compare are known only now.
+    (await nextRequest(http, '/api/charts/compare')).flush(comparison(['UP.US']));
     await settle(fixture);
-    expect(engine.lastPrice!.candles.length).toBe(252);
+    expect(engine.lastPrice!.candles.length).toBe(300);
   });
 
   it('offers to open a paper portfolio where your fills would be, with no portfolio (UX-13)', async () => {
@@ -349,7 +356,7 @@ describe('ChartPage', () => {
     const rows = [...el.querySelectorAll('.figures-table tbody tr')].map((r) =>
       [...r.children].map((c) => c.textContent?.trim()),
     );
-    expect(rows[0]).toEqual(['UP.US', '+39.0%', '0.0%', '1.5']);
+    expect(rows[0]).toEqual(['UP.US', '+39.00%', '0.00%', '1.5']);
     expect(rows[1][0]).toBe('MSFT.US');
     expect(tickerChips(el, 'compare-ticker')).toEqual(['MSFT.US']);
     expect(el.querySelector('[aria-label="Remove MSFT.US"]')).not.toBeNull();
@@ -379,6 +386,32 @@ describe('ChartPage', () => {
     expect(param(longer.request.urlWithParams, 'window')).toBe('126');
     longer.flush(comparison(['UP.US', 'SPY.US'], 40, 126));
     await tick(5);
+  });
+
+  it('says one change for the ticker, dividends in, under the title and in Compare (U-23)', async () => {
+    // By hand: 100 on 1 January, 109 on 10 January, and a 4% dividend in
+    // between: the adjusted first close is 96, so 109 / 96 - 1 = +13.54%.
+    const paid = view(10);
+    paid.bars[0].adj_close = 96;
+    const fixture = await render('UP.US', undefined, 'MSFT.US');
+    (await nextRequest(http, '/api/charts/UP.US')).flush(paid);
+    const cmp = await nextRequest(http, '/api/charts/compare');
+    expect(param(cmp.request.urlWithParams, 'start')).toBe('2025-01-01');
+    const both = comparison(['UP.US', 'MSFT.US'], 10);
+    both.series[0].total_return = 109 / 96 - 1;
+    cmp.flush(both);
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    const range = [...el.querySelectorAll('.quote .change-label')].at(-1)!;
+    // Ten days of prices are never called a year.
+    const from = formatDate('2025-01-01');
+    expect(range.textContent).toBe(`since ${from}, dividends in`);
+    expect(range.parentElement!.textContent).toContain('+13.54%');
+    expect(el.querySelector('.figures-table tbody td')?.textContent?.trim()).toBe('+13.54%');
+    expect(el.querySelector('#compare-title + .head-note')?.textContent).toBe(
+      `Rebased to 100 on ${from}, dividends in`,
+    );
+    expect(el.querySelector('.standfirst')?.textContent).toContain(`Daily candles since ${from}`);
   });
 
   it('compares at once and keeps the place on the page when a ticker is added', async () => {

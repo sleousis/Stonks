@@ -22,7 +22,7 @@ class GrossMargin(CompanyFigure):
         "Το μέρος των πωλήσεων που μένει μετά το κόστος όσων πουλήθηκαν. Το 0.4 σημαίνει 40%.",
     )
     subject = Words(
-        "The gross margin",
-        "Το μικτό περιθώριο",
+        "The share of sales it keeps",
+        "Το μερίδιο πωλήσεων που κρατά",
     )
     usual_limit = (">", 0.4)

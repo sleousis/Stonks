@@ -38,6 +38,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { FormFocusService } from '../../core/forms/form-focus.service';
 import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { formatDate } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BacktestResultView } from '../../shared/lab-results/backtest-result';
@@ -100,6 +101,32 @@ export const STARTER_TICKERS: readonly string[] = [
 /** A backtest that never traded (the buy rule was never true). */
 export function noTrades(r: BacktestResult): boolean {
   return r.trade_count === 0 || (r.trade_count == null && r.trades?.length === 0);
+}
+
+/** Average days in a month, as the server counts the months of its verdict. */
+const MONTH_DAYS = 30.44;
+
+/**
+ * What a quick test really covered: its stocks, days and months (U-17). It
+ * asks for five years, and a stored history can be shorter. Then it says so,
+ * and the months match the ones in the verdict below it.
+ */
+export function quickTestWords(q: QuickTest, r: BacktestResult): string {
+  const [first, last] = [r.equity[0]?.timestamp, r.equity.at(-1)?.timestamp];
+  if (!first || !last)
+    return q.names === 1
+      ? t('Quick test of 1 stock.')
+      : t('Quick test of {n} stocks.', { n: q.names });
+  const days = Math.round((Date.parse(last.slice(0, 10)) - Date.parse(first.slice(0, 10))) / 864e5);
+  const months = Math.max(1, Math.round(days / MONTH_DAYS));
+  const says = { n: q.names, start: formatDate(first), end: formatDate(last), months };
+  const covered =
+    q.names === 1
+      ? t('Quick test of 1 stock from {start} to {end}. Months tested: {months}.', says)
+      : t('Quick test of {n} stocks from {start} to {end}. Months tested: {months}.', says);
+  return months < q.years * 12 - 1
+    ? `${covered} ${t('It asks for {years} years, but the stored prices cover less.', { years: q.years })}`
+    : covered;
 }
 
 /** What decides how rules trade, to tell one version from the next. */
@@ -418,6 +445,7 @@ export class DraftTest {
   /** The quick test (REQ-FLOW-TEST-1) and what made it one. */
   protected readonly quick = new DraftRun<BacktestResult, QuickTestRequest>();
   protected readonly quickInfo = signal<QuickTest | null>(null);
+  protected readonly quickSays = quickTestWords;
   /** A rule draft has a quick test and "Why did it buy this?". */
   protected readonly isRule = computed(() => this.draft().kind === 'rule');
   /** Counts finished backtests, so the compare section loads the new one. */

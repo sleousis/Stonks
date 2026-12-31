@@ -208,8 +208,8 @@ export class FlowDay {
     const all = a?.test_names ?? 0;
     const read = a?.shown ?? 0;
     return all > read
-      ? t('The values read {n} of the {all} names of the test.', { n: read, all })
-      : t('The values read the names of the test.');
+      ? t('The values read {n} of the {all} stocks of the test.', { n: read, all })
+      : t('The values read the stocks of the test.');
   });
   protected readonly stopped = computed(() => this.answer()?.stopped_by ?? null);
   protected readonly stoppedName = computed(() => {

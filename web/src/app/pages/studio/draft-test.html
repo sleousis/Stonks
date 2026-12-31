@@ -31,12 +31,7 @@
       <div class="panel-body">
         @if (quickInfo(); as q) {
           <p class="quick-says">
-            {{
-              q.names === 1
-                ? ('Quick test of 1 stock over {years} years.' | t: { years: q.years })
-                : ('Quick test of {n} stocks over {years} years.'
-                  | t: { n: q.names, years: q.years })
-            }}
+            {{ quickSays(q, r) }}
             @if (q.own?.length) {
               {{ 'You chose {names}.' | t: { names: q.own.join(', ') } }}
             }

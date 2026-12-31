@@ -1103,7 +1103,7 @@ class StudioService:
         own = list(dict.fromkeys(t.strip().upper() for t in request.own if t.strip()))
         if len(own) > most_own:
             raise ValidationError(
-                f"Add at most {most_own} names of your own, you added {len(own)}."
+                f"Add at most {most_own} stocks of your own, you added {len(own)}."
             )
         with self._ctx.state() as state:
             fair = FairTests(self._ctx.settings, state)
@@ -1124,7 +1124,7 @@ class StudioService:
         if not names:
             raise ValidationError(
                 f"This strategy has no stocks to choose from on {end}. Name some stocks in "
-                "Choose from, or add names of your own."
+                "Choose from, or add stocks of your own."
             )
         body = DraftBacktestRequest(
             universe=names, start=start, end=end, interval=str(spec.get("interval") or "1d")
@@ -1245,7 +1245,7 @@ class StudioService:
         took, most = _duration(found.seconds), _duration(limits.max_seconds)
         if over:
             fit = found.names_that_fit
-            fewer = ("1 name", "1 τίτλο") if fit == 1 else (f"{fit} names", f"{fit} τίτλους")
+            fewer = ("1 stock", "1 τίτλο") if fit == 1 else (f"{fit} stocks", f"{fit} τίτλους")
             message = Said(
                 f"This test would take about {took.en}, over the limit of {most.en}. Test at most "
                 f"{fewer[0]} over the same years, or run it in the lab as a "
