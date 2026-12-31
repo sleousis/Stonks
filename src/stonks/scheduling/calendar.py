@@ -29,6 +29,9 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import cast
+
+import numpy as np
 
 from stonks.logging import get_logger
 
@@ -121,6 +124,20 @@ class MarketCalendar(ABC):
                 return s
         raise CalendarRangeError(f"{self.name}: no session within {_MAX_SEARCH_DAYS}d of {before}")
 
+    def sessions_between(self, start: date, end: date) -> int:
+        """How many sessions have ``start <= date < end``."""
+        return len(self.sessions(start, end - timedelta(days=1))) if start < end else 0
+
+    def session_offset(self, day: date, n: int) -> date:
+        """The session ``n`` sessions after ``day`` (before it when ``n`` is
+        negative). A ``day`` without a session first moves to the nearest one:
+        the next for a positive ``n``, else the last one before it."""
+        step = self.next_session if n > 0 else self.previous_session
+        found = day if self.is_trading_day(day) else step(day).date
+        for _ in range(abs(n)):
+            found = step(found).date
+        return found
+
     def last_closed(self, at: datetime) -> Session:
         """The latest session that closed at or before ``at``."""
         at = ensure_utc(at)
@@ -178,6 +195,22 @@ class AlwaysOpenCalendar(MarketCalendar):
         return True
 
 
+class WeekdayCalendar(MarketCalendar):
+    """Monday to Friday, whole UTC days: how business days are counted where
+    no exchange calendar can say."""
+
+    name = "weekdays"
+
+    def session(self, day: date) -> Session | None:
+        if day.weekday() >= 5:
+            return None
+        start = datetime(day.year, day.month, day.day, tzinfo=UTC)
+        return Session(day, start, start + timedelta(days=1))
+
+    def sessions_between(self, start: date, end: date) -> int:
+        return int(np.busday_count(start, end)) if start < end else 0
+
+
 class ExchangeCalendar(MarketCalendar):
     """An exchange calendar from the ``exchange_calendars`` library.
 
@@ -213,6 +246,7 @@ class ExchangeCalendar(MarketCalendar):
         self._first = self._cal.first_session.date()
         self._last = self._cal.last_session.date()
         self._weekmask = self._cal.weekmask  # e.g. "1111100"
+        self._days = self._cal.sessions.to_numpy().astype("datetime64[D]")
 
     def _check(self, day: date) -> None:
         if not self._first <= day <= self._last:
@@ -242,6 +276,25 @@ class ExchangeCalendar(MarketCalendar):
             Session(idx.date(), row.open.to_pydatetime(), row.close.to_pydatetime())
             for idx, row in frame.iterrows()
         ]
+
+    def sessions_between(self, start: date, end: date) -> int:
+        if start >= end:
+            return 0
+        self._check(start)
+        self._check(end - timedelta(days=1))
+        first, stop = np.searchsorted(self._days, np.array([start, end], dtype="datetime64[D]"))
+        return int(stop - first)
+
+    def session_offset(self, day: date, n: int) -> date:
+        self._check(day)
+        at = np.datetime64(day, "D")
+        if n > 0:
+            i = int(np.searchsorted(self._days, at, side="left")) + n
+        else:
+            i = int(np.searchsorted(self._days, at, side="right")) - 1 + n
+        if not 0 <= i < len(self._days):
+            raise CalendarRangeError(f"{self.name}: no session {n} sessions from {day}")
+        return cast(date, self._days[i].item())
 
     def is_regular_weekday(self, day: date) -> bool:
         return self._weekmask[day.weekday()] == "1"
@@ -364,6 +417,49 @@ def calendar_for_ticker(ticker: str, asset_class: str | None = None) -> MarketCa
     if "." not in ticker:
         raise UnknownCalendarError(f"{ticker!r} has no exchange suffix")
     return calendar_for_exchange(ticker.rsplit(".", 1)[1])
+
+
+# ---- business days -------------------------------------------------------------
+#
+# The one place that counts a market's business days. ``market`` is one of our
+# exchange codes (``US``, ``LSE``) or a calendar name (``XNYS``). Its own
+# sessions count, holidays left out. Monday to Friday counts instead for a
+# market that never closes, for one no calendar knows and for a day outside
+# the calendar.
+
+_WEEKDAYS = WeekdayCalendar()
+
+
+def _business_calendar(market: str) -> MarketCalendar:
+    name = EXCHANGE_CALENDARS.get(market.upper(), market)
+    if name in NO_OPENING:
+        return _WEEKDAYS
+    try:
+        return get_calendar(name)
+    except UnknownCalendarError:
+        return _WEEKDAYS
+
+
+def weekdays_between(start: date, end: date) -> int:
+    """How many days from Monday to Friday have ``start <= day < end``."""
+    return _WEEKDAYS.sessions_between(start, end)
+
+
+def business_days_between(market: str, start: date, end: date) -> int:
+    """How many business days of ``market`` have ``start <= day < end``."""
+    try:
+        return _business_calendar(market).sessions_between(start, end)
+    except CalendarRangeError:
+        return weekdays_between(start, end)
+
+
+def business_day_offset(market: str, day: date, n: int) -> date:
+    """``day`` moved by ``n`` business days of ``market``, as
+    :meth:`MarketCalendar.session_offset` counts them."""
+    try:
+        return _business_calendar(market).session_offset(day, n)
+    except CalendarRangeError:
+        return _WEEKDAYS.session_offset(day, n)
 
 
 def exchange_zone(ticker: str, asset_class: str | None = None) -> str | None:
