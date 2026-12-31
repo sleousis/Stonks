@@ -43,7 +43,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
               <option value="" [selected]="!f.metric">{{ 'Pick a metric' | t }}</option>
               <optgroup [label]="'Price' | t">
                 @for (m of priceMetrics(); track m.id) {
-                  <option [value]="m.id" [selected]="f.metric === m.id">{{ m.label }}</option>
+                  <option [value]="m.id" [selected]="f.metric === m.id">{{ m.label | t }}</option>
                 }
               </optgroup>
               <optgroup [label]="'Fundamentals' | t">
@@ -53,20 +53,20 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                     [selected]="f.metric === m.id"
                     [disabled]="fundamentalsMissing() && f.metric !== m.id"
                   >
-                    {{ m.label }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
+                    {{ m.label | t }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
                   </option>
                 }
               </optgroup>
               @if (calendarMetrics().length) {
                 <optgroup [label]="'Calendar' | t">
                   @for (m of calendarMetrics(); track m.id) {
-                    <option [value]="m.id" [selected]="f.metric === m.id">{{ m.label }}</option>
+                    <option [value]="m.id" [selected]="f.metric === m.id">{{ m.label | t }}</option>
                   }
                 </optgroup>
               }
             </select>
             <span class="hint" [id]="idPrefix() + '-f-hint-' + f.key"
-              >{{ metric(f.metric)?.description }} {{ unitHint(f.metric) }}
+              >{{ metric(f.metric)?.description ?? '' | t }} {{ unitHint(f.metric) }}
               @if (range(f.metric); as r) {
                 <span class="range">{{ r }}</span>
               }

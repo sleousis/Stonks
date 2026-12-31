@@ -72,6 +72,13 @@ describe('ScreenerPage', () => {
 
   afterEach(() => http.verify());
 
+  /** A chosen screen runs at once: answer its size check and the run. */
+  async function answerRun(fixture: ComponentFixture<unknown>) {
+    (await nextRequest(http, '/api/screener/size', 'POST')).flush(screenSize(120));
+    (await nextRequest(http, '/api/screener/run', 'POST')).flush(RESULT);
+    await settle(fixture);
+  }
+
   async function settle(fixture: ComponentFixture<unknown>) {
     await tick();
     fixture.detectChanges();
@@ -309,13 +316,15 @@ describe('ScreenerPage', () => {
     expect(list?.getAttribute('aria-label')).toBe('Preset screens');
     expect(list?.textContent).toContain('Value');
     expect(list?.textContent).toContain('priced low against their earnings');
-    labelled(root, 'Momentum').click();
+    const preset = labelled(root, 'Momentum');
+    preset.focus();
+    preset.click();
     await settle(fixture);
     // An editable new screen named after the preset: nothing is saved yet.
     expect(root.querySelector<HTMLInputElement>('#sc-name')!.value).toBe('Momentum');
     expect(labelled(root, 'Momentum').getAttribute('aria-pressed')).toBe('true');
     expect(root.querySelector('#screen-title')?.textContent).toContain('New screen');
-    button(root, 'Run screen').click();
+    // It runs at once: no walk to Run screen (REQ-UNIV-SCR-27).
     const sized = await nextRequest(http, '/api/screener/size', 'POST');
     expect(sized.request.body.spec).toEqual(
       expect.objectContaining({
@@ -327,6 +336,8 @@ describe('ScreenerPage', () => {
     sized.flush(screenSize(120));
     (await nextRequest(http, '/api/screener/run', 'POST')).flush(RESULT);
     await settle(fixture);
+    // The keyboard is at the matches, not back at the presets.
+    expect(document.activeElement?.id).toBe('results-title');
   });
 
   it('holds the builder until the saved screens and presets have their height', async () => {
@@ -401,7 +412,7 @@ describe('ScreenerPage', () => {
     const root = el(fixture);
     labelled(root, 'Open Cheap payers').click();
     (await nextRequest(http, '/api/screener/screens/scr_1')).flush(SAVED);
-    await settle(fixture);
+    await answerRun(fixture);
     expect(root.querySelector<HTMLInputElement>('#sc-name')!.value).toBe('Cheap payers');
     expect(root.querySelector<HTMLInputElement>('input[id^="sc-f-min-"]')!.value).toBe('4');
     expect(button(root, 'Save changes').disabled).toBe(true);
@@ -534,7 +545,7 @@ describe('ScreenerPage', () => {
     const root = el(fixture);
     labelled(root, 'Open Cheap payers').click();
     (await nextRequest(http, '/api/screener/screens/scr_1')).flush(SAVED);
-    await settle(fixture);
+    await answerRun(fixture);
     button(root, 'Save as a universe').click();
     await settle(fixture);
     const dialog = root.querySelector('dialog') as HTMLElement;
@@ -574,6 +585,7 @@ describe('ScreenerPage', () => {
     (await nextRequest(http, '/api/watchlists')).flush(page([]));
     await settle(fixture);
     (await nextRequest(http, `/api/screener/screens/${SAVED.id}`)).flush(SAVED);
+    await answerRun(fixture);
     (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
     (await nextRequest(http, '/api/screener/alerts/events')).flush(page([]));
     await settle(fixture);

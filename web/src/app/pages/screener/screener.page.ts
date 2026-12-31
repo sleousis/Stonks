@@ -298,7 +298,7 @@ export class ScreenerPage {
       const unit = m?.unit ?? 'ratio';
       cols.push({
         key: `m:${id}`,
-        label: m?.label ?? id,
+        label: t(m?.label ?? id),
         format: 'number',
         help: false,
         // On a phone card the sort metric sits beside the ticker, never in Details.
@@ -352,7 +352,7 @@ export class ScreenerPage {
     return t(
       'The filter on {metric} removes the most: {removed} of {candidates} candidates on its own. Loosen it first.',
       {
-        metric: label,
+        metric: t(label),
         removed: formatNumber(top.removed),
         candidates: formatNumber(r.candidates),
       },
@@ -603,18 +603,34 @@ export class ScreenerPage {
       this.load(fresh);
       this.result.set(null);
       this.savedUniverse.set(null);
-      this.toasts.info(t("Opened {name}. Run it to see today's matches.", { name: fresh.name }));
     } catch (err) {
       // A read: the error interceptor does not toast it, so say so here.
       this.toasts.error(errorMessage(err), t('Could not open {name}', { name: s.name }));
+      return;
     }
+    await this.runOpened();
   }
 
   /**
-   * Fill the form from a preset as a new screen: run it as it is, change
-   * it, or name it and save it as your own. Nothing is saved until then.
+   * A screen or preset someone chose runs at once, and the keyboard goes to
+   * its matches: Run screen is dozens of tab stops further on
+   * (REQ-UNIV-SCR-27). Focus stays put when they moved on meanwhile.
    */
-  openPreset(p: ScreenPresetView): void {
+  private async runOpened(): Promise<void> {
+    const from = this.doc.activeElement;
+    await this.run();
+    if (!this.result() && !this.capMessage()) return;
+    const now = this.doc.activeElement;
+    if (now !== from && now !== this.doc.body) return;
+    if (from && !from.closest?.('.saved')) return;
+    this.host.nativeElement.querySelector<HTMLElement>('#results-title')?.focus();
+  }
+
+  /**
+   * Fill the form from a preset as a new screen and run it: change it, or
+   * name it and save it as your own. Nothing is saved until then.
+   */
+  async openPreset(p: ScreenPresetView): Promise<void> {
     if (!this.metrics.hasValue()) return;
     this.form.set(fromSpec(p.spec, this.metricList()));
     this.open.set(null);
@@ -625,10 +641,11 @@ export class ScreenerPage {
     this.savedUniverse.set(null);
     this.size.set(null);
     this.toasts.info(
-      t('Opened the {name} preset. Run it, change it, or save it as your own.', {
+      t('Opened the {name} preset. Change it, or save it as your own.', {
         name: this.presetName(p),
       }),
     );
+    await this.runOpened();
   }
 
   private load(s: SavedScreenView): void {
