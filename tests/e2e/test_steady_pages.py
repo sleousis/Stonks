@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
+from tests.e2e.test_web_vitals import _nothing_down
 from tests.e2e.web_vitals import FAST_4G, OBSERVER, layout_shift, moved, throttle, vitals
 
 pytestmark = pytest.mark.e2e
@@ -28,9 +29,6 @@ WORK_PAGES: dict[str, tuple[str, str]] = {
 }
 #: What still counts as steady: a rounding error, not a jump.
 STEADY_CLS = 0.02
-#: The stack's assistant model is down, and the line that says so would push
-#: every page. These pages are measured on a healthy install.
-NOTHING_DOWN = {"checked_at": "2026-01-01T00:00:00Z", "outages": []}
 
 
 @pytest.fixture
@@ -43,7 +41,7 @@ def _make_universe(visit: Visit) -> None:
         "id": f"{UNIVERSE}-{visit.viewport}",
         "name": "Steady members",
         "kind": "list",
-        "tickers": ["AAA.US", "BBB.US", "CCC.US"],
+        "spec": {"tickers": ["AAA.US", "BBB.US", "CCC.US"]},
     }
     made = visit.api("POST", "/api/universes", data=body)
     assert made.status in (201, 409), made.text()
@@ -60,7 +58,7 @@ def test_a_work_page_never_moves_while_it_loads(
     visit = browse(getattr(stack, role))
     if name == "Universe":
         _make_universe(visit)
-    visit.context.route("**/api/status/outages", lambda route: route.fulfill(json=NOTHING_DOWN))
+    _nothing_down(visit)
     page = visit.context.new_page()
     page.add_init_script(OBSERVER)
     throttle(page, FAST_4G).send("Network.clearBrowserCache")
