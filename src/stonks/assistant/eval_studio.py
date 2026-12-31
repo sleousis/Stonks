@@ -96,6 +96,8 @@ _TOOLS = (
     ),
     _info("get_draft_flow", "one strategy as blocks, with its revision", draft_id="string"),
 )
+#: Every tool the sandbox answers itself.
+TOOL_NAMES: frozenset[str] = frozenset(t.name for t in _TOOLS)
 
 
 class StudioSandbox(ToolBridge):

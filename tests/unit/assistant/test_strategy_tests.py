@@ -10,7 +10,9 @@ import anyio
 import pytest
 
 from stonks.assistant.fake import FakeChatModel, Script, call
+from stonks.assistant.figures.facts import ToolData
 from stonks.assistant.tools import ToolInfo
+from stonks.assistant.turn.strategy_tests import _ended
 from stonks.assistant.turn.types import BeforeTest
 from stonks.strategies.flow.words import Words
 
@@ -33,7 +35,7 @@ class Looks:
 
     def after(self, tools: Any) -> Words | None:
         self.read = [t.tool for t in tools]
-        return AFTER if "run_backtest" in self.read else None
+        return AFTER if {"run_backtest", "get_job"} & set(self.read) else None
 
 
 class Bridge(FakeBridge):
@@ -43,6 +45,17 @@ class Bridge(FakeBridge):
             ToolInfo("run_backtest", "a test", {"type": "object"}, False, False, False),
             ToolInfo("list_portfolios", "your books", OBJ, True, False, False),
         ]
+
+
+def test_a_test_that_ended_is_told_even_when_the_answer_has_no_figure():
+    """REQ-FLOW-AI-5: the model cannot leave a bad test out."""
+
+    def ended(tool: str, status: str, **arguments: Any) -> bool:
+        return _ended(ToolData("c1", tool, arguments, {"id": "j1", "status": status}))
+
+    assert ended("get_job", "succeeded", job_id="j1") and ended("run_backtest", "failed")
+    assert not ended("run_backtest", "queued") and not ended("get_job", "running", job_id="j1")
+    assert not ended("get_draft", "succeeded", draft_id="d1")
 
 
 @dataclass
@@ -60,8 +73,9 @@ def _turn(tmp_path, asked: str, *script: Script, looks: Looks, allowed: str = ""
         chat = h.conversation(categories=("lab",))
         if allowed:
             h.store.allow_tool(chat, allowed)
-        turn_id, _ = h.start(chat, asked)
-        await h.runtime.wait(turn_id)
+        async with h.runtime.serve():
+            turn_id, _ = h.start(chat, asked)
+            await h.runtime.wait(turn_id, 20)
         conv = h.store.conversation(chat)
         assert conv is not None
         path = h.store.path(chat, conv.active_leaf_id)
@@ -92,7 +106,7 @@ def test_the_count_comes_before_the_test_and_luck_after_the_figure(tmp_path, ask
     assert last == f"It made 12% in the test.\n\n> {after}"
 
 
-def test_an_answer_without_a_figure_carries_no_count(tmp_path):
+def test_a_test_that_only_started_carries_no_count(tmp_path):
     done = _turn(tmp_path, "Backtest s1", TEST, Script(text="It started."), looks=Looks())
     assert done.answers[-1] == "It started."
 

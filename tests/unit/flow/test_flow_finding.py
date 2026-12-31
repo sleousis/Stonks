@@ -43,7 +43,9 @@ def test_only_offered_blocks_are_found():
     assert set(every_block()) == offered
 
 
-@pytest.mark.parametrize("block", [b for b in block_registry().values() if b.offered], ids=str)
+@pytest.mark.parametrize(
+    "block", [b for b in block_registry().values() if b.offered], ids=lambda b: b.kind
+)
 def test_a_short_form_has_what_a_change_needs(block):
     short = compact(block)
     assert len(json.dumps(short)) < 2_500

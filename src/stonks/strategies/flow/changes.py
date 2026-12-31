@@ -201,6 +201,11 @@ def _default(block: Block, key: str) -> Any:
     return field.get_default(call_default_factory=True)
 
 
+def value_of(block: Block, key: str, found: Mapping[str, Any]) -> Words:
+    """What the setting ``key`` of ``block`` holds, in words."""
+    return _value(found.get(key, _default(block, key)), block.settings[key])
+
+
 def _value(value: Any, setting: Setting) -> Words:
     if value is None:
         return NONE

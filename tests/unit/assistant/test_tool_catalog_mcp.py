@@ -305,9 +305,9 @@ def test_search_my_chats_is_a_meta_tool_that_reads():
     assert catalog.is_external("search_my_chats")
 
 
-def test_the_strategy_block_tools_wait_for_the_assistant_stage():
-    """The assistant proposes block edits only from stage 4 of the visual
-    Studio (docs/design/visual-studio.md), so no chat is offered them yet."""
+def test_the_assistant_suggests_and_never_edits_a_strategy():
+    """REQ-FLOW-AI-1: a chat finds blocks, reads a draft and suggests. The
+    tools that change a draft, and the long forms, stay out."""
     from stonks.assistant import catalog
 
     offered = catalog.offered(catalog.categories(), order_tools=True, budget=None)
@@ -315,7 +315,6 @@ def test_the_strategy_block_tools_wait_for_the_assistant_stage():
         "get_block_catalogue",
         "get_flow_schema",
         "check_flow",
-        "get_draft_flow",
         "edit_draft_flow",
         "get_strategy_flow",
         "get_flow_values",
@@ -324,3 +323,9 @@ def test_the_strategy_block_tools_wait_for_the_assistant_stage():
         "fetch_flow_value_names",
     }
     assert offered & blocks == set()
+    assert offered >= {
+        "find_strategy_blocks",
+        "propose_flow_edits",
+        "get_flow_proposal",
+        "get_draft_flow",
+    }

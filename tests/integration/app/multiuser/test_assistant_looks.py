@@ -30,6 +30,7 @@ def alice(client, people):
 def looks(client, people):
     who = Principal(
         user_id=people["alice"]["id"],
+        kind="human",
         role=people["alice"]["role"],
         scopes=frozenset({ApiScope.READ, ApiScope.LAB}),
         via="assistant",
@@ -67,11 +68,11 @@ def test_every_test_it_ran_stands_under_the_figures(client, people, alice, looks
     alice.backtest(draft)
     job = _job_of(alice, draft)
     _by_the_assistant(client, people, job)
-    said = looks.after([ToolData("run_draft_backtest", {"draft_id": draft}, {"id": job})])
+    said = looks.after([ToolData("c1", "run_draft_backtest", {"draft_id": draft}, {"id": job})])
     assert "so far: 1." in said.en and "luck" in said.en and "τύχη" in said.el
     result = alice.send("GET", f"/api/jobs/{job}")["result"]
     assert f"return {result['final_return'] * 100:+.1f}%" in said.en
-    assert looks.after([ToolData("list_portfolios", {}, {})]) is None
+    assert looks.after([ToolData("c1", "list_portfolios", {}, {})]) is None
 
 
 def test_another_persons_strategy_gives_away_no_count(client, people, looks):

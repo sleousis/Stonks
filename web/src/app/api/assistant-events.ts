@@ -299,13 +299,7 @@ export interface StopAckValue {
 export type ChatMode = 'ask' | 'auto' | 'research';
 
 export type WidgetKind =
-  | 'price_chart'
-  | 'positions'
-  | 'pnl'
-  | 'run_card'
-  | 'flow_suggestion'
-  | 'table'
-  | 'empty';
+  'price_chart' | 'positions' | 'pnl' | 'run_card' | 'flow_suggestion' | 'table' | 'empty';
 
 export interface Widget {
   toolCallId: string;

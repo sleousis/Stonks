@@ -44,7 +44,7 @@ from stonks.auth import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.strategies.flow import FlowDocument, FlowEdit, FlowState, Words, check
-from stonks.strategies.flow.changes import ChangeKind, changes, names_of
+from stonks.strategies.flow.changes import ChangeKind, changes, names_of, value_of
 from stonks.strategies.flow.document import BlockView
 from stonks.strategies.flow.edits import MAX_EDITS, parse_edits
 from stonks.strategies.flow.missing import MISSING, asked_for
@@ -388,7 +388,11 @@ def _chosen(document: FlowDocument, raw: Sequence[dict[str, Any]]) -> list[Chose
         said = names[block.id]
         setting = kind.settings.get(item["setting"] or "")
         if setting is not None:
-            said = Words(f"{said.en}: {setting.label.en}", f"{said.el}: {setting.label.el}")
+            holds = value_of(kind, item["setting"], block.set)
+            said = Words(
+                f"{said.en}: {setting.label.en}, {holds.en}",
+                f"{said.el}: {setting.label.el}, {holds.el}",
+            )
         out.append(
             ChosenView(
                 block=block.id,

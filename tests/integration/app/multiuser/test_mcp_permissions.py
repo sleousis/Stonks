@@ -21,6 +21,7 @@ no state between calls (each call opens its own client session).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -204,6 +205,10 @@ class Person:
         )
 
 
+def _proposal_id(tag: str) -> str:
+    return f"prop_{hashlib.sha256(tag.encode()).hexdigest()[:12]}"
+
+
 def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str) -> dict[str, str]:
     with SqliteState(path) as state:
         pid = (
@@ -216,6 +221,12 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
             "INSERT INTO strategy_drafts (id, name, kind, spec_json, status, created_at,"
             " updated_at, owner_id) VALUES (?, ?, 'rule', '{}', 'draft', ?, ?, ?)",
             [f"draft_{tag}", f"{tag}DRAFT", now, now, user_id],
+        )
+        state.execute(
+            "INSERT INTO flow_proposals (id, owner_id, name, said_back, before_json, edits_json,"
+            " created_at) VALUES (?, ?, ?, 'said',"
+            ' \'{"document": {"blocks": []}, "view": {}}\', \'[]\', ?)',
+            [_proposal_id(tag), user_id, f"{tag}IDEA", now],
         )
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
@@ -249,6 +260,7 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
     return {
         "portfolio": pid,
         "draft": f"draft_{tag}",
+        "proposal": _proposal_id(tag),
         "subscription": f"sub_{tag}",
         "job": job.id,
         "connection": conn.id,
@@ -508,6 +520,10 @@ CASES: dict[str, Case] = {
     "get_flow_schema": _c("GET", "/api/studio/flow/schema"),
     "get_block_catalogue": _c("GET", "/api/studio/blocks"),
     "check_flow": _c("POST", "/api/studio/flow/check", lambda i: {"document": {"blocks": []}}),
+    "find_strategy_blocks": _c("GET", "/api/studio/blocks/find", lambda i: {"ideas": ["RSI"]}),
+    "get_flow_proposal": _c(
+        "GET", "/api/studio/proposals/{proposal_id}", lambda i: {"proposal_id": i["proposal"]}
+    ),
     "get_draft_flow": _c(
         "GET", "/api/studio/drafts/{draft_id}/flow", lambda i: {"draft_id": i["draft"]}
     ),
@@ -784,6 +800,11 @@ CASES: dict[str, Case] = {
             "since": "2026-04-03",
             "until": "2026-04-01",
         },
+    ),
+    "propose_flow_edits": _c(
+        "POST",
+        "/api/studio/proposals",
+        lambda i: {"said_back": "x", "edits": [], "missing": ["news"], "name": "x"},
     ),
     "create_draft": _c("POST", "/api/studio/drafts", lambda i: {"name": "x", "spec": {}}),
     "validate_draft": _c(

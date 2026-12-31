@@ -64,14 +64,14 @@ _LEAVE_DIP = either(
     cmp(ind("close"), ">", ind("sma5")),
     cmp(ind("rsi2"), ">", const(70.0)),
 )
-ON_ONE = {"ticker": ONE, "asset_classes": ["equity"]}
+ON_ONE = {"ticker": ONE, "interval": "1d", "asset_classes": ["equity"]}
 
 
 def top_fifth(formula: str) -> dict[str, Any]:
     """The best fifth by one figure, changed on the last session of a month."""
     return rules(
         [
-            measure("figure", "formula", formula=formula),
+            measure("figure", "formula", expression=formula),
             measure("place", "score", of="figure", how="place"),
         ],
         cmp(ind("place"), ">", const(0.8)),
@@ -108,8 +108,8 @@ REBUILT: dict[str, tuple[dict[str, Any], dict[str, Any], list[str]]] = {
         rules(
             [
                 measure("close", "close"),
-                measure("high", "donchian_high", 19),
-                measure("low", "donchian_low", 19),
+                measure("high", "formula", expression="Max(Ref($close, 1), 19)"),
+                measure("low", "formula", expression="Min(Ref($close, 1), 19)"),
             ],
             cmp(ind("close"), ">", ind("high")),
             cmp(ind("close"), "<", ind("low")),
@@ -138,20 +138,20 @@ REBUILT: dict[str, tuple[dict[str, Any], dict[str, Any], list[str]]] = {
     "momentum": (
         {},
         rules(
-            [measure("rise", "formula", formula="Ref($close, 21) / Ref($close, 147) - 1")],
+            [measure("rise", "formula", expression="Ref($close, 21) / Ref($close, 147) - 1")],
             cmp(ind("rise"), ">", const(0.0)),
             cmp(ind("rise"), "<=", const(0.0)),
         ),
         [ONE],
     ),
     "tsmom": (
-        {"ticker": ONE, "rebalance": "daily"},
+        {"rebalance": "daily"},
         rules(
             [
                 measure(
                     "trend",
                     "formula",
-                    formula="Sign($close / Ref($close, 125) - 1) + Sign($close / Ref($close, 250)"
+                    expression="Sign($close / Ref($close, 125) - 1) + Sign($close / Ref($close, 250)"
                     " - 1)",
                 )
             ],
@@ -170,6 +170,9 @@ REBUILT: dict[str, tuple[dict[str, Any], dict[str, Any], list[str]]] = {
 @pytest.fixture(scope="module")
 def lake(tmp_path_factory) -> Iterator[DuckDBLake]:
     made = build_stored_bars(tmp_path_factory.mktemp("bars") / "lake.duckdb")
+    # Good Friday closed that month: the made up bars trade on every weekday,
+    # and "the last session of the month" would mean two different days
+    made.con.execute("DELETE FROM bars WHERE CAST(timestamp AS DATE) = '2024-03-29'")
     yield made
     made.close()
 

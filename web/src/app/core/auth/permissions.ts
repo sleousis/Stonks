@@ -66,6 +66,7 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'strategy.go_live': { roles: TRADERS, scopes: ['trade', 'admin'] },
   'strategy.trial': { roles: TRADERS, scopes: ['lab', 'admin'] },
   'strategy.lockbox': { roles: TRADERS, scopes: ['lab'], sessionOnly: true },
+  'strategy.accept_change': { roles: TRADERS, scopes: ['lab'], sessionOnly: true },
   'universe.admin': { roles: ADMINS, scopes: ['admin'] },
   'operations.run': { roles: ADMINS, scopes: ['admin'] },
   'backups.restore': { roles: ADMINS, scopes: ['admin'] },

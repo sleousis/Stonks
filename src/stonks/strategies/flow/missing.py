@@ -77,9 +77,9 @@ MISSING: tuple[Missing, ...] = (
     Missing(
         "days_held",
         Words("Selling after a set number of days", "Η πώληση μετά από συγκεκριμένο αριθμό ημερών"),
-        r"\b(?:sell|exit|close|get out)(?: \w+){0,4} after (?:\d+|a|one|two|three|five|ten)"
+        r"\b(?:sells?|exits?|closes?|gets? out)(?: \w+){0,4} after (?:\d+|a|one|two|three|five|ten)"
         r" (?:trading )?(?:days?|weeks?|months?|bars?)\b"
-        r"|\bhold(?: \w+){0,3} for (?:exactly |only )?\d+ (?:trading )?(?:days?|weeks?|months?)\b"
+        r"|\bholds?(?: \w+){0,3} for (?:exactly |only )?\d+ (?:trading )?(?:days?|weeks?|months?)\b"
         r"|\bπουλ\w*(?: \w+){0,4} μετα απο \d+ (?:ημερ\w*|μερ\w*|εβδομαδ\w*|μην\w*)\b",
     ),
     Missing(

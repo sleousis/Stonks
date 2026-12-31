@@ -61,6 +61,7 @@ describe('StudioPage', () => {
   });
 
   afterEach(() => {
+    controller.match('/api/assistant/status');
     controller.match('/api/studio/first-visit').forEach((r) => r.flush({ draft_id: null }));
     controller.verify();
   });
@@ -80,6 +81,7 @@ describe('StudioPage', () => {
     (await nextRequest(controller, '/api/studio/capabilities')).flush({
       code_strategies: codeStrategies,
     });
+    controller.match('/api/assistant/status').forEach((r) => r.flush({ configured: false }));
     await settle();
   }
 

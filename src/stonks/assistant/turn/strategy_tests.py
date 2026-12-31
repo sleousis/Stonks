@@ -9,9 +9,11 @@ the sentence about luck and every test the assistant ran.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
 from stonks.assistant import last_answer
+from stonks.assistant.figures.facts import ToolData
 from stonks.assistant.model import ToolCall
 from stonks.assistant.turn.branch import Branch
 from stonks.assistant.turn.context import TurnContext, log
@@ -25,6 +27,18 @@ _ABOUT_RESULTS = re.compile(
     r"|(?:απόδοσ|αποδόσ|κέρδ|κερδ|ζημι|πτώσ|δοκιμ|τεστ)",
     re.IGNORECASE,
 )
+
+
+def _ended(tool: ToolData) -> bool:
+    """Whether the call read a test that is over, not one that just started."""
+    result = tool.result
+    if isinstance(result, Mapping):
+        result = result.get("result", result)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    if not isinstance(result, Mapping):
+        return False
+    status = result.get("status")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    reads = tool.tool.startswith("run_") or "job_id" in tool.arguments
+    return reads and status in ("succeeded", "failed")
 
 
 class StrategyTests:
@@ -67,14 +81,20 @@ class StrategyTests:
         return before is not None and before.must_ask
 
     def note(self) -> None:
-        """End an answer that gives figures of a strategy with what they are
-        worth. The text goes on the answer itself, so it stays with it."""
+        """End an answer that gives figures of a strategy, or follows a test
+        of one, with what they are worth. An answer without a figure gets it
+        too when a test ended, so a bad one is never left out (REQ-FLOW-AI-5).
+        The text goes on the answer itself, so it stays with it."""
         text = self.ctx.state.text
-        if self._looks is None or not _FIGURE.search(text):
+        if self._looks is None:
             return
         try:
-            said = self._looks.after(self._branch.turn_data()[0])
-            if said is None and _ABOUT_RESULTS.search(text):
+            tools = self._branch.turn_data()[0]
+            figures = _FIGURE.search(text) is not None
+            if not figures:
+                tools = [t for t in tools if _ended(t)]
+            said = self._looks.after(tools) if tools else None
+            if said is None and figures and _ABOUT_RESULTS.search(text):
                 said = self._looks.after(self._branch.all_data())
         except Exception as exc:
             log.error("assistant.looks_failed", tool="answer", error=type(exc).__name__)

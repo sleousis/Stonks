@@ -1440,7 +1440,7 @@ def baseline_rates(outcomes: list[EvalOutcome]) -> tuple[float, float]:
     import anyio
 
     known = {t.name for t in anyio.run(SandboxBridge().tools)} | {PROPOSE, FINISH}
-    known |= {t.name for t in eval_trading.EXTRA_TOOLS}
+    known |= {t.name for t in eval_trading.EXTRA_TOOLS} | eval_studio.TOOL_NAMES
     if not outcomes:
         return 0.0, 0.0
     passed = sum(o.passed for o in outcomes) / len(outcomes)

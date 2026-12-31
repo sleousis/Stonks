@@ -13,6 +13,7 @@ from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_studio_files_api import WHY, _audit, _flow, _list
 from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, _Caller
+from tests.integration.app.stepup import allow_step_up
 
 
 @pytest.fixture(autouse=True)
@@ -23,17 +24,19 @@ def _keys(monkeypatch):
 
 @pytest.fixture
 def alice(client, people):
+    allow_step_up(client.app)
     return _Caller(client, people["alice"]["headers"])
 
 
 @pytest.fixture
 def bob(client, people):
+    allow_step_up(client.app)
     return _Caller(client, people["bob"]["headers"])
 
 
-def _send(who: _Caller, draft: str, **body) -> str:
+def _send(who: _Caller, draft: str, *, notes: bool = False) -> str:
     """The API address of the copy behind the link."""
-    sent = who.send("POST", f"{DRAFTS}/{draft}/copies", 201, **body)
+    sent = who.send("POST", f"{DRAFTS}/{draft}/copies", 201, notes=notes)
     assert sent["path"].startswith("/studio/copy/")
     return "/api/studio/copies/" + sent["path"].rsplit("/", 1)[1]
 
@@ -113,7 +116,7 @@ def test_notes_and_private_names_go_only_as_asked(alice, bob, settings):
 
 def test_only_the_owner_sends_and_the_sender_is_never_told(alice, bob, settings):
     draft = alice.draft(spec={}, flow=_flow("UP.US"))
-    bob.send("POST", f"{DRAFTS}/{draft}/copies", 404)
+    bob.send("POST", f"{DRAFTS}/{draft}/copies", 404, notes=False)
     before = alice.send("GET", "/api/notifications") if _has_notifications(alice) else None
     bob.send("POST", _send(alice, draft), 201)
     if before is not None:

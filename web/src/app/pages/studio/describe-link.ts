@@ -41,10 +41,16 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     :host {
       display: inline-flex;
       align-items: center;
-      gap: var(--space-2);
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-2);
+      min-width: 0;
+      max-width: 100%;
       &:empty {
         display: none;
       }
+    }
+    .btn {
+      flex: 1 1 auto;
     }
     .trying {
       font-size: var(--text-xs);

@@ -993,10 +993,10 @@ mcp = ["list_drafts", "create_draft", "get_draft", "update_draft"]
 id = "studio.flow"
 domain = "studio"
 title = "A strategy as blocks: catalogue, read and change a draft"
-routes = ["GET /api/studio/blocks", "GET /api/studio/drafts/{draft_id}/flow", "POST /api/studio/drafts/{draft_id}/flow/edits"]
+routes = ["GET /api/studio/blocks", "GET /api/studio/blocks/find", "GET /api/studio/drafts/{draft_id}/flow", "POST /api/studio/drafts/{draft_id}/flow/edits"]
 console = ["getBlockCatalogue", "getDraftFlow", "editDraftFlow"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
-mcp = ["get_block_catalogue", "get_draft_flow", "edit_draft_flow"]
+mcp = ["get_block_catalogue", "find_strategy_blocks", "get_draft_flow", "edit_draft_flow"]
 
 [[capability]]
 id = "studio.flow_values"

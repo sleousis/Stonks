@@ -16,7 +16,7 @@ from stonks.app.studio_flow import FlowEditRequest
 from stonks.auth import Permission, PermissionDenied, Principal, require
 from stonks.store.state import SqliteState
 from stonks.strategies.flow.edits import parse_edits
-from tests.integration.app.multiuser.test_studio_files_api import _flow
+from tests.integration.app.multiuser.test_studio_files_api import WHY, _flow
 from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, _Caller
 from tests.integration.app.stepup import allow_step_up
 
@@ -66,6 +66,7 @@ def _principal(people) -> Principal:
     alice = people["alice"]
     return Principal(
         user_id=alice["id"],
+        kind="human",
         role=alice["role"],
         scopes=frozenset({ApiScope.READ, ApiScope.TRADE, ApiScope.LAB}),
         via="session",
@@ -109,6 +110,7 @@ def test_a_new_idea_waits_until_the_person_accepts_it(alice, helper):
     assert made["after"]["name"] == "Trend"
     assert all(c["kind"] == "added" for c in made["changes"] if c["block"])
     assert [(c["block"], c["setting"]) for c in made["chosen"]] == [("slow", "period")]
+    assert made["chosen"][0]["text"]["en"].endswith(": Length, 20")
     assert made["chosen"][0]["text"]["el"] != made["chosen"][0]["text"]["en"]
     assert _drafts(alice) == []
 
@@ -123,8 +125,8 @@ def test_a_new_idea_waits_until_the_person_accepts_it(alice, helper):
 
 
 def test_the_edits_pass_the_same_checks_as_a_persons(helper, alice):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
-    bad = {"op": "set_fields", "id": "fast", "set": {"period": -4}}
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
+    bad = {"op": "connect", "to": "hold", "input": "buy", "from": "fast"}
     mine = alice.edit(draft_id, bad, status=422)
     theirs = helper.send(
         "POST",
@@ -142,7 +144,7 @@ def test_the_edits_pass_the_same_checks_as_a_persons(helper, alice):
 
 
 def test_a_change_lands_as_one_version_that_can_be_undone(alice, helper):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     before = alice.flow(draft_id)
     made = _period(helper, draft_id)
     assert alice.flow(draft_id) == before
@@ -158,7 +160,7 @@ def test_a_change_lands_as_one_version_that_can_be_undone(alice, helper):
 
 
 def test_a_change_made_on_an_older_version_is_not_accepted(alice, helper):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     made = _period(helper, draft_id)
     alice.edit(draft_id, {"op": "set_fields", "id": "slow", "set": {"period": 30}})
     assert alice.send("GET", f"{PROPOSALS}/{made['id']}")["out_of_date"]
@@ -170,7 +172,7 @@ def test_a_change_made_on_an_older_version_is_not_accepted(alice, helper):
 
 
 def test_a_newer_suggestion_takes_the_place_of_the_older(alice, helper):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     old, new = _period(helper, draft_id, 9), _period(helper, draft_id, 11)
     assert alice.send("GET", f"{PROPOSALS}/{old['id']}")["status"] == "replaced"
     assert [p["id"] for p in alice.send("GET", f"{PROPOSALS}?draft_id={draft_id}")] == [new["id"]]
@@ -178,13 +180,13 @@ def test_a_newer_suggestion_takes_the_place_of_the_older(alice, helper):
 
 
 def test_a_suggestion_that_changes_nothing_is_refused(alice, helper):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     assert "changes nothing" in _period(helper, draft_id, 5, status=422)["detail"]
     assert "changes nothing" in _idea(helper, 422, edits=[])["detail"]
 
 
 def test_a_suggestion_is_its_persons_alone(alice, bob, helper, client, people):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     made = _period(helper, draft_id)
     ada = _Caller(client, people["ada"]["headers"])
     for who in (bob, ada):
@@ -228,7 +230,7 @@ def test_the_persons_own_words_are_read_for_what_is_missing(helper, asked):
 
 
 def test_the_assistant_changes_no_rules_itself(alice, helper):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     before = alice.flow(draft_id)
     edit = {"op": "set_fields", "id": "fast", "set": {"period": 9}}
     refused = helper.edit(draft_id, edit, status=422)
@@ -247,10 +249,16 @@ def test_the_assistant_answers_no_suggestion_itself(helper):
 
 
 def test_the_assistant_puts_nothing_on_trial_and_opens_no_lockbox(alice, helper, people):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     helper.send("POST", f"{DRAFTS}/{draft_id}/register", 403)
     helper.send("POST", f"{DRAFTS}/{draft_id}/lockbox", 403, revision=1, reason="because")
-    run = {"universe": ["UP.US"], "start": "2025-11-01", "end": "2026-04-01"}
+    run = {
+        "universe": ["UP.US"],
+        "start": "2025-11-01",
+        "end": "2026-04-01",
+        "hypothesis": WHY,
+        "premortem": WHY,
+    }
     helper.send("POST", f"{DRAFTS}/{draft_id}/lab-runs", 403, **run, register_if_passes=True)
     mine = dataclasses.replace(_principal(people), via="assistant")
     for never in (Permission.STRATEGY_TRIAL, Permission.LOCKBOX_OPEN, Permission.STRATEGY_GO_LIVE):
@@ -275,7 +283,7 @@ def test_no_figure_of_a_final_check_reaches_the_assistant(client, alice, people,
 
 
 def test_the_services_refuse_the_assistant_without_the_routes(client, alice, people):
-    draft_id = alice.draft(flow=_flow("UP.US"), spec=None)
+    draft_id = alice.draft(flow=_flow("UP.US"), spec={})
     studio = studio_service(client.app.state.services)
     mine = dataclasses.replace(_principal(people), via="assistant")
     edits = parse_edits([{"op": "set_text", "name": "Other"}])

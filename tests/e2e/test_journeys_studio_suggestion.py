@@ -71,6 +71,7 @@ EDITS: list[dict[str, Any]] = [
             "in": {"close": "close", "slow": "slow"},
         },
     },
+    {"op": "connect", "to": "hold", "input": "sell", "from": "sell"},
 ]
 
 
@@ -186,6 +187,8 @@ def test_shots_of_suggestions_for_a_design_review(browse, stack, viewport):
                     v.go(path)
                     page.wait_for_load_state("networkidle")
                     page.wait_for_timeout(500)
+                    fits = "document.documentElement.scrollWidth <= innerWidth"
+                    assert page.evaluate(fits), f"{name} {language} {width} scrolls sideways"
                     page.screenshot(
                         path=out / f"{name}-{language}-{scheme}-{width}.png", full_page=True
                     )
