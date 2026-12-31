@@ -7,10 +7,12 @@ stay exactly as they were.
 
 Each day, in order:
 
-0. corporate actions going ex that day: a split multiplies shares and turns
-   every option on the ticker into its adjusted contract (OCC rules,
-   ``core.options.adjust_for_split``) and drops queued combos on it; a cash
-   dividend is credited on held shares (a short pays it);
+0. corporate actions gone ex since the last day of the run
+   (``CorporateActionSchedule``, so an ex-date with no bar loses nothing): a
+   split multiplies shares and turns every option on the ticker into its
+   adjusted contract (OCC rules, ``core.options.adjust_for_split``) and drops
+   queued combos on it; a cash dividend is credited on held shares (a short
+   pays it);
 1. combos decided the day before fill against today's quotes, all legs or
    none (``OptionsSimulatedBroker``), so a decision never trades on the
    quotes it saw (P12);
@@ -42,6 +44,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from stonks.backtest.corporate_actions import CorporateActionSchedule
 from stonks.backtest.options_broker import (
     ComboFill,
     OptionFillSettings,
@@ -252,14 +255,22 @@ class OptionsBacktester:
             for u in self._config.underlyings
         }
 
-    def _spots(self, day: date) -> dict[str, float]:
-        """The latest real close of each underlying on or before ``day``."""
+    def _spots(self, day: date, *, since: date = date.min) -> dict[str, float]:
+        """The latest real close of each underlying from ``since`` to
+        ``day``, in the shares of ``day``: a split that went ex after that
+        close divides it."""
         out: dict[str, float] = {}
         for u in self._config.underlyings:
             closes = self._data.closes.get(u, {})
             last = day if day in closes else max((d for d in closes if d < day), default=None)
-            if last is not None:
-                out[u] = closes[last]
+            if last is None or last < since:
+                continue
+            spot = closes[last]
+            if last < day:
+                for event in self._data.actions.for_ticker(u):
+                    if isinstance(event, Split) and last < event.ex_date <= day:
+                        spot /= event.ratio
+            out[u] = spot
         return out
 
     def _next_dividends(self, day: date) -> dict[str, tuple[date, float]]:
@@ -289,7 +300,7 @@ class OptionsBacktester:
         cfg = self._config
         ledger = OptionLedger(cash=cfg.initial_cash)
         broker = OptionsSimulatedBroker(ledger, cfg.fills)
-        spots: dict[str, float] = {}
+        schedule = CorporateActionSchedule(self._data.actions)
         last_iv: dict[str, float] = {}
         last_mark: dict[str, float] = {}
         pending: list[ComboOrder] = []
@@ -307,12 +318,8 @@ class OptionsBacktester:
         for i, day in enumerate(days):
             checkpoint()
             progress.update(done=i + 1)
-            for underlying in cfg.underlyings:
-                close = self._data.closes.get(underlying, {}).get(day)
-                if close is not None:
-                    spots[underlying] = close
-
-            pending = self._corporate_actions(ledger, day, pending)
+            spots = self._spots(day, since=cfg.start)
+            pending = self._corporate_actions(schedule, ledger, day, pending)
 
             quotes = self._quotes(day)
             for combo in pending:
@@ -354,12 +361,16 @@ class OptionsBacktester:
     # ---- steps ---------------------------------------------------------------------
 
     def _corporate_actions(
-        self, ledger: OptionLedger, day: date, pending: list[ComboOrder]
+        self,
+        schedule: CorporateActionSchedule,
+        ledger: OptionLedger,
+        day: date,
+        pending: list[ComboOrder],
     ) -> list[ComboOrder]:
+        """Apply every event due by ``day``. The book is empty on the first
+        day, so what went ex before the run changes nothing."""
         for underlying in self._config.underlyings:
-            for event in self._data.actions.for_ticker(underlying):
-                if event.ex_date != day:
-                    continue
+            for event in schedule.due(underlying, day):
                 if isinstance(event, Split):
                     ledger.apply_split(underlying, event.ratio, day)
                     kept = [c for c in pending if underlying not in c.underlyings]
