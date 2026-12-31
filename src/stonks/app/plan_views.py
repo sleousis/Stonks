@@ -20,6 +20,8 @@ __all__ = [
     "PlanAnswer",
     "PlanBrokerPath",
     "PlanBuyLineView",
+    "PlanCostDateView",
+    "PlanCostView",
     "PlanCreate",
     "PlanDateView",
     "PlanDraftCreate",
@@ -27,8 +29,11 @@ __all__ = [
     "PlanDriftView",
     "PlanLimitCutView",
     "PlanLineMark",
+    "PlanMoneyChoice",
     "PlanNextView",
     "PlanOutcomeView",
+    "PlanOwnPlanLine",
+    "PlanOwnPlanView",
     "PlanPreviewAsk",
     "PlanPreviewView",
     "PlanRebalanceView",
@@ -37,7 +42,10 @@ __all__ = [
     "PlanRunView",
     "PlanSavingView",
     "PlanStopView",
+    "PlanTotalsView",
     "PlanView",
+    "PlanWholeFundAnswer",
+    "PlanWholeFundView",
     "SplitQuestionView",
     "aware",
     "line_view",
@@ -61,6 +69,82 @@ class PlanPreviewAsk(PlanCreate):
     )
 
 
+class PlanTotalsView(BaseModel):
+    """The plan's money so far. ``deposited`` is always invested + fees +
+    waiting + carried."""
+
+    currency: str
+    deposited: float = Field(description="All money put in by finished dates.")
+    invested: float
+    fees: float
+    waiting: float = Field(description="Money of lines that wait for you or for an order.")
+    carried: float = Field(description="What is left for the next date.")
+
+
+class PlanCostDateView(BaseModel):
+    due_date: date
+    planned: float | None = Field(description="What the date was expected to cost.")
+    real: float = Field(description="Its commissions and what changing money cost.")
+    conversion_unknown: bool = Field(
+        default=False, description="Your broker did not report what changing money cost."
+    )
+
+
+class PlanCostView(BaseModel):
+    """What the plan has really cost so far, beside what was expected."""
+
+    currency: str
+    dates: list[PlanCostDateView]
+    cost: float
+    put_in: float
+    share: float | None = Field(description="cost over all money put in, as a fraction.")
+    conversion_unknown: bool = False
+
+
+class PlanWholeFundView(BaseModel):
+    """A plan of one fund: whether it may be the whole of the portfolio."""
+
+    ticker: str
+    names: int = Field(description="Holdings of the fund that Stonks can see.")
+    largest: float = Field(description="Its largest part, as a fraction of the fund.")
+    list_as_of: date | None = None
+    cap: float = Field(description="The portfolio's limit for one ticker.")
+    problem: str | None = Field(
+        default=None, description="Why the fund is not broad enough. Null when it is."
+    )
+    confirmed_at: UtcDatetime | None = Field(
+        default=None, description="When you said the fund may be the whole mix."
+    )
+
+
+class PlanOwnPlanLine(BaseModel):
+    ticker: str
+    amount: float
+    currency: str
+    below_minimum: bool = Field(description="Less than the broker's plan takes.")
+
+
+class PlanOwnPlanView(BaseModel):
+    """The broker's own recurring plan, which you set up there by hand. It
+    buys parts of a share. Stonks sends no order for it."""
+
+    broker: str
+    better: bool = Field(
+        description="A few tickers, and a large part of each amount would wait for a whole share."
+    )
+    idle_share: float | None = Field(
+        default=None, description="The part of a date's money whole shares would leave waiting."
+    )
+    min_amount: float
+    min_currency: str
+    clients_of: str
+    currency: str
+    cadence: Literal["weekly", "monthly", "quarterly"]
+    first_date: date
+    lines: list[PlanOwnPlanLine]
+    running: bool = Field(description="This plan already lists what the broker's plan buys.")
+
+
 class PlanBuyLineView(BaseModel):
     ticker: str
     currency: str = Field(description="The currency of every money figure here, the plan's.")
@@ -77,6 +161,10 @@ class PlanBuyLineView(BaseModel):
     entered_by_you: bool = Field(
         default=False,
         description="The person typed what they bought. Their own record, never a Stonks fill.",
+    )
+    from_broker_sync: bool = Field(
+        default=False,
+        description="Your broker's own plan bought it, and its synced trade filled in the line.",
     )
     entered_shares: float | None = None
     entered_price: float | None = None
@@ -109,6 +197,11 @@ class PlanDateView(BaseModel):
     answer: Literal["waiting", "approved", "declined"] | None = Field(
         default=None, description="Ask me first on paper: waiting for your yes, or what you said."
     )
+    money_choice: Literal["asked", "skip", "invest_what_arrived", "wait"] | None = Field(
+        default=None,
+        description="The money never reached your broker: asked, or what you chose. No answer is"
+        " the same as skip.",
+    )
     work_date: date | None = None
     late_days: int = 0
     version: int
@@ -132,8 +225,28 @@ class PlanNextView(BaseModel):
     estimated_fees: float | None = Field(
         default=None, description="The cost model's fees and spread for the listed buys."
     )
-    fee_share: float | None = Field(default=None, description="estimated_fees over the amount.")
-    fee_warning: bool = Field(default=False, description="The fees are above 1% of the amount.")
+    conversion_fee: float | None = Field(
+        default=None, description="What changing money for the listed buys should cost."
+    )
+    conversions: int = Field(default=0, description="Currencies the date changes money into.")
+    minimum_conversion_fee: float | None = Field(
+        default=None, description="The least those conversions cost, whatever the amount."
+    )
+    conversion_charged: bool = Field(
+        default=True, description="False on paper, where changing money costs nothing."
+    )
+    unknown_currencies: list[str] = Field(
+        default_factory=list, description="No exchange rate, so their cost is not known."
+    )
+    fee_share: float | None = Field(
+        default=None, description="Every cost of the date over the amount."
+    )
+    fee_warning: bool = Field(default=False, description="The cost is above 1% of the amount.")
+    standing_order_by: date | None = Field(
+        default=None,
+        description="The latest day the money should leave your bank. Stonks never moves it. Null"
+        " while the plan is on paper.",
+    )
 
 
 class PlanStopView(BaseModel):
@@ -206,6 +319,7 @@ class PlanView(BaseModel):
         " moves. real: your own money, by hand or through your broker."
     )
     skip_date: date | None = None
+    currency: str = Field(description="The currency of the plan's money and its costs.")
     carried: float = Field(description="What the plan carries into its next date.")
     holdings: dict[str, float] = Field(
         default_factory=dict, description="Shares the plan bought so far, per ticker."
@@ -218,6 +332,14 @@ class PlanView(BaseModel):
     drift: PlanDriftView | None = None
     broker: PlanBrokerPath | None = Field(
         default=None, description="A fixed mix plan on a portfolio at a broker."
+    )
+    totals: PlanTotalsView | None = None
+    cost: PlanCostView | None = None
+    whole_fund: PlanWholeFundView | None = Field(
+        default=None, description="Only for a fixed mix of one ticker that Stonks buys."
+    )
+    own_plan: PlanOwnPlanView | None = Field(
+        default=None, description="Only on a portfolio at a broker that has one."
     )
     drafts: list[PlanDraftView] = Field(
         default_factory=list, description="Changes that wait for you to apply or discard them."
@@ -282,6 +404,23 @@ class PlanAnswer(BaseModel):
     yes: bool
 
 
+class PlanMoneyChoice(BaseModel):
+    """What to do with a date missed because its money never came."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    choice: Literal["skip", "invest_what_arrived", "wait"] = "skip"
+
+
+class PlanWholeFundAnswer(BaseModel):
+    """Whether this one fund may be the whole of the plan."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ticker: str = Field(min_length=1, max_length=40)
+    yes: bool
+
+
 class PlanRunView(BaseModel):
     as_of: date
     plans: int
@@ -319,6 +458,8 @@ class PlanPreviewView(BaseModel):
         default_factory=list, description="Limits of the portfolio that would cut a buy."
     )
     buyable: BuyableView | None = None
+    whole_fund: PlanWholeFundView | None = None
+    own_plan: PlanOwnPlanView | None = None
     problems: list[str] = Field(
         default_factory=list, description="Why these terms cannot be saved. Empty when they can."
     )
@@ -379,6 +520,7 @@ def aware(text: str) -> datetime:
 
 def line_view(row: Mapping[str, Any], currency: str) -> PlanBuyLineView:
     entered = row["status"] in ("done", "changed")
+    synced = row["broker_trade_id"] is not None
     return PlanBuyLineView(
         ticker=row["ticker"],
         currency=currency,
@@ -390,7 +532,8 @@ def line_view(row: Mapping[str, Any], currency: str) -> PlanBuyLineView:
         reason=REASONS.get(row["reason"]) if row["reason"] else None,
         status=row["status"],
         held_back=float(row["held_back"] or 0.0),
-        entered_by_you=entered,
+        entered_by_you=entered and not synced,
+        from_broker_sync=synced,
         entered_shares=row["entered_shares"] if entered else None,
         entered_price=row["entered_price"] if entered else None,
         entered_fee=row["entered_fee"] if entered else None,

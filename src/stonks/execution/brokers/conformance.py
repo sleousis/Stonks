@@ -57,6 +57,12 @@ ADAPTER_SOURCES: Mapping[str, tuple[str, ...]] = {
     "alpaca": ("execution/brokers/alpaca.py", "execution/brokers/alpaca_http.py"),
     "ibkr": ("execution/brokers/ibkr",),
     "etoro": ("execution/brokers/etoro",),
+    # each crypto exchange is its own route: the shared broker and its profile
+    "kraken": (
+        "execution/brokers/crypto",
+        "execution/brokers/crypto/profiles/base.py",
+        "execution/brokers/crypto/profiles/kraken.py",
+    ),
 }
 
 #: The adapter behind each connection provider that can trade.
@@ -64,6 +70,7 @@ PROVIDER_ADAPTERS: Mapping[str, str] = {
     "alpaca": "alpaca",
     "ibkr": "ibkr",
     "etoro": "etoro",
+    "kraken": "kraken",
 }
 
 #: Providers that only exist for tests and demos. They move no money, so
@@ -211,7 +218,8 @@ def guard_route[B](broker: B, gate: RouteGate) -> B:
     def refuse(*args: Any, **kwargs: Any) -> NoReturn:
         raise RouteNotProvenError(gate.reason or NOT_PASSED)
 
-    for method in ("place_order", "place_combo"):
+    # changing money for a buy that may not go out is an order too
+    for method in ("place_order", "place_combo", "prefund"):
         if hasattr(broker, method):
             setattr(broker, method, refuse)
     return broker

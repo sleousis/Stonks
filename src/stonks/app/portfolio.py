@@ -36,12 +36,14 @@ from stonks.connections.sync_state import SyncState, sync_freshness
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
+from stonks.execution.drift import fractions_below_one
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_label
-from stonks.insights.returns import twr
+from stonks.insights.returns import twr, unconfirmed
 from stonks.logging import get_logger
 from stonks.options.live.events import settled_fills
 from stonks.production.ledger import ledger_filter
+from stonks.production.live.practice import own_fills
 from stonks.production.live.stages import (
     DEFAULT_STAGE,
     STAGES,
@@ -108,6 +110,11 @@ class PositionView(BaseModel):
         default=None,
         description="Set when the name no longer trades (delisted, taken over or suspended): "
         "it is valued at its last price, from price_date.",
+    )
+    sell_at_broker: float | None = Field(
+        default=None,
+        description="The part below one share that Stonks cannot sell, because the broker's API "
+        "takes whole shares only. Sell it at the broker (REQ-LEAD-BUY-10). Null: none.",
     )
 
 
@@ -431,7 +438,7 @@ class PortfolioSummaryView(BookStamped):
     )
     trading: Trading
     #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
-    #: ``broker_paper``, ``live_small``, ``live_scale``).
+    #: ``broker_paper`` or ``exchange_practice``, ``live_small``, ``live_scale``).
     live_stage: LiveStage = "sim_paper"
     created_at: UtcDatetime
     #: The portfolio reads use when no ``portfolio_id`` is sent.
@@ -465,6 +472,11 @@ class PortfolioSummaryView(BookStamped):
         default=None,
         description="Time-weighted return since the first snapshot (0.05 = +5%), deposits and "
         "withdrawals taken out; null with one day of history or a flow with no FX rate.",
+    )
+    total_return_not_final: bool = Field(
+        default=False,
+        description="total_return can still change: cash went up at the broker and is not "
+        "confirmed as a deposit (REQ-LEAD-CASH-5).",
     )
     total_return_label: str | None = Field(
         default=None,
@@ -622,6 +634,7 @@ class PortfolioService:
             "stale": headline.stale if headline else False,
             "prices_from": headline.prices_from if headline else None,
             "total_return": total,
+            "total_return_not_final": total is not None and bool(unconfirmed(points, flows or [])),
             "total_return_label": None
             if total is None
             else return_label("TWR", points[0][0], points[-1][0]),
@@ -884,6 +897,7 @@ class PortfolioService:
                 params,
             )
             stamp = BookStamps(state, self._ctx.settings).get(portfolio_id).fields()
+            whole_only = _whole_shares_only(state, portfolio_id)
         if not rows:
             cash = self._starting_cash(portfolio_id)
             empty = PortfolioView(
@@ -930,6 +944,11 @@ class PortfolioService:
             )
         positions_value = sum(p.market_value or 0.0 for p in positions)
         total = cash + positions_value
+        if whole_only:
+            long = {t: q for t in stocks if (q := float(holdings[t])) > 0}
+            parts = fractions_below_one(long, set(long))
+            for p in positions:
+                p.sell_at_broker = parts.get(p.ticker)
         held_currencies = {currencies.get(t) for t in holdings}
         view = PortfolioView(
             currency=_single(held_currencies) or DEFAULT_CURRENCY,
@@ -1043,7 +1062,7 @@ class PortfolioService:
                 f"""
                 SELECT f.id, f.ticker, {AS_TRADED}, f.fee, f.filled_at, o.side
                   FROM fills f JOIN orders o ON o.client_id = f.order_client_id
-                 WHERE {where}
+                 WHERE {where}{own_fills(state, portfolio_id)}
                  ORDER BY f.filled_at, f.id
                 """,
                 params,
@@ -1193,6 +1212,21 @@ def _position(
         unrealized_pnl_pct=pnl_pct,
         not_trading=not_trading,
     )
+
+
+def _whole_shares_only(state: Any, portfolio_id: str) -> bool:
+    """The portfolio is linked to a broker whose API sells whole shares only."""
+    rows = state.sql(
+        "SELECT c.provider FROM portfolios p JOIN broker_connections c"
+        " ON c.id = p.broker_connection_id WHERE p.id = ?",
+        [portfolio_id],
+    )
+    if not rows:
+        return False
+    from stonks.connections.registry import provider_classes
+
+    cls = provider_classes().get(rows[0]["provider"])
+    return cls is not None and cls.whole_shares_only
 
 
 def _broker_syncs(state: Any, books: list[AccountPortfolio]) -> dict[str, BrokerSyncView]:

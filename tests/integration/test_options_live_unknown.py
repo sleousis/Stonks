@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pytest
 
+from stonks.accounts.rules import AccountProfile
+from stonks.accounts.rules.profiles import set_profile
 from stonks.core.clock import FakeClock
 from stonks.core.combos import ComboLeg, ComboOrder
 from stonks.core.options import parse_contract_id
@@ -46,6 +48,13 @@ def gw() -> FakeIbGateway:
     g = FakeIbGateway([ACCOUNT], contracts=(AAPL, MSFT, P190, P185, P180, M400, M390))
     g.set_values(NetLiquidation="100000", TotalCashValue="60000", AvailableFunds="60000")
     return g
+
+
+@pytest.fixture(autouse=True)
+def us_account(live_book) -> None:
+    """No live stage is reached without a profile. A US one needs no key
+    information document to buy an option (REQ-LEAD-OPT-4)."""
+    set_profile(live_book, AccountProfile(PID, "us"), actor="user:usr_owner")
 
 
 #: Combos go out in the order of their sold leg's contract id, so ``a1`` (185)

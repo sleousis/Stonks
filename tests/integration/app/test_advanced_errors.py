@@ -19,6 +19,7 @@ from stonks.app.engine_control import EngineControlService
 from stonks.app.forecast_fan import ForecastFanService
 from stonks.app.intraday_pnl import IntradayPnlService
 from stonks.app.jobs import JOB_CRASH_MESSAGE
+from stonks.app.option_strategies import OptionStrategyService
 from stonks.app.options import OptionsService
 from stonks.app.options_live import OptionsLiveService
 from stonks.app.stream import StreamService
@@ -60,6 +61,13 @@ CALLS: dict[tuple[str, str], dict] = {
     ("GET", "/api/options/covered-calls"): {},
     ("POST", "/api/options/backtests"): {"json": BACKTEST},
     ("GET", "/api/options/backtests/{job_id}/result"): {},
+    ("GET", "/api/options/runs"): {},
+    ("POST", "/api/options/runs"): {
+        "json": {"strategy": "vertical_spread", "underlyings": ["UP.US"]}
+    },
+    ("POST", "/api/options/runs/evaluate"): {},
+    ("GET", "/api/options/runs/{run_id}"): {},
+    ("POST", "/api/options/runs/{run_id}/stop"): {"json": {"reason": "a test"}},
     ("GET", "/api/stream/status"): {},
     ("GET", "/api/stream/engine-books"): {},
     ("POST", "/api/stream/engine-books/{book_id}/stop"): {"json": {"reason": "a test"}},
@@ -72,6 +80,13 @@ CALLS: dict[tuple[str, str], dict] = {
     ("PUT", "/api/portfolios/{portfolio_id}/live/options/approval"): {
         "json": {"level": "covered", "reason": "a test"}
     },
+    ("POST", "/api/portfolios/{portfolio_id}/live/options/strategy"): {
+        "json": {"paper_run_id": "r1", "reason": "a test"}
+    },
+    ("GET", "/api/portfolios/{portfolio_id}/live/options/documents"): {},
+    ("POST", "/api/portfolios/{portfolio_id}/live/options/documents"): {
+        "json": {"underlying": "UP.US", "known": True, "note": "a test"}
+    },
     ("GET", "/api/charts/forecast-models"): {},
     ("GET", "/api/charts/{ticker}/forecast"): {},
 }
@@ -80,18 +95,24 @@ PATH_VALUES = {
     "ticker": "UP.US",
     "job_id": "j1",
     "book_id": "b1",
+    "run_id": "r1",
     "portfolio_id": "pf_default",
 }
 #: Reads its result through the jobs service, which has its own tests.
 VIA_JOBS = ("GET", "/api/options/backtests/{job_id}/result")
-#: Asks for a fresh second factor before the service is reached.
-STEP_UP = ("PUT", "/api/portfolios/{portfolio_id}/live/options/approval")
-EXPECTED = {VIA_JOBS: 404, STEP_UP: 403}
+#: Ask for a fresh second factor before the service is reached.
+STEP_UP = (
+    ("PUT", "/api/portfolios/{portfolio_id}/live/options/approval"),
+    ("POST", "/api/portfolios/{portfolio_id}/live/options/strategy"),
+    ("POST", "/api/portfolios/{portfolio_id}/live/options/documents"),
+)
+EXPECTED = {VIA_JOBS: 404, **dict.fromkeys(STEP_UP, 403)}
 #: The MCP tools of the area, each a thin call of one route above.
 TOOLS = {
     "list_option_underlyings": {},
     "get_option_chain": {"underlying": "UP.US"},
     "list_option_strategies": {},
+    "list_option_runs": {},
     "list_option_structures": {},
     "get_option_payoff": PAYOFF,
     "get_option_volatility": {"underlying": "UP.US"},
@@ -127,6 +148,7 @@ def broken(monkeypatch):
 
     for cls in (
         OptionsService,
+        OptionStrategyService,
         StreamService,
         EngineBooksService,
         EngineControlService,

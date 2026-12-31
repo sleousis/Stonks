@@ -2,14 +2,14 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { MonthlyReturn } from '../../api/models';
 import { MISSING, formatPercent } from '../../core/format/format';
-import { msg } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export const MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ] as const; // prettier-ignore
 
-export type MonthReturnLike = Pick<MonthlyReturn, 'month' | 'value'>;
+export type MonthReturnLike = Pick<MonthlyReturn, 'month' | 'value' | 'not_final'>;
 export type Tone = 'gain' | 'loss' | '';
 /** How strong a cell's shade is: 1 under 2%, 2 under 5%, 3 from 5% on. */
 export type Strength = 0 | 1 | 2 | 3;
@@ -165,12 +165,22 @@ export function yearRows(months: readonly MonthReturnLike[]): YearRow[] {
         </section>
       }
     </div>
+    @if (open(); as months) {
+      <p class="open" role="note">
+        {{ 'Not final, cash there is not confirmed as a deposit: {months}' | t: { months } }}
+      </p>
+    }
   `,
   styles: `
     :host {
       display: block;
       min-width: 0;
       container-type: inline-size;
+    }
+    .open {
+      margin: var(--space-2) 0 0;
+      color: var(--warn);
+      font-size: var(--text-sm);
     }
     .stacked {
       display: none;
@@ -314,4 +324,11 @@ export class MonthlyReturns {
   ]; // prettier-ignore
   protected readonly missing = MISSING;
   protected readonly rows = computed(() => yearRows(this.months()));
+  /** The months whose return can still change (REQ-LEAD-CASH-5). */
+  protected readonly open = computed(() =>
+    this.months()
+      .filter((m) => m.not_final)
+      .map((m) => `${t(MONTHS[Number(m.month.slice(5)) - 1])} ${m.month.slice(0, 4)}`)
+      .join(', '),
+  );
 }

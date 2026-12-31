@@ -6,6 +6,7 @@ import {
   inject,
   input,
   linkedSignal,
+  model,
   resource,
 } from '@angular/core';
 
@@ -16,7 +17,9 @@ import { errorMessage } from '../../core/http/api-error';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BuyCheck } from '../../shared/buy-check/buy-check';
+import { PlanFund } from './plan-fund';
 import { PlanNext } from './plan-next';
+import { PlanOwn } from './plan-own';
 
 /** Wait after the last change before asking. */
 export const PREVIEW_DEBOUNCE_MS = 350;
@@ -31,7 +34,7 @@ export const PREVIEW_DEBOUNCE_MS = 350;
 @Component({
   selector: 'app-plan-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BuyCheck, PlanNext, TranslatePipe],
+  imports: [BuyCheck, PlanFund, PlanNext, PlanOwn, TranslatePipe],
   template: `
     @if (shown(); as v) {
       <div class="preview" [attr.aria-busy]="answer.isLoading()">
@@ -40,6 +43,17 @@ export const PREVIEW_DEBOUNCE_MS = 350;
           <p class="callout" data-tone="warn" role="note">
             {{ t('Not possible yet: {why}', { why: p }) }}
           </p>
+        }
+        @if (v.own_plan; as own) {
+          <app-plan-own
+            [own]="own"
+            [acts]="ask()?.acts ?? 'remind'"
+            choosing
+            [(brokerPlan)]="brokerPlan"
+          />
+        }
+        @if (v.whole_fund; as f) {
+          <app-plan-fund [fund]="f" />
         }
         @for (s of v.saving; track s.ticker) {
           <div class="callout saving" role="note">
@@ -114,6 +128,8 @@ export class PlanPreview {
   readonly ask = input.required<PlanPreviewAsk | null>();
   /** The terms change a plan that runs already. */
   readonly changes = input(false);
+  /** The broker's own plan does the buying (REQ-LEAD-BUY-9). */
+  readonly brokerPlan = model(false);
 
   protected readonly t = t;
   /** The ask once typing has paused, so each key does not send a request. */

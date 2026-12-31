@@ -67,6 +67,8 @@ FX_SUFFIX = "/fx"
 FX_EXCHANGE = "IDEALPRO"
 #: Seconds between looks at a conversion that has not filled yet.
 POLL_SECONDS = 0.5
+#: How often the broker's commission report of a conversion is looked for.
+PAID_LOOKS = 4
 _FAILED = frozenset({"Cancelled", "ApiCancelled", "Inactive"})
 
 
@@ -236,7 +238,7 @@ def _convert(
             f"the {base} to {foreign} conversion for {label} did not fill; the buy is not sent",
             reason="currency",
         )
-    _record(funding, facts, "filled", None)
+    _record(funding, facts | _paid(broker, ref), "filled", None)
     _log.info(
         "ibkr.fx.converted",
         client_id=facts["client_id"],
@@ -245,6 +247,25 @@ def _convert(
         quantity=quantity,
     )
     return plan.foreign_amount
+
+
+def _paid(broker: IbkrBroker, ref: str) -> dict[str, Any]:
+    """What the conversion really cost, from the broker's own commission
+    reports (REQ-LEAD-COST-4). A report that did not come yet is left out:
+    never the estimate in its place."""
+    for look in range(PAID_LOOKS):
+        if look:
+            broker.sleep(POLL_SECONDS)
+        try:
+            fills = [e for e in broker.client.executions() if e.order_ref == ref]
+        except Exception as exc:  # the conversion is done either way
+            _log.warning("ibkr.fx.cost_unread", broker_ref=ref, error=str(exc))
+            return {}
+        paid = [e.commission for e in fills if e.commission is not None]
+        units = {e.commission_currency for e in fills}
+        if fills and len(paid) == len(fills) and len(units) == 1:
+            return {"commission": sum(paid), "commission_currency": next(iter(units))}
+    return {}
 
 
 def _pair_contract(broker: IbkrBroker, first: str, second: str) -> IbContract:

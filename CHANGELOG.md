@@ -18,6 +18,11 @@ Each release section is written by hand from the merge commits and pull request 
 - People portal: admins see who needs attention, open one person, read in plain sentences what is wrong and fix it there (unlock, sign out everywhere, send the confirmation email or a test notification). Each opening is audited, the person is told when their account changed, and holdings, orders and chats never show. See `docs/people.md`.
 - Upgrading: everyone signs in once more, because the session cookies now carry the `__Host-` prefix. After 100 wrong second-factor codes in a row an account needs a reset under People, or `stonks users reset-2fa` for a sole admin.
 
+### Strategy library
+
+- Strategies has a Library view of every strategy put on trial and the built-in ideas, ordered by evidence level (`GET /api/strategies/library`). Rule strategies copy into a private draft.
+- The leaderboard no longer sorts by Sharpe ratio. `sort=sharpe` and `sort=return` are answered by verdict.
+
 ### One-way upgrade
 
 Going back to 1.0.0 after this upgrade means restoring the backup taken before it (`uv run stonks backup backup`, then the restore in [docs/operations.md](docs/operations.md)). These cannot be undone:
@@ -53,7 +58,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 Response fields that gained a value since 1.0.0. Clients show a value they do not know as plain text (REQ-API-CONTRACT-9), and `uv run python -m tools.openapi_diff` fails while a new value is missing here.
 
 - Job `status`: `interrupted`.
-- Live stages (`stage`, `next_stage`, `from_stage`, `to_stage`, `target`, `live_stage`): `gateway_readonly`.
+- Live stages (`stage`, `next_stage`, `from_stage`, `to_stage`, `target`, `live_stage`): `gateway_readonly`, `exchange_practice`.
 - Halt `kind`: `day_loss`.
 - Order drafts `status`: `needs_recheck`, `voided`, `withdrawn`.
 - Manual order `order_type`: `stop`, `stop_limit`.
@@ -64,7 +69,7 @@ Response fields that gained a value since 1.0.0. Clients show a value they do no
 - Notification preference `category`: `briefing`, `deploy`, `fill`.
 - Cash flow `source`: `plan`.
 - Tax and account `jurisdiction`: `cy`.
-- Scheduled job `off_reason`: `offsite_off`, `checked_in_app`, `live_prices_off`, `no_intraday_portfolio`.
+- Scheduled job `off_reason`: `offsite_off`, `checked_in_app`, `live_prices_off`, `no_intraday_portfolio`, `no_option_strategies`.
 - System setting `group`: `accounts`, `assistant`, `data`, `intraday`, `studio`.
 - Account `role`: `deputy`.
 - Go-live check `name`: `crisis_window`, `short_borrow_costs`. Go-live report `source`: `sleeve`.

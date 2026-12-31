@@ -88,6 +88,7 @@ from stonks.core.types import Portfolio
 from stonks.fx.account import gaps_message, load_account_money, rate_gaps
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
+from stonks.insights.lockbox import lockbox_answer
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, listed_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
@@ -99,6 +100,7 @@ from stonks.lab.governance import (
     ranks_universe,
 )
 from stonks.lab.heatmap import HeatmapOptions
+from stonks.lab.lockbox_answers import keep_answer, rules_key
 from stonks.lab.manifest import backtest_fingerprint
 from stonks.lab.objectives import (
     describe_objective,
@@ -1276,6 +1278,7 @@ def _execute_lab_run(
     judged = flow is None or report_judged(validation)
     if state is not None:
         _keep_outcome(state, result, validation, dataset, judged=judged)
+        _keep_lockbox_answer(settings, state, result, validation, request, judged=judged)
     check = watch.show(
         report=validation,
         # the backtest's fingerprint: the two are one look at one set
@@ -1568,6 +1571,44 @@ def _keep_outcome(
         save_outcome(state, result.run_id, outcome)
     except Exception as exc:
         _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
+
+
+def _keep_lockbox_answer(
+    settings: Any,
+    state: Any,
+    result: LabRunResult,
+    validation: BacktestReport,
+    request: LabRunRequest,
+    *,
+    judged: bool,
+) -> None:
+    """What the kept back months said, when an admin let the run read them
+    (REQ-LEAD-LIB-2). A failed write costs the answer, never the run."""
+    try:
+        fair = FairTests(settings, state)
+        start = fair.lockbox_start()
+        if start is None or not fair.opens_lockbox(request):
+            return
+        policy = settings.golive
+        answer = lockbox_answer(
+            validation.equity_dates,
+            validation.equity_curve,
+            start,
+            min_sessions=policy.min_days,
+            drop_multiple=policy.quit_drawdown_multiple,
+        )
+        if not judged:
+            answer = replace(answer, answer="too_little", reason="too few trades to judge")
+        keep_answer(
+            state,
+            rules_key(result.strategy),
+            answer,
+            run_id=result.run_id,
+            lockbox_start=start,
+            window_end=_as_day(request.end),
+        )
+    except Exception as exc:
+        _log.warning("lab.lockbox_answer.not_saved", run_id=result.run_id, error=str(exc))
 
 
 def _registration_meta(result: LabRunResult, validation: BacktestReport | None) -> dict[str, Any]:

@@ -214,6 +214,18 @@ def options_ingest(
     _ingest(app, body, what="options ingest")
 
 
+def options_paper_day(app: RunningApp, *, as_of: str | None) -> None:
+    from stonks.cli_options import _print_day
+
+    _print_day(
+        app.post(
+            "/api/options/runs/evaluate",
+            _given(as_of=as_of or None),
+            what="day of the options strategies",
+        )
+    )
+
+
 def audit_statements(app: RunningApp, *, tickers: str | None) -> None:
     body = {"kind": "statement_audit", "tickers": split_csv(tickers)}
     _ingest(app, body, what="statement audit")

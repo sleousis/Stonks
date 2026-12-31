@@ -1,5 +1,6 @@
 import { MISSING, formatNumber, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
+import type { MeasureName } from './block-names';
 import {
   COMPARISON_OPS,
   type ConditionNode,
@@ -67,10 +68,10 @@ function stopWords(doc: RuleSpecDoc): string {
 }
 
 /** The rules of a spec, one line each: buy, sell, ranking, positions, stops. */
-export function specLines(raw: unknown): SpecLine[] {
+export function specLines(raw: unknown, nameOf: MeasureName): SpecLine[] {
   const doc = toDoc(raw);
   const names = Object.fromEntries(
-    doc.indicators.map((i) => [i.id, indicatorWords(i, doc.interval)]),
+    doc.indicators.map((i) => [i.id, indicatorWords(i, doc.interval, nameOf(i.kind))]),
   );
   const { max_positions, top_k, allocation } = doc.sizing;
   const sizing = [

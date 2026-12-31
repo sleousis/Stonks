@@ -30,6 +30,7 @@ import {
   inputsOf,
   nameOf,
   neverSells,
+  notesOf,
   say,
   sellsWords,
   sentenceOf,
@@ -78,13 +79,7 @@ export class FlowSteps {
   );
   protected readonly sells = computed(() => sellsWords(this.doc()));
   protected readonly neverSells = computed(() => neverSells(this.doc()));
-  protected readonly notes = computed(() => {
-    const out = new Map<string, string[]>();
-    for (const n of this.editor.flow()?.notes ?? []) {
-      out.set(n.block, [...(out.get(n.block) ?? []), say(n.text)]);
-    }
-    return out;
-  });
+  protected readonly notes = computed(() => notesOf(this.editor.flow()?.notes));
 
   constructor() {
     // Changed figures flash once as values settle (REQ-FLOW-MAP-7).

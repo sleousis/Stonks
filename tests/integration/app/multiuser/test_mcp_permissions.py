@@ -823,6 +823,7 @@ CASES: dict[str, Case] = {
         "GET", "/api/options/chains/{underlying}", lambda i: {"underlying": "UP.US"}
     ),
     "list_option_strategies": _c("GET", "/api/options/strategies"),
+    "list_option_runs": _c("GET", "/api/options/runs"),
     "list_option_structures": _c("GET", "/api/options/structures"),
     "get_option_payoff": _c(
         "POST",

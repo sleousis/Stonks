@@ -133,7 +133,7 @@ type Where = 'paper' | 'broker';
           </button>
         </div>
       </div>
-      <app-plan-preview [ask]="ask()" [changes]="true" />
+      <app-plan-preview [ask]="ask()" [changes]="true" [(brokerPlan)]="brokerPlan" />
     </form>
   `,
   styles: `
@@ -237,6 +237,7 @@ export class PlanChange {
   protected readonly acts = linkedSignal<PlanActs>(() => this.plan().terms.acts ?? 'remind');
   protected readonly where = linkedSignal<Where>(() => this.plan().terms.book ?? 'paper');
   protected readonly band = linkedSignal(() => String(bandPoints(this.plan().terms)));
+  protected readonly brokerPlan = linkedSignal(() => this.plan().terms.broker_plan ?? false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -278,6 +279,7 @@ export class PlanChange {
       acts,
       book: acts === 'remind' ? 'paper' : this.where(),
       drift_band: band / 100,
+      broker_plan: acts === 'remind' && this.mix() && this.brokerPlan(),
     };
   });
   protected readonly ask = computed<PlanPreviewAsk | null>(() => {

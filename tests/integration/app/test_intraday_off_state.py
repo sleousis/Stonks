@@ -25,6 +25,7 @@ def anyio_backend():
 
 @pytest.fixture
 def test_client(settings, seeded, fake_source):
+    settings.production.options.live = False  # an admin's off switch
     settings.streaming.enabled = False
     settings.engine.enabled = False
     app = create_app(settings, source_factory=lambda: fake_source, sse_poll_seconds=0.02)

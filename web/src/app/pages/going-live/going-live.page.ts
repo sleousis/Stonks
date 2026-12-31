@@ -17,7 +17,13 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { liveReads } from '../../shared/live-reads';
-import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';
+import {
+  type LiveStage,
+  STAGES,
+  STAGE_WORDS,
+  stageStep,
+  stageWords,
+} from '../../shared/live-stages';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -285,7 +291,7 @@ import { SealedRecordsCard } from './sealed-records-card';
     /* Stage ladder: a horizontal stepper on one 2px track. */
     .stages {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       margin: 0;
       padding: 0;
       list-style: none;
@@ -617,13 +623,16 @@ export class GoingLivePage {
   protected readonly realMoney = computed(
     () => this.stageLoaded() && (this.stage.value()?.real_money ?? false),
   );
-  /** The four stages with where this portfolio stands: a paper portfolio sits at Simulated. */
+  /** The stages of its path with where this portfolio stands: a paper portfolio sits at Simulated. */
   protected readonly stagePath = computed(() => {
     const now: LiveStage = this.stageLoaded()
       ? ((this.stage.value()?.stage as LiveStage | undefined) ?? 'sim_paper')
       : 'sim_paper';
-    const at = STAGES.indexOf(now);
-    return STAGES.map((id, i) => ({
+    const path = this.stageLoaded()
+      ? ((this.stage.value()?.path as LiveStage[] | undefined) ?? STAGES)
+      : STAGES;
+    const at = stageStep(now, path);
+    return path.map((id, i) => ({
       id,
       label: STAGE_WORDS[id].label,
       means: STAGE_WORDS[id].means,

@@ -2,8 +2,8 @@
 
 The Hold block carries the regime gate of version 1 rules: buy only while a
 market ticker is above its average, or while the VIX is calm. It opens from
-rules and compiles back to the same rules. A gate or tunables the blocks
-cannot hold are named in ``left_out``, never dropped without a word.
+rules and compiles back to the same rules. A gate the blocks
+cannot hold is named in ``left_out``, never dropped without a word.
 """
 
 from __future__ import annotations
@@ -90,13 +90,6 @@ def test_a_gate_the_blocks_cannot_hold_is_named():
     spec = DIP_RULES | {"regime": {"conditions": [vol]}}
     opened = open_rules(spec)
     assert "regime" in opened.left_out
-
-
-def test_tunables_are_named_when_opened_as_blocks():
-    spec = DIP_RULES | {
-        "tunables": [{"path": "indicators[0].period", "low": 10, "high": 20}],
-    }
-    assert "tunables" in open_rules(spec).left_out
 
 
 def test_the_gate_changes_what_the_rules_mean():
