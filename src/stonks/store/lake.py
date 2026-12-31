@@ -1941,6 +1941,42 @@ class DuckDBLake:
             [lo, lo, lo, lo, list(tickers), str(interval), hi],
         ).fetchdf()
 
+    def bar_holes(
+        self, tickers: list[str], interval: Interval, start: Any, end: Any, days: int
+    ) -> dict[str, list[tuple[date, date]]]:
+        """``{ticker: holes}`` of the bars of ``interval`` in ``[start, end]``:
+        each stretch of more than ``days`` calendar days without a bar
+        between two days that have one, oldest first (tickers with none are
+        absent)."""
+        if not tickers:
+            return {}
+        rows = self.con.execute(
+            f"""
+            WITH held AS (
+                SELECT DISTINCT ticker, CAST(timestamp AS DATE) AS day
+                  FROM {self.bars_for(tickers, interval)}
+                 WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
+            ), steps AS (
+                SELECT ticker, day,
+                       LAG(day) OVER (PARTITION BY ticker ORDER BY day) AS before
+                  FROM held
+            )
+            SELECT ticker, before + 1, day - 1 FROM steps
+             WHERE day - before - 1 > ? ORDER BY ticker, day
+            """,
+            [
+                list(tickers),
+                str(interval),
+                day_start(_as_calendar_date(start)),
+                day_end(_as_calendar_date(end)),
+                days,
+            ],
+        ).fetchall()
+        out: dict[str, list[tuple[date, date]]] = {}
+        for ticker, first, last in rows:
+            out.setdefault(ticker, []).append((first, last))
+        return out
+
     def quarantine_counts(
         self, tickers: list[str], interval: Interval, start: Any, end: Any
     ) -> dict[str, int]:
