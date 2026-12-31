@@ -43,7 +43,6 @@ approval level (nothing real can open), the strategy works under the
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
@@ -692,23 +691,10 @@ def _what_if(broker: Any, combo: ComboOrder) -> dict[str, Any]:
 
 
 def _book_policy(state: SqliteState, pid: str, risk: Any) -> Any:
-    """The global policy tightened by the owner's and the portfolio's own."""
-    from stonks.accounts.book import tighter_of
-    from stonks.config import RiskPolicy
+    """The policy the portfolio's book follows, as in the daily run."""
+    from stonks.accounts.book import effective_risk
 
-    base = risk if risk is not None else RiskPolicy()
-    rows = state.sql(
-        "SELECT p.risk_policy_json, u.risk_policy_json AS owner_risk_json FROM portfolios p"
-        " LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
-        [pid],
-    )
-    overrides = []
-    if rows:
-        for key in ("owner_risk_json", "risk_policy_json"):
-            raw = rows[0][key]
-            if raw:
-                overrides.append(json.loads(raw))
-    return tighter_of(base, *overrides)
+    return effective_risk(state, pid, risk)
 
 
 # ---- watch ----------------------------------------------------------------------------
