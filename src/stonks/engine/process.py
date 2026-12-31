@@ -1163,7 +1163,11 @@ def ibkr_intraday_broker(settings: Settings, portfolio_id: str) -> Broker:
     state = SqliteState(settings.state.path)
     try:
         broker = connect_ibkr(
-            settings.brokers.ibkr, portfolio_id=portfolio_id, role="tick", state=state
+            settings.brokers.ibkr,
+            portfolio_id=portfolio_id,
+            role="tick",
+            state=state,
+            lake_path=settings.lake.path,
         )
     except Exception:
         state.close()

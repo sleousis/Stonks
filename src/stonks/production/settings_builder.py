@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 from stonks.accounts.models import Portfolio as AccountPortfolio
 from stonks.config import Settings
@@ -37,6 +38,8 @@ class TickRuntime:
     broker_factory: BrokerFactory | None = None
     #: ``[production].books_from_subscriptions``.
     books_from_subscriptions: bool = True
+    #: The lake a broker reads a stored FX rate from.
+    lake_path: str | Path | None = None
 
     def plan_for(self, state: SqliteState, *, dry_run: bool = False) -> TickPlan | None:
         """The books to trade: one per portfolio from its subscriptions when
@@ -46,17 +49,21 @@ class TickRuntime:
         if not self.books_from_subscriptions:
             return None
         return load_tick_plan(
-            state, self.settings, traders=connection_traders(state), dry_run=dry_run
+            state,
+            self.settings,
+            traders=connection_traders(state, self.lake_path),
+            dry_run=dry_run,
         )
 
 
-def connection_traders(state: SqliteState) -> TraderFactory:
+def connection_traders(state: SqliteState, lake_path: str | Path | None = None) -> TraderFactory:
     """Auto books trade through their portfolio's connection, opened inside
     the tick (:func:`~stonks.production.portfolio_broker.linked_trader`), so
-    a broken connection fails (and pauses) only its own book."""
+    a broken connection fails (and pauses) only its own book. ``lake_path``:
+    where a trader finds a stored FX rate when its broker quotes none."""
 
     def open_trader(account: AccountPortfolio) -> Broker:
-        return linked_trader(state, account)
+        return linked_trader(state, account, lake_path=lake_path)
 
     return open_trader
 
@@ -167,4 +174,5 @@ def build_tick_runtime(
         notifier=notifier_from_settings(settings),
         broker_factory=factory,
         books_from_subscriptions=settings.production.books_from_subscriptions,
+        lake_path=settings.lake.path,
     )

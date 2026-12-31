@@ -314,7 +314,9 @@ class IbkrConnection(BrokerConnection):
         """An ``IbkrBroker`` trading ``account_id`` only, on the tick's
         client id, or the API's when the caller passes ``extra["session"]
         = "api"`` (roadmap 19.17). The contract cache and ``orderRef``
-        lookup use the state DB the caller passes as ``extra["state"]``."""
+        lookup use the state DB the caller passes as ``extra["state"]``,
+        and a conversion IBKR has no quote for the lake at
+        ``extra["lake_path"]``."""
         self.require(Capability.TRADE)
         if self.gw.account_id is not None and account_id != self.gw.account_id:
             raise ProviderError(
@@ -332,6 +334,7 @@ class IbkrConnection(BrokerConnection):
                 option_event_source(self._flex) if self._flex is not None else None
             ),
             statement_reader=statement_source(self._flex) if self._flex is not None else None,
+            lake_path=extra.get("lake_path"),
         )
         broker.expected_account = account_id
         return broker

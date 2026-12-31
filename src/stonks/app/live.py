@@ -1501,7 +1501,7 @@ def _broker_session(
     def open_trader(account: Portfolio) -> Any:
         state = SqliteState(context.settings.state.path)
         states.append(state)
-        return connection_traders(state)(account)
+        return connection_traders(state, context.settings.lake.path)(account)
 
     def close_states() -> None:
         for state in states:
