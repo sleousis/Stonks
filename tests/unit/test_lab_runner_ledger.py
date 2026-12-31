@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from dataclasses import dataclass
 from datetime import date
 
@@ -13,6 +14,7 @@ import pytest
 
 from stonks.config import Settings
 from stonks.core.protocols import SurvivalReport, TunerResult
+from stonks.core.timing import timed
 from stonks.lab.dataset import LabDataset
 from stonks.lab.runner import LAB_RUN_CRASH_MESSAGE, LAB_RUN_STOPPED_MESSAGE, LabRunner
 from stonks.lab.survival.base import SurvivalSuite
@@ -380,3 +382,26 @@ def test_a_run_outside_a_family_counts_no_family(ledger):
     result = _runner(_Tuner(n=3), tests=[probe], ledger=ledger).run(BuyAndHold, _ds())
     assert ledger.run(result.run_id)["family"] is None
     assert probe.ctx is not None and probe.ctx.n_trials_family == 0
+
+
+def test_a_run_records_where_its_time_went(ledger):
+    """REQ-LEAD-SPEED-6: the parts are stored with the run, before its
+    verdict freezes it."""
+
+    class _Slow(_BindRunTest):
+        def run(self, strategy, context):
+            with timed("scoring"):
+                time.sleep(0.05)
+            return super().run(strategy, context)
+
+    result = _runner(_Tuner(n=2), [_Slow()], ledger=ledger).run(BuyAndHold, _ds())
+    assert result.timing.slowest in {"scoring", "other"}
+    assert result.timing.scoring >= 0.04
+    assert ledger.run(result.run_id)["manifest"]["timing"] == result.timing.to_dict()
+
+
+def test_a_crashing_run_keeps_the_time_it_spent(ledger):
+    with pytest.raises(RuntimeError, match="exploded"):
+        _runner(_Boom(), ledger=ledger).run(BuyAndHold, _ds())
+    (run,) = ledger.runs()
+    assert run["manifest"]["timing"]["other"] >= 0

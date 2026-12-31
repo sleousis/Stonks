@@ -38,6 +38,11 @@ _CONDITION_WORDS = {
     "crosses_below": "Falls below {level}",
 }
 
+_EVENT_WORDS = {
+    "earnings_within": "Reports earnings within {days} days",
+    "ex_dividend_within": "Goes ex-dividend within {days} days",
+}
+
 #: The recent finished lab runs an estimate is taken from.
 RECENT_RUNS = 20
 
@@ -123,7 +128,12 @@ def price_alert_preview(
     elif condition == "moves_pct" and arguments.get("pct") is not None:
         days = arguments.get("window_days") or 1
         lines.append(_line("When", f"Moves {arguments.get('pct')}% within {days} days"))
-    trigger = "Every time, after a cooldown" if arguments.get("trigger_mode") == "every" else "Once"
+    elif condition in _EVENT_WORDS and arguments.get("days_ahead") is not None:
+        lines.append(
+            _line("When", _EVENT_WORDS[condition].format(days=arguments["days_ahead"]), mono=False)
+        )
+    every = "Before every one" if condition in _EVENT_WORDS else "Every time, after a cooldown"
+    trigger = every if arguments.get("trigger_mode") == "every" else "Once"
     lines.append(_line("Fires", trigger))
     lines.append(_line("Sent to", ", ".join(alert_channels(state, user_id))))
     return {"lines": lines}

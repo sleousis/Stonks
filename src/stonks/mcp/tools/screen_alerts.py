@@ -45,7 +45,8 @@ def register(t: ToolContext) -> None:
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
-        """When your screens found names that newly match, newest first."""
+        """When your screens found names that newly match, or names dropped
+        out of one that reports it (``dropped``), newest first."""
         query = drop_none({"screen_id": screen_id, "limit": limit, "offset": offset})
         return items(await t.get("/api/screener/alerts/events", query))
 
@@ -59,12 +60,23 @@ def register(t: ToolContext) -> None:
             int | None, Field(ge=0, le=6, description="weekly: the day it runs, 0 = Monday")
         ] = None,
         enabled: Annotated[bool, Field(description="false keeps the alert but stops it")] = True,
+        notify_dropped: Annotated[
+            bool | None,
+            Field(description="also notify about names that drop out of the screen"),
+        ] = None,
     ) -> dict[str, Any]:
         """Turn on (or change) the alert of a saved screen. It runs after
         each data refresh and notifies you about names that newly match,
         through your notification channels. Notify only: nothing trades.
         The first run stores the matches and sends nothing."""
-        body = drop_none({"cadence": cadence, "weekday": weekday, "enabled": enabled})
+        body = drop_none(
+            {
+                "cadence": cadence,
+                "weekday": weekday,
+                "enabled": enabled,
+                "notify_dropped": notify_dropped,
+            }
+        )
         return await t.put(f"/api/screener/screens/{seg(screen_id)}/alert", body)
 
     @server.tool(annotations=ALERT_DELETE)

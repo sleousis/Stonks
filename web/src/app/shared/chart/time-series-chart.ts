@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 
 import {
+  formatClock,
   formatMoney,
   formatNumber,
   formatPercent,
@@ -215,6 +216,8 @@ export class TimeSeriesChart {
   readonly height = input(280);
   /** The exchange's zone, so an intraday point shows its local time too. */
   readonly exchangeZone = input<string | null>(null);
+  /** Bars shorter than a minute: the time under the crosshair shows its seconds. */
+  readonly seconds = input(false);
 
   private readonly plot = viewChild.required<ElementRef<HTMLElement>>('plot');
   private readonly loadEngine = inject(CHART_ENGINE);
@@ -229,6 +232,7 @@ export class TimeSeriesChart {
 
   protected readonly readoutTime = computed(() => {
     const time = this.readout().time;
+    if (time && this.seconds()) return formatClock(time);
     return time ? formatPoint(time, this.exchangeZone()) : null;
   });
   protected readonly legend = computed(() => {

@@ -74,6 +74,7 @@ import pandas as pd
 from stonks.calendars.known import known_moments
 from stonks.core.interval import Interval, decision_reach, known_through, visible_cutoff
 from stonks.core.timeutil import as_datetime
+from stonks.core.timing import timed
 from stonks.store.holdings_reports import standing_lines
 from stonks.store.insider_lines import REPLACED_BY, standing
 from stonks.store.statement_versions import (
@@ -210,7 +211,8 @@ class PitSession:
 
     def cached(self, key: Hashable, load: Callable[[], Any]) -> Any:
         if key not in self._cache:
-            self._cache[key] = load()
+            with timed("reading"):
+                self._cache[key] = load()
         return self._cache[key]
 
     def latest(self, slot: Hashable, state: Hashable, build: Callable[[], Any]) -> Any:
@@ -389,6 +391,7 @@ class PointInTimeLake:
         last = min(self.bar_cutoff(interval), as_datetime(end))
         return self._lake.stream_coverage(ticker, interval, start, last)
 
+    @timed("reading")
     def _read_get_prices(self, ticker: str, start: Any, end: Any) -> pd.DataFrame:
         last = self.bar_cutoff(Interval.DAY_1).date()
         return self._lake.get_prices(ticker, start, last if end is None else min(_day(end), last))
@@ -453,6 +456,7 @@ class PointInTimeLake:
         )
         return _rows(full, _on_or_before(full["available_date"], self._filed_by))
 
+    @timed("reading")
     def _read_get_statements_as_of(
         self, statement: str, ticker: str, as_of: Any, **kwargs: Any
     ) -> pd.DataFrame:
@@ -817,10 +821,12 @@ class PointInTimeLake:
     def _read_members_as_of(self, universe_id: str, as_of: Any) -> list[str]:
         return self._read_members_between(universe_id, as_of, as_of)
 
+    @timed("reading")
     def _read_members_between(self, universe_id: str, start: Any, end: Any) -> list[str]:
         # a window reaching past the decision reads as the decision day
         return self._lake.members_between(universe_id, self._clamp_day(start), self._clamp_day(end))
 
+    @timed("reading")
     def _read_get_universe_membership(
         self, universe_id: str | None = None, tickers: list[str] | None = None
     ) -> pd.DataFrame:
@@ -841,6 +847,7 @@ class PointInTimeLake:
     def _read_get_asset_classes(self, tickers: list[str]) -> dict[str, str]:
         return self._lake.get_asset_classes(tickers)
 
+    @timed("reading")
     def _read_instrument_sectors(self, tickers: list[str]) -> pd.DataFrame:
         return self._lake.instrument_sectors(tickers)
 
@@ -860,6 +867,7 @@ class PointInTimeLake:
 
     # ---- raw SQL -------------------------------------------------------------------
 
+    @timed("reading")
     def _read_sql(self, query: str, params: list[Any] | None = None) -> pd.DataFrame:
         if not self._allow_raw:
             raise PointInTimeViolation(

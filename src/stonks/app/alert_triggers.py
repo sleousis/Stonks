@@ -28,14 +28,14 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.market import MarketDataService
-from stonks.app.price_alerts import Condition
 from stonks.app.price_currency import quoted_currencies
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.notify.events import name_some
+from stonks.price_alerts.model import Condition
 from stonks.production.signals import signal_action
+from stonks.screener.alerts import finding_text, finding_title
 from stonks.store.state import SqliteState
 
 TriggerKind = Literal["price", "screen", "signal"]
@@ -65,6 +65,7 @@ class AlertTriggerView(BaseModel):
     level: float | None = None
     pct: float | None = None
     window_days: int | None = None
+    days_ahead: int | None = None
     price: float | None = Field(
         description="The close the alert was decided at, as traded that day; null when unknown."
     )
@@ -78,7 +79,8 @@ class AlertTriggerView(BaseModel):
         " (``GBX`` for pence). Null when unknown.",
     )
     tickers: list[str] = Field(
-        default_factory=list, description="Every name a screen alert found, this one included."
+        default_factory=list,
+        description="Every name a screen alert found or lost, this one included.",
     )
     matched: int | None = Field(default=None, description="How many names the screen matched.")
     screen_id: str | None = None
@@ -123,7 +125,8 @@ def _utc(text: str) -> datetime:
 @trigger_source("price")
 def _price(state: SqliteState, user_id: str, event_id: int, ticker: str | None) -> Trigger | None:
     rows = state.sql(
-        "SELECT e.*, r.name, r.condition, r.level, r.pct, r.window_days, r.updated_at,"
+        "SELECT e.*, r.name, r.condition, r.level, r.pct, r.window_days,"
+        " r.days_ahead, r.updated_at,"
         " r.id AS kept FROM price_alert_events e"
         " LEFT JOIN price_alert_rules r ON r.id = e.rule_id AND r.owner_id = e.owner_id"
         " WHERE e.id = ? AND e.owner_id = ?",
@@ -140,7 +143,7 @@ def _price(state: SqliteState, user_id: str, event_id: int, ticker: str | None) 
     elif _utc(r["updated_at"]) > fired:
         rule_state = "changed"
     title, _, detail = str(r["detail"]).partition(". ")
-    names = ("condition", "level", "pct", "window_days")
+    names = ("condition", "level", "pct", "window_days", "days_ahead")
     return Trigger(
         ticker=r["ticker"],
         title=title,
@@ -149,7 +152,7 @@ def _price(state: SqliteState, user_id: str, event_id: int, ticker: str | None) 
         as_of=date.fromisoformat(str(r["observed_at"])[:10]),
         rule_name=r["name"],
         rule_state=rule_state,
-        price=float(r["price"]),
+        price=float(r["price"]) if r["price"] is not None else None,
         extra={n: r[n] for n in names} if rule_state == "same" else {},
     )
 
@@ -164,15 +167,15 @@ def _screen(state: SqliteState, user_id: str, event_id: int, ticker: str | None)
     if not rows:
         return None
     r = rows[0]
-    found = [str(t) for t in json.loads(r["tickers_json"] or "[]")]
+    new = [str(t) for t in json.loads(r["tickers_json"] or "[]")]
+    dropped = [str(t) for t in json.loads(r["dropped_json"] or "[]")]
+    found = [*new, *dropped]
     if not found or (ticker is not None and ticker not in found):
         return None
-    count = len(found)
-    noun = "name" if count == 1 else "names"
     return Trigger(
         ticker=ticker or found[0],
-        title=f"{count} new {noun} in {r['name']}",
-        detail=f"{name_some(found)} now match. {r['matched']} match in all.",
+        title=finding_title(r["name"], len(new), len(dropped)),
+        detail=finding_text(new, dropped, int(r["matched"])),
         fired_at=_utc(r["created_at"]),
         as_of=date.fromisoformat(r["as_of"]),
         rule_name=r["name"],

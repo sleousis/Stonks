@@ -31,6 +31,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark engine [--count 500 --books 3 --closes 60]
     uv run python -m tools.benchmark books-tick [--count 50000 --ticks 4]
     uv run python -m tools.benchmark startup
+    uv run python -m tools.benchmark sweep [--workers 16 --count 256]
 
 Sections:
 
@@ -111,6 +112,9 @@ Sections:
   imports ``stonks.config``, ``stonks.cli`` and ``stonks.api.app``, the best
   of three, and the heavy libraries each one loads (performance plan rows 4
   and 15). Over budget prints a warning and still exits 0.
+- ``sweep``: the same tasks of at least one second in one process and on 16
+  workers, with the speedup, the lowest free memory and whether every score
+  is identical (REQ-LEAD-SPEED-7, ``tools/bench_sweep.py``).
 
 ``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
 and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
@@ -2956,12 +2960,14 @@ SECTIONS = (
     "tick-full",
     "tick-reads",
     "reads",
+    "prices",
     "actions",
     "options",
     "engine",
     "books-tick",
     "startup",
     "aged",
+    "sweep",
 )
 
 
@@ -2997,10 +3003,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--presets", default="quick,standard,promotion", help="lab: presets")
     parser.add_argument("--budget", type=int, default=10, help="lab: tuning trials")
-    parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
-    parser.add_argument("--seconds", type=float, default=15.0, help="api: seconds per load")
     parser.add_argument(
-        "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
+        "--workers", type=int, default=None, help="lab (1) and sweep (16): pool processes"
+    )
+    parser.add_argument(
+        "--seconds", type=float, default=15.0, help="api: seconds per load; prices: seconds watched"
+    )
+    parser.add_argument(
+        "--clients",
+        type=int,
+        default=None,
+        help="api (4), reads (20) and prices (20): concurrent clients",
     )
     parser.add_argument(
         "--aged", action="store_true", help="reads: on a state file with a year of use in it"
@@ -3030,7 +3043,7 @@ def build_parser() -> argparse.ArgumentParser:
         "construction: tickers (500); registry: strategies (10000); imports: rows (20000); "
         "books: fills (5000); books-large, books-tick: fills (50000); "
         "rules, permutations: tickers (10); options: contracts (200); "
-        "flow: names (20); engine, swing: tickers (500)",
+        "flow: names (20); sweep: tasks (256); engine, swing: tickers (500)",
     )
     parser.add_argument(
         "--classic-baseline",
@@ -3056,7 +3069,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if "lab" in wanted:
         report["lab"] = bench_lab(
-            [p for p in args.presets.split(",") if p], budget=args.budget, workers=args.workers
+            [p for p in args.presets.split(",") if p], budget=args.budget, workers=args.workers or 1
         )
     if "api" in wanted:
         report["api"] = bench_api(seconds=args.seconds, clients=args.clients or 4)
@@ -3118,6 +3131,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from tools.bench_api import bench_reads
 
         report["reads"] = bench_reads(args.clients or 20, args.seconds, aged=args.aged)
+    if "prices" in wanted:
+        from tools.bench_api import bench_prices
+
+        report["prices"] = bench_prices(args.clients or 20, args.seconds)
     if "actions" in wanted:
         from tools.bench_api import bench_actions
 
@@ -3155,6 +3172,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if "startup" in wanted:
         report["startup"] = bench_startup()
         for warning in report["startup"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
+    if "sweep" in wanted:
+        from tools.bench_sweep import TASKS, WORKERS, bench_sweep
+
+        report["sweep"] = bench_sweep(args.workers or WORKERS, args.count or TASKS)
+        for warning in report["sweep"]["warnings"]:
             print(f"warning: {warning}", file=sys.stderr)
     text = json.dumps(report, indent=2)
     print(text)

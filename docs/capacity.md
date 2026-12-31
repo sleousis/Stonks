@@ -14,7 +14,9 @@ All runs use seeded, synthetic data in a temp folder. Nothing touches the networ
 uv run python -m tools.benchmark storage --tickers 200 --years 10
 uv run python -m tools.benchmark tick                 # 1, 5, 20 strategies, then 5 and 20 portfolios
 uv run python -m tools.benchmark lab --workers 1      # quick, standard, promotion
+uv run python -m tools.benchmark sweep                # 256 tasks of a second, on 1 and on 16 processes
 uv run --with psutil python -m tools.benchmark api --seconds 15
+uv run python -m tools.benchmark prices --seconds 60   # real-time prices on 20 open pages, and page reads beside them
 uv run python -m tools.benchmark memory               # the API idle and with a lab run
 uv run python -m tools.load_target                    # the load target
 uv run python -m tools.benchmark all --out benchmark.json   # everything
@@ -83,6 +85,18 @@ Every book's decision step for one minute bar close, the budget of `[engine] dec
 
 Measured on the home PC on 2026-12-15. Over the budget the section prints a warning and still exits 0.
 
+### Real-time prices on open pages
+
+20 signed-in people, each with 50 symbols on an open page, every symbol trading once a second, and the common pages read beside it (REQ-LEAD-LIVE-6). The time runs from the vendor's send to the arrival at the page.
+
+| Case | p50 | p95 | p99 or max | Target |
+|------|-----|-----|------------|--------|
+| A price reaches an open page | 0.27 s | 0.51 s | 1.55 s max | p95 under 2 s |
+| Page reads while prices stream | 41 ms | 127 ms | 552 ms p99 | p95 under 150 ms, p99 under 500 ms |
+| The same reads with no prices, same hour | 42 ms | 145 ms | 324 ms p99 | the same |
+
+Measured on the home PC on 2026-12-28 with other work running. The p99 of the reads is just over its target and needs a run on a quiet PC. Two things keep the reads fast: all open consoles share one read of the console versions, and who may see the prices is read once for everyone.
+
 ### Tick
 
 | Active strategies | Portfolios | Seconds per tick |
@@ -129,6 +143,10 @@ The rows above are from before every preset ran the look-ahead check (REQ-LAB-SU
 The added time is the same in every preset, so it is a small part of a standard or promotion run. It depends on tickers and history, not on trials. A strategy that learns is trained twice on each of its 2 days, so its check costs about four fits plus the scoring.
 
 Run time grows with tickers, bars and trials. A promotion run on 100 tickers over 5 years with 50 trials is more than 100 times the work of the promotion row, many hours on one core (estimate). Give lab work several cores.
+
+### A sweep on many processes
+
+`tools.benchmark sweep` runs the same 256 backtests of at least one second each on 1 process and then on 16, through the lab's own pool. It reports both times, the speedup, whether every score is the same, and the lowest free memory while the pool ran. The target is 10 times faster on 16 processes with free memory above `[lab.parallel] memory_reserve_gb` (REQ-LEAD-SPEED-7). It has no figure here yet: it has to run on the reference PC with nothing else running, takes about 5 minutes and uses every core.
 
 ### Memory and API latency
 

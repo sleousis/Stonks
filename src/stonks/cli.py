@@ -3212,6 +3212,8 @@ def lab_run(
     console.print(f"best params: {dict(result.best_params)}")
     if result.search_note:
         console.print(f"[yellow]search[/yellow] {result.search_note}")
+    if result.timing is not None:
+        console.print(f"time: {result.timing.sentence()}", markup=False, highlight=False)
     console.print(
         f"best {objective} (train): {result.best_score:.4g}  "
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
@@ -3251,6 +3253,7 @@ def lab_run(
             "hypothesis": hypothesis,
             "best_params": dict(result.best_params),
             "best_score": result.best_score,
+            "timing": result.timing.to_dict() if result.timing is not None else None,
             "verdict": result.verdict,
             "survival_reports": [
                 {
@@ -4093,6 +4096,12 @@ app.add_typer(security_app, name="security")
 from stonks.cli_records import app as records_app  # noqa: E402
 
 app.add_typer(records_app, name="record")
+
+# ---- raw trades and quotes (REQ-LEAD-TICK-1 to -3) ---------------------------
+
+from stonks.cli_raw_trades import app as raw_trades_app  # noqa: E402
+
+app.add_typer(raw_trades_app, name="raw-trades")
 
 
 def _named_on_the_command_line(filename: Any) -> bool:

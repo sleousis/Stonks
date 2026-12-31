@@ -47,12 +47,15 @@ flowchart LR
 | `unpicked_signals` | `signals` (state): the score a strategy gave each ticker each day | no | every day by default. Set `signal_days` to keep the scores of names it did not pick only that long. Always kept: a name the model book held, a day with an entry, an exit or another change, and the newest day of each strategy. | the retention job, once `signal_days` is set. The score history on a ticker's page gets shorter. |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
-Four rules live elsewhere:
+Five rules live elsewhere:
 
 - The feed, the alerts for admins and what was sent for them (`alerts`,
   `notification_outbox`, `notification_deliveries`) are deleted after 180
   days by the `account_cleanup` job
   ([operations.md](operations.md#retention-and-clearing-the-feed)).
+- Raw trades and quotes (`data/raw_trades`) keep at most `[raw_trades]
+  max_days` (90) and `max_gb` (50). The store drops its oldest days itself
+  ([raw-trades.md](raw-trades.md)).
 - Spent and expired email links (`account_tokens`) are deleted after 30
   days by the `account_cleanup` job.
 - Accounts never confirmed are deleted after 7 days by the `account_cleanup`

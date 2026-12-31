@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from stonks.store.state import SqliteState
-from tools import api_load, bench_aged, bench_api, benchmark, load_target
+from tools import api_load, bench_aged, bench_api, bench_sweep, benchmark, load_target
 
 
 def test_percentile_interpolates():
@@ -547,3 +547,38 @@ def test_the_aged_section_warns_over_budget_and_never_fails(monkeypatch, capsys)
     monkeypatch.setattr(bench_aged, "bench_aged", lambda: {"over_budget": ["a slow read"]})
     assert benchmark.main(["aged"]) == 0
     assert "warning: a slow read" in capsys.readouterr().err
+
+
+# ---- the sweep on many workers (REQ-LEAD-SPEED-7) -------------------------------------
+
+
+def test_the_sweep_section_gives_the_same_scores_on_workers():
+    report = bench_sweep.bench_sweep(2, 4, task_seconds=0.01, n_tickers=3, days=60)
+    assert report["identical"] is True
+    assert (report["workers"], report["tasks"]) == (2, 4)
+    assert report["one_process_s"] >= 0 and report["workers_s"] > 0
+    assert report["lowest_free_gb"] is None or report["lowest_free_gb"] > 0
+
+
+@pytest.mark.parametrize(
+    ("patch", "words"),
+    [
+        ({}, None),
+        ({"speedup": 9.9}, "9.9 times faster"),
+        ({"identical": False}, "differ"),
+        ({"lowest_free_gb": 7.5}, "under the reserve of 8 GB"),
+        ({"lowest_free_gb": None}, None),
+    ],
+)
+def test_the_sweep_section_names_what_it_missed(patch, words):
+    report = {
+        "workers": 16,
+        "speedup": 12.0,
+        "bar": 10.0,
+        "identical": True,
+        "lowest_free_gb": 9.0,
+        "reserve_gb": 8.0,
+    }
+    found = bench_sweep.misses(report | patch)
+    assert [w for w in found if words is None or words not in w] == []
+    assert len(found) == (0 if words is None else 1)

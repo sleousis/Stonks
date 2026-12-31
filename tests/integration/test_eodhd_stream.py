@@ -148,7 +148,7 @@ def test_an_unreachable_server_is_a_disconnect_without_the_key():
 def test_no_streamable_ticker_is_a_config_error():
     src = EodhdStreamSource("k")
     with pytest.raises(StreamConfigError):
-        next(src.stream(["VOD.LSE"]))
+        next(src.stream(["SHOP.TO"]))
 
 
 def test_close_from_another_thread_ends_the_stream():
