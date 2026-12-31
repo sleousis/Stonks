@@ -21,7 +21,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.ensure_parts import ensure_in_parts
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
-from stonks.app.ingest import SourceId
+from stonks.app.ingest import SourceId, all_failed
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.app.part_cursor import park_asked
@@ -930,7 +930,10 @@ class UniverseService:
     def _handle_ensure(self, params: dict[str, Any], ctx: JobContext) -> EnsureReport:
         params = dict(params)
         universe_id = params.pop("universe_id")
-        return self.ensure(universe_id, EnsureDataRequest.model_validate(params), progress=ctx)
+        report = self.ensure(universe_id, EnsureDataRequest.model_validate(params), progress=ctx)
+        if report.all_failed:
+            raise all_failed(self._ctx, report)
+        return report
 
 
 #: A universe ensure's progress stages: fetching is nearly all of it.

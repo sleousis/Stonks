@@ -127,14 +127,16 @@ def test_ingest_fundamentals_from_yahoo_soft_fails(runner, cli_env, yahoo_calls)
     result = runner.invoke(
         app, ["ingest", "fundamentals", "--source", "yahoo", "--tickers", "BMW.XETRA"]
     )
-    assert result.exit_code == 0, result.output
+    # recorded as a failed run, and nothing was stored (REQ-API-CLI-3)
+    assert result.exit_code == 1, result.output
     assert "status=error" in result.output
 
 
 def test_ingest_funds_from_yahoo_soft_fails(runner, cli_env, yahoo_calls):
     """Yahoo serves no fund holdings: the run records a failed fund."""
     result = runner.invoke(app, ["ingest", "funds", "--source", "yahoo", "--tickers", "SPY.US"])
-    assert result.exit_code == 0, result.output
+    # recorded as a failed run, and nothing was stored (REQ-API-CLI-3)
+    assert result.exit_code == 1, result.output
     assert "status=error" in result.output
 
 

@@ -104,6 +104,41 @@ def test_ingest_prices_via_fake_source(runner, cli_env, monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("args", "code"),
+    [
+        (["ingest", "prices", "--tickers", "BAD.US,WORSE.US"], 1),
+        (["ingest", "intraday", "--tickers", "BAD.US"], 1),
+        (["ingest", "all-intervals", "--tickers", "BAD.US", "--since", "2026-03-01"], 1),
+        (["ingest", "fundamentals", "--tickers", "BAD.US"], 1),
+        (["ingest", "prices", "--tickers", "BAD.US,AAPL.US"], 0),
+    ],
+)
+def test_an_ingest_that_failed_for_every_ticker_exits_1(runner, cli_env, monkeypatch, args, code):
+    """REQ-API-CLI-3. A partly failed one exits 0 and prints the counts."""
+    from stonks import cli as cli_module
+    from stonks.ingest.sources.base import DataSourceError
+
+    class Source(_FakeSource):
+        def fetch_prices(self, ticker, since=None, until=None):
+            if ticker != "AAPL.US":
+                raise DataSourceError(f"no data for {ticker}")
+            return super().fetch_prices(ticker, since, until)
+
+        def fetch_intraday_bars(self, ticker, interval, since=None, until=None):
+            raise DataSourceError(f"no data for {ticker}")
+
+        def fetch_fundamentals(self, ticker):
+            raise DataSourceError(f"no data for {ticker}")
+
+    monkeypatch.setattr(cli_module, "_build_source", lambda settings, source_id="eodhd": Source())
+    runner.invoke(app, ["db", "init"])
+    result = runner.invoke(app, args)
+    assert result.exit_code == code, result.output
+    assert "Traceback" not in result.output
+    assert ("status=error" if code else "status=partial") in result.output
+
+
+@pytest.mark.parametrize(
     "args",
     [
         ["ingest", "prices", "--tickers", "AAPL.US", "--since", "2026-13-01"],
