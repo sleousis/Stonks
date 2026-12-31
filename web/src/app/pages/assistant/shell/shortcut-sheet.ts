@@ -43,7 +43,8 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
                   }
                   @if (r.single) {
                     <span class="note"
-                      >{{ 'Single key' | t }}{{ singleKeys() ? '' : (', off in settings' | t) }}</span
+                      >{{ 'Single key' | t
+                      }}{{ singleKeys() ? '' : (', off in settings' | t) }}</span
                     >
                   }
                 </td>

@@ -1118,6 +1118,51 @@ describe('ManualTicketPage', () => {
     });
   });
 
+  it('says why the portfolio is not known, reads the list again and keeps the order (WCAG 4.1.3)', async () => {
+    setup();
+    const load = vi.fn(async () => undefined);
+    const state = signal('failed');
+    Object.assign(TestBed.inject(PortfolioContextService), {
+      query: () => ({}),
+      current: signal(null),
+      state,
+      askedBefore: () => true,
+      error: signal(new Error('down')),
+      load,
+    });
+    const el = await render();
+    fill(el);
+    const failed = () => el.querySelector('app-no-book [role="alert"]');
+    expect(failed()?.textContent).toContain('Could not load your portfolios');
+    button(el, 'Try again').click();
+    expect(load).toHaveBeenCalledWith(true);
+    state.set('ready');
+    await settle();
+    expect(failed()).toBeNull();
+    expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('10');
+  });
+
+  it('keeps the focus on Review order while the check runs (WCAG 2.4.3)', async () => {
+    setup();
+    const el = await render();
+    document.body.appendChild(fixture.nativeElement);
+    fill(el);
+    const review = button(el, 'Review order');
+    review.focus();
+    review.click();
+    const check = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    fixture.detectChanges();
+    expect(review.getAttribute('aria-disabled')).toBe('true');
+    expect(review.disabled).toBe(false);
+    expect(document.activeElement).toBe(review);
+    // A second press while it runs sends nothing.
+    review.click();
+    confirm.mockResolvedValueOnce(false);
+    check.flush(result());
+    await settle();
+    expect(review.hasAttribute('aria-disabled')).toBe(false);
+  });
+
   it('shows real money once the check says so, whatever the list said', async () => {
     setup(false, 'broker');
     const el = await render();

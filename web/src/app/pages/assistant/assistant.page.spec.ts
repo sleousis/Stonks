@@ -416,8 +416,9 @@ describe('AssistantPage', () => {
 
   it('REQ-UX-PAGE-8: no sheet is drawn before it is first opened', async () => {
     await mount('/assistant/c1');
-    expect(el.querySelector('app-panel-sheet')).toBeNull();
-    expect(el.querySelector('app-trace-sheet')).toBeNull();
+    const sheets = ['envelope', 'tools', 'settings', 'share', 'shortcut', 'trace'];
+    const drawn = () => sheets.filter((name) => el.querySelector(`app-${name}-sheet`));
+    expect(drawn()).toEqual([]);
     page.sheet.set('tools');
     await settle();
     expect(el.querySelector('app-tools-sheet dialog')?.hasAttribute('open')).toBe(true);
