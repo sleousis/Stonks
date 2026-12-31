@@ -48,6 +48,7 @@ import {
   isRealMoneyBroker,
   promoteThroughGate,
   recordBooks,
+  tradesRealMoney,
 } from '../../shared/governance';
 import {
   LIFECYCLE,
@@ -529,13 +530,18 @@ export class StrategyDetailPage {
   /**
    * Real money (STRAT-UI-4): a follower portfolio at a real-money stage
    * (the approval check counts them), or a real-money system broker. A
-   * paper broker with no real-money follower stays PAPER.
+   * paper broker with no real-money follower stays PAPER. `null` when the
+   * check could not be read and some portfolio may trade real money: the
+   * stamp then reads LIVE and the words say why.
    */
-  protected readonly realMoney = computed(
-    () =>
-      (this.goliveReport()?.real_money_books ?? 0) > 0 ||
-      (this.broker.hasValue() && isRealMoneyBroker(this.broker.value())),
-  );
+  protected readonly followersRealMoney = computed<boolean | null>(() => {
+    const report = this.goliveReport();
+    if ((report?.real_money_books ?? 0) > 0) return true;
+    if (!this.broker.hasValue()) return false;
+    const broker = this.broker.value();
+    if (isRealMoneyBroker(broker)) return true;
+    return report || this.sheet.isLoading() || !tradesRealMoney(broker) ? false : null;
+  });
 
   /**
    * Your real-money portfolios that trade it, each drawn with its record

@@ -17,8 +17,8 @@ After each tick, for every active strategy:
    auto-demote applies, the strategy moves to ``shadow`` with
    ``actor="system"`` and the reason (audited in ``status_changes``).
    ``auto_demote`` unset (the default, REQ-STRAT-MON-7) demotes a strategy
-   that someone follows in auto at a real-money (broker) portfolio and only
-   alerts for a paper-only one; ``true`` always demotes, ``false`` never.
+   that someone follows in auto at a real-money portfolio and only alerts
+   for a paper-only one; ``true`` always demotes, ``false`` never.
 
 ``min_eval_days`` (126) is the minimum evaluation horizon: each check
 says whether it has passed, so a retire for underperformance before it

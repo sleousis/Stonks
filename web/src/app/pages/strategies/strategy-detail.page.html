@@ -6,11 +6,13 @@
 >
   @if (detail(); as s) {
     <p class="title-meta">
-      <app-mode-stamp [live]="s.status === 'active' && realMoney()" />
+      <app-mode-stamp [live]="s.status === 'active' && followersRealMoney() !== false" />
       <span class="meta-note"
         >{{ s.in_words || kindName() }}.
-        @if (s.status === 'active' && realMoney()) {
+        @if (s.status === 'active' && followersRealMoney()) {
           {{ 'Followers trade real money.' | t }}
+        } @else if (s.status === 'active' && followersRealMoney() === null) {
+          {{ 'Could not read whether its followers trade real money.' | t }}
         } @else {
           {{ 'Tested on its own paper book.' | t }}
         }

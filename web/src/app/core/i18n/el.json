@@ -2567,6 +2567,7 @@
   "Follow {name}": "Ακολουθώ: {name}",
   "Followed": "Το τήρησα",
   "Followed the plan": "Τήρησε το σχέδιο",
+  "Could not read whether its followers trade real money.": "Δεν ήταν δυνατό να διαβαστεί αν όσοι την ακολουθούν συναλλάσσονται με πραγματικά χρήματα.",
   "Followers trade real money.": "Όσοι την ακολουθούν συναλλάσσονται με πραγματικά χρήματα.",
   "Following": "Ακολουθείτε",
   "Following {name} for signals.": "Ακολουθείτε το {name} για σήματα.",
