@@ -56,6 +56,8 @@ const TONES: Record<string, PillTone> = {
   stale: 'warn',
   partial: 'warn',
   interrupted: 'warn',
+  // A test that could not run: not a failure, and never a pass.
+  no_answer: 'warn',
   fail: 'negative',
   failed: 'negative',
   error: 'negative',
@@ -103,6 +105,7 @@ export const PILL_WORDS: Readonly<Record<string, string>> = {
   to_do: msg('To do'),
   not_yet: msg('Not yet'),
   not_needed: msg('Not needed'),
+  no_answer: msg('No answer'),
   optional: msg('Optional'),
   waiting: msg('Waiting'),
   waiting_admin: msg('Waiting for an admin'),

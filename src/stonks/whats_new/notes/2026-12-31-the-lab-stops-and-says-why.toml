@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/lab"
+
+[title]
+en = "The lab stops at once and says when it has no answer"
+el = "Το εργαστήριο σταματά αμέσως και λέει πότε δεν έχει απάντηση"
+
+[body]
+en = "Cancelling a lab run now stops the work under way within seconds. When the computer runs short of memory, a robustness test tries once more with less at a time, and if that fails too it shows No answer instead of Failed. A run that waits for prices no longer keeps other tests waiting."
+el = "Όταν ακυρώνετε μια εκτέλεση του εργαστηρίου, η δουλειά που τρέχει σταματά πλέον σε λίγα δευτερόλεπτα. Όταν η μνήμη του υπολογιστή δεν φτάνει, ένας έλεγχος αντοχής ξαναδοκιμάζει με λιγότερη δουλειά κάθε φορά, και αν αποτύχει πάλι δείχνει Καμία απάντηση αντί για Απέτυχε. Μια εκτέλεση που περιμένει τιμές δεν κρατά πια τους άλλους ελέγχους σε αναμονή."

@@ -36,7 +36,7 @@ import { earlyWords, quotable } from '../../shared/strategy-figures';
 import { keepLoaded } from '../../shared/ui/data-table/keep-latest';
 import { FiguresNote } from '../../shared/ui/figures-note';
 import { RefreshNote } from '../../shared/ui/refresh-note';
-import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
+import { neededReports, testLabel, testStatus } from '../../shared/lab-results/survival-tests';
 import { strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
 
 /**
@@ -119,7 +119,7 @@ export class TearsheetPage {
           id: r.test_id,
           label: testLabel(r.test_id),
           passed: r.passed,
-          notNeeded: !!r.not_needed,
+          status: testStatus(r),
           notes: r.notes,
           figures: splitMetrics(r.test_id, r.metrics).key,
         }))

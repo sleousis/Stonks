@@ -349,12 +349,33 @@ const NOTE_WORDS: readonly [RegExp, (m: RegExpExecArray) => string][] = [
         'Some of its signals change with less history, so its result also depends on where the data starts.',
       ),
   ],
+  [
+    /^not run:/,
+    () =>
+      t(
+        'The computer ran short of memory, so this test has no answer. Run the lab again when less is running.',
+      ),
+  ],
   [/^matrix/, () => t('It did not hold up across different retest lengths.')],
 ];
 
 /** The tests that judged a run: one that was not needed neither passes nor fails. */
 export function neededReports<T extends { not_needed?: boolean }>(reports: readonly T[]): T[] {
   return reports.filter((r) => !r.not_needed);
+}
+
+/** A test that could not run ends its notes with this (`NOT_RUN_NOTE` in core/protocols.py). */
+const NOT_RUN = /(^|;\s*)not run:/;
+
+/** The pill of a test: one that could not run has no answer, so it did not fail either. */
+export function testStatus(report: {
+  passed: boolean;
+  notes?: string | null;
+  not_needed?: boolean;
+}): 'not_needed' | 'no_answer' | 'pass' | 'fail' {
+  if (report.not_needed) return 'not_needed';
+  if (report.passed) return 'pass';
+  return NOT_RUN.test(report.notes ?? '') ? 'no_answer' : 'fail';
 }
 
 /** Why a test passed, when its notes say nothing plain. */

@@ -10,7 +10,8 @@ import {
 } from '../../shared/lab-results/compare-results';
 import { benchmarkName, pctOrNa } from '../../shared/lab-results/result-figures';
 import { robustnessWords } from '../../shared/lab-results/robustness';
-import { testLabel } from '../../shared/lab-results/survival-tests';
+import { PILL_WORDS } from '../../shared/ui/status-pill';
+import { testLabel, testStatus } from '../../shared/lab-results/survival-tests';
 import { settingLabel, settingText } from '../../shared/lab-results/trial-settings';
 import { zipLines } from '../studio/backtest-compare';
 import type { MeasureName } from '../studio/block-names';
@@ -69,8 +70,7 @@ function testRows(a: LedgerRunDetail, b: LedgerRunDetail): CompareRow[] {
     if (!run.outcome) return '';
     const report = reports(run).find((r) => r.test_id === id);
     if (!report) return t('Not run');
-    if (report.not_needed) return t('Not needed');
-    return report.passed ? t('Passed') : t('Failed');
+    return t(PILL_WORDS[testStatus(report)]);
   };
   return ids.map((id) => ({
     label: testLabel(id),

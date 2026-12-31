@@ -19,7 +19,7 @@ import { EvidenceSection } from './evidence-section';
 import { PreflightIssues } from './preflight-issues';
 import { TestCheckNote } from './test-check-note';
 import { TimeSplitLine } from './time-split-line';
-import { neededReports, testHint, testLabel, testReason } from './survival-tests';
+import { neededReports, testHint, testLabel, testReason, testStatus } from './survival-tests';
 import {
   type Figure,
   FigureGrid,
@@ -322,12 +322,10 @@ function paramText(v: unknown): string {
         </p>
         <ul class="tests">
           @for (t of tests(); track t.id) {
-            <li class="test" [class.failed]="!t.passed">
+            <li class="test" [class.failed]="t.status === 'fail'">
               <div class="test-head">
                 <span class="test-name">{{ t.label }} <app-help-tip [term]="t.id" /></span>
-                <app-status-pill
-                  [status]="t.notNeeded ? 'not_needed' : t.passed ? 'pass' : 'fail'"
-                />
+                <app-status-pill [status]="t.status" />
               </div>
               <p class="reason">{{ t.reason }}</p>
               @if (t.hint) {
@@ -600,7 +598,7 @@ export class LabRunResultView {
         label: testLabel(r.test_id),
         hint: testHint(r.test_id),
         passed: r.passed,
-        notNeeded: !!r.not_needed,
+        status: testStatus(r),
         // A test on a handful of trades says nothing (REQ-FLOW-HONEST-10).
         reason: this.judged() ? testReason(r) : t(TOO_FEW),
         ...(this.judged() ? splitMetrics(r.test_id, r.metrics) : { key: [], rest: [] }),

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Every test checks its dates before it starts"
+el = "Κάθε δοκιμή ελέγχει τις ημερομηνίες της πριν ξεκινήσει"
+
+[body]
+en = "A test from the Lab or the Studio now tells you at once when its dates end in the future or when there are no prices for them. The lab also warns you when a strategy sells short and the test can only check its long side."
+el = "Μια δοκιμή από το Εργαστήριο ή το Studio σας λέει πλέον αμέσως αν οι ημερομηνίες της τελειώνουν στο μέλλον ή αν δεν υπάρχουν τιμές για αυτές. Το εργαστήριο σας προειδοποιεί επίσης όταν μια στρατηγική κάνει ανοικτές πωλήσεις και η δοκιμή μπορεί να ελέγξει μόνο τις αγορές της."

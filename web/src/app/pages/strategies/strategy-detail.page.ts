@@ -55,7 +55,7 @@ import {
   STATUS_MEANING,
   statusWord,
 } from '../../shared/governance-labels';
-import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
+import { neededReports, testLabel, testStatus } from '../../shared/lab-results/survival-tests';
 import { formatMetric, metricLabel } from '../../shared/metrics';
 import {
   type StrategyFigures,
@@ -858,6 +858,7 @@ export class StrategyDetailPage {
     (this.detail()?.survival_reports ?? []).map((r) => ({
       ...r,
       label: testLabel(r.test_id),
+      status: testStatus(r),
       metricList: metricList(r),
     })),
   );

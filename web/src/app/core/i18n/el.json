@@ -13305,5 +13305,6 @@
   "A new day pushes out the oldest one, also a day fetched by hand.": "Μια νέα ημέρα διώχνει την παλαιότερη, ακόμη και μια ημέρα που λήφθηκε με το χέρι.",
   "Disk space for raw trades (GB)": "Χώρος στον δίσκο για τις συναλλαγές (GB)",
   "The oldest days go first. When today alone passes it, only this store stops.": "Οι παλαιότερες ημέρες φεύγουν πρώτες. Όταν η σημερινή ημέρα μόνη της το ξεπεράσει, σταματά μόνο αυτή η αποθήκευση.",
-  "Time needed": "Χρόνος που χρειάζεται"
+  "Time needed": "Χρόνος που χρειάζεται",
+  "The computer ran short of memory, so this test has no answer. Run the lab again when less is running.": "Η μνήμη του υπολογιστή δεν έφτασε, οπότε αυτός ο έλεγχος δεν έχει απάντηση. Τρέξτε ξανά το εργαστήριο όταν εκτελούνται λιγότερα."
 }
