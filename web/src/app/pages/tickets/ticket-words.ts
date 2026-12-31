@@ -1,8 +1,14 @@
 import type { HaltView } from '../../api/models';
 import type { TicketStatus, TicketView } from '../../api/tickets.service';
-import { formatDateTime, marketDateTime } from '../../core/format/format';
+import {
+  formatDateTime,
+  formatMoney,
+  formatPercent,
+  marketDateTime,
+} from '../../core/format/format';
 import { haltHolding, haltKindText, haltSourceText } from '../../core/halts/halt-view';
 import { msg, t } from '../../core/i18n/translate';
+import { brokerWords } from '../../shared/broker-words';
 import { type RuleNumbers, ruleNumbersText } from '../../shared/rule-numbers';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
 import { plainValue } from '../../core/http/open-enum';
@@ -37,9 +43,47 @@ export function ticketStatusLook(status: string, held = false): TicketStatusLook
     : { label: plainValue(status), tone: 'neutral', form: 'lamp' };
 }
 
+/**
+ * What a plan's ticket costs, in the plan's currency and as a share of the
+ * buy (REQ-LEAD-COST-1). Null for a ticket no plan made.
+ */
+export function planCostText(ticket: Pick<TicketView, 'plan_cost'>): string | null {
+  const c = ticket.plan_cost;
+  if (!c) return null;
+  const cash = (v: number) => formatMoney(v, { currency: c.currency });
+  const figures = {
+    total: cash(c.commission + c.conversion),
+    share: formatPercent(c.share),
+    conversion: cash(c.conversion),
+  };
+  const line = c.conversion
+    ? t(
+        'Costs about {total}, {share} of this buy. {conversion} of it is for changing money.',
+        figures,
+      )
+    : t('Costs about {total}, {share} of this buy.', figures);
+  return c.warn ? `${line} ${t('That is above 1%.')}` : line;
+}
+
+/** Whether a regular investing plan made the ticket, not a strategy. */
+export function fromPlan(ticket: Pick<TicketView, 'reason'>): boolean {
+  return !!ticket.reason?.['plan_id'];
+}
+
+/** The heading over tickets: where they come from. */
+export function ticketSourceWords(tickets: readonly TicketView[]): string {
+  const plans = tickets.filter(fromPlan).length;
+  if (!plans) return t('From strategies you follow');
+  return plans === tickets.length ? t('From your plans') : t('From your strategies and plans');
+}
+
 /** Why a ticket waits for a person, in one plain sentence. */
-export function holdWords(hold: TicketView['hold']): string | null {
-  if (hold === 'approve_mode') return t('You approve each trade of this strategy.');
+export function holdWords(hold: TicketView['hold'], ofPlan = false): string | null {
+  if (hold === 'approve_mode') {
+    return ofPlan
+      ? t('You approve each buy of this plan.')
+      : t('You approve each trade of this strategy.');
+  }
   if (hold === 'runaway') {
     return t('Held for you: this run tried to close more positions than the limit allows.');
   }
@@ -153,7 +197,7 @@ export function ticketStatusDetail(
 ): string | null {
   switch (ticket.status) {
     case 'awaiting_approval':
-      return holdWords(ticket.hold) ?? t('Waiting for you.');
+      return holdWords(ticket.hold, fromPlan(ticket)) ?? t('Waiting for you.');
     case 'approved': {
       const halt = haltHolding(halts, ticket, meId);
       return halt
@@ -189,7 +233,7 @@ export function ticketStatusDetail(
     }
     case 'failed':
       return ticket.status_reason
-        ? t('Refused by the broker: {why}', { why: ticket.status_reason })
+        ? t('Refused by the broker: {why}', { why: brokerWords(ticket.status_reason) })
         : t('Refused by the broker. No reason came back.');
     default:
       return ticket.status_reason || null;

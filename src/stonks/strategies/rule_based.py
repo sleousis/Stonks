@@ -68,7 +68,6 @@ universe tickers are covered.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import math
 import weakref
@@ -90,6 +89,7 @@ from stonks.logging import get_logger
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import (
+    DayMemo,
     LakeBarCaches,
     as_datetime,
     current_decision_interval,
@@ -270,9 +270,7 @@ class RuleStrategy(BaseStrategy):
         #: one decision at a time (REQ-FLOW-BLOCK-3).
         read = read_indicators(self.spec)
         self._scored = [s for s in self.spec.scores if s.id in read]
-        self._day_scores: weakref.WeakKeyDictionary[
-            Any, tuple[str, dict[str, dict[str, tuple[float, float]]]]
-        ] = weakref.WeakKeyDictionary()
+        self._day_scores: weakref.WeakKeyDictionary[Any, DayMemo] = weakref.WeakKeyDictionary()
         #: The decision and what each name said to the share of names that
         #: must say yes (``None``: it could not say).
         self._votes: tuple[str, dict[str, bool]] = ("", {})
@@ -497,16 +495,12 @@ class RuleStrategy(BaseStrategy):
         name at the first ask."""
         if not self._scored:
             return {}
-        key = self._key(as_of)
         try:
-            kept = self._day_scores.get(memo_scope(lake))
-        except TypeError:
-            kept = None
-        if kept is None or kept[0] != key:
-            kept = (key, self._score_all(as_of, lake))
-            with contextlib.suppress(TypeError):  # a lake that cannot be a key is not kept
-                self._day_scores[memo_scope(lake)] = kept
-        return {i: found[ticker] for i, found in kept[1].items() if ticker in found}
+            days = self._day_scores.setdefault(memo_scope(lake), DayMemo())
+        except TypeError:  # a lake that cannot be a key is not kept
+            days = DayMemo()
+        scores = days.get(self._key(as_of), lambda: self._score_all(as_of, lake))
+        return {i: found[ticker] for i, found in scores.items() if ticker in found}
 
     def _score_all(self, as_of: Any, lake: Any) -> dict[str, dict[str, tuple[float, float]]]:
         cache = self._bar_caches.for_lake(lake)

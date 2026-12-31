@@ -35,10 +35,8 @@ def test_the_golden_set_covers_every_part_of_version_1():
             used = {repr(getattr(getattr(s, part) if part else s, name)) for s in specs} - {
                 repr(default[name])
             }
-            # Blocks hold no tunables: opening names them in left_out
-            # (tests/unit/flow/test_flow_market_filter.py).
             # The record of blocks is written when a strategy runs, never by the rules.
-            assert used or name in ("version", "tunables", "blocks", "off"), (
+            assert used or name in ("version", "blocks", "off"), (
                 f"no golden spec changes {part}.{name}"
             )
     text = json.dumps([g["spec"] for g in GOLDEN])

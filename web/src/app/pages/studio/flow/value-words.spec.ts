@@ -1,5 +1,7 @@
 import type { BlockValue } from '../../../api/models';
 import {
+  chartWords,
+  limitChartWords,
   barsPerYear,
   figure,
   limitAt,
@@ -133,5 +135,33 @@ describe('value words', () => {
     // A rule of one condition, or of one "not", shows it as its first row.
     expect(rowOfLimit({ is: rsi }, 'is')).toBe('rows.0');
     expect(rowOfLimit({ not: { any: [rsi, rsi] } }, 'not[1]')).toBe('rows.0.1');
+  });
+});
+
+describe('a small chart in one sentence (REQ-FLOW-A11Y-3)', () => {
+  const chart = [null, 24, 78, 29, 41];
+  const row = { path: 'all[0]', reads: 'rsi14', op: '<', limit: 30 };
+
+  it('says the lowest, the highest and the last value, and how often the limit passed', () => {
+    const limit = { value: 30, words: '30' };
+    expect(limitChartWords(row, 'RSI', chart, limit, true)).toBe(
+      'RSI was between 24.00 and 78.00, now 41.00, under 30 on 2 days.',
+    );
+    expect(limitChartWords({ ...row, op: '>=' }, 'RSI', chart, limit, false)).toBe(
+      'RSI was between 24.00 and 78.00, now 41.00, at least 30 on 2 candles.',
+    );
+  });
+
+  it('says a number chart and a yes or no chart beside a block', () => {
+    expect(chartWords(chart, 'number')).toBe('On its chart: between 24.00 and 78.00, now 41.00.');
+    expect(chartWords([null, true, false, true], 'yes_no')).toBe(
+      'On its chart: yes 2 of the last 3 times.',
+    );
+  });
+
+  it('says nothing when nothing is drawn', () => {
+    expect(chartWords([null, 3], 'number')).toBe('');
+    expect(chartWords([null], 'yes_no')).toBe('');
+    expect(limitChartWords(row, 'RSI', [null], { value: 30, words: '30' }, true)).toBe('');
   });
 });

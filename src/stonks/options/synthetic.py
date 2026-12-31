@@ -67,8 +67,12 @@ class SyntheticChainSpec:
     min_bid: float = 0.05
 
 
+#: The source id of generated chains, which are never evidence.
+SYNTHETIC_SOURCE = "synthetic"
+
+
 class SyntheticOptionSource(DataSource):
-    source_id = "synthetic"
+    source_id = SYNTHETIC_SOURCE
 
     def __init__(
         self,

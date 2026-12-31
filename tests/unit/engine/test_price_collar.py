@@ -114,13 +114,18 @@ def test_the_router_sends_the_banded_order_and_records_its_limit(state, clock):
 
 def test_a_refused_order_never_reaches_the_broker(state, clock):
     router = _router(state, clock, collar())
+    heard = []
+    router.on_reject = heard.append
     [ack] = router.route([buy(decision_price=8.0)])
     assert ack.status == "rejected" and not ack.accepted
     assert router.broker.get_order_state("c1") is None
     row = order_row(state, "c1")
     assert row["state"] == "rejected"
     # the owner reads that Stonks held it back, not the broker
-    assert row["status_reason"].startswith("Stonks did not send this order to buy A.US.")
+    assert row["status_reason"].startswith("Stonks did not send this order.")
+    # the alert stands alone, so it also names the order
+    [told] = heard
+    assert told.reason.startswith("Stonks did not send this order to buy A.US.")
 
 
 # ---- in the engine ------------------------------------------------------------------

@@ -165,6 +165,7 @@ export const PRODUCT_KEYS = [
   'simulated',
   'broker_read_only',
   'broker_paper',
+  'exchange_practice',
   'real_money_small',
   'real_money_full',
   'strategy_part',
@@ -600,6 +601,12 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   broker_paper: {
     term: msg('Broker paper'),
     short: msg("A portfolio stage: orders go to the broker's paper account. No real money."),
+  },
+  exchange_practice: {
+    term: msg('Practice stage'),
+    short: msg(
+      "A portfolio stage for an exchange with no paper account: Stonks fills orders itself at the exchange's current prices. No real money.",
+    ),
   },
   real_money_small: {
     term: msg('Real money, small'),
@@ -1255,7 +1262,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   price_alert: {
     term: msg('Price alert'),
     short: msg(
-      "A rule on a ticker's price. It checks the close after the evening data update, and prices in the day only while the price stream is on.",
+      "A rule on a ticker's price. It checks each day's close in the evening, and with real-time prices also the price during the day.",
     ),
     aliases: ['Price alerts'],
   },

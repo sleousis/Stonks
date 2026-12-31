@@ -47,12 +47,12 @@ export function levelLabel(level: string): string {
 }
 
 /**
- * Live options of one real-money portfolio (roadmap 17.8). Off by default.
- * The card says "Real-money options: off" with every reason (the admin's switch,
- * the stage, the approval level), what each approval level allows, and
- * lets the owner set the level with a reason and a fresh code. Setting a
- * level never turns options on by itself. Every option order waits for
- * approval on the Tickets page.
+ * Live options of one real-money portfolio (roadmap 17.8). Off until the
+ * portfolio's own trader sets a level with a reason and a fresh code
+ * (REQ-LEAD-OPT-5). The card says "Real-money options: off" with every reason
+ * (the level, the stage, an admin's off switch for the whole server) and what
+ * each level allows. Every option order waits for approval on the Tickets
+ * page.
  */
 @Component({
   selector: 'app-live-options-card',
@@ -118,7 +118,7 @@ export class LiveOptionsCard {
         level: levelLabel(to),
       }),
       message: t(
-        'Options still need the admin switch and a live stage. Every option order waits for your approval.',
+        'Options also need a portfolio that trades real money. Every option order waits for your approval.',
       ),
       confirmLabel: t('Set options level'),
       tone: 'danger',

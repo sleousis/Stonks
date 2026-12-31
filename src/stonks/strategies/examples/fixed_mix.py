@@ -129,6 +129,6 @@ class FixedMix(BaseStrategy):
             return None  # a held name has no price: the book's value is unknown
         rhythm, limit = self.params["rhythm"], float(self.params["drift_limit"])
         due = not held & set(self.mix.weights)  # the first buy
-        due = due or (rhythm != NEVER and is_decision_day(day, rhythm))
+        due = due or (rhythm != NEVER and is_decision_day(day, rhythm, portfolio.last_decided))
         due = due or (limit > 0 and drift is not None and drift > limit)
         return self.mix.weights if due else fill_in(self.mix.weights, portfolio, prices)

@@ -14,11 +14,12 @@ import { ConnectionsService } from '../../api/connections.service';
 import type { SyncResultView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
-import { withNextStep } from '../../core/http/next-step';
+import { translatedWithNextStep } from '../../core/http/next-step';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerWords } from '../../shared/broker-words';
 import { AgoPipe, DateTimePipe } from '../../shared/format.pipes';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -27,6 +28,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { AccountList, type LinkChoice } from './account-list';
+import { ExchangePanel } from './exchange-panel';
 import {
   CONNECTION_STATUS_LABEL,
   SYNC_STATUS_LABEL,
@@ -56,6 +58,7 @@ const READS = msg(
     LoadingState,
     StatusPill,
     AccountList,
+    ExchangePanel,
     AgoPipe,
     DateTimePipe,
     TranslatePipe,
@@ -107,6 +110,8 @@ export class ConnectionDetailPage implements OnInit {
   protected readonly stateLabel = SYNC_STATE_LABEL;
   protected readonly stateStatus = SYNC_STATE_STATUS;
   protected readonly syncOf = syncOf;
+  /** What the broker answered, in the console language. */
+  protected readonly words = brokerWords;
   protected readonly canLink = computed(() => this.session.can('portfolio.manage'));
   protected readonly canManage = computed(() => this.session.can('connection.manage'));
 
@@ -168,8 +173,8 @@ export class ConnectionDetailPage implements OnInit {
       this.syncResult.set(result);
       if (result.status === 'error') {
         this.toasts.error(
-          withNextStep(
-            result.error ?? t('The broker did not answer.'),
+          translatedWithNextStep(
+            result.error ?? msg('The broker did not answer.'),
             t('Try again in a minute.'),
           ),
           t('Could not sync {name}', { name }),

@@ -40,7 +40,7 @@ from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
 from stonks.insights.models import ReturnFigure
 from stonks.insights.period_report import PeriodKind, ReportPeriod, parse_period, period_points
-from stonks.insights.returns import Flow, largest_drawdown, net_flows
+from stonks.insights.returns import Flow, largest_drawdown, net_flows, unconfirmed
 from stonks.insights.series import SeriesKind, series_of
 from stonks.journal.ledger_cache import LEDGERS
 from stonks.journal.trips import (
@@ -249,6 +249,13 @@ class PeriodReportService:
                 "exchange rate is loaded."
             )
         flows: list[Flow] = found or []
+        open_moves = unconfirmed(points, flows)
+        if open_moves:
+            days = ", ".join(sorted({f.day.isoformat() for f in open_moves}))
+            notes.append(
+                f"Not final: cash went up on {days} and is not confirmed as a deposit. It is left"
+                " out of the returns."
+            )
         fall = None if flow_missing else largest_drawdown(points, flows)
         bench_view = self._benchmark(bench, points)
         if bench_view is None and len(points) > 1:

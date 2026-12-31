@@ -83,7 +83,15 @@ ENGINE_TABLES: tuple[str, ...] = ("engine_runs", "engine_status", "engine_events
 #: Option research tables in the lake, and live option events in state.
 OPTION_TABLES: dict[str, tuple[str, ...]] = {
     "lake": ("option_contracts", "option_quotes"),
-    "state": ("option_approvals", "option_events"),
+    "state": (
+        "option_approvals",
+        "option_events",
+        "option_strategy_runs",
+        "option_strategy_days",
+        "option_strategy_combos",
+        "option_backtests",
+        "option_documents",
+    ),
 }
 
 

@@ -61,11 +61,13 @@ def kid_flags(state: SqliteState, jurisdiction: str) -> dict[str, bool]:
 def _fills(
     state: SqliteState, portfolio_id: str, until: date
 ) -> list[tuple[str, str, float, float, date]]:
+    from stonks.production.live.practice import own_fills  # the live package imports us
+
     rows = state.sql(
         "SELECT f.ticker, o.side, f.quantity, f.price, f.filled_at FROM fills f"
         " JOIN orders o ON o.client_id = f.order_client_id"
         " WHERE f.portfolio_id = ? AND substr(f.filled_at, 1, 10) <= ?"
-        " ORDER BY f.filled_at, f.id",
+        f"{own_fills(state, portfolio_id)} ORDER BY f.filled_at, f.id",
         [portfolio_id, until.isoformat()],
     )
     return [

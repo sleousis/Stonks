@@ -43,6 +43,8 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from stonks.core.cancel import checkpoint
+from stonks.core.progress import step
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.features.forecasters.base import DEFAULT_LEVELS, MIN_CONTEXT, Forecaster
 from stonks.features.forecasters.registry import build_forecaster, get_forecaster_class
@@ -130,45 +132,55 @@ def _collect(context: Any, window: tuple[date, date], h: int, n_ctx: int, every:
     cache = BarCache(context.lake)
     interval = context.interval
     out = _Origins()
-    for ticker in dict.fromkeys(context.universe):
-        # outcomes from bars up to the window end (adjusted as of its end)
-        full = cache.bars_between(ticker, interval, _HISTORY_START, window[1])
-        if len(full) <= n_ctx + h:
-            continue
-        stamps = pd.to_datetime(full["timestamp"])
-        days = stamps.dt.date.to_numpy()
-        closes = full["close"].to_numpy(dtype=float)
-        eligible = [
-            i for i in range(n_ctx - 1, len(full) - h) if window[0] <= days[i] <= window[1]
-        ][::every]
-        for i in eligible:
-            # the context is read point in time, adjusted as of its own last bar
-            ctx = cache.last_n_bars(ticker, interval, stamps.iloc[i].to_pydatetime(), n_ctx)
-            if len(ctx) < n_ctx or pd.Timestamp(ctx["timestamp"].iloc[-1]) != stamps.iloc[i]:
+    tickers = list(dict.fromkeys(context.universe))
+    with step("windows", "Reading the bars", total=len(tickers), unit="ticker") as reading:
+        for n, ticker in enumerate(tickers):
+            reading.update(done=n, detail=ticker)
+            # outcomes from bars up to the window end (adjusted as of its end)
+            full = cache.bars_between(ticker, interval, _HISTORY_START, window[1])
+            if len(full) <= n_ctx + h:
                 continue
-            c = ctx["close"].to_numpy(dtype=float)
-            if not np.all(np.isfinite(c)) or np.any(c <= 0) or closes[i] <= 0:
-                continue
-            y = math.log(closes[i + h] / closes[i])
-            if not math.isfinite(y):
-                continue
-            logs = np.log(c)
-            out.dates.append(days[i])
-            out.contexts.append(ctx)
-            out.y.append(y)
-            out.scale.append(float(np.mean(np.abs(logs[h:] - logs[:-h]))))
+            stamps = pd.to_datetime(full["timestamp"])
+            days = stamps.dt.date.to_numpy()
+            closes = full["close"].to_numpy(dtype=float)
+            eligible = [
+                i for i in range(n_ctx - 1, len(full) - h) if window[0] <= days[i] <= window[1]
+            ][::every]
+            for i in eligible:
+                checkpoint()  # a cancelled lab run stops here, not at the next test
+                # the context is read point in time, adjusted as of its own last bar
+                ctx = cache.last_n_bars(ticker, interval, stamps.iloc[i].to_pydatetime(), n_ctx)
+                if len(ctx) < n_ctx or pd.Timestamp(ctx["timestamp"].iloc[-1]) != stamps.iloc[i]:
+                    continue
+                c = ctx["close"].to_numpy(dtype=float)
+                if not np.all(np.isfinite(c)) or np.any(c <= 0) or closes[i] <= 0:
+                    continue
+                y = math.log(closes[i + h] / closes[i])
+                if not math.isfinite(y):
+                    continue
+                logs = np.log(c)
+                out.dates.append(days[i])
+                out.contexts.append(ctx)
+                out.y.append(y)
+                out.scale.append(float(np.mean(np.abs(logs[h:] - logs[:-h]))))
     return out
 
 
 def _predict(
-    model: Forecaster, contexts: Sequence[pd.DataFrame], h: int
+    name: str, model: Forecaster, contexts: Sequence[pd.DataFrame], h: int
 ) -> tuple[np.ndarray, np.ndarray]:
-    """``(point log returns, quantile log returns n x levels)``."""
+    """``(point log returns, quantile log returns n x levels)``. ``name``
+    is what the progress line calls the model."""
     points, quantiles = [], []
-    for lo in range(0, len(contexts), _BATCH):
-        for f in model.predict_batch(contexts[lo : lo + _BATCH], h, DEFAULT_LEVELS):
-            points.append(f.log_return())
-            quantiles.append(f.quantile_returns())
+    with step(
+        f"predict_{name}", f"Forecasting with {name}", total=len(contexts), unit="forecast"
+    ) as predicting:
+        for lo in range(0, len(contexts), _BATCH):
+            checkpoint()
+            predicting.update(done=lo)
+            for f in model.predict_batch(contexts[lo : lo + _BATCH], h, DEFAULT_LEVELS):
+                points.append(f.log_return())
+                quantiles.append(f.quantile_returns())
     return np.asarray(points, dtype=float), np.asarray(quantiles, dtype=float)
 
 
@@ -239,10 +251,11 @@ class ForecastSkillTest:
         opts = self.options
         y = np.asarray(o.y, dtype=float)
         levels = DEFAULT_LEVELS
-        r_model, q_model = _predict(model, o.contexts, h)
-        r_rw, q_rw = _predict(build_forecaster("random_walk"), o.contexts, h)
+        r_model, q_model = _predict(model.name or type(model).__name__, model, o.contexts, h)
+        r_rw, q_rw = _predict("random_walk", build_forecaster("random_walk"), o.contexts, h)
         stat = {
-            name: _predict(build_forecaster(name), o.contexts, h)[0] for name in opts.stat_baselines
+            name: _predict(name, build_forecaster(name), o.contexts, h)[0]
+            for name in opts.stat_baselines
         }
 
         def loss(pred: np.ndarray) -> np.ndarray:

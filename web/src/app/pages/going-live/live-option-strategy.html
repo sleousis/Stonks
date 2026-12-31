@@ -1,0 +1,172 @@
+<section class="panel" aria-labelledby="option-strategy-title">
+  <div class="panel-head">
+    <h2 id="option-strategy-title">{{ 'Options strategy' | t }}</h2>
+  </div>
+  <div class="panel-body stack">
+    @if (runs.error(); as err) {
+      <app-error-state
+        [title]="'Could not load your strategies' | t"
+        [error]="err"
+        (retry)="runs.reload()"
+      />
+    } @else if (!runs.hasValue()) {
+      <app-loading-state [label]="'Loading your strategies' | t" [rows]="2" />
+    } @else if (current()) {
+      <app-option-run [run]="current()!" (changed)="replace($event)" />
+    } @else if (ready().length) {
+      <p>
+        {{
+          'These passed a backtest on real quotes and ran on paper for 20 trading days and one full expiry. You can start one here with the same settings.'
+            | t
+        }}
+      </p>
+      <form class="start" novalidate (submit)="$event.preventDefault(); start()">
+        <div class="field">
+          <label for="ostrat-pick">{{ 'Tested strategy' | t }}</label>
+          <select
+            id="ostrat-pick"
+            class="input"
+            [disabled]="!canManage()"
+            (change)="picked.set($any($event.target).value)"
+          >
+            @for (r of ready(); track r.id) {
+              <option [value]="r.id" [selected]="r.id === picked()">{{ runName(r) }}</option>
+            }
+          </select>
+        </div>
+        <button type="submit" class="btn btn-live" [disabled]="starting() || !canManage()">
+          {{ starting() ? ('Starting' | t) : ('Start with real money' | t) }}
+        </button>
+      </form>
+      <app-permission-note permission="live.manage" />
+    } @else {
+      <p>
+        {{
+          'No strategy is ready for real money yet. It first needs a passed backtest on real quotes, 20 trading days on paper and one full expiry.'
+            | t
+        }}
+        @if (onPaper(); as n) {
+          {{ n === 1 ? ('1 runs on paper now.' | t) : ('{n} run on paper now.' | t: { n }) }}
+        }
+      </p>
+      <p>
+        <a class="text-link" routerLink="/options" fragment="runs-title">{{
+          onPaper() ? ('See what is still missing' | t) : ('Run one on paper' | t)
+        }}</a>
+      </p>
+    }
+
+    @if (documents.error(); as err) {
+      <app-error-state
+        [title]="'Could not load the documents' | t"
+        [error]="err"
+        (retry)="documents.reload()"
+      />
+    } @else if (documents.hasValue()) {
+      @let docs = documents.value();
+      <details class="docs" [attr.open]="docs.needed ? '' : null">
+        <summary>
+          <span class="disclosure-chev" aria-hidden="true"></span>
+          {{ 'Key information documents' | t }}
+          @if (docs.documents.length) {
+            <span class="count num">{{ docs.documents.length }}</span>
+          }
+        </summary>
+        <div class="stack">
+          <p data-testid="documents-need">
+            @if (docs.needed === null) {
+              {{
+                'Set your account profile above first. It says whether this account needs a document before it buys options.'
+                  | t
+              }}
+            } @else if (docs.needed) {
+              {{
+                'A retail account in the EU or the UK may buy an option only when a short document on its risks and costs exists. Stonks holds an option buy back until you record that your broker has one. Selling and closing need none.'
+                  | t
+              }}
+            } @else {
+              {{ 'This account needs none of these documents to buy options.' | t }}
+            }
+          </p>
+          @if (docs.documents.length) {
+            <ul class="doc-list">
+              @for (d of docs.documents; track d.underlying) {
+                <li>
+                  <span class="ticker">{{ d.underlying }}</span>
+                  <app-status-pill
+                    [status]="d.status === 'known' ? 'passed' : 'failed'"
+                    [tone]="d.status === 'known' ? 'positive' : 'warn'"
+                    [label]="documentLabel(d)"
+                  />
+                  <span class="doc-note">{{ d.note }}</span>
+                  <span class="num when">{{ date(d.at) }}</span>
+                </li>
+              }
+            </ul>
+          }
+          @if (docs.needed !== false) {
+            <form
+              class="doc-form"
+              novalidate
+              aria-labelledby="doc-form-title"
+              (submit)="$event.preventDefault(); record()"
+            >
+              <h3 id="doc-form-title">{{ 'Record what you found at your broker' | t }}</h3>
+              <app-ticker-input
+                [label]="'Underlying' | t"
+                idPrefix="odoc-ticker"
+                [single]="true"
+                [tickers]="ticker()"
+                [error]="tickerError()"
+                (tickersChange)="ticker.set($event)"
+              />
+              <fieldset>
+                <legend>{{ 'Is there a document?' | t }}</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="odoc-found"
+                    [checked]="found()"
+                    (change)="found.set(true)"
+                  />
+                  {{ 'Yes, I found it' | t }}
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="odoc-found"
+                    [checked]="!found()"
+                    (change)="found.set(false)"
+                  />
+                  {{ 'No, there is none' | t }}
+                </label>
+              </fieldset>
+              <div class="field">
+                <label for="odoc-note">{{ 'Where you looked' | t }}</label>
+                <input
+                  id="odoc-note"
+                  class="input"
+                  type="text"
+                  [attr.maxlength]="noteMax"
+                  [value]="note()"
+                  [attr.aria-invalid]="noteError() ? true : null"
+                  [attr.aria-describedby]="noteError() ? 'odoc-note-error' : null"
+                  (input)="note.set($any($event.target).value)"
+                />
+                @if (noteError(); as e) {
+                  <span id="odoc-note-error" class="error">{{ e }}</span>
+                }
+              </div>
+              <div class="actions">
+                <button type="submit" class="btn" [disabled]="saving() || !canManage()">
+                  {{ saving() ? ('Saving…' | t) : ('Save' | t) }}
+                </button>
+                <app-permission-note permission="live.manage" />
+              </div>
+            </form>
+          }
+        </div>
+      </details>
+    }
+  </div>
+</section>

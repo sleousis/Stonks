@@ -32,8 +32,10 @@ from stonks.store.state import SqliteState
 
 #: The public hash before the first entry.
 GENESIS = "0" * 64
-#: The version of the public payload shape.
-PUBLIC_VERSION = 1
+#: The version of the public payload shape. Version 1 named the comparison
+#: index by its ticker in the declaration. Version 2 leaves it out, because
+#: a public record holds no ticker (REQ-LEAD-PUB-2).
+PUBLIC_VERSION = 2
 
 
 class RecordError(ValueError):
@@ -94,13 +96,19 @@ def _pct(value: float | None) -> float | None:
 
 
 def public_payload(
-    record_id: str, seq: int, payload: Mapping[str, Any], hashed: str, prev_hash: str
+    record_id: str,
+    seq: int,
+    payload: Mapping[str, Any],
+    hashed: str,
+    prev_hash: str,
+    *,
+    version: int = PUBLIC_VERSION,
 ) -> dict[str, Any]:
     """The public entry of a private ``payload``: percentages, dates,
     stage and counts, never an amount, a ticker or a version."""
     kind = payload["kind"]
     out: dict[str, Any] = {
-        "v": PUBLIC_VERSION,
+        "v": version,
         "record": record_id,
         "seq": seq,
         "kind": kind,
@@ -111,8 +119,9 @@ def public_payload(
         out |= {
             "declared_on": str(payload["declared_at"])[:10],
             "start_date": payload["start_date"],
-            "benchmark": payload["benchmark"],
         }
+        if version == 1:
+            out["benchmark"] = payload["benchmark"]
     elif kind == "session":
         out |= {
             "session": payload["session"],
@@ -305,7 +314,11 @@ def declare_record(
 ) -> Record:
     """Declare a record before its first session (REQ-LEAD-SEAL-1). The
     start date must come after the declaration day, so no session from
-    before it can ever be part of the record."""
+    before it can ever be part of the record. The rules are sealed with
+    it: when its reports are written, its quit rule and what its tests
+    expect are fixed here (REQ-LEAD-PROOF-2)."""
+    from stonks.records.reports import fixed_rules
+
     declared_at = iso_now(clock)
     if start_date.isoformat() <= declared_at[:10]:
         raise RecordError(
@@ -324,7 +337,7 @@ def declare_record(
         benchmark=benchmark.strip(),
         start_date=start_date,
         versions={str(k): str(v) for k, v in versions.items()},
-        rules=dict(rules),
+        rules=fixed_rules(state, portfolio_id, start_date, versions, rules),
         declared_by=actor,
         declared_at=declared_at,
     )

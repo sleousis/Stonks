@@ -19,6 +19,7 @@ import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { liveReads } from '../../shared/live-reads';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
@@ -376,6 +377,10 @@ export class OrdersListPage {
     const items = this.costRead.hasValue() ? (this.costRead.value() ?? []) : [];
     return new Map(items.map((e) => [e.client_id, e.shortfall?.is_cost ?? null]));
   });
+
+  constructor() {
+    liveReads('follows', () => [this.follows]);
+  }
 
   protected reload(): void {
     this.orders.reload();
