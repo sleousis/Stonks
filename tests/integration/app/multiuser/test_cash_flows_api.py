@@ -55,6 +55,7 @@ def test_a_deposit_mid_period_is_not_return(client, people, settings):
     insights = client.get("/api/insights", params={"portfolio_id": pid}, headers=h).json()
     inception = next(r for r in insights["pnl"] if r["period"] == "inception")
     assert inception["change"] == 5_000 and inception["twr"] == pytest.approx(0.0)
+    assert inception["gain"] == 0 and inception["net_flows"] == 5_000
     assert insights["net_flows"] == 5_000
     assert insights["cash"] == 20_000
     # the monthly heatmap is time weighted too: March made nothing (13.7)
@@ -73,6 +74,26 @@ def test_a_deposit_mid_period_is_not_return(client, people, settings):
         ]
         assert not any(f["annualized"] for f in body["returns"])
     assert inception["twr_label"] == "TWR 2026-03-02 to 2026-03-16"
+
+
+def test_a_deposit_is_no_gain_on_the_day_it_lands(client, people, settings):
+    """U-04: 15,000 on Monday, 500 more on Tuesday, no trade: made 0 on every
+    page, where it used to say +500 in green."""
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    h = alice["headers"]
+    for amount, day in ((5_000, "2026-03-02"), (500, "2026-03-03")):
+        r = _flow(client, pid, h, kind="deposit", amount=amount, flow_date=day)
+        assert r.status_code == 201, r.text
+    day = client.get("/api/pnl", params={"portfolio_id": pid}, headers=h).json()["day_change"]
+    assert (day["value"], day["change"], day["change_pct"], day["net_flows"]) == (15_500, 0, 0, 500)
+    insights = client.get("/api/insights", params={"portfolio_id": pid}, headers=h).json()
+    assert insights["day_change"] == day
+    one_d = next(r for r in insights["pnl"] if r["period"] == "1d")
+    assert (one_d["gain"], one_d["change"], one_d["net_flows"]) == (0, 500, 500)
+    books = client.get("/api/portfolios", headers=h).json()
+    listed = next(b for b in books["items"] if b["id"] == pid)
+    assert listed["day_change_pct"] == 0
 
 
 def test_withdrawals_and_refusals(client, people, settings):

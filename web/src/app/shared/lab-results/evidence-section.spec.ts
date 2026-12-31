@@ -78,7 +78,7 @@ describe('EvidenceSection', () => {
       ['2023', 'loaded later 90%, kept at filing 10%', 'date assumed 100%'],
     ]);
     expect(text).toContain('not point in time before');
-    expect(text).toContain('In 2023 delisted names have a value less often');
+    expect(text).toContain('In 2023 delisted stocks have a value less often');
   });
 
   it('counts the names with a value per year, active and delisted apart', () => {
@@ -88,7 +88,7 @@ describe('EvidenceSection', () => {
       );
     const el = render({ ...EVIDENCE, non_us: null }, [SHORT]);
     expect(cells(el)).toEqual([
-      ['Year', 'Active names with a value', 'Delisted names with a value'],
+      ['Year', 'Active stocks with a value', 'Delisted stocks with a value'],
       ['2023', '10 of 10', '1 of 4'],
     ]);
     expect(el.querySelector('td.short')!.textContent!.trim()).toBe('1 of 4');
@@ -105,10 +105,10 @@ describe('EvidenceSection', () => {
     );
     expect(rows[0]).toEqual([
       'Year',
-      'Income statement, active names',
-      'Income statement, delisted names',
-      'Balance sheet, active names',
-      'Balance sheet, delisted names',
+      'Income statement, active stocks',
+      'Income statement, delisted stocks',
+      'Balance sheet, active stocks',
+      'Balance sheet, delisted stocks',
     ]);
     expect(rows[1].slice(0, 4)).toEqual(['2023', '10 of 10', '1 of 4', '10 of 10']);
   });
@@ -129,16 +129,16 @@ describe('EvidenceSection', () => {
     expect(shortTables(byTable)).toEqual([{ table: 'balance_sheet', years: [2023] }]);
     const el = render({ ...EVIDENCE, by_table: byTable, coverage: [SHORT] }, null);
     const text = el.textContent!;
-    expect(text).toContain('In 2023 delisted names have a balance sheet less often');
+    expect(text).toContain('In 2023 delisted stocks have a balance sheet less often');
     expect(text).not.toContain('a value less often');
   });
 
   it('reads the coverage from the evidence when none is given', () => {
     const el = render({ ...EVIDENCE, coverage: [SHORT] }, null);
-    expect(el.textContent).toContain('In 2023 delisted names have a value less often');
+    expect(el.textContent).toContain('In 2023 delisted stocks have a value less often');
   });
 
-  it('claims no clean year when nothing was graded or the non-US names are not clean', () => {
+  it('claims no clean year when nothing was graded or the non-US stocks are not clean', () => {
     const clean = 'Every year reads values as they were known then.';
     expect(render(null, [SHORT]).textContent).not.toContain(clean);
     TestBed.resetTestingModule();

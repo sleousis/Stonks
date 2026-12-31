@@ -99,7 +99,7 @@ export function sourceLabel(source: string | null | undefined): string | null {
 }
 
 const NO_EXCURSIONS: Record<string, string> = {
-  no_bars: msg('No daily prices are stored for this ticker, so the moves are not shown.'),
+  no_bars: msg('No closing price fell inside this trade, so the moves are not shown.'),
   partial_bars: msg(
     'Daily prices are missing for part of this trade, so the moves are not shown rather than guessed.',
   ),
@@ -109,7 +109,14 @@ const NO_EXCURSIONS: Record<string, string> = {
 };
 
 /** Why worst move, best move and exit efficiency are empty, or null when they are known. */
-export function excursionsNote(reason: string | null | undefined): string | null {
+export function excursionsNote(
+  reason: string | null | undefined,
+  isOpen: boolean | null | undefined = false,
+): string | null {
+  if (reason === 'no_bars' && isOpen)
+    return t(
+      'No closing price has come in since this trade opened, so the moves are not shown yet.',
+    );
   const label = reason ? NO_EXCURSIONS[reason] : undefined;
   return label ? t(label) : null;
 }

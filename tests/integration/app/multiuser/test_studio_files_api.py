@@ -185,7 +185,7 @@ def test_a_private_list_goes_only_as_a_number(alice, bob):
     file = alice.send("POST", f"{DRAFTS}/{draft}/export", notes=False)
     text = json.dumps(file)
     assert "mine" not in text and "My picks" not in text and "UP.US" not in text
-    assert file["private_lists"][0]["text"]["en"] == "private list, 1 name"
+    assert file["private_lists"][0]["text"]["en"] == "private list, 1 stock"
     back = bob.send("POST", IMPORTS, 201, file=file)
     assert [m["n_names"] for m in back["missing_lists"]] == [1]
     assert not bob.flow(back["draft_id"])["check"]["ready"], "it asks for a list first"

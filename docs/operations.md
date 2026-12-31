@@ -2193,7 +2193,9 @@ With `[golive] incubation = true` the gate needs at least 63 days (or MinTRL, ca
 
 ## Reading P&L
 
-Every page shows one headline for a portfolio's value and day change: `day_change` on `GET /api/pnl` and `GET /api/insights` (`day`, `previous_day`, `value`, `change`, `change_pct`), both from `production.pnl.day_change`. It compares the latest daily snapshot with the one before, and is empty across a gap longer than a long weekend. The Insights `1d` row carries the same numbers. Format `change_pct` with one formatter everywhere.
+Every page shows one headline for a portfolio's value and day change: `day_change` on `GET /api/pnl` and `GET /api/insights` (`day`, `previous_day`, `value`, `change`, `change_pct`, `net_flows`), both from `production.pnl.day_change`. It compares the latest daily snapshot with the one before, and is empty across a gap longer than a long weekend. Deposits and withdrawals since `previous_day` are in `value` and in `net_flows`, never in `change` or `change_pct`: new money is not a gain. The Insights `1d` row carries the same number as `gain`.
+
+The period table on Insights shows `gain`, what the portfolio made: `change` less `net_flows`. A period starts at the last saved value on or before its first day, at most 4 days older. Without one the row says "No saved value to start from", so a week never covers 26 days. Format `change_pct` with one formatter everywhere.
 
 ```bash
 uv run stonks pnl                      # the default portfolio, from inception

@@ -187,4 +187,13 @@ describe('ValueChange (REQ-PORT-PNL-22)', () => {
     expect([at('trades').left, at('trades').width]).toEqual([25, 75]);
     expect([at('costs').left, at('costs').width]).toEqual([0, 25]);
   });
+
+  it('draws no bar for a rounding rest that reads $0.00 (U-04)', () => {
+    const none = { price: 0, trades: 0, exchange_rates: 0, dividends: 0, costs: 0, cash: 0 };
+    const lines = causeLines(
+      { ...none, deposits: 500, unexplained: -4e-13, total: 500, currency: 'USD' },
+      {},
+    );
+    expect(lines.map((l) => l.width)).toEqual(lines.map(() => 0));
+  });
 });

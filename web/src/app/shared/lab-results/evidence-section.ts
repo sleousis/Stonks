@@ -105,11 +105,13 @@ const KEPT_LABELS: Record<string, string> = { ...GRADE_LABELS, seen_live: msg('k
           <p class="callout" data-tone="warn">
             @if (n.first_live) {
               {{
-                'Statements of non-US names are not point in time before {day}, so a result on earlier years is not clean.'
+                'Statements of non-US stocks are not point in time before {day}, so a result on earlier years is not clean.'
                   | t: { day: date(n.first_live) }
               }}
             } @else {
-              {{ 'Statements of non-US names were never kept at filing, so no year is clean.' | t }}
+              {{
+                'Statements of non-US stocks were never kept at filing, so no year is clean.' | t
+              }}
             }
           </p>
         }
@@ -117,7 +119,7 @@ const KEPT_LABELS: Record<string, string> = { ...GRADE_LABELS, seen_live: msg('k
           @for (s of tables(); track s.table) {
             <p class="note">
               {{
-                'In {years} delisted names have a {input} less often than active ones, so names that later failed are missing.'
+                'In {years} delisted stocks have a {input} less often than active ones, so stocks that later failed are missing.'
                   | t: { years: years(s.years), input: tableLabel(s.table) }
               }}
             </p>
@@ -125,7 +127,7 @@ const KEPT_LABELS: Record<string, string> = { ...GRADE_LABELS, seen_live: msg('k
         } @else if (shortYears().length) {
           <p class="note">
             {{
-              'In {years} delisted names have a value less often than active ones, so names that later failed are missing.'
+              'In {years} delisted stocks have a value less often than active ones, so stocks that later failed are missing.'
                 | t: { years: years(shortYears()) }
             }}
           </p>
@@ -346,13 +348,13 @@ export class EvidenceSection {
   }
 
   protected activeHeading(group: CoverageGroup): string {
-    if (!group.label) return t('Active names with a value');
-    return t('{input}, active names', { input: cap(this.tableLabel(group.label)) });
+    if (!group.label) return t('Active stocks with a value');
+    return t('{input}, active stocks', { input: cap(this.tableLabel(group.label)) });
   }
 
   protected delistedHeading(group: CoverageGroup): string {
-    if (!group.label) return t('Delisted names with a value');
-    return t('{input}, delisted names', { input: cap(this.tableLabel(group.label)) });
+    if (!group.label) return t('Delisted stocks with a value');
+    return t('{input}, delisted stocks', { input: cap(this.tableLabel(group.label)) });
   }
 
   protected tableLabel(table: string): string {
