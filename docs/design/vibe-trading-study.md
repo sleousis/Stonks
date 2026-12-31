@@ -75,7 +75,7 @@ These rows were checked in both code bases by the reviewers of each part. The wr
 | Backtests across currencies | The ordinary engine refuses a mix, as ours does (`agent/backtest/engines/composite.py:109`). A separate paper research path converts between three currencies (`agent/src/research_lab/models.py:29`). | Refused with a clear reason (`src/stonks/lab/preflight.py:217`). | Rebuild idea | 8 to 12 | [REQ-LAB-DATA-15](../requirements/lab.md), [REQ-PORT-CON-19](../requirements/port.md) |
 | Real result against paper, explained | A gap history split by cause (`agent/src/personal/comparison.py:519`). | One gap sentence. The split is planned. | Raise | Not estimated | [REQ-LEAD-GAP-10](../requirements/lead.md) |
 | SEC quarters and trailing year | Q4 is worked out from the full year and dated by its last input (`agent/backtest/loaders/fundamentals_loader.py:166`). | Built: quarters the filings do not print, the last twelve months and basic ratios, each value with its filings (`src/stonks/store/filed_quarters.py`, `filed_accounts.py`). Loading the filings stays off by default. | Raise | 4 to 6 | [REQ-LEAD-HIST-12](../requirements/lead.md) |
-| Text of a filing, with the passage quoted | Reads a named section and keeps its place in the filing (`agent/src/tools/_sec_filing_text.py`). | Links only. | Port code | 2 to 4 | New row, CHAT-SAFE-5 applies |
+| Text of a filing, with the passage quoted | Reads a named section and keeps its place in the filing (`agent/src/tools/_sec_filing_text.py`). | Built: a named section as passages with their place and a link (`src/stonks/ingest/filing_text.py`, `src/stonks/app/filing_text.py`). | Port code | 2 to 4 | [REQ-DATA-SRC-16](../requirements/data.md), CHAT-SAFE-5 applies |
 | One broker test suite and dated proof | A dated evidence file per connector. | Each adapter has its own tests. | Raise | 6 to 10 | [REQ-LEAD-BRK-1, -2, -5, -6](../requirements/lead.md) |
 | Reasons for buying, with a dated review | A thesis with "what would prove it wrong" and reviews at 1, 3 and 6 months (`agent/src/memory/theses.py:259`). | A reason on manual orders and trade reviews, no such field and no date. | Rebuild idea | 2 to 3 | New row, near [REQ-BOOKS-JRN-8](../requirements/books.md) |
 | Holdings list in, any broker | An open request there, not built. | DEGIRO holdings files only. | Rebuild idea | 2 to 3 | New row |
@@ -225,11 +225,11 @@ Wave 4 is about 47 to 69 days. All four waves together are about 117 to 175 days
 
 ### Not in a wave
 
-These stay on the list until a wave ends early or the owner asks for one: the text of a filing, free option legs and the volatility views, keeping the exact data of a run, trimming inside a long turn, your own price files, the extra kernel layer, and unfilled orders in a result. The split of the real result against paper (REQ-LEAD-GAP-10) builds on lane 3A and should follow it.
+These stay on the list until a wave ends early or the owner asks for one: free option legs and the volatility views, keeping the exact data of a run, trimming inside a long turn, your own price files, the extra kernel layer, and unfilled orders in a result. The split of the real result against paper (REQ-LEAD-GAP-10) builds on lane 3A and should follow it.
 
 ### Candidate requirement rows
 
-Not added yet: price and volume basis, market taxes and fee schedules in backtests, company figures and holders, instrument check on tool calls, named sums, value change by cause, factor bench in the console, trades and holdings of a backtest, a person's own tasks, asking about a chart period, unfilled orders in a result, reason and review date, general holdings import, paper from a copy, filing text, your own price files.
+Not added yet: price and volume basis, market taxes and fee schedules in backtests, company figures and holders, instrument check on tool calls, named sums, value change by cause, factor bench in the console, trades and holdings of a backtest, a person's own tasks, asking about a chart period, unfilled orders in a result, reason and review date, general holdings import, paper from a copy, your own price files.
 
 ## Licences and origin
 

@@ -45,6 +45,7 @@ from stonks.store.bars import (
 )
 from stonks.store.duck import apply_limits, registered, watch
 from stonks.store.evidence import grade_sql
+from stonks.store.holdings_reports import standing_lines
 from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.insider_lines import AMENDED_FORM, REPLACED_BY, replaced_by, standing
 from stonks.store.macro_lags import check_lag, default_lag_sql
@@ -2905,6 +2906,8 @@ class DuckDBLake:
         "put_call",
         "investment_discretion",
         "source",
+        "report_role",
+        "amendment_number",
     )
 
     def upsert_corporate_filings(self, df: pd.DataFrame) -> int:
@@ -3048,8 +3051,33 @@ class DuckDBLake:
     def get_institutional_holdings(
         self, *, ticker: str | None = None, cusip: str | None = None, filer_cik: str | None = None
     ) -> pd.DataFrame:
-        """Holdings report lines for one security (by ticker or CUSIP) or one
-        filer, oldest report first."""
+        """Holdings lines for one security (by ticker or CUSIP) or one filer
+        as known today, oldest report first: a restatement took the place of
+        the quarter's earlier reports, and new holdings are added to them.
+        ``resolution`` says how each quarter was put together
+        (:mod:`stonks.store.holdings_reports`)."""
+        lines = self.get_institutional_holding_versions(
+            ticker=ticker, cusip=cusip, filer_cik=filer_cik
+        )
+        reports = self.get_institutional_reports(lines["filer_cik"].unique().tolist())
+        return standing_lines(lines, reports).reset_index(drop=True)
+
+    def get_institutional_reports(self, filers: Sequence[str]) -> pd.DataFrame:
+        """One row per stored holdings report of these managers (CIKs)."""
+        cols = "accession_number, filer_cik, report_period, filing_date, known_at"
+        df = self.con.execute(
+            f"SELECT DISTINCT {cols}, report_role, amendment_number"
+            " FROM institutional_holdings WHERE filer_cik = ANY(?)"
+            " ORDER BY known_at, accession_number",
+            [list(filers)],
+        ).fetchdf()
+        return _dates_to_python(df, ("report_period", "filing_date"))
+
+    def get_institutional_holding_versions(
+        self, *, ticker: str | None = None, cusip: str | None = None, filer_cik: str | None = None
+    ) -> pd.DataFrame:
+        """Every stored holdings line for one security or one filer, amended
+        reports beside what they amend, oldest report first."""
         clauses: list[str] = []
         params: list[Any] = []
         for column, value in (("ticker", ticker), ("cusip", cusip), ("filer_cik", filer_cik)):

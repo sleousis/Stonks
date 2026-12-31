@@ -205,6 +205,15 @@ cli = { limited = "research reads live in the console and MCP" }
 mcp = "get_filed_accounts"
 
 [[capability]]
+id = "market.filing_text"
+domain = "data"
+title = "Quote a section of a company's SEC filing with its place and link (REQ-DATA-SRC-16)"
+routes = ["GET /api/market/instruments/{ticker}/filing-text"]
+console = { limited = "read through the assistant, no page shows it yet" }
+cli = { limited = "research reads live in the console and MCP" }
+mcp = "get_filing_text"
+
+[[capability]]
 id = "market.coverage"
 domain = "data"
 title = "Data coverage"

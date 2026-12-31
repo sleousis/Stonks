@@ -74,6 +74,7 @@ import pandas as pd
 from stonks.calendars.known import known_moments
 from stonks.core.interval import Interval, decision_reach, known_through, visible_cutoff
 from stonks.core.timeutil import as_datetime
+from stonks.store.holdings_reports import standing_lines
 from stonks.store.insider_lines import REPLACED_BY, standing
 from stonks.store.statement_versions import (
     GRADE,
@@ -245,7 +246,7 @@ _READERS: Mapping[str, str] = {
     "get_defi_tvl": "get_defi_tvl",
     "get_insider_transactions": "get_insider_transaction_versions",
     "get_corporate_filings": "get_corporate_filings",
-    "get_institutional_holdings": "get_institutional_holdings",
+    "get_institutional_holdings": "get_institutional_holding_versions",
     "get_filed_facts": "get_filed_facts",
     "statement_sources": "get_statement_versions",
     "get_earnings_calendar": "get_earnings_calendar",
@@ -731,9 +732,20 @@ class PointInTimeLake:
         return full if full.empty else _rows(full, self._accepted(full))
 
     def _read_get_institutional_holdings(self, **kwargs: Any) -> pd.DataFrame:
+        """The holdings that stood at the decision's close: a restatement
+        counts from its acceptance, and what it replaces until then."""
         key = ("holdings", repr(sorted(kwargs.items())))
-        full = self._cached(key, lambda: self._lake.get_institutional_holdings(**kwargs))
-        return full if full.empty else _rows(full, self._accepted(full))
+        full = self._cached(key, lambda: self._lake.get_institutional_holding_versions(**kwargs))
+        if full.empty:
+            return standing_lines(full, full)
+        filers = sorted(set(full["filer_cik"]))
+        reports = self._cached(
+            ("holdings_reports", tuple(filers)),
+            lambda: self._lake.get_institutional_reports(filers),
+        )
+        return standing_lines(
+            _rows(full, self._accepted(full)), _rows(reports, self._accepted(reports))
+        )
 
     def _read_get_filed_facts(self, tickers: Any = None, *, line_items: Any = None) -> pd.DataFrame:
         """Filed statement figures whose filing was accepted by the
