@@ -12,9 +12,9 @@ import { RouterLink } from '@angular/router';
 import type { SavedScreenView, ScreenAlertSet, ScreenAlertView } from '../../api/models';
 import { ScreenerService } from '../../api/screener.service';
 import { SessionService } from '../../core/auth/session.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatDateTime } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
+import { undoDelete } from '../../core/notify/undo';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { msg, t } from '../../core/i18n/translate';
@@ -285,7 +285,6 @@ export function alertBody(when: string): ScreenAlertSet {
 export class ScreenAlerts {
   private readonly api = inject(ScreenerService);
   private readonly session = inject(SessionService);
-  private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
 
   /** Your saved screens (the page loads them). */
@@ -315,6 +314,11 @@ export class ScreenAlerts {
     return formatDateTime(value);
   }
 
+  /** Read the alerts again, after a screen came back. */
+  reload(): void {
+    this.alerts.reload();
+  }
+
   /** Whether the saved screen has an alert, so deleting it can say so. */
   hasAlert(screenId: string): boolean {
     return this.byScreen().has(screenId);
@@ -342,16 +346,22 @@ export class ScreenAlerts {
     }
   }
 
+  /** At once, with Undo (REQ-UX-SAFE-9): the names it knows come back too. */
   protected async remove(screen: SavedScreenView): Promise<void> {
-    const ok = await this.confirm.confirm({
-      title: t('Remove the alert on {name}?', { name: screen.name }),
-      message: t('The screen stays. A new alert starts again from the names that match then.'),
-      confirmLabel: t('Remove alert'),
-    });
-    if (!ok) return;
     this.busy.set(screen.id);
     try {
       await this.api.deleteAlert(screen.id);
+      const name = t('The alert on {name}', { name: screen.name });
+      this.toasts.success(
+        t('Removed the alert on {name}.', { name: screen.name }),
+        undefined,
+        undoDelete(
+          this.toasts,
+          name,
+          () => this.api.restoreAlert(screen.id),
+          () => this.alerts.reload(),
+        ),
+      );
       this.alerts.reload();
     } catch {
       // The error interceptor already showed the API's message.

@@ -15,7 +15,7 @@ the owner runs ``install.ps1``.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -31,6 +31,7 @@ from stonks.autodeploy.contract import (
 from stonks.autodeploy.files import read_model, write_json
 from stonks.autodeploy.rehearsal import venv_exe
 from stonks.autodeploy.system import Shell
+from stonks.core.clock import SYSTEM_CLOCK
 
 DEPLOYER_PATHS = ("src/stonks/autodeploy/",)
 INSTALLER_PATHS = (
@@ -73,7 +74,7 @@ class SelfUpdate:
     def __init__(self, home: Path, shell: Shell, now: Callable[[], datetime] | None = None) -> None:
         self.home = home
         self.shell = shell
-        self.now = now or (lambda: datetime.now(UTC))
+        self.now = now or (lambda: SYSTEM_CLOCK.now())
         self._running: DeployerPointer | None = None
         self._running_read = False
         self._failed_check: SelfUpdateRecord | None = None

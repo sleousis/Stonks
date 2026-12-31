@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Messages and emails in your language"
+el = "Μηνύματα και email στη γλώσσα σας"
+
+[body]
+en = "If you use Stonks in Greek, most notifications, emails and error messages now come in Greek too. Replies from the Telegram bot are still in English."
+el = "Αν χρησιμοποιείτε το Stonks στα ελληνικά, οι περισσότερες ειδοποιήσεις, τα email και τα μηνύματα σφάλματος έρχονται πλέον στα ελληνικά. Οι απαντήσεις του bot στο Telegram είναι ακόμη στα αγγλικά."

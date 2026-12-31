@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, time
 from typing import TYPE_CHECKING, Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -107,7 +108,7 @@ def record_accrual(
 ) -> None:
     """Write ``events`` (``FinancingEvent``) and move the clock to
     ``as_of`` (never backwards). Call inside the snapshot's transaction."""
-    now = datetime.now(UTC).isoformat(timespec="seconds")
+    now = SYSTEM_CLOCK.now().isoformat(timespec="seconds")
     for event in events:
         state.execute(
             "INSERT INTO financing_charges (portfolio_id, tick_id, as_of, ticker, kind, amount,"

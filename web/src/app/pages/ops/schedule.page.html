@@ -143,6 +143,7 @@
         </div>
       }
       <app-data-table
+        urlKey="jobs"
         [caption]="'Scheduled jobs with their next run' | t"
         [rows]="jobRows()"
         [columns]="jobColumns()"
@@ -223,6 +224,7 @@
     } @else {
       @let recent = schedule.value().recent;
       <app-data-table
+        urlKey="runs"
         [caption]="'Recent runs: scheduled, Run now and trading runs started by hand' | t"
         [rows]="recent"
         [columns]="runColumns"
@@ -285,6 +287,7 @@
       } @else {
         @let runs = history.value().runs;
         <app-data-table
+          urlKey="job-runs"
           [caption]="'The last {n} runs of the {job}' | t: { n: runs.length, job: historyName() }"
           [rows]="runs"
           [columns]="runColumns"
@@ -416,6 +419,7 @@
       />
     } @else {
       <app-data-table
+        urlKey="backups"
         [caption]="'Backups on the server' | t"
         [rows]="backupRows()"
         [columns]="backupColumns"

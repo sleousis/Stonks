@@ -61,6 +61,7 @@ export class DeploysService {
 
   /** Call the restart off: held and paused work goes on now. */
   cancelRestart() {
+    // i18n-ok: the reason the audit log keeps, in English like the rest of it.
     return unwrap(cancelDrain({ body: { reason: 'cancelled in the console' } }));
   }
 

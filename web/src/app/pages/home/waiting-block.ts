@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatQuantity } from '../../core/format/format';
@@ -82,7 +83,16 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
 @Component({
   selector: 'app-waiting-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, TranslatePipe, RouterLink, SideTag, ModeStamp, RejectSheet, HaltNote],
+  imports: [
+    TickerName,
+    PermissionNote,
+    TranslatePipe,
+    RouterLink,
+    SideTag,
+    ModeStamp,
+    RejectSheet,
+    HaltNote,
+  ],
   template: `
     @if (count() > 0) {
       <section class="waiting band" aria-labelledby="home-waiting">
@@ -129,6 +139,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                       <app-side-tag [side]="t.side" />
                       <span class="num">{{ qty(t.quantity) }}</span>
                       <strong class="ticker">{{ t.ticker }}</strong>
+                      <app-ticker-name [ticker]="t.ticker" inline />
                     </span>
                     <span class="about num" [class.brass]="r.run.live">
                       <span class="visually-hidden">{{ 'About' | t }} </span>{{ money(t) }}

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -24,6 +24,7 @@ from stonks.app.errors import ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 
 
 class DemoPositionView(BaseModel):
@@ -73,7 +74,7 @@ def _person(principal: Principal) -> str:
 class DemoService:
     def __init__(self, context: AppContext, *, clock: Callable[[], datetime] | None = None) -> None:
         self._ctx = context
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
 
     def get(self, principal: Principal) -> DemoPortfolioView:
         require(principal, Permission.READ)

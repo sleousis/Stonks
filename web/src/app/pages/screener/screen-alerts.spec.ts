@@ -6,7 +6,7 @@ import { provideRouter } from '@angular/router';
 import type { SavedScreenView, ScreenAlertView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { SAVED } from '../../../testing/screener-fixtures';
@@ -44,17 +44,10 @@ describe('cadenceLabel and alertBody', () => {
 
 describe('ScreenAlerts', () => {
   let http: HttpTestingController;
-  const confirm = vi.fn();
 
   beforeEach(async () => {
-    confirm.mockReset();
     TestBed.configureTestingModule({
-      providers: [
-        provideRouter([]),
-        ...provideApi(),
-        provideHttpClientTesting(),
-        { provide: ConfirmService, useValue: { confirm } },
-      ],
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
     const loading = TestBed.inject(SessionService).load();
@@ -147,8 +140,7 @@ describe('ScreenAlerts', () => {
     expect(select.value).toBe(before);
   });
 
-  it('removes an alert after asking', async () => {
-    confirm.mockResolvedValue(true);
+  it('removes an alert at once and puts it back on Undo (REQ-UX-SAFE-9)', async () => {
     const fixture = await render();
     const root = fixture.nativeElement as HTMLElement;
     const remove = root.querySelector(
@@ -161,7 +153,11 @@ describe('ScreenAlerts', () => {
     (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
     await tick();
     fixture.detectChanges();
-    expect(confirm).toHaveBeenCalledOnce();
     expect(root.textContent).toContain('No alert.');
+
+    void TestBed.inject(ToastService).toasts().at(-1)!.action!.run!();
+    (await nextRequest(http, `/api/screener/screens/${SAVED.id}/alert/restore`, 'POST')).flush({});
+    (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
+    await tick();
   });
 });

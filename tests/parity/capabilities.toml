@@ -159,7 +159,7 @@ mcp = "list_sources"
 id = "market.instruments"
 domain = "data"
 title = "Search instruments"
-routes = ["GET /api/market/instruments"]
+routes = ["GET /api/market/instruments", "GET /api/market/instrument-names"]
 console = "listInstruments"
 cli = { limited = "research reads live in the console and MCP" }
 mcp = "search_instruments"
@@ -3152,6 +3152,21 @@ routes = ["DELETE /api/watchlists/{watchlist_id}"]
 console = "deleteWatchlist"
 cli = { limited = "personal lists live in the console and MCP" }
 mcp = { limited = "deleting a list stays with a person" }
+
+[[capability]]
+id = "undo.deletes"
+domain = "data"
+title = "Undo a delete: a watchlist, price alert, saved screen, screen alert or push device comes back"
+routes = [
+  "POST /api/watchlists/{watchlist_id}/restore",
+  "POST /api/price-alerts/{alert_id}/restore",
+  "POST /api/screener/screens/{screen_id}/restore",
+  "POST /api/screener/screens/{screen_id}/alert/restore",
+  "POST /api/push/subscriptions/{device_id}/restore",
+]
+console = ["restoreWatchlist", "restorePriceAlert", "restoreScreen", "restoreScreenAlert", "restorePushDevice"]
+cli = { limited = "Undo is the button on the console's own message after a delete" }
+mcp = { limited = "Undo is the button on the console's own message after a delete" }
 
 [[capability]]
 id = "charts"

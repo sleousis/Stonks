@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, Literal
 
 from stonks.app.book_stamp import BookStamped
@@ -13,6 +13,7 @@ from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed, name_views
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.production.ledger import ledger_filter
 from stonks.production.live.stamp import BookStamps
 
@@ -93,7 +94,7 @@ _FILL_KEYS = Keyset("f.filled_at", "f.id")
 class OrdersService:
     def __init__(self, context: AppContext, *, clock: Callable[[], datetime] | None = None) -> None:
         self._ctx = context
-        self._clock = clock or (lambda: datetime.now(UTC))
+        self._clock = clock or (lambda: SYSTEM_CLOCK.now())
 
     def broker_sync(self, portfolio_id: str) -> OrderSyncView:
         """When Stonks last read the book's broker, and the orders whose

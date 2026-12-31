@@ -124,7 +124,12 @@ export function localWhen(
   const local = formatTime(job.next_run_at);
   const server = `${match[1]}:${match[2]}`;
   if (local === server || match[3] === activeFormat().timeZone) return text;
-  return `${text.slice(0, match.index)}at ${local} (${server} ${match[3]})`;
+  return t('{when} at {time} ({server} {zone})', {
+    when: t(text.slice(0, match.index).trim()),
+    time: local,
+    server,
+    zone: match[3],
+  });
 }
 
 /** Who started a run. */

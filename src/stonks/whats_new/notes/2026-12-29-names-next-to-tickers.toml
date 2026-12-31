@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "See the company name next to its ticker"
+el = "Δείτε το όνομα της εταιρείας δίπλα στον κωδικό"
+
+[body]
+en = "Tables now show the name of a share or fund under its short code, when Stonks knows it. A small button on the same line adds it to your watchlist."
+el = "Οι πίνακες δείχνουν πλέον το όνομα μιας μετοχής ή ενός αμοιβαίου κάτω από τον σύντομο κωδικό, όταν το Stonks το γνωρίζει. Ένα μικρό κουμπί στην ίδια γραμμή το προσθέτει στη λίστα παρακολούθησής σας."

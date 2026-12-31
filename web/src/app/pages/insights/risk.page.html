@@ -140,6 +140,7 @@
           />
         } @else {
           <app-data-table
+            urlKey="parts"
             [caption]="'Risk of each strategy\'s part of the portfolio' | t"
             [rows]="live.value().strategies"
             [columns]="sleeveColumns"

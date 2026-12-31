@@ -462,6 +462,14 @@ describe('ScreenerPage', () => {
     (await nextRequest(http, '/api/screener/screens')).flush(page([]));
     await settle(fixture);
     expect(root.textContent).toContain('No screens yet');
+
+    // Undo puts the screen and its alert back (REQ-UX-SAFE-9).
+    void TestBed.inject(ToastService).toasts().at(-1)!.action!.run!();
+    (await nextRequest(http, '/api/screener/screens/scr_1/restore', 'POST')).flush(SAVED);
+    (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
+    await settle(fixture);
+    for (const r of http.match(() => true)) r.flush(page([]));
+    expect(root.textContent).toContain('Cheap payers');
   });
 
   it('says the alert goes too when the screen has one', async () => {
