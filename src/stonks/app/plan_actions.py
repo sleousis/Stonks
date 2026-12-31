@@ -505,15 +505,11 @@ class AppPlanActions:
     def look_through(self, plan: PlanRow, ticker: str, day: date) -> tuple[Broadness, float]:
         """What Stonks sees inside ``ticker`` on ``day``, judged against the
         portfolio's own cap per ticker, and that cap."""
-        from stonks.accounts.book import tighter_of
-        from stonks.accounts.users import UserRepository
+        from stonks.accounts.book import effective_risk
         from stonks.funds import safe_fund_snapshots
 
-        account = self._account(plan)
-        cap = tighter_of(
-            self._ctx.settings.production.risk,
-            UserRepository(self._state).risk_policy(account.owner_id) or None,
-            account.risk_policy,
+        cap = effective_risk(
+            self._state, self._account(plan).id, self._ctx.settings.production.risk
         ).max_weight_per_ticker
         with self._ctx.lake() as lake:
             snapshot = safe_fund_snapshots(lake, [ticker], day).get(ticker)

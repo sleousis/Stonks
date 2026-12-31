@@ -2520,6 +2520,201 @@ export type BehaviourView = {
 };
 
 /**
+ * BenchCostsView
+ *
+ * The best less the worst fifth of the names, as yearly returns.
+ */
+export type BenchCostsView = {
+    /**
+     * Costs Annual
+     */
+    costs_annual?: number | null;
+    /**
+     * Gross Annual
+     */
+    gross_annual?: number | null;
+    /**
+     * Net Annual
+     */
+    net_annual?: number | null;
+    /**
+     * Net T
+     */
+    net_t?: number | null;
+    /**
+     * One Way Bps
+     */
+    one_way_bps?: number | null;
+};
+
+/**
+ * BenchCountsView
+ */
+export type BenchCountsView = {
+    /**
+     * Alive
+     */
+    alive?: number;
+    /**
+     * Dead
+     */
+    dead?: number;
+    /**
+     * No Score
+     */
+    no_score?: number;
+    /**
+     * Reversed
+     */
+    reversed?: number;
+};
+
+/**
+ * BenchGroupView
+ *
+ * Factors that make the same bet, under the best of them.
+ */
+export type BenchGroupView = {
+    /**
+     * Lead
+     */
+    lead: string;
+    /**
+     * Members
+     */
+    members: Array<BenchNearView>;
+};
+
+/**
+ * BenchHorizonView
+ */
+export type BenchHorizonView = {
+    /**
+     * Horizon
+     */
+    horizon: number;
+    /**
+     * N Dates
+     */
+    n_dates: number;
+    /**
+     * Score
+     */
+    score?: number | null;
+    /**
+     * T Stat
+     */
+    t_stat?: number | null;
+};
+
+/**
+ * BenchNearView
+ */
+export type BenchNearView = {
+    /**
+     * Factor Id
+     */
+    factor_id: string;
+    /**
+     * Likeness
+     */
+    likeness: number;
+};
+
+/**
+ * BenchRowView
+ */
+export type BenchRowView = {
+    costs?: BenchCostsView | null;
+    /**
+     * Delisted Gap Years
+     */
+    delisted_gap_years?: Array<number>;
+    /**
+     * Description
+     */
+    description?: string;
+    /**
+     * Direction
+     */
+    direction: number;
+    /**
+     * Factor Id
+     */
+    factor_id: string;
+    /**
+     * Family
+     */
+    family: string;
+    /**
+     * Horizons
+     */
+    horizons?: Array<BenchHorizonView>;
+    /**
+     * Kind
+     */
+    kind?: string;
+    /**
+     * Label
+     */
+    label: 'alive' | 'reversed' | 'dead' | 'n/a';
+    /**
+     * Mean Ic
+     */
+    mean_ic?: number | null;
+    /**
+     * N Dates
+     */
+    n_dates: number;
+    /**
+     * Nearest
+     */
+    nearest?: Array<BenchNearView>;
+    /**
+     * Note
+     */
+    note?: string;
+    /**
+     * P Value
+     */
+    p_value?: number | null;
+    /**
+     * Post Publication Ic
+     */
+    post_publication_ic?: number | null;
+    /**
+     * Score
+     */
+    score?: number | null;
+    /**
+     * T Stat Hac
+     */
+    t_stat_hac?: number | null;
+    /**
+     * Years
+     */
+    years?: Array<BenchYearView>;
+};
+
+/**
+ * BenchYearView
+ */
+export type BenchYearView = {
+    /**
+     * N Dates
+     */
+    n_dates: number;
+    /**
+     * Score
+     */
+    score?: number | null;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
  * BenchmarkStatsView
  *
  * A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``).
@@ -10423,6 +10618,140 @@ export type ExternalView = {
     positions: {
         [key: string]: number;
     };
+};
+
+/**
+ * FactorBenchRequest
+ *
+ * Score many factors at once (roadmap 23.13). ``factors`` takes set
+ * names, ids and formulas, or ``all`` for the whole library.
+ */
+export type FactorBenchRequest = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Every Bars
+     */
+    every_bars?: number;
+    /**
+     * Factors
+     */
+    factors?: string;
+    /**
+     * Horizon
+     */
+    horizon?: number;
+    /**
+     * Horizons
+     */
+    horizons?: Array<number>;
+    /**
+     * Interval
+     */
+    interval?: string;
+    /**
+     * Min Names
+     */
+    min_names?: number;
+    /**
+     * Q
+     */
+    q?: number;
+    /**
+     * Record
+     */
+    record?: boolean;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Universe
+     */
+    universe?: Array<string> | null;
+    /**
+     * Universe Id
+     */
+    universe_id?: string | null;
+};
+
+/**
+ * FactorBenchView
+ *
+ * :class:`stonks.factors.bench.BenchResult`; NaN is null.
+ */
+export type FactorBenchView = {
+    counts: BenchCountsView;
+    /**
+     * Every Bars
+     */
+    every_bars: number;
+    evidence?: EvidenceView;
+    /**
+     * Groups
+     */
+    groups?: Array<BenchGroupView>;
+    /**
+     * Horizon
+     */
+    horizon: number;
+    /**
+     * Horizons
+     */
+    horizons?: Array<number>;
+    /**
+     * Interval
+     */
+    interval: string;
+    /**
+     * Likeness Dates
+     */
+    likeness_dates?: number;
+    /**
+     * Lockbox Start
+     */
+    lockbox_start?: string | null;
+    /**
+     * N Tickers
+     */
+    n_tickers: number;
+    /**
+     * N Trials Family
+     */
+    n_trials_family?: number;
+    /**
+     * Note
+     */
+    note?: string;
+    /**
+     * Q
+     */
+    q: number;
+    /**
+     * Rows
+     */
+    rows?: Array<BenchRowView>;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    /**
+     * Status
+     */
+    status: 'ok' | 'n/a';
+    /**
+     * Universe Id
+     */
+    universe_id?: string | null;
+    /**
+     * Window
+     */
+    window: [
+        string,
+        string
+    ];
 };
 
 /**
@@ -61491,6 +61820,93 @@ export type ListFactorsResponses = {
 
 export type ListFactorsResponse = ListFactorsResponses[keyof ListFactorsResponses];
 
+export type StartFactorBenchData = {
+    body: FactorBenchRequest;
+    path?: never;
+    query?: never;
+    url: '/api/factors/bench';
+};
+
+export type StartFactorBenchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartFactorBenchError = StartFactorBenchErrors[keyof StartFactorBenchErrors];
+
+export type StartFactorBenchResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartFactorBenchResponse = StartFactorBenchResponses[keyof StartFactorBenchResponses];
+
+export type GetFactorBenchResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/factors/bench/{job_id}/result';
+};
+
+export type GetFactorBenchResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFactorBenchResultError = GetFactorBenchResultErrors[keyof GetFactorBenchResultErrors];
+
+export type GetFactorBenchResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: FactorBenchView;
+};
+
+export type GetFactorBenchResultResponse = GetFactorBenchResultResponses[keyof GetFactorBenchResultResponses];
+
 export type CheckFactorExpressionData = {
     body: ExpressionCheckRequest;
     path?: never;
@@ -62126,6 +62542,102 @@ export type ExplainRankingScoreResponses = {
 };
 
 export type ExplainRankingScoreResponse = ExplainRankingScoreResponses[keyof ExplainRankingScoreResponses];
+
+export type StartRankingExplainData = {
+    body: RankingExplainRequest;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/explain/jobs';
+};
+
+export type StartRankingExplainErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartRankingExplainError = StartRankingExplainErrors[keyof StartRankingExplainErrors];
+
+export type StartRankingExplainResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartRankingExplainResponse = StartRankingExplainResponses[keyof StartRankingExplainResponses];
+
+export type GetRankingExplainResultData = {
+    body?: never;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/explain/jobs/{job_id}/result';
+};
+
+export type GetRankingExplainResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankingExplainResultError = GetRankingExplainResultErrors[keyof GetRankingExplainResultErrors];
+
+export type GetRankingExplainResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingExplainView;
+};
+
+export type GetRankingExplainResultResponse = GetRankingExplainResultResponses[keyof GetRankingExplainResultResponses];
 
 export type GetRankingScoresData = {
     body: RankingScoresRequest;

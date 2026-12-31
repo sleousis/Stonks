@@ -194,3 +194,52 @@ def test_value_sources_name_the_source_of_each_statement_value(client, settings)
         "statements": [],
         "sources": [],
     }
+
+
+def test_a_factor_bench_runs_as_a_job_and_counts_every_factor(client, settings):
+    """REQ-UNIV-FAC-21: many factors on one universe, each try in the ledger
+    under the job that ran it."""
+    from stonks.store.state import SqliteState
+
+    body = {
+        "factors": "classic,$close/Ref($close, 7) - 1", "universe_id": "fac",
+        "start": "2025-09-01", "end": "2026-03-31", "horizon": 5,
+    }  # fmt: skip
+    path = "/api/factors/bench"
+    assert client.post(path, json=body).status_code == 401
+    resp = client.post(path, json=body, headers=AUTH)
+    assert resp.status_code == 202, resp.text
+    job = resp.json()
+    assert job["kind"] == "factor_bench"
+    assert _wait_job(client, job["id"])["status"] == "succeeded"
+    result = client.get(f"{path}/{job['id']}/result", headers=AUTH)
+    assert result.status_code == 200, result.text
+    view = result.json()
+    assert view["status"] == "ok" and len(view["rows"]) == 7
+    assert sum(view["counts"].values()) == 7
+    assert view["n_trials_family"] == 7
+    row = view["rows"][0]
+    assert [h["horizon"] for h in row["horizons"]] == [1, 5, 21, 63]
+    assert row["description"] and row["label"] in ("alive", "reversed", "dead", "n/a")
+    with SqliteState(settings.state.path) as state:
+        runs = state.sql("SELECT * FROM lab_runs WHERE job_id = ?", [job["id"]])
+        assert [r["id"] for r in runs] == [view["run_id"]]
+        trials = state.sql("SELECT * FROM lab_trials WHERE run_id = ?", [view["run_id"]])
+    assert len(trials) == 7
+
+
+@pytest.mark.parametrize(
+    ("change", "status"),
+    [
+        ({"factors": "nope_nope"}, 422),
+        ({"start": "2026-04-01"}, 422),
+        ({"horizons": [0]}, 422),
+        ({"universe_id": "nope"}, 404),
+    ],
+)
+def test_a_bench_with_a_mistake_is_refused_before_it_queues(client, change, status):
+    body = {
+        "factors": "classic", "universe_id": "fac", "start": "2025-09-01", "end": "2026-03-31",
+    }  # fmt: skip
+    resp = client.post("/api/factors/bench", json=body | change, headers=AUTH)
+    assert resp.status_code == status, resp.text

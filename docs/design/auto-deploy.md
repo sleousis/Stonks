@@ -296,7 +296,7 @@ Each `runner.register(...)` call gains `restart=` with one of three policies. A 
 
 | Policy | Meaning under drain | Kinds |
 |---|---|---|
-| `wait` | Runs to its end; the drain waits up to its deadline. With `[deploy] long_jobs = "checkpoint"` (owner's choice, default `wait`) the lab-type kinds stop after their current trial and park instead. | `tick` (also a hard blocker, 12.5), `lab_run`, `lab_sweep`, `studio_lab_run`, `lab_verify`, `model_retrain`, `backtest`, `studio_backtest`, `options_backtest`, `signal_ic`, `factor_tearsheet`, `assistant_research`, `backup` |
+| `wait` | Runs to its end; the drain waits up to its deadline. With `[deploy] long_jobs = "checkpoint"` (owner's choice, default `wait`) the lab-type kinds stop after their current trial and park instead. | `tick` (also a hard blocker, 12.5), `lab_run`, `lab_sweep`, `studio_lab_run`, `lab_verify`, `model_retrain`, `backtest`, `studio_backtest`, `options_backtest`, `signal_ic`, `factor_tearsheet`, `factor_bench`, `assistant_research`, `backup` |
 | `checkpoint` | Stops at its next safe point, records a cursor, ends `parked`, resumes from the cursor after the start. | `ingest`, `lab_ensure`, `backfill_topup`, universe refresh kinds, `calendar_refresh`; the hosted backfill (not a job, same rule) |
 | `rerun` | Idempotent and short. Not started while draining (held); a running one gets 60 s, then is parked with no cursor and run again from the start. | `account_export`, `screen_run`, `factor_rank_test`, `ranking_model_train` (it trains only the versions still missing) |
 
@@ -310,7 +310,7 @@ Offloaded lab jobs (`[lab.offload] executor = "worker"`) run in the separate wor
 
 | Status | Meaning | Set by | At next start |
 |---|---|---|---|
-| `held` | Asked for while draining; never started. Shows "Starts after the update". | `submit` while draining (CD-43) | Started in arrival order, one at a time per lane, after the app serves |
+| `held` | Asked for while draining, or waiting for a worker or for memory when the drain began and its turn came; never started. Shows "Starts after the update". | `submit` while draining (CD-43), and the runner when a waiting job's turn comes | Started in arrival order, one at a time per lane, after the app serves |
 | `parked` | Stopped at a safe point; `resume_json` holds the cursor (tickers left, trials done). Shows "Paused for the update, continues by itself". | the job at its checkpoint (CD-48, CD-49) | Resumed from the cursor |
 | `queued` | Unchanged | | Kept and started (no longer failed) |
 | `running` with no drain | A real crash | | Failed as interrupted, as today |
