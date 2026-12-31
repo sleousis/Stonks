@@ -115,6 +115,7 @@ describe('PriceAlertEditor', () => {
       level: 180,
       pct: null,
       window_days: null,
+      days_ahead: null,
       name: null,
       enabled: true,
       // A new alert fires once by default (REQ-NOTIF-PRICE-8).
@@ -158,6 +159,46 @@ describe('PriceAlertEditor', () => {
     });
     req.flush(alert({ condition: 'moves_pct', pct: 8, window_days: 5 }));
     await tick();
+  });
+
+  it('makes an earnings alert with its own lead time (REQ-NOTIF-EVENT-3)', async () => {
+    pick('Tell me about', 'Earnings');
+    setTickers(fixture, 'pa-ticker', ['AAA.US']);
+    expect(el().querySelector('#pa-level')).toBeNull();
+    expect(el().querySelector('[aria-label="Fires when the price"]')).toBeNull();
+    pick('How often', 'Every time');
+    expect(el().querySelector('#pa-cooldown')).toBeNull();
+    type('#pa-ahead', '31');
+    submit();
+    await tick();
+    fixture.detectChanges();
+    expect(el().querySelector('#pa-ahead-error')?.textContent).toContain('1 to 30');
+    type('#pa-ahead', '10');
+    submit();
+    const req = await nextRequest(http, '/api/price-alerts', 'POST');
+    expect(req.request.body).toMatchObject({
+      condition: 'earnings_within',
+      days_ahead: 10,
+      level: null,
+      pct: null,
+      window_days: null,
+      trigger_mode: 'every',
+      cooldown_hours: null,
+    });
+    // A date needs no price, so nothing asks for one.
+    http.expectNone((r) => r.url.includes('/quote'));
+    req.flush(alert({ condition: 'earnings_within', level: null, days_ahead: 10 }));
+    await tick();
+  });
+
+  it('opens an event alert with its lead time', () => {
+    fixture.componentRef.setInput(
+      'editing',
+      alert({ condition: 'ex_dividend_within', level: null, days_ahead: 3 }),
+    );
+    fixture.detectChanges();
+    expect(el().querySelector<HTMLInputElement>('#pa-ahead')?.value).toBe('3');
+    expect(el().querySelector('.fixed')?.textContent).toContain('goes ex-dividend soon');
   });
 
   it('warns when the ticker has no prices and fetches them on save', async () => {
@@ -219,6 +260,7 @@ describe('PriceAlertEditor', () => {
       level: 260,
       pct: null,
       window_days: null,
+      days_ahead: null,
       name: 'Breakout',
       trigger_mode: 'once',
       cooldown_hours: null,

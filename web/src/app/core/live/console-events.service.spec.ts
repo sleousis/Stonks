@@ -261,6 +261,31 @@ describe('ConsoleEventsService', () => {
     expect(TestBed.inject(CONSOLE_SILENCE_MS)).toBeLessThan(8_000);
   });
 
+  it('passes live prices to every tab of the same person (REQ-LEAD-LIVE-6)', async () => {
+    const stream = pushBody();
+    const fetchFn = vi.fn<FetchLike>(async () => ({ ok: true, status: 200, body: stream.body }));
+    const browser = fakeBrowser();
+    const tabs = [tab(browser, fetchFn), tab(browser, fetchFn)];
+    const heard = tabs.map(({ events }) => {
+      const fn = vi.fn();
+      events.onPrices(fn);
+      events.start(destroyRef().ref);
+      return fn;
+    });
+    await tick();
+    const prices = [{ ticker: 'UP.US', price: 211, at: '2026-09-28T14:30:00Z', origin: 'stream' }];
+    stream.push('ready', { versions: {} });
+    stream.push('prices', { prices });
+    await tick(5);
+    for (const fn of heard) expect(fn.mock.calls).toEqual([[prices]]);
+    // a tab signed in as someone else never hears them
+    for (const channel of browser.open) {
+      channel.onmessage?.({ data: { type: 'prices', user: 'someone-else', prices } });
+    }
+    for (const fn of heard) expect(fn).toHaveBeenCalledTimes(1);
+    stream.close();
+  });
+
   it('shares one stream across the tabs of a browser, and hands it over', async () => {
     const browser = fakeBrowser();
     const streamA = pushBody();

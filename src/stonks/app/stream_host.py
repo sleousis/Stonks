@@ -13,7 +13,7 @@ install wants. Every :data:`POLL_SECONDS` it
 - starts a stream that is not running, unless its key is missing or does
   not include the live stream: then the app runs as usual on end-of-day
   prices, says so once, and looks again after :data:`REFUSED_RETRY`,
-- checks the key holder's price alerts on the newest prices
+- checks the price alerts of the people who may see them on the newest prices
   (:mod:`stonks.price_alerts.live`).
 
 The app keeps the lake, so the stream never opens it as a second writer:
@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -63,6 +63,9 @@ POLL_SECONDS = 15.0
 #: have changed), a stream that failed for another reason sooner.
 REFUSED_RETRY = timedelta(hours=24)
 FAILED_RETRY = timedelta(minutes=5)
+#: A page opened on a new ticker asks for a look at once. Looks are at least
+#: this far apart, so clicking through pages sends no flood of changes.
+WAKE_SPACING_SECONDS = 1.0
 #: An older price is no news for a price alert.
 ALERT_MAX_AGE = timedelta(minutes=2)
 
@@ -145,6 +148,8 @@ def build_lane_runner(
         clock=clock,
         gap_store=StateGapStore(ctx.state),
         last_stored=last_stored,
+        # an admin's change in the console reaches the running stream
+        raw_trades=lambda: ctx.settings.raw_trades,
     )
 
 
@@ -172,6 +177,9 @@ class StreamHostService:
         self._poll_seconds = poll_seconds
         self._supervisor: threading.Thread | None = None
         self._closing = threading.Event()
+        self._wake = threading.Event()
+        #: What each person has open now (``LivePricesService.looking``).
+        self.looking: Callable[[], Mapping[str, Sequence[str]]] = dict
         self._asked: list[str] = []
         #: A replay that ended does not start again.
         self._finished = False
@@ -207,8 +215,17 @@ class StreamHostService:
 
     def _supervise(self) -> None:
         self.check()
-        while not self._closing.wait(self._poll_seconds):
+        while not self._closing.is_set():
+            self._wake.wait(self._poll_seconds)
+            self._wake.clear()
+            if self._closing.is_set():
+                return
             self.check()
+            self._closing.wait(WAKE_SPACING_SECONDS)
+
+    def look_again(self) -> None:
+        """What people want to see changed: pick the symbols again now."""
+        self._wake.set()
 
     def check(self) -> None:
         """One look: switch, symbols, stream, alerts. Never raises."""
@@ -309,10 +326,15 @@ class StreamHostService:
     def stop_hosted(self, timeout: float = STOP_TIMEOUT_SECONDS) -> None:
         """At app stop: end the stream after its finished bars are written."""
         self._closing.set()
+        self._wake.set()
         self._stop_runner(timeout)
         supervisor = self._supervisor
         if supervisor is not None and supervisor is not threading.current_thread():
             supervisor.join(timeout)
+
+    def following(self) -> list[str]:
+        """The tickers the stream was last asked for, none while it is off."""
+        return list(self._asked) if self.running() else []
 
     def running(self) -> bool:
         thread = self._thread
@@ -340,6 +362,9 @@ class StreamHostService:
                 now=self._clock.now(),
                 limit=settings.streaming.max_symbols,
                 supports=runner.source.supports if runner is not None else lambda _t: True,
+                slots=runner.source.slots if runner is not None else lambda _t: 1,
+                looking=self.looking(),
+                source=settings.streaming.source,
                 intraday=intraday,
                 extra=settings.streaming.tickers,
             )
@@ -399,13 +424,13 @@ class StreamHostService:
     # ---- alerts ---------------------------------------------------------------------------
 
     def _check_alerts(self) -> None:
-        """The key holder's price alerts on the prices that moved, for
-        tickers whose market is open."""
+        """The price alerts on the prices that moved, for tickers whose market
+        is open: the key holder's, and everyone's once the vendor agreed."""
         changed = self.feed.board.take_changed()
         if not changed:
             return
         from stonks.scheduling.calendar import calendar_for_ticker
-        from stonks.streaming.access import key_holder
+        from stonks.streaming.access import people_with_live
 
         now = self._clock.now()
         fresh = [
@@ -416,9 +441,9 @@ class StreamHostService:
         if not fresh:
             return
         with self._ctx.state() as state:
-            person = key_holder(state)
-        if person is not None:
-            self._alerts.run(fresh, {person}, now)
+            people = set(people_with_live(state, self._ctx.settings.streaming.source))
+        if people:
+            self._alerts.run(fresh, people, now)
 
     @staticmethod
     def _publisher(state: SqliteState) -> Callable[[Event], Any]:

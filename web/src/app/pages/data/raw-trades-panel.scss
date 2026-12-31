@@ -1,0 +1,81 @@
+@use 'breakpoints' as bp;
+
+:host {
+  margin-top: var(--space-6);
+}
+
+.lede,
+.state,
+.hint,
+.callout {
+  max-width: 68ch;
+}
+
+.state {
+  margin-top: var(--space-2);
+}
+
+.callout {
+  margin-top: var(--space-3);
+}
+
+// Label over figure, side by side, wrapping: the store's size and a plan.
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: var(--space-4) 0 0;
+
+  dt {
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+
+  dd {
+    margin: var(--space-1) 0 0;
+    font-weight: var(--weight-semibold);
+  }
+}
+
+.fetch {
+  margin-top: var(--space-6);
+
+  .filters {
+    padding: var(--space-3) 0;
+    border-bottom: 0;
+  }
+}
+
+.fetch h3,
+.table-title {
+  font-size: var(--text-md);
+}
+
+.table-title {
+  margin: var(--space-6) 0 var(--space-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.plan {
+  margin-bottom: var(--space-3);
+}
+
+.plan ~ .btn {
+  margin-top: var(--space-3);
+}
+
+@include bp.phone {
+  .fetch .btn {
+    width: 100%;
+  }
+}
+
+.job-result {
+  font-size: var(--text-sm);
+}

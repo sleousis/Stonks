@@ -5,16 +5,18 @@ second factor for real money."""
 from __future__ import annotations
 
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.app.manual_orders import ManualOrdersService
 from stonks.execution.brokers.base import (
+    BookLevel,
     BrokerUnavailableError,
     LiveAccountState,
     MarginPreview,
+    OrderBook,
     Quote,
 )
 from stonks.store.state import SqliteState
@@ -601,3 +603,41 @@ def test_a_broker_that_does_not_answer_says_nothing_was_sent(
     assert "did not answer. Nothing was sent." in r.json()["detail"]
     assert "4002" not in r.text
     assert broker.orders == {}
+
+
+class DepthBroker(PreviewBroker):
+    """A login with market depth: two levels a side, ``age`` seconds old."""
+
+    def __init__(self, age: float) -> None:
+        super().__init__()
+        self.age = age
+
+    def depth(self, tickers):
+        sides = {"bids": ((94.0, 3.0), (93.9, 50.0)), "asks": ((94.2, 3.0), (94.4, 50.0))}
+        levels = {s: tuple(BookLevel(p, n) for p, n in rows) for s, rows in sides.items()}
+        as_of = datetime.now(UTC) - timedelta(seconds=self.age)
+        return {t: OrderBook(t, as_of=as_of, **levels) for t in tickers}
+
+
+def test_a_preview_prices_the_order_through_the_book(client, people, settings, brokers):
+    """REQ-LEAD-TICK-5: 3 at 94.2 and 2 at 94.4, against a middle of 94.1."""
+    alice = people["alice"]
+    pid = _book(settings, alice["id"], name="Live", kind="broker")
+    brokers[pid] = DepthBroker(age=0.0)
+    r = _preview(client, alice, pid)
+    assert r.status_code == 200, r.text
+    depth = r.json()["broker"]["depth"]
+    assert (depth["bid"], depth["ask"], depth["levels"]) == (94.0, 94.2, 2)
+    assert (depth["quantity"], depth["beyond"], depth["worst_price"]) == (5.0, 0.0, 94.4)
+    assert depth["spread"] == pytest.approx(0.2)
+    assert depth["average_price"] == pytest.approx(94.28)
+    assert depth["cost"] == pytest.approx(0.18 * 5)
+
+
+def test_an_old_book_leaves_the_normal_cost_line(client, people, settings, brokers):
+    alice = people["alice"]
+    pid = _book(settings, alice["id"], name="Live", kind="broker")
+    brokers[pid] = DepthBroker(age=6.0)
+    out = _preview(client, alice, pid).json()["broker"]
+    assert out["depth"] is None
+    assert out["commission"] == 1.0
