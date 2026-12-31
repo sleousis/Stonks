@@ -472,7 +472,7 @@ def _said(detail: str) -> str:
 def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
     title = "Stop trading drill"
     if passed_gate or check.passed:
-        detail = check.detail if check.passed else "Passed at the gate into real money."
+        detail = check.detail if check.passed else "passed at the gate into real money"
         return PathItem(
             "kill_switch_drill", title, "done", f"{detail[:1].upper()}{detail[1:]}.", None, None
         )

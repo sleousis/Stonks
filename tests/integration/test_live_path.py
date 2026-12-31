@@ -59,7 +59,8 @@ def _untranslated(path) -> list[str]:
     """Fixed sentences of the path with no Greek (the console shows them as
     they are; one with a name, a number or a command is put together there)."""
     greek = json.loads((ROOT / "web/src/app/core/i18n/el.json").read_text(encoding="utf-8"))
-    said = [i.detail for i in path.items] + [
+    # The clean replay in these tests is a stand-in: the real one has counts.
+    said = [i.detail for i in path.items if i.key != "recent_replay"] + [
         i.action for i in path.items if i.action and i.place != "admin"
     ]
     return [s for s in said if not re.search(r"[\d:]", s) and s not in greek]
@@ -183,6 +184,7 @@ def test_a_real_money_book_is_ready(state):
     assert items["stage_live_small"].state == "done"
     assert items["broker_paper_sessions"].state == "done"
     assert items["kill_switch_drill"].state == "done"
+    assert items["kill_switch_drill"].detail == "Passed at the gate into real money."
     assert items["rehearsals"].state == "done"
     assert path.ready and path.next_key is None
     assert _untranslated(path) == []
