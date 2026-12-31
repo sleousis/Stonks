@@ -150,11 +150,11 @@ describe('FlowDay', () => {
     await answer({ test: 'job1', test_names: 1 });
     const { fixture, el } = render();
     const said = () => el.querySelector('.from-test span')?.textContent;
-    expect(said()).toBe('The values read the names of the test.');
+    expect(said()).toBe('The values read the stocks of the test.');
     live.refresh();
     await answer({ test: 'job1', test_names: 480, shown: 20 });
     fixture.detectChanges();
-    expect(said()).toBe('The values read 20 of the 480 names of the test.');
+    expect(said()).toBe('The values read 20 of the 480 stocks of the test.');
   });
 
   it('says the reason aloud for another day, not after an edit, which has its own summary (REQ-FLOW-A11Y-4)', async () => {

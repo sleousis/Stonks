@@ -369,8 +369,9 @@ class JournalTradeView(_SleeveNamed):
     excursions_missing: ExcursionsMissing | None = Field(
         default=None,
         description="Why worst move, best move and exit efficiency are empty: no_bars (no daily "
-        "bars), partial_bars (a hole in them while held) or other_currency (the trade's price "
-        "is in another currency than the bars) (REQ-BOOKS-JRN-25).",
+        "bar falls inside the trade, the ticker may have others), partial_bars (a hole in them "
+        "while held) or other_currency (the trade's price is in another currency than the bars) "
+        "(REQ-BOOKS-JRN-25).",
     )
     #: stop, signal, exit_no_pick, risk_rule, halt, manual, or how an option
     #: ended: assignment, exercise or expiry.

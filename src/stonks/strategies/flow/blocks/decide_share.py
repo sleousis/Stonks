@@ -16,21 +16,21 @@ from stonks.strategies.flow.words import Words
 class DecideShare(MarketGate):
     kind = "decide.share"
     place = 20
-    name = Words("Enough names say yes", "Αρκετοί τίτλοι λένε ναι")
+    name = Words("Enough stocks say yes", "Αρκετοί τίτλοι λένε ναι")
     trade_name = Words("Market breadth", "Εύρος αγοράς")
     sentence = Words(
-        "Asks every name the same question and says yes when enough of them say yes. It only "
+        "Asks every stock the same question and says yes when enough of them say yes. It only "
         "holds back new buys.",
         "Κάνει σε κάθε τίτλο την ίδια ερώτηση και λέει ναι όταν αρκετοί λένε ναι. Συγκρατεί μόνο "
         "τις νέες αγορές.",
     )
-    subject = Words("The share of names", "Το ποσοστό των τίτλων")
+    subject = Words("The share of stocks", "Το ποσοστό των τίτλων")
     inputs: ClassVar[tuple[Input, ...]] = (
         Input(
             "says",
             "yes_no",
-            Words("Ask every name", "Ρώτα κάθε τίτλο"),
-            Words("The share of names", "Το ποσοστό των τίτλων"),
+            Words("Ask every stock", "Ρώτα κάθε τίτλο"),
+            Words("The share of stocks", "Το ποσοστό των τίτλων"),
         ),
     )
     #: Who is asked on each day.
@@ -43,7 +43,7 @@ class DecideShare(MarketGate):
         "at_least": Setting(
             Words("At least this share says yes", "Τουλάχιστον τόσοι λένε ναι"),
             Words(
-                "Names with no value that day are not asked.",
+                "Stocks with no value that day are not asked.",
                 "Τίτλοι χωρίς τιμή εκείνη την ημέρα δεν ρωτώνται.",
             ),
             unit="share",

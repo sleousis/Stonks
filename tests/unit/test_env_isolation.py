@@ -23,8 +23,8 @@ def test_non_live_tests_see_no_stonks_broker_or_vendor_env():
 
 
 def test_dotenv_loading_is_disabled_in_non_live_tests(tmp_path):
-    """The CLI and API server call ``load_dotenv`` themselves, which finds
-    the developer's .env by searching upward from the source tree."""
+    """The CLI and API server call ``load_dotenv`` themselves, which reads
+    the developer's .env at the root of the checkout."""
     import dotenv
 
     env_file = tmp_path / ".env"

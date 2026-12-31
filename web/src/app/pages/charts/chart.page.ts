@@ -62,7 +62,10 @@ import {
   barRows,
   chartData,
   chartSummary,
+  dayOf,
   freshness,
+  shareReturn,
+  shownRange,
 } from './chart-data';
 import {
   MAX_COMPARED,
@@ -152,7 +155,9 @@ export class ChartPage {
   protected readonly showSignals = signal(true);
   protected readonly showVolume = signal(true);
 
-  private readonly bars = computed(() => RANGES.find((r) => r.id === this.range())?.bars ?? 252);
+  private readonly span = computed(() => RANGES.find((r) => r.id === this.range()) ?? RANGES[2]);
+  /** The shown range and the bars its averages need, within one request. */
+  private readonly barLimit = computed(() => Math.min(5_000, this.span().bars + WARMUP));
 
   // ---- compare and performance ---------------------------------------------------
   protected readonly maxCompared = MAX_COMPARED;
@@ -174,17 +179,46 @@ export class ChartPage {
   private readonly analysis = viewChild<ElementRef<HTMLElement>>('analysis');
   private readonly analysisNear = signal(false);
 
+  /**
+   * The first and the last day the candles show. Compare asks for these very
+   * days, so this ticker's change there is the one under the title (U-23).
+   * Compared by value: a drawing toggle rebuilds the candles, not the request.
+   */
+  private readonly shownDays = computed(
+    () => {
+      const candles = this.data()?.candles ?? [];
+      const day = (c: Candle | undefined) => (c ? dayOf(String(c.time)) : undefined);
+      return { start: day(candles[0]), end: day(candles.at(-1)) };
+    },
+    { equal: (a, b) => a.start === b.start && a.end === b.end },
+  );
+
   protected readonly comparison = resource({
-    params: () =>
-      this.symbol() && this.analysisNear()
+    params: () => {
+      const { start, end } = this.shownDays();
+      return this.symbol() && this.analysisNear() && this.chart.hasValue()
         ? {
             tickers: [this.symbol(), ...this.compared()],
-            limit: Math.min(5_000, this.bars()),
+            start,
+            end,
+            // As many as the candles were picked from, so none of their days is cut off.
+            limit: this.barLimit(),
             window: this.sharpeWindow(),
           }
-        : undefined,
-    loader: ({ params }) =>
-      this.api.compare(params.tickers, { limit: params.limit, window: params.window }),
+        : undefined;
+    },
+    loader: ({ params: { tickers, ...query } }) => this.api.compare(tickers, query),
+  });
+  /** The day every line starts at 100, and why it is later than the candles' first. */
+  protected readonly compareNote = computed(() => {
+    if (!this.comparison.hasValue()) return t('Rebased to 100');
+    const start = this.comparison.value().start;
+    if (!start) return t('Rebased to 100');
+    const first = this.data()?.candles[0]?.time;
+    const date = formatDate(start);
+    return first && dayOf(start) > dayOf(String(first))
+      ? t('Rebased to 100 on {date}, the first day all have prices. Dividends in.', { date })
+      : t('Rebased to 100 on {date}, dividends in', { date });
   });
   protected readonly compareLines = computed(() =>
     this.comparison.hasValue() ? compareSeries(this.comparison.value()) : [],
@@ -215,7 +249,7 @@ export class ChartPage {
       this.symbol()
         ? {
             ticker: this.symbol(),
-            limit: Math.min(5_000, this.bars() + WARMUP),
+            limit: this.barLimit(),
             portfolio: this.portfolioCtx.selectedId(),
           }
         : undefined,
@@ -223,7 +257,7 @@ export class ChartPage {
   });
 
   protected readonly options = computed<ChartOptions>(() => ({
-    bars: this.bars(),
+    months: this.span().months,
     averages: this.shownAverages(),
     fills: this.showFills(),
     signals: this.showSignals(),
@@ -234,34 +268,42 @@ export class ChartPage {
   );
   protected readonly summary = computed(() => {
     const d = this.data();
-    return d ? chartSummary(this.symbol(), d) : null;
+    return d ? chartSummary(this.symbol(), this.chart.value()!, d) : null;
   });
   private readonly latest = inject(LivePricesService).of(this.symbol);
-  /** The latest price, the day's change and the change over the range. */
+  /** The latest price with the day's change, and what a share made over the
+   * range up to the last close, splits and dividends counted. */
   protected readonly quote = computed(() => {
     const candles = this.data()?.candles ?? [];
     const last = candles.at(-1);
     if (!last) return null;
     const prev = candles.at(-2);
-    const first = candles[0];
+    const view = this.chart.value()!;
+    const range = shownRange(this.data()!, this.span().months);
+    const start = formatDate(range?.start);
     const now = this.latest();
     // A price newer than the last close leads, with its change since then.
     const fresh = now !== null && now.state !== 'close' && now.change !== null;
     const price = fresh ? now.price : last.close;
-    const [whole, cents] = splitMoney(formatPrice(price, this.data()?.currency));
+    const [money, cents] = splitMoney(formatPrice(price, this.data()?.currency));
     // The previous session's close on the ticker's own exchange (REQ-UX-DATA-4):
     // while the newest session is open the change runs "since" that close.
     const since = this.chart.hasValue() ? this.chart.value().day_change_since : null;
     return {
-      whole,
+      money,
       cents,
-      day: fresh ? now.change : prev && prev.close > 0 ? last.close / prev.close - 1 : null,
+      whole: range?.whole ?? false,
+      start,
+      day: fresh ? now.change : prev ? shareReturn(view, prev.time, last.time) : null,
       dayLabel: fresh
         ? t('since the last close')
         : since
           ? t('since {time}', { time: `${formatWeekday(since)} ${formatTime(since)}` })
           : t('last session'),
-      range: first.close > 0 ? last.close / first.close - 1 : null,
+      range: candles.length > 1 && range ? shareReturn(view, range.start, last.time) : null,
+      rangeLabel: range?.whole
+        ? t('over {range}, dividends in', { range: t(this.span().label) })
+        : t('since {date}, dividends in', { date: start }),
     };
   });
   /** The newest bar's date, or that the series is stale or delisted (REQ-UNIV-MKT-8). */
@@ -276,11 +318,7 @@ export class ChartPage {
   protected readonly name = computed(() =>
     this.chart.hasValue() ? (this.chart.value().name ?? null) : null,
   );
-  protected readonly rangeLabel = computed(
-    () => RANGES.find((r) => r.id === this.range())?.label ?? '',
-  );
 
-  /** "Up 12.40% over 1Y, with 3 of your fills and 2 strategy signals marked." */
   /**
    * The range and the last close date, never the move again: the figure
    * right under the title already says it (F120).
@@ -296,11 +334,12 @@ export class ChartPage {
       );
     }
     const last = d.candles.at(-1)?.time;
-    const range = t(this.rangeLabel());
-    const span =
-      typeof last === 'string'
-        ? t('Daily candles over {range}, last close {date}', { range, date: formatDate(last) })
-        : t('Daily candles over {range}', { range });
+    const range = t(this.span().label);
+    const date = formatDate(String(last));
+    // A history shorter than the range is dated, so nobody reads eight months as a year.
+    const span = q.whole
+      ? t('Daily candles over {range}, last close {date}', { range, date })
+      : t('Daily candles since {start}, last close {date}', { start: q.start, date });
     const fills = d.markers.filter((m) => m.kind === 'buy' || m.kind === 'sell').length;
     const signals = d.markers.length - fills;
     const marks: string[] = [];

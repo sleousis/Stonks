@@ -40,6 +40,31 @@ export interface CompareGroup {
   marks?: boolean;
 }
 
+/**
+ * "A: Backtest 1": the name of a side wherever it shows, with the letter of
+ * its picker. Two runs of one strategy in the same minute would otherwise
+ * read the same on the chart and in the table (U-24).
+ */
+export function sideName(letter: 'A' | 'B', side: CompareSide): string {
+  return `${letter}: ${side.name}`;
+}
+
+/** How many differences the line above the table names. */
+const NAMED_DIFFERENCES = 6;
+
+/** Which settings and tests differ, in one line; null without such rows. */
+export function differences(groups: readonly CompareGroup[]): string | null {
+  const rows = groups.filter((g) => g.marks).flatMap((g) => g.rows);
+  if (!rows.length) return null;
+  const labels = rows.filter((r) => r.a !== r.b).map((r) => t(r.label));
+  if (!labels.length) return t('A and B have the same settings and the same test results.');
+  const more = labels.length - NAMED_DIFFERENCES;
+  const what = labels.slice(0, NAMED_DIFFERENCES).join(', ');
+  return more > 0
+    ? t('A and B differ in: {what} and {n} more.', { what, n: more })
+    : t('A and B differ in: {what}.', { what });
+}
+
 /** "1.2 (12 tries)": a Sharpe ratio never stands without its try count (P2). */
 export function sharpeWithTries(
   sharpe: number | null | undefined,
@@ -81,8 +106,8 @@ export function compareSeries(a: CompareSide, b: CompareSide): ChartSeries[] {
     };
   };
   const out = [
-    line('a', a.name, a, a.equity, { color: 'primary' }),
-    line('b', b.name, b, b.equity, { color: 'violet' }),
+    line('a', sideName('A', a), a, a.equity, { color: 'primary' }),
+    line('b', sideName('B', b), b, b.equity, { color: 'violet' }),
   ];
   const [x, y] = [a.benchmark, b.benchmark];
   const shared = !!x && !!y && x.name === y.name && sameLine(x.equity, y.equity);
@@ -131,10 +156,13 @@ export function compareSeries(a: CompareSide, b: CompareSide): ChartSeries[] {
     } @else {
       <p class="muted small">{{ 'No curves were kept for these results.' | t }}</p>
     }
+    @if (differs(); as line) {
+      <p class="differences">{{ line }}</p>
+    }
     <table class="table compare">
       <caption class="visually-hidden">
         {{
-          '{a} and {b} side by side' | t: { a: a().name, b: b().name }
+          '{a} and {b} side by side' | t: { a: nameA(), b: nameB() }
         }}
       </caption>
       <colgroup>
@@ -145,8 +173,8 @@ export function compareSeries(a: CompareSide, b: CompareSide): ChartSeries[] {
       <thead>
         <tr>
           <td></td>
-          <th scope="col"><span class="key key-a" aria-hidden="true"></span>{{ a().name }}</th>
-          <th scope="col"><span class="key key-b" aria-hidden="true"></span>{{ b().name }}</th>
+          <th scope="col"><span class="key key-a" aria-hidden="true"></span>{{ nameA() }}</th>
+          <th scope="col"><span class="key key-b" aria-hidden="true"></span>{{ nameB() }}</th>
         </tr>
       </thead>
       @for (g of groups(); track g.title) {
@@ -185,6 +213,9 @@ export function compareSeries(a: CompareSide, b: CompareSide): ChartSeries[] {
     .small,
     .note {
       font-size: var(--text-sm);
+    }
+    .differences {
+      max-width: 68ch;
     }
     .small {
       margin-top: calc(-1 * var(--space-2));
@@ -246,6 +277,9 @@ export class CompareResults {
   /** Why the two are not fully comparable (other dates, other data). */
   readonly note = input<string | null>(null);
 
+  protected readonly nameA = computed(() => sideName('A', this.a()));
+  protected readonly nameB = computed(() => sideName('B', this.b()));
+  protected readonly differs = computed(() => differences(this.groups()));
   protected readonly series = computed(() => compareSeries(this.a(), this.b()));
   /** The chart in words: where each line ends. */
   protected readonly summary = computed(() =>

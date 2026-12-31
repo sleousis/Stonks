@@ -11,7 +11,7 @@ class FcfYield(CompanyFigure):
     place = 20
     name = Words(
         "Spare cash for the price",
-        "Ελεύθερα μετρητά ως προς την τιμή",
+        "Ελεύθερο ταμείο ως προς την τιμή",
     )
     trade_name = Words(
         "Free cash flow yield",
@@ -23,6 +23,6 @@ class FcfYield(CompanyFigure):
     )
     subject = Words(
         "The spare cash for the price",
-        "Ο λόγος ελεύθερων μετρητών προς τιμή",
+        "Το ελεύθερο ταμείο ως προς την τιμή",
     )
     usual_limit = (">", 0.05)

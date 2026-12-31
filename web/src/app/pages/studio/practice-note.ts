@@ -215,7 +215,7 @@ export class PracticeNote {
     const day = this.checks().names_chosen_on;
     const made = day ? `${t('List made on {date}.', { date: day })} ` : '';
     return (
-      made + t('You know today which names did well, so a good result says less than it seems.')
+      made + t('You know today which stocks did well, so a good result says less than it seems.')
     );
   });
 

@@ -9,8 +9,10 @@ import io
 import json
 from datetime import UTC, datetime
 
+import pandas as pd
 import pytest
 
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
 LEGACY = {"Authorization": "Bearer test-token-123"}  # the bootstrap admin, owns pf_default
@@ -275,6 +277,43 @@ def test_compare_rebases_tickers_with_drawdown_and_rolling_sharpe(client, people
     assert blank.status_code == 422
     none = client.get("/api/charts/compare", params={"tickers": "NOPE.US"}, headers=alice).json()
     assert none["series"] == [] and none["start"] is None and none["missing"] == ["NOPE.US"]
+
+
+def test_compare_from_a_day_counts_dividends_and_splits_from_that_day(client, people, settings):
+    """U-23, by hand. PAID.US: 10.00, then a 0.50 dividend, then 9.60. Its
+    adjusted first close is 9.50, so 9.60 / 9.50 - 1 = +1.0526%. HALF.US
+    splits 2 for 1: 100.00 becomes 53.00, adjusted 50.00 to 53.00 = +6%. The
+    bars before ``start`` feed the rolling Sharpe and nothing else."""
+    days = pd.bdate_range("2025-06-02", periods=40)
+    first = days[30].date()
+    frames = []
+    for ticker, raw, adjusted, last in (
+        ("PAID.US", 10.0, 9.5, 9.6),
+        ("HALF.US", 100.0, 50.0, 53.0),
+    ):
+        close = [raw + i % 2 for i in range(30)] + [raw] * 9 + [last]
+        adj = [adjusted + i % 2 for i in range(30)] + [adjusted] * 9 + [last]
+        frames.append(
+            pd.DataFrame(
+                {"ticker": ticker, "date": [d.date() for d in days], "open": close, "high": close,
+                 "low": close, "close": close, "adj_close": adj, "volume": 1_000}
+            )
+        )  # fmt: skip
+    # stopped trading before the day asked for: no line, and never an error
+    gone = frames[0].iloc[:20].assign(ticker="GONE.US")
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.upsert_prices(pd.concat([*frames, gone]))
+    body = client.get(
+        "/api/charts/compare",
+        params={"tickers": "PAID.US,HALF.US,GONE.US", "start": first.isoformat(), "window": 20},
+        headers=people["alice"]["headers"],
+    ).json()
+    paid, half = body["series"]
+    assert body["start"] == first.isoformat() and body["missing"] == ["GONE.US"]
+    assert paid["total_return"] == pytest.approx(9.6 / 9.5 - 1)
+    assert half["total_return"] == pytest.approx(0.06)
+    assert len(paid["points"]) == 10 and paid["points"][0]["value"] == 100.0
+    assert paid["rolling_sharpe"][0]["time"] == first.isoformat()
 
 
 # ---- leaderboard and tear sheets (13.6) ------------------------------------------
