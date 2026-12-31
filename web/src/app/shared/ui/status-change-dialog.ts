@@ -10,9 +10,6 @@ import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { HoldButton } from './sheet-hold-button';
 import { StatusPill } from './status-pill';
 
-/** A promotion override needs a reason of at least this many characters (API rule). */
-export const OVERRIDE_MIN_REASON = 20;
-
 /** Failed checks listed before the rest fold under "Show all" (m13). */
 export const FAILING_SHOWN = 3;
 
