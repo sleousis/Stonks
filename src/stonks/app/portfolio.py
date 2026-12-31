@@ -926,7 +926,8 @@ class PortfolioService:
                 marks = self.held_marks(lake, list(holdings))
         latest, currencies, multipliers = marks.closes, marks.currencies, marks.multipliers
         costs = self._average_costs(portfolio_id)
-        gone = self._not_trading({t: day for t, (_, day) in latest.items() if t in set(stocks)})
+        stock_days = {t: day for t, (_, day) in latest.items() if not is_option_id(t)}
+        gone = self._not_trading(stock_days)
         cash = float(row["cash"])
 
         positions: list[PositionView] = []
