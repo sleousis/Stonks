@@ -23,7 +23,6 @@ from tests.e2e.test_accessibility import _settle
 from tests.e2e.test_journeys_account import fresh_person
 from tests.e2e.test_journeys_portfolio import _live_trader
 from tests.e2e.test_journeys_ux_shell import _portfolio, _tickets, _trader
-from tests.e2e.test_web_vitals import _nothing_down
 
 pytestmark = pytest.mark.e2e
 
