@@ -7,6 +7,7 @@ import type {
   LabRunRequest,
   WatchlistView,
 } from '../../../api/models';
+import { foldedMatch } from '../../../core/i18n/fold';
 import { type FormErrors, defaultWindow, parseTickers } from '../lab-requests';
 import { fallbackLockboxStart, labWindow } from '../lockbox';
 import { parseHorizons } from '../research-requests';
@@ -301,11 +302,10 @@ export function familyName(family: string | null | undefined): string {
 
 /** Text search over a factor's id, set, family and description. */
 export function matchesQuery(f: FactorView, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return `${f.id} ${f.set ?? ''} ${f.family} ${f.description} ${f.expression ?? ''}`
-    .toLowerCase()
-    .includes(q);
+  return foldedMatch(
+    query,
+    `${f.id} ${f.set ?? ''} ${f.family} ${f.description} ${f.expression ?? ''}`,
+  );
 }
 
 /**

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
 import type { MentionItem } from '../../../api/assistant-keys.service';
+import { fold } from '../../../core/i18n/fold';
 import { PortfolioContextService } from '../../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
 import { COPY, copy } from '../shell/copy';
@@ -34,9 +35,9 @@ export interface MentionRow {
  * word start, then anywhere, then letters in order ("aapl" finds "AAPL.US").
  */
 export function mentionScore(q: string, m: MentionItem): number {
-  const query = q.toLowerCase().replace(/^@/, '');
+  const query = fold(q).replace(/^@/, '');
   if (!query) return 1;
-  const hay = [m.id.toLowerCase(), m.label.toLowerCase()];
+  const hay = [fold(m.id), fold(m.label)];
   if (hay.some((h) => h.startsWith(query))) return 4;
   if (hay.some((h) => h.split(/[\s._:-]+/).some((w) => w.startsWith(query)))) return 3;
   if (hay.some((h) => h.includes(query))) return 2;

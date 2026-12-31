@@ -280,23 +280,20 @@ export class CommandPalette {
   }
 
   private commandItems(group: 'Pages' | 'Actions', q: string): PaletteItem[] {
-    return (
-      this.registry
-        .available()
-        .filter((c) => c.group === group)
-        // Found by the words on screen and by the English ones.
-        .map((c) => ({ c, score: commandScore(q, t(c.label), [c.label, ...(c.keywords ?? [])]) }))
-        .filter((x) => x.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .map(({ c }) => ({
-          id: c.id,
-          group,
-          label: t(c.label),
-          detail: c.detail ? t(c.detail) : undefined,
-          hint: c.hint,
-          run: c.run,
-        }))
-    );
+    return this.registry
+      .available()
+      .filter((c) => c.group === group)
+      .map((c) => ({ c, score: score(q, c.label, c.keywords) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map(({ c }) => ({
+        id: c.id,
+        group,
+        label: t(c.label),
+        detail: c.detail ? t(c.detail) : undefined,
+        hint: c.hint,
+        run: c.run,
+      }));
   }
 
   private strategyItems(q: string): PaletteItem[] {
@@ -373,6 +370,11 @@ export class CommandPalette {
         run: () => void this.router.navigateByUrl(jobPath(j.kind)),
       }));
   }
+}
+
+/** Found by the words on screen and by the English ones (REQ-UX-NAV-14). */
+function score(q: string, label: string, keywords: readonly string[] = []): number {
+  return commandScore(q, t(label), [label, ...keywords, ...keywords.map((k) => t(k))]);
 }
 
 function capitalize(s: string): string {

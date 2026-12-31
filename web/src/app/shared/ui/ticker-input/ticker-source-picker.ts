@@ -21,6 +21,7 @@ import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { WatchlistContextService } from '../../../core/watchlists/watchlist-context.service';
 import { type PageTab, PageTabs } from '../page-tabs';
+import { foldedMatch } from '../../../core/i18n/fold';
 import { Sheet } from '../sheet';
 import { EmptyState, ErrorState, LoadingState } from '../states';
 import { countLabel } from './ticker-parse';
@@ -330,7 +331,7 @@ export class TickerSourcePicker {
   protected readonly indexChoices = computed<Choice[]>(() => {
     const all = this.indices.hasValue() ? this.indices.value() : [];
     return sortIndices(all)
-      .filter((i) => matches(this.find(), i.name, i.id))
+      .filter((i) => foldedMatch(this.find(), i.name, i.id))
       .map((i) => ({
         kind: 'index' as const,
         id: i.id,
@@ -343,7 +344,7 @@ export class TickerSourcePicker {
   protected readonly universeChoices = computed<Choice[]>(() => {
     const all = this.universes.hasValue() ? this.universes.value() : [];
     return all
-      .filter((u) => matches(this.find(), u.name ?? '', u.id))
+      .filter((u) => foldedMatch(this.find(), u.name ?? '', u.id))
       .map((u) => ({
         kind: 'universe' as const,
         id: u.id,
@@ -455,11 +456,6 @@ export function sortIndices(all: readonly MarketIndex[]): MarketIndex[] {
       pop(a) - pop(b) ||
       (a.name || a.id).localeCompare(b.name || b.id),
   );
-}
-
-function matches(find: string, ...fields: string[]): boolean {
-  const q = find.trim().toLowerCase();
-  return !q || fields.some((f) => f.toLowerCase().includes(q));
 }
 
 function failureText(err: unknown, c: Choice): string {

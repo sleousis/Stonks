@@ -208,6 +208,21 @@ def test_the_chat_picker_offers_only_universes_the_person_may_read(client, peopl
     assert found(people["bob"]) == []
 
 
+def test_the_chat_picker_finds_a_greek_name_typed_without_accents(client, people):
+    from stonks.accounts import Role
+    from tests.integration.auth.helpers import session_principal
+
+    alice = people["alice"]
+    _make(client, alice, "greek", name="Μετοχές με μέρισμα")
+    chat = client.app.state.services.assistant_chat
+    principal = session_principal(alice["id"], Role.TRADER)
+    made = client.post("/api/portfolios", json={"name": "Αποταμιεύσεις"}, headers=alice["headers"])
+    assert made.status_code in (200, 201), made.text
+    assert [i.id for i in chat.mentions(principal, "ΜΕΡΙΣΜΑ", ["universe"]).items] == ["greek"]
+    found = chat.mentions(principal, "αποταμιευσεισ", ["portfolio"]).items
+    assert {i.label for i in found} == {"Αποταμιεύσεις"}
+
+
 # ---- deleting a universe in use ---------------------------------------------------
 
 

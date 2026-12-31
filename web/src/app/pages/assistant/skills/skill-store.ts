@@ -1,19 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
 
 import { AssistantSkillsService } from '../../../api/assistant-skills.service';
+import { foldedMatch } from '../../../core/i18n/fold';
 import type { SkillSummary } from '../shell/models';
 
 export interface SkillGroups {
   builtin: readonly SkillSummary[];
   mine: readonly SkillSummary[];
-}
-
-/** Case and accent folded, so "Revisión" matches "revision". */
-function fold(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase();
 }
 
 /**
@@ -22,9 +15,7 @@ function fold(s: string): string {
  * viewer never sees one that needs order tools (CHAT-SAFE-8).
  */
 export function groupSkills(list: readonly SkillSummary[], query: string): SkillGroups {
-  const q = fold(query.trim());
-  const hit = (s: SkillSummary) =>
-    !q || fold(s.name).includes(q) || fold(s.description).includes(q);
+  const hit = (s: SkillSummary) => foldedMatch(query, s.name, s.description);
   const sorted = [...list].filter(hit).sort((a, b) => a.name.localeCompare(b.name));
   return { builtin: sorted.filter((s) => s.builtin), mine: sorted.filter((s) => !s.builtin) };
 }

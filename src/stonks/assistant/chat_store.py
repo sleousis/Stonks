@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
-import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
@@ -21,6 +20,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.accounts.credential import Credential
 from stonks.accounts.models import role_of_row
 from stonks.assistant.model import ChatMessage, ToolCall
+from stonks.core.text import fold_search
 from stonks.store.state import SqliteState
 
 StateFactory = Callable[[], AbstractContextManager[SqliteState]]
@@ -51,12 +51,6 @@ def epoch_ms(iso: str | None) -> int | None:
 
 #: The conversation list's order: pinned first, then most recent. ``id`` follows it.
 _LIST_ORDER = "pinned_at IS NULL, pinned_at DESC, updated_at DESC"
-
-
-def fold_title(text: str) -> str:
-    """``text`` without case and accents, so "πτωση" finds "Πτώση"."""
-    plain = unicodedata.normalize("NFD", text)
-    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
 
 
 def _j(value: Any) -> str:
@@ -505,7 +499,7 @@ class ChatStore:
         if not deleted:
             where.append("archived_at IS NOT NULL" if archived else "archived_at IS NULL")
         clause = " AND ".join(where)
-        if needle := fold_title(q or "").strip():
+        if needle := fold_search(q or "").strip():
             # SQLite's LIKE folds the case of ASCII alone, so a Greek title
             # is matched here, as the console's own filter does.
             with self._open() as state:
@@ -514,7 +508,7 @@ class ChatStore:
                     f" ORDER BY {_LIST_ORDER}, id DESC",
                     args,
                 )
-            found = [r for r in rows if needle in fold_title(r["title"])]
+            found = [r for r in rows if needle in fold_search(r["title"])]
             return [_conv(r) for r in found[offset : offset + limit]], len(found)
         with self._open() as state:
             total = int(

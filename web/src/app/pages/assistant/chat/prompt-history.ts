@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 
 import { AssistantKeysService } from '../../../api/assistant-keys.service';
 import { SessionService } from '../../../core/auth/session.service';
+import { fold } from '../../../core/i18n/fold';
 import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
 
 /** One prompt you sent, newest first in every list. */
@@ -43,17 +44,17 @@ const RING = jsonCodec<readonly PromptEntry[]>((v) =>
   Array.isArray(v) ? mergeHistory([v as PromptEntry[]]) : undefined,
 );
 
-/** Search what you asked: every word must appear, case ignored. */
+/** Search what you asked: every word must appear, case and accents ignored. */
 export function searchHistory(
   entries: readonly PromptEntry[],
   q: string,
   scope: 'chat' | 'all',
   conversationId: string | null,
 ): PromptEntry[] {
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = fold(q).split(/\s+/).filter(Boolean);
   return entries.filter((e) => {
     if (scope === 'chat' && e.conversationId !== conversationId) return false;
-    const text = e.text.toLowerCase();
+    const text = fold(e.text);
     return terms.every((w) => text.includes(w));
   });
 }

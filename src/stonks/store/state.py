@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from stonks.core.text import fold_search
 from stonks.logging import get_logger
 from stonks.store.migration_files import migration_files
 from stonks.store.migration_names import check_names
@@ -182,6 +183,10 @@ def _lock_timeout(exc: sqlite3.OperationalError, sql: str, started: float) -> St
     return StateLockTimeout(str(exc), statement=text)
 
 
+def _fold(value: object) -> str | None:
+    return None if value is None else fold_search(str(value))
+
+
 class SqliteState:
     def __init__(self, path: str | Path, *, durability: Durability = "full"):
         """``durability`` sets how hard commits sync (see :data:`Durability`).
@@ -198,6 +203,9 @@ class SqliteState:
         )
         self._con.row_factory = sqlite3.Row
         self._con.enter_wal(BUSY_TIMEOUT_SECONDS)
+        # SQLite folds the case of ASCII alone: `fold(name) LIKE ?` with a folded
+        # pattern finds a Greek or an accented name as people type it.
+        self._con.create_function("fold", 1, _fold, deterministic=True)
         self._con.execute("PRAGMA foreign_keys=ON")
         self._con.execute(f"PRAGMA synchronous={_SYNCHRONOUS[durability]}")
 

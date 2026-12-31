@@ -7,6 +7,7 @@ import { CommandRegistry } from '../../../core/commands/command-registry';
 import { ShortcutsService } from '../../../core/commands/shortcuts.service';
 import { ToastService } from '../../../core/notify/toast.service';
 import { SessionService } from '../../../core/auth/session.service';
+import { activeLanguage } from '../../../core/i18n/language';
 import { TRADER } from '../../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../../testing/http';
 import { STRATEGY_METADATA } from '../../../../testing/strategy-fixtures';
@@ -133,6 +134,33 @@ describe('CommandPalette', () => {
     await openAndLoad();
     expect(groups()).toEqual(['Actions', 'Recent jobs', 'Pages']);
     expect(labels()).toContain('Backtest: momentum-v3');
+  });
+
+  it('finds a page by Greek words without accents, and by its English name (REQ-UX-NAV-14)', async () => {
+    TestBed.inject(CommandRegistry).register([
+      {
+        id: 'page.alerts',
+        label: 'Price alerts',
+        group: 'Pages',
+        keywords: ['notifications'],
+        run: vi.fn(),
+      },
+    ]);
+    activeLanguage.set('el');
+    try {
+      await openAndLoad();
+      for (const q of ['ειδοποιησεις τιμης', 'ΤΙΜΗΣ', 'price alert']) {
+        await type(q);
+        for (const req of controller.match((r) => r.url.includes('/api/market/instruments'))) {
+          req.flush({ items: [], total: 0, limit: 8, offset: 0 });
+        }
+        await tick();
+        fixture.detectChanges();
+        expect(labels(), q).toContain('Ειδοποιήσεις τιμής');
+      }
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 
   it('searches pages, strategies and tickers as you type', async () => {

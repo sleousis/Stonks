@@ -42,6 +42,7 @@ from stonks.assistant.markup import plain_label
 from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.text import fold_search
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.assistant_chat")
@@ -932,7 +933,7 @@ class MentionsMixin:
         require(principal, Permission.READ)
         text = q.strip()
         wanted = [k for k in (kinds or MENTION_KINDS) if k in MENTION_KINDS]
-        like = f"%{text.replace('!', '!!').replace('%', '!%').replace('_', '!_')}%"
+        like = f"%{fold_search(text).replace('!', '!!').replace('%', '!%').replace('_', '!_')}%"
         items: list[MentionView] = []
         skipped: list[str] = []
         for kind in wanted:
@@ -957,34 +958,34 @@ class MentionsMixin:
         state_queries = {
             "portfolio": (
                 "SELECT id, name FROM portfolios WHERE owner_id = ? AND status != 'archived'"
-                " AND (name LIKE ? ESCAPE '!' OR id LIKE ? ESCAPE '!') ORDER BY name LIMIT ?",
+                " AND (fold(name) LIKE ? ESCAPE '!' OR fold(id) LIKE ? ESCAPE '!') ORDER BY name LIMIT ?",
                 [uid, like, like, limit],
             ),
             "watchlist": (
                 "SELECT id, name FROM watchlists WHERE owner_id = ?"
-                " AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?",
+                " AND fold(name) LIKE ? ESCAPE '!' ORDER BY name LIMIT ?",
                 [uid, like, limit],
             ),
             "screen": (
                 "SELECT id, name FROM screens WHERE owner_id = ?"
-                " AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?",
+                " AND fold(name) LIKE ? ESCAPE '!' ORDER BY name LIMIT ?",
                 [uid, like, limit],
             ),
             "strategy": (
                 "SELECT id, id || ' (' || status || ')' FROM strategies"
-                " WHERE id LIKE ? ESCAPE '!' ORDER BY id LIMIT ?",
+                " WHERE fold(id) LIKE ? ESCAPE '!' ORDER BY id LIMIT ?",
                 [like, limit],
             ),
             "lab_run": (
-                "SELECT id, strategy_class FROM lab_runs WHERE id LIKE ? ESCAPE '!'"
-                " OR strategy_class LIKE ? ESCAPE '!' ORDER BY id DESC LIMIT ?",
+                "SELECT id, strategy_class FROM lab_runs WHERE fold(id) LIKE ? ESCAPE '!'"
+                " OR fold(strategy_class) LIKE ? ESCAPE '!' ORDER BY id DESC LIMIT ?",
                 [like, like, limit],
             ),
         }
         state_queries["chat"] = (
             "SELECT id, CASE WHEN title = '' THEN 'New chat' ELSE title END"
             " FROM assistant_conversations WHERE owner_id = ? AND deleted_at IS NULL"
-            " AND (title LIKE ? ESCAPE '!' OR id LIKE ? ESCAPE '!')"
+            " AND (fold(title) LIKE ? ESCAPE '!' OR fold(id) LIKE ? ESCAPE '!')"
             " ORDER BY updated_at DESC LIMIT ?",
             [uid, like, like, limit],
         )
@@ -1000,22 +1001,22 @@ class MentionsMixin:
         if kind == "factor":
             from stonks.factors.registry import factor_catalog
 
-            needle = text.lower()
+            needle = fold_search(text)
             return [
                 (f.id, f"{f.id} {f.description}".strip()[:80])
                 for f in factor_catalog().values()
-                if needle in f.id.lower() or needle in f.description.lower()
+                if needle in fold_search(f"{f.id}\n{f.description}")
             ][:limit]
         if kind == "universe":
             from stonks.app.universe_access import UniverseAccess
             from stonks.universes.store import UniverseStore
 
-            needle = text.lower()
+            needle = fold_search(text)
             with self._ctx.lake() as lake:
                 found = [
                     (d.id, d.name or d.id)
                     for d in UniverseStore(lake).list()
-                    if needle in d.id.lower() or needle in (d.name or "").lower()
+                    if needle in fold_search(f"{d.id}\n{d.name or ''}")
                 ]
             seen = set(UniverseAccess(self._ctx).visible_ids(principal, [i for i, _ in found]))
             return [f for f in found if f[0] in seen][:limit]

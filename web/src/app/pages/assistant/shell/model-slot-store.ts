@@ -85,7 +85,7 @@ export function awayLineFor(ended: readonly ModelSwitch[]): string | null {
     return MODEL_COPY.awayFailed(
       last.toLabel,
       last.status === 'interrupted'
-        ? 'a restart interrupted it'
+        ? t('a restart interrupted it')
         : failureReason(last.errorCode, last.error),
     );
   return null;
