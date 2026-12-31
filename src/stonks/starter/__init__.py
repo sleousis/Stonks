@@ -4,8 +4,8 @@ empty and new traders have something to watch from day one.
 
 Each starter is registered **On trial** (``shadow``) through the normal
 registry, so it runs its own test book every trading run and must pass the
-go-live check (or an audited override) before anyone can follow it
-with money. Nothing here approves a strategy. Installing is idempotent:
+go-live check (or an audited override) before it trades for anyone who
+follows it. Nothing here approves a strategy. Installing is idempotent:
 starters already registered (in any status, retired included) are skipped.
 
 The trading universe is only set when none is configured: it is written as

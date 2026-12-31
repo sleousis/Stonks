@@ -31770,6 +31770,11 @@
               }
             ]
           },
+          "approved_by_override": {
+            "default": false,
+            "title": "Approved By Override",
+            "type": "boolean"
+          },
           "book_trades": {
             "title": "Book Trades",
             "type": "integer"
@@ -67470,6 +67475,10 @@
           "password": {
             "$ref": "#/components/schemas/PasswordRulesView"
           },
+          "reads_open": {
+            "title": "Reads Open",
+            "type": "boolean"
+          },
           "versions": {
             "$ref": "#/components/schemas/LegalVersionsView"
           }
@@ -67479,7 +67488,8 @@
           "email_available",
           "captcha",
           "versions",
-          "password"
+          "password",
+          "reads_open"
         ],
         "title": "SignupConfigView",
         "type": "object"
@@ -70417,6 +70427,12 @@
             "title": "Applicable Asset Classes",
             "type": "array"
           },
+          "approved_by_override": {
+            "default": false,
+            "description": "Approved without a passing approval check, by an override with a reason.",
+            "title": "Approved By Override",
+            "type": "boolean"
+          },
           "author": {
             "anyOf": [
               {
@@ -70570,7 +70586,7 @@
           },
           "status_label": {
             "default": "",
-            "description": "The status in the console's words: On trial, Approved or Retired.",
+            "description": "The status in the console's words: On trial, Approved, Approved by override or Retired.",
             "title": "Status Label",
             "type": "string"
           },
@@ -70681,7 +70697,7 @@
           },
           "too_early": {
             "default": false,
-            "description": "On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio.",
+            "description": "Fewer days on its test book than min_days, whatever its status: say 'Day N of at least M', never the return or a ratio such as the Sharpe.",
             "title": "Too Early",
             "type": "boolean"
           },
@@ -71386,6 +71402,12 @@
             "title": "Applicable Asset Classes",
             "type": "array"
           },
+          "approved_by_override": {
+            "default": false,
+            "description": "Approved without a passing approval check, by an override with a reason.",
+            "title": "Approved By Override",
+            "type": "boolean"
+          },
           "class_path": {
             "title": "Class Path",
             "type": "string"
@@ -71488,7 +71510,7 @@
           },
           "status_label": {
             "default": "",
-            "description": "The status in the console's words: On trial, Approved or Retired.",
+            "description": "The status in the console's words: On trial, Approved, Approved by override or Retired.",
             "title": "Status Label",
             "type": "string"
           },
@@ -100155,7 +100177,7 @@
     },
     "/api/auth/signup": {
       "get": {
-        "description": "Whether sign-up is open, whether this server can send email, the\ncaptcha to show, the current legal versions and the password length.",
+        "description": "Whether sign-up is open, whether this server can send email, the\ncaptcha to show, the current legal versions, the password length and\nwhether reads need a sign-in.",
         "operationId": "getSignupConfig",
         "responses": {
           "200": {
@@ -139892,7 +139914,7 @@
     },
     "/api/portfolios/{portfolio_id}/live/account-profile": {
       "get": {
-        "description": "The account profile (404 until one is set).",
+        "description": "The account profile, or ``null`` until one is set.",
         "operationId": "getAccountProfile",
         "parameters": [
           {
@@ -139911,7 +139933,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountProfileView"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountProfileView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getaccountprofile"
                 }
               }
             },

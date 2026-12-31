@@ -19,7 +19,7 @@ import {
   rebalancePlan,
   replayPlan,
   setPlanWholeFund,
-} from './generated/sdk.gen';
+} from './generated/sdk/plans.gen';
 import type {
   PlanCreate,
   PlanLineMark,

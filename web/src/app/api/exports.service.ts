@@ -14,11 +14,10 @@ import {
   exportPositions,
   exportRoundTrips,
   exportSnapshots,
-  exportStrategyHistory,
-  exportStrategyInventory,
   exportUniverseHistory,
   exportUniverseMembers,
-} from './generated/sdk.gen';
+} from './generated/sdk/exports.gen';
+import { exportStrategyHistory, exportStrategyInventory } from './generated/sdk/strategies.gen';
 
 export type ExportKind =
   | 'orders'

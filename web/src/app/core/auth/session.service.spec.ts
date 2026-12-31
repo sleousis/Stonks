@@ -17,7 +17,7 @@ describe('SessionService', () => {
   beforeEach(() => {
     hardNavigate = vi.fn();
     sessionStorage.clear();
-    document.cookie = 'stonks_csrf=; Max-Age=0; path=/';
+    document.cookie = 'stonks_csrf=test; path=/';
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),

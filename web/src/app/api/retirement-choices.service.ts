@@ -1,7 +1,10 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { answerRetirementChoice, listRetirementChoices } from './generated/sdk.gen';
+import {
+  answerRetirementChoice,
+  listRetirementChoices,
+} from './generated/sdk/retirement-choices.gen';
 import type { RetirementChoiceView } from './models';
 
 /*

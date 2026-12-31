@@ -59,6 +59,7 @@ def test_a_studio_lab_run_with_the_default_window_is_accepted(browse, stack: Sta
     page.get_by_role("button", name="Create draft").click()
     page.get_by_role("tab", name=re.compile("Test")).click()
     test = page.locator("app-draft-test")
+    test.locator("details.others > summary").click()
     test.get_by_role("button", name="Clear all").click()
     add_tickers(page.locator("#t-tickers-input"), ["AAA.US", "BBB.US", "CCC.US"])
 

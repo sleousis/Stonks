@@ -5,13 +5,13 @@ import { PortfolioContextService } from '../core/portfolio/portfolio-context.ser
 import { toApiError } from '../core/http/api-error';
 
 import { unwrap } from './api-call';
+import { getFxRate } from './generated/sdk/fx.gen';
 import {
   downloadTaxFile,
   exportTaxDividends,
   exportTaxGains,
   exportTaxLots,
   exportTaxPack,
-  getFxRate,
   getTaxDividendYear,
   getTaxSettings,
   getTaxYear,
@@ -23,7 +23,7 @@ import {
   rebuildTaxYear,
   setTaxLotPicks,
   updateTaxSettings,
-} from './generated/sdk.gen';
+} from './generated/sdk/tax.gen';
 import type { LotPicksUpdate, TaxSettingsUpdate } from './generated/types.gen';
 
 /** CSV routes need the raw bytes (see ExportsService). */

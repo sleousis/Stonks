@@ -74,6 +74,8 @@ ADMIN_PAGES = (
     "/insights/behaviour",
     "/insights/tax",
     "/going-live?portfolio=pf_default",
+    # What folds under the steps is swept open too (U-15).
+    "/going-live?portfolio=pf_default#limits",
     "/orders/new",
     "/going-live",
     "/connections",
@@ -172,13 +174,10 @@ VIEWER_PAGES = (
 
 
 def _trader_pages(stack: Stack) -> tuple[str, ...]:
-    """The trader's pages, with Going live for their own portfolio (F3)."""
-    return (*TRADER_PAGES, f"/going-live?portfolio={stack.trader_portfolio}")
-
-
-def _expect_live_settings_refusals(visit) -> None:
-    """Going live reads the account profile, which is 404 until saved."""
-    visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
+    """The trader's pages, with Going live for their own portfolio (F3), and
+    each fold of it open (U-15)."""
+    book = f"/going-live?portfolio={stack.trader_portfolio}"
+    return (*TRADER_PAGES, book, f"{book}#stage", f"{book}#record", f"{book}#limits")
 
 
 # Pages that hold an event stream open (the assistant follows the model slot's
@@ -245,10 +244,8 @@ def test_every_signed_out_page_is_accessible(browse, viewport):
 def test_every_page_is_accessible(browse, stack, viewport):
     found: dict[str, list[str]] = {}
     admin = browse(stack.admin)
-    _expect_live_settings_refusals(admin)
     found |= _audit(admin, ADMIN_PAGES, "admin")
     trader = browse(stack.trader)
-    _expect_live_settings_refusals(trader)
     found |= _audit(trader, _trader_pages(stack), "trader")
     assert not found, report(found)
 
@@ -303,7 +300,6 @@ def test_every_viewer_page_is_accessible(browse, stack, viewport):
     # orders read the person's own book.
     viewer_portfolio(stack, person, f"Viewer paper book {viewport}")
     visit = browse(person)
-    _expect_live_settings_refusals(visit)
     found = _audit(visit, VIEWER_PAGES, "viewer")
     assert not found, report(found)
 

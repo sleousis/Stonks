@@ -186,11 +186,10 @@ describe('LiveStageCard', () => {
     return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
   }
 
-  it('shows the ladder with the current stage marked, and the checks', async () => {
+  it('names the current stage and the checks, with no second ladder (U-15)', async () => {
     const el = await render();
-    const here = el.querySelector('.step[aria-current="step"]');
-    expect(here?.textContent).toContain('Broker paper');
-    expect(el.querySelectorAll('.step.done').length).toBe(2);
+    expect(el.querySelector('.panel-head')!.textContent).toContain('Broker paper');
+    expect(el.querySelector('.ladder')).toBeNull();
     expect(el.textContent).toContain('To move up to Real money, small');
     const checks = [...el.querySelectorAll('.checks li')].map((li) => li.textContent ?? '');
     expect(checks.find((t) => t.includes('Stop trading tested'))).toContain('Not enough data yet');
@@ -223,15 +222,8 @@ describe('LiveStageCard', () => {
   it('walks Practice in place of Broker paper and asks the exchange about each order type', async () => {
     // REQ-LEAD-COIN-18: Kraken has no paper account
     const el = await render(true, PRACTICE);
-    const steps = [...el.querySelectorAll('.step-name')].map((s) => s.textContent);
-    expect(steps).toEqual([
-      'Simulated',
-      'Broker read-only',
-      'Practice',
-      'Real money, small',
-      'Real money, full',
-    ]);
-    expect(el.querySelector('.step[aria-current="step"]')?.textContent).toContain('Practice');
+    // The page above shows the ladder itself (going-live.page.spec.ts).
+    expect(el.querySelector('.panel-head')!.textContent).toContain('Practice');
     const rows = () =>
       [...el.querySelectorAll('[data-testid="order-checks"] li')].map((li) => li.textContent ?? '');
     expect(rows()[0]).toContain('Not asked yet');
@@ -329,9 +321,7 @@ describe('LiveStageCard', () => {
     });
     await tick();
     fixture.detectChanges();
-    expect(el.querySelector('.step[aria-current="step"]')?.textContent).toContain(
-      'Real money, small',
-    );
+    expect(el.querySelector('.panel-head')!.textContent).toContain('Real money, small');
     // Every page that stamps PAPER or LIVE from the portfolio list hears of it.
     expect(stageMoved).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ portfolio_id: 'pf_live', stage: 'live_small', real_money: true }),

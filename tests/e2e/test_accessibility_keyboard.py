@@ -19,7 +19,6 @@ from tests.e2e.stack import Stack
 from tests.e2e.test_accessibility import (
     ADMIN_PAGES,
     SIGNED_OUT_PAGES,
-    _expect_live_settings_refusals,
     _settle,
     _trader_pages,
     is_live,
@@ -56,14 +55,12 @@ def test_tab_walks_every_signed_out_page(browse):
 
 def test_tab_walks_every_admin_page(browse, stack: Stack):
     visit = browse(stack.admin)
-    _expect_live_settings_refusals(visit)
     found = _walk(visit, ADMIN_PAGES, "admin")
     assert not found, report(found)
 
 
 def test_tab_walks_every_trader_page(browse, stack: Stack):
     visit = browse(stack.trader)
-    _expect_live_settings_refusals(visit)
     found = _walk(visit, _trader_pages(stack), "trader")
     assert not found, report(found)
 

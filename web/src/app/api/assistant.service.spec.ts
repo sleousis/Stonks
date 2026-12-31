@@ -43,10 +43,10 @@ describe('AssistantService', () => {
   });
   afterEach(() => controller.verify());
 
-  it('keeps `enabled` for the feature flags (configured)', async () => {
+  it('reads the raw status view', async () => {
     const done = svc.status();
     (await nextRequest(controller, '/api/assistant/status')).flush(STATUS_JSON);
-    expect((await done).enabled).toBe(true);
+    expect((await done).configured).toBe(true);
   });
 
   it('CHAT-SAFE-6 and CHAT-FAIL-2: maps the status view for the page and reads it quietly', async () => {

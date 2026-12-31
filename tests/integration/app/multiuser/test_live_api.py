@@ -73,7 +73,10 @@ def test_account_profile_round_trip(app, client, settings, people):
     alice = people["alice"]["headers"]
     pid = _portfolio(settings, people["alice"], "Live")
     url = f"/api/portfolios/{pid}/live/account-profile"
-    assert client.get(url, headers=alice).status_code == 404
+    # None saved yet is an answer, not a failure; somebody else's portfolio is one.
+    unset = client.get(url, headers=alice)
+    assert (unset.status_code, unset.json()) == (200, None)
+    assert client.get(url, headers=people["bob"]["headers"]).status_code == 404
     allow_step_up(app)
     short_on_cash = {"jurisdiction": "us", "account_type": "cash", "allow_short": True}
     assert client.put(url, json=short_on_cash, headers=alice).status_code == 422

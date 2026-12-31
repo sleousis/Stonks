@@ -120,7 +120,6 @@ NO_BROKER_PAGES = (
 def test_every_page_works_with_no_broker(browse, stack, viewport):
     """No page shows a broker error, or any error, to someone without one."""
     v: Visit = browse(stack.trader)
-    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     trouble: dict[str, str] = {}
     for path in NO_BROKER_PAGES:
         page = v.go(path)
@@ -156,6 +155,7 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
     expect(page.locator("#new-name")).to_have_value(name)
     page.get_by_role("button", name="Create draft").click()
     page.get_by_role("tab", name=re.compile("Test")).click()
+    page.locator("app-draft-test details.others > summary").click()
     # The starter set fills the field: clear it, then add ours.
     page.locator("app-draft-test").get_by_role("button", name="Clear all").click()
     add_tickers(page.locator("#t-tickers-input"), ["AAA.US", "BBB.US", "CCC.US"])

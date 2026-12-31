@@ -2,7 +2,12 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
-import { approveTickets, getTicketSummary, listTickets, rejectTicket } from './generated/sdk.gen';
+import {
+  approveTickets,
+  getTicketSummary,
+  listTickets,
+  rejectTicket,
+} from './generated/sdk/orders.gen';
 import type { TicketView } from './generated/types.gen';
 
 export type { TicketSummary, TicketView } from './generated/types.gen';
