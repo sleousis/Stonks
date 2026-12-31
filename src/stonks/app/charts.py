@@ -242,12 +242,16 @@ class ChartService:
         end: date | None = None,
         limit: int = DEFAULT_CHART_BARS,
         strategy_id: str | None = None,
+        live: bool = True,
         now: datetime | None = None,
     ) -> ChartView:
         """``portfolio_id`` must already be resolved against the caller
-        (or ``None`` for no fills). ``now`` (default the clock) is when the
-        freshness is judged."""
-        series = self._market.bars(ticker, interval=interval, start=start, end=end, limit=limit)
+        (or ``None`` for no fills). ``live``: the caller may see the minutes
+        the live stream wrote (``MarketDataService.bars``). ``now`` (default
+        the clock) is when the freshness is judged."""
+        series = self._market.bars(
+            ticker, interval=interval, start=start, end=end, limit=limit, live=live
+        )
         facts = self._facts(ticker)
         first = series.bars[0].timestamp if series.bars else None
         last = series.bars[-1].timestamp if series.bars else None

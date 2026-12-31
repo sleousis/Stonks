@@ -6,7 +6,7 @@
 </app-page-header>
 
 @if (quote(); as q) {
-  <p class="quote" [attr.aria-label]="'Last close and change' | t">
+  <p class="quote" [attr.aria-label]="'Latest price and change' | t">
     <span class="price headline-figure"
       >{{ q.money }}<span class="minor">{{ q.cents }}</span></span
     >
@@ -22,6 +22,7 @@
         <span class="change-label">{{ q.rangeLabel }}</span></span
       >
     }
+    <app-live-price class="price-age" part="age" [ticker]="symbol()" />
   </p>
 }
 

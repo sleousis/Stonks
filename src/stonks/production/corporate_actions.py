@@ -74,6 +74,7 @@ from stonks.core.corporate_actions import CorporateAction, CorporateActions, Div
 from stonks.core.types import Portfolio
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.logging import get_logger
+from stonks.production.asked_price import ASKED_KEY
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.store.bars import prices_relation
 from stonks.store.corporate_actions import (
@@ -615,10 +616,19 @@ def adjust_orders_for_splits(
 def _stop_rescale(state: SqliteState, ratio: float) -> tuple[str, list[float]]:
     """The ``stop_price`` part of a split's order update (migration 028): a
     working stop (a protective stop, roadmap 19.10) moves with the shares.
-    So does the arrival quote its fills are judged against (migration 144)."""
+    So does the arrival quote its fills are judged against (migration 144),
+    and the limit the person asked for (``production.asked_price``)."""
     known = {r["name"] for r in state.sql("SELECT name FROM pragma_table_info('orders')")}
     moved = [c for c in ("stop_price", "arrival_bid", "arrival_ask") if c in known]
-    return "".join(f", {c} = {c} / ?" for c in moved), [ratio] * len(moved)
+    sql, args = "".join(f", {c} = {c} / ?" for c in moved), [ratio] * len(moved)
+    if "decision_context_json" in known:
+        ctx, path = "decision_context_json", f"'$.{ASKED_KEY}.limit_price'"
+        sql += (
+            f", {ctx} = CASE WHEN json_valid({ctx}) AND json_extract({ctx}, {path}) IS NOT NULL"
+            f" THEN json_set({ctx}, {path}, json_extract({ctx}, {path}) / ?) ELSE {ctx} END"
+        )
+        args.append(ratio)
+    return sql, args
 
 
 def _rescale_fills(

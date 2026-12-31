@@ -20,6 +20,8 @@ import type { ChartFillView, ChartSignalView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
+import { LivePricesService } from '../../core/live/live-prices.service';
+import { LivePrice } from '../../shared/ui/live-price';
 import { PriceChart } from '../../shared/chart/price-chart';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -101,6 +103,7 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
     GuardedSection,
     RouterLink,
     PageHeader,
+    LivePrice,
     PriceChart,
     TimeSeriesChart,
     DataTable,
@@ -264,18 +267,22 @@ export class ChartPage {
     const d = this.data();
     return d ? chartSummary(this.symbol(), this.chart.value()!, d) : null;
   });
-  /** The last close as traded, and what a share made over the last session and
-   * over the range, splits and dividends counted. */
+  private readonly latest = inject(LivePricesService).of(this.symbol);
+  /** The latest price with the day's change, and what a share made over the
+   * range up to the last close, splits and dividends counted. */
   protected readonly quote = computed(() => {
     const candles = this.data()?.candles ?? [];
     const last = candles.at(-1);
     if (!last) return null;
     const prev = candles.at(-2);
     const view = this.chart.value()!;
-    const data = this.data()!;
-    const range = shownRange(data, this.span().months);
+    const range = shownRange(this.data()!, this.span().months);
     const start = formatDate(range?.start);
-    const [money, cents] = splitMoney(formatPrice(last.close, this.data()?.currency));
+    const now = this.latest();
+    // A price newer than the last close leads, with its change since then.
+    const fresh = now !== null && now.state !== 'close' && now.change !== null;
+    const price = fresh ? now.price : last.close;
+    const [money, cents] = splitMoney(formatPrice(price, this.data()?.currency));
     // The previous session's close on the ticker's own exchange (REQ-UX-DATA-4):
     // while the newest session is open the change runs "since" that close.
     const since = this.chart.hasValue() ? this.chart.value().day_change_since : null;
@@ -284,10 +291,12 @@ export class ChartPage {
       cents,
       whole: range?.whole ?? false,
       start,
-      day: prev ? shareReturn(view, prev.time, last.time) : null,
-      dayLabel: since
-        ? t('since {time}', { time: `${formatWeekday(since)} ${formatTime(since)}` })
-        : t('last session'),
+      day: fresh ? now.change : prev ? shareReturn(view, prev.time, last.time) : null,
+      dayLabel: fresh
+        ? t('since the last close')
+        : since
+          ? t('since {time}', { time: `${formatWeekday(since)} ${formatTime(since)}` })
+          : t('last session'),
       range: candles.length > 1 && range ? shareReturn(view, range.start, last.time) : null,
       rangeLabel: range?.whole
         ? t('over {range}, dividends in', { range: t(this.span().label) })

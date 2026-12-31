@@ -244,6 +244,55 @@ def test_the_default_budget_fits_between_the_job_and_the_tick():
 SLOT = ("screen_alerts", "tick")
 
 
+# ---- drop-outs (REQ-UNIV-SALRT-6, REQ-NOTIF-SCREEN-7) -----------------------------------
+
+
+def _drop_outs_on(state, sid="scr_1"):
+    state.execute("UPDATE screen_alerts SET notify_dropped = 1 WHERE screen_id = ?", [sid])
+
+
+def test_names_that_left_are_told_only_when_the_alert_asks(state, owner):
+    _screen(state, owner)
+    _screen(state, owner, sid="scr_2", name="Told")
+    _drop_outs_on(state, "scr_2")
+    runner = Runner([["AAA.US", "BBB.US"]] * 2 + [["AAA.US"]] * 2)
+    sent: list[Event] = []
+    run_screen_alerts(state, as_of=date(2026, 9, 25), run=runner, publish=sent.append, now=NOW)
+    out = run_screen_alerts(state, as_of=MONDAY, run=runner, publish=sent.append, now=NOW)
+    assert (out.fired, len(sent)) == (1, 1)
+    [event] = sent
+    assert event.title == "1 name left Told"
+    assert event.body.startswith("BBB.US no longer matches. 1 match in all.")
+    assert event.deep_link is not None and event.deep_link.startswith(
+        "/charts/BBB.US?alert=screen."
+    )
+    [row] = state.sql("SELECT screen_id, tickers_json, dropped_json FROM screen_alert_events")
+    assert tuple(row) == ("scr_2", "[]", '["BBB.US"]')
+
+
+def test_new_names_and_drop_outs_are_one_notification(state, owner):
+    _screen(state, owner)
+    _drop_outs_on(state)
+    runner = Runner([["AAA.US", "BBB.US", "CCC.US"], ["AAA.US", "DDD.US"]])
+    sent: list[Event] = []
+    run_screen_alerts(state, as_of=date(2026, 9, 25), run=runner, publish=sent.append, now=NOW)
+    run_screen_alerts(state, as_of=MONDAY, run=runner, publish=sent.append, now=NOW)
+    [event] = sent
+    assert event.title == "Cheap: 1 new name, 2 left"
+    assert "DDD.US now match. BBB.US, CCC.US no longer match. 2 match in all." in event.body
+    assert event.deep_link is not None and event.deep_link.startswith("/charts/DDD.US")
+
+
+def test_a_first_run_has_no_drop_outs_and_a_failed_run_loses_none(state, owner):
+    _screen(state, owner)
+    _drop_outs_on(state)
+    runner = Runner([["AAA.US"], RuntimeError("lake"), []])
+    sent: list[Event] = []
+    for day in (24, 25, 28):
+        run_screen_alerts(state, as_of=date(2026, 9, day), run=runner, publish=sent.append, now=NOW)
+    assert [e.title for e in sent] == ["1 name left Cheap"]
+
+
 # ---- holidays, failures, roles (REQ-NOTIF-SCREEN-6, -9, REQ-UNIV-SALRT-9, -10) -----------
 
 #: 2026-11-26 is Thanksgiving, a Thursday the NYSE is closed.

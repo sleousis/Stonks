@@ -8,6 +8,7 @@ import {
   deleteScreenAlert,
   getScreen,
   getScreenJobResult,
+  getScreenMetricRanges,
   listScreenAlertEvents,
   listScreenAlerts,
   listScreenMetrics,
@@ -21,6 +22,7 @@ import {
   updateScreen,
 } from './generated/sdk.gen';
 import type {
+  MetricRangesRequest,
   SavedScreenCreate,
   SavedScreenUpdate,
   ScreenAlertSet,
@@ -47,6 +49,14 @@ export class ScreenerService {
   /** How many candidates the screen has, and whether to run it as a job. */
   size(body: ScreenRunRequest) {
     return unwrap(sizeScreen({ body }));
+  }
+
+  /**
+   * The lowest and highest value of each metric among the screen's
+   * candidates. Silent: it is a hint, and a failed one shows nothing.
+   */
+  ranges(body: MetricRangesRequest) {
+    return unwrap(getScreenMetricRanges({ body, headers: SILENT_HEADERS }));
   }
 
   /** Queue a large screen as a background job; follow it with JobsService.track(). */
@@ -88,7 +98,7 @@ export class ScreenerService {
     return unwrap(saveScreenAsUniverse({ body, headers: SILENT_HEADERS }));
   }
 
-  /** Your screen alerts: which saved screens notify you about new names. */
+  /** Your screen alerts: which saved screens notify you, and about what. */
   alerts() {
     return allItems((query) => unwrap(listScreenAlerts({ query })));
   }
@@ -103,7 +113,7 @@ export class ScreenerService {
     return unwrap(deleteScreenAlert({ path: { screen_id: screenId } }));
   }
 
-  /** When your screens found new names, newest first. */
+  /** When your screens found new names, or lost some, newest first. */
   alertEvents(query: { limit?: number; offset?: number; screen_id?: string | null } = {}) {
     return unwrap(listScreenAlertEvents({ query }));
   }

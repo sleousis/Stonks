@@ -70,7 +70,7 @@ describe('StrategyRules (REQ-FLOW-MIG-3)', () => {
     await settle();
     expect(el.querySelector('.block h3')!.textContent).toContain('Buy when');
     expect(el.querySelector('div.block')!.textContent).toContain(
-      '“How hard it fell or rose” is under 30',
+      '“RSI (0 to 100)” is under 30',
     );
   });
 

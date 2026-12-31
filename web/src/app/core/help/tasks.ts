@@ -58,7 +58,7 @@ export const HELP_GUIDES: Record<HelpGuideId, HelpGuide> = {
     id: 'approve',
     title: msg('Approve or reject a trade'),
     summary: msg(
-      'A portfolio on Approve each trade asks you before every order. Nothing goes to the broker until you approve it.',
+      'A portfolio on Approve each trade asks you before every order. Nothing is sent until you approve it.',
     ),
     steps: [
       msg('Open Orders, Approvals. The count on Orders shows how many tickets wait.'),

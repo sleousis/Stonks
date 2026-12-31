@@ -1258,7 +1258,7 @@ class DuckDBLake:
         """The streamed bars of a series inside ``[start, end]`` (naive UTC)
         that the vendor's final bars have not replaced yet, with what their
         volume covers: ``full``, ``venue`` or ``none`` (REQ-LEAD-LIVE-11)."""
-        if not self._has_table(_stream_bars.TABLE):
+        if not self.has_stream_bars():
             return {}
         return _stream_bars.coverage(self.con, ticker, interval.code, start, end)
 
@@ -1302,6 +1302,11 @@ class DuckDBLake:
         span = self.bar_spans([ticker], interval).get(ticker)
         if span is not None:
             _writes.label_series(self.con, ticker, interval.code, *span, basis)
+
+    def has_stream_bars(self) -> bool:
+        """Whether the lake records which bars the stream wrote (lake
+        migration 046)."""
+        return self._has_table(_stream_bars.TABLE)
 
     def bar_writes(self, tickers: Iterable[str]) -> pd.DataFrame:
         """Every source that wrote a series of ``tickers``, newest write
@@ -1414,12 +1419,18 @@ class DuckDBLake:
 
         Target must be a strictly coarser interval than source (the whole
         point of aggregation is upsampling duration).
+
+        A bar that would hold a minute of the live stream waits for the
+        vendor's final minutes, so a live price never becomes a daily close
+        (REQ-LEAD-LIVE-7).
         """
         if target.seconds <= source.seconds:
             raise ValueError(
                 f"target interval {target.code} must be coarser than source {source.code}"
             )
-        added = self._bars.aggregate(ticker, source, target)
+        added = self._bars.aggregate(
+            ticker, source, target, skip=self._live_buckets(ticker, source, target)
+        )
         span = "SELECT MIN(timestamp), MAX(timestamp) FROM "
         read = self.con.execute(span + self.bars_for([ticker], source)).fetchone()
         built = self.con.execute(span + self.bars_for([ticker], target)).fetchone()
@@ -1430,6 +1441,18 @@ class DuckDBLake:
                 _writes.WriteTag(f"aggregate:{source.code}"),
             )
         return added
+
+    def _live_buckets(self, ticker: str, source: Interval, target: Interval) -> list[datetime]:
+        """The ``target`` bars that hold a streamed ``source`` bar."""
+        if not source.is_intraday or not self.has_stream_bars():
+            return []
+        rows = self.con.execute(
+            f"SELECT DISTINCT time_bucket({target.duckdb_interval}, timestamp)"
+            f" FROM {_stream_bars.TABLE} WHERE ticker = ? AND interval = ? ORDER BY 1",
+            [ticker, source.code],
+        ).fetchall()
+        # a day's bucket comes back as a date
+        return [r[0] if isinstance(r[0], datetime) else day_start(r[0]) for r in rows]
 
     # ---- prices (back-compat shim over daily bars) -------------------------
 

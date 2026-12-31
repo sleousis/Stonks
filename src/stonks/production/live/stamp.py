@@ -27,6 +27,9 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.production.live.stamp")
 
 StampLabel = Literal["PAPER", "LIVE"]
+#: Where a book's orders go: a real account, a broker's paper account, or
+#: nowhere (a simulated book, or one whose broker is disconnected).
+SendsTo = Literal["broker", "broker_paper", "none"]
 #: The four modes as API strings (a Literal, so OpenAPI lists them).
 ModeName = Literal["notify", "paper", "approve", "auto"]
 
@@ -75,6 +78,20 @@ class BookStamps:
     def get(self, portfolio_id: str, strategy_id: str | None = None) -> BookStamp:
         live = self.live(portfolio_id)
         return BookStamp(portfolio_id, self._mode(portfolio_id, strategy_id, live).value, live)
+
+    def sends_to(self, portfolio_id: str) -> SendsTo:
+        """Where an approved order of the book goes. ``broker`` when it
+        cannot be read: the words never promise less than real money."""
+        if self.live(portfolio_id):
+            return "broker"
+        from stonks.production.portfolio_broker import trades_at_broker
+
+        try:
+            at_broker = trades_at_broker(self._state, self._settings, portfolio_id)
+        except Exception as exc:
+            _log.warning("live.stamp.broker_unknown", portfolio_id=portfolio_id, error=str(exc))
+            return "broker"
+        return "broker_paper" if at_broker else "none"
 
     def _read_live(self, portfolio_id: str) -> bool:
         from stonks.production.live.real_money import portfolio_trades_real_money

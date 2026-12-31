@@ -8,6 +8,7 @@ import {
   formatPercent,
   formatPrice,
   formatQuantity,
+  roundPrice,
 } from './format';
 
 describe('how figures are shown (docs/design/figures.md)', () => {
@@ -21,6 +22,15 @@ describe('how figures are shown (docs/design/figures.md)', () => {
     expect([currencyDigits('EUR'), currencyDigits('JPY'), currencyDigits('KWD')]).toEqual([
       2, 0, 3,
     ]);
+  });
+
+  it('rounds a price to type so that it still meets the exact close (REQ-EXEC-MAN-21)', () => {
+    expect(roundPrice(39.954, 'USD', 'up')).toBe(39.96);
+    expect(roundPrice(39.949, 'USD', 'up')).toBe(39.95);
+    expect(roundPrice(39.956, 'USD', 'down')).toBe(39.95);
+    expect(roundPrice(25.1, 'USD', 'up')).toBe(25.1);
+    expect(roundPrice(1234.2, 'JPY', 'up')).toBe(1235);
+    expect(roundPrice(0.0123456, 'USD', 'up')).toBeGreaterThanOrEqual(0.0123456);
   });
 
   it('never guesses a currency (REQ-UX-MONEY-10)', () => {
