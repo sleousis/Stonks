@@ -531,7 +531,7 @@ function likenessText(n: BenchNearView): string {
 /** The fields every score column shares. */
 function score(value: (r: BenchRowView) => number | null | undefined) {
   return {
-    align: 'end' as const,
+    format: 'score' as const,
     tone: true,
     help: false as const,
     value,
