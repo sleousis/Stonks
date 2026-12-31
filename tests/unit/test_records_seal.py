@@ -460,6 +460,28 @@ def test_a_correction_whose_old_figures_were_edited_is_caught(state):
     assert any(p.seq == entry.seq for p in result.problems)
 
 
+def test_a_corrected_session_whose_entry_is_gone_is_reported(state):
+    record = _declare(state)
+    _week(state)
+    seal_due(state, record.id, date(2027, 1, 7), clock=LATER)
+    _snapshot(state, "2027-01-06", 10_250.0, taken_at="2027-01-09T09:00:00Z")
+    add_correction(state, record.id, date(2027, 1, 6), reason="restated", clock=LATER)
+    _drop_guards(state)
+    for table in ("record_private", "record_public"):
+        state.execute(f"DELETE FROM {table} WHERE record_id = ? AND seq = 2", [record.id])
+    _snapshot(state, "2027-01-06", 10_200.0, taken_at="2027-01-10T09:00:00Z")
+    changed = verify_record(state, record.id)
+    assert any(
+        p.kind == "changed" and "the ledger of 2027-01-06" in p.detail for p in changed.problems
+    )
+    assert any(p.kind == "removed" for p in changed.problems)
+
+    # the session leaves the ledger as well
+    state.execute("DELETE FROM portfolio_snapshots WHERE as_of = '2027-01-06'")
+    gone = verify_record(state, record.id)
+    assert any("holds no session 2027-01-06" in p.detail for p in gone.problems)
+
+
 # ---- REQ-LEAD-SEAL-8: splits and a corrected dividend -------------------------------------
 
 

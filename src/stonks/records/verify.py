@@ -211,17 +211,19 @@ def verify_record(state: SqliteState, record_id: str) -> VerifyResult:
 
     # 5. the facts that count now against the ledger
     for session, facts in effective.items():
+        # None: only a correction is left, its session's own entry is gone
+        seq_of = session_seq.get(session)
         now = session_facts(
             state, record.portfolio_id, date.fromisoformat(session), record.versions
         )
         if now is None:
-            flag(session, "added", f"the ledger holds no session {session}", session_seq[session])
+            flag(session, "added", f"the ledger holds no session {session}", seq_of)
         elif canonical(now) != canonical(facts):
             flag(
                 session,
                 "changed",
                 f"the ledger of {session} differs from the seal and no correction was sealed",
-                session_seq[session],
+                seq_of,
             )
     if last_session is not None:
         for day in ledger_sessions(state, record.portfolio_id):
