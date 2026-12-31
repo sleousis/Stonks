@@ -122,7 +122,7 @@ def shared_clock(bars: Mapping[str, TickerBars]) -> SharedClock:
 
 
 def _weekend_share(stamps: pd.DatetimeIndex) -> float:
-    return float((np.asarray(stamps.dayofweek) >= 5).mean())
+    return float((np.asarray(stamps.day_of_week) >= 5).mean())
 
 
 def forward_returns_on(

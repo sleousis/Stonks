@@ -117,7 +117,7 @@ def test_every_name_is_scored_on_every_shared_date(mixed):
         FACTOR, mixed, PanelRequest(universe, START, END), TearSheetOptions(horizons=(5,))
     )
     days = pd.DatetimeIndex([d for d, _ in sheet.ic_series])
-    assert (days.dayofweek < 5).all()
+    assert (days.day_of_week < 5).all()
     # all but the first date, which has no bar three bars before it
     assert sheet.coverage > 0.97
     # a year of the shared clock is a year of the stocks' sessions
@@ -228,7 +228,7 @@ def test_the_years_before_the_first_stock_are_kept():
     assert clock.mixed
     assert clock.stamps[0] == pd.Timestamp("2024-01-01")
     later = clock.stamps[clock.stamps >= "2024-04-01"]
-    assert (later[later <= "2024-06-28"].dayofweek < 5).all()
+    assert (later[later <= "2024-06-28"].day_of_week < 5).all()
 
 
 def test_a_name_that_did_not_open_in_between_has_no_return():
