@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from stonks.app.factors import FACTOR_TEARSHEET_JOB
+from stonks.app.factors import FACTOR_TEARSHEET_JOB, RANK_TEST_JOB
 from stonks.app.lab import BACKTEST_JOB, LAB_ENSURE_JOB, LAB_RUN_JOB, LAB_SWEEP_JOB
 from stonks.app.lab_verify import VERIFY_JOB
+from stonks.app.ranking_models import RANKING_MODEL_JOB
 from stonks.app.signals import SIGNAL_IC_JOB
 from stonks.app.studio import STUDIO_BACKTEST_JOB, STUDIO_LAB_RUN_JOB
 from stonks.app.studio_lockbox import STUDIO_LOCKBOX_JOB
@@ -23,4 +24,6 @@ def test_lab_job_kinds_name_the_apps_lab_jobs():
         STUDIO_LAB_RUN_JOB,
         STUDIO_LOCKBOX_JOB,
         FACTOR_TEARSHEET_JOB,
+        RANK_TEST_JOB,
+        RANKING_MODEL_JOB,
     } == LAB_JOB_KINDS

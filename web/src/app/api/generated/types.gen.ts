@@ -3382,6 +3382,20 @@ export type BtwView = {
 };
 
 /**
+ * BucketView
+ */
+export type BucketView = {
+    /**
+     * Bucket
+     */
+    bucket: number;
+    /**
+     * Periods
+     */
+    periods: Array<PeriodStatsView>;
+};
+
+/**
  * BulkFailure
  *
  * One item a bulk route could not act on.
@@ -3711,6 +3725,34 @@ export type CapabilitiesView = {
      * Vision
      */
     vision?: boolean;
+};
+
+/**
+ * CapacityView
+ *
+ * The money at which the top bucket's yearly costs double.
+ */
+export type CapacityView = {
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Doubling Cash
+     */
+    doubling_cash?: number | null;
+    /**
+     * Note
+     */
+    note?: string;
+    /**
+     * Tested Cash
+     */
+    tested_cash: number;
+    /**
+     * Tested Cost
+     */
+    tested_cost?: number | null;
 };
 
 /**
@@ -6276,6 +6318,30 @@ export type CursorPageOrderView = {
 };
 
 /**
+ * DailySchedule
+ *
+ * At a time of the person's own day, every day or on chosen days.
+ */
+export type DailySchedule = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Timezone
+     */
+    timezone: string;
+    /**
+     * Type
+     */
+    type?: 'daily';
+    /**
+     * Weekdays
+     */
+    weekdays?: Array<number> | null;
+};
+
+/**
  * DataCoverage
  *
  * Which kinds of data the lake holds at all. Calendars, news,
@@ -8026,7 +8092,7 @@ export type DraftLabRunRequest = {
     /**
      * Survival Tests
      */
-    survival_tests?: Array<'benchmark_relative' | 'cost_stress' | 'cpcv' | 'crisis' | 'cross_instrument' | 'data_snooping' | 'deflated_sharpe' | 'drift' | 'event_study' | 'forecast_skill' | 'lookahead' | 'mc_trades' | 'mcpt' | 'model_vs_equal_weight' | 'oos' | 'pbo' | 'period_stability' | 'permutation' | 'perturbation' | 'plateau' | 'pool_correlation' | 'runs_test' | 'signal_ic' | 'stress' | 'vs_random' | 'walk_forward' | 'walk_forward_mcpt'> | null;
+    survival_tests?: Array<'benchmark_relative' | 'capacity' | 'cost_stress' | 'cpcv' | 'crisis' | 'cross_instrument' | 'data_snooping' | 'deflated_sharpe' | 'drift' | 'event_study' | 'forecast_skill' | 'lookahead' | 'mc_trades' | 'mcpt' | 'model_vs_equal_weight' | 'oos' | 'pbo' | 'period_stability' | 'permutation' | 'perturbation' | 'plateau' | 'pool_correlation' | 'rank_gap' | 'runs_test' | 'signal_ic' | 'stress' | 'vs_random' | 'walk_forward' | 'walk_forward_mcpt'> | null;
     /**
      * Test Options
      */
@@ -10433,6 +10499,16 @@ export type FetchNamesRequest = {
 };
 
 /**
+ * FigureReading
+ */
+export type FigureReading = {
+    /**
+     * Reading
+     */
+    reading: number;
+};
+
+/**
  * FiledFigure
  */
 export type FiledFigure = {
@@ -10518,6 +10594,67 @@ export type FilingPassage = {
      * Text
      */
     text: string;
+};
+
+/**
+ * FilingReviewDraw
+ */
+export type FilingReviewDraw = {
+    /**
+     * Replace
+     */
+    replace?: boolean;
+};
+
+/**
+ * FilingReviewView
+ */
+export type FilingReviewView = {
+    /**
+     * Allowed Misses
+     */
+    allowed_misses: number;
+    /**
+     * Checked
+     */
+    checked: number;
+    /**
+     * Complete
+     */
+    complete: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Figures
+     */
+    figures: number;
+    /**
+     * Filings
+     */
+    filings: Array<ReviewFiling>;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Matched
+     */
+    matched: number;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Read Again
+     */
+    read_again: number;
+    /**
+     * Required
+     */
+    required: number;
+    vendor: VendorShare;
 };
 
 /**
@@ -13761,7 +13898,7 @@ export type IngestStart = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit' | 'estimates';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'europe' | 'statement_audit' | 'estimates';
     /**
      * Markets
      */
@@ -15624,7 +15761,7 @@ export type LabRunRequest = {
     /**
      * Survival Tests
      */
-    survival_tests?: Array<'benchmark_relative' | 'cost_stress' | 'cpcv' | 'crisis' | 'cross_instrument' | 'data_snooping' | 'deflated_sharpe' | 'drift' | 'event_study' | 'forecast_skill' | 'lookahead' | 'mc_trades' | 'mcpt' | 'model_vs_equal_weight' | 'oos' | 'pbo' | 'period_stability' | 'permutation' | 'perturbation' | 'plateau' | 'pool_correlation' | 'runs_test' | 'signal_ic' | 'stress' | 'vs_random' | 'walk_forward' | 'walk_forward_mcpt'> | null;
+    survival_tests?: Array<'benchmark_relative' | 'capacity' | 'cost_stress' | 'cpcv' | 'crisis' | 'cross_instrument' | 'data_snooping' | 'deflated_sharpe' | 'drift' | 'event_study' | 'forecast_skill' | 'lookahead' | 'mc_trades' | 'mcpt' | 'model_vs_equal_weight' | 'oos' | 'pbo' | 'period_stability' | 'permutation' | 'perturbation' | 'plateau' | 'pool_correlation' | 'rank_gap' | 'runs_test' | 'signal_ic' | 'stress' | 'vs_random' | 'walk_forward' | 'walk_forward_mcpt'> | null;
     /**
      * Test Options
      */
@@ -22556,6 +22693,28 @@ export type PageQuarantinedBarView = {
 };
 
 /**
+ * Page[RankingModelView]
+ */
+export type PageRankingModelView = {
+    /**
+     * Items
+     */
+    items: Array<RankingModelView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[RankingSystemView]
  */
 export type PageRankingSystemView = {
@@ -24207,6 +24366,48 @@ export type PeriodReportView = {
      * P&L of the positions open at the period's end, at the latest close.
      */
     unrealised: number | null;
+};
+
+/**
+ * PeriodStatsView
+ */
+export type PeriodStatsView = {
+    /**
+     * Costs
+     */
+    costs?: number | null;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Excess Benchmark
+     */
+    excess_benchmark?: number | null;
+    /**
+     * Excess Universe
+     */
+    excess_universe?: number | null;
+    /**
+     * Names
+     */
+    names?: number | null;
+    /**
+     * Period
+     */
+    period: 'whole' | 'first_half' | 'second_half';
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Turnover
+     */
+    turnover?: number | null;
+    /**
+     * Yearly Return
+     */
+    yearly_return?: number | null;
 };
 
 /**
@@ -28733,6 +28934,211 @@ export type RankLeaf = {
 };
 
 /**
+ * RankPartView
+ *
+ * One factor's part of a name's score.
+ */
+export type RankPartView = {
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Direction
+     */
+    direction: string;
+    /**
+     * Factor
+     */
+    factor: string;
+    /**
+     * Filing Date
+     */
+    filing_date?: string | null;
+    /**
+     * Grade
+     */
+    grade?: string | null;
+    /**
+     * Groups
+     */
+    groups: Array<string>;
+    /**
+     * Place
+     */
+    place?: number | null;
+    /**
+     * Points
+     */
+    points: number;
+    /**
+     * Rank
+     */
+    rank: number;
+    /**
+     * Ranked
+     */
+    ranked: number;
+    /**
+     * Score Part
+     */
+    score_part: number;
+    /**
+     * Share
+     */
+    share: number;
+    /**
+     * Statements
+     */
+    statements?: Array<string>;
+    /**
+     * Value
+     */
+    value?: number | null;
+    /**
+     * Weight
+     */
+    weight: number;
+    /**
+     * Whole Universe
+     */
+    whole_universe?: boolean;
+};
+
+/**
+ * RankTestRequest
+ *
+ * A rank test (REQ-LEAD-RANK-7): the factor's names in buckets on each
+ * decision bar, each bucket a book with the backtest's costs.
+ */
+export type RankTestRequest = {
+    /**
+     * Benchmark
+     */
+    benchmark?: string;
+    /**
+     * Cash
+     */
+    cash?: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Every Bars
+     */
+    every_bars?: number;
+    /**
+     * Factor
+     */
+    factor: string;
+    /**
+     * Interval
+     */
+    interval?: string;
+    /**
+     * Min Names
+     */
+    min_names?: number;
+    /**
+     * N Buckets
+     */
+    n_buckets?: 5 | 10 | 20;
+    /**
+     * Record
+     */
+    record?: boolean;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Universe
+     */
+    universe?: Array<string> | null;
+    /**
+     * Universe Id
+     */
+    universe_id?: string | null;
+};
+
+/**
+ * RankTestView
+ *
+ * :class:`stonks.lab.rank_test.RankTestResult`; NaN is null.
+ */
+export type RankTestView = {
+    /**
+     * Benchmark
+     */
+    benchmark?: string | null;
+    /**
+     * Benchmark Return
+     */
+    benchmark_return?: {
+        [key: string]: number | null;
+    };
+    /**
+     * Buckets
+     */
+    buckets?: Array<BucketView>;
+    capacity?: CapacityView | null;
+    /**
+     * Lockbox Start
+     */
+    lockbox_start?: string | null;
+    /**
+     * N Buckets
+     */
+    n_buckets: number;
+    /**
+     * N Decisions
+     */
+    n_decisions: number;
+    /**
+     * Note
+     */
+    note?: string;
+    /**
+     * Spread
+     */
+    spread?: {
+        [key: string]: number | null;
+    };
+    /**
+     * Status
+     */
+    status: 'ok' | 'n/a';
+    /**
+     * Top Bucket
+     */
+    top_bucket?: number;
+    /**
+     * Trials
+     */
+    trials?: number | null;
+    /**
+     * Universe
+     */
+    universe?: Array<PeriodStatsView>;
+    /**
+     * Universe Id
+     */
+    universe_id?: string | null;
+    /**
+     * Window
+     */
+    window?: [
+        string,
+        string
+    ];
+};
+
+/**
  * RankedName
  */
 export type RankedName = {
@@ -28752,6 +29158,242 @@ export type RankedName = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * RankingExplainRequest
+ */
+export type RankingExplainRequest = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Universe
+     */
+    universe?: Array<string> | null;
+    /**
+     * Universe Id
+     */
+    universe_id?: string | null;
+};
+
+/**
+ * RankingExplainView
+ */
+export type RankingExplainView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Average
+     */
+    average?: number | null;
+    /**
+     * Missing Factors
+     */
+    missing_factors: number;
+    /**
+     * Parts
+     */
+    parts: Array<RankPartView>;
+    /**
+     * Rank
+     */
+    rank?: number | null;
+    /**
+     * Ranked
+     */
+    ranked: number;
+    /**
+     * Ranking Id
+     */
+    ranking_id: string;
+    /**
+     * Score
+     */
+    score?: number | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * RankingHistoryView
+ */
+export type RankingHistoryView = {
+    /**
+     * Current
+     */
+    current: number;
+    /**
+     * Ranking Id
+     */
+    ranking_id: string;
+    /**
+     * Used By
+     */
+    used_by: Array<RankingUseView>;
+    /**
+     * Versions
+     */
+    versions: Array<RankingVersionView>;
+};
+
+/**
+ * RankingModelCreate
+ */
+export type RankingModelCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    recipe: RankingModelRecipe;
+};
+
+/**
+ * RankingModelRecipe
+ *
+ * What a ranking model learns from, and when it is trained.
+ */
+export type RankingModelRecipe = {
+    /**
+     * Every Months
+     */
+    every_months?: number;
+    /**
+     * Factors
+     */
+    factors: string;
+    /**
+     * First Cutoff
+     */
+    first_cutoff: string;
+    /**
+     * Horizon Bars
+     */
+    horizon_bars?: number;
+    /**
+     * Last Cutoff
+     */
+    last_cutoff: string;
+    /**
+     * Learning Rate
+     */
+    learning_rate?: number;
+    /**
+     * Max Iter
+     */
+    max_iter?: number;
+    /**
+     * Max Leaf Nodes
+     */
+    max_leaf_nodes?: number;
+    /**
+     * Min Samples Leaf
+     */
+    min_samples_leaf?: number;
+    /**
+     * Sample Step
+     */
+    sample_step?: number;
+    /**
+     * Seed
+     */
+    seed?: number;
+    /**
+     * Train Years
+     */
+    train_years?: number;
+    /**
+     * Universe
+     */
+    universe?: Array<string> | null;
+    /**
+     * Universe Id
+     */
+    universe_id?: string | null;
+};
+
+/**
+ * RankingModelTrain
+ */
+export type RankingModelTrain = {
+    /**
+     * Through
+     */
+    through?: string | null;
+};
+
+/**
+ * RankingModelVersionView
+ */
+export type RankingModelVersionView = {
+    /**
+     * Data End
+     */
+    data_end: string;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Names
+     */
+    names?: number | null;
+    /**
+     * Rows
+     */
+    rows?: number | null;
+    /**
+     * Status
+     */
+    status: 'ready' | 'failed';
+    /**
+     * Train Start
+     */
+    train_start: string;
+    /**
+     * Usable From
+     */
+    usable_from: string;
+};
+
+/**
+ * RankingModelView
+ */
+export type RankingModelView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    recipe: RankingModelRecipe;
+    /**
+     * Untrained
+     */
+    untrained: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Versions
+     */
+    versions: Array<RankingModelVersionView>;
 };
 
 /**
@@ -28796,6 +29438,10 @@ export type RankingScoresView = {
      * Unscored
      */
     unscored: Array<string>;
+    /**
+     * Version
+     */
+    version?: number;
 };
 
 /**
@@ -28829,10 +29475,14 @@ export type RankingSpecOutput = {
  */
 export type RankingSystemCreate = {
     /**
+     * Copy Of
+     */
+    copy_of?: string | null;
+    /**
      * Name
      */
     name: string;
-    spec: RankingSpecInput;
+    spec?: RankingSpecInput | null;
 };
 
 /**
@@ -28866,11 +29516,62 @@ export type RankingSystemView = {
      * Name
      */
     name: string;
+    /**
+     * Origin Id
+     */
+    origin_id: string;
     spec: RankingSpecOutput;
     /**
      * Updated At
      */
     updated_at: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * RankingUseView
+ *
+ * A strategy that holds one version of a ranking system.
+ */
+export type RankingUseView = {
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Strategy Name
+     */
+    strategy_name: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * RankingVersionView
+ */
+export type RankingVersionView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Factor Count
+     */
+    factor_count: number;
+    spec: RankingSpecOutput;
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -30327,6 +31028,86 @@ export type ReturnFigure = {
      * The return, 0.05 = +5%.
      */
     value: number;
+};
+
+/**
+ * ReviewFigure
+ */
+export type ReviewFigure = {
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Document Value
+     */
+    document_value?: number | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Later Value
+     */
+    later_value?: number | null;
+    /**
+     * Line Item
+     */
+    line_item: string;
+    /**
+     * Matches
+     */
+    matches?: boolean | null;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Period Start
+     */
+    period_start?: string | null;
+    /**
+     * Readings
+     */
+    readings?: number;
+    /**
+     * Stored Value
+     */
+    stored_value?: number | null;
+    /**
+     * Unit
+     */
+    unit: string;
+};
+
+/**
+ * ReviewFiling
+ */
+export type ReviewFiling = {
+    /**
+     * Accession Number
+     */
+    accession_number: string;
+    /**
+     * Document Url
+     */
+    document_url: string;
+    /**
+     * Figures
+     */
+    figures: Array<ReviewFigure>;
+    /**
+     * Filing Date
+     */
+    filing_date?: string | null;
+    /**
+     * Form
+     */
+    form?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
 };
 
 /**
@@ -31839,6 +32620,12 @@ export type ScreenSpec = {
      */
     min_price?: number | null;
     /**
+     * Rankings
+     */
+    rankings?: {
+        [key: string]: string;
+    };
+    /**
      * Sectors
      */
     sectors?: Array<string> | null;
@@ -32167,6 +32954,30 @@ export type ServiceLevelsView = {
      * Window Days
      */
     window_days: number;
+};
+
+/**
+ * SessionSchedule
+ *
+ * Around the open or the close of an exchange, on its trading days.
+ */
+export type SessionSchedule = {
+    /**
+     * Anchor
+     */
+    anchor?: 'open' | 'close';
+    /**
+     * Calendar
+     */
+    calendar: string;
+    /**
+     * Offsetminutes
+     */
+    offsetMinutes?: number;
+    /**
+     * Type
+     */
+    type?: 'session';
 };
 
 /**
@@ -35804,7 +36615,7 @@ export type SweepRequest = {
     /**
      * Survival Tests
      */
-    survival_tests?: Array<'benchmark_relative' | 'cost_stress' | 'cpcv' | 'crisis' | 'cross_instrument' | 'data_snooping' | 'deflated_sharpe' | 'drift' | 'event_study' | 'forecast_skill' | 'lookahead' | 'mc_trades' | 'mcpt' | 'model_vs_equal_weight' | 'oos' | 'pbo' | 'period_stability' | 'permutation' | 'perturbation' | 'plateau' | 'pool_correlation' | 'runs_test' | 'signal_ic' | 'stress' | 'vs_random' | 'walk_forward' | 'walk_forward_mcpt'> | null;
+    survival_tests?: Array<'benchmark_relative' | 'capacity' | 'cost_stress' | 'cpcv' | 'crisis' | 'cross_instrument' | 'data_snooping' | 'deflated_sharpe' | 'drift' | 'event_study' | 'forecast_skill' | 'lookahead' | 'mc_trades' | 'mcpt' | 'model_vs_equal_weight' | 'oos' | 'pbo' | 'period_stability' | 'permutation' | 'perturbation' | 'plateau' | 'pool_correlation' | 'rank_gap' | 'runs_test' | 'signal_ic' | 'stress' | 'vs_random' | 'walk_forward' | 'walk_forward_mcpt'> | null;
     /**
      * Test Options
      */
@@ -36460,6 +37271,179 @@ export type SystemSettingsView = {
      * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.
      */
     licence_warning?: Array<string>;
+};
+
+/**
+ * TaskRunView
+ */
+export type TaskRunView = {
+    /**
+     * Conversationid
+     */
+    conversationId: string | null;
+    /**
+     * Finishedat
+     */
+    finishedAt: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Manual
+     */
+    manual: boolean;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Scheduledfor
+     */
+    scheduledFor: string;
+    /**
+     * Startedat
+     */
+    startedAt: string;
+    /**
+     * Status
+     */
+    status: 'running' | 'told' | 'quiet' | 'failed' | 'missed' | 'stopped';
+};
+
+/**
+ * TaskRunsView
+ */
+export type TaskRunsView = {
+    /**
+     * Items
+     */
+    items: Array<TaskRunView>;
+};
+
+/**
+ * TaskStarted
+ */
+export type TaskStarted = {
+    /**
+     * Conversationid
+     */
+    conversationId: string;
+};
+
+/**
+ * TaskView
+ */
+export type TaskView = {
+    /**
+     * Condition
+     */
+    condition: string | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    lastRun: TaskRunView | null;
+    /**
+     * Nextrunat
+     */
+    nextRunAt: string | null;
+    /**
+     * Portfolioid
+     */
+    portfolioId: string | null;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Schedule
+     */
+    schedule: ({
+        type: 'daily';
+    } & DailySchedule) | ({
+        type: 'session';
+    } & SessionSchedule);
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * TaskWrite
+ *
+ * A task as the person sets it. A change sends the whole task again.
+ */
+export type TaskWrite = {
+    /**
+     * Condition
+     */
+    condition?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Portfolioid
+     */
+    portfolioId?: string | null;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Schedule
+     */
+    schedule: ({
+        type: 'daily';
+    } & DailySchedule) | ({
+        type: 'session';
+    } & SessionSchedule);
+    /**
+     * Title
+     */
+    title?: string;
+};
+
+/**
+ * TasksPause
+ */
+export type TasksPause = {
+    /**
+     * Paused
+     */
+    paused: boolean;
+};
+
+/**
+ * TasksView
+ */
+export type TasksView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Calendars
+     */
+    calendars: Array<string>;
+    /**
+     * Items
+     */
+    items: Array<TaskView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Paused
+     */
+    paused: boolean;
 };
 
 /**
@@ -40737,6 +41721,32 @@ export type VapidKeyView = {
      * Public Key
      */
     public_key: string | null;
+};
+
+/**
+ * VendorShare
+ */
+export type VendorShare = {
+    /**
+     * Companies
+     */
+    companies: number;
+    /**
+     * Compared
+     */
+    compared: number;
+    /**
+     * Differ
+     */
+    differ: number;
+    /**
+     * Share
+     */
+    share?: number | null;
+    /**
+     * Small
+     */
+    small?: boolean;
 };
 
 /**
@@ -47598,6 +48608,313 @@ export type GetAssistantStatusResponses = {
 };
 
 export type GetAssistantStatusResponse = GetAssistantStatusResponses[keyof GetAssistantStatusResponses];
+
+export type GetAssistantTasksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/tasks';
+};
+
+export type GetAssistantTasksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantTasksError = GetAssistantTasksErrors[keyof GetAssistantTasksErrors];
+
+export type GetAssistantTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: TasksView;
+};
+
+export type GetAssistantTasksResponse = GetAssistantTasksResponses[keyof GetAssistantTasksResponses];
+
+export type CreateAssistantTaskData = {
+    body: TaskWrite;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/tasks';
+};
+
+export type CreateAssistantTaskErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateAssistantTaskError = CreateAssistantTaskErrors[keyof CreateAssistantTaskErrors];
+
+export type CreateAssistantTaskResponses = {
+    /**
+     * Successful Response
+     */
+    201: TaskView;
+};
+
+export type CreateAssistantTaskResponse = CreateAssistantTaskResponses[keyof CreateAssistantTaskResponses];
+
+export type PauseAssistantTasksData = {
+    body: TasksPause;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/tasks/pause';
+};
+
+export type PauseAssistantTasksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PauseAssistantTasksError = PauseAssistantTasksErrors[keyof PauseAssistantTasksErrors];
+
+export type PauseAssistantTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: TasksView;
+};
+
+export type PauseAssistantTasksResponse = PauseAssistantTasksResponses[keyof PauseAssistantTasksResponses];
+
+export type DeleteAssistantTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tasks/{task_id}';
+};
+
+export type DeleteAssistantTaskErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteAssistantTaskError = DeleteAssistantTaskErrors[keyof DeleteAssistantTaskErrors];
+
+export type DeleteAssistantTaskResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteAssistantTaskResponse = DeleteAssistantTaskResponses[keyof DeleteAssistantTaskResponses];
+
+export type ChangeAssistantTaskData = {
+    body: TaskWrite;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tasks/{task_id}';
+};
+
+export type ChangeAssistantTaskErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChangeAssistantTaskError = ChangeAssistantTaskErrors[keyof ChangeAssistantTaskErrors];
+
+export type ChangeAssistantTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskView;
+};
+
+export type ChangeAssistantTaskResponse = ChangeAssistantTaskResponses[keyof ChangeAssistantTaskResponses];
+
+export type RunAssistantTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tasks/{task_id}/run';
+};
+
+export type RunAssistantTaskErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunAssistantTaskError = RunAssistantTaskErrors[keyof RunAssistantTaskErrors];
+
+export type RunAssistantTaskResponses = {
+    /**
+     * Successful Response
+     */
+    202: TaskStarted;
+};
+
+export type RunAssistantTaskResponse = RunAssistantTaskResponses[keyof RunAssistantTaskResponses];
+
+export type ListAssistantTaskRunsData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tasks/{task_id}/runs';
+};
+
+export type ListAssistantTaskRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantTaskRunsError = ListAssistantTaskRunsErrors[keyof ListAssistantTaskRunsErrors];
+
+export type ListAssistantTaskRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskRunsView;
+};
+
+export type ListAssistantTaskRunsResponse = ListAssistantTaskRunsResponses[keyof ListAssistantTaskRunsResponses];
 
 export type GetAssistantToolResultData = {
     body?: never;
@@ -55465,7 +56782,7 @@ export type ListFactorsData = {
         /**
          * Kind
          */
-        kind?: 'expression' | 'fundamental' | null;
+        kind?: 'expression' | 'fundamental' | 'screen' | null;
     };
     url: '/api/factors';
 };
@@ -55544,6 +56861,324 @@ export type CheckFactorExpressionResponses = {
 };
 
 export type CheckFactorExpressionResponse = CheckFactorExpressionResponses[keyof CheckFactorExpressionResponses];
+
+export type StartRankTestData = {
+    body: RankTestRequest;
+    path?: never;
+    query?: never;
+    url: '/api/factors/rank-tests';
+};
+
+export type StartRankTestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartRankTestError = StartRankTestErrors[keyof StartRankTestErrors];
+
+export type StartRankTestResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartRankTestResponse = StartRankTestResponses[keyof StartRankTestResponses];
+
+export type GetRankTestResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rank-tests/{job_id}/result';
+};
+
+export type GetRankTestResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankTestResultError = GetRankTestResultErrors[keyof GetRankTestResultErrors];
+
+export type GetRankTestResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankTestView;
+};
+
+export type GetRankTestResultResponse = GetRankTestResultResponses[keyof GetRankTestResultResponses];
+
+export type ListRankingModelsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/factors/ranking-models';
+};
+
+export type ListRankingModelsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListRankingModelsError = ListRankingModelsErrors[keyof ListRankingModelsErrors];
+
+export type ListRankingModelsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageRankingModelView;
+};
+
+export type ListRankingModelsResponse = ListRankingModelsResponses[keyof ListRankingModelsResponses];
+
+export type CreateRankingModelData = {
+    body: RankingModelCreate;
+    path?: never;
+    query?: never;
+    url: '/api/factors/ranking-models';
+};
+
+export type CreateRankingModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateRankingModelError = CreateRankingModelErrors[keyof CreateRankingModelErrors];
+
+export type CreateRankingModelResponses = {
+    /**
+     * Successful Response
+     */
+    201: RankingModelView;
+};
+
+export type CreateRankingModelResponse = CreateRankingModelResponses[keyof CreateRankingModelResponses];
+
+export type DeleteRankingModelData = {
+    body?: never;
+    path: {
+        /**
+         * Model Id
+         */
+        model_id: string;
+    };
+    query?: never;
+    url: '/api/factors/ranking-models/{model_id}';
+};
+
+export type DeleteRankingModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteRankingModelError = DeleteRankingModelErrors[keyof DeleteRankingModelErrors];
+
+export type DeleteRankingModelResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteRankingModelResponse = DeleteRankingModelResponses[keyof DeleteRankingModelResponses];
+
+export type GetRankingModelData = {
+    body?: never;
+    path: {
+        /**
+         * Model Id
+         */
+        model_id: string;
+    };
+    query?: never;
+    url: '/api/factors/ranking-models/{model_id}';
+};
+
+export type GetRankingModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankingModelError = GetRankingModelErrors[keyof GetRankingModelErrors];
+
+export type GetRankingModelResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingModelView;
+};
+
+export type GetRankingModelResponse = GetRankingModelResponses[keyof GetRankingModelResponses];
+
+export type TrainRankingModelData = {
+    body: RankingModelTrain;
+    path: {
+        /**
+         * Model Id
+         */
+        model_id: string;
+    };
+    query?: never;
+    url: '/api/factors/ranking-models/{model_id}/train';
+};
+
+export type TrainRankingModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type TrainRankingModelError = TrainRankingModelErrors[keyof TrainRankingModelErrors];
+
+export type TrainRankingModelResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type TrainRankingModelResponse = TrainRankingModelResponses[keyof TrainRankingModelResponses];
 
 export type ListRankingSystemsData = {
     body?: never;
@@ -55776,6 +57411,52 @@ export type UpdateRankingSystemResponses = {
 
 export type UpdateRankingSystemResponse = UpdateRankingSystemResponses[keyof UpdateRankingSystemResponses];
 
+export type ExplainRankingScoreData = {
+    body: RankingExplainRequest;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/explain';
+};
+
+export type ExplainRankingScoreErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExplainRankingScoreError = ExplainRankingScoreErrors[keyof ExplainRankingScoreErrors];
+
+export type ExplainRankingScoreResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingExplainView;
+};
+
+export type ExplainRankingScoreResponse = ExplainRankingScoreResponses[keyof ExplainRankingScoreResponses];
+
 export type GetRankingScoresData = {
     body: RankingScoresRequest;
     path: {
@@ -55821,6 +57502,148 @@ export type GetRankingScoresResponses = {
 };
 
 export type GetRankingScoresResponse = GetRankingScoresResponses[keyof GetRankingScoresResponses];
+
+export type StartRankingScoresData = {
+    body: RankingScoresRequest;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/scores/jobs';
+};
+
+export type StartRankingScoresErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartRankingScoresError = StartRankingScoresErrors[keyof StartRankingScoresErrors];
+
+export type StartRankingScoresResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartRankingScoresResponse = StartRankingScoresResponses[keyof StartRankingScoresResponses];
+
+export type GetRankingScoresResultData = {
+    body?: never;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result';
+};
+
+export type GetRankingScoresResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankingScoresResultError = GetRankingScoresResultErrors[keyof GetRankingScoresResultErrors];
+
+export type GetRankingScoresResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingScoresView;
+};
+
+export type GetRankingScoresResultResponse = GetRankingScoresResultResponses[keyof GetRankingScoresResultResponses];
+
+export type GetRankingVersionsData = {
+    body?: never;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/versions';
+};
+
+export type GetRankingVersionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankingVersionsError = GetRankingVersionsErrors[keyof GetRankingVersionsErrors];
+
+export type GetRankingVersionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingHistoryView;
+};
+
+export type GetRankingVersionsResponse = GetRankingVersionsResponses[keyof GetRankingVersionsResponses];
 
 export type GetFactorValueSourcesData = {
     body: FactorSourcesRequest;
@@ -56123,6 +57946,136 @@ export type GetFactorResponses = {
 };
 
 export type GetFactorResponse = GetFactorResponses[keyof GetFactorResponses];
+
+export type GetFilingReviewData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/filing-review';
+};
+
+export type GetFilingReviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFilingReviewError = GetFilingReviewErrors[keyof GetFilingReviewErrors];
+
+export type GetFilingReviewResponses = {
+    /**
+     * Response Getfilingreview
+     *
+     * Successful Response
+     */
+    200: FilingReviewView | null;
+};
+
+export type GetFilingReviewResponse = GetFilingReviewResponses[keyof GetFilingReviewResponses];
+
+export type DrawFilingReviewData = {
+    body: FilingReviewDraw;
+    path?: never;
+    query?: never;
+    url: '/api/filing-review';
+};
+
+export type DrawFilingReviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DrawFilingReviewError = DrawFilingReviewErrors[keyof DrawFilingReviewErrors];
+
+export type DrawFilingReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: FilingReviewView;
+};
+
+export type DrawFilingReviewResponse = DrawFilingReviewResponses[keyof DrawFilingReviewResponses];
+
+export type ReadFilingFigureData = {
+    body: FigureReading;
+    path: {
+        /**
+         * Figure Id
+         */
+        figure_id: number;
+    };
+    query?: never;
+    url: '/api/filing-review/figures/{figure_id}';
+};
+
+export type ReadFilingFigureErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReadFilingFigureError = ReadFilingFigureErrors[keyof ReadFilingFigureErrors];
+
+export type ReadFilingFigureResponses = {
+    /**
+     * Successful Response
+     */
+    200: FilingReviewView;
+};
+
+export type ReadFilingFigureResponse = ReadFilingFigureResponses[keyof ReadFilingFigureResponses];
 
 export type GetFxRateData = {
     body?: never;

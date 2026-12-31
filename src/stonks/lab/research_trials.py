@@ -11,7 +11,9 @@ trial ledger as a one-trial run:
 - a rank test (REQ-LEAD-RANK-7) in the same family: its score is the top
   bucket's yearly return less the bottom bucket's, after costs.
   :func:`count_rank_tests` counts a factor's rank tests, so a result can
-  show how many were tried beside its return (REQ-LEAD-RANK-8).
+  show how many were tried beside its return (REQ-LEAD-RANK-8). A saved
+  ranking system counts with its copies: the trial keeps the id of the
+  system they all come from (:func:`count_system_tests`).
 
 The run carries the job id, so the person who ran it is the job's owner.
 The trial's score is the IC at the look's main horizon; a look with no IC
@@ -34,6 +36,7 @@ __all__ = [
     "TEARSHEET_CLASS",
     "TEARSHEET_TUNER",
     "count_rank_tests",
+    "count_system_tests",
     "record_factor_tearsheet",
     "record_rank_test",
     "record_signal_ic",
@@ -139,13 +142,15 @@ def record_rank_test(
     every_bars: int | None = None,
     job_id: str | None = None,
     manifest: Mapping[str, Any] | None = None,
+    system: str | None = None,
 ) -> str:
     """One trial in the factor bench's family for a rank test
     (:meth:`RankTestResult.to_dict`). The score is the whole window's
     top-minus-bottom yearly return after costs (already turned by the
     factor's direction). A test with no result is a failed trial and still
     counts. ``manifest`` is what a rerun needs (REQ-LEAD-RANK-10,
-    :mod:`stonks.lab.rank_test_verify`). Returns the run id."""
+    :mod:`stonks.lab.rank_test_verify`). ``system``: for a saved ranking
+    system, the id its copies share. Returns the run id."""
     spread = dict(result.get("spread") or {})
     spec = LabRunSpec(
         strategy_class=RANK_TEST_CLASS,
@@ -170,7 +175,8 @@ def record_rank_test(
             "factor": factor.get("id"),
             "expression": factor.get("expression"),
             "n_buckets": result.get("n_buckets"),
-        },
+        }
+        | ({} if system is None else {"system": system}),
         score=_score(spread.get("whole")),
         n_bars=result.get("n_decisions"),
     )
@@ -186,5 +192,18 @@ def count_rank_tests(state: Any, factor_id: str) -> int:
         " WHERE r.tuner = ? AND r.strategy_class = ?"
         " AND json_extract(t.params_json, '$.factor') = ?",
         [RANK_TEST_TUNER, RANK_TEST_CLASS, factor_id],
+    )
+    return int(rows[0][0]) if rows else 0
+
+
+def count_system_tests(state: Any, origin_id: str) -> int:
+    """Rank tests of a ranking system and all its copies, failed ones
+    included: a change of its factors, weights, scope or buckets is one more
+    look at the same idea (P2, REQ-LEAD-RANK-8)."""
+    rows = state.sql(
+        "SELECT COUNT(*) AS n FROM lab_trials t JOIN lab_runs r ON r.id = t.run_id"
+        " WHERE r.tuner = ? AND r.strategy_class = ?"
+        " AND json_extract(t.params_json, '$.system') = ?",
+        [RANK_TEST_TUNER, RANK_TEST_CLASS, origin_id],
     )
     return int(rows[0][0]) if rows else 0

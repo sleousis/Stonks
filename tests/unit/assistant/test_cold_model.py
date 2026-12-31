@@ -104,7 +104,7 @@ class _NeverReady:
     def __init__(self) -> None:
         self.cancelled = False
 
-    def request_turn(self, model: str, *, requester_id: str | None) -> Ticket:
+    def request_turn(self, model: str, *, requester_id: str | None, interactive: bool) -> Ticket:
         return Ticket(
             id="tkt_1",
             model=model,

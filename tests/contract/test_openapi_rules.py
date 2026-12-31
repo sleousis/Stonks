@@ -21,6 +21,7 @@ from typing import Any
 
 from stonks.api.openapi import render_openapi
 from stonks.app.assistant_views import Camel
+from stonks.assistant.tasks import _Schedule
 
 _REF = "#/components/schemas/"
 _SNAKE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
@@ -79,9 +80,10 @@ def _schemas() -> dict[str, Any]:
 
 def _camel_models() -> set[str]:
     """Schemas of the assistant chat views, camelCase on the wire like the
-    AG-UI events they sit next to (``stonks.app.assistant_views``)."""
+    AG-UI events they sit next to (``stonks.app.assistant_views``), and the
+    schedule of a task, which the assistant's own package defines."""
     names: set[str] = set()
-    todo = list(Camel.__subclasses__())
+    todo = [*Camel.__subclasses__(), _Schedule]
     while todo:
         cls = todo.pop()
         names.add(cls.__name__)

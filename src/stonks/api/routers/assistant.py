@@ -118,13 +118,11 @@ def set_briefing_prefs(
     operation_id="runBriefings",
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
-async def run_briefings(
-    body: BriefingRunRequest, request: Request, services: ServicesDep
-) -> BriefingRunView:
+async def run_briefings(body: BriefingRunRequest, services: ServicesDep) -> BriefingRunView:
     """Send one kind of briefing to everyone who turned it on now (the
     scheduler runs this before the open and after the close). Research
     only: each briefing runs with read tools only."""
-    return await services.briefings.run(request.app, body.kind, body.as_of)
+    return await services.briefings.run(body.kind, body.as_of)
 
 
 def _message_turn(

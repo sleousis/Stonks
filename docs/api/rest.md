@@ -166,6 +166,13 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/assistant/skills/{skill_id}/versions` | Skill Versions | sign-in |  | list[[SkillVersionView](#skillversionview)] |
 | GET | `/api/assistant/starters` | List Starters | sign-in |  | list[[stonks__app__assistant_views__StarterView](#stonks__app__assistant_views__starterview)] |
 | GET | `/api/assistant/status` | Assistant Status | sign-in |  | [AssistantStatusView](#assistantstatusview) |
+| GET | `/api/assistant/tasks` | Get Tasks | sign-in |  | [TasksView](#tasksview) |
+| POST | `/api/assistant/tasks` | Create Task | `notifications.manage` | [TaskWrite](#taskwrite) | [TaskView](#taskview) |
+| PUT | `/api/assistant/tasks/pause` | Pause Tasks | `notifications.manage` | [TasksPause](#taskspause) | [TasksView](#tasksview) |
+| PUT | `/api/assistant/tasks/{task_id}` | Change Task | `notifications.manage` | [TaskWrite](#taskwrite) | [TaskView](#taskview) |
+| DELETE | `/api/assistant/tasks/{task_id}` | Delete Task | `notifications.manage` |  |  |
+| POST | `/api/assistant/tasks/{task_id}/run` | Run Task | `notifications.manage` |  | [TaskStarted](#taskstarted) |
+| GET | `/api/assistant/tasks/{task_id}/runs` | List Task Runs | sign-in |  | [TaskRunsView](#taskrunsview) |
 | GET | `/api/assistant/tool-results/{tool_call_id}` | Get Tool Result | sign-in |  | [ToolResultView](#toolresultview) |
 | GET | `/api/assistant/tools` | List Tools | sign-in |  | [ToolCatalogView](#toolcatalogview) |
 | POST | `/api/assistant/turns/{turn_id}/continue` | Continue Turn | `data.read` |  | [TurnAccepted](#turnaccepted) |
@@ -447,12 +454,23 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 |--------|------|---------|------|---------|----------|
 | GET | `/api/factors` | List Factors | sign-in |  | [FactorCatalogView](#factorcatalogview) |
 | POST | `/api/factors/check` | Check Expression | `data.read` | [ExpressionCheckRequest](#expressioncheckrequest) | [ExpressionCheckView](#expressioncheckview) |
+| POST | `/api/factors/rank-tests` | Start Rank Test | `lab.run` | [RankTestRequest](#ranktestrequest) | [Job](#job) |
+| GET | `/api/factors/rank-tests/{job_id}/result` | Get Rank Test Result | sign-in |  | [RankTestView](#ranktestview) |
+| GET | `/api/factors/ranking-models` | List Ranking Models | sign-in |  | [Page_RankingModelView_](#page_rankingmodelview_) |
+| POST | `/api/factors/ranking-models` | Create Ranking Model | `lab.run` | [RankingModelCreate](#rankingmodelcreate) | [RankingModelView](#rankingmodelview) |
+| GET | `/api/factors/ranking-models/{model_id}` | Get Ranking Model | sign-in |  | [RankingModelView](#rankingmodelview) |
+| DELETE | `/api/factors/ranking-models/{model_id}` | Delete Ranking Model | `lab.run` |  |  |
+| POST | `/api/factors/ranking-models/{model_id}/train` | Train Ranking Model | `lab.run` | [RankingModelTrain](#rankingmodeltrain) | [Job](#job) |
 | GET | `/api/factors/rankings` | List Rankings | sign-in |  | [Page_RankingSystemView_](#page_rankingsystemview_) |
 | POST | `/api/factors/rankings` | Create Ranking | `lab.run` | [RankingSystemCreate](#rankingsystemcreate) | [RankingSystemView](#rankingsystemview) |
 | GET | `/api/factors/rankings/{ranking_id}` | Get Ranking | sign-in |  | [RankingSystemView](#rankingsystemview) |
 | PATCH | `/api/factors/rankings/{ranking_id}` | Update Ranking | `lab.run` | [RankingSystemUpdate](#rankingsystemupdate) | [RankingSystemView](#rankingsystemview) |
 | DELETE | `/api/factors/rankings/{ranking_id}` | Delete Ranking | `lab.run` |  |  |
+| POST | `/api/factors/rankings/{ranking_id}/explain` | Explain Ranking Score | `data.read` | [RankingExplainRequest](#rankingexplainrequest) | [RankingExplainView](#rankingexplainview) |
 | POST | `/api/factors/rankings/{ranking_id}/scores` | Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [RankingScoresView](#rankingscoresview) |
+| POST | `/api/factors/rankings/{ranking_id}/scores/jobs` | Start Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [Job](#job) |
+| GET | `/api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result` | Get Ranking Scores Result | `data.read` |  | [RankingScoresView](#rankingscoresview) |
+| GET | `/api/factors/rankings/{ranking_id}/versions` | Ranking Versions | `data.read` |  | [RankingHistoryView](#rankinghistoryview) |
 | POST | `/api/factors/sources` | Factor Value Sources | `data.read` | [FactorSourcesRequest](#factorsourcesrequest) | [FactorSourcesView](#factorsourcesview) |
 | POST | `/api/factors/tearsheets` | Start Tearsheet | `lab.run` | [FactorTearSheetRequest](#factortearsheetrequest) | [Job](#job) |
 | GET | `/api/factors/tearsheets/{job_id}/result` | Get Tearsheet Result | sign-in |  | [FactorTearSheetView](#factortearsheetview) |
@@ -507,6 +525,9 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/filing-review` | Get Filing Review | `operations.run` |  | [FilingReviewView](#filingreviewview) \| null |
+| POST | `/api/filing-review` | Draw Filing Review | `operations.run` | [FilingReviewDraw](#filingreviewdraw) | [FilingReviewView](#filingreviewview) |
+| PUT | `/api/filing-review/figures/{figure_id}` | Read Filing Figure | `operations.run` | [FigureReading](#figurereading) | [FilingReviewView](#filingreviewview) |
 | GET | `/api/ingest/backfill/failed` | List Backfill Failed Units | `operations.run` |  | [Page_BackfillFailedUnitView_](#page_backfillfailedunitview_) |
 | POST | `/api/ingest/backfill/pause` | Pause Backfill | `operations.run` | [BackfillReasonBody](#backfillreasonbody) | [BackfillStatusView](#backfillstatusview) |
 | GET | `/api/ingest/backfill/preview` | Preview Backfill Phase | `operations.run` |  | [BackfillPreviewView](#backfillpreviewview) |
@@ -2610,6 +2631,13 @@ A side answer from the chat's context, with no tools, never saved.
 | `text` | string \| null | no |  |
 | `waiting` | boolean | no | Another answer holds the model: ask again in a moment. |
 
+### BucketView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bucket` | integer | yes |  |
+| `periods` | list[[PeriodStatsView](#periodstatsview)] | yes |  |
+
 ### BulkFailure
 
 One item a bulk route could not act on.
@@ -2729,6 +2757,18 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `thinking` | boolean | no |  |
 | `tools` | boolean | no |  |
 | `vision` | boolean | no |  |
+
+### CapacityView
+
+The money at which the top bucket's yearly costs double.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
+| `doubling_cash` | number \| null | no |  |
+| `note` | string | no |  |
+| `tested_cash` | number | yes |  |
+| `tested_cost` | number \| null | no |  |
 
 ### CapitalRampSettings
 
@@ -3658,6 +3698,17 @@ An object a chat created, and the chat to link back to (CHAT-TOOL-10).
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### DailySchedule
+
+At a time of the person's own day, every day or on chosen days.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | time | yes |  |
+| `timezone` | string | yes |  |
+| `type` | "daily" | no |  |
+| `weekdays` | list[integer] \| null | no |  |
+
 ### DataCoverage
 
 Which kinds of data the lake holds at all. Calendars, news, fundamentals and option chains need a paid data plan, so an empty page can say "needs a data plan" instead of looking broken (audit F49).
@@ -4290,7 +4341,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `seed` | integer | no |  |
 | `start` | date | yes |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "capacity" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "rank_gap" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -5175,6 +5226,12 @@ Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
 | `day` | date \| null | no | The last day the values show. |
 | `tickers` | list[string] | yes |  |
 
+### FigureReading
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reading` | number | yes |  |
+
 ### FiledFigure
 
 | Field | Type | Required | Description |
@@ -5208,6 +5265,29 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `number` | integer | yes |  |
 | `part` | string \| null | yes |  |
 | `text` | string | yes |  |
+
+### FilingReviewDraw
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `replace` | boolean | no |  |
+
+### FilingReviewView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `allowed_misses` | integer | yes |  |
+| `checked` | integer | yes |  |
+| `complete` | boolean | yes |  |
+| `created_at` | date-time | yes |  |
+| `figures` | integer | yes |  |
+| `filings` | list[[ReviewFiling](#reviewfiling)] | yes |  |
+| `id` | integer | yes |  |
+| `matched` | integer | yes |  |
+| `passed` | boolean | yes |  |
+| `read_again` | integer | yes |  |
+| `required` | integer | yes |  |
+| `vendor` | [VendorShare](#vendorshare) | yes |  |
 
 ### FilingSection
 
@@ -6324,7 +6404,7 @@ A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" \| "estimates" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "europe" \| "statement_audit" \| "estimates" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `parts` | list["profile" \| "dividends" \| "splits" \| "market_cap" \| "news" \| "sentiment" \| "insiders"] | no |  |
@@ -6922,7 +7002,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `start` | date | yes |  |
 | `strategy` | [StrategyRef](#strategyref) | yes |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "capacity" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "rank_gap" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -9393,6 +9473,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_RankingModelView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[RankingModelView](#rankingmodelview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_RankingSystemView_
 
 | Field | Type | Required | Description |
@@ -10004,6 +10093,20 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 | `start_value` | number \| null | yes |  |
 | `unpriced` | list[string] | no | Open positions with no close in their currency, left out of unrealised P&L (REQ-BOOKS-ST-2). |
 | `unrealised` | number \| null | yes | P&L of the positions open at the period's end, at the latest close. |
+
+### PeriodStatsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `costs` | number \| null | no |  |
+| `end` | string | yes |  |
+| `excess_benchmark` | number \| null | no |  |
+| `excess_universe` | number \| null | no |  |
+| `names` | number \| null | no |  |
+| `period` | "whole" \| "first_half" \| "second_half" | yes |  |
+| `start` | string | yes |  |
+| `turnover` | number \| null | no |  |
+| `yearly_return` | number \| null | no |  |
 
 ### PersonProblemView
 
@@ -11561,6 +11664,71 @@ One factor of a ranking system.
 | `kind` | "factor" | no |  |
 | `weight` | number | no |  |
 
+### RankPartView
+
+One factor's part of a name's score.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
+| `direction` | string | yes |  |
+| `factor` | string | yes |  |
+| `filing_date` | date \| null | no |  |
+| `grade` | string \| null | no |  |
+| `groups` | list[string] | yes |  |
+| `place` | integer \| null | no |  |
+| `points` | number | yes |  |
+| `rank` | number | yes |  |
+| `ranked` | integer | yes |  |
+| `score_part` | number | yes |  |
+| `share` | number | yes |  |
+| `statements` | list[string] | no |  |
+| `value` | number \| null | no |  |
+| `weight` | number | yes |  |
+| `whole_universe` | boolean | no |  |
+
+### RankTestRequest
+
+A rank test (REQ-LEAD-RANK-7): the factor's names in buckets on each decision bar, each bucket a book with the backtest's costs.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | string | no |  |
+| `cash` | number | no |  |
+| `currency` | string \| null | no |  |
+| `end` | date | yes |  |
+| `every_bars` | integer | no |  |
+| `factor` | string | yes |  |
+| `interval` | string | no |  |
+| `min_names` | integer | no |  |
+| `n_buckets` | 5 \| 10 \| 20 | no |  |
+| `record` | boolean | no |  |
+| `start` | date | yes |  |
+| `universe` | list[string] \| null | no |  |
+| `universe_id` | string \| null | no |  |
+
+### RankTestView
+
+:class:`stonks.lab.rank_test.RankTestResult`; NaN is null.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | string \| null | no |  |
+| `benchmark_return` | dict[str, number \| null] | no |  |
+| `buckets` | list[[BucketView](#bucketview)] | no |  |
+| `capacity` | [CapacityView](#capacityview) \| null | no |  |
+| `lockbox_start` | string \| null | no |  |
+| `n_buckets` | integer | yes |  |
+| `n_decisions` | integer | yes |  |
+| `note` | string | no |  |
+| `spread` | dict[str, number \| null] | no |  |
+| `status` | "ok" \| "n/a" | yes |  |
+| `top_bucket` | integer | no |  |
+| `trials` | integer \| null | no |  |
+| `universe` | list[[PeriodStatsView](#periodstatsview)] | no |  |
+| `universe_id` | string \| null | no |  |
+| `window` | list[any] | no |  |
+
 ### RankedName
 
 | Field | Type | Required | Description |
@@ -11569,6 +11737,96 @@ One factor of a ranking system.
 | `rank` | integer | yes |  |
 | `score` | number | yes |  |
 | `ticker` | string | yes |  |
+
+### RankingExplainRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `ticker` | string | yes |  |
+| `universe` | list[string] \| null | no |  |
+| `universe_id` | string \| null | no |  |
+
+### RankingExplainView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string | yes |  |
+| `average` | number \| null | no |  |
+| `missing_factors` | integer | yes |  |
+| `parts` | list[[RankPartView](#rankpartview)] | yes |  |
+| `rank` | integer \| null | no |  |
+| `ranked` | integer | yes |  |
+| `ranking_id` | string | yes |  |
+| `score` | number \| null | no |  |
+| `ticker` | string | yes |  |
+
+### RankingHistoryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `current` | integer | yes |  |
+| `ranking_id` | string | yes |  |
+| `used_by` | list[[RankingUseView](#rankinguseview)] | yes |  |
+| `versions` | list[[RankingVersionView](#rankingversionview)] | yes |  |
+
+### RankingModelCreate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | yes |  |
+| `recipe` | [RankingModelRecipe](#rankingmodelrecipe) | yes |  |
+
+### RankingModelRecipe
+
+What a ranking model learns from, and when it is trained.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `every_months` | integer | no |  |
+| `factors` | string | yes |  |
+| `first_cutoff` | date | yes |  |
+| `horizon_bars` | integer | no |  |
+| `last_cutoff` | date | yes |  |
+| `learning_rate` | number | no |  |
+| `max_iter` | integer | no |  |
+| `max_leaf_nodes` | integer | no |  |
+| `min_samples_leaf` | integer | no |  |
+| `sample_step` | integer | no |  |
+| `seed` | integer | no |  |
+| `train_years` | number | no |  |
+| `universe` | list[string] \| null | no |  |
+| `universe_id` | string \| null | no |  |
+
+### RankingModelTrain
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `through` | date \| null | no |  |
+
+### RankingModelVersionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `data_end` | date | yes |  |
+| `error` | string \| null | no |  |
+| `names` | integer \| null | no |  |
+| `rows` | integer \| null | no |  |
+| `status` | "ready" \| "failed" | yes |  |
+| `train_start` | date | yes |  |
+| `usable_from` | date | yes |  |
+
+### RankingModelView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `recipe` | [RankingModelRecipe](#rankingmodelrecipe) | yes |  |
+| `untrained` | integer | yes |  |
+| `updated_at` | date-time | yes |  |
+| `versions` | list[[RankingModelVersionView](#rankingmodelversionview)] | yes |  |
 
 ### RankingScoresRequest
 
@@ -11587,6 +11845,7 @@ One factor of a ranking system.
 | `names` | list[[RankedName](#rankedname)] | yes |  |
 | `ranking_id` | string | yes |  |
 | `unscored` | list[string] | yes |  |
+| `version` | integer | no |  |
 
 ### RankingSpec-Input
 
@@ -11610,8 +11869,9 @@ What a saved ranking system holds: its tree and its missing rule.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `copy_of` | string \| null | no |  |
 | `name` | string | yes |  |
-| `spec` | [RankingSpec-Input](#rankingspec-input) | yes |  |
+| `spec` | [RankingSpec-Input](#rankingspec-input) \| null | no |  |
 
 ### RankingSystemUpdate
 
@@ -11628,8 +11888,30 @@ What a saved ranking system holds: its tree and its missing rule.
 | `factor_count` | integer | yes |  |
 | `id` | string | yes |  |
 | `name` | string | yes |  |
+| `origin_id` | string | yes |  |
 | `spec` | [RankingSpec-Output](#rankingspec-output) | yes |  |
 | `updated_at` | date-time | yes |  |
+| `version` | integer | yes |  |
+
+### RankingUseView
+
+A strategy that holds one version of a ranking system.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `status` | string | yes |  |
+| `strategy_id` | string | yes |  |
+| `strategy_name` | string | yes |  |
+| `version` | integer | yes |  |
+
+### RankingVersionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `factor_count` | integer | yes |  |
+| `spec` | [RankingSpec-Output](#rankingspec-output) | yes |  |
+| `version` | integer | yes |  |
 
 ### Readiness
 
@@ -12163,6 +12445,33 @@ One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
 | `method` | "TWR" \| "MWR" | yes | TWR (time weighted, deposits and withdrawals taken out) or MWR (money weighted, their timing included). |
 | `start_day` | date | yes | The first date it covers. |
 | `value` | number | yes | The return, 0.05 = +5%. |
+
+### ReviewFigure
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
+| `document_value` | number \| null | no |  |
+| `id` | integer | yes |  |
+| `later_value` | number \| null | no |  |
+| `line_item` | string | yes |  |
+| `matches` | boolean \| null | no |  |
+| `period_end` | date | yes |  |
+| `period_start` | date \| null | no |  |
+| `readings` | integer | no |  |
+| `stored_value` | number \| null | no |  |
+| `unit` | string | yes |  |
+
+### ReviewFiling
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accession_number` | string | yes |  |
+| `document_url` | string | yes |  |
+| `figures` | list[[ReviewFigure](#reviewfigure)] | yes |  |
+| `filing_date` | date \| null | no |  |
+| `form` | string \| null | no |  |
+| `ticker` | string | yes |  |
 
 ### ReviewImageView
 
@@ -12759,6 +13068,7 @@ How big a screen is before any metric is read, and how to run it.
 | `limit` | integer \| null | no |  |
 | `min_adv` | number \| null | no |  |
 | `min_price` | number \| null | no |  |
+| `rankings` | dict[str, string] | no |  |
 | `sectors` | list[string] \| null | no |  |
 | `security_types` | list["common_stock" \| "preferred_stock" \| "adr" \| "etf" \| "fund" \| "other"] \| null | no |  |
 | `sort_by` | string \| null | no |  |
@@ -12895,6 +13205,17 @@ One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the dep
 | `levels` | list[[ServiceLevelView](#servicelevelview)] | yes |  |
 | `quarter` | string | yes |  |
 | `window_days` | integer | yes |  |
+
+### SessionSchedule
+
+Around the open or the close of an exchange, on its trading days.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `anchor` | "open" \| "close" | no |  |
+| `calendar` | string | yes |  |
+| `offsetMinutes` | integer | no |  |
+| `type` | "session" | no |  |
 
 ### SessionTimesView
 
@@ -14238,7 +14559,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `start` | date | yes |  |
 | `strategies` | list[string] \| null | no |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "capacity" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "rank_gap" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -14447,6 +14768,74 @@ Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds eac
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
 | `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning. |
+
+### TaskRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string \| null | yes |  |
+| `finishedAt` | date-time \| null | yes |  |
+| `id` | string | yes |  |
+| `manual` | boolean | yes |  |
+| `reason` | string \| null | yes |  |
+| `scheduledFor` | date-time | yes |  |
+| `startedAt` | date-time | yes |  |
+| `status` | "running" \| "told" \| "quiet" \| "failed" \| "missed" \| "stopped" | yes |  |
+
+### TaskRunsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[TaskRunView](#taskrunview)] | yes |  |
+
+### TaskStarted
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string | yes |  |
+
+### TaskView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `condition` | string \| null | yes |  |
+| `enabled` | boolean | yes |  |
+| `id` | string | yes |  |
+| `lastRun` | [TaskRunView](#taskrunview) \| null | yes |  |
+| `nextRunAt` | date-time \| null | yes |  |
+| `portfolioId` | string \| null | yes |  |
+| `question` | string | yes |  |
+| `schedule` | [DailySchedule](#dailyschedule) \| [SessionSchedule](#sessionschedule) | yes |  |
+| `title` | string | yes |  |
+
+### TaskWrite
+
+A task as the person sets it. A change sends the whole task again.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `condition` | string \| null | no |  |
+| `enabled` | boolean | no |  |
+| `portfolioId` | string \| null | no |  |
+| `question` | string | yes |  |
+| `schedule` | [DailySchedule](#dailyschedule) \| [SessionSchedule](#sessionschedule) | yes |  |
+| `title` | string | no |  |
+
+### TasksPause
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `paused` | boolean | yes |  |
+
+### TasksView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `calendars` | list[string] | yes |  |
+| `items` | list[[TaskView](#taskview)] | yes |  |
+| `limit` | integer | yes |  |
+| `paused` | boolean | yes |  |
 
 ### TaxActionView
 
@@ -15865,6 +16254,16 @@ Where the left over amount was found. The three can cancel.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `public_key` | string \| null | yes |  |
+
+### VendorShare
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `companies` | integer | yes |  |
+| `compared` | integer | yes |  |
+| `differ` | integer | yes |  |
+| `share` | number \| null | no |  |
+| `small` | boolean | no |  |
 
 ### VerifyCheckView
 

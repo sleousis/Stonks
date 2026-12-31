@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "Build your own ranking and trade it on paper"
+el = "Φτιάξτε τη δική σας κατάταξη και δοκιμάστε την εικονικά"
+
+[body]
+en = "Pick what makes a company good for you, such as a strong trend or a fair price, and Stonks scores every company from 0 to 100 and shows why. Test the ranking on past prices, put it on trial and follow it on paper from one page. Find it in the Lab under More tools, Rankings."
+el = "Διαλέξτε τι κάνει μια εταιρεία καλή για εσάς, όπως μια ισχυρή τάση ή μια λογική τιμή, και το Stonks τη βαθμολογεί από 0 έως 100 και δείχνει γιατί. Δοκιμάστε την κατάταξη σε παλιές τιμές, βάλτε τη σε δοκιμή και ακολουθήστε την εικονικά από μία σελίδα. Θα τη βρείτε στο Εργαστήριο, στα Περισσότερα εργαλεία, Κατατάξεις."

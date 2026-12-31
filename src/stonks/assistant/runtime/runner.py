@@ -204,6 +204,11 @@ class AssistantRuntime:
     def is_running(self, turn_id: str) -> bool:
         return turn_id in self._running
 
+    def plan_in(self, conversation_id: str) -> TurnPlan | None:
+        """The plan of the turn that runs in this chat now."""
+        plans = (r.plan for r in self._running.values())
+        return next((p for p in plans if p.conversation_id == conversation_id), None)
+
     # ---- a restart (REQ-OPS-CD-53) -------------------------------------------------
     # Called from the drain's thread: they only read and set plain values.
 

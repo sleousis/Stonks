@@ -2,7 +2,8 @@
 count and the paper accounts of broker portfolios.
 
 **Paper days** come from ``portfolio_runs`` (written by the tick), the one
-source for the auto gate and the subscriptions view: the distinct trading
+source for the auto gate, the subscriptions view, the first live stage gate
+and the path to real money: the distinct trading
 days (``as_of``) of runs that traded the subscription in paper mode and
 finished without an error or a risk breach, counted after its last breach
 and after ``subscriptions.paper_since`` (set when it switched to notify).
@@ -19,7 +20,8 @@ left out of portfolio lists.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 
 from stonks.accounts.audit import iso_now
@@ -30,6 +32,35 @@ from stonks.store.state import SqliteState
 _COUNTED = ("ok", "noop", "partial")
 
 
+def paper_days_of(
+    state: SqliteState, since: Mapping[str, str | None], *, today: date | None = None
+) -> dict[str, int]:
+    """Completed paper days (see the module doc) of each subscription id in
+    ``since``. Its value is the subscription's ``paper_since``: only runs
+    started after that ISO timestamp count (``None``: every run)."""
+    if not since:
+        return {}
+    today = today or datetime.now(UTC).date()
+    subs = ", ".join("(?, ?)" for _ in since)
+    marks = ", ".join("?" for _ in _COUNTED)
+    rows = state.sql(
+        f"WITH subs(id, since) AS (VALUES {subs}),"
+        " runs AS (SELECT s.id, r.as_of, r.status, r.risk_breached, r.halted"
+        "  FROM portfolio_runs r, json_each(r.paper_subscriptions_json) j"
+        "  JOIN subs s ON s.id = j.value"
+        "  WHERE s.since IS NULL OR r.started_at > s.since),"
+        " breach AS (SELECT id, MAX(as_of) AS as_of FROM runs WHERE risk_breached = 1 GROUP BY id)"
+        " SELECT r.id, COUNT(DISTINCT r.as_of) AS n FROM runs r"
+        " LEFT JOIN breach b ON b.id = r.id"
+        f" WHERE r.risk_breached = 0 AND r.status IN ({marks})"
+        " AND COALESCE(r.halted, '') != 'all'"
+        " AND r.as_of <= ? AND CAST(strftime('%w', r.as_of) AS INTEGER) BETWEEN 1 AND 5"
+        " AND r.as_of > COALESCE(b.as_of, '') GROUP BY r.id",
+        [*(v for pair in since.items() for v in pair), *_COUNTED, today.isoformat()],
+    )
+    return dict.fromkeys(since, 0) | {str(r["id"]): int(r["n"]) for r in rows}
+
+
 def paper_days_completed(
     state: SqliteState,
     subscription_id: str,
@@ -37,29 +68,32 @@ def paper_days_completed(
     *,
     today: date | None = None,
 ) -> int:
-    """Completed paper days of ``subscription_id`` (see the module doc).
-    ``since``: only runs started after this ISO timestamp count."""
-    today = today or datetime.now(UTC).date()
-    runs = (
-        "SELECT r.as_of, r.status, r.risk_breached, r.halted, r.started_at"
-        " FROM portfolio_runs r, json_each(r.paper_subscriptions_json) j WHERE j.value = ?"
+    """:func:`paper_days_of` for one subscription."""
+    return paper_days_of(state, {subscription_id: since}, today=today)[subscription_id]
+
+
+@dataclass(frozen=True)
+class TradedFollow:
+    """An enabled follow that trades in a portfolio (paper, approve, auto)."""
+
+    strategy_id: str
+    #: The strategy's status (``None``: it is gone).
+    status: str | None
+    paper_days: int
+
+
+def traded_follows(
+    state: SqliteState, portfolio_id: str, *, today: date | None = None
+) -> list[TradedFollow]:
+    """The follows the live stage gates look at, with their paper days."""
+    rows = state.sql(
+        "SELECT s.id, s.strategy_id, s.paper_since, st.status FROM subscriptions s"
+        " LEFT JOIN strategies st ON st.id = s.strategy_id"
+        " WHERE s.portfolio_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')",
+        [portfolio_id],
     )
-    params: list[object] = [subscription_id]
-    if since is not None:
-        runs += " AND r.started_at > ?"
-        params.append(since)
-    marks = ", ".join("?" for _ in _COUNTED)
-    row = state.sql(
-        f"WITH runs AS ({runs}),"
-        " breach AS (SELECT MAX(as_of) AS as_of FROM runs WHERE risk_breached = 1)"
-        " SELECT COUNT(DISTINCT as_of) AS n FROM runs"
-        f" WHERE risk_breached = 0 AND status IN ({marks})"
-        " AND COALESCE(halted, '') != 'all'"
-        " AND as_of <= ? AND CAST(strftime('%w', as_of) AS INTEGER) BETWEEN 1 AND 5"
-        " AND as_of > COALESCE((SELECT as_of FROM breach), '')",
-        [*params, *_COUNTED, today.isoformat()],
-    )[0]
-    return int(row["n"])
+    days = paper_days_of(state, {r["id"]: r["paper_since"] for r in rows}, today=today)
+    return [TradedFollow(r["strategy_id"], r["status"], days[r["id"]]) for r in rows]
 
 
 def paper_account_id(portfolio_id: str) -> str:

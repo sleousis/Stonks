@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/universes"
+
+[title]
+en = "Stonks stays quick during large price updates"
+el = "Το Stonks μένει γρήγορο στις μεγάλες ενημερώσεις τιμών"
+
+[body]
+en = "Fetching years of intraday prices for many tickers could slow down every page, and it now uses far less memory. If no ticker could be fetched, the update is shown as failed, with the reason. A gap left by an update that stopped half way is now found and filled."
+el = "Η λήψη ενδοημερήσιων τιμών πολλών ετών για πολλά σύμβολα μπορούσε να καθυστερεί κάθε σελίδα, και τώρα χρειάζεται πολύ λιγότερη μνήμη. Αν δεν ληφθεί κανένα σύμβολο, η ενημέρωση εμφανίζεται ως αποτυχημένη, με τον λόγο. Ένα κενό από ενημέρωση που σταμάτησε στη μέση τώρα εντοπίζεται και συμπληρώνεται."

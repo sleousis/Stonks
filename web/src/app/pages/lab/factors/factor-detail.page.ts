@@ -29,6 +29,7 @@ import {
   type Basket,
   FORMULA_ROUTE,
   defaultBasket,
+  factorMeaning,
   factorName,
   directionText,
   historyText,
@@ -106,6 +107,12 @@ import { FormulaEditor } from './formula-editor';
         </div>
         <div class="panel-body">
           <dl class="facts">
+            @if (meaning(f); as what) {
+              <div>
+                <dt>{{ 'What it measures' | t }}</dt>
+                <dd>{{ what }}</dd>
+              </div>
+            }
             <div>
               <dt>{{ 'Why it should work' | t }}</dt>
               <dd>{{ f.hypothesis || ('None written' | t) }}</dd>
@@ -129,11 +136,17 @@ import { FormulaEditor } from './formula-editor';
             <div>
               <dt>{{ 'Kind' | t }}</dt>
               <dd>
-                {{
-                  f.kind === 'fundamental'
-                    ? ('Fundamentals score' | t)
-                    : ('Price and volume formula' | t)
-                }}
+                @switch (f.kind) {
+                  @case ('fundamental') {
+                    {{ 'Fundamentals score' | t }}
+                  }
+                  @case ('screen') {
+                    {{ 'Screener figure' | t }}
+                  }
+                  @default {
+                    {{ 'Price and volume formula' | t }}
+                  }
+                }
               </dd>
             </div>
           </dl>
@@ -213,7 +226,7 @@ import { FormulaEditor } from './formula-editor';
         <div class="panel-body">
           <p class="lead">
             {{
-              'A lab run of the factor strategy: it holds the top slice of the names by this factor, equal weight, rebalanced on month ends. The lab tunes the slice and runs the robustness tests you pick. Nothing goes on trial from here.'
+              'A lab run of the factor strategy: it holds the top slice of the names by this factor, equal weight, rebalanced on month ends. The lab tunes the slice and runs the robustness tests you pick. If it holds up, you can put it on trial.'
                 | t
             }}
           </p>
@@ -307,6 +320,7 @@ export class FactorDetailPage {
 
   protected readonly formulaRoute = FORMULA_ROUTE;
   protected readonly direction = directionText;
+  protected readonly meaning = factorMeaning;
   protected readonly history = historyText;
   protected readonly assets = assetClassWords;
   /** The one basket the three sections below share. */
