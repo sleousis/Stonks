@@ -183,10 +183,9 @@ def factor_bench(
     lags = _hac_lags(horizon, every_bars)
     stats: list[tuple[Factor, int, float, float, float | None]] = []
     gaps: dict[str, list[int]] = {}
-    for factor in factors:
-        scores = engine.panel(factor, request, dates=sampled).reindex(
-            index=sampled, columns=list(request.universe)
-        )
+    panels = engine.panels(factors, request, dates=sampled)
+    for factor, panel in zip(factors, panels, strict=True):
+        scores = panel.reindex(index=sampled, columns=list(request.universe))
         _, by_year = data_evidence(
             factor, lake, request, scores, sectors=False, report=False, present=fwd.notna()
         )

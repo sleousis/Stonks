@@ -146,6 +146,8 @@ Returns start at the next open and never read past the window end. Universes und
 
 **Names with the same value.** A setup is -1, 0 or 1 and an F-score is 0 to 9, so many names tie. Each tied name gets the same share of every bucket its ranks cover (`stats/buckets.py`), so the order of the tickers never changes a result. The IC by size cannot split a name, so names of the same size go to one group together. When a bucket holds nothing but shared names, the sheet counts the date (`tied_dates`) and says so. Signal checks and rank tests use the same rule.
 
+**One read.** The formulas of a bench, a dataset, a ranking system or a screen share one read of the bars, and each one still gets the values it has alone.
+
 **Statement factors.** The factors that read one strategy's scorecard (ten of the eleven in `fundamentals`) share one pass over the names and dates in a bench, a dataset or a ranking system. A tear sheet job can be stopped while it works, also in the middle of a query.
 
 **After costs.** Each period both legs of the book replace a share of their names. Selling the old ones and buying the new ones is two trades, so a period costs `2 x (long turnover + short turnover) x one-way cost`. The one-way cost is the half spread plus the fees in bps of `[backtest.costs]` for the universe's most common asset class. Market impact and flat fees per trade are left out, because a tear sheet has no book size. The section shows the mean per period before and after costs, its t-stat and the yearly figure. The HTML report and the console show it.

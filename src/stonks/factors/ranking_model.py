@@ -34,7 +34,7 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.core.timeutil import as_datetime
-from stonks.factors.base import Factor, FactorKind
+from stonks.factors.base import Factor, FactorKind, factor_values
 from stonks.factors.engine import PanelRequest
 from stonks.features.ranking import cross_sectional_ranks
 from stonks.features.sessions import is_session
@@ -133,7 +133,10 @@ class RankingModelFactor(Factor):
     def panel(
         self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
     ) -> pd.DataFrame:
-        panels = {f.id: f.panel(lake, request, dates) for f in self.factors}
+        from stonks.factors.panels import FactorEngine
+
+        found = FactorEngine(lake).panels(self.factors, request, dates)
+        panels = {f.id: panel for f, panel in zip(self.factors, found, strict=True)}
         if dates is not None:
             stamps = pd.DatetimeIndex(dates)
         else:
@@ -160,9 +163,9 @@ class RankingModelFactor(Factor):
         version = version_for(self.versions, as_datetime(as_of).date())
         if version is None or not tickers:
             return {}
+        found = factor_values(self.factors, lake, tickers, as_of, interval)
         rows = {
-            f.id: pd.Series(f.values_at(lake, tickers, as_of, interval), dtype=float)
-            for f in self.factors
+            f.id: pd.Series(got, dtype=float) for f, got in zip(self.factors, found, strict=True)
         }
         return self._predict(version, pd.Timestamp(as_of), rows)
 

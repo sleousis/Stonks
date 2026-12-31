@@ -6,8 +6,8 @@ Rows are ``(timestamp, ticker)`` where the ticker has a bar and at least one
 factor value; columns are the factor ids and, with ``label_horizon``, a
 ``label`` column holding ``O[t+1+h] / O[t+1] - 1``
 (:func:`~stonks.factors.expression.next_open_label`). Bars are read once
-for every expression factor, from the longest warm-up before ``start`` to
-``end`` and never later, so the label of the last dates is empty (P12).
+for every expression factor (:mod:`stonks.factors.leaf_panels`), from the
+longest warm-up before ``start`` to ``end`` and never later, so the label of the last dates is empty (P12).
 Other factors (fundamentals) come from their own point-in-time panels.
 
 ``normalize`` (REQ-UNIV-FAC-13, Qlib's ``CSRankNorm`` and ``CSZScoreNorm``)
@@ -22,17 +22,16 @@ normalized.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal, get_args
 
 import numpy as np
 import pandas as pd
 
-from stonks.core.timeutil import day_end, day_start
 from stonks.factors.base import ExpressionFactor, Factor
-from stonks.factors.engine import PanelRequest, evaluate, prepared_from_lake, warmup_days
-from stonks.factors.expression import next_open_label
+from stonks.factors.engine import PanelRequest
+from stonks.factors.expression import Field, Node, next_open_label
+from stonks.factors.leaf_panels import node_panels
 from stonks.factors.panels import FactorEngine
 from stonks.store.duck import connect_memory, registered
 
@@ -87,35 +86,19 @@ def factor_dataset(
             f"normalize must be one of {list(get_args(Normalization))}, not {normalize!r}"
         )
     engine = engine or FactorEngine(lake)
-    expressions = [f for f in factors if isinstance(f, ExpressionFactor)]
-    warm = max((f.lookback_bars for f in expressions), default=0)
-    lo = day_start(request.start - timedelta(days=warmup_days(warm, request.interval)))
-    prepared = prepared_from_lake(
-        [f.node for f in expressions],
-        lake,
-        request.universe,
-        request.interval,
-        lo,
-        day_end(request.end),
-        request.membership,
-    )
-    start = day_start(request.start)
     columns = list(request.universe)
-
-    panels: dict[str, pd.DataFrame] = {}
-    for factor in factors:
-        if isinstance(factor, ExpressionFactor):
-            panels[factor.id] = evaluate(factor.node, prepared, columns, start=start)
-        else:
-            panels[factor.id] = engine.panel(factor, request, dates=dates)
+    nodes: dict[str, Node] = {f.id: f.node for f in factors if isinstance(f, ExpressionFactor)}
     if label_horizon is not None:
-        panels[LABEL] = evaluate(next_open_label(label_horizon), prepared, columns, start=start)
-
-    stamps = pd.DatetimeIndex(sorted(prepared["timestamp"].unique()))
-    stamps = stamps[stamps >= pd.Timestamp(start)]
-    if dates is not None:
-        stamps = pd.DatetimeIndex(dates)
-    wide = {name: panel.reindex(index=stamps, columns=columns) for name, panel in panels.items()}
+        nodes[LABEL] = next_open_label(label_horizon)
+    # the opens say which bars the window has
+    stamps, *found = node_panels([Field("open"), *nodes.values()], lake, request, dates)
+    shared = dict(zip(nodes, found, strict=True))
+    others = [f for f in factors if f.id not in shared]
+    panels = shared | {
+        f.id: panel for f, panel in zip(others, engine.panels(others, request, dates), strict=True)
+    }
+    order = [*(f.id for f in factors), *([LABEL] if label_horizon is not None else [])]
+    wide = {name: panels[name].reindex(index=stamps.index, columns=columns) for name in order}
     for name in [f.id for f in factors]:
         wide[name] = normalize_cross_section(wide[name], normalize)
     long = {name: panel.stack(future_stack=True) for name, panel in wide.items()}

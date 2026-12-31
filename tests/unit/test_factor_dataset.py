@@ -192,7 +192,10 @@ def test_a_grouped_formula_has_the_panel_values_in_the_dataset():
         # the third sector has too few names for a group of its own
         db.con.executemany(
             "INSERT INTO instruments (id, asset_class, sector) VALUES (?, 'equity', ?)",
-            [(n, "Tech" if i < 12 else "Energy" if i < 24 else "Tiny") for i, n in enumerate(names)],
+            [
+                (n, "Tech" if i < 12 else "Energy" if i < 24 else "Tiny")
+                for i, n in enumerate(names)
+            ],
         )
         request = PanelRequest(names, days[30].date(), days[-1].date())
         factors = resolve_factors(

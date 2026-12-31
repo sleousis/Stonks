@@ -32,6 +32,7 @@ from stonks.store.duck import registered
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.factors.base import Factor
+    from stonks.screener.metrics.base import ScreenMetric
     from stonks.store.lake import DuckDBLake
 
 #: Calendar days of bars loaded before the date (a year of sessions plus room).
@@ -132,10 +133,13 @@ class ScreenData:
         base_currency: str | None = None,
         beta_benchmark: str = BETA_BENCHMARK,
         rankings: Mapping[str, str] | None = None,
+        metrics: Sequence[str] = (),
     ) -> None:
         self.lake = lake
         #: The ranking systems the screen names, written out whole.
         self.rankings = dict(rankings or {})
+        #: The metrics the screen names: their formulas share one read.
+        self.metrics = tuple(metrics)
         self.tickers = list(dict.fromkeys(tickers))
         self.as_of = as_of
         #: Money metrics are converted to this currency (REQ-UNIV-SCR-9);
@@ -154,15 +158,18 @@ class ScreenData:
         """The values of one registered metric (cached), money metrics in
         :attr:`base_currency` when one is set."""
         if metric_id not in self._values:
-            from stonks.screener.factor_metric import ranking_metric
-            from stonks.screener.registry import metric_for
-
-            metric = ranking_metric(metric_id, self.rankings) or metric_for(metric_id)
+            metric = self._metric(metric_id)
             values = finite(metric.compute(self))
             if self.base_currency is not None and metric.unit == "money":
                 values = self.to_base(values)
             self._values[metric_id] = values
         return self._values[metric_id]
+
+    def _metric(self, metric_id: str) -> ScreenMetric:
+        from stonks.screener.factor_metric import ranking_metric
+        from stonks.screener.registry import metric_for
+
+        return ranking_metric(metric_id, self.rankings) or metric_for(metric_id)
 
     @cached_property
     def currencies(self) -> dict[str, str]:
@@ -476,25 +483,36 @@ class ScreenData:
 
     # ---- freshness (REQ-UNIV-SCR-14) ------------------------------------------------------
 
-    def factor_values(self, factor_id: str) -> dict[str, float]:
-        """A library factor's values at the close of the date (P12). The
-        factor reads the lake itself, so what it read is noted here for
+    def values_of(self, factor: Factor) -> dict[str, float]:
+        """A factor's values at the close of the date (P12). The factor
+        reads the lake itself, so what it read is noted here for
         :attr:`last_bar_date` and :attr:`last_statement_date`
         (REQ-UNIV-SCR-14)."""
-        from stonks.factors.registry import get_factor
-
-        return self.values_of(get_factor(factor_id))
-
-    def values_of(self, factor: Factor) -> dict[str, float]:
-        """:meth:`factor_values` of a factor at hand."""
         if not self.tickers:
             return {}
-        values = factor.values_at(self.lake, self.tickers, datetime.combine(self.as_of, time()))
+        values = self._formulas.get(factor.id)
+        if values is None:
+            values = factor.values_at(self.lake, self.tickers, self._decision)
         if factor.kind == "fundamental" or reads_statements(factor):
             _ = self.income
         if factor.kind != "fundamental":
             _ = self.price_stats
         return values
+
+    @property
+    def _decision(self) -> datetime:
+        return datetime.combine(self.as_of, time())
+
+    @cached_property
+    def _formulas(self) -> dict[str, dict[str, float]]:
+        """The values of every formula factor among :attr:`metrics`, from one
+        read of the bars."""
+        from stonks.factors.base import ExpressionFactor, factor_values
+
+        named = [self._metric(m).factor for m in self.metrics]
+        formulas = {f.id: f for f in named if isinstance(f, ExpressionFactor)}
+        found = factor_values(list(formulas.values()), self.lake, self.tickers, self._decision)
+        return dict(zip(formulas, found, strict=True))
 
     @property
     def last_bar_date(self) -> date | None:

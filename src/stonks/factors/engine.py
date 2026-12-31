@@ -34,7 +34,7 @@ How a panel is built:
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, cast
@@ -61,9 +61,11 @@ __all__ = [
     "SIZE_WINDOW",
     "PanelRequest",
     "evaluate",
+    "evaluate_each",
     "evaluate_long",
     "group_fallbacks",
     "latest_values",
+    "latest_values_each",
     "member_grid",
     "members_on",
     "membership_frame",
@@ -286,17 +288,45 @@ def prepared_from_lake(
 # ---- evaluating -----------------------------------------------------------------------
 
 
-def evaluate_long(node: Node, prepared: pd.DataFrame) -> pd.DataFrame:
-    """``ticker, timestamp, value, group_fallback`` of ``node`` for every
-    member row of a :func:`prepare_bars` frame."""
+def evaluate_each(
+    nodes: Sequence[Node],
+    prepared: pd.DataFrame,
+    *,
+    starts: Sequence[datetime] | None = None,
+    wanted: pd.DatetimeIndex | None = None,
+) -> Iterator[pd.DataFrame]:
+    """``ticker, timestamp, value, group_fallback`` of each of ``nodes`` in
+    turn, for every member row of one :func:`prepare_bars` frame. With
+    ``starts`` a formula sees the bars from its own start on, and only the
+    rows at ``wanted`` come back when it is given."""
+    pick = "" if wanted is None else " SEMI JOIN wanted w ON v.timestamp = w.at"
+    stamps = pd.DataFrame({"at": wanted if wanted is not None else pd.DatetimeIndex([])})
     con = connect_memory()
     try:
-        with registered(con, "factor_bars", prepared):
-            long = con.execute(compile_sql(node, "factor_bars")).fetchdf()
+        with registered(con, "all_bars", prepared), registered(con, "wanted", stamps):
+            for i, node in enumerate(nodes):
+                source = "all_bars"
+                if starts is not None:
+                    source = "factor_bars"
+                    con.execute(
+                        "CREATE OR REPLACE TEMP VIEW factor_bars AS SELECT * FROM all_bars"
+                        f" WHERE timestamp >= TIMESTAMP '{starts[i]:%Y-%m-%d %H:%M:%S}'"
+                    )
+                long = con.execute(
+                    f"SELECT v.* FROM ({compile_sql(node, source)}) v{pick}"
+                ).fetchdf()
+                long["timestamp"] = pd.to_datetime(long["timestamp"])
+                if groups_of(node):
+                    _say_fallbacks(node, long)
+                yield long
+            con.execute("DROP VIEW IF EXISTS factor_bars")
     finally:
         con.close()
-    long["timestamp"] = pd.to_datetime(long["timestamp"])
-    return long
+
+
+def evaluate_long(node: Node, prepared: pd.DataFrame) -> pd.DataFrame:
+    """:func:`evaluate_each` of one ``node``."""
+    return next(evaluate_each([node], prepared))
 
 
 def evaluate(
@@ -307,15 +337,11 @@ def evaluate(
     start: Any = None,
 ) -> pd.DataFrame:
     """The panel of ``node`` over a :func:`prepare_bars` frame: rows are the
-    timestamps from ``start`` on (all when ``None``), columns ``columns``.
-    Rows where a group was too small are logged."""
+    timestamps from ``start`` on (all when ``None``), columns ``columns``."""
     empty = pd.DataFrame(index=pd.DatetimeIndex([], name="timestamp"), columns=list(columns))
     if prepared.empty:
         return empty.astype(float)
-    long = evaluate_long(node, prepared)
-    if groups_of(node):
-        _say_fallbacks(node, long)
-    return _wide(long, prepared, columns, start=start)
+    return _wide(evaluate_long(node, prepared), prepared, columns, start=start)
 
 
 def _wide(
@@ -381,6 +407,7 @@ def panel_from_lake(node: Node, lake: Any, request: PanelRequest) -> pd.DataFram
 
 
 def _say_fallbacks(node: Node, long: pd.DataFrame) -> None:
+    """Log the rows where a group was too small."""
     flagged = long["group_fallback"].fillna(False).to_numpy(dtype=bool)
     if flagged.any():
         _log.info(
@@ -407,20 +434,41 @@ def latest_values(
     the days before (RS-03, :func:`~stonks.strategies._common.visible_cutoff`).
     A ticker whose last bar is older than ``max_age_days`` (delisted,
     halted) or whose value is empty is left out."""
-    if not tickers:
-        return {}
+    return latest_values_each(
+        [node], lake, tickers, as_of, interval=interval, max_age_days=max_age_days
+    )[0]
+
+
+def latest_values_each(
+    nodes: Sequence[Node],
+    lake: Any,
+    tickers: Sequence[str],
+    as_of: Any,
+    *,
+    interval: Interval = Interval.DAY_1,
+    max_age_days: int = 10,
+) -> list[dict[str, float]]:
+    """:func:`latest_values` of each of ``nodes``, with one read of the bars
+    for all of them."""
+    if not tickers or not nodes:
+        return [{} for _ in nodes]
     at = as_datetime(as_of)
-    warm = warmup_days(lookback(node), interval) + max_age_days
-    hi = visible_cutoff(at, interval)
-    lo = day_start(at.date() - timedelta(days=warm))
-    prepared = prepared_from_lake([node], lake, tickers, interval, lo, hi)
+    starts = [
+        day_start(at.date() - timedelta(days=warmup_days(lookback(n), interval) + max_age_days))
+        for n in nodes
+    ]
+    prepared = prepared_from_lake(
+        nodes, lake, tickers, interval, min(starts), visible_cutoff(at, interval)
+    )
     if prepared.empty:
-        return {}
-    long = evaluate_long(node, prepared)
-    if long.empty:
-        return {}
-    last = long.sort_values("timestamp").groupby("ticker", sort=False).tail(1)
+        return [{} for _ in nodes]
     oldest = pd.Timestamp(at) - pd.Timedelta(days=max_age_days + 1)
+    return [_newest(long, oldest) for long in evaluate_each(nodes, prepared, starts=starts)]
+
+
+def _newest(long: pd.DataFrame, oldest: pd.Timestamp) -> dict[str, float]:
+    """Each ticker's value on its last row, when that is not before ``oldest``."""
+    last = long.sort_values("timestamp").groupby("ticker", sort=False).tail(1)
     out: dict[str, float] = {}
     for ticker, stamp, value in zip(last["ticker"], last["timestamp"], last["value"], strict=True):
         if stamp >= oldest and value is not None and math.isfinite(value):

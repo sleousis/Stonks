@@ -30,10 +30,9 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_start
-from stonks.factors.base import ExpressionFactor, Factor
-from stonks.factors.engine import evaluate_long, prepare_bars, read_bars, warmup_days
+from stonks.factors.base import ExpressionFactor, Factor, factor_values
+from stonks.factors.engine import evaluate_long, prepared_from_lake, warmup_days
 from stonks.factors.expression import groups_of
-from stonks.factors.groups import sector_labels
 from stonks.factors.ranking import (
     MISSING_RANK,
     RankGroup,
@@ -43,7 +42,6 @@ from stonks.factors.ranking import (
     score_frame,
 )
 from stonks.factors.sources import statement_tables, value_sources
-from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.evidence import EVIDENCE_GRADES
 from stonks.strategies._common import as_datetime, visible_cutoff
 
@@ -112,8 +110,8 @@ def explain_name(
     signs = factor.signs()
     leaves = factor.leaf_factors()
     values = {
-        i: pd.DataFrame([f.values_at(lake, names, at)], index=[stamp], columns=names).astype(float)
-        for i, f in enumerate(leaves)
+        i: pd.DataFrame([got], index=[stamp], columns=names).astype(float)
+        for i, got in enumerate(factor_values(leaves, lake, names, at))
     }
     scores, missing = score_frame(factor.spec, values, signs)
     row = scores.iloc[0].dropna()
@@ -198,16 +196,11 @@ def used_whole_universe(
     interval = Interval.DAY_1
     at = as_datetime(as_of)
     lo = day_start(at.date() - timedelta(days=warmup_days(factor.lookback_bars, interval) + 10))
-    raw = read_bars(lake, tickers, interval, lo, visible_cutoff(at, interval))
-    if raw.empty:
-        return False
-    stamps = pd.DatetimeIndex(sorted(pd.to_datetime(raw["timestamp"]).unique()))
-    sectors = (
-        sector_labels(lake, tickers, stamps, decision_interval=interval)
-        if "sector" in groups_of(factor.node)
-        else None
+    prepared = prepared_from_lake(
+        [factor.node], lake, tickers, interval, lo, visible_cutoff(at, interval)
     )
-    actions = LakeCorporateActions(lake).load(list(tickers))
-    long = evaluate_long(factor.node, prepare_bars(raw, actions, sectors=sectors))
+    if prepared.empty:
+        return False
+    long = evaluate_long(factor.node, prepared)
     mine = pd.DataFrame(long[long["ticker"] == ticker]).sort_values("timestamp")
     return bool(len(mine)) and bool(mine["group_fallback"].fillna(False).iloc[-1])
