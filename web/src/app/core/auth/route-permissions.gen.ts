@@ -142,7 +142,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/deploys': 'deploy.manage',
   'GET /api/deploys/banner': 'data.read',
   'GET /api/deploys/version': 'data.read',
-  'GET /api/deputy-practice': 'data.read',
+  'GET /api/deputy-practice': 'trading.stop',
   'GET /api/deputy-practice/history': 'operations.run',
   'GET /api/exports/lab-trials': 'lab.run',
   'GET /api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result': 'data.read',

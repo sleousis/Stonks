@@ -82,7 +82,7 @@ def call_off_deputy_practice(
     "",
     response_model=DeputyPracticeState,
     operation_id="getDeputyPractice",
-    dependencies=needs(Permission.READ),
+    dependencies=needs(Permission.TRADING_STOP),
 )
 def get_deputy_practice(service: PracticesDep, principal: PrincipalDep) -> DeputyPracticeState:
     """The deputy: whether a practice waits, and how far it is."""

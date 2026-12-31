@@ -107,12 +107,12 @@ class DeputyPracticeService:
     # ---- the deputy --------------------------------------------------------------------
 
     def current(self, who: Principal) -> DeputyPracticeState:
-        self._deputy(who, Permission.READ)
+        self._deputy(who)
         with self._ctx.state() as state:
             return self._state(practice.open_practice(state))
 
     def start(self, who: Principal, *, ip: str | None = None) -> DeputyPracticeState:
-        self._deputy(who, Permission.TRADING_STOP)
+        self._deputy(who)
         with self._ctx.state() as state, state.transaction():
             now = SYSTEM_CLOCK.now()
             begun = self._do(lambda: practice.start(state, actor=who.actor, now=now))
@@ -121,7 +121,7 @@ class DeputyPracticeService:
 
     def stop(self, who: Principal, *, ip: str | None = None) -> DeputyPracticeState:
         """Stop the practice's paper portfolio, and no other."""
-        self._deputy(who, Permission.TRADING_STOP)
+        self._deputy(who)
         with self._ctx.state() as state:
             waiting = practice.open_practice(state)
             if waiting is None or waiting.status != "started" or waiting.deputy != who.actor:
@@ -141,7 +141,7 @@ class DeputyPracticeService:
     def finish(
         self, who: Principal, request: FinishPracticeRequest, *, ip: str | None = None
     ) -> DeputyPracticeState:
-        self._deputy(who, Permission.TRADING_STOP)
+        self._deputy(who)
         with self._ctx.state() as state, state.transaction():
             now = SYSTEM_CLOCK.now()
             done = self._do(
@@ -153,8 +153,8 @@ class DeputyPracticeService:
     # ---- helpers -----------------------------------------------------------------------
 
     @staticmethod
-    def _deputy(who: Principal, permission: Permission) -> None:
-        require(who, permission)
+    def _deputy(who: Principal) -> None:
+        require(who, Permission.TRADING_STOP)
         if who.role is not Role.DEPUTY:
             raise PermissionDenied("the practice is for the deputy")
 

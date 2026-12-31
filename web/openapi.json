@@ -109610,7 +109610,7 @@
         "tags": [
           "halts"
         ],
-        "x-permission": "data.read"
+        "x-permission": "trading.stop"
       }
     },
     "/api/deputy-practice/arrange": {

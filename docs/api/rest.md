@@ -498,7 +498,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/deputy-practice` | Get Deputy Practice | `data.read` |  | [DeputyPracticeState](#deputypracticestate) |
+| GET | `/api/deputy-practice` | Get Deputy Practice | `trading.stop` |  | [DeputyPracticeState](#deputypracticestate) |
 | POST | `/api/deputy-practice/arrange` | Arrange Deputy Practice | `operations.run` | [ArrangePracticeRequest](#arrangepracticerequest) | [DeputyPracticesView](#deputypracticesview) |
 | POST | `/api/deputy-practice/call-off` | Call Off Deputy Practice | `operations.run` |  | [DeputyPracticesView](#deputypracticesview) |
 | POST | `/api/deputy-practice/finish` | Finish Deputy Practice | `trading.stop` | [FinishPracticeRequest](#finishpracticerequest) | [DeputyPracticeState](#deputypracticestate) |
