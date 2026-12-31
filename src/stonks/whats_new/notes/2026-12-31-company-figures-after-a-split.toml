@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "Swing framework reads company figures right after a split"
+el = "Σωστά στοιχεία εταιρειών μετά από διάσπαση μετοχών"
+
+[body]
+en = "After a share split, the Swing framework strategy could think a company was much smaller than it is. It could also use very old reports or a year with a quarter missing. Now it uses the same figures as the other strategies, and shows none when the reports are too old."
+el = "Μετά από διάσπαση μετοχών, η στρατηγική Swing framework μπορούσε να θεωρήσει μια εταιρεία πολύ μικρότερη από όσο είναι. Μπορούσε και να διαβάσει πολύ παλιές αναφορές ή έτος με ένα τρίμηνο να λείπει. Τώρα διαβάζει τα ίδια στοιχεία με τις άλλες στρατηγικές."
