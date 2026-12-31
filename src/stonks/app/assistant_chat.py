@@ -333,11 +333,7 @@ class AssistantChatService(
 
     @property
     def config(self) -> AssistantConfig:
-        cfg = self._ctx.settings.assistant
-        chosen = self.chosen_model()
-        return (
-            cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model_name else cfg
-        )
+        return self._ctx.settings.assistant
 
     def _check_file_count(self, ids: Sequence[str]) -> None:
         """``[assistant.attachments] max_files`` per message, on the server too (CHAT-ATT-5)."""
@@ -364,6 +360,10 @@ class AssistantChatService(
         and check the model server's version (CHAT-PERF-7) and loaded
         context (CHAT-MEM-1) and build the tool list (CHAT-MCP-6) beside it:
         none of them holds the start."""
+        try:
+            self.adopt_stored_choice()
+        except Exception as exc:  # tried again at the next start
+            _log.warning("assistant.stored_model_not_moved", error=type(exc).__name__)
         async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
             tg.start_soon(self.check_server_version)
             for follow in self.followers:

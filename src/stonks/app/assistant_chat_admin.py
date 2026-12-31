@@ -35,11 +35,18 @@ from stonks.assistant import chat_retention
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.chat_store import now_iso
 from stonks.assistant.eval_gate import baseline_allows, eval_candidates, load_baseline
+from stonks.assistant.evals import suite_names
 from stonks.assistant.guard import FREEZE_AUDIT_ACTION
 from stonks.assistant.privacy import scrub
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.config_overrides.store import OverrideStore
+from stonks.logging import get_logger
 
+_log = get_logger(__name__)
+
+#: The stored setting that names the default model.
+MODEL_SETTING = "assistant.model"
 #: Shared cases the admin list shows, newest first.
 MAX_CASES = 500
 #: Bytes of the export zip kept in memory and sent per chunk.
@@ -434,7 +441,7 @@ class ChatAdminMixin:
                 passes=c["passes"],
                 current=c["current"],
             )
-            for c in eval_candidates(load_baseline(), current)
+            for c in eval_candidates(load_baseline(), current, suite_names())
         ]
 
     def promote_case(self, principal: Principal, case_id: str) -> CaseView:
@@ -469,36 +476,49 @@ class ChatAdminMixin:
 
     # ---- default model ------------------------------------------------------------------------
 
-    def _default_model_file(self) -> Path:
-        return Path(self._ctx.settings.state.path).parent / "assistant" / "default_model.json"
-
-    def chosen_model(self) -> str | None:
-        """The model an admin chose through the eval gate, if any."""
-        path = self._default_model_file()
-        try:
-            stamp = path.stat().st_mtime_ns
-        except OSError:
-            return None
-        cached = getattr(self, "_chosen_cache", None)
-        if cached is not None and cached[0] == stamp:
-            return cached[1]
-        try:
-            value: str | None = str(json.loads(path.read_text(encoding="utf-8"))["model"])
-        except (OSError, ValueError, KeyError, TypeError):
-            value = None
-        self._chosen_cache = (stamp, value)  # pyright: ignore[reportAttributeAccessIssue]
-        return value
-
     def set_default_model(self, principal: Principal, model: str) -> None:
+        """Make ``model`` everyone's default when its eval allows it: the
+        stored ``assistant.model`` setting, which every reader shares (the
+        chat, the model slot, briefings, research)."""
         require(principal, Permission.SETTINGS_MANAGE)
-        problem = baseline_allows(load_baseline(), model, self.config.model_name)
+        problem = baseline_allows(load_baseline(), model, self.config.model_name, suite_names())
         if problem:
             raise ChatError(problem, code="eval_gate", status=409)
-        target = self._default_model_file()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            json.dumps({"model": model, "by": principal.actor, "at": now_iso()}), encoding="utf-8"
-        )
+        with self._ctx.state() as state:
+            OverrideStore(state).set(
+                MODEL_SETTING,
+                model,
+                actor=principal.actor,
+                reason="Its eval passed the default model check",
+                before=self.config.model,
+            )
+        self._ctx.invalidate_settings()
+
+    def adopt_stored_choice(self) -> None:
+        """Move a default model that an earlier version kept in a file into
+        the setting, once. A setting changed after the file wins. The file
+        stays beside it as ``.moved``."""
+        path = Path(self._ctx.settings.state.path).parent / "assistant" / "default_model.json"
+        if not path.exists():
+            return
+        try:
+            stored = json.loads(path.read_text(encoding="utf-8"))
+            model, at = str(stored["model"]), datetime.fromisoformat(str(stored["at"]))
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            _log.warning("assistant.stored_model_unreadable", error=type(exc).__name__)
+            return
+        with self._ctx.state() as state:
+            store = OverrideStore(state)
+            now = next((r for r in store.rows() if r.key == MODEL_SETTING), None)
+            if now is None or datetime.fromisoformat(now.updated_at) < at:
+                store.set(
+                    MODEL_SETTING,
+                    model,
+                    actor=str(stored.get("by") or "system"),
+                    reason="The default model chosen before this version",
+                )
+        path.replace(path.with_suffix(".moved"))
+        self._ctx.invalidate_settings()
 
     # ---- purge ------------------------------------------------------------------------------------
 
