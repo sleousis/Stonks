@@ -1,4 +1,4 @@
-import type { MetricView, ScreenSpec } from '../../api/models';
+import type { MetricRange, MetricView, ScreenSpec } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 
@@ -238,7 +238,27 @@ export function formatMetric(
     const compact = typeof value === 'number' && Math.abs(value) >= 100_000;
     return formatMoney(value, { currency, compact });
   }
+  if (unit === 'days') return formatNumber(value, { digits: 0 });
   return formatNumber(value, { digits: 2 });
+}
+
+/** A metric's range, with the currency its money is in. */
+export interface ScreenRange extends MetricRange {
+  currency?: string | null;
+}
+
+/**
+ * "Lowest 4.2, highest 61.8, across 480 names.": the range of a filter's
+ * metric among the names the screen starts from, before its filters.
+ */
+export function rangeText(range: ScreenRange, unit: MetricView['unit']): string {
+  if (range.min == null || range.max == null) return t('No name here has a value for it.');
+  const show = (v: number) => formatMetric(v, unit, range.currency);
+  const names = formatNumber(range.count, { digits: 0 });
+  const values = { low: show(range.min), high: show(range.max), names };
+  return range.count === 1
+    ? t('Lowest {low}, highest {high}, in 1 name.', values)
+    : t('Lowest {low}, highest {high}, across {names} names.', values);
 }
 
 /** Suffix on a metric that matches nothing until the data plan has fundamentals. */

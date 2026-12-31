@@ -145,6 +145,13 @@ describe('lab requests', () => {
       expect(labCostFields(backtestForm({ cost: 'flat', slippageBps: 5 }))).toEqual({});
     });
 
+    it('fills from stored trades on intraday bars only (REQ-LEAD-TICK-4)', () => {
+      const trades = { fillFrom: 'trades' } as const;
+      const minutes = buildBacktestRequest(backtestForm({ ...trades, interval: '5m' }), MOMENTUM);
+      expect(minutes.fill_from).toBe('trades');
+      expect(buildBacktestRequest(backtestForm(trades), MOMENTUM).fill_from).toBeUndefined();
+    });
+
     it('validates the window, tickers, params and amounts', () => {
       const errors = backtestErrors(
         backtestForm({

@@ -29,6 +29,8 @@ The report date of an earnings row can move. The fiscal period is the key, so a 
 
 Lake migration 038 gives `earnings_calendar` and `dividend_calendar` a `_versions` twin (P12). Each change is kept with `known_at`, the time Stonks first saw it. Writing the same values again adds no version. A backtest reads the calendar as it was known at its decision: `PointInTimeLake.get_earnings_calendar_as_known()` returns the report date and estimate of that moment, even when they moved later.
 
+An event its source stops listing (a cancelled report) leaves the calendar pages, the feeds and the alerts. After a refresh of the whole market, Stonks notes each future event in those days that the answer no longer holds in `calendar_withdrawals` (lake migration 047), and closes the note when the event is listed again. The row and its versions stay, so a backtest still reads what was known. An empty answer withdraws nothing. Nor does one that lost more than 20 events and more than a fifth of them, since that looks like a vendor outage. It is logged as `calendars.answer_looks_cut`. A refresh for a few tickers withdraws nothing either.
+
 `date_status` says whether the company confirmed the report date. The console shows "Estimated" on an estimated date. The EODHD calendar does not say, so its rows leave it empty.
 
 Strategies read `earnings_calendar` point in time (`stonks.calendars.known`). A report counts from the latest moment its timing allows: 14:30 UTC for `before`, 21:00 UTC for `during`, and the end of the day for `after` or empty. The `earnings_drift` strategy trades on it.
@@ -74,7 +76,15 @@ After each refresh, every active person gets one notification per upcoming event
 
 Alerts use their own `event_alert` category, so you can turn them off for a channel and keep strategy signals. Quiet hours apply as for any alert. Each kind also follows one of your switches in Notifications, Alert settings, Upcoming events: `earnings`, `dividends` or `economic`. All are on until you turn one off, and off means none of that kind, not even in the app. The switches are in `GET /api/notifications/preferences` (`event_alerts`), changed with `PUT` on the same route or the MCP tool `set_event_alerts`. `GET /api/calendars/alert-kinds` names each kind's switch (`topic`).
 
-The dedupe key holds the kind, ticker and date, so a second refresh the same day sends nothing new. A new kind is one module in `calendars/alert_kinds/` that names its `topic`. A kind that is not about tickers overrides `hits_for`, which gets the person's whole `AlertAudience`.
+The dedupe key holds the kind, ticker and date, so a second refresh the same day sends nothing new.
+
+**A moved earnings date sends one update.** When a report you were told about gets another date, you get "AAPL.US: earnings moved to 2026-11-05", which also names the old date. If the new date is inside the look-ahead, the update takes the place of the usual alert. If it is later, the usual alert still comes when it is near. A report that moves past the days a refresh covers (five weeks) is not listed for a while. You hear about it when it is listed again. An ex-dividend date that moves is a new event, because the calendar has nothing that ties it to the old one.
+
+**A cancelled event sends nothing more.**
+
+For a lead time of your own, or a ticker you do not hold, make an event rule in the [price alert editor](operations.md#price-alerts).
+
+A new kind is one module in `calendars/alert_kinds/` that names its `topic`. A kind that is not about tickers overrides `hits_for`, which gets the person's whole `AlertAudience`.
 
 ## Economic release alerts
 

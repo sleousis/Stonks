@@ -492,7 +492,8 @@ class IngestPipeline:
         the whole market) and economic events for ``countries`` (``None``:
         every country). Each calendar is one unit of soft-fail accounting,
         so a vendor outage on one never blocks the others; a source without
-        a calendar counts that unit as failed."""
+        a calendar counts that unit as failed. A whole-market answer also
+        notes the future events it no longer lists (REQ-NOTIF-EVENT-5)."""
         from stonks.calendars.store import CalendarStore
 
         store = CalendarStore(self._lake)
@@ -501,11 +502,19 @@ class IngestPipeline:
 
         def earnings() -> dict[str, Any]:
             rows = list(self._source.fetch_earnings_calendar(start, end, picked))
-            return {"rows": store.upsert_earnings(rows, source=sid)}
+            out = {"rows": store.upsert_earnings(rows, source=sid)}
+            if picked is None:  # only a whole-market answer shows what is gone
+                out["withdrawn"] = store.withdraw_unlisted("earnings", rows, start, end, source=sid)
+            return out
 
         def dividends() -> dict[str, Any]:
             rows = list(self._source.fetch_dividend_calendar(start, end, picked))
-            return {"rows": store.upsert_dividends(rows, source=sid)}
+            out = {"rows": store.upsert_dividends(rows, source=sid)}
+            if picked is None:
+                out["withdrawn"] = store.withdraw_unlisted(
+                    "dividends", rows, start, end, source=sid
+                )
+            return out
 
         def economic() -> dict[str, Any]:
             chosen = list(countries) if countries is not None else None

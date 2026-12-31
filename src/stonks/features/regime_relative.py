@@ -17,6 +17,7 @@ from typing import Any, ClassVar
 
 from pydantic import Field
 
+from stonks.core.interval import Interval
 from stonks.features.regime_conditions import ConditionContext, RegimeCondition, _closes
 
 __all__ = ["RoseMoreCondition"]
@@ -31,6 +32,9 @@ class RoseMoreCondition(RegimeCondition):
     than_ticker: str = "BIL.US"
     days: int = Field(default=60, ge=2, le=1000)
     interval: str = "1d"
+
+    def history_bars(self) -> int:
+        return Interval.parse(self.interval).daily_bars(self.days)
 
     def calm_words(self) -> str:
         unit = "days" if self.interval == "1d" else f"bars ({self.interval})"

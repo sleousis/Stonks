@@ -195,8 +195,8 @@ def _tick_env(state, lake, tmp_path):
     return registry
 
 
-def _tick(state, lake, registry):
-    settings = TickSettings(universe=DAILY, fetched_daily=DAILY)
+def _tick(state, lake, registry, **more):
+    settings = TickSettings(universe=DAILY, fetched_daily=DAILY, **more)
     return run_tick(state, lake, registry, settings, as_of=DAY)
 
 
@@ -208,6 +208,12 @@ def test_the_run_never_buys_it_and_says_so(state, lake, tmp_path):
     summary = json.loads(row["summary_json"])
     book = summary.get("portfolios", {}).get(PF, summary)
     assert book["not_trading_dropped"] == ["GONE.US"]
+
+
+def test_a_model_book_never_buys_it_either(state, lake, tmp_path):
+    _tick(state, lake, _tick_env(state, lake, tmp_path), model_books="all")
+    assert state.count_rows("shadow_portfolio_snapshots") == 1  # the day was evaluated
+    assert state.count_rows("shadow_decisions") == 0
 
 
 def test_the_same_run_buys_a_name_that_trades(state, lake, tmp_path):

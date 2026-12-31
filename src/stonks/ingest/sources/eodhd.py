@@ -74,6 +74,8 @@ from functools import partial
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
+import numpy as np
+import pandas as pd
 import requests
 from pydantic import BaseModel, ValidationError
 
@@ -155,10 +157,13 @@ from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
     KeyRefusedError,
+    PlanLacksDataError,
     QuotaExceededError,
     RequestMeter,
     SchemaDriftError,
     SourceUnavailableError,
+    UnknownSymbolError,
+    UnsupportedCapabilityError,
     UnsupportedIntervalError,
     is_transient,
     read_json_capped,
@@ -174,6 +179,7 @@ _FREE_TIER_MARKERS: tuple[str, ...] = (
     "only eod data allowed",
     "demo api",
     "this api endpoint is paid only",
+    "paid plan",
 )
 _FREE_TIER_WARNING_KEY = "warning"
 #: Words in a 403 body that mean the key itself was refused, not the plan.
@@ -555,6 +561,52 @@ class EodhdFieldParseError(DataSourceError):
 #: Fields every EOD price answer carries. When every row lacks one, the
 #: vendor changed its schema (REQ-DATA-SRC-12).
 _PRICE_EXPECTED_FIELDS = ("date", "close")
+
+
+#: What a tick answer must carry: time (ms), price, shares and the order of
+#: the day.
+_TICK_FIELDS = ("ts", "price", "shares", "seq")
+
+
+def parse_ticks_response(ticker: str, payload: Any) -> pd.DataFrame:
+    """``/ticks`` as a frame of ``timestamp`` (naive UTC), ``price``,
+    ``size`` and ``seq``. The vendor sends one array per field. A row with no
+    price or no size is no trade and is left out."""
+    _check_free_tier(payload)
+    if payload == [] or payload == {}:
+        payload = {name: [] for name in _TICK_FIELDS}
+    if not isinstance(payload, dict):
+        raise DataSourceError(f"unexpected tick answer for {ticker}: {type(payload).__name__}")
+    missing = tuple(name for name in _TICK_FIELDS if name not in payload)
+    if missing:
+        raise SchemaDriftError(
+            f"the tick answer for {ticker} has no {', '.join(missing)}", fields=missing
+        )
+    lengths = {len(payload[name]) for name in _TICK_FIELDS}
+    if len(lengths) != 1:
+        raise DataSourceError(f"the tick answer for {ticker} has arrays of different lengths")
+    raw = pd.DataFrame(
+        {
+            name: pd.to_numeric(pd.Series(payload[name], dtype=object), errors="coerce")
+            for name in _TICK_FIELDS
+        }
+    )
+    sound = raw["ts"].notna() & (raw["price"] > 0) & (raw["shares"] > 0)
+    dropped = len(raw) - int(np.count_nonzero(sound))
+    if dropped:
+        _PARSER_LOG.info("eodhd.ticks.rows_dropped", ticker=ticker, dropped=dropped, of=len(raw))
+    raw = raw.loc[sound].reset_index(drop=True)
+    trades = pd.DataFrame(
+        {
+            "timestamp": pd.to_datetime(raw["ts"].astype("int64"), unit="ms").astype(
+                "datetime64[us]"
+            ),
+            "price": raw["price"].astype(float),
+            "size": raw["shares"].astype(float),
+            "seq": raw["seq"].fillna(0).astype("int64"),
+        }
+    )
+    return trades.sort_values(["timestamp", "seq"], kind="stable", ignore_index=True)
 
 
 def parse_prices_response(ticker: str, payload: Any) -> Iterator[RawPriceBar]:
@@ -2439,6 +2491,37 @@ class EodhdDataSource(DataSource):
                     split_events(event.ticker, pairs, today=today)
                 )
         return out
+
+    def serves_trades(self, ticker: str) -> bool:
+        return ticker.upper().endswith(".US")
+
+    def fetch_trades(self, ticker: str, start: datetime, end: datetime) -> pd.DataFrame:
+        """US trades from ``/ticks`` (REQ-LEAD-TICK-2). The vendor's bounds
+        are whole seconds and both count, so the last second is cut here."""
+        if not self.serves_trades(ticker):
+            raise UnsupportedCapabilityError(
+                f"{self.source_id} serves trade by trade history of US listings only ({ticker!r})"
+            )
+        params = {
+            "fmt": "json",
+            "s": ticker.upper().removesuffix(".US"),
+            "from": str(math.floor(start.timestamp())),
+            "to": str(math.ceil(end.timestamp())),
+        }
+        try:
+            trades = parse_ticks_response(ticker, self._get(f"{self._base_url}/ticks/", params))
+        except requests.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code == 404:
+                raise UnknownSymbolError(f"EODHD has no trades of {ticker}.") from exc
+            raise
+        except EodhdFreeTierError as exc:
+            raise PlanLacksDataError(
+                "The EODHD plan of this install does not include trade by trade history. "
+                "Fills and charts go on with minute bars."
+            ) from exc
+        lo, hi = (when.astimezone(UTC).replace(tzinfo=None) for when in (start, end))
+        inside = (trades["timestamp"] >= lo) & (trades["timestamp"] < hi)
+        return trades.loc[inside].reset_index(drop=True)
 
     def fetch_option_quotes(
         self, underlying: str, since: date | None = None, until: date | None = None

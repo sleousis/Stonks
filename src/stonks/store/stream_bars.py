@@ -1,5 +1,5 @@
 """Which stored bars came from the live stream and what their volume covers
-(lake migration 044, REQ-LEAD-LIVE-11).
+(lake migration 046, REQ-LEAD-LIVE-11).
 
 A live feed often sees one venue only, and a bar built from quotes has no
 volume at all. The bar itself keeps the volume the feed saw. ``stream_bars``
@@ -94,6 +94,18 @@ def _write(con: duckdb.DuckDBPyConnection, keys: pd.DataFrame, streamed: bool) -
                 f"DELETE FROM {TABLE} t USING _stream_bars_in i WHERE t.ticker = i.ticker"
                 " AND t.interval = i.interval AND t.timestamp = i.timestamp"
             )
+
+
+def final_bars_only(lake: Any, interval: Any, alias: str = "b") -> str:
+    """`` AND ...``: a condition on the ``bars`` rows of ``alias`` that leaves
+    out the streamed ones, for a reader who may not see the live prices
+    (REQ-LEAD-LIVE-9). Empty where nothing streamed can be."""
+    if not interval.is_intraday or not lake.has_stream_bars():
+        return ""
+    return (
+        f" AND NOT EXISTS (SELECT 1 FROM {TABLE} s WHERE s.ticker = {alias}.ticker"
+        f" AND s.interval = {alias}.interval AND s.timestamp = {alias}.timestamp)"
+    )
 
 
 def coverage(

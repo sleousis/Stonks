@@ -178,7 +178,7 @@ class AppContext:
         from stonks.engine.stored_books import read_stored_books
 
         try:
-            self._books = read_stored_books(state)
+            self._books = read_stored_books(state, self._base.streaming.source)
         except Exception:  # keep the last list: a book must not vanish for a busy file
             _log.warning("app.context.books_unreadable", exc_info=True)
 
