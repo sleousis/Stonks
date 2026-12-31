@@ -12,7 +12,10 @@
         @if (s.status === 'active' && followersRealMoney()) {
           {{ 'Followers trade real money.' | t }}
         } @else if (s.status === 'active' && followersRealMoney() === null) {
-          {{ 'Could not read whether its followers trade real money.' | t }}
+          {{
+            'Could not read whether its followers trade real money. Reload the page to check again.'
+              | t
+          }}
         } @else {
           {{ 'Tested on its own paper book.' | t }}
         }
