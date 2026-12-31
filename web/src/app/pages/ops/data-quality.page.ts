@@ -299,12 +299,12 @@ export class DataQualityPage {
   protected readonly readAt = loadedAt(this.flags);
   protected readonly auto = autoRefresh(() => [this.flags]);
 
-  /** One sentence from the list: how many periods failed a check. */
   /** The standfirst before the flags are read. */
   protected readonly waiting = computed(
     () =>
       `${t('Company reports whose figures do not add up.')} ${t('Lab runs warn when their tickers have errors here.')}`,
   );
+  /** One sentence from the list: how many periods failed a check. */
   protected readonly standfirst = computed(() => {
     const page = this.shown();
     const words = t('Lab runs warn when their tickers have errors here.');

@@ -224,7 +224,8 @@ let nextUid = 0;
       color: var(--accent);
       font-weight: var(--weight-semibold);
     }
-    .act:disabled {
+    .act:disabled,
+    .act[aria-disabled='true'] {
       cursor: default;
       opacity: 0.6;
     }

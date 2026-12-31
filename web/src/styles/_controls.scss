@@ -355,7 +355,9 @@ select.input {
     transform: translateX(16px);
   }
 
-  &:disabled {
+  // Off, or busy with its own press (`[appBusy]`).
+  &:disabled,
+  &[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: 0.5;
   }

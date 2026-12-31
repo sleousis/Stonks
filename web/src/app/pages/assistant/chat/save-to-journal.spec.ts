@@ -76,6 +76,25 @@ describe('SaveToJournal (CHAT-MSG-10)', () => {
     expect(button(el, 'Save').disabled).toBe(true);
   });
 
+  it('looks off while it saves, and keeps the focus', async () => {
+    const { f, el, chat } = mount('AAPL.US closed at 190.');
+    document.body.appendChild(el);
+    let answer!: () => void;
+    chat.saveToJournal.mockReturnValueOnce(
+      new Promise((_, no) => (answer = () => no(new Error()))),
+    );
+    const save = button(el, 'Save');
+    save.focus();
+    const saving = f.componentInstance.save();
+    f.detectChanges();
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    expect(getComputedStyle(save).opacity).toBe('0.6');
+    expect(document.activeElement).toBe(save);
+    answer();
+    await saving;
+    el.remove();
+  });
+
   it('an empty ticker cannot be saved, and a refused save says why', async () => {
     const { f, el, chat } = mount('No ticker here.');
     expect(button(el, 'Save').disabled).toBe(true);
