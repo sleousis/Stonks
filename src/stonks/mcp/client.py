@@ -119,9 +119,10 @@ class ApiClient:
         self._require_token()
         return await self._request("PUT", path, json=body)
 
-    async def delete(self, path: str) -> Any:
+    async def delete(self, path: str, params: dict[str, Any] | None = None) -> Any:
         self._require_token()
-        return await self._request("DELETE", path)
+        clean = {k: v for k, v in (params or {}).items() if v is not None}
+        return await self._request("DELETE", path, params=clean)
 
     def _require_token(self) -> None:
         if not self.has_token:

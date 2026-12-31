@@ -17,7 +17,6 @@ from stonks.api.etag import PreconditionsDep
 from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.errors import NotFoundError
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
 from stonks.app.universes import (
@@ -36,8 +35,7 @@ from stonks.app.universes import (
     UniverseUpdate,
     UniverseView,
 )
-from stonks.auth import Permission, require
-from stonks.auth.principal import Principal
+from stonks.auth import Permission
 from stonks.ingest.ensure import EnsureReport
 
 router = APIRouter(
@@ -51,35 +49,6 @@ router = APIRouter(
 _lab = [Depends(require_permission(Permission.LAB_RUN))]
 #: Deleting one takes its members from every lab run that names it: admins only.
 _admin = [Depends(require_permission(Permission.UNIVERSE_ADMIN))]
-
-
-def _trading_universe(services: ServicesDep) -> str | None:
-    """The stored universe the production tick trades, if it names one."""
-    universe = services.context.settings.production.universe
-    return universe if isinstance(universe, str) else None
-
-
-def guard_trading_universe(services: ServicesDep, principal: Principal, universe_id: str) -> None:
-    """The trading universe decides what every book buys. Changing it is an
-    admin setting, so changing its definition is admin work too."""
-    if universe_id == _trading_universe(services):
-        require(principal, Permission.UNIVERSE_ADMIN)
-
-
-def _guard_trading_index(services: ServicesDep, principal: Principal, index_id: str) -> bool:
-    """An index universe follows the constituents imported for its index.
-    True when the trading universe follows ``index_id``."""
-    trading = _trading_universe(services)
-    if trading is None:
-        return False
-    try:
-        definition = services.universes.get(trading)
-    except NotFoundError:
-        return False
-    if definition.kind == "index" and definition.spec.get("index_id") == index_id:
-        require(principal, Permission.UNIVERSE_ADMIN)
-        return True
-    return False
 
 
 @router.get("", response_model=Page[UniverseView], operation_id="listUniverses")
@@ -104,7 +73,6 @@ def create_universe(
 ) -> UniverseView:
     """Store a universe definition (409 when the id exists). It has no
     members until its first refresh. It is private to you until you share it."""
-    guard_trading_universe(services, principal, body.id)
     return services.universes.create(body, principal)
 
 
@@ -123,8 +91,7 @@ def import_index_history(
     someone else imported first or one another person's universe follows)
     needs ``universe.admin``. The index the trading universe follows needs
     a reason too."""
-    trading = _guard_trading_index(services, principal, body.index_id)
-    return services.universes.import_index_history(body, principal, trading=trading)
+    return services.universes.import_index_history(body, principal)
 
 
 @router.delete(
@@ -222,7 +189,6 @@ def update_universe(
     refresh. Only its owner or an admin. The trading universe
     (``[production].universe``) needs ``universe.admin`` and a reason. 412
     when ``If-Match`` names an older version."""
-    guard_trading_universe(services, principal, universe_id)
     tags.check(lambda: services.universes.get(universe_id, principal))
     return tags.tag(services.universes.update(universe_id, body, principal))
 

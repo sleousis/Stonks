@@ -14494,6 +14494,7 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 | `end` | date \| null | no |  |
 | `mode` | "rule" \| "snapshot" | no |  |
 | `name` | string \| null | no |  |
+| `reason` | string \| null | no | Why. Needed only for the universe the daily trading run trades. |
 | `rebalance` | "weekly" \| "monthly" \| "quarterly" | no |  |
 | `refresh` | boolean | no |  |
 | `screen_id` | string \| null | no |  |

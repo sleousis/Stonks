@@ -147,6 +147,15 @@ Reason = Annotated[
         description="why (logged in the audit trail); required for demotions and overrides",
     ),
 ]
+#: A change of the trading universe is refused without it (Owner UNIV2).
+ChangeReason = Annotated[
+    str | None,
+    Field(
+        max_length=500,
+        description="why, kept in the audit log; needed when it changes what the daily "
+        "trading run trades",
+    ),
+]
 Override = Annotated[
     bool,
     Field(
@@ -319,8 +328,10 @@ class ToolContext:
     async def put(self, path: str, body: dict[str, Any], *, hints: Hints | None = None) -> Any:
         return await self.call(self.api.put(path, body), hints)
 
-    async def delete(self, path: str, *, hints: Hints | None = None) -> Any:
-        return await self.call(self.api.delete(path), hints)
+    async def delete(
+        self, path: str, params: dict[str, Any] | None = None, *, hints: Hints | None = None
+    ) -> Any:
+        return await self.call(self.api.delete(path, params), hints)
 
 
 async def queue_lab_run(

@@ -43,17 +43,10 @@ def _spec(value: str | None) -> dict[str, Any] | None:
 
 @contextmanager
 def _service() -> Iterator[tuple[Any, Any, Any]]:
-    from stonks.app.jobs import JobRunner, JobStore
     from stonks.app.screener import ScreenerService
-    from stonks.app.universes import UniverseService
 
-    context = cli_common.shell_context(migrate_lake=True)
-    runner = JobRunner(JobStore(context.settings.state.path), max_workers=1)
-    try:
-        universes = UniverseService(context, runner)
+    with cli_common.universe_service() as (context, universes):
         yield context, ScreenerService(context, universes), universes
-    finally:
-        runner.shutdown()
 
 
 def _fmt(value: float | None) -> str:
@@ -183,6 +176,9 @@ def universe(
     rebalance: str = typer.Option("monthly", "--rebalance", help="weekly | monthly | quarterly"),
     name: str | None = typer.Option(None, "--name"),
     refresh: bool = typer.Option(True, "--refresh/--no-refresh", help="fill the members now"),
+    reason: str | None = typer.Option(
+        None, "--reason", help="why; needed for the universe the daily run trades"
+    ),
     user: str | None = _USER,
 ) -> None:
     """Store a screen as a universe for the lab, then fill its members."""
@@ -198,6 +194,7 @@ def universe(
         "rebalance": rebalance,
         "name": name,
         "refresh": False,
+        "reason": reason,
     }
     request = call(lambda: ScreenUniverseRequest.model_validate(body))
     with _service() as (context, service, universes):

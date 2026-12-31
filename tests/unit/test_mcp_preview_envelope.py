@@ -140,7 +140,7 @@ class FakeApi:
     async def put(self, path: str, body: dict[str, Any]) -> Any:
         return self._answer("PUT", path, body)
 
-    async def delete(self, path: str) -> Any:
+    async def delete(self, path: str, params: dict[str, Any] | None = None) -> Any:
         return self._answer("DELETE", path)
 
     def redact(self, message: str) -> str:

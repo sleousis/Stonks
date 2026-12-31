@@ -41,7 +41,8 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from enum import IntEnum
@@ -53,6 +54,7 @@ import typer
 if TYPE_CHECKING:
     from stonks.accounts import Scope
     from stonks.app.context import AppContext
+    from stonks.app.universes import UniverseService
     from stonks.auth import Principal
 
 DAY_FORMAT_ERROR = "expected YYYY-MM-DD"
@@ -234,6 +236,21 @@ def service[T](
         migrate_state=migrate_state, migrate_lake=migrate_lake, settings=settings
     )
     return context, factory(context)
+
+
+@contextmanager
+def universe_service() -> Iterator[tuple[AppContext, UniverseService]]:
+    """The universes service for one command, on a migrated lake and state.
+    Its short writes go through a job runner of their own, as in the app."""
+    from stonks.app.jobs import JobRunner, JobStore
+    from stonks.app.universes import UniverseService
+
+    context = shell_context(migrate_lake=True)
+    runner = JobRunner(JobStore(context.settings.state.path), max_workers=1)
+    try:
+        yield context, UniverseService(context, runner)
+    finally:
+        runner.shutdown()
 
 
 #: A shell run over this many names waits for this much free memory first.

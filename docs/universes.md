@@ -218,7 +218,7 @@ uv run stonks universe coverage mine   # members per year against today
 uv run stonks universe ensure mine --start 2025-01-01 --end 2025-12-31 [--interval 1d --source eodhd]
 uv run stonks universe import-index sp500 history.csv
 uv run stonks universe delete-index-day sp500 2026-02-02 --reason "a wrong file"   # admins: remove one day of an index history
-uv run stonks universe delete mine --yes
+uv run stonks universe delete mine --yes [--reason WHY]   # create, update and import-index take --reason too; a universe that trading uses needs one
 uv run stonks lab run momentum --universe-id mine --ensure-data --start 2025-01-01 --end 2025-12-31
 ```
 

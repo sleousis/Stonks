@@ -36474,6 +36474,12 @@ export type ScreenUniverseRequest = {
      */
     name?: string | null;
     /**
+     * Reason
+     *
+     * Why. Needed only for the universe the daily trading run trades.
+     */
+    reason?: string | null;
+    /**
      * Rebalance
      */
     rebalance?: 'weekly' | 'monthly' | 'quarterly';

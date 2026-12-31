@@ -9,7 +9,7 @@ from mcp import Client
 
 from stonks.api import create_app
 from stonks.mcp.server import build_server
-from tests.integration.app.test_mcp_server import _api, call
+from tests.integration.app.test_mcp_server import _api, call, call_error
 
 
 @pytest.fixture
@@ -114,6 +114,36 @@ async def test_update_needs_confirm_then_history_and_exchanges(mcp, test_client)
     assert history["total"] == 1 and history["items"][0]["ticker"] == "DOWN.US"
     exchanges = await call(mcp, "list_universe_exchanges")
     assert isinstance(exchanges["items"], list)
+
+
+@pytest.mark.anyio
+async def test_the_universe_the_daily_run_trades_takes_a_reason(mcp, settings):
+    settings.production.universe = "core"
+    create = {"universe_id": "core", "kind": "list", "spec": {"tickers": ["UP.US"]}}
+    assert "say why" in await call_error(mcp, "create_universe", {**create, "confirm": True})
+    why = {"reason": "the first list", "confirm": True}
+    assert (await call(mcp, "create_universe", {**create, **why}))["applied"] is True
+
+    update = {**create, "spec": {"tickers": ["UP.US", "FLAT.US"]}}
+    assert "say why" in await call_error(mcp, "update_universe", {**update, "confirm": True})
+    assert (await call(mcp, "update_universe", {**update, **why}))["applied"] is True
+
+    follow = {**update, "kind": "index", "spec": {"index_id": "ours"}}
+    assert (await call(mcp, "update_universe", {**follow, **why}))["applied"] is True
+    load = {"index_id": "ours", "content": "date,ticker,action\n2024-01-02,UP.US,member\n"}
+    assert "say why" in await call_error(mcp, "import_index_history", {**load, "confirm": True})
+    assert (await call(mcp, "import_index_history", {**load, **why}))["applied"] is True
+
+
+@pytest.mark.anyio
+async def test_a_deleted_universe_keeps_why(mcp, test_client):
+    args = {"universe_id": "mine", "kind": "list", "spec": {"tickers": ["UP.US"]}, "confirm": True}
+    await call(mcp, "create_universe", args)
+    gone = {"universe_id": "mine", "reason": "a typing mistake", "confirm": True}
+    assert (await call(mcp, "delete_universe", gone))["applied"] is True
+    with test_client.app.state.services.context.state() as state:
+        [row] = state.sql("SELECT details_json FROM audit_log WHERE action = 'universe.deleted'")
+    assert "a typing mistake" in row["details_json"]
 
 
 def test_universe_and_lab_ensure_jobs_have_typed_result_routes():

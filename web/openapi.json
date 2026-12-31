@@ -65455,6 +65455,19 @@
             ],
             "title": "Name"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why. Needed only for the universe the daily trading run trades.",
+            "title": "Reason"
+          },
           "rebalance": {
             "default": "monthly",
             "enum": [

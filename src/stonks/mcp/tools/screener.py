@@ -15,6 +15,7 @@ from stonks.mcp.tools.common import (
     EDIT,
     READ,
     WRITE,
+    ChangeReason,
     Confirm,
     IsoDate,
     ToolContext,
@@ -154,6 +155,7 @@ def register(t: ToolContext) -> None:
         name: Annotated[
             str | None, Field(description="the universe's name; default the screen's")
         ] = None,
+        reason: ChangeReason = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Store a screen as a universe for the lab and queue its refresh
@@ -168,6 +170,7 @@ def register(t: ToolContext) -> None:
                 "end": iso(end),
                 "rebalance": rebalance,
                 "name": name,
+                "reason": reason,
             }
         )
         if not confirm:

@@ -36,6 +36,7 @@ from stonks.accounts import Role
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, SaidError, ValidationError
+from stonks.auth import Permission, require
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
@@ -326,6 +327,12 @@ class UniverseAccess:
         return {r["id"]: r["display_name"] for r in found}
 
     # ---- writes -------------------------------------------------------------
+
+    def check_trading(self, principal: Principal | None, universe_id: str) -> None:
+        """The trading universe decides what every book buys. Changing it is
+        an admin setting, so changing its definition is admin work too."""
+        if principal is not None and universe_id == self.trading_universe():
+            require(principal, Permission.UNIVERSE_ADMIN)
 
     def check_reason(self, universe_id: str, reason: str | None) -> str | None:
         """A change to the trading universe needs a reason; others do not."""

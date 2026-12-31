@@ -9,6 +9,7 @@ from datetime import date
 import pytest
 from typer.testing import CliRunner
 
+from stonks.accounts import DEFAULT_OWNER_ID
 from stonks.cli import app
 from stonks.ingest.schemas import SymbolListing
 from stonks.store.lake import DuckDBLake
@@ -66,7 +67,7 @@ def _run(runner, *args):
 def test_create_list_show_members_refresh_delete(runner, env):
     r = _run(runner, "universe", "create", "mine", "--kind", "list", "--tickers", "UP.US,FLAT.US")
     assert r.exit_code == 0, r.output
-    assert _run(runner, "universe", "create", "mine", "--tickers", "A.US").exit_code == 1
+    assert _run(runner, "universe", "create", "mine", "--tickers", "A.US").exit_code == 2
 
     listed = _run(runner, "universe", "list")
     assert "mine" in listed.output and "list" in listed.output
@@ -128,7 +129,7 @@ def test_update_and_history(runner, env):
     assert r.exit_code == 0, r.output
     shown = _run(runner, "universe", "show", "mine").output
     assert "FLAT.US" in shown and '"Mine"' in shown
-    assert _run(runner, "universe", "update", "nope", "--tickers", "A.US").exit_code == 1
+    assert _run(runner, "universe", "update", "nope", "--tickers", "A.US").exit_code == 2
     bad = _run(runner, "universe", "update", "mine", "--kind", "rule", "--spec", '{"min_adv": 1}')
     assert bad.exit_code != 0
 
@@ -151,7 +152,7 @@ def test_import_index_history(runner, env):
     assert r.exit_code == 0, r.output
     assert "1 constituents" in r.output and "1 changes" in r.output
     [row] = _audit(env, "universe.index_imported")
-    assert row["actor"].startswith("cli") and row["target_id"] == "myindex"
+    assert row["actor"] == f"user:{DEFAULT_OWNER_ID}" and row["target_id"] == "myindex"
     assert row["details"]["added"] == ["AAPL.US"]
 
 
@@ -238,13 +239,12 @@ def test_delete_is_refused_while_a_rule_universe_starts_from_it(runner, env):
     made = _run(runner, "universe", "create", "derived", "--kind", "rule", "--spec", spec)
     assert made.exit_code == 0, made.output
     refused = _run(runner, "universe", "delete", "base", "--yes")
-    assert refused.exit_code == 1 and "rule universe derived" in " ".join(refused.output.split())
+    assert refused.exit_code == 2 and "rule universe derived" in " ".join(refused.output.split())
     assert _run(runner, "universe", "delete", "derived", "--yes").exit_code == 0
     assert _run(runner, "universe", "delete", "base", "--yes").exit_code == 0
 
 
 def test_a_universe_made_in_the_shell_is_owned_by_its_admin(runner, env):
-    from stonks.accounts import DEFAULT_OWNER_ID
     from stonks.store.state import SqliteState
 
     r = _run(runner, "universe", "create", "shell_made", "--tickers", "UP.US")
@@ -254,6 +254,62 @@ def test_a_universe_made_in_the_shell_is_owned_by_its_admin(runner, env):
             "SELECT owner_id, shared FROM universe_access WHERE universe_id = 'shell_made'"
         )
     assert [(r["owner_id"], r["shared"]) for r in rows] == [(DEFAULT_OWNER_ID, 1)]
+
+
+def _refused(runner, *args) -> str:
+    result = runner.invoke(app, list(args), env={"COLUMNS": "300"})
+    assert result.exit_code == 2, result.output
+    return result.output
+
+
+def test_the_universe_the_daily_run_trades_changes_only_with_a_reason(runner, env):
+    config = env / "config" / "default.toml"
+    config.write_text(config.read_text() + '\n[production]\nuniverse = "core"\n')
+    create = ("universe", "create", "core", "--tickers", "UP.US")
+    assert "say why you change it" in _refused(runner, *create)
+    assert _run(runner, *create, "--reason", "the first list").exit_code == 0
+
+    update = ("universe", "update", "core", "--tickers", "UP.US,FLAT.US")
+    assert "say why you change it" in _refused(runner, *update)
+    assert "FLAT.US" not in _run(runner, "universe", "show", "core").output
+    assert _run(runner, *update, "--reason", "FLAT joins").exit_code == 0
+
+    [made] = _audit(env, "universe.created")
+    [changed] = _audit(env, "universe.updated")
+    assert made["details"]["reason"] == "the first list"
+    assert changed["details"]["reason"] == "FLAT joins"
+    assert changed["details"]["old"]["spec"] == {"tickers": ["UP.US"]}
+    assert changed["details"]["new"]["spec"] == {"tickers": ["UP.US", "FLAT.US"]}
+    assert changed["actor"] == f"user:{DEFAULT_OWNER_ID}"
+
+
+def test_an_import_for_the_index_the_daily_run_follows_needs_a_reason(runner, env):
+    config = env / "config" / "default.toml"
+    config.write_text(config.read_text() + '\n[production]\nuniverse = "core"\n')
+    spec = '{"index_id": "myindex"}'
+    made = _run(
+        runner, "universe", "create", "core", "--kind", "index", "--spec", spec, "--reason", "ours"
+    )
+    assert made.exit_code == 0, made.output
+    csv = env / "idx.csv"
+    csv.write_text("date,ticker,action\n2024-01-02,AAPL.US,member\n")
+    load = ("universe", "import-index", "myindex", str(csv))
+    assert "say why you change it" in _refused(runner, *load)
+    assert _run(runner, *load, "--reason", "the new year").exit_code == 0
+    [row] = _audit(env, "universe.index_imported")
+    assert row["details"]["reason"] == "the new year"
+
+
+def test_a_shell_delete_leaves_no_owner_behind_and_says_why(runner, env):
+    from stonks.store.state import SqliteState
+
+    assert _run(runner, "universe", "create", "mine", "--tickers", "UP.US").exit_code == 0
+    gone = _run(runner, "universe", "delete", "mine", "--yes", "--reason", "not used")
+    assert gone.exit_code == 0, gone.output
+    with SqliteState(env / "data" / "state.sqlite") as state:
+        assert state.sql("SELECT * FROM universe_access") == []
+    [row] = _audit(env, "universe.deleted")
+    assert row["details"]["reason"] == "not used"
 
 
 def test_an_index_import_dated_in_the_future_is_refused(runner, env):
@@ -275,4 +331,4 @@ def test_an_index_day_is_deleted_from_the_shell(runner, env):
     assert r.exit_code == 0, r.output
     assert "2026-01-02" in r.output
     again = _run(runner, "universe", "delete-index-day", "myindex", "2026-02-02", "--reason", "x y")
-    assert again.exit_code == 1, again.output
+    assert again.exit_code == 2, again.output

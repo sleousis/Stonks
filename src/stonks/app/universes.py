@@ -500,7 +500,16 @@ class UniverseService:
         self.access.set_shared(principal, universe_id, body.shared)
         return self.get(universe_id, principal)
 
-    def create(self, request: UniverseCreate, principal: Principal | None = None) -> UniverseView:
+    def create(
+        self,
+        request: UniverseCreate,
+        principal: Principal | None = None,
+        *,
+        shared: bool = False,
+    ) -> UniverseView:
+        """Store a new definition, private to ``principal`` unless ``shared``.
+        The id of the trading universe is admin work and needs a reason."""
+        self.access.check_trading(principal, request.id)
         definition = _definition_of(request.id, request)
         self._check_base(principal, definition.spec)
         reason = self.access.check_reason(request.id, request.reason)
@@ -513,7 +522,7 @@ class UniverseService:
                 return store.save(definition)
 
         saved = self._runner.run_in_lane(LAKE_WRITE_LANE, write)
-        self.access.claim(principal, saved.id)
+        self.access.claim(principal, saved.id, shared=shared)
         self.access.audit(
             principal, "universe.created", saved.id, new=_spec_of(saved), reason=reason
         )
@@ -525,7 +534,8 @@ class UniverseService:
     ) -> UniverseView:
         """Replace the definition. The refresh fields stay, so the members
         read as before until the next refresh. Only the owner or an admin;
-        the trading universe needs a reason."""
+        the trading universe is admin work and needs a reason."""
+        self.access.check_trading(principal, universe_id)
         self.access.check_edit(principal, universe_id)
         reason = self.access.check_reason(universe_id, request.reason)
         definition = _definition_of(universe_id, request)
@@ -666,16 +676,16 @@ class UniverseService:
         self,
         request: IndexHistoryImport,
         principal: Principal | None = None,
-        *,
-        trading: bool = False,
     ) -> IndexHistoryView:
-        """``trading``: the trading universe follows this index, so the
-        import needs a reason (Owner UNIV2)."""
-        reason = (
-            self.access.check_reason(self.access.trading_universe() or "", request.reason)
-            if trading
-            else (request.reason or None)
-        )
+        """An index universe follows the constituents imported for its
+        index. When the trading universe does, the import is admin work and
+        needs a reason (Owner UNIV2)."""
+        trading = self.access.trading_universe()
+        if trading is not None and self._follows(trading, request.index_id):
+            self.access.check_trading(principal, trading)
+            reason = self.access.check_reason(trading, request.reason)
+        else:
+            reason = (request.reason or "").strip() or None
         _check_size(request.content, MAX_INDEX_IMPORT_MB, "an index history file")
         try:
             history = parse_index_history(
@@ -712,6 +722,15 @@ class UniverseService:
             constituents=len(history.constituents),
             changes=len(history.changes),
         )
+
+    def _follows(self, universe_id: str, index_id: str) -> bool:
+        """Whether ``universe_id`` is an index universe over ``index_id``."""
+        with self._ctx.lake() as lake:
+            store = UniverseStore(lake)
+            if not store.exists(universe_id):
+                return False
+            definition = store.get(universe_id)
+        return definition.kind == "index" and definition.spec.get("index_id") == index_id
 
     def _check_index_owner(self, principal: Principal | None, index_id: str) -> None:
         """A trader may import only an index that is theirs alone: no index

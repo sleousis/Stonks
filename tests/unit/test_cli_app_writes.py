@@ -169,6 +169,18 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         ],
     ),
     ("universe delete mine --yes", [("DELETE", "/api/universes/mine", None)]),
+    (
+        "universe delete mine --yes --reason old",
+        [("DELETE", "/api/universes/mine?reason=old", None)],
+    ),
+    (
+        "universe create mine --tickers AAPL.US --reason first",
+        [("POST", "/api/universes", {"id": "mine", "reason": "first"})],
+    ),
+    (
+        "universe import-index sp500 history.csv --reason new",
+        [("POST", "/api/universes/index-history", {"index_id": "sp500", "reason": "new"})],
+    ),
     ("universe refresh mine", [("POST", "/api/universes/mine/refresh", {})]),
     (
         "universe ensure mine --start 2025-01-01 --end 2025-02-01",

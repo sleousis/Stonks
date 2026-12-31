@@ -288,12 +288,6 @@ def calendars_refresh(
 # ---- universes and screens ------------------------------------------------------------
 
 
-def _definition_body(definition: Any) -> dict[str, Any]:
-    return definition.model_dump(
-        mode="json", include={"kind", "name", "description", "spec"}, exclude_none=True
-    )
-
-
 def universe_create(
     app: RunningApp,
     *,
@@ -304,11 +298,14 @@ def universe_create(
     spec: str | None,
     name: str | None,
     description: str | None,
+    reason: str | None,
 ) -> None:
-    from stonks.universes.commands import _definition
+    from stonks.universes.commands import _definition, definition_body
 
     made = _definition(universe_id, kind, tickers, csv, spec, name, description)
-    app.post("/api/universes", {"id": universe_id, **_definition_body(made)}, what="new universe")
+    app.post(
+        "/api/universes", {"id": universe_id, **definition_body(made, reason)}, what="new universe"
+    )
     app.done(f"created {universe_id} ({kind}); refresh it to add members")
 
 
@@ -322,28 +319,29 @@ def universe_update(
     spec: str | None,
     name: str | None,
     description: str | None,
+    reason: str | None,
 ) -> None:
-    from stonks.universes.commands import _definition
+    from stonks.universes.commands import changed_definition, definition_body
 
     path = f"/api/universes/{_seg(universe_id)}"
     current = app.get(path, what="universe change")
-    new_kind = kind or current["kind"]
-    changed = _definition(
-        universe_id,
-        new_kind,
-        tickers,
-        csv,
-        spec,
-        current.get("name") if name is None else name,
-        current.get("description") if description is None else description,
-        current=current["spec"] if new_kind == current["kind"] else {},
+    changed = changed_definition(
+        current,
+        universe_id=universe_id,
+        kind=kind,
+        tickers=tickers,
+        csv=csv,
+        spec=spec,
+        name=name,
+        description=description,
     )
-    app.put(path, _definition_body(changed), what="universe change")
+    app.put(path, definition_body(changed, reason), what="universe change")
     app.done(f"updated {universe_id}; refresh it to rebuild the members")
 
 
-def universe_delete(app: RunningApp, *, universe_id: str, yes: bool) -> None:
-    app.delete(f"/api/universes/{_seg(universe_id)}", what="universe delete")
+def universe_delete(app: RunningApp, *, universe_id: str, yes: bool, reason: str | None) -> None:
+    query = f"?reason={_seg(reason)}" if reason else ""
+    app.delete(f"/api/universes/{_seg(universe_id)}{query}", what="universe delete")
     app.done(f"deleted {universe_id}")
 
 
@@ -360,12 +358,14 @@ def universe_ensure(
     app.job(f"/api/universes/{_seg(universe_id)}/ensure", body, what="fetch of missing bars")
 
 
-def universe_import_index(app: RunningApp, *, index_id: str, path: Path, fmt: str | None) -> None:
-    body = {
-        "index_id": index_id,
-        "format": fmt or ("json" if path.suffix.lower() == ".json" else "csv"),
-        "content": path.read_text(encoding="utf-8"),
-    }
+def universe_import_index(
+    app: RunningApp, *, index_id: str, path: Path, fmt: str | None, reason: str | None
+) -> None:
+    from stonks.cli_common import call
+    from stonks.universes.commands import index_history_body
+
+    made = call(lambda: index_history_body(index_id, path, fmt, reason))
+    body = made.model_dump(mode="json", exclude_none=True)
     view = app.post("/api/universes/index-history", body, what="index import")
     app.done(f"{index_id}: {view['constituents']} constituents, {view['changes']} changes")
 
@@ -517,6 +517,7 @@ def screener_universe(
     rebalance: str,
     name: str | None,
     refresh: bool,
+    reason: str | None,
 ) -> None:
     from stonks.cli_screener import _spec
 
@@ -530,6 +531,7 @@ def screener_universe(
         rebalance=rebalance,
         name=name,
         refresh=refresh,
+        reason=reason,
     )
     view = app.post("/api/screener/universes", body, what="universe from a screen")
     for warning in view.get("warnings") or []:
