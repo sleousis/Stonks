@@ -3749,9 +3749,10 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `change` | number \| null | yes |  |
-| `change_pct` | number \| null | yes | change / the previous value (0.01 = +1%). |
+| `change` | number \| null | yes | What the book made since previous_day, deposits and withdrawals taken out: new money is never a gain. Null also when one of them has no exchange rate. |
+| `change_pct` | number \| null | yes | The time-weighted return behind change (0.01 = +1%). |
 | `day` | date | yes | The trading day of the latest snapshot. |
+| `net_flows` | number | no | Deposits less withdrawals since previous_day. In value, not in change. |
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
 | `prices_from` | date \| null | no | The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4). |
 | `stale` | boolean | no | The newest price behind the figure (``day``) is older than one trading day (REQ-PORT-PNL-13). |
@@ -6801,7 +6802,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `entry_at` | date-time | yes |  |
 | `entry_client_id` | string | yes |  |
 | `entry_price` | number | yes |  |
-| `excursions_missing` | "no_bars" \| "partial_bars" \| "other_currency" \| null | no | Why worst move, best move and exit efficiency are empty: no_bars (no daily bars), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25). |
+| `excursions_missing` | "no_bars" \| "partial_bars" \| "other_currency" \| null | no | Why worst move, best move and exit efficiency are empty: no_bars (no daily bar falls inside the trade, the ticker may have others), partial_bars (a hole in them while held) or other_currency (the trade's price is in another currency than the bars) (REQ-BOOKS-JRN-25). |
 | `exit_at` | date-time \| null | yes |  |
 | `exit_client_id` | string \| null | yes |  |
 | `exit_efficiency` | number \| null | yes |  |
@@ -9981,6 +9982,7 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 | `change_pct` | number \| null | yes | change / start_value (0.05 = +5%). |
 | `end_day` | date | yes |  |
 | `end_value` | number | yes |  |
+| `gain` | number \| null | no | What the portfolio made: change less net_flows, so a deposit is never a gain. The figure to show first. Null without a start value, or when a deposit or withdrawal has no exchange rate. |
 | `net_flows` | number | no | Deposits less withdrawals inside the period (roadmap 20.5). |
 | `period` | "1d" \| "1w" \| "1m" \| "3m" \| "ytd" \| "1y" \| "inception" | yes |  |
 | `start_day` | date \| null | yes | Day of the start value; null without history. |
