@@ -1626,6 +1626,7 @@ def live_gate_days_outcome(
     from stonks.core.clock import FixedClock
     from stonks.insights.flows import lake_fx_loader
     from stonks.production.live.gates import live_portfolios, owner_alert, record_gate_days
+    from stonks.production.order_kinds import order_routes
     from stonks.store.state import SqliteState
 
     state = SqliteState(ctx.settings.state.path)
@@ -1640,6 +1641,9 @@ def live_gate_days_outcome(
             clock=FixedClock(ctx.now),
             # a deposit in another currency is converted for the book return
             fx_loader=lake_fx_loader(open_lake),
+            routes=order_routes(
+                state, ctx.settings.brokers.kind, ibkr=ctx.settings.brokers.ibkr.orders
+            ),
         )
         # REQ-LEAD-GAP-1, -10: the three returns of each real-money
         # portfolio, and why they differ

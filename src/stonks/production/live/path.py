@@ -31,6 +31,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Literal
 
+from stonks.accounts.paper import TradedFollow, traded_follows
 from stonks.plans.books import MixPlan, mix_plan_running
 from stonks.production.live.gates import (
     GateCheck,
@@ -140,12 +141,7 @@ def real_money_path(
     here = stage_index(current)
     past_first_gate = here >= stage_index("gateway_readonly")
     past_paper = here > stage_index("broker_paper")
-    subs = state.sql(
-        "SELECT s.strategy_id, s.paper_days_completed, st.status FROM subscriptions s"
-        " LEFT JOIN strategies st ON st.id = s.strategy_id"
-        " WHERE s.portfolio_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')",
-        [portfolio_id],
-    )
+    subs = traded_follows(state, portfolio_id, today=today)
     plan = mix_plan_running(state, portfolio_id)
     items = [
         _paper_days(subs, settings.min_paper_days, past_first_gate)
@@ -175,7 +171,7 @@ def real_money_path(
         stage=current,
         fewest_paper_days=plan.paper_days
         if plan is not None
-        else min((int(r["paper_days_completed"]) for r in subs), default=0),
+        else min((f.paper_days for f in subs), default=0),
         timeline=timeline,
         metrics=report.metrics,
         settings=settings,
@@ -195,9 +191,9 @@ def real_money_path(
 # ---- the items ----------------------------------------------------------------------
 
 
-def _paper_days(subs: Sequence[Any], need: int, passed: bool) -> PathItem:
+def _paper_days(subs: Sequence[TradedFollow], need: int, passed: bool) -> PathItem:
     title = "Paper days"
-    fewest = min((int(r["paper_days_completed"]) for r in subs), default=0)
+    fewest = min((f.paper_days for f in subs), default=0)
     if not subs:
         return PathItem(
             "paper_days",
@@ -278,7 +274,7 @@ def _replay(report: GateReport) -> PathItem:
     return PathItem("recent_replay", title, "done", check.detail, None, None)
 
 
-def _go_live(subs: Sequence[Any], timeline: PathTimeline | None = None) -> PathItem:
+def _go_live(subs: Sequence[TradedFollow], timeline: PathTimeline | None = None) -> PathItem:
     title = "Approval check"
     if not subs:
         return PathItem(
@@ -289,7 +285,7 @@ def _go_live(subs: Sequence[Any], timeline: PathTimeline | None = None) -> PathI
             "Follow a strategy that passed its approval check.",
             "strategies",
         )
-    inactive = sorted(r["strategy_id"] for r in subs if r["status"] != "active")
+    inactive = sorted(f.strategy_id for f in subs if f.status != "active")
     if inactive:
         counted_ = [s for s in (timeline.strategies if timeline else ()) if not s.active]
         slowest = max(counted_, key=lambda s: s.left, default=None)

@@ -12,6 +12,7 @@ from stonks.accounts.rules.profiles import set_profile
 from stonks.production.live.stages import change_stage
 from stonks.store.state import SqliteState
 from tests.integration.auth.helpers import session_principal
+from tests.paper_seed import seed_paper_days
 
 
 def _portfolio(settings, person: dict, name: str = "Live") -> str:
@@ -24,11 +25,12 @@ def _follow(settings, pid: str) -> None:
     with SqliteState(settings.state.path) as state:
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
-            " paper_days_completed, created_at, updated_at)"
-            " SELECT 'sub_live', owner_id, 'bah_active', id, 'paper', 1.0, 20, 'x', 'x'"
+            " created_at, updated_at)"
+            " SELECT 'sub_live', owner_id, 'bah_active', id, 'paper', 1.0, 'x', 'x'"
             " FROM portfolios WHERE id = ?",
             [pid],
         )
+        seed_paper_days(state, "sub_live", 20, pid)
 
 
 def _move(settings, pid: str, *stages: str) -> None:
