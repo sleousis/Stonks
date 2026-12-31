@@ -601,6 +601,8 @@ class BookResult:
     #: Why the account could not be read after its orders went out, when
     #: that alone made the run partial.
     read_error: Exception | None = None
+    #: What stopped the book (``status == "error"``).
+    failure: Exception | None = None
 
 
 @dataclass(frozen=True)
@@ -730,16 +732,7 @@ def _run_tick(
             )
         except Exception as close_exc:  # pragma: no cover - best effort
             log.error("tick.close_failed", error=str(close_exc))
-        _safe_notify(
-            notifier,
-            Notification(
-                level="error",
-                title="trading run failed",
-                message=f"{type(exc).__name__}: {exc}",
-                fields={"tick_id": tick_id, "as_of": as_of.isoformat(), "status": "error"},
-            ),
-            log,
-        )
+        _safe_notify(notifier, _failed_notification(exc, tick_id, as_of), log)
         raise
     finally:
         _RUNNING.discard(tick_id)
@@ -747,6 +740,10 @@ def _run_tick(
         # submit, stop and cancel jobs of another process could not connect.
         for broker in reversed(opened):
             close_broker(broker)
+    failure = _default_book_failure(plan, result)
+    if failure is not None:
+        _safe_notify(notifier, _failed_notification(failure, tick_id, as_of), log)
+        raise failure
     if result.status == "partial":
         _safe_notify(notifier, _partial_notification(result, as_of), log)
     if not dry_run:
@@ -808,6 +805,27 @@ def _insert_tick_row(
 
 def _table_columns(state: SqliteState, table: str) -> set[str]:
     return {r["name"] for r in state.sql(f"PRAGMA table_info({table})")}
+
+
+def _failed_notification(error: BaseException, tick_id: str, as_of: date) -> Notification:
+    return Notification(
+        level="error",
+        title="trading run failed",
+        message=f"{type(error).__name__}: {error}",
+        fields={"tick_id": tick_id, "as_of": as_of.isoformat(), "status": "error"},
+    )
+
+
+def _default_book_failure(plan: TickPlan, result: TickResult) -> Exception | None:
+    """What stopped the default book when it is the only one: the run then
+    fails for the person or the schedule that started it. It fails at the
+    end, once the model books, the signals and the hooks had their day."""
+    if len(plan.books) != 1:
+        return None
+    [book], [outcome] = plan.books, result.portfolios
+    if not (book.legacy or book.portfolio_id == DEFAULT_PORTFOLIO_ID):
+        return None
+    return outcome.failure
 
 
 def _partial_notification(result: TickResult, as_of: date) -> Notification:
@@ -1123,11 +1141,8 @@ def _run_tick_body(
             with run.limited(settings.book_timeout_seconds, "the portfolio run", _BOOK_LIMIT):
                 outcome = _run_book(run, book)
         except Exception as exc:
-            # The default book alone fails the tick as the old single book
-            # did (the entrypoint reports the error), other books are
-            # isolated from each other.
-            if single and (book.legacy or book.portfolio_id == DEFAULT_PORTFOLIO_ID):
-                raise
+            # one book's failure never costs the others, the model books or
+            # the signals their day (see _default_book_failure)
             log.error(
                 "tick.portfolio_failed",
                 portfolio_id=book.portfolio_id,
@@ -1141,6 +1156,7 @@ def _run_tick_body(
                 orders_placed=0,
                 fills=0,
                 summary={"error": str(exc), "error_type": type(exc).__name__},
+                failure=exc,
             )
             outcome = _pause_on_broker_error(run, book, outcome, exc)
         else:
