@@ -190,16 +190,27 @@ def test_idempotency_keeps_the_first_decision():
 
 def test_t_plus_one_holds_sale_proceeds_until_the_next_business_day():
     broker = SimulatedBroker(Portfolio(cash=0.0, positions={"X.US": 10.0}), settlement_days=1)
-    broker.set_prices({"X.US": 100.0, "Y.US": 50.0}, as_of=date(2026, 4, 3))  # Friday
+    broker.set_prices({"X.US": 100.0, "Y.US": 50.0}, as_of=date(2026, 4, 10))  # Friday
     assert broker.place_order(_order("s", side="sell", qty=10.0)) is not None
     assert broker.fetch_portfolio().cash == pytest.approx(1_000.0)
     assert broker.buying_power == pytest.approx(0.0)
     assert broker.place_order(_order("b1", ticker="Y.US", qty=1.0)) is None
-    broker.set_prices({"Y.US": 50.0}, as_of=date(2026, 4, 4))  # Saturday: not yet
+    broker.set_prices({"Y.US": 50.0}, as_of=date(2026, 4, 11))  # Saturday: not yet
     assert broker.buying_power == pytest.approx(0.0)
-    broker.set_prices({"Y.US": 50.0}, as_of=date(2026, 4, 6))  # Monday: settled
+    broker.set_prices({"Y.US": 50.0}, as_of=date(2026, 4, 13))  # Monday: settled
     assert broker.buying_power == pytest.approx(1_000.0)
     assert broker.place_order(_order("b2", ticker="Y.US", qty=20.0)).quantity == 20.0
+
+
+@pytest.mark.parametrize(("ticker", "settled"), [("X.US", False), ("X.XETRA", True)])
+def test_t_plus_one_waits_over_the_tickers_own_exchange_holiday(ticker, settled):
+    broker = SimulatedBroker(Portfolio(cash=0.0, positions={ticker: 10.0}), settlement_days=1)
+    broker.set_prices({ticker: 100.0}, as_of=date(2026, 9, 4))  # the Friday before Labor Day
+    broker.place_order(_order("s", side="sell", qty=10.0, ticker=ticker))
+    broker.set_prices({ticker: 100.0}, as_of=date(2026, 9, 7))
+    assert broker.buying_power == pytest.approx(1_000.0 if settled else 0.0)
+    broker.set_prices({ticker: 100.0}, as_of=date(2026, 9, 8))
+    assert broker.buying_power == pytest.approx(1_000.0)
 
 
 def test_unsettled_proceeds_scale_buys_down_to_settled_cash():
