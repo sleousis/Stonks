@@ -32,10 +32,15 @@ def all_metrics() -> list[ScreenMetric]:
 
 
 def is_known(metric_id: str) -> bool:
-    """A built-in metric, or ``factor:<id>`` of a library factor."""
-    from stonks.screener.factor_metric import is_factor_metric
+    """A built-in metric, ``factor:<id>`` of a library factor or
+    ``factor:rks_...`` of a saved ranking system."""
+    from stonks.screener.factor_metric import is_factor_metric, ranking_ref_of
 
-    return metric_id in _metrics() or is_factor_metric(metric_id)
+    return (
+        metric_id in _metrics()
+        or is_factor_metric(metric_id)
+        or ranking_ref_of(metric_id) is not None
+    )
 
 
 def metric_for(metric_id: str) -> ScreenMetric:

@@ -97,6 +97,28 @@ def test_more_than_1000_tickers_is_refused_in_words():
         )
 
 
+def test_ranking_on_daily_bars_takes_5000_tickers():
+    """Owner LEAD8 (REQ-LAB-PERF-1): only a ranking run on daily bars."""
+    limits = LabLimitSettings()
+    day = {"start": date(2020, 1, 1), "end": date(2025, 1, 1)}
+    check_request_limits(limits, intraday=False, n_tickers=5_000, ranking=True, **day)
+    with pytest.raises(ValueError, match=r"5,001 tickers is more than the 5,000"):
+        check_request_limits(limits, intraday=False, n_tickers=5_001, ranking=True, **day)
+    short = {"start": date(2024, 6, 1), "end": date(2025, 1, 1)}
+    with pytest.raises(ValueError, match="daily bars only"):
+        check_request_limits(limits, intraday=True, n_tickers=1_001, ranking=True, **short)
+
+
+def test_only_the_strategies_that_rank_their_universe_say_so():
+    from stonks.lab.governance import ranks_universe
+    from stonks.strategies.examples.factor_strategy import FactorStrategy
+    from stonks.strategies.examples.learning_ranker import LearningRanker
+    from stonks.strategies.examples.momentum import Momentum
+
+    assert ranks_universe(FactorStrategy) and ranks_universe(LearningRanker)
+    assert not ranks_universe(Momentum)
+
+
 def test_the_window_is_capped_per_interval():
     limits = LabLimitSettings()
     check_request_limits(

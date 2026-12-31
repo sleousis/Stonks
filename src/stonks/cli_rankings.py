@@ -26,7 +26,7 @@ from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_calendars import call, cli_principal
+from stonks.cli_calendars import call, cli_principal, own_rankings
 from stonks.cli_common import JSON_FLAG, check_tickers, console, print_json, require_day
 from stonks.cli_forward import through_app
 
@@ -102,21 +102,57 @@ def show(
     print_json(saved.spec)
 
 
+@app.command("versions")
+def versions(
+    ranking_id: str = typer.Argument(...),
+    user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
+) -> None:
+    """Every version of a ranking system and the strategies that hold one.
+    Name a version as rks_...@3 wherever a factor id goes."""
+    with _service() as (context, service):
+        found = call(lambda: service.history(cli_principal(context, user), ranking_id))
+    if as_json:
+        print_json(found)
+        return
+    table = Table(title=f"versions of {ranking_id}")
+    for col in ("version", "saved", "factors", "held by"):
+        table.add_column(col)
+    for v in found.versions:
+        held = ", ".join(u.strategy_id for u in found.used_by if u.version == v.version)
+        table.add_row(
+            f"{v.version}{' (current)' if v.version == found.current else ''}",
+            v.created_at.isoformat()[:16],
+            str(v.factor_count),
+            held or "-",
+        )
+    console.print(table)
+
+
 @app.command("save")
 @through_app(app_writes.ranking_save)
 def save(
     name: str = typer.Argument(..., help="a name, unique among your ranking systems"),
     spec: str | None = _SPEC,
     file: Path | None = _FILE,
+    copy_of: str | None = typer.Option(
+        None,
+        "--copy-of",
+        help="one of your ranking systems this is a copy of: their rank tests count together",
+    ),
     user: str | None = _USER,
 ) -> None:
     """Save a ranking system of up to 50 factors or formulas."""
     from stonks.app.ranking import RankingSystemCreate
 
     tree = read_spec(spec, file)
-    if tree is None:
-        raise typer.BadParameter("give the tree with --spec or --file", param_hint="--spec")
-    body = call(lambda: RankingSystemCreate.model_validate({"name": name, "spec": tree}))
+    if tree is None and copy_of is None:
+        raise typer.BadParameter(
+            "give the tree with --spec or --file, or a system with --copy-of", param_hint="--spec"
+        )
+    body = call(
+        lambda: RankingSystemCreate.model_validate({"name": name, "spec": tree, "copy_of": copy_of})
+    )
     with _service() as (context, service):
         saved = call(lambda: service.create(cli_principal(context, user), body))
     console.print(f"saved {saved.id} ({saved.name}, {saved.factor_count} factors)")
@@ -168,8 +204,64 @@ def scores(
         console.print(f"no value for any factor: {', '.join(view.unscored)}")
 
 
+@app.command("explain")
+def explain(
+    ranking_id: str = typer.Argument(...),
+    ticker: str = typer.Argument(..., help="the name to open"),
+    as_of: str = typer.Option(..., "--as-of", help="score on this day (YYYY-MM-DD)"),
+    tickers: str | None = typer.Option(
+        None, "--tickers", callback=check_tickers, help="comma-separated tickers"
+    ),
+    universe_id: str | None = typer.Option(None, "--universe-id", help="a stored universe"),
+    user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
+) -> None:
+    """Why one name has its score: each factor's value, rank, weight, evidence
+    grade and filing date, and its part of the score."""
+    from stonks.app.ranking import RankingExplainRequest
+    from stonks.cli import _parse_tickers
+
+    body = {
+        "ticker": ticker,
+        "universe": _parse_tickers(tickers) or None,
+        "universe_id": universe_id,
+        "as_of": require_day(as_of, "--as-of"),
+    }
+    request = call(lambda: RankingExplainRequest.model_validate(body))
+    with _service() as (context, service):
+        view = call(lambda: service.explain(cli_principal(context, user), ranking_id, request))
+    if as_json:
+        print_json(view)
+        return
+    if view.score is None:
+        console.print(f"{view.ticker} on {view.as_of}: no score, no factor has a value for it")
+    else:
+        console.print(
+            f"{view.ticker} on {view.as_of}: score {view.score:.1f}, "
+            f"place {view.rank} of {view.ranked}, average rank {view.average:.1f}"
+        )
+    table = Table(title="what the score is made of")
+    for col in ("factor", "group", "value", "place", "rank", "share", "part", "grade", "filed"):
+        table.add_column(col)
+    for p in view.parts:
+        table.add_row(
+            p.factor + (" (whole universe)" if p.whole_universe else ""),
+            " / ".join(p.groups) or "-",
+            "none" if p.value is None else f"{p.value:.4g} {p.currency or ''}".strip(),
+            f"{p.place or '-'} of {p.ranked}",
+            f"{p.rank:.1f}",
+            f"{p.share:.0%}",
+            f"{p.score_part:.1f}",
+            (p.grade or "-").replace("_", " "),
+            "-" if p.filing_date is None else p.filing_date.isoformat(),
+        )
+    console.print(table)
+
+
 def rank_gap(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or a ranking system (rks_...)"
+    ),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     tickers: str | None = typer.Option(
@@ -184,6 +276,7 @@ def rank_gap(
     no_record: bool = typer.Option(
         False, "--no-record", help="do not count the two runs in the trial ledger"
     ),
+    user: str | None = _USER,
 ) -> None:
     """Trade a factor monthly with a separate sell rank and without one, and
     show turnover, cost and return for each (REQ-LEAD-RANK-12). Both runs
@@ -192,7 +285,7 @@ def rank_gap(
     from stonks.cli import _parse_tickers
 
     body = {
-        "factor": factor,
+        "factor": call(lambda: own_rankings(factor, user)),
         "start": require_day(start, "--start"),
         "end": require_day(end, "--end"),
         "universe": _parse_tickers(tickers) or None,

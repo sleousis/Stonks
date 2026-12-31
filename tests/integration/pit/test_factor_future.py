@@ -34,6 +34,8 @@ from tests.unit.test_quant_value import _normal_year, _write_years
 
 CATALOG = factor_catalog()
 TICKERS = tuple(f"{c}.US" for c in "ABCDEFGH")
+#: What the beta metric measures against.
+BENCHMARK = "SPY.US"
 #: Enough bars before the decision for the longest warm-up in the library.
 N_PAST = max(f.lookback_bars for f in CATALOG.values()) + 60
 N_FUTURE = 25
@@ -53,7 +55,7 @@ YEARS = [D.year - 4, D.year - 3, D.year - 2, D.year - 1]
 def _bars(future: bool) -> pd.DataFrame:
     frames = []
     n = len(DATES) if future else N_PAST
-    for i, ticker in enumerate(TICKERS):
+    for i, ticker in enumerate((*TICKERS, BENCHMARK)):
         rng = np.random.default_rng(50 + i)
         close = (30.0 + 9 * i) * np.exp(np.cumsum(rng.normal(0.0004, 0.014, len(DATES))))
         gap = rng.normal(0.0, 0.006, len(DATES))
@@ -123,6 +125,40 @@ def _estimates(now: float) -> pd.DataFrame:
     )
 
 
+def _rates(first: date, last: date, rate: float) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "base_currency": "EUR",
+            "quote_currency": "USD",
+            "observation_date": day.date(),
+            "rate": rate,
+            "source": "test",
+        }
+        for day in pd.bdate_range(first, last)
+    )
+
+
+def _dividends(day: date, amount: float) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "ticker": t,
+            "ex_date": day,
+            "amount": amount * (i + 1),
+            "currency": None,
+            "pay_date": None,
+            "record_date": None,
+            "declaration_date": None,
+        }
+        for i, t in enumerate(TICKERS)
+    )
+
+
+def _caps(day: date, cap: float) -> pd.DataFrame:
+    return pd.DataFrame(
+        {"ticker": t, "date": day, "market_cap": cap * (i + 1)} for i, t in enumerate(TICKERS)
+    )
+
+
 def _profiles(sectors: Sequence[str]) -> pd.DataFrame:
     return pd.DataFrame(
         {"id": t, "asset_class": "equity", "sector": sectors[i % len(sectors)]}
@@ -151,6 +187,13 @@ def _past(lake: DuckDBLake) -> None:
     )
     lake.upsert_analyst_forecasts(_estimates(2.2), known_at=D - timedelta(days=90))
     lake.upsert_instrument_profile(_profiles(["Tech", "Energy"]), known_at=before)
+    # half the names trade in euros, so money metrics need the rate of the day
+    lake.con.execute("UPDATE instruments SET currency = 'USD'")
+    lake.con.execute("UPDATE instruments SET currency = 'EUR' WHERE id < 'E'")
+    lake.upsert_fx_rates(_rates(SAMPLE[0].date() - timedelta(days=30), D.date(), 1.1))
+    lake.upsert_dividends(_dividends((D - timedelta(days=100)).date(), 0.3))
+    for day in SAMPLE[:2]:
+        lake.upsert_market_cap_history(_caps(day.date(), 5e9))
 
 
 # ---- the corrupted future -------------------------------------------------------------
@@ -199,6 +242,18 @@ def _plant_sectors(lake: DuckDBLake) -> None:
     lake.upsert_instrument_profile(_profiles(["Banks", "Water", "Retail"]), known_at=SEEN)
 
 
+def _plant_rates(lake: DuckDBLake) -> None:
+    lake.upsert_fx_rates(_rates(SEEN.date(), LATER.date(), 9.0))
+
+
+def _plant_dividends(lake: DuckDBLake) -> None:
+    lake.upsert_dividends(_dividends(SEEN.date(), 50.0))
+
+
+def _plant_caps(lake: DuckDBLake) -> None:
+    lake.upsert_market_cap_history(_caps(LATER.date(), 7e15))
+
+
 #: Table -> what puts wrong rows of the future in it (bars always have some).
 PLANTS: dict[str, Callable[[DuckDBLake], None]] = {
     "income_statement": _plant_reports,
@@ -209,6 +264,9 @@ PLANTS: dict[str, Callable[[DuckDBLake], None]] = {
     "insider_transactions": _plant_trades,
     "analyst_forecasts": _plant_estimates,
     "instrument_sector_versions": _plant_sectors,
+    "fx_rates": _plant_rates,
+    "dividends": _plant_dividends,
+    "market_cap_history": _plant_caps,
 }
 
 

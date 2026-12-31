@@ -247,3 +247,21 @@ def test_fingerprint_covers_actions_tables_and_membership(lake):
     assert data_fingerprint(lake, ["A"], "1d", "2024-01-01", "2024-01-08") != base
     # a table that does not exist: no fingerprint, so no caching
     assert data_fingerprint(lake, ["A"], "1d", "2024-01-01", "2024-01-08", tables=("nope",)) is None
+
+
+@pytest.mark.parametrize("table", ["income_statement", "balance_sheet", "cash_flow_statement"])
+def test_fingerprint_moves_when_an_sec_figure_arrives(lake, table):
+    """A statement read puts the SEC's figure in the vendor's place, so a
+    kept panel must not outlive a new one."""
+
+    def digest():
+        return data_fingerprint(lake, ["A"], "1d", "2024-01-01", "2024-01-08", tables=(table,))
+
+    before = digest()
+    lake.con.execute(
+        "INSERT INTO filed_fact_versions (ticker, issuer_cik, line_item, concept, unit,"
+        " period_end, form, accession_number, filing_date, known_at, known_at_basis, value,"
+        " source, natural_key) VALUES ('A', '1', 'revenue', 'Revenues', 'USD', '2023-12-31',"
+        " '10-K', 'x', '2024-01-02', '2024-01-02', 'acceptance', 1.0, 'edgar', 'k')"
+    )
+    assert before and digest() != before
