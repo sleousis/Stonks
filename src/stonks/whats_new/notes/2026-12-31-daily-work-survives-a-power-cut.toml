@@ -1,0 +1,11 @@
+kind = "better"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Daily work picks up after a power cut"
+el = "Η καθημερινή δουλειά συνεχίζεται μετά από διακοπή"
+
+[body]
+en = "If the computer stops while Stonks updates prices, checks alerts or does the daily trading run, that work now starts again when Stonks is back. If something cannot safely run twice, you get an alert instead, so you know it did not finish."
+el = "Αν ο υπολογιστής σταματήσει όσο το Stonks ενημερώνει τιμές, ελέγχει ειδοποιήσεις ή κάνει τον καθημερινό κύκλο συναλλαγών, η δουλειά αυτή ξεκινά πάλι μόλις επιστρέψει το Stonks. Αν κάτι δεν μπορεί να τρέξει δύο φορές με ασφάλεια, λαμβάνετε ειδοποίηση, ώστε να ξέρετε ότι δεν ολοκληρώθηκε."

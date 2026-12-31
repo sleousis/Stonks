@@ -96,8 +96,6 @@ _log = get_logger("stonks.scheduling.scheduler")
 #: How often a run's last write is tried again while the state DB cannot be
 #: written (a full disk, a long lock).
 FINISH_RETRY_SECONDS = 30.0
-
-
 #: A job that fires again this soon makes up for a run that was cut off.
 COMES_ROUND_SOON = timedelta(hours=1)
 
