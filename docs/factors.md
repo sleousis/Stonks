@@ -377,7 +377,7 @@ uv run stonks factors dataset alpha158 --universe-id sp500 \
   --start 2020-01-01 --end 2025-01-01 --out alpha158.parquet
 ```
 
-One row per date and ticker, one column per factor, and a `label` column: the return from the next open over `--label-horizon` bars (`O[t+1+h] / O[t+1] - 1`), the way the backtest fills.
+One row per date and ticker, one column per factor, and a `label` column: the return from the next open over `--label-horizon` bars (`O[t+1+h] / O[t+1] - 1`), the way the backtest fills. The values are the ones a tear sheet of the same factor reads, also for a formula that ranks within a sector or a size group.
 
 `--normalize rank` or `--normalize zscore` rescales each factor across the names of each date. `rank` is the percentile rank, from just above 0 to 1. `zscore` is `(x - mean) / std` of that date, and 0 on a date where every name has the same value. Each date uses only its own values, so nothing from a later date leaks in. The label is never rescaled.
 

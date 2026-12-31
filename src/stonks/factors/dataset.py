@@ -31,16 +31,9 @@ import pandas as pd
 
 from stonks.core.timeutil import day_end, day_start
 from stonks.factors.base import ExpressionFactor, Factor
-from stonks.factors.engine import (
-    PanelRequest,
-    evaluate,
-    prepare_bars,
-    read_bars,
-    warmup_days,
-)
+from stonks.factors.engine import PanelRequest, evaluate, prepared_from_lake, warmup_days
 from stonks.factors.expression import next_open_label
 from stonks.factors.panels import FactorEngine
-from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.duck import connect_memory, registered
 
 __all__ = ["LABEL", "Normalization", "factor_dataset", "normalize_cross_section", "write_dataset"]
@@ -97,9 +90,15 @@ def factor_dataset(
     expressions = [f for f in factors if isinstance(f, ExpressionFactor)]
     warm = max((f.lookback_bars for f in expressions), default=0)
     lo = day_start(request.start - timedelta(days=warmup_days(warm, request.interval)))
-    raw = read_bars(lake, request.universe, request.interval, lo, day_end(request.end))
-    actions = LakeCorporateActions(lake).load(list(request.universe))
-    prepared = prepare_bars(raw, actions, request.membership)
+    prepared = prepared_from_lake(
+        [f.node for f in expressions],
+        lake,
+        request.universe,
+        request.interval,
+        lo,
+        day_end(request.end),
+        request.membership,
+    )
     start = day_start(request.start)
     columns = list(request.universe)
 

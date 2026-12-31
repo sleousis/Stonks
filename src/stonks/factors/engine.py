@@ -70,6 +70,7 @@ __all__ = [
     "membership_spans",
     "panel_from_lake",
     "prepare_bars",
+    "prepared_from_lake",
     "read_bars",
     "warmup_days",
 ]
@@ -258,15 +259,28 @@ def _sector_column(rows: pd.DataFrame, sectors: pd.DataFrame | None) -> pd.Serie
     return pd.Series(out, index=rows.index, dtype=object)
 
 
-def _sectors_for(
-    node: Node, lake: Any, tickers: Sequence[str], raw: pd.DataFrame, interval: Interval
-) -> Any:
-    """The sector labels a formula needs, at each bar of ``raw``: the label
-    known at that bar's close (``interval`` long, P12)."""
-    if "sector" not in groups_of(node) or raw.empty:
-        return None
-    stamps = pd.DatetimeIndex(sorted(pd.to_datetime(raw["timestamp"]).unique()))
-    return sector_labels(lake, tickers, stamps, decision_interval=interval)
+def prepared_from_lake(
+    nodes: Sequence[Node],
+    lake: Any,
+    tickers: Sequence[str],
+    interval: Interval,
+    start: datetime,
+    end: datetime,
+    membership: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """The :func:`prepare_bars` frame that ``nodes`` need, read from
+    ``lake``. Every panel, dataset and point-in-time value starts here, so a
+    formula has the same corporate actions and sectors in each of them. The
+    sector of a bar is the one known at its close (P12)."""
+    raw = read_bars(lake, tickers, interval, start, end)
+    if raw.empty:
+        return prepare_bars(raw)
+    actions = LakeCorporateActions(lake).load(list(tickers))
+    sectors = None
+    if any("sector" in groups_of(node) for node in nodes):
+        stamps = pd.DatetimeIndex(sorted(pd.to_datetime(raw["timestamp"]).unique()))
+        sectors = sector_labels(lake, tickers, stamps, decision_interval=interval)
+    return prepare_bars(raw, actions, membership, sectors)
 
 
 # ---- evaluating -----------------------------------------------------------------------
@@ -293,11 +307,15 @@ def evaluate(
     start: Any = None,
 ) -> pd.DataFrame:
     """The panel of ``node`` over a :func:`prepare_bars` frame: rows are the
-    timestamps from ``start`` on (all when ``None``), columns ``columns``."""
+    timestamps from ``start`` on (all when ``None``), columns ``columns``.
+    Rows where a group was too small are logged."""
     empty = pd.DataFrame(index=pd.DatetimeIndex([], name="timestamp"), columns=list(columns))
     if prepared.empty:
         return empty.astype(float)
-    return _wide(evaluate_long(node, prepared), prepared, columns, start=start)
+    long = evaluate_long(node, prepared)
+    if groups_of(node):
+        _say_fallbacks(node, long)
+    return _wide(long, prepared, columns, start=start)
 
 
 def _wide(
@@ -353,19 +371,13 @@ def panel_from_lake(node: Node, lake: Any, request: PanelRequest) -> pd.DataFram
     warm = warmup_days(lookback(node), request.interval)
     lo = day_start(request.start - timedelta(days=warm))
     hi = day_end(request.end)
-    raw = read_bars(lake, request.universe, request.interval, lo, hi)
-    actions = LakeCorporateActions(lake).load(list(request.universe))
-    sectors = _sectors_for(node, lake, request.universe, raw, request.interval)
-    prepared = prepare_bars(raw, actions, request.membership, sectors)
+    prepared = prepared_from_lake(
+        [node], lake, request.universe, request.interval, lo, hi, request.membership
+    )
     _log.debug(
         "factor.panel", expression=str(node), tickers=len(request.universe), rows=len(prepared)
     )
-    start = day_start(request.start)
-    if prepared.empty or not groups_of(node):
-        return evaluate(node, prepared, request.universe, start=start)
-    long = evaluate_long(node, prepared)
-    _say_fallbacks(node, long)
-    return _wide(long, prepared, request.universe, start=start)
+    return evaluate(node, prepared, request.universe, start=day_start(request.start))
 
 
 def _say_fallbacks(node: Node, long: pd.DataFrame) -> None:
@@ -400,12 +412,11 @@ def latest_values(
     at = as_datetime(as_of)
     warm = warmup_days(lookback(node), interval) + max_age_days
     hi = visible_cutoff(at, interval)
-    raw = read_bars(lake, tickers, interval, day_start(at.date() - timedelta(days=warm)), hi)
-    if raw.empty:
+    lo = day_start(at.date() - timedelta(days=warm))
+    prepared = prepared_from_lake([node], lake, tickers, interval, lo, hi)
+    if prepared.empty:
         return {}
-    actions = LakeCorporateActions(lake).load(list(tickers))
-    sectors = _sectors_for(node, lake, tickers, raw, interval)
-    long = evaluate_long(node, prepare_bars(raw, actions, sectors=sectors))
+    long = evaluate_long(node, prepared)
     if long.empty:
         return {}
     last = long.sort_values("timestamp").groupby("ticker", sort=False).tail(1)

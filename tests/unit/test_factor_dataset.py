@@ -160,3 +160,49 @@ def test_a_date_where_every_name_ties_scores_zero(lake):
 def test_an_unknown_normalization_is_refused(lake):
     with pytest.raises(ValueError, match="normalize"):
         factor_dataset(resolve_factors("KMID"), lake, _window(), normalize="minmax")  # type: ignore[arg-type]
+
+
+# ---- one preparation for the panel and the dataset ------------------------------------
+
+
+def test_a_grouped_formula_has_the_panel_values_in_the_dataset():
+    """A model trains on the numbers the tear sheet judged, also when the
+    formula ranks within a sector."""
+    from structlog.testing import capture_logs
+
+    from stonks.factors.engine import panel_from_lake
+
+    names = tuple(f"G{i:02d}.US" for i in range(27))
+    days = pd.bdate_range("2024-01-01", periods=60)
+    rng = np.random.default_rng(8)
+    frames = []
+    for name in names:
+        c = 20.0 * np.exp(np.cumsum(rng.normal(0, 0.02, len(days))))
+        frames.append(
+            pd.DataFrame(
+                {
+                    "ticker": name, "date": days.date, "open": c, "high": c, "low": c,
+                    "close": c, "adj_close": c, "volume": 1e6,
+                }
+            )
+        )  # fmt: skip
+    with DuckDBLake(":memory:") as db:
+        db.migrate()
+        db.upsert_prices(pd.concat(frames, ignore_index=True))
+        # the third sector has too few names for a group of its own
+        db.con.executemany(
+            "INSERT INTO instruments (id, asset_class, sector) VALUES (?, 'equity', ?)",
+            [(n, "Tech" if i < 12 else "Energy" if i < 24 else "Tiny") for i, n in enumerate(names)],
+        )
+        request = PanelRequest(names, days[30].date(), days[-1].date())
+        factors = resolve_factors(
+            "CSRank($close / Ref($close, 20), sector), CSRank($close / Ref($close, 20)), KMID"
+        )
+        with capture_logs() as logs:
+            data = factor_dataset(factors, db, request, label_horizon=None)
+        for factor in factors:
+            want = panel_from_lake(factor.node, db, request)
+            got = data[factor.id].unstack("ticker").reindex(columns=list(names))
+            pd.testing.assert_frame_equal(got, want, check_freq=False, check_names=False)
+    assert not data[factors[0].id].equals(data[factors[1].id])
+    assert any(e["event"] == "factor.group_fallback" for e in logs)

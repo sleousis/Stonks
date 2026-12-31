@@ -25,13 +25,11 @@ from stonks.core.timeutil import day_end, day_start
 from stonks.factors.engine import (
     PanelRequest,
     panel_from_lake,
-    prepare_bars,
-    read_bars,
+    prepared_from_lake,
     warmup_days,
 )
 from stonks.factors.expression import Call, Node, lookback
 from stonks.factors.sql import compile_sql
-from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.duck import connect_memory, registered
 
 __all__ = ["CHUNK_NAMES", "has_cross_section", "node_panels"]
@@ -83,9 +81,15 @@ def _chunk(
         day_start(request.start - timedelta(days=warmup_days(lookback(n), request.interval)))
         for n in nodes
     ]
-    raw = read_bars(lake, request.universe, request.interval, min(starts), day_end(request.end))
-    actions = LakeCorporateActions(lake).load(list(request.universe))
-    prepared = prepare_bars(raw, actions, request.membership)
+    prepared = prepared_from_lake(
+        nodes,
+        lake,
+        request.universe,
+        request.interval,
+        min(starts),
+        day_end(request.end),
+        request.membership,
+    )
     names = list(request.universe)
     if prepared.empty:
         index = dates if dates is not None else pd.DatetimeIndex([], name="timestamp")
