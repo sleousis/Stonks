@@ -409,6 +409,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Whether the computer runs on mains power, and has a battery or UPS for a power cut.',
     ),
   },
+  disk_encryption: {
+    title: msg('Disk encryption'),
+    meaning: msg(
+      'Whether the disks that hold your data are encrypted, so nobody can read them without your key.',
+    ),
+  },
   notification_backlog: {
     title: msg('Notifications waiting'),
     meaning: msg('Alerts go out within minutes. A backlog means a channel or the sender is stuck.'),
@@ -593,6 +599,12 @@ export function plainDetail(check: HealthCheckView): string {
     case 'lake_open':
       if (d === 'open') return t('The file is open.');
       break;
+    case 'disk_encryption':
+      return check.ok
+        ? t('The disks that hold your data are encrypted.')
+        : t(
+            'A disk that holds your data is not encrypted, or its encryption is paused. Turn on BitLocker or device encryption in the Windows settings.',
+          );
     case 'clock':
       if ((m = /^(\S+) s ahead of the time server/.exec(d))) {
         return t('Ahead of the time server by {n} s.', { n: m[1] });

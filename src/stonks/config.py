@@ -439,7 +439,9 @@ class RiskPolicy(BaseModel):
     # Fraction of portfolio value that must stay in cash after buys.
     cash_buffer_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
     # Buys whose (possibly clipped) notional falls below this are dropped.
-    min_order_notional: float = Field(default=0.0, ge=0.0)
+    min_order_notional: float = Field(
+        default=0.0, ge=0.0, description="In the portfolio's base currency."
+    )
     # ``[production.risk.rules.<rule>]``: the W3.1 rules (max_holding,
     # drawdown_scaling, portfolio_vol, risk_per_position, sector_cap,
     # liquidity) and the W3.2 halts (circuit_breaker, operational_halt),

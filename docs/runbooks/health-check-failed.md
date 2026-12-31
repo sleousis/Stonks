@@ -19,6 +19,7 @@ Every health alert says three things: what broke, what Stonks already did, and t
 | `clock` | The server clock is more than 2 seconds off a time server. | Turn on time sync on the machine (on Windows: Settings > Time > Sync now. On Linux: `timedatectl set-ntp true`). Scheduled runs depend on the clock. |
 | `lake_open` | DuckDB cannot open the lake file. Trading is stopped. | Check that no other process writes the lake, and that the disk is there. See [switch-lake.md](switch-lake.md) and [restore.md](restore.md). |
 | `notification_backlog`, `notification_worker` | Alerts are waiting and no worker sends them. | Restart the app. Check each channel in your notification settings. |
+| `disk_encryption` | A disk that holds the data is not encrypted, or its encryption is paused. Only admins see this. | Turn on BitLocker or device encryption in the Windows settings, and keep the recovery key somewhere other than the PC. |
 | `lab_queue` | Lab jobs wait with no worker. | Start a lab worker or cancel the waiting jobs on **Lab**. |
 | `var_violations` | The risk model misjudged losses more often than expected. | Review the portfolio's risk settings. Nothing was stopped. |
 | `key_locations` | Nobody confirmed where the keys are kept. | Record it from the backups section on **Schedule**. |

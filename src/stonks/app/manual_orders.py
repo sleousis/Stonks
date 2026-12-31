@@ -246,7 +246,9 @@ class ManualOrderChange(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
     allow_reduce: bool = False
     confirm_amount: float | None = Field(
-        default=None, gt=0, description="A large replacement's amount typed back."
+        default=None,
+        gt=0,
+        description="A large replacement's amount typed back, in the portfolio currency.",
     )
 
 

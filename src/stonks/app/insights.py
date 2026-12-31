@@ -33,6 +33,7 @@ from stonks.app.portfolio import (
     TotalsSplitView,
     totals_suppressed,
 )
+from stonks.app.price_currency import book_currency, shared_currency
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -129,8 +130,8 @@ class PastSeriesView(BaseModel):
     kind: SeriesKind = Field(description="paper or live (real money).")
     start: date | None = Field(description="First day; null from the start of the history.")
     end: date = Field(description="The change day that ended it.")
-    start_value: float | None
-    end_value: float | None
+    start_value: float | None = Field(description="In the `history_currency` of the answer.")
+    end_value: float | None = Field(description="In the `history_currency` of the answer.")
     twr: float | None = Field(description="Time-weighted return over the series.")
     twr_label: str | None = Field(
         default=None,
@@ -144,8 +145,14 @@ class InsightsView(BaseModel):
     taken_at: UtcDatetime | None = Field(description="When the snapshot read was taken.")
     source: Source | None = Field(description="tick (the Stonks ledger) or sync (a broker).")
     currency: str = Field(
-        description="The portfolio's base currency. Every amount and weight here is in it: a "
+        description="The portfolio's base currency. Every amount and weight of today's holdings is in it: a "
         "holding in another currency counts at the latest FX rate."
+    )
+    history_currency: str | None = Field(
+        default=None,
+        description="The currency of the portfolio's past daily values behind pnl, past_series "
+        "and net_flows: the base currency. Null for a paper portfolio that traded an instrument "
+        "in another currency, whose past values were not converted.",
     )
     cash: float
     total_value: float = Field(
@@ -258,7 +265,7 @@ class NotLookedThroughView(BaseModel):
     know), counted whole at its value (REQ-BOOKS-LT-9)."""
 
     symbol: str = Field(description="The broker's symbol.")
-    value: float = Field(description="Market value in the book.")
+    value: float = Field(description="Market value, in the `currency` of the answer.")
 
 
 class LookThroughView(BaseModel):
@@ -353,7 +360,7 @@ class _Loaded:
 class BehaviourBucketView(BaseModel):
     label: str
     trades: int
-    pnl: float
+    pnl: float = Field(description="In the `currency` of the report.")
     win_rate: float | None
 
 
@@ -369,8 +376,8 @@ class OvertradingView(BaseModel):
     entries_per_active_day: float | None
     max_entries_in_a_day: int
     busy_days: int = Field(description="Days with many entries (5 or more).")
-    busy_day_pnl: float
-    other_day_pnl: float
+    busy_day_pnl: float = Field(description="In the `currency` of the report.")
+    other_day_pnl: float = Field(description="In the `currency` of the report.")
 
 
 class BehaviourView(BaseModel):
@@ -395,6 +402,12 @@ class BehaviourView(BaseModel):
     min_rate_trades: int = Field(
         default=5,
         description="The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13).",
+    )
+    currency: str | None = Field(
+        default=None,
+        description="The currency of every amount in the report: the one the traded instruments "
+        "share. Null when they differ, since the trades are added up unconverted, or when it is "
+        "unknown.",
     )
     total_pnl: float
     avg_win: float | None
@@ -441,6 +454,7 @@ class InsightsService:
             )
             segments = return_segments(state, portfolio_id)
             old_prices = old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
+            history_currency = book_currency(self._ctx, state, portfolio_id)
         all_flows = found or []
         current = segments[-1]
         # the current series only: paper results never read as real money
@@ -458,7 +472,7 @@ class InsightsService:
                 "deposit or withdrawal is loaded."
             )
         pnl_rows = period_pnl(points, flows, max_gap_days=DEFAULT_MAX_GAP_DAYS)
-        headline = DayChangeView.of(daily, old_prices=old_prices)
+        headline = DayChangeView.of(daily, old_prices=old_prices, currency=history_currency)
         if headline is not None:
             # the 1d row is the headline, to the last digit
             pnl_rows = [
@@ -482,6 +496,7 @@ class InsightsService:
             taken_at=loaded.taken_at,
             source=loaded.source,
             currency=book.base_currency,
+            history_currency=history_currency,
             cash=book.cash,
             total_value=book.total_value,
             allocation=AllocationView(
@@ -674,6 +689,11 @@ class InsightsService:
             unmatched_symbols=sorted(set(unmatched)),
             win_rate=report.win_rate,
             min_rate_trades=report.min_rate_trades,
+            currency=shared_currency(
+                self._ctx,
+                {f.ticker for f in fills},
+                default=self._portfolio.base_currency(portfolio_id),
+            ),
             total_pnl=report.total_pnl,
             avg_win=report.avg_win,
             avg_loss=report.avg_loss,

@@ -385,7 +385,12 @@ class OptionsBacktestRequest(BaseModel):
     underlyings: list[str] = Field(min_length=1, max_length=MAX_UNDERLYINGS)
     start: date
     end: date
-    cash: float = Field(default=100_000.0, gt=0, le=1e10)
+    cash: float = Field(
+        default=100_000.0,
+        gt=0,
+        le=1e10,
+        description="Starting cash, in the currency the underlyings are priced in.",
+    )
     params: dict[str, Any] = Field(default_factory=dict[str, Any])
     #: Also run the validation checks (out of sample, deflated Sharpe,
     #: wider fills, missing quote days, doubled fees).
@@ -406,7 +411,7 @@ class OptionsBacktestRequest(BaseModel):
 
 class EquityPointView(BaseModel):
     date: date
-    value: float
+    value: float = Field(description="In the `currency` of the curve's owner: the backtest.")
 
 
 class OptionsBenchmarkView(BaseModel):

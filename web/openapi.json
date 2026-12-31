@@ -441,6 +441,7 @@
           },
           "pdt_equity_threshold": {
             "default": 25000.0,
+            "description": "In US dollars: the rule is a US one.",
             "minimum": 0.0,
             "title": "Pdt Equity Threshold",
             "type": "number"
@@ -1137,7 +1138,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Market value of the group (shorts count negative).",
+            "description": "Market value of the group (shorts count negative), in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           },
@@ -1645,12 +1646,14 @@
           },
           "fee_flat": {
             "default": 0.0,
+            "description": "Per order, in the instrument's currency.",
             "minimum": 0.0,
             "title": "Fee Flat",
             "type": "number"
           },
           "fee_min": {
             "default": 0.0,
+            "description": "The least fee per order, in the instrument's currency.",
             "minimum": 0.0,
             "title": "Fee Min",
             "type": "number"
@@ -3251,12 +3254,14 @@
           },
           "fee_per_trade": {
             "default": 0.0,
+            "description": "Per order, in the currency the tickers are priced in.",
             "minimum": 0.0,
             "title": "Fee Per Trade",
             "type": "number"
           },
           "initial_cash": {
             "default": 10000.0,
+            "description": "In the currency the tickers are priced in.",
             "exclusiveMinimum": 0.0,
             "title": "Initial Cash",
             "type": "number"
@@ -4191,6 +4196,7 @@
             "type": "string"
           },
           "pnl": {
+            "description": "In the `currency` of the report.",
             "title": "Pnl",
             "type": "number"
           },
@@ -4270,6 +4276,18 @@
             },
             "title": "By Weekday",
             "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of every amount in the report: the one the traded instruments share. Null when they differ, since the trades are added up unconverted, or when it is unknown.",
+            "title": "Currency"
           },
           "disposition": {
             "$ref": "#/components/schemas/DispositionView"
@@ -6315,6 +6333,7 @@
             "type": "string"
           },
           "pnl": {
+            "description": "In the `base_currency` of the answer.",
             "title": "Pnl",
             "type": "number"
           },
@@ -12125,6 +12144,18 @@
             "description": "change / the previous value (0.01 = +1%).",
             "title": "Change Pct"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
+          },
           "day": {
             "description": "The trading day of the latest snapshot.",
             "format": "date",
@@ -12536,6 +12567,7 @@
             "type": "string"
           },
           "value": {
+            "description": "In the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           }
@@ -12680,6 +12712,7 @@
       "DemoPositionView": {
         "properties": {
           "cost": {
+            "description": "In the `currency` of the answer.",
             "title": "Cost",
             "type": "number"
           },
@@ -12688,6 +12721,7 @@
             "type": "string"
           },
           "pnl": {
+            "description": "In the `currency` of the answer.",
             "title": "Pnl",
             "type": "number"
           },
@@ -12712,6 +12746,7 @@
             "type": "string"
           },
           "value": {
+            "description": "In the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           },
@@ -14477,12 +14512,14 @@
           },
           "fee_per_trade": {
             "default": 0.0,
+            "description": "Per order, in the currency the tickers are priced in.",
             "minimum": 0.0,
             "title": "Fee Per Trade",
             "type": "number"
           },
           "initial_cash": {
             "default": 10000.0,
+            "description": "In the currency the tickers are priced in.",
             "exclusiveMinimum": 0.0,
             "title": "Initial Cash",
             "type": "number"
@@ -16600,6 +16637,18 @@
             "title": "Broker",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
+          },
           "day_return": {
             "anyOf": [
               {
@@ -17487,6 +17536,7 @@
             "type": "string"
           },
           "value": {
+            "description": "An amount in the `currency` of the result, or a fraction in a drawdown curve.",
             "title": "Value",
             "type": "number"
           }
@@ -17506,6 +17556,7 @@
             "type": "string"
           },
           "value": {
+            "description": "In the `currency` of the curve's owner: the backtest.",
             "title": "Value",
             "type": "number"
           }
@@ -18506,6 +18557,7 @@
             "title": "Gross"
           },
           "long_value": {
+            "description": "In the `currency` of the answer.",
             "title": "Long Value",
             "type": "number"
           },
@@ -18522,7 +18574,7 @@
             "title": "Net"
           },
           "short_value": {
-            "description": "Market value of short holdings (zero or negative).",
+            "description": "Market value of short holdings (zero or negative), in the `currency` of the answer.",
             "title": "Short Value",
             "type": "number"
           }
@@ -21987,7 +22039,7 @@
             "type": "boolean"
           },
           "value": {
-            "description": "Market value of the fund in the book.",
+            "description": "The fund's market value, in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           }
@@ -23021,6 +23073,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `base_currency` of the answer.",
             "title": "Avg Pnl"
           },
           "avg_r": {
@@ -23094,6 +23147,7 @@
             "type": "integer"
           },
           "pnl": {
+            "description": "In the `base_currency` of the answer.",
             "title": "Pnl",
             "type": "number"
           },
@@ -26025,7 +26079,7 @@
             "type": "number"
           },
           "currency": {
-            "description": "The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.",
+            "description": "The portfolio's base currency. Every amount and weight of today's holdings is in it: a holding in another currency counts at the latest FX rate.",
             "title": "Currency",
             "type": "string"
           },
@@ -26096,6 +26150,18 @@
             ],
             "description": "fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).",
             "title": "Fx Stale Day"
+          },
+          "history_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the portfolio's past daily values behind pnl, past_series and net_flows: the base currency. Null for a paper portfolio that traded an instrument in another currency, whose past values were not converted.",
+            "title": "History Currency"
           },
           "monthly_returns": {
             "description": "Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.",
@@ -27128,6 +27194,18 @@
             "format": "date-time",
             "title": "At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
           },
           "day": {
             "format": "date",
@@ -28470,6 +28548,18 @@
       "JournalTradeDetailView": {
         "description": "A whole trade: every leg and its review.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of pnl: the instrument's.",
+            "title": "Currency"
+          },
           "followed_plan": {
             "anyOf": [
               {
@@ -28546,6 +28636,7 @@
                 "type": "null"
               }
             ],
+            "description": "pnl in the portfolio's base currency, null with no FX rate.",
             "title": "Pnl Base"
           },
           "portfolio_id": {
@@ -32463,6 +32554,7 @@
               }
             ],
             "default": 25000.0,
+            "description": "In the portfolio's base currency.",
             "title": "Max Day Notional"
           },
           "max_global_day_notional": {
@@ -32475,6 +32567,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the base currency of the portfolio that trades.",
             "title": "Max Global Day Notional"
           },
           "max_order_notional": {
@@ -32488,6 +32581,7 @@
               }
             ],
             "default": 5000.0,
+            "description": "In the portfolio's base currency.",
             "title": "Max Order Notional"
           },
           "max_user_day_notional": {
@@ -32500,6 +32594,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the base currency of the portfolio that trades.",
             "title": "Max User Day Notional"
           }
         },
@@ -33565,7 +33660,7 @@
             "type": "array"
           },
           "fund_value": {
-            "description": "Value of every held fund with a holdings list.",
+            "description": "Value of every held fund with a holdings list, in the `currency` of the answer.",
             "title": "Fund Value",
             "type": "number"
           },
@@ -33578,7 +33673,7 @@
             "type": "array"
           },
           "listed_fund_value": {
-            "description": "Part of fund_value the listed holdings explain. The rest shows as 'not listed'.",
+            "description": "Part of fund_value the listed holdings explain. The rest shows as 'not listed'. In the same currency.",
             "title": "Listed Fund Value",
             "type": "number"
           },
@@ -33613,10 +33708,12 @@
         "description": "One company with its direct and fund holdings added up (23.14).",
         "properties": {
           "direct_value": {
+            "description": "In the same currency.",
             "title": "Direct Value",
             "type": "number"
           },
           "fund_value": {
+            "description": "In the same currency.",
             "title": "Fund Value",
             "type": "number"
           },
@@ -33645,7 +33742,7 @@
             "title": "Name"
           },
           "value": {
-            "description": "Direct value plus each fund's value times its weight.",
+            "description": "Direct value plus each fund's value times its weight, in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           },
@@ -33678,12 +33775,12 @@
         "description": "One sector or country with funds split into what they hold (23.14).",
         "properties": {
           "direct_value": {
-            "description": "Part held directly, not through a fund.",
+            "description": "Part held directly, not through a fund, in the same currency.",
             "title": "Direct Value",
             "type": "number"
           },
           "fund_value": {
-            "description": "Part held through funds.",
+            "description": "Part held through funds, in the same currency.",
             "title": "Fund Value",
             "type": "number"
           },
@@ -33693,7 +33790,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Market value in the group, funds split by weight.",
+            "description": "Market value in the group, funds split by weight, in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           },
@@ -33932,10 +34029,12 @@
             "type": "string"
           },
           "cost_basis": {
+            "description": "In the `currency` of the line.",
             "title": "Cost Basis",
             "type": "number"
           },
           "gain": {
+            "description": "In the `currency` of the line.",
             "title": "Gain",
             "type": "number"
           },
@@ -33948,6 +34047,7 @@
             "type": "string"
           },
           "proceeds": {
+            "description": "In the `currency` of the line.",
             "title": "Proceeds",
             "type": "number"
           },
@@ -34036,6 +34136,7 @@
                 "type": "null"
               }
             ],
+            "description": "Value of the skipped orders, in the `currency` of the result.",
             "title": "Skipped Notional"
           },
           "skipped_share": {
@@ -34130,7 +34231,7 @@
                 "type": "null"
               }
             ],
-            "description": "A large replacement's amount typed back.",
+            "description": "A large replacement's amount typed back, in the portfolio currency.",
             "title": "Confirm Amount"
           },
           "limit_price": {
@@ -34858,6 +34959,18 @@
             "format": "date-time",
             "title": "Checked At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the account at the broker. Null while it cannot be read.",
+            "title": "Currency"
           },
           "cushion": {
             "anyOf": [
@@ -38003,7 +38116,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Market value in the book.",
+            "description": "Market value, in the `currency` of the answer.",
             "title": "Value",
             "type": "number"
           }
@@ -39741,6 +39854,7 @@
         "properties": {
           "cash": {
             "default": 100000.0,
+            "description": "Starting cash, in the currency the underlyings are priced in.",
             "exclusiveMinimum": 0.0,
             "maximum": 10000000000.0,
             "title": "Cash",
@@ -40403,10 +40517,10 @@
         "type": "object"
       },
       "OrderCostEstimate": {
-        "description": "What one order should cost, in the portfolio's currency.",
+        "description": "What one order should cost, in the currency the order is priced in: the\ninstrument's, next to it as ``currency``.",
         "properties": {
           "fees": {
-            "description": "Commissions and fees.",
+            "description": "Commissions and fees, in the currency of the order.",
             "title": "Fees",
             "type": "number"
           },
@@ -41635,6 +41749,7 @@
             "type": "integer"
           },
           "busy_day_pnl": {
+            "description": "In the `currency` of the report.",
             "title": "Busy Day Pnl",
             "type": "number"
           },
@@ -41659,6 +41774,7 @@
             "type": "integer"
           },
           "other_day_pnl": {
+            "description": "In the `currency` of the report.",
             "title": "Other Day Pnl",
             "type": "number"
           }
@@ -44245,6 +44361,17 @@
             ],
             "title": "Cagr"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "days": {
             "title": "Days",
             "type": "integer"
@@ -44747,6 +44874,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `history_currency` of the answer.",
             "title": "End Value"
           },
           "kind": {
@@ -44787,6 +44915,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `history_currency` of the answer.",
             "title": "Start Value"
           },
           "twr": {
@@ -45103,6 +45232,7 @@
             "title": "Day Trades Remaining"
           },
           "equity_threshold": {
+            "description": "In US dollars: the rule is a US one.",
             "title": "Equity Threshold",
             "type": "number"
           },
@@ -45307,6 +45437,7 @@
             "type": "string"
           },
           "end_value": {
+            "description": "In the `history_currency` of the answer.",
             "title": "End Value",
             "type": "number"
           },
@@ -45357,6 +45488,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `history_currency` of the answer.",
             "title": "Start Value"
           },
           "twr": {
@@ -46460,6 +46592,7 @@
           },
           "min_trade_value": {
             "default": 0.0,
+            "description": "Trades below this value are skipped, in the currency of the plan.",
             "minimum": 0.0,
             "title": "Min Trade Value",
             "type": "number"
@@ -47979,6 +48112,7 @@
           },
           "min_trade_value": {
             "default": 0.0,
+            "description": "Trades below this value are skipped, in the currency of the plan.",
             "minimum": 0.0,
             "title": "Min Trade Value",
             "type": "number"
@@ -48222,10 +48356,12 @@
             "title": "Estimated Tax"
           },
           "gain": {
+            "description": "In the `currency` of the line.",
             "title": "Gain",
             "type": "number"
           },
           "long_term_gain": {
+            "description": "In the `currency` of the line.",
             "title": "Long Term Gain",
             "type": "number"
           },
@@ -48237,6 +48373,7 @@
             "type": "array"
           },
           "short_term_gain": {
+            "description": "In the `currency` of the line.",
             "title": "Short Term Gain",
             "type": "number"
           }
@@ -49850,10 +49987,12 @@
             "type": "string"
           },
           "new_value": {
+            "description": "In the `currency` of the series.",
             "title": "New Value",
             "type": "number"
           },
           "previous_value": {
+            "description": "In the `currency` of the series.",
             "title": "Previous Value",
             "type": "number"
           },
@@ -49893,6 +50032,7 @@
         "description": "What the book's value change over the rows is made of. Costs are\npositive: ``market - fees - financing - slippage = total``.",
         "properties": {
           "fees": {
+            "description": "In the `currency` of the series.",
             "title": "Fees",
             "type": "number"
           },
@@ -49993,6 +50133,7 @@
             "type": "number"
           },
           "total_value": {
+            "description": "In the `currency` of the series, `base_currency` in `base_rows`.",
             "title": "Total Value",
             "type": "number"
           }
@@ -50065,6 +50206,18 @@
                 "type": "null"
               }
             ]
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
           },
           "day_change": {
             "anyOf": [
@@ -52101,10 +52254,12 @@
             "type": "string"
           },
           "cost_basis": {
+            "description": "In the `currency` of the preview.",
             "title": "Cost Basis",
             "type": "number"
           },
           "gain": {
+            "description": "In the `currency` of the preview.",
             "title": "Gain",
             "type": "number"
           },
@@ -52143,6 +52298,7 @@
             "type": "integer"
           },
           "proceeds": {
+            "description": "In the `currency` of the preview.",
             "title": "Proceeds",
             "type": "number"
           },
@@ -52181,6 +52337,18 @@
           "client_id": {
             "title": "Client Id",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "limit_price": {
             "anyOf": [
@@ -57294,6 +57462,18 @@
             "title": "Cash Weight After",
             "type": "number"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the plan's totals: the portfolio's base currency. Null when a paper portfolio's plan holds an instrument in another currency, which is not converted.",
+            "title": "Currency"
+          },
           "equity": {
             "title": "Equity",
             "type": "number"
@@ -60715,6 +60895,7 @@
           },
           "min_order_notional": {
             "default": 0.0,
+            "description": "In the portfolio's base currency.",
             "minimum": 0.0,
             "title": "Min Order Notional",
             "type": "number"
@@ -60874,6 +61055,18 @@
             "format": "date",
             "title": "As Of",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
           },
           "decay_days": {
             "anyOf": [
@@ -64979,6 +65172,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `currency` of the order.",
             "title": "Is Cost"
           },
           "opportunity_bps": {
@@ -65001,6 +65195,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `currency` of the order.",
             "title": "Opportunity Cost"
           },
           "ordered_quantity": {
@@ -66061,6 +66256,18 @@
           "cash": {
             "title": "Cash",
             "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.",
+            "title": "Currency"
           },
           "id": {
             "title": "Id",
@@ -73491,6 +73698,18 @@
             ],
             "title": "Convention Bps"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the group's amounts: the one its orders share. Null when they differ (the amounts are then added up unconverted, read groups_base) or it is unknown.",
+            "title": "Currency"
+          },
           "delay_bps": {
             "anyOf": [
               {
@@ -73624,6 +73843,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `base_currency` of the answer.",
             "title": "Filled Notional"
           },
           "is_cost": {
@@ -73635,6 +73855,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `base_currency` of the answer.",
             "title": "Is Cost"
           },
           "key": {
@@ -73650,6 +73871,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the `base_currency` of the answer.",
             "title": "Opportunity Cost"
           }
         },
@@ -76399,6 +76621,7 @@
         "description": "Paper books or real-money books alone, in the totals currency.",
         "properties": {
           "cash": {
+            "description": "In the `currency` of the answer.",
             "title": "Cash",
             "type": "number"
           },
@@ -76408,6 +76631,7 @@
             "type": "integer"
           },
           "total_value": {
+            "description": "In the `currency` of the answer.",
             "title": "Total Value",
             "type": "number"
           }
@@ -77088,6 +77312,7 @@
             "type": "string"
           },
           "fees": {
+            "description": "In the `currency` of the result.",
             "title": "Fees",
             "type": "number"
           },
@@ -77096,6 +77321,7 @@
             "type": "boolean"
           },
           "pnl": {
+            "description": "In the `currency` of the result.",
             "title": "Pnl",
             "type": "number"
           },
