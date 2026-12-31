@@ -53,7 +53,6 @@ from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.signup.mail_domain import MAIL_DOMAIN_WATCH, MailDomainWatch, sender_domain
 from stonks.slo.service import ServiceLevelsView, board
-from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
 
 
@@ -531,7 +530,10 @@ class OperationsService:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
         today = datetime.now(UTC).date()
-        headline = DayChangeView.of(rows, today=today, old_prices=old_prices, currency=currency)
+        held = [t for t, q in snapshots[-1].positions.items() if q] if snapshots else []
+        headline = DayChangeView.of(
+            rows, tickers=held, today=today, old_prices=old_prices, currency=currency
+        )
         return PnlSeries(
             strategy_id=None,
             rows=[_pnl_view(r) for r in shown],
@@ -583,37 +585,21 @@ class OperationsService:
         """The daily P&L in ``base`` (see :mod:`stonks.fx.valuation`), the
         currencies with no rate, and the oldest rate day behind the last value."""
         from stonks.fx import FxRates, load_fx_rates
-        from stonks.fx.valuation import CloseSeries, values_in_base
+        from stonks.fx.units import quote_units
+        from stonks.fx.valuation import CloseSeries, load_closes, values_in_base
         from stonks.production.pnl import daily_pnl
 
         tickers = sorted({t for s in snapshots for t in s.positions})
-        closes: dict[str, list[tuple[date, float]]] = {}
+        closes = CloseSeries({})
         currencies: dict[str, str] = {}
         fx = FxRates([])
         if tickers:
             with self._ctx.lake() as lake:
-                cur = lake.sql(
-                    "SELECT id, currency FROM instruments WHERE id = ANY(?)"
-                    " AND currency IS NOT NULL",
-                    [tickers],
-                )
-                currencies = {
-                    str(i): str(c) for i, c in zip(cur["id"], cur["currency"], strict=True)
-                }
+                currencies = quote_units(lake, tickers)
                 if any(c != base for c in currencies.values()):
-                    df = lake.sql(
-                        "SELECT ticker, date, close"
-                        f" FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?)"
-                        " AND close IS NOT NULL",
-                        [tickers],
-                    )
-                    for ticker, when, close in zip(
-                        df["ticker"], df["date"], df["close"], strict=True
-                    ):
-                        day = when.date() if isinstance(when, datetime) else when
-                        closes.setdefault(str(ticker), []).append((day, float(close)))
+                    closes = load_closes(lake, tickers, snapshots[0].day, snapshots[-1].day)
                     fx = load_fx_rates(lake, {*currencies.values(), base})
-        points, missing = values_in_base(snapshots, CloseSeries(closes), currencies, base, fx)
+        points, missing = values_in_base(snapshots, closes, currencies, base, fx)
         if points is None:
             return None, missing, None
         held = (

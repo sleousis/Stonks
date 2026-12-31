@@ -47,7 +47,7 @@ from stonks.execution.algos.settings import (
 )
 from stonks.fx import load_fx_rates
 from stonks.fx.book import BookFx, book_fx
-from stonks.fx.units import instrument_currencies, price_scales
+from stonks.fx.units import instrument_currencies, latest_marks
 from stonks.logging import get_logger
 from stonks.plans.runner import Ticketed
 from stonks.portfolio.lots import LotRule, book_lot_rule
@@ -55,7 +55,6 @@ from stonks.portfolio.planner import PlanError, RebalancePlan, plan_rebalance
 from stonks.production.algo_slices import ParentView, list_parents
 from stonks.production.manual import ManualBook
 from stonks.production.risk import RiskContext, RiskResult
-from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.app.planner")
@@ -937,18 +936,9 @@ class ExecutionService:
         if not tickers:
             return {}, {}
         with self._ctx.lake() as lake:
-            df = lake.sql(
-                f"SELECT ticker, arg_max(close, date) AS close FROM {prices_relation(lake, tickers)}"
-                " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
-                [tickers, day],
-            )
             classes = lake.get_asset_classes(tickers)
-            scales = price_scales(lake, tickers)  # pence to pounds, as the tick prices
-        prices = {
-            str(r["ticker"]): float(r["close"]) * scales.get(str(r["ticker"]), 1.0)
-            for r in df.to_dict("records")
-        }
-        return prices, dict(classes)
+            marks = latest_marks(lake, tickers, day)
+        return {t: m.price for t, m in marks.items()}, dict(classes)
 
     @staticmethod
     def _portfolio(state: SqliteState, who: Who, portfolio_id: str) -> AccountPortfolio:
