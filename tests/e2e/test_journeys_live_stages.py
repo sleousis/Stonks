@@ -17,6 +17,7 @@ from playwright.sync_api import expect
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.store.state import SqliteState
+from tests.e2e.conftest import open_fold
 from tests.e2e.stack import ACTIVE_IDS, Person, Stack
 from tests.e2e.test_journeys_account import answer_step_up_if_asked
 
@@ -60,8 +61,10 @@ def test_a_trader_moves_a_portfolio_up_and_down_the_stages(browse, stack, viewpo
     v.guard.expect_refusal(403, r"/live/stage/(promote|demote)$", "a stale code")
 
     v.go(f"/profile/live/{pid}")
+    # The settings fold under the one list of steps (U-15).
+    open_fold(page, "settings")
     card = page.locator("app-live-stage-card")
-    expect(card.locator(".step[aria-current='step']")).to_contain_text("Simulated")
+    expect(card.locator(".panel-head")).to_contain_text("Simulated")
     expect(card).to_contain_text("To move up to Broker read-only")
     expect(card.locator(".checks")).to_contain_text("Paper days done")
     expect(card).to_contain_text("never moves the stage or the amount")
@@ -73,7 +76,7 @@ def test_a_trader_moves_a_portfolio_up_and_down_the_stages(browse, stack, viewpo
     expect(dialog).to_contain_text("Stage change")
     dialog.locator("#confirm-typed").fill("Broker read-only")
     dialog.get_by_role("button", name="Move to Broker read-only").click()
-    here = card.locator(".step[aria-current='step']")
+    here = card.locator(".panel-head")
     answer_step_up_if_asked(v, person, here.filter(has_text="Broker read-only"))
     # REQ-EXEC-STAGE-14: the read-only stage has its own gate to broker paper
     expect(card).to_contain_text("To move up to Broker paper")

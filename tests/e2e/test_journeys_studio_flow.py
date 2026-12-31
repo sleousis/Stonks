@@ -349,6 +349,7 @@ def test_a_template_is_tested_and_put_on_trial_on_the_map_and_in_the_steps(brows
         # Test: a backtest on the sample market.
         page.get_by_role("tab", name=re.compile(r"Test")).click()
         test = page.locator("app-draft-test")
+        test.locator("details.others > summary").click()
         clear = test.get_by_role("button", name="Clear all")
         expect(clear).to_be_visible()
         clear.click()
