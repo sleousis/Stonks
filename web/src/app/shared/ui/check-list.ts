@@ -165,7 +165,7 @@ export interface CheckListItem {
     .limit {
       color: var(--muted);
       font-size: var(--text-xs);
-      max-width: 70ch;
+      max-width: var(--measure);
     }
     .limit {
       font-variant-numeric: tabular-nums;

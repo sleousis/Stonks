@@ -15,7 +15,7 @@ export type PillTone = 'positive' | 'negative' | 'info' | 'progress' | 'warn' | 
  * - `working`: something still going (queued, running): a turning ring;
  * - `alarm`: trading is stopped or broken (halted, unhealthy): solid red.
  *
- * Every form is a 22px pill in its tone's soft colour with a glyph: a check
+ * Every form is a pill, 22px on one line, in its tone's soft colour with a glyph: a check
  * (approved, passed), a clock (on trial), a dash (retired), a cross
  * (failed), a triangle (warning).
  */
@@ -141,15 +141,20 @@ export function pillForm(status: string | null | undefined, tone: PillTone): Pil
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      height: 22px;
-      padding: 0 9px 0 7px;
+      box-sizing: border-box;
+      /* Never wider than its room and never squeezed: words that do not fit
+         wrap, and the pill grows with them. A table cell keeps one line. */
+      flex-shrink: 0;
+      max-width: 100%;
+      min-height: 22px;
+      padding: 3px 9px 3px 7px;
       border-radius: var(--r-pill);
       background: var(--tone-soft);
       color: var(--tone);
       font-size: var(--text-xs);
       font-weight: var(--weight-label);
-      line-height: 1;
-      white-space: nowrap;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
     }
     :host([data-tone='positive']) {
       --tone: var(--up);

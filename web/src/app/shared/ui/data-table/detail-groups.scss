@@ -39,7 +39,7 @@ dl {
     grid-column: 1 / -1;
 
     dd {
-      max-width: 68ch;
+      max-width: var(--measure);
       font-size: var(--text-body);
       white-space: pre-line;
     }

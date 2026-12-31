@@ -116,7 +116,7 @@ app-data-table td a,
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: var(--text-md);
+  font-size: var(--text-control);
   font-weight: var(--weight-label);
   text-decoration: none;
   cursor: pointer;
@@ -173,6 +173,23 @@ textarea {
   font-size: var(--mono-scale);
   font-variant-numeric: tabular-nums slashed-zero;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+// A figure as the value of a label: a long one (an id, a sentence) wraps
+// inside its box instead of leaving the screen. The label gives way first,
+// so a date or a price only breaks when it is wider than the row itself.
+dd.num {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+dt:has(+ dd.num) {
+  flex-shrink: 99;
+}
+
+// One figure inside a sentence: the sentence wraps around it.
+.whole {
   white-space: nowrap;
 }
 
@@ -249,7 +266,7 @@ textarea {
   color: var(--ink-2);
   font-size: var(--text-lead);
   line-height: 1.47;
-  max-width: 68ch;
+  max-width: var(--measure);
   text-wrap: pretty;
 }
 
@@ -263,7 +280,13 @@ textarea {
 
 // Running text keeps a readable measure.
 .prose {
-  max-width: 68ch;
+  max-width: var(--measure);
+}
+
+// Notes and lead lines too, wherever they are a block of their own.
+:where(p, li, dd):is(.lead, .hint, .muted),
+.field .hint {
+  max-width: var(--measure);
 }
 
 .gain {

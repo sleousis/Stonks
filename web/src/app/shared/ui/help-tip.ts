@@ -155,9 +155,17 @@ let nextId = 0;
       color: var(--ink-2);
     }
     .more {
-      display: inline-block;
-      margin-top: var(--space-2);
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      margin-top: var(--space-1);
       color: var(--accent);
+    }
+    @media (pointer: coarse), (max-width: 767.98px) {
+      .more {
+        min-height: var(--touch-min);
+        margin-bottom: calc(-1 * var(--space-2));
+      }
     }
   `,
 })

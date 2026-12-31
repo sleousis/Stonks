@@ -99,7 +99,7 @@ typography:
     fontFeature: "tnum, zero"
   stamp:
     fontFamily: "Martian Mono, ui-monospace, monospace"
-    fontSize: "0.6875rem"
+    fontSize: "0.75rem"
     fontWeight: 600
     lineHeight: 1
     letterSpacing: "0.12em"
@@ -310,14 +310,15 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 - **Display** (Expanded 800, fluid 36 to 64px, 0.98): the signed-out landing thesis only, with its second line in muted ink.
 - **Headline** (Expanded 800, 34px, 26px on phones): the single H1 on each page.
 - **Title** (650, 17px): section titles on the ink rule, with a muted count beside them: mono when it is a bare number, Archivo with tabular figures when it has words ("1 snapshot", "0 of 20").
-- **Lead** (400, 15px, 1.47, max 68ch): the one standfirst sentence under a page title, built from data.
-- **Body** (400, 14px, 1.5) and **Cell** (13.5px): running text, table cells and controls. Phone inputs go to 16px so iOS does not zoom.
+- **Lead** (400, 15px, 17px on phones, 1.47): the one standfirst sentence under a page title, built from data.
+- **Body** (400, 14px, 16px on phones, 1.5): running text. Notes and helpers are 12.5px, 14px on phones.
+- **Cell** (13.5px, `--text-cell`): table cells, on every screen, so a table stays dense on a phone too. **Control** (13.5px, 15px on phones, `--text-control`): buttons and text actions. Text in a field is 16px on phones and on every touch screen, so iOS does not zoom.
 - **Label** (550, 12px): field labels, table headers, meta, chips. Sentence case.
 - **Figure headline** (Archivo Condensed 700, 52px, 40px on phones, tabular): the page's headline figure, the one condensed display face in the console. Cents are smaller in the same ink, so a live figure stays brass throughout.
-- **Figure stat** (mono 600, 22px): summary strip figures, shrinking inside narrow cells rather than breaking.
+- **Figure stat** (mono 600, 22px): summary strip figures, shrinking inside narrow cells first. One that is still too wide wraps: a figure is never cut.
 - **Figure** (mono, inherits size): every price, quantity, percent, time and countdown.
-- **Ticker** (mono 600, 0.92em, `.ticker`): every ticker in a table, list or tag.
-- **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 11px and only tightens its box.
+- **Ticker** (mono 600, 0.92em and never under 12px, `.ticker`): every ticker in a table, list or tag.
+- **Stamp** (mono 600, 12px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 12px and only tightens its box.
 
 ### Named Rules
 **The Figure Rules.** Currency, rounding and signs follow `docs/design/figures.md`: every amount names its currency, rounding is for display only, and a gain has a plus.
@@ -328,7 +329,9 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 
 **The Stamp Is The Only Capital Rule.** Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.
 
-**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it. A size in em from 0.85 up is fine, a smaller one is held with `max(var(--text-2xs), ...)`. `npm run lint` checks it (`web/scripts/check-tokens.mjs`).
+**The Measure Rule.** Text to read keeps to 80 characters a line: `max-width: var(--measure)` (57ch, because `ch` is the width of a zero and Archivo's letters are narrower). Leads, hints, muted notes and callouts have it already. Charts and tables take the full width.
+
+**The Twelve Pixel Floor Rule.** No text is smaller than 12px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it. Inline figures are `max(12px, 0.92em)`, so a figure inside a figure stays on it too. A size in em from 0.85 up is fine, a smaller one is held with `max(var(--text-2xs), ...)`. `npm run lint` checks it (`web/scripts/check-tokens.mjs`).
 
 ## Layout
 
@@ -339,6 +342,8 @@ The shell owns the frame: a sticky 56px ink chrome bar and a 48px session rail, 
 Every page opens with one page header (H1, one standfirst, actions: one primary, then secondary, then ghost; on phones the actions become a two-column grid with the primary spanning). `web/scripts/check-page-headers.mjs` checks it for every route in `npm run lint`; the exceptions are the landing page, the sign-in and sign-up cards and the chat. Below it the body is a stack of sections 40px apart (28 on phones). From 1100px bodies can split into a 12-column grid with 56px column gaps, a content column plus a 380px side column, or a content column plus a 320px facts column; below 1100 everything is one column. Summary strips are 3 to 4 figure cells under an ink rule with hairlines between them, 2 by 2 on phones.
 
 Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48, 64). Tables are 36px headers over 52px rows; on phones they become cards, or scroll inside a fading region, never the page.
+
+From 1760px the frame grows to 1680px, for charts and tables. Text keeps its measure.
 
 **The No Page Scroll Rule.** At 360 to 430px nothing scrolls the page sideways. Wide content scrolls inside its own region.
 
@@ -362,27 +367,28 @@ Square structure, gently rounded objects. Sections, tables, strips and the tape 
 
 ### Buttons
 Quiet and certain: secondary by default, one cobalt primary per view.
-- **Shape:** gently rounded (6px), 36px tall (32 compact in rows, 44 on phones and touch), labels never wrap.
+- **Shape:** gently rounded (6px), 36px tall (32 compact in rows, 44 on phones and touch). Labels stay on one line; on a phone a label longer than its room wraps.
 - **Primary:** cobalt fill, white label, semibold. Hover mixes 12% ink into the cobalt.
 - **Secondary:** raised sheet with a hairline edge that darkens to the field edge on hover; presses down 1px.
 - **Ghost:** no fill, secondary ink; a sunk wash on hover. On phones in the header grid it gains a hairline.
 - **Danger:** outlined red; filled red inside a dialog or as the confirm step.
 - **Live:** brass fill with dark brass ink. Only for confirming a move of real money.
 - **Disabled:** faded to half and dashed.
+- **Busy:** a button that waits for its own request looks the same but keeps the keyboard focus and ignores presses (`[appBusy]`), so nobody loses their place. `disabled` is for what is not possible.
 
 ### Chips and Tags
 - **Filter pill:** fully round, 32px (44 on phones), hairline edge, label plus a mono muted count. The picked one fills with ink and the page colour.
 - **Ticker tag:** a 22px outlined mono tag with 4px corners.
-- **Status pill:** a 22px fully round pill in its tone's soft colour with a small drawn glyph (lamp, receipt, working, alarm) so state never rests on colour alone.
+- **Status pill:** a fully round pill, 22px on one line and taller when its words wrap, never wider than its room, in its tone's soft colour with a small drawn glyph (lamp, receipt, working, alarm) so state never rests on colour alone.
 
 ### Cards / Containers
 There are no cards. The only boxes are:
 - **Sheet** (raised, 10px, hairline, 20px padding): dialogs, menus, forms edited in place.
-- **Callout** (sunk, 10px, 16px padding, 68ch measure): a plain explanation. With a warn or loss tone it tints and gains a 45% hairline in that tone all the way round.
+- **Callout** (sunk, 10px, 16px padding, text at `--measure`): a plain explanation. With a warn or loss tone it tints and gains a 45% hairline in that tone all the way round.
 - **Band** (cobalt soft, cobalt line, 10px): a one-time prompt or setup step.
 
 ### Inputs / Fields
-- **Style:** 40px (44 and 16px text on phones), raised fill, 6px corners, field-edge stroke at 3:1.
+- **Style:** 40px (44 and 16px text on phones and touch), raised fill, 6px corners, field-edge stroke at 3:1.
 - **Focus:** the edge turns cobalt with a 2px cobalt ring set off by a 2px gap in the page colour.
 - **Error:** red edge, and a red message below led by a small round "!" mark. Disabled fields sit on the sunk well.
 - **Labels** above in secondary ink at 550, hints below in muted ink.
@@ -399,7 +405,7 @@ There are no cards. The only boxes are:
 Owner decision, 2026-12-05. An order-ticket stub with two side notches and the rising line (`M7.5 20 12.5 15 16.5 18.5 24.5 11` on a 32 grid) cut clean through it. Cobalt (`--mark`: #2a3ee0 on light, #4f61ff on dark) and #4f61ff on ink (`--brand`), never brass. `<app-brand-mark>` draws it: `still` is the full Ticket, `line` the rising line alone (the empty-state mark), `loading` the line drawing itself, `broken` the line with its end dropping, in loss red. `<app-brand-lockup>` adds the wordmark: "Stonks" in Archivo Expanded 800 as outlines, the t crossbar notched like the ticket, used in the chrome bar (from desktop), sign-in and the landing page. The favicon is its own 16px drawing with a dark-scheme colour switch; the PWA icons are the Ticket on an ink tile (`web/scripts/brand-icons.py`).
 
 ### Mode Stamp (signature)
-The text stamp that tells paper from real money. Mono capitals, 3px corners. PAPER (and BROKER PAPER) is dashed in secondary ink; LIVE is solid brass; READ ONLY is solid and muted. The `sm` size for table rows keeps the 11px type and tightens the box (1px 4px). Used for every broker, portfolio and ticket mode, never a pill.
+The text stamp that tells paper from real money. Mono capitals, 3px corners. PAPER (and BROKER PAPER) is dashed in secondary ink; LIVE is solid brass; READ ONLY is solid and muted. The `sm` size for table rows keeps the 12px type and tightens the box (1px 4px). Used for every broker, portfolio and ticket mode, never a pill.
 
 ### Order Ticket (signature)
 Every money confirmation is an order ticket: a sunk 10px box with a head row (kind, side tag and ticker on the left, the mode stamp at the right) over a dashed rule, then label and value lines with mono values. A live ticket gets a 2px brass border and confirms with the live button. The landing sign-in is the same ticket idea: a raised sheet with an ink edge. It moves no money, so it carries the neutral Sign in stamp (muted ink), never PAPER, LIVE or brass.

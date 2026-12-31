@@ -162,7 +162,7 @@ import { msg, t } from '../../core/i18n/translate';
     }
     .message {
       color: var(--ink-2);
-      max-width: 68ch;
+      max-width: var(--measure);
     }
     .action {
       display: flex;
@@ -237,7 +237,7 @@ export class EmptyState {
       font-weight: var(--weight-semibold);
     }
     .message {
-      max-width: 68ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       overflow-wrap: anywhere;
     }

@@ -237,6 +237,23 @@ const button = (el: HTMLElement, text: string) =>
 describe('TickerInput', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('keeps the placeholder short and says the rest under the field', async () => {
+    const s = await setup();
+    const input = s.el.querySelector<HTMLInputElement>('input.ti-input')!;
+    expect(input.placeholder).toBe('Ticker or name');
+    const hint = s.el.querySelector('p.hint')!;
+    expect(hint.textContent).toContain('You can also paste a list.');
+    expect(input.getAttribute('aria-describedby')).toContain(hint.id);
+  });
+
+  it('leaves the words of the page under the field, and one ticker has no list', async () => {
+    const own = await setup({ hint: 'US listings only.' });
+    expect(own.el.querySelector('p.hint')!.textContent).toContain('US listings only.');
+    TestBed.resetTestingModule();
+    const one = await setup({ single: true });
+    expect(one.el.querySelector('p.hint')).toBeNull();
+  });
+
   it('labels a combobox tied to its listbox', async () => {
     const s = await setup({ label: 'Universe tickers' });
     const label = s.el.querySelector('label')!;

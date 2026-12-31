@@ -26,7 +26,7 @@ import { paperStampLabel } from '../live-stages';
       display: inline-flex;
       vertical-align: middle;
     }
-    /* Radius 3, 11px mono capitals (the labels are capitals): the one uppercase use. */
+    /* Radius 3, 12px mono capitals (the labels are capitals): the one uppercase use. */
     .stamp {
       padding: 3px 6px 2px;
       border: 1px dashed var(--stamp-ink, var(--ink-2));
@@ -40,7 +40,7 @@ import { paperStampLabel } from '../live-stages';
       line-height: 1;
       white-space: nowrap;
     }
-    /* Same 15px box as before, now with 11px capitals (the floor for text). */
+    /* A 16px box, still with 12px capitals (the floor for text). */
     :host([data-size='sm']) .stamp {
       padding: 1px 4px;
       font-size: var(--text-2xs);
@@ -81,7 +81,7 @@ export class ModeStamp {
   readonly stage = input<string | null | undefined>(null);
   /** Fed by a read-only connection or CSV imports: real money Stonks never trades. */
   readonly readOnly = input(false);
-  /** `sm`: the compact stamp for table rows (11px capitals, tighter box). */
+  /** `sm`: the compact stamp for table rows (12px capitals, tighter box). */
   readonly size = input<'md' | 'sm'>('md');
   protected readonly mode = computed(() =>
     this.live() ? 'live' : this.readOnly() ? 'read-only' : 'paper',

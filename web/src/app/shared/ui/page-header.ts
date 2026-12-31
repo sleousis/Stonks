@@ -120,6 +120,13 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     .actions:empty {
       display: none;
     }
+    @include bp.coarse {
+      .back {
+        min-width: var(--touch-min);
+        min-height: var(--touch-min);
+        margin-bottom: 0;
+      }
+    }
     @include bp.phone {
       .page-header {
         gap: var(--space-4);

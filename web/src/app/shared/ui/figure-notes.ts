@@ -34,7 +34,7 @@ export const STALE_FIGURES = msg(
       display: block;
     }
     p {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-sm);
@@ -76,7 +76,7 @@ export class LeftOutNote {
       display: block;
     }
     p {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-sm);

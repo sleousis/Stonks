@@ -278,7 +278,7 @@ class LightweightChart implements ChartHandle {
         background: { color: t.background },
         textColor: t.text,
         fontFamily: t.font,
-        fontSize: 11,
+        fontSize: 12,
         panes: { separatorColor: t.border, separatorHoverColor: t.border },
       },
       grid: {
@@ -527,7 +527,7 @@ class LightweightPriceChart implements PriceChartHandle {
         background: { color: t.background },
         textColor: t.text,
         fontFamily: t.font,
-        fontSize: 11,
+        fontSize: 12,
       },
       grid: {
         vertLines: { visible: false },
