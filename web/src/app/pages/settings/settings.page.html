@@ -38,6 +38,11 @@
         <!-- Editable operational settings: shows only when the server offers them. -->
         <app-system-settings />
 
+        <!-- May this install publish records at all (REQ-LEAD-PUB-10). -->
+        @if (session.can('settings.manage')) {
+          <app-publishing-gate-card />
+        }
+
         <!-- The assistant is off: it is hidden from the menu, so say here how to turn it on. -->
         @if (assistantOff()) {
           <section class="page-section" aria-labelledby="assistant-title">

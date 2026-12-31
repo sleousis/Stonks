@@ -158,7 +158,7 @@ def test_the_app_runs_the_stream_and_writes_through_the_lane(app_ctx):
     lane = FakeLane()
     # a replay drives a fake clock, as the engine's replay does
     host = StreamHostService(app_ctx, lane, clock=FakeClock(M0))
-    host.start_hosted()
+    host.check()
     assert host._thread is not None
     host._thread.join(30)
     assert not host.running()
@@ -184,6 +184,6 @@ def test_a_stream_that_cannot_start_never_stops_the_app(app_ctx):
         raise RuntimeError("no such source")
 
     host = StreamHostService(app_ctx, FakeLane(), build=broken)
-    host.start_hosted()
+    host.check()
     assert host.error is not None and "no such source" in host.error
     host.stop_hosted()  # nothing to stop, no error

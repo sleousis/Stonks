@@ -237,16 +237,26 @@ def _intraday_ctx(settings, executor=None) -> RunContext:
 
 def test_intraday_price_alerts_skip_while_streaming_is_off(settings):
     """REQ-NOTIF-PRICE-12: the 1m check runs only while streaming is on."""
-    assert not settings.streaming.enabled
+    off = _streaming(settings, enabled=False)
     for actions in (LOCAL_ACTIONS, IN_PROCESS_ACTIONS, API_ACTIONS):
-        out = actions.get("price_alerts")(_intraday_ctx(settings))
+        out = actions.get("price_alerts")(_intraday_ctx(off))
         assert out.status == "skipped" and "streaming" in out.detail["reason"]
 
 
-def test_intraday_price_alerts_run_while_streaming_is_on(settings):
-    on = settings.model_copy(
-        update={"streaming": settings.streaming.model_copy(update={"enabled": True})}
-    )
+def test_intraday_price_alerts_skip_while_the_app_streams(settings):
+    """The app checks them itself, within seconds (REQ-LEAD-LIVE-1)."""
+    assert settings.streaming.enabled and settings.streaming.run_in_app
+    for actions in (LOCAL_ACTIONS, IN_PROCESS_ACTIONS, API_ACTIONS):
+        out = actions.get("price_alerts")(_intraday_ctx(settings))
+        assert out.status == "skipped" and "the app checks" in out.detail["reason"]
+
+
+def _streaming(settings, **update):
+    return settings.model_copy(update={"streaming": settings.streaming.model_copy(update=update)})
+
+
+def test_intraday_price_alerts_run_for_a_stream_in_its_own_process(settings):
+    on = _streaming(settings, enabled=True, run_in_app=False)
     local = LOCAL_ACTIONS.get("price_alerts")(_intraday_ctx(on))
     assert local.status == "succeeded" and local.detail["rules"] == 0
     seen: list[bytes] = []

@@ -188,6 +188,28 @@ def test_a_kill_switch_cancels_a_working_child(world, monkeypatch):
     assert parent.slices[0]["order_state"] == "cancelled"
 
 
+def test_the_next_slice_waits_while_an_earlier_one_has_no_answer(world):
+    """REQ-LEAD-BRK-4: a slice with no answer may or may not be at the
+    broker, so no other slice of that share goes out until it is settled."""
+    from stonks.execution.order_state import current_state
+
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 3})
+    _submit(world, IN_WINDOW)
+    world.book.fail_orders = TimeoutError("read timeout")
+    # the job was down: the first two slices are due in the same pass
+    run = _work(world, OPEN + timedelta(minutes=21))
+    children = [f"{ticket.client_id}.s0{n}" for n in (1, 2, 3)]
+    assert current_state(world.state, children[0]) == "unknown"
+    assert current_state(world.state, children[1]) is None
+    assert run.portfolios[0].held == 1
+    world.book.fail_orders = None
+
+    # the broker never had the first one: the next pass proves it and goes on
+    run = _work(world, OPEN + timedelta(minutes=22))
+    assert current_state(world.state, children[0]) == "rejected"
+    assert run.sent == 1 and list(world.book.orders) == [children[1]]
+
+
 def test_a_buys_halt_stops_a_buying_parent(world):
     """REQ-EXEC-ALGO-3: a halt of buys stops parents that open or grow."""
     ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})

@@ -65,6 +65,8 @@ from stonks.scheduling.jobs import (
     price_source,
     retention_outcome,
     retrain_body,
+    stream_final_body,
+    stream_off,
     universes_outcome,
 )
 
@@ -259,6 +261,19 @@ def in_process_ingest_funds(ctx: RunContext) -> JobOutcome:
     body = fund_lists_body(ctx)
     if body is None:
         return no_fund_lists()
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(body))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("stream_final")
+def in_process_stream_final(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    body = stream_final_body(ctx)
+    if body is None:
+        return stream_off()
     ex = _executor(ctx)
     job = ex.services.ingest.submit(IngestRequest.model_validate(body))
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
@@ -476,11 +491,11 @@ def in_process_backup(ctx: RunContext) -> JobOutcome:
 def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
     """Every person's price alert rules against the latest closes, or the
     latest 1m bars (``intraday``, skipped while streaming is off)."""
-    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+    from stonks.app.price_alerts import intraday_check_off
 
     intraday = bool(ctx.params.get("intraday"))
-    if intraday and not streaming_on(ctx.settings):
-        return JobOutcome("skipped", {"reason": STREAMING_OFF})
+    if intraday and (off := intraday_check_off(ctx.settings)):
+        return JobOutcome("skipped", {"reason": off})
     out = _executor(ctx).services.price_alerts.evaluate(as_of=ctx.fire.as_of, intraday=intraday)
     return JobOutcome("succeeded", out.as_dict())
 
@@ -499,6 +514,15 @@ def in_process_record_timestamps(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import record_timestamps_outcome
 
     return record_timestamps_outcome(_executor(ctx).services.context.settings)
+
+
+@IN_PROCESS_ACTIONS.register("exchange_checks")
+def in_process_exchange_checks(ctx: RunContext) -> JobOutcome:
+    """Crypto exchange keys and the EU register on the server's state file
+    (REQ-LEAD-COIN-7, -9)."""
+    from stonks.scheduling.local import exchange_checks_outcome
+
+    return exchange_checks_outcome(_executor(ctx).services.context.settings, ctx.now)
 
 
 @IN_PROCESS_ACTIONS.register("account_cleanup")
@@ -836,6 +860,15 @@ def in_process_options_live(ctx: RunContext) -> JobOutcome:
     return options_live_action(ctx)
 
 
+@IN_PROCESS_ACTIONS.register("options_strategies")
+def in_process_options_strategies(ctx: RunContext) -> JobOutcome:
+    """The options strategies that run each day, on the server's lake
+    (REQ-LEAD-OPT-1)."""
+    from stonks.scheduling.local import options_strategies_outcome
+
+    return options_strategies_outcome(_executor(ctx).services.option_strategies, ctx.fire.as_of)
+
+
 @IN_PROCESS_ACTIONS.register("stop_watch")
 def in_process_stop_watch(ctx: RunContext) -> JobOutcome:
     """The check for entries with no stop reads the state DB and the splits, so every
@@ -874,11 +907,21 @@ def in_process_live_stops(ctx: RunContext) -> JobOutcome:
 
 @IN_PROCESS_ACTIONS.register("live_gate_days")
 def in_process_live_gate_days(ctx: RunContext) -> JobOutcome:
-    """Gate metrics read and write the state DB only, so every backend
-    records them the same way (the lake is not needed)."""
-    from stonks.scheduling.local import live_gate_days_action
+    """The gate metrics, and the record of each real-money portfolio, read
+    through the server's own lake connection."""
+    from stonks.scheduling.local import live_gate_days_outcome
 
-    return live_gate_days_action(ctx)
+    return live_gate_days_outcome(ctx, lambda: _executor(ctx).services.context.lake())
+
+
+@IN_PROCESS_ACTIONS.register("trial_reruns")
+def in_process_trial_reruns(ctx: RunContext) -> JobOutcome:
+    """The weekly reruns through the server's own lake connection
+    (REQ-LEAD-GAP-9)."""
+    from stonks.scheduling.local import trial_reruns_outcome
+
+    view = _executor(ctx).services.reruns.trial_reruns(ctx.fire.as_of)
+    return trial_reruns_outcome(view.model_dump(mode="json"))
 
 
 @IN_PROCESS_ACTIONS.register("engine_start")

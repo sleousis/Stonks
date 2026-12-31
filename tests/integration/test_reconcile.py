@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -11,6 +12,7 @@ from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.brokers import AlpacaBroker
 from stonks.execution.brokers.base import BrokerOrderState, OrderStateSource
 from stonks.execution.reconcile import ReconcileSummary, reconcile_orders
+from stonks.execution.refusals import NO_REASON, SENTENCES
 
 T0 = datetime(2026, 1, 5, 15, 30, tzinfo=UTC)
 
@@ -129,6 +131,19 @@ def test_cancelled_after_partial_fill_books_fill_and_status(state):
     assert s.fills_inserted == 1
     assert order_row(state, "c1")["status"] == "cancelled"
     assert fills_for(state, "c1")[0]["quantity"] == pytest.approx(3.0)
+
+
+def test_a_late_rejection_says_why_in_plain_words_once(state):
+    """REQ-LEAD-BRK-9."""
+    broker = FakeStateBroker()
+    for cid, reason in (("c1", "insufficient buying power"), ("c2", None), ("c3", "x")):
+        insert_order(state, cid)
+        broker.set(cid, "rejected", 0.0, None, broker_id=cid)
+        broker.book[cid] = replace(broker.book[cid], reason=reason)
+    state.execute("UPDATE orders SET status_reason = 'kept' WHERE client_id = 'c3'")
+    reconcile_orders(broker, state, now=T0)
+    reasons = [order_row(state, cid)["status_reason"] for cid in ("c1", "c2", "c3")]
+    assert reasons == [SENTENCES["not_enough_money"], NO_REASON, "kept"]
 
 
 def test_unknown_orders_are_rejected_and_failing_orders_left_alone(state):

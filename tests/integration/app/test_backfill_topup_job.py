@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.api import create_app
 from stonks.app.backfill_topup import (
     BackfillTopupRequest,
@@ -153,6 +154,30 @@ def test_run_topup_stores_the_recent_days(paid, vendor):
     assert view.units_done == UNITS and view.units_failed == 0
     assert vendor.requests.count("/eod-bulk-last-day/US") == 5
     assert _aaa_days(paid) == 3
+
+
+def test_the_topup_tells_the_owner_of_a_holding_that_stopped_trading(paid, vendor):
+    """REQ-LEAD-BRK-14: a holding outside the trading universe gets its
+    prices here, so its owner hears the same night."""
+    _daily_done(paid, vendor)
+    with DuckDBLake(paid.lake.path) as lake, SqliteState(paid.state.path) as state:
+        owner = UserRepository(state).create(display_name="Bob", role=Role.TRADER, actor="t").id
+        pid = PortfolioRepository(state).create(
+            Scope(user_id=owner, role=Role.TRADER), name="Linked", kind="broker"
+        ).id  # fmt: skip
+        state.execute(
+            "INSERT INTO portfolio_snapshots (portfolio_id, as_of, taken_at, cash,"
+            " positions_json, total_value) VALUES (?, '2026-10-14', 'x', 0, ?, 100)",
+            [pid, '{"OLD.US": 3, "AAA.US": 1}'],
+        )
+        clock = _clock()
+        run_topup(
+            paid, lake, state, BackfillTopupRequest(), source=vendor, clock=clock, sleep=clock.sleep
+        )
+        [row] = state.sql("SELECT * FROM audit_log WHERE action = 'holding.not_trading'")
+        assert (row["portfolio_id"], row["target_id"]) == (pid, "OLD.US")
+        [sent] = state.sql("SELECT title FROM notification_outbox WHERE user_id = ?", [owner])
+        assert "No longer trading: OLD.US" in sent["title"]
 
 
 def test_run_topup_refuses_the_free_plan(settings, vendor):

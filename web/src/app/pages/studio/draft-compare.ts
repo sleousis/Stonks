@@ -19,6 +19,7 @@ import { pctOrNa } from '../../shared/lab-results/result-figures';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { type DraftBacktest, backtestGroups, backtestNote, backtestSide } from './backtest-compare';
+import { BlockNames } from './block-names';
 
 /** How many past backtests the two lists offer. */
 const PAGE = 50;
@@ -119,6 +120,7 @@ const PAGE = 50;
 export class DraftCompare {
   private readonly studio = inject(StudioService);
   private readonly jobs = inject(JobsApiService);
+  private readonly names = inject(BlockNames);
 
   readonly draftId = input.required<string>();
   /** Changes when a backtest finished, so the lists pick it up. */
@@ -160,7 +162,7 @@ export class DraftCompare {
     return {
       a: backtestSide(pair.a),
       b: backtestSide(pair.b),
-      groups: backtestGroups(pair.a, pair.b, h.n_tries),
+      groups: backtestGroups(pair.a, pair.b, h.n_tries, this.names.measure()),
       note: backtestNote(pair.a, pair.b),
     };
   });

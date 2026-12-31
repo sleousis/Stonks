@@ -197,10 +197,16 @@ class DecideHold(Block):
             )
         ),
         "stop_loss": Setting(
-            Words("Sell after a fall of", "Πώληση μετά από πτώση"), _FROM_COST, unit="share"
+            Words("Sell after a fall of", "Πώληση μετά από πτώση"),
+            _FROM_COST,
+            unit="share",
+            can_try=True,
         ),
         "take_profit": Setting(
-            Words("Sell after a gain of", "Πώληση μετά από κέρδος"), _FROM_COST, unit="share"
+            Words("Sell after a gain of", "Πώληση μετά από κέρδος"),
+            _FROM_COST,
+            unit="share",
+            can_try=True,
         ),
         "trail_by_volatility": Setting(
             Words(
@@ -214,6 +220,7 @@ class DecideHold(Block):
                 "καλύτερο κλείσιμο. Το 0.5 είναι συνηθισμένο.",
             ),
             unit="times",
+            can_try=True,
         ),
         "trail_by_moves": Setting(
             Words(
@@ -226,10 +233,12 @@ class DecideHold(Block):
                 "κλείσιμο.",
             ),
             unit="times",
+            can_try=True,
         ),
         "trail_period": Setting(
             Words("Length for the stop that follows", "Διάρκεια για το stop που ακολουθεί"),
             unit="candles",
+            can_try=True,
         ),
         "market_above_average": Setting(
             Words(

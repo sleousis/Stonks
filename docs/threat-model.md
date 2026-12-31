@@ -92,15 +92,19 @@ The thief has an open Stonks session, and often the mailbox, the Telegram chat a
 |---|---|---|
 | A real-money order needs a code checked in the last 10 minutes | order | `tests/integration/app/multiuser/test_manual_orders_api.py::test_real_money_needs_a_fresh_second_factor` |
 | So does approving order tickets | order | `tests/integration/app/multiuser/test_tickets_api.py::test_approving_needs_a_fresh_second_factor` |
+| So does a new real-money plan, and any change that puts more money at stake | order | `tests/unit/test_plan_changes.py::test_a_new_real_money_plan_needs_one`, `tests/unit/test_plan_changes.py::test_more_at_stake_needs_a_fresh_second_factor` |
+| So does starting an options strategy with real money | order | `tests/integration/app/multiuser/test_option_strategies_api.py::test_the_trader_alone_starts_it_with_real_money` |
+| Making a record public needs the owner in a browser, not a token | data | `tests/integration/app/multiuser/test_records_api.py::test_nobody_but_the_owner_in_a_browser_publishes` |
 | No Telegram button trades | order | `tests/integration/app/multiuser/test_telegram.py::test_no_other_button_does_anything` |
 | System limits need an admin and a fresh code | limit | `tests/integration/app/multiuser/test_system_settings_api.py::test_a_change_needs_a_fresh_second_factor` |
 | A person's own limits can only be stricter than the system's | limit | `tests/integration/app/multiuser/test_trader_ux_api.py::test_a_looser_limit_is_listed_as_ignored` |
 | A token that trades needs a fresh code to make | secret | `tests/integration/auth/test_auth_service.py::test_token_rules` |
 | A broker key is never shown again after it is saved | secret | `tests/integration/app/test_api_connections.py::test_connect_with_keys_never_echoes_or_logs_the_secret` |
+| An exchange key that can withdraw money is refused and not stored | secret | `tests/integration/connections/test_kraken_service.py::test_a_key_that_can_withdraw_is_refused_and_not_stored` |
 | Sessions end after 12 idle hours and after 7 days | data | `tests/integration/auth/test_auth_service.py::test_session_idle_and_absolute_timeouts` |
 | Any other device can sign the phone out | data | `tests/integration/app/test_api_account_security.py::test_session_list_and_sign_out_everywhere` |
 
-**Risk left:** Until the session ends, the thief reads everything the person can read, places paper orders, and can put the person's own limits back to the system's. The fresh code is only as good as the lock on the code app (G1).
+**Risk left:** Until the session ends, the thief reads everything the person can read, places paper orders, and can put the person's own limits back to the system's. A real-money plan that already runs keeps buying on its dates, and the thief can pause or end it. The fresh code is only as good as the lock on the code app (G1).
 
 ### T2. Stolen PC
 
@@ -128,6 +132,7 @@ A personal token (`stk_...`) ends up in a log, a chat or a stolen laptop.
 |---|---|---|
 | A token never counts as a fresh code, so it cannot place or approve real-money orders | order | `tests/unit/test_auth_primitives.py::test_tokens_can_never_do_step_up_or_session_only_actions` |
 | The same holds over the API for order drafts | order | `tests/integration/app/multiuser/test_order_drafts_api.py::test_a_draft_is_priced_and_approved_only_with_a_fresh_second_factor` |
+| On a real-money plan a token only leaves a draft | order | `tests/integration/app/multiuser/test_plans_api.py::test_a_token_only_drafts_a_change_to_a_real_money_plan` |
 | A token cannot change system limits | limit | `tests/integration/app/multiuser/test_system_settings_api.py::test_a_change_needs_a_fresh_second_factor` |
 | A token cannot make another token | secret | `tests/integration/auth/test_auth_service.py::test_token_rules` |
 | No setting the API shows holds a secret | secret | `tests/integration/app/multiuser/test_system_settings_api.py::test_secrets_and_unknown_keys_are_not_editable` |
@@ -165,6 +170,9 @@ Anyone who reaches Stonks can register, and a new account is a trader with paper
 | Nobody approves another person's ticket | order | `tests/integration/app/multiuser/test_tickets_api.py::test_nobody_approves_another_persons_ticket` |
 | Other people's orders read as missing | order | `tests/integration/app/multiuser/test_manual_orders_api.py::test_another_owners_orders_read_as_missing_everywhere` |
 | Approving your own strategy starts nobody else's trading | order | `tests/integration/app/multiuser/test_approve_alone_api.py::test_a_trader_approves_with_an_override_and_nobody_else_is_touched` |
+| Another person's plan and intraday set-up read as missing | order, data | `tests/integration/app/multiuser/test_plans_api.py::test_another_persons_plan_is_missing_on_every_route`, `tests/integration/app/multiuser/test_intraday_setup_api.py::test_another_person_s_portfolio_reads_as_missing` |
+| Trading during the day can be set up on paper portfolios only | order | `tests/integration/app/multiuser/test_intraday_setup_api.py::test_only_a_paper_portfolio_can_trade_during_the_day` |
+| A public record names no person, amount, ticker or strategy, and opens nothing in Stonks | data | `tests/unit/test_records_publish.py::test_no_file_holds_anything_private`, `tests/integration/app/multiuser/test_records_api.py::test_a_public_record_opens_nothing_in_stonks` |
 | Traders cannot call admin routes | limit | `tests/integration/app/test_api_permissions.py::test_traders_cannot_call_admin_routes` |
 | A code strategy sees no secrets | secret | `tests/integration/test_sandbox_escapes.py::test_no_secrets_in_the_environment` |
 | It reads no files of the server or of other people | secret, data | `tests/integration/test_sandbox_escapes.py::test_no_reads_of_server_or_other_users_data` |
@@ -218,6 +226,7 @@ A library that Stonks uses ships a version with hostile code. It would run with 
 | An accepted finding ends on its date | order, limit, secret, data | `tests/unit/test_audit_allowlist.py::test_an_expired_entry_stops_counting` |
 | Build steps from others are pinned to one commit | secret | `tests/unit/test_workflows.py::test_every_action_is_pinned_to_a_commit` |
 | Container images from others are pinned by digest | secret | `tests/unit/test_deploy_pc_compose.py::test_third_party_images_are_pinned_by_tag_and_digest` |
+| The library that talks to crypto exchanges stays at one release | order, secret | `tests/unit/test_crypto_library.py::test_the_version_is_pinned_to_one_release` |
 | The console talks to its own address only | secret, data | `tests/unit/test_api_csp.py::test_the_console_policy_allows_only_this_origin` |
 
 **Risk left:** These stop versions someone already reported. A fresh hostile version that nobody reported yet passes all of them (G5). The lock files keep it out until an update is merged.
@@ -241,14 +250,20 @@ A wrong or planted price makes a strategy buy or sell the wrong thing, or the wr
 | Control | Stops | Test |
 |---|---|---|
 | Impossible bars go to quarantine | order | `tests/integration/test_ingest_quality_pipeline.py::test_bad_rows_go_to_quarantine_not_bars` |
+| A fetched minute that makes no sense is left out when a gap in the live prices is filled | order | `tests/unit/streaming/test_eodhd_history.py::test_a_row_that_is_no_sound_minute_is_left_out` |
+| Real money goes only through a broker adapter that passed the shared checks | order | `tests/unit/test_broker_conformance_record.py::test_real_money_is_refused_through_an_adapter_that_has_not_passed` |
 | With the second price source on, a close far from it holds that ticker | order | `tests/unit/test_price_check.py::test_a_large_close_gap_holds_that_ticker` |
 | With it on, trading halts when many tickers differ | order | `tests/unit/test_price_check.py::test_a_systematic_gap_opens_the_operational_halt_until_a_clean_check` |
 | A live order far from the broker's price is dropped | order | `tests/unit/test_live_safeguards.py::test_a_gap_since_the_decision_drops_an_opening_order_only` |
 | Live caps bound every order and every day | order | `tests/unit/test_live_safeguards.py::test_per_order_and_per_day_caps_clip_opening_orders` |
+| The first ten real orders at an exchange with no test account stay at the smallest size | order | `tests/integration/connections/test_exchange_practice.py::test_the_first_ten_real_orders_stay_at_the_smallest_size` |
+| At the practice stage no order reaches the exchange | order | `tests/integration/connections/test_exchange_practice.py::test_the_real_broker_is_shut_at_the_practice_stage` |
 
 The European filings index (`stonks ingest europe`) is one more outside source of company figures. Its text is read as numbers only, a report it garbles is skipped (`tests/unit/test_european_filings.py::test_a_malformed_report_is_skipped_like_a_broken_one`), and no factor, screen or order uses the figures yet. A compared paid source adds only a record file, and none is in use.
 
-**Risk left:** The second price source is off until an admin turns it on (G7), and a small error that both sources share passes. Company figures and news have no second source, so a strategy built on them can be misled inside the caps.
+A crypto exchange is one more place an order can go. Stonks calls only the endpoints on its own list, and none of them moves money out or borrows (`tests/unit/test_crypto_library.py::test_an_endpoint_outside_the_list_is_never_called`, `tests/unit/test_crypto_profiles.py::test_no_exchange_lists_an_endpoint_that_moves_money_or_borrows`). A key that gains the right to withdraw later stops every new order (`tests/integration/connections/test_kraken_service.py::test_a_key_that_gained_withdrawal_stops_every_new_order`). The public register of crypto firms can only stop buys, never allow more (`tests/integration/connections/test_kraken_service.py::test_an_exchange_that_left_the_register_takes_no_buys`).
+
+**Risk left:** The second price source is off until an admin turns it on (G7), and a small error that both sources share passes. Company figures and news have no second source, so a strategy built on them can be misled inside the caps. The minutes that fill a gap come from the vendor of the live prices, so they are no second opinion.
 
 ### T12. Hostile text reaching the assistant
 

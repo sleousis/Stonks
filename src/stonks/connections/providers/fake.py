@@ -33,7 +33,12 @@ from stonks.connections.base import (
 )
 from stonks.connections.registry import register_provider
 from stonks.core.types import Fill, Order, Portfolio
-from stonks.execution.brokers.base import BrokerOrderState, OrderRejectedError, StopSupport
+from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
+    BrokerOrderState,
+    OrderRejectedError,
+    StopSupport,
+)
 from stonks.execution.brokers.symbols import to_canonical_ticker
 
 
@@ -240,6 +245,9 @@ class FakeTrader:
 
     #: ``ProtectiveStopHolder``: its stops rest in the book.
     stop_support = StopSupport("Fake trading broker", holds=True)
+    #: ``OrderLookupScope``: the book keeps every order it took, ended or
+    #: not, with its fill (REQ-LEAD-BRK-4).
+    order_lookup_covers = frozenset(LOOKUP_PLACES)
 
     def __init__(self, connection: FakeTradingConnection, account_id: str) -> None:
         self._conn = connection
@@ -267,7 +275,7 @@ class FakeTrader:
             return None  # a duplicate submission is a no-op, as the Broker contract asks
         price = self._book.quotes.get(order.ticker)
         if price is None:
-            raise OrderRejectedError(f"no quote for {order.ticker}")
+            raise OrderRejectedError(f"no quote for {order.ticker}", reason="no_price")
         if order.order_type in ("stop", "stop_limit"):
             # a stop waits at the broker until the market reaches it
             self._book.resting[order.client_id] = (self._account_id, order)

@@ -38,7 +38,7 @@ flowchart LR
     LV[live: tickets, reconcile, stages]
   end
 
-  subgraph INTRA[Intraday, off by default]
+  subgraph INTRA[Intraday, runs when a portfolio needs it]
     STR[streaming: 1m bars]
     ENG[engine: decide on each bar close]
   end
@@ -85,7 +85,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `core` | Types (`Bar`, `Order`, `Fill`, `Portfolio`), intervals, parameter specs, protocols, instruments, the `Clock` seam, stream events and plugin discovery. No dependencies. |
 | `ingest` | `DataSource` adapters (`eodhd`, `yahoo`, `defillama`), IBKR's short stock files (`ibkr_borrow`), bar quality checks and quarantine, idempotent upserts, on-demand fetching of missing bars (`ensure.py`). |
 | `streaming` | Live quotes into 1-minute bars behind the `StreamingSource` seam (EODHD websockets, IBKR quotes, replay), recordings, reconnect and gap backfill. Off by default. See [intraday](design/intraday.md). |
-| `engine` | The intraday event engine: event driver, decision step on each bar close, session rules, intraday router, crash recovery, monitoring. Its own process, off by default. |
+| `engine` | The intraday event engine: event driver, decision step on each bar close, session rules, intraday router, crash recovery, monitoring, the replay after the close. Runs inside the app while a portfolio trades during the day, or in its own process. |
 | `auth` | Sign-in, sessions, TOTP 2FA, recovery codes, API tokens and role permissions (`stonks users`). |
 | `universes` | Stored universe definitions (list, exchange, rule, index) refreshed into point-in-time membership. See [universes](universes.md). |
 | `screener` | Screens on price and fundamental metrics, point in time, behind a metric registry. A `rule` universe runs a screen at each rebalance. See [universes](universes.md#screener). |
@@ -110,7 +110,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `assistant` | The in-app AI assistant on a local model: the agentic chat (turns on the server, event log, queue, skills, attachments, widgets, suggested orders; [design](design/assistant-chat.md)), its safety gate and the AI research loop. |
 | `terminal` | `stonks chat` and `stonks ask` ([in the terminal](assistant.md#in-the-terminal)): a client of the running app's chat routes. Reads the event stream, removes control codes, lays the answer out in lines. Only `prompt.py` knows `prompt_toolkit`. |
 | `fx`, `tax` | FX conversion over the lake's rates, and yearly tax exports. See [tax](tax.md). |
-| `options` | Options research: pricing, chains, structures, strategies and risk. Off by default, never in the tick. See [options](design/options.md). |
+| `options` | Options: pricing, chains, structures, strategies and risk, live orders at IBKR and the strategies that run each day on paper or with real money. Never in the tick. See [options](design/options.md). |
 | `futures` | Futures for research and paper: a continuous series built forward, fills and rolls on dated contracts, sizing by full contract value with a 20% gap check. Nothing goes to a broker. See [futures](futures.md). |
 | `scheduling`, `ops` | Built-in scheduler, metrics, dead-man checks; backup and restore. |
 | `reporting` | Static HTML reports, tear sheets, factor tear sheets and factor attribution. |
@@ -136,8 +136,8 @@ Every registry finds its plugins through `core/discovery.py`. It imports the pub
 | `PortfolioConstructor` | `portfolio/base.py` (registry) | single_winner, equal_weight_top_n, inverse_vol, vol_target, atr_parity, hrp, erc, mean_variance_costs |
 | `RiskRule` | `production/rules/` (registry) | caps, position risk, portfolio vol, style exposure, drawdown scaling, liquidity, sector cap, max holding, circuit breaker, short rules, account rules, live safeguards, protective stops, option limits, intraday rules |
 | `PostTickHook`, `TradeGate` | `production/hooks/` (registry) | position attribution, notification enqueue, quit rule, TCA, risk monitor, halts gate, runaway guard |
-| `Broker` | `core/protocols.py`, `execution/brokers/` | simulated, alpaca, ibkr |
-| `BrokerConnection` | `connections/base.py` | alpaca, snaptrade, ibkr, fake |
+| `Broker` | `core/protocols.py`, `execution/brokers/` | simulated, alpaca, ibkr, etoro, crypto (one profile module per exchange, Kraken first) |
+| `BrokerConnection` | `connections/base.py` | alpaca, snaptrade, ibkr, etoro, kraken, fake |
 | `StreamingSource` | `streaming/base.py`, `streaming/sources/` (registry) | eodhd_ws, ibkr, replay, lake_bars |
 | `ScreenMetric` | `screener/metrics/` (registry) | price, returns, volatility, valuation, quality |
 | Event alert kind | `calendars/alert_kinds/` (registry) | earnings, ex-dividend, economic release |
@@ -232,7 +232,7 @@ flowchart TD
 - **User:** `users`, `broker_connections`, `broker_credentials`, `push_subscriptions`, notification preferences and settings, outbox rows, `alerts.user_id`.
 - **Portfolio:** `portfolios`, `subscriptions`, `orders`, `fills`, `portfolio_snapshots`, `position_attribution`, `broker_positions`, `broker_activities`.
 - **Modes:** `notify` sends signals only, `paper` trades a simulated portfolio, `approve` decides and waits for a person to approve each order, `auto` trades a broker portfolio. Auto needs 20 completed paper days first. The tick trades one book per portfolio from these subscriptions.
-- **Live stages:** a broker portfolio moves from `sim_paper` to `gateway_readonly` (connected, no orders), `broker_paper`, `live_small` and `live_scale` only through a gate report or a logged override. See [live trading](design/live-trading.md).
+- **Live stages:** a broker portfolio moves from `sim_paper` to `gateway_readonly` (connected, no orders), `broker_paper` (or `exchange_practice` at an exchange with no test account), `live_small` and `live_scale` only through a gate report or a logged override. See [live trading](design/live-trading.md).
 - **Enforcement:** `accounts/scope.py` checks ownership and answers "not found" for other users' rows. Portfolio and subscription risk settings can only tighten the global policy.
 
 Sign-in lives in `auth/`: passwords, sessions, mandatory TOTP 2FA with recovery codes, API tokens and the viewer, trader, admin and deputy roles (state migration 015, `stonks users`). Every API route checks a permission. `STONKS_API_TOKEN` is kept only as a legacy credential. See [security.md](security.md). Full design: [design/accounts-and-modes.md](design/accounts-and-modes.md).
@@ -287,5 +287,5 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 - [Platform requirements](requirements/README.md): every numbered requirement per area, with priority, status and evidence, and the [open questions](requirements/open-questions.md)
 - [Operations](operations.md), [deploy](deploy.md), [capacity](capacity.md), [runbooks](runbooks/)
 - [Principles](principles.md), [strategies](strategies/README.md), [web console](ui.md), [universes and on-demand data](universes.md), [calendars and news](calendars.md), [factors](factors.md), [futures](futures.md), [model lifecycle](model-lifecycle.md), [ML toolkit](ml-toolkit.md), [tax](tax.md), [security](security.md), [sign-up and accounts](signup.md), [people portal](people.md)
-- Designs: [accounts and modes](design/accounts-and-modes.md), [live trading](design/live-trading.md), [intraday](design/intraday.md), [short selling](design/shorting.md), [options](design/options.md), [whole shares and fees](design/whole-shares-and-fees.md), [DEGIRO](design/degiro.md), [visual strategy building](design/visual-studio.md) (planned), [better than the competitors](design/beyond-competitors.md) (planned), [a study of Vibe-Trading](design/vibe-trading-study.md)
+- Designs: [accounts and modes](design/accounts-and-modes.md), [live trading](design/live-trading.md), [intraday](design/intraday.md), [short selling](design/shorting.md), [options](design/options.md), [whole shares and fees](design/whole-shares-and-fees.md), [DEGIRO](design/degiro.md), [crypto exchanges](design/crypto-exchanges.md), [visual strategy building](design/visual-studio.md) (planned), [better than the competitors](design/beyond-competitors.md) (planned), [a study of Vibe-Trading](design/vibe-trading-study.md)
 - Block notes (history and details): [ingestion](blocks/01_ingestion.md), [storage](blocks/02_storage.md), [lab](blocks/03_strategy_lab.md), [registry](blocks/04_strategy_store.md), [tick](blocks/05_production_tick.md)

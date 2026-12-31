@@ -9,6 +9,7 @@ import { provideRouter } from '@angular/router';
 import type { Page, ShadowPnlSummary, StrategySummary } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, tick } from '../../../testing/http';
 import { STRATEGY_METADATA, figures, paper } from '../../../testing/strategy-fixtures';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
@@ -512,6 +513,23 @@ describe('StrategiesPage', () => {
     expect(trial.querySelector('app-sparkline path.line')).not.toBeNull();
   });
 
+  it('the Following column keeps up with a change made elsewhere (REQ-QUAL-LIFT-5)', async () => {
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    serverSaysMoved('follows');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/subscriptions')).flush(
+      page([{ ...SUBS[0], enabled: false }]),
+    );
+    // Only the follows are read again, never the whole list with its results.
+    controller.expectNone('/api/strategies');
+    await settle();
+    const row = Array.from(el.querySelectorAll('tbody tr')).find((tr) =>
+      tr.textContent?.includes('momentum-v3'),
+    )!;
+    expect(row.querySelector('.following')?.textContent).toContain('Paused');
+  });
+
   it('filters by search text in the browser and explains no matches', async () => {
     (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
     await settle();
@@ -573,11 +591,11 @@ describe('StrategiesPage', () => {
     );
   });
 
-  it('offers All, Ranked and On trial, and To review only to those who may approve (F2)', async () => {
+  it('offers All, Library, Ranked and On trial, and To review only to those who may approve (F2)', async () => {
     (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
     await settle();
     const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());
-    expect(tabs).toEqual(['All', 'Ranked', 'On trial']);
+    expect(tabs).toEqual(['All', 'Library', 'Ranked', 'On trial']);
     expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('All');
   });
 

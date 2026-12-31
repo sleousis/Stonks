@@ -6,7 +6,8 @@ One view holds everything the record's chart and its words need:
 - the stored sessions (REQ-LEAD-GAP-1), as growth of 1 for each line from
   the same start: the portfolio's own result, its model book and the
   replayed backtest, with the test's range around them (REQ-LEAD-GAP-2);
-- the total gap in one sentence;
+- the total gap in one sentence, and each month's gap split by cause
+  (REQ-LEAD-GAP-10);
 - one phrase by the shared rule (REQ-LEAD-GAP-3,
   :func:`stonks.insights.track.track_verdict`);
 - the sessions covered and needed for proof (REQ-LEAD-GAP-4);
@@ -21,12 +22,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from stonks.app.serialize import UtcText
 from stonks.core.progress import counted
+from stonks.insights.return_gap import PARTS, Part, month_gaps
 from stonks.insights.track import (
     PHRASE_WORDS,
     TrackPhrase,
@@ -35,6 +37,7 @@ from stonks.insights.track import (
     track_verdict,
 )
 from stonks.production.live.expectation import Expectation, frozen_expectations
+from stonks.production.live.gap_sessions import gap_days
 from stonks.production.live.record import RecordDay, first_live_day, record_series
 from stonks.production.live.record_events import EventKind, RecordEvent, record_events
 from stonks.store.state import SqliteState
@@ -95,6 +98,28 @@ class ProofView(BaseModel):
     words: str
 
 
+class GapPartView(BaseModel):
+    part: Part
+    #: Basis points of the value at the start of the month. Negative: it
+    #: cost the real result.
+    bps: float
+
+
+class GapMonthView(BaseModel):
+    """One calendar month of the gap between the real result and its
+    replayed test, split by cause (REQ-LEAD-GAP-10)."""
+
+    #: ``2027-03``.
+    month: str
+    sessions: int
+    gap_bps: float
+    parts: list[GapPartView]
+    #: How much may stay unexplained before the month says Not explained.
+    limit_bps: float
+    explained: bool
+    verdict: Literal["Explained", "Not explained"]
+
+
 class LiveRecordView(BaseModel):
     portfolio_id: str
     #: Null: the portfolio never traded real money, so it has no record.
@@ -103,6 +128,9 @@ class LiveRecordView(BaseModel):
     points: list[RecordPointView]
     #: The whole gap between the real result and the replayed test.
     gap_sentence: str
+    #: The gap split by cause per calendar month, newest first. Percentages
+    #: only, never an amount.
+    gap_months: list[GapMonthView] = Field(default_factory=list)
     phrase: TrackPhrase
     phrase_words: str
     phrase_reason: str
@@ -137,6 +165,7 @@ def build_record_view(
         sessions=len(days),
         points=points,
         gap_sentence=_gap_sentence(points),
+        gap_months=_gap_months(state, portfolio_id),
         phrase=verdict.phrase,
         phrase_words=PHRASE_WORDS[verdict.phrase],
         phrase_reason=verdict.reason,
@@ -152,6 +181,21 @@ def build_record_view(
             state, record_events(state, portfolio_id, since=first) if first else []
         ),
     )
+
+
+def _gap_months(state: SqliteState, portfolio_id: str) -> list[GapMonthView]:
+    return [
+        GapMonthView(
+            month=m.month,
+            sessions=m.sessions,
+            gap_bps=m.gap_bps,
+            parts=[GapPartView(part=p, bps=m.parts_bps[p]) for p in PARTS],
+            limit_bps=m.limit_bps,
+            explained=m.explained,
+            verdict=m.verdict,
+        )
+        for m in reversed(month_gaps(gap_days(state, portfolio_id)))
+    ]
 
 
 def _event_views(state: SqliteState, events: Sequence[RecordEvent]) -> list[RecordEventView]:

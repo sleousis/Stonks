@@ -5,7 +5,8 @@ position that no ticket can close."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import json
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -13,12 +14,14 @@ import tests.integration.test_tick_modes as modes
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.retirement import ask_retirement_choices
 from stonks.core.clock import FakeClock
+from stonks.plans.store import create_plan, set_status
 from stonks.production.halts import trip_halt
 from stonks.production.strategy_stops import stop_strategy
 from stonks.production.submit import submit_tickets
 from stonks.production.tickets import list_tickets
 from tests.integration.test_submit_gate import NO_BAND, WINDOWED
 from tests.integration.test_tick_tickets import DAY1, IN_WINDOW, _tick
+from tests.unit.plan_helpers import plan_terms
 
 DAY2 = modes.DAY2
 #: The window before the open after DAY2 (New York summer time).
@@ -127,3 +130,32 @@ def test_the_exit_of_a_strategy_stopped_in_the_portfolio_goes_out(world):
     stop_strategy(world.state, portfolio_id=world.live, strategy_id="bh_up",
                   user_id=world.bob.user_id, actor="user:bob", reason="enough")  # fmt: skip
     assert _submit(world, IN_WINDOW_2).sent == 1
+
+
+@pytest.mark.parametrize(("action", "sent"), [(None, 1), ("pause", 0), ("end", 0)])
+def test_the_ticket_of_a_plan_its_owner_paused_or_ended_is_held(world, action, sent):
+    """REQ-LEAD-PLAN-7: the order was written while the plan was active, and
+    the pause came before the submit window."""
+    today = date(2026, 3, 1)
+    plan = create_plan(
+        world.state,
+        owner_id=world.bob.user_id,
+        portfolio_id=world.live,
+        terms=plan_terms(target={"kind": "strategy", "strategy_id": "bh_up"}),
+        actor="user:bob",
+        today=today,
+    )
+    _tick(world, DAY1, WINDOWED)
+    [ticket] = list_tickets(world.state, portfolio_ids=[world.live])
+    order = json.loads(world.state.sql("SELECT order_json FROM order_tickets")[0]["order_json"])
+    order["decision_context"] = {"source": "plan", "plan_id": plan.id}
+    order["strategy_id"] = None
+    world.state.execute(
+        "UPDATE order_tickets SET order_json = ?, strategy_id = NULL WHERE id = ?",
+        [json.dumps(order), ticket.id],
+    )
+    if action:
+        set_status(world.state, plan.id, action, actor="user:bob", today=today)
+    [pf] = _submit(world, IN_WINDOW).portfolios
+    assert (pf.sent, pf.held) == (sent, 1 - sent)
+    assert len(world.book.orders) == sent

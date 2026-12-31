@@ -27,7 +27,8 @@ def register(t: ToolContext) -> None:
         days: Annotated[int, Field(description="how many of the latest sessions to report")] = 30,
     ) -> dict[str, Any]:
         """A portfolio's live stage (sim_paper, gateway_readonly, broker_paper, live_small,
-        live_scale), its stage changes, and the last sessions' gate metrics:
+        live_scale, with exchange_practice in place of broker_paper at an
+        exchange with no test account), its stage changes, and the last sessions' gate metrics:
         orders sent, rejected and stuck, fills with no commission, the TCA
         gap, the book's and the test book's returns, and drift."""
         return await t.get(
@@ -94,10 +95,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_options_live(portfolio_id: LivePortfolio) -> dict[str, Any]:
-        """Whether an option order may open in a live portfolio (off by
-        default), with every reason it may not: the admin's switch, the
-        live stage and the options approval level (none, covered, spreads,
-        naked). Setting the level needs a fresh second factor in the web app."""
+        """Whether an option order may open in a live portfolio (off until
+        its trader sets a level), with every reason it may not: the admin's
+        off switch, the live stage and the options approval level (none,
+        covered, spreads, naked). Setting the level needs a fresh second
+        factor in the web app."""
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/options")
 
     @server.tool(annotations=READ)
