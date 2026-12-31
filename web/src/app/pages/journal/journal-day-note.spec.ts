@@ -8,7 +8,6 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { UnsavedWorkService } from '../../core/pwa/unsaved-work.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { JournalCalendar } from './journal-calendar';
@@ -100,8 +99,12 @@ describe('JournalDayNote in the calendar', () => {
   }
 
   const text = (selector: string) => el.querySelector<HTMLTextAreaElement>(selector)!.value;
-  /** A new version of the console waits instead of reloading over the text. */
-  const held = () => TestBed.inject(UnsavedWorkService).inUse();
+  /**
+   * The text holds back a reload: the browser asks first and a new version
+   * waits (`UnsavedWorkService`). Not `inUse()`, which is also true for the
+   * sheet with the trades of the picked day.
+   */
+  const held = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 
   function submit(): void {
     el.querySelector<HTMLFormElement>('form.day-note')!.dispatchEvent(new Event('submit'));
