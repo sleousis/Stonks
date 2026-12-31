@@ -15,8 +15,11 @@ from datetime import date
 from stonks.core.options import OptionContract
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class OptionQuote:
+    """One contract's quote of one day. It has slots because a backtest holds
+    hundreds of thousands of them."""
+
     contract: OptionContract
     as_of: date
     bid: float | None = None

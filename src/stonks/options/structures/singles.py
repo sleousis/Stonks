@@ -36,17 +36,17 @@ def _long(req: BuildRequest, right: str, delta: float) -> ComboOrder | None:
     return combo(req, [ComboLeg("buy", 1, quote.contract)], qty)
 
 
-@register_structure("long_call")
+@register_structure("long_call", params=("dte", "delta"), holds_shares=False)
 def long_call(req: BuildRequest) -> ComboOrder | None:
     return _long(req, "call", 0.5)
 
 
-@register_structure("long_put")
+@register_structure("long_put", params=("dte", "delta"), holds_shares=False)
 def long_put(req: BuildRequest) -> ComboOrder | None:
     return _long(req, "put", 0.5)
 
 
-@register_structure("covered_call")
+@register_structure("covered_call", params=("dte", "delta"), holds_shares=True)
 def covered_call(req: BuildRequest) -> ComboOrder | None:
     underlying = req.intent.underlying
     quote = pick(req, "call", param(req, "delta", 0.30), param(req, "dte", 35))
@@ -57,7 +57,7 @@ def covered_call(req: BuildRequest) -> ComboOrder | None:
     return combo(req, [ComboLeg("sell", 1, quote.contract)], qty)
 
 
-@register_structure("cash_secured_put")
+@register_structure("cash_secured_put", params=("dte", "delta"), holds_shares=False)
 def cash_secured_put(req: BuildRequest) -> ComboOrder | None:
     quote = pick(req, "put", param(req, "delta", 0.30), param(req, "dte", 35))
     if quote is None:
@@ -69,7 +69,7 @@ def cash_secured_put(req: BuildRequest) -> ComboOrder | None:
     return combo(req, [ComboLeg("sell", 1, quote.contract)], qty)
 
 
-@register_structure("protective_put")
+@register_structure("protective_put", params=("dte", "delta"), holds_shares=True)
 def protective_put(req: BuildRequest) -> ComboOrder | None:
     quote = pick(req, "put", param(req, "delta", 0.25), param(req, "dte", 60))
     if quote is None:
