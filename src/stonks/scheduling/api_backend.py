@@ -28,6 +28,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -228,6 +229,7 @@ class ApiExecutor(JobExecutor):
         return set(API_ACTIONS.names())
 
     def execute(self, ctx: RunContext) -> JobOutcome:
+        self._run.keep = ctx.keep
         self._run.left = self._still_there(ctx.resume)
         return API_ACTIONS.get(ctx.spec.action)(ctx)
 
@@ -264,7 +266,10 @@ class ApiExecutor(JobExecutor):
             self._run.left = {}
             _log.info("scheduler.job_found_again", job_id=left["job_id"])
             return left
-        return {"job_id": str(self.client.post(path, body)["id"]), "asked": asked}
+        started = {"job_id": str(self.client.post(path, body)["id"]), "asked": asked}
+        with contextlib.suppress(sqlite3.Error):  # the job runs either way
+            getattr(self._run, "keep", lambda resume: None)(started)
+        return started
 
     def ask_about(self, job_id: str, path: str) -> Any:
         """``GET`` something about a job. An API that does not answer is asked

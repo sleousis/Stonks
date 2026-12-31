@@ -675,3 +675,41 @@ def test_a_retry_starts_a_new_job_when_the_app_lost_the_old_one(tmp_path):
     ex, _ = _timed(api)
     result, _, _ = _scheduled(tmp_path, ex, retries=3)
     assert result.status == "succeeded" and api.started == 2
+
+
+@pytest.mark.parametrize(("status", "posts"), [("running", 0), ("interrupted", 1)])
+def test_a_run_cut_off_with_the_scheduler_finds_its_job_or_starts_a_new_one(
+    tmp_path, status, posts
+):
+    """The app may have gone on alone, or have gone down too."""
+    from stonks.scheduling.runs import RunStore
+    from stonks.scheduling.scheduler import Scheduler
+
+    store = RunStore(tmp_path / "state.sqlite")
+    store.migrate()
+    spec = JobSpec("tick", "tick", SessionTrigger("XNYS"), repeat_interrupted=True)
+    fire = spec.trigger.next_fire(datetime(2026, 9, 25, tzinfo=UTC))
+    assert fire is not None
+    at = fire.scheduled_for
+    run_id = store.claim(spec, fire, instance_id="gone", now=at, catch_up=False)
+    first, _ = _executor(FakeApi(job_statuses=("running",)))
+    first._sleep = lambda seconds: (_ for _ in ()).throw(KeyboardInterrupt)
+    ctx, _ = _ctx(first, "tick", FRIDAY)
+    with pytest.raises(KeyboardInterrupt):
+        first.execute(replace(ctx, keep=lambda resume: store.keep(run_id, resume)))
+
+    api = FakeApi(job_statuses=(status, "succeeded"))
+    ex, _ = _executor(api)
+    now = at + timedelta(minutes=5)
+    scheduler = Scheduler(
+        [spec],
+        store,
+        settings=Settings(production={"universe": ["AAPL.US"]}),
+        notifier=Recorder(),
+        executor=ex,
+        clock=SimpleNamespace(now=lambda: now),
+    )
+    scheduler.start()
+    scheduler.run_pending()
+    assert store.get("tick", fire.key).id == run_id
+    assert sum(m == "POST" for m, _, _ in api.requests) == posts

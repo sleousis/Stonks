@@ -39,6 +39,7 @@ from stonks.logging import get_logger
 from stonks.scheduling.calendar import universe_trades_on
 from stonks.scheduling.config import (
     GENERAL_LANE,
+    REPEATABLE_ACTIONS,
     TRADING_LANE,
     CatchUpPolicy,
     DailyTriggerConfig,
@@ -90,6 +91,9 @@ class JobSpec:
     #: The scheduler lane the job runs on. Trading jobs run on ``trading``,
     #: a lane research and maintenance jobs never share (REQ-OPS-SCHED-20).
     lane: str = "general"
+    #: A run that ended with its process starts again at the next start
+    #: (REQ-OPS-SCHED-24). Otherwise it is reported.
+    repeat_interrupted: bool = False
 
 
 @dataclass(frozen=True)
@@ -109,6 +113,9 @@ class RunContext:
     #: (:attr:`RunPausedForRestart.resume`), or what the last try left at
     #: work (:attr:`JobOutcome.resume`). Empty on a normal start.
     resume: Mapping[str, Any] = field(default_factory=dict)
+    #: Stores a new ``resume`` with the run, for a process that ends before
+    #: the run does.
+    keep: Callable[[Mapping[str, Any]], None] = lambda resume: None
 
     @property
     def params(self) -> Mapping[str, Any]:
@@ -691,6 +698,11 @@ def build_job_specs(
                 retry_outages=job.retry_outages,
                 timeout=timedelta(minutes=job.timeout_minutes) if job.timeout_minutes else None,
                 lane=job.lane or job_lane(config, job.action),
+                repeat_interrupted=(
+                    job.repeat_interrupted
+                    if job.repeat_interrupted is not None
+                    else job.retries > 0 or job.action in REPEATABLE_ACTIONS
+                ),
             )
         )
     return specs

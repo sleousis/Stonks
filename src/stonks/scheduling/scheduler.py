@@ -13,7 +13,10 @@ One process runs every enabled :class:`JobSpec` on its trigger:
   that never ran has nothing to catch up) are
   handled per the job's policy: ``none`` drops them, ``latest`` runs only
   the most recent, ``all`` runs up to ``max_catch_up_runs`` of the most
-  recent, oldest first. Fires that already have a run row are never rerun.
+  recent, oldest first. Fires that already have a run row are never rerun,
+  but one whose run ended with its process: a job that may run twice for a
+  day (``repeat_interrupted``) starts it again under the same row, and any
+  other is reported.
 - **Coalescing.** While running, a job with several fires due at one
   wake-up (the machine slept, a long job held the loop) runs once, for the
   latest fire. Missed-run storms can't happen.
@@ -79,7 +82,13 @@ from stonks.scheduling.jobs import (
     RunContext,
     RunPausedForRestart,
 )
-from stonks.scheduling.runs import RERUN_KEY, RunRecord, RunStore
+from stonks.scheduling.runs import (
+    INTERRUPTIONS_KEY,
+    MANUAL_PREFIX,
+    RERUN_KEY,
+    RunRecord,
+    RunStore,
+)
 from stonks.scheduling.triggers import Fire
 
 _log = get_logger("stonks.scheduling.scheduler")
@@ -87,6 +96,10 @@ _log = get_logger("stonks.scheduling.scheduler")
 #: How often a run's last write is tried again while the state DB cannot be
 #: written (a full disk, a long lock).
 FINISH_RETRY_SECONDS = 30.0
+
+
+#: A job that fires again this soon makes up for a run that was cut off.
+COMES_ROUND_SOON = timedelta(hours=1)
 
 
 class Clock(Protocol):
@@ -159,7 +172,8 @@ def acquire_scheduler_lock(config: SchedulerConfig, state_path: Any) -> Instance
 
 @dataclass(frozen=True)
 class PausedRun:
-    """A run that gave way to a restart, as its row keeps it."""
+    """A run that gave way to a restart or was cut off by one, as its row
+    keeps it."""
 
     run_id: str
     at: datetime
@@ -263,12 +277,13 @@ class Scheduler:
         now = self.clock.now()
         recovered = self.store.recover_interrupted(now=now)
         if recovered:
-            _log.warning("scheduler.recovered_interrupted", runs=recovered)
+            _log.warning("scheduler.recovered_interrupted", runs=len(recovered))
         self.executor.recover(self.settings)
         self.store.register_instance(
             self.instance_id, host=socket.gethostname(), pid=os.getpid(), now=now
         )
-        self._startup = self._plan_paused(now) + self._plan_catch_up(now)
+        repeats = self._plan_repeats(now)
+        self._startup = self._plan_paused(now) + repeats + self._plan_catch_up(now)
         self._cursors = {spec.name: now for spec in self.specs}
         self._started = True
         _log.info(
@@ -277,6 +292,8 @@ class Scheduler:
             jobs=[s.name for s in self.specs],
             catch_up=[f"{d.spec.name}:{d.fire.key}" for d in self._startup],
         )
+        again = {d.paused.run_id for d in repeats if d.paused is not None}
+        self._report_cut_off([r for r in recovered if r.id not in again], now)
 
     def request_stop(self) -> None:
         self._stop.set()
@@ -359,6 +376,51 @@ class Scheduler:
             for r in self.store.paused_runs(since=since)
             if r.job_name in specs
         ]
+
+    def _plan_repeats(self, now: datetime) -> list[DueRun]:
+        """The runs that ended with their process and may run twice
+        (``repeat_interrupted``). Each interruption counts as a try, so a run
+        that takes the process down with it does not do so for ever. One
+        whose next fire came meanwhile is left to that fire, as in the
+        catch-up."""
+        specs = {s.name: s for s in self.specs if s.repeat_interrupted and s.catch_up != "none"}
+        since = now - timedelta(hours=self.config.catch_up_window_hours)
+        out = []
+        for r in self.store.interrupted_runs(since=since):
+            spec = specs.get(r.job_name)
+            if spec is None or r.run_key.startswith(MANUAL_PREFIX):
+                continue
+            detail = r.detail or {}
+            tries = int(detail.get(INTERRUPTIONS_KEY) or 1)
+            if tries > max(1, spec.retries):
+                continue
+            if spec.catch_up != "all" and spec.trigger.fires_between(r.scheduled_for, now):
+                continue
+            paused = PausedRun(r.id, r.finished_at or now, tries, detail.get("resume") or {})
+            out.append(DueRun(spec, _fire_of(r), True, paused))
+        return out
+
+    def _report_cut_off(self, runs: Sequence[RunRecord], now: datetime) -> None:
+        """Tell the admins of the runs that ended with their process and are
+        not started again. A job that comes round within the hour makes up
+        for it by itself, so it is only logged."""
+        specs = {s.name: s for s in self.specs}
+        for r in runs:
+            spec = specs.get(r.job_name)
+            coming = spec.trigger.next_fire(now) if spec is not None else None
+            if coming is not None and coming.scheduled_for - now <= COMES_ROUND_SOON:
+                continue
+            try:
+                self._notify_failed(
+                    r.job_name,
+                    r.id,
+                    _fire_of(r),
+                    "The scheduler stopped while this job ran, so it did not finish."
+                    " It does not start again by itself. Run it from Schedule if you"
+                    " still need it.",
+                )
+            except Exception as exc:  # an alert never stops the start
+                _log.error("scheduler.cut_off_not_reported", job=r.job_name, error=str(exc))
 
     def _plan_catch_up(self, now: datetime) -> list[DueRun]:
         window_start = now - timedelta(hours=self.config.catch_up_window_hours)
@@ -520,21 +582,26 @@ class Scheduler:
                 message += f" Failed after {attempts} {'try' if attempts == 1 else 'tries'}."
             if gave_up == "deadline":
                 message += " Stopped retrying: another try could not finish before the deadline."
-            self.notifier.notify(
-                Notification(
-                    level="error",
-                    title=f"scheduled job {spec.name} failed",
-                    message=message,
-                    fields={
-                        "job": spec.name,
-                        "run_id": run_id,
-                        "run_key": fire.key,
-                        "scheduled_for": fire.scheduled_for.isoformat(),
-                        "attempts": attempts,
-                    },
-                )
-            )
+            self._notify_failed(spec.name, run_id, fire, message, attempts=attempts)
         return RunResult(spec.name, run_id, fire, outcome.status, catch_up, outcome.detail)
+
+    def _notify_failed(
+        self, job: str, run_id: str, fire: Fire, message: str, **fields: Any
+    ) -> None:
+        self.notifier.notify(
+            Notification(
+                level="error",
+                title=f"scheduled job {job} failed",
+                message=message,
+                fields={
+                    "job": job,
+                    "run_id": run_id,
+                    "run_key": fire.key,
+                    "scheduled_for": fire.scheduled_for.isoformat(),
+                    **fields,
+                },
+            )
+        )
 
     def _finish(self, run_id: str, outcome: JobOutcome, error: Any) -> None:
         """Close the run's row. A state DB that cannot be written (a full
@@ -684,6 +751,7 @@ class Scheduler:
             executor=self.executor,
             retry_tickers=retry_tickers,
             resume=resume or {},
+            keep=lambda resume: self.store.keep(run_id, resume),
         )
         previous = self._overrun.get(spec.name)
         if previous is not None and previous.is_alive():

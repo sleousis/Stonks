@@ -53,6 +53,10 @@ DEFAULT_TRADING_ACTIONS: tuple[str, ...] = (
 #: real money: the trading run, ticket submission, protective stops, algo
 #: slices and live options.
 LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
+#: Jobs without ``retries`` that may still run twice for the same day: the
+#: trading run (its orders carry the same ids and are never sent twice), and
+#: the checks and alerts that report each finding once.
+REPEATABLE_ACTIONS = frozenset({"tick", "price_alerts", "price_check", "screen_alerts"})
 ResolvedBackend = Literal["api", "in_process", "local"]
 
 
@@ -120,6 +124,11 @@ class JobConfig(BaseModel):
     #: A data provider that does not answer is asked again past ``retries``,
     #: until the deadline. Needs a deadline.
     retry_outages: bool = False
+    #: Start a run again that ended with the app or the computer, once it is
+    #: back (REQ-OPS-SCHED-24). Only for a job that may run twice for the same
+    #: day. Unset: a job with ``retries`` and the actions in
+    #: :data:`REPEATABLE_ACTIONS`. Any other cut off run is reported.
+    repeat_interrupted: bool | None = None
     #: Dead-man ping URL (healthchecks.io style). URLs embed a token, so
     #: prefer ``ping_url_env`` and keep the URL in ``.env``.
     ping_url: SecretStr | None = None
