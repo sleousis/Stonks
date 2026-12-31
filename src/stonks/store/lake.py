@@ -1399,6 +1399,29 @@ class DuckDBLake:
         """Fetch bars at the given interval inside a ``[start, end]`` window."""
         return self._bars.get(ticker, interval, start, end)
 
+    def daily_ranges(self, tickers: Sequence[str], start: date, end: date) -> pd.DataFrame:
+        """The daily ``high``, ``low`` and ``close`` of all ``tickers`` from
+        ``start`` to ``end`` in one read, by ticker then day, columns
+        ``ticker, timestamp, high, low, close``. When that read fails (a
+        partition that does not decode) each ticker is read by
+        :meth:`get_bars`, which tries again and names the ticker."""
+        columns = ["ticker", "timestamp", "high", "low", "close"]
+        try:
+            return self.con.execute(
+                "SELECT ticker, CAST(date AS TIMESTAMP) AS timestamp, high, low, close"
+                f" FROM {self.prices_window(tickers, start, end)}"
+                " WHERE ticker = ANY(?) AND date BETWEEN ? AND ? ORDER BY ticker, timestamp",
+                [list(tickers), start, end],
+            ).fetchdf()
+        except (duckdb.InvalidInputException, duckdb.IOException):
+            frames = [
+                pd.DataFrame(self.get_bars(t, Interval.DAY_1, day_start(start), day_end(end)))
+                for t in sorted(set(tickers))
+            ]
+            found = [f for f in frames if not f.empty]
+            every = pd.concat(found, ignore_index=True) if found else pd.DataFrame(columns=columns)
+            return pd.DataFrame(every[columns])
+
     def delete_bars(self, ticker: str, interval: Interval, timestamps: list[Any]) -> int:
         """Remove the bars of one series at ``timestamps`` (naive UTC), for
         example a stored bar the quality checker found to be a spike.

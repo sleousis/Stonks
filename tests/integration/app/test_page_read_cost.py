@@ -5,18 +5,23 @@ only the bars it shows. The answers stay the ones a row by row read gives.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
+
 from stonks.accounts import DEFAULT_PORTFOLIO_ID, Mode, Scope, SubscriptionRepository
 from stonks.app.golive import GoLiveService
+from stonks.app.journal import JournalService
 from stonks.app.leaderboard import LeaderboardService
 from stonks.app.subscriptions import SubscriptionService
 from stonks.auth.principal import Principal
 from stonks.core.protocols import SurvivalReport
 from stonks.production.golive import evaluate_golive, gate_passes, load_paper_period
 from stonks.registry.store import StrategyRegistry
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
 
@@ -30,14 +35,17 @@ REPORTS = [
 
 @contextmanager
 def _counted(monkeypatch, cls: type, *names: str) -> Iterator[list[str]]:
-    """Every call of ``cls``'s methods ``names`` while the block runs."""
+    """Every call of ``cls``'s methods ``names`` this thread makes while the
+    block runs."""
     calls: list[str] = []
+    here = threading.get_ident()
     with monkeypatch.context() as patch:
         for name in names:
             real = getattr(cls, name)
 
             def wrapped(self, *args, _real=real, _name=name, **kwargs):
-                calls.append(_name)
+                if threading.get_ident() == here:
+                    calls.append(_name)
                 return _real(self, *args, **kwargs)
 
             patch.setattr(cls, name, wrapped)
@@ -106,9 +114,10 @@ def test_the_short_verdict_is_the_reports_verdict(settings, seeded):
                 update={"min_days": days, "require_ci_excludes_zero": False}
             )
             for i in range(4):
-                period = load_paper_period(state, registry, f"many_{i:02d}")
+                sid = f"many_{i:02d}"
+                period = load_paper_period(state, registry, sid)
                 verdict = gate_passes(period, policy)
-                assert verdict == evaluate_golive(state, registry, period.handle.id, policy).passed
+                assert verdict == evaluate_golive(state, registry, sid, policy).passed
                 seen.add(verdict)
     assert False in seen
 
@@ -193,3 +202,126 @@ def test_a_check_before_a_switch_reads_the_strategy_again(settings, seeded):
         registry = StrategyRegistry(state, settings.registry.artifacts_dir)
         registry.set_status("bah_active", "retired", actor="t", reason="stopped for this test")
         assert len(repo.auto_blockers(scope, sub)) == len(before) + 1
+
+
+# ---- the journal -------------------------------------------------------------------
+
+
+def _trade(state, cid: str, ticker: str, side: str, price: float, day: str) -> int:
+    ts = f"{day}T15:00:00+00:00"
+    state.execute(
+        "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status, created_at,"
+        " updated_at, portfolio_id, origin) VALUES (?, ?, ?, 10, 'market', 'filled', ?, ?, ?,"
+        " 'manual')",
+        [cid, ticker, side, ts, ts, PF],
+    )
+    cur = state.execute(
+        "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at, portfolio_id)"
+        " VALUES (?, ?, 10, ?, 0, ?, ?)",
+        [cid, ticker, price, ts, PF],
+    )
+    return int(cur.lastrowid or 0)
+
+
+@pytest.fixture
+def book(settings, seeded) -> int:
+    """A closed trade in each of two names; the id of the first."""
+    with SqliteState(settings.state.path) as state:
+        first = _trade(state, "a1", "FLAT.US", "buy", 50.0, "2026-03-02")
+        _trade(state, "a2", "FLAT.US", "sell", 50.2, "2026-03-10")
+        _trade(state, "b1", "DOWN.US", "buy", 70.0, "2026-03-03")
+        _trade(state, "b2", "DOWN.US", "sell", 66.0, "2026-03-12")
+    return first
+
+
+@pytest.fixture
+def priced(monkeypatch) -> list[list[str]]:
+    """The tickers of each read of daily bars."""
+    reads: list[list[str]] = []
+    many, one = DuckDBLake.daily_ranges, DuckDBLake.get_bars
+
+    def daily_ranges(self, tickers, start, end):
+        reads.append(sorted(tickers))
+        return many(self, tickers, start, end)
+
+    def get_bars(self, ticker, *args):
+        reads.append([ticker])
+        return one(self, ticker, *args)
+
+    monkeypatch.setattr(DuckDBLake, "daily_ranges", daily_ranges)
+    monkeypatch.setattr(DuckDBLake, "get_bars", get_bars)
+    return reads
+
+
+def test_a_journal_list_reads_the_bars_of_every_name_at_once(services, book, priced):
+    JournalService(services.context, now=NOW).trades(PF)
+    assert priced == [["DOWN.US", "FLAT.US", "UP.US"]]
+
+
+def test_closed_results_need_no_bars(services, book, priced):
+    journal = JournalService(services.context, now=NOW)
+    assert journal.calendar(PF).days and journal.mistake_flags(PF)
+    assert priced == []
+
+
+def test_one_trade_reads_the_bars_of_its_own_name(services, book, priced):
+    journal = JournalService(services.context, now=NOW)
+    listed = [v for v in journal.trades(PF).items if v.trade_id == book]
+    priced.clear()
+    assert journal.trade(PF, book).legs == listed
+    assert listed[0].mfe_pct is not None
+    assert priced == [["FLAT.US"]]
+
+
+def test_a_corrected_bar_shows_in_the_next_read(services, settings, book):
+    journal = JournalService(services.context, now=NOW)
+
+    def best() -> float | None:
+        return next(v.mfe_pct for v in journal.trades(PF).items if v.trade_id == book)
+
+    first = best()
+    assert first == best()
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        lake.con.execute(
+            "UPDATE bars SET high = 60 WHERE ticker = 'FLAT.US' AND timestamp = '2026-03-04'"
+        )
+    finally:
+        lake.close()
+    assert best() == pytest.approx(0.2)
+
+
+@pytest.mark.parametrize("backend", ["table", "parquet"])
+def test_daily_ranges_are_the_bars_of_each_name(settings, seeded, backend):
+    from stonks.core.interval import Interval
+
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        if backend == "parquet":
+            lake.migrate_bars_to_parquet()
+        start, end = date(2025, 12, 15), date(2026, 2, 3)
+        got = lake.daily_ranges(["UP.US", "NONE.US", "DOWN.US"], start, end)
+        assert list(dict.fromkeys(got["ticker"])) == ["DOWN.US", "UP.US"]
+        for ticker, rows in got.groupby("ticker"):
+            want = lake.get_bars(str(ticker), Interval.DAY_1, start, datetime(2026, 2, 3, 23, 59))
+            for column in ("timestamp", "high", "low", "close"):
+                assert rows[column].tolist() == want[column].tolist()
+    finally:
+        lake.close()
+
+
+def test_a_failed_read_of_many_names_reads_each_name(settings, seeded, monkeypatch):
+    import duckdb
+
+    def broken(self, *args):
+        raise duckdb.IOException("a file the index names is gone")
+
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        start, end = date(2026, 1, 5), date(2026, 2, 3)
+        want = lake.daily_ranges(["UP.US", "DOWN.US"], start, end)
+        monkeypatch.setattr(DuckDBLake, "prices_window", broken)
+        got = lake.daily_ranges(["UP.US", "DOWN.US"], start, end)
+        assert got.to_dict("list") == want.to_dict("list")
+    finally:
+        lake.close()
