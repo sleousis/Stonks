@@ -49,6 +49,12 @@ class RetentionSettings(BaseModel):
     #: Days they are kept when the job fires on an interval and had nothing
     #: to do. At least a week, longer than any fire is caught up.
     skipped_run_days: int = Field(default=7, ge=7, le=90)
+    #: Days the counters of daily use (vendor credits, chat messages) are kept.
+    usage_counter_days: int = Field(default=90, ge=7, le=3650)
+    #: Days the scores of names a strategy did not pick are kept. 0 keeps
+    #: every day: they are the record of what a strategy thought, so pruning
+    #: is opt in. A pick, a change and a strategy's newest day always stay.
+    signal_days: int = Field(default=0, ge=0, le=36500)
     #: Days a finished lab job (its stored result and progress tree) is kept
     #: after it ends (REQ-LAB-PERF-6). The trial ledger is never pruned.
     lab_job_days: int = Field(default=180, ge=30, le=36500)

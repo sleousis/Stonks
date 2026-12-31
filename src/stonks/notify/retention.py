@@ -50,7 +50,7 @@ def prune_notifications(
     feed = delete_in_batches(
         state,
         "alerts",
-        "user_id IS NOT NULL AND created_at < ?"
+        "created_at < ?"
         " AND NOT EXISTS (SELECT 1 FROM notification_outbox o WHERE o.alert_id = alerts.id)",
         [cutoff],
         batch=BATCH_ROWS,

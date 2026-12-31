@@ -1657,6 +1657,8 @@ ingest_run_days = 730
 option_quote_days = 0             # days of option quotes kept; 0 keeps every day
 scheduled_run_days = 120          # the scheduler's run records (at least 100, a quarter and a margin)
 skipped_run_days = 7              # those of a job that fires all day and had nothing to do (7 to 90)
+usage_counter_days = 90           # counters of daily use (vendor credits, chat messages)
+signal_days = 0                   # days of scores of names a strategy did not pick; 0 keeps every day
 dormant_months = 24
 dormant_grace_days = 30
 

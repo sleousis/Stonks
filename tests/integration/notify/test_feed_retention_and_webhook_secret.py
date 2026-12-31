@@ -171,3 +171,13 @@ def test_the_webhook_channel_signs_with_the_stored_secret(state, users, alice_sc
     secret = service.set_webhook(state, alice_scope, WEBHOOK).new_webhook_secret
     target = WebhookChannel().resolve(state, users["alice"].id, "")
     assert target is not None and target.url == WEBHOOK and target.secret == secret
+
+
+def test_old_alerts_for_admins_go_too(state):
+    for title, days in (("old", 181), ("new", 179)):
+        state.execute(
+            "INSERT INTO alerts (level, title, message, created_at) VALUES ('error', ?, 'm', ?)",
+            [title, iso(NOW - timedelta(days=days))],
+        )
+    assert prune_notifications(state, OutboxSettings(), now=NOW)["feed"] == 1
+    assert [r["title"] for r in state.sql("SELECT title FROM alerts")] == ["new"]
