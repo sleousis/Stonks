@@ -460,6 +460,16 @@ The values strip (`<app-values-strip>`) stands between the control row and the s
 ### Toasts
 `success`, `info` and `error` take one optional action (a label plus a link or a function, such as "View halts", "Undo", "Reload"). A toast with an action stays at least 10 seconds. A small leading icon marks the tone, never a bar down one side.
 
+### Terminal (`stonks chat`, `stonks ask`)
+The Ticket and the Tape in a window of letters. The answer scrolls by like a tape and the terminal keeps it: no full-screen frame, no panes, no logo. The colors are the reader's own sixteen, so light and dark follow their theme. Cobalt becomes bright blue (your prompt mark, what Stonks does now, links and numbers to pick), brass becomes yellow and stands for LIVE alone, loss red marks a failed step or a refusal, grey is everything beside the answer. Weight carries titles and what you typed. Each state is a word first, so `NO_COLOR` loses nothing.
+
+- One empty row between blocks. Steps stand together, one short row each, and a reply stands right under its command.
+- A suggested order is the one box: what and the mode stamp over a rule, then its terms in the words of the console's ticket, at most 56 cells wide, the whole edge yellow for LIVE and grey for PAPER. The old Windows console gets `+`, `-` and `|`. Under it: "Not placed. Decide in the console:" and the address.
+- An address is never broken over two rows. In a narrow window it takes its own row.
+- Text runs to 100 cells at most. Numbers in a table align right.
+- Live rows sit above the prompt: the row being written, what runs with its seconds, what waits in the queue. One grey row at the bottom names the chat's portfolio with its stamp, the chat, its model and its skill. The stamp comes first, so a narrow window never cuts it, and only LIVE is yellow there.
+- Nothing animates but the seconds and the text itself. No spinner, no emoji.
+
 ## Do's and Don'ts
 
 ### Do:
