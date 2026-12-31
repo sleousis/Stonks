@@ -19,6 +19,7 @@ __all__ = [
     "AmountType",
     "CorporateFilingRow",
     "FiledFactRow",
+    "HoldingsReportRole",
     "InstitutionalHoldingRow",
     "InvestmentDiscretion",
     "KnownAtBasis",
@@ -26,6 +27,9 @@ __all__ = [
 
 AmountType = Literal["shares", "principal"]
 InvestmentDiscretion = Literal["sole", "defined", "other"]
+#: A quarterly holdings report: the first one, an amendment that takes the
+#: place of the quarter, one that adds to it, or one that does not say.
+HoldingsReportRole = Literal["original", "restatement", "new_holdings", "unspecified"]
 #: Where a filed figure's ``known_at`` comes from: the regulator's
 #: acceptance time, or the day after the filing date when that time is not
 #: stored (REQ-LEAD-HIST-9).
@@ -96,6 +100,11 @@ class InstitutionalHoldingRow(FrozenRow):
     value_usd: float | None = None
     put_call: Literal["put", "call"] | None = None
     investment_discretion: InvestmentDiscretion | None = None
+    #: What the report does to its quarter (its cover page). None when the
+    #: source does not say.
+    report_role: HoldingsReportRole | None = None
+    #: The amendment's number among the quarter's amendments.
+    amendment_number: int | None = None
 
 
 class FiledFactRow(FrozenRow):
