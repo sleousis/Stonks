@@ -71,6 +71,7 @@ from stonks.lab.research_trials import (
 )
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
+from stonks.universes.store import UniverseStore
 
 FACTOR_TEARSHEET_JOB = "factor_tearsheet"
 #: Values on a date for many names, or for a slow formula (REQ-UNIV-FAC-15).
@@ -1316,8 +1317,14 @@ class FactorService:
             UniverseAccess(self._ctx).check_usable(owner_id, request.universe_id)
 
     def _known_universe(self, lake: Any, universe_id: str) -> None:
-        if universe_id not in lake.universe_ids():
-            raise NotFoundError(f"no universe {universe_id!r}")
+        if universe_id in lake.universe_ids():
+            return
+        if UniverseStore(lake).exists(universe_id):
+            raise ValidationError(
+                f"The universe {universe_id!r} has no members yet. "
+                "Update it on the Universes page, then try again."
+            )
+        raise NotFoundError(f"no universe {universe_id!r}")
 
     def _tickers_at(self, lake: Any, request: _UniverseMixin, day: date) -> list[str]:
         if request.universe is not None:

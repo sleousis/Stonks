@@ -102,6 +102,12 @@ def test_a_trader_compares_many_factors(browse, stack, viewport):
     body = {"id": universe, "kind": "list", "name": universe, "spec": {"tickers": list(EQUITIES)}}
     made = v.api("POST", "/api/universes", data=body)
     assert made.ok, made.text()
+    filled = v.api("POST", f"/api/universes/{universe}/refresh", data={})
+    assert filled.ok, filled.text()
+    for _ in range(60):
+        if v.api("GET", f"/api/jobs/{filled.json()['id']}").json()["status"] == "succeeded":
+            break
+        v.page.wait_for_timeout(500)
     page = v.go("/lab/factors")
     page.get_by_role("link", name="Compare factors").click()
     expect(page.get_by_role("heading", level=1, name="Compare factors")).to_be_visible()

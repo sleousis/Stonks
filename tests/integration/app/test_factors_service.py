@@ -534,6 +534,22 @@ def test_a_cancelled_bench_counts_nothing(service, monkeypatch):
     assert recorded == [] and job.callbacks == []
 
 
+def test_a_universe_without_members_yet_says_so(service):
+    """A new universe is empty until its first update. It does exist, so
+    the answer is what to do, never that it is gone."""
+    from stonks.universes.base import UniverseDefinition
+    from stonks.universes.store import UniverseStore
+
+    with service._ctx.lake() as lake:
+        UniverseStore(lake).save(
+            UniverseDefinition(id="fresh", kind="list", name="Fresh", spec={"tickers": TICKERS})
+        )
+    with pytest.raises(ValidationError, match="no members yet"):
+        service.bench(_bench(universe_id="fresh"))
+    with pytest.raises(NotFoundError, match="no universe"):
+        service.bench(_bench(universe_id="nope"))
+
+
 def test_a_bench_that_cannot_be_counted_says_so(service, monkeypatch):
     def broken(*args, **kwargs):
         raise OSError("disk full")
