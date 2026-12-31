@@ -120,7 +120,7 @@ from stonks.assistant.chat_store import (
     now_iso,
     path_to,
 )
-from stonks.assistant.context import effective_context, summary_due
+from stonks.assistant.context import effective_context, prompt_budget, summary_due
 from stonks.assistant.eval_gate import eval_status, load_baseline
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
@@ -2188,8 +2188,14 @@ class AssistantChatService(
             plan.turn_id, (self.config.num_ctx, self.config.max_tokens, None)
         )
         if ending == "answered" and summary_due(state.last_prompt_tokens, window, reserve):
-            # CHAT-MEM-6: past 70% of the budget the older half is summarised
-            self._spawn_summary(plan.owner_id, plan.conversation_id, auto=True)
+            # CHAT-MEM-6: past 70% of the budget the older half is summarised,
+            # when that frees at least a tenth of it
+            self._spawn_summary(
+                plan.owner_id,
+                plan.conversation_id,
+                auto=True,
+                min_tokens=prompt_budget(window, reserve) // 10,
+            )
         mid = state.text_message_id or state.step_message_id
         if mid is None:
             return
@@ -3037,6 +3043,7 @@ class AssistantChatService(
         upto_message_id: int | None = None,
         note: str | None = None,
         auto: bool = False,
+        min_tokens: int | None = None,
     ) -> None:
         """The summary job (lowest priority but titles). An automatic one
         starts only when no other runs for the chat. Its notice carries the
@@ -3054,7 +3061,8 @@ class AssistantChatService(
 
             try:
                 conv = self.store.conversation(conversation_id)
-                model = await self._model(False, self.side_config(conv))
+                cfg = self.side_config(conv)
+                model = await self._model(False, cfg)
                 result = await summaries.summarize(
                     self.store,
                     model,
@@ -3063,6 +3071,8 @@ class AssistantChatService(
                     from_message_id=from_message_id,
                     upto_message_id=upto_message_id,
                     note=note,
+                    context_tokens=cfg.num_ctx,
+                    min_tokens=min_tokens,
                 )
             finally:
                 self._summarizing.discard(conversation_id)

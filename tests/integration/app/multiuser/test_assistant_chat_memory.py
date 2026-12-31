@@ -90,7 +90,7 @@ def test_a_long_chat_is_summarised_past_70_percent_of_the_budget(app, client, pe
     services.assistant.bridge_factory = lambda app, principal: FakeBridge()
     stream = StreamModel(
         calls=[
-            ["one", ModelTurn("one", prompt_tokens=3000)],
+            ["one " * 3000, ModelTurn("one", prompt_tokens=3000)],
             ["two", ModelTurn("two", prompt_tokens=3100)],
             ["three", ModelTurn("three", prompt_tokens=25_000)],
             ["They asked three things."],
@@ -114,8 +114,8 @@ def test_a_long_chat_is_summarised_past_70_percent_of_the_budget(app, client, pe
             break
         time.sleep(0.02)
     assert summarized is not None
-    found = chat.store.summary_for(cid, [m.id for m in path])
-    assert found is not None and found[1] == "They asked three things."
+    found = chat.store.summary_range_for(cid, [m.id for m in path])
+    assert found is not None and found[2] == "They asked three things."
     # the console can show the summary under its divider (CHAT-MEM-6)
     assert summarized["data"]["summary"] == "They asked three things."
 

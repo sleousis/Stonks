@@ -435,9 +435,12 @@ prompt, the tools and the answer reserve is refused with
 structure (lists cut with a `truncated` marker, JSON kept valid), and the
 full result is kept for "Show all".
 
-`summarize` replaces the oldest half with a summary in the prompt. The
-originals stay readable. It also starts by itself when an answer's prompt
-passes 70 percent of the budget. A summary covers one branch and is kept
+`summarize` replaces the older half, by tokens, with a summary in the
+prompt. The originals stay readable. It also starts by itself when an
+answer's prompt passes 70 percent of the budget and the summary would free
+at least a tenth of it. A new summary reads the one before and only the
+messages after it. Text too long for one call is read in parts, so the
+start of the chat always counts. A summary covers one branch and is kept
 with its last message id, so a branch switch reuses it when its range is on
 the new path. The `summarized` notice carries the text for the divider.
 

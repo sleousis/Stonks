@@ -1641,23 +1641,6 @@ class ChatStore:
                 return (int(first) if first is not None else None), last, str(r["text"])
         return None
 
-    def summary_for(self, conversation_id: str, path_ids: Sequence[int]) -> tuple[int, str] | None:
-        """The newest summary whose last message is on this path:
-        ``(last_message_id, text)``."""
-        if not path_ids:
-            return None
-        on_path = set(path_ids)
-        with self._open() as state:
-            rows = state.sql(
-                "SELECT last_message_id, text FROM assistant_summaries WHERE conversation_id = ?"
-                " ORDER BY last_message_id DESC",
-                [conversation_id],
-            )
-        for r in rows:
-            if int(r["last_message_id"]) in on_path:
-                return int(r["last_message_id"]), str(r["text"])
-        return None
-
     # ---- prefs ---------------------------------------------------------------------------
 
     def prefs(self, user_id: str) -> dict[str, Any]:
