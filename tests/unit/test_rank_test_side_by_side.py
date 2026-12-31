@@ -52,6 +52,7 @@ def test_bucket_counts_must_match() -> None:
 def test_the_cli_prints_both_universes_and_the_trial_count(monkeypatch, tmp_path) -> None:
     import json
     from dataclasses import replace
+    from types import SimpleNamespace
 
     from typer.testing import CliRunner
 
@@ -59,14 +60,19 @@ def test_the_cli_prints_both_universes_and_the_trial_count(monkeypatch, tmp_path
 
     a = replace(result(0.01), universe_id="sp500", trials=3)
     b = replace(result(0.02), universe_id="stoxx", trials=4)
-    calls: list[str] = []
+    calls: list[tuple[str, str]] = []
 
     class Fake:
-        def rank_test_pair(self, request, other):
-            calls.append(other)
+        def rank_test_size(self, request):
+            return 500
+
+        def rank_test_pair(self, request, other, *, owner_id):
+            calls.append((other, owner_id))
             return a, b
 
-    monkeypatch.setattr(cli, "_service", lambda: Fake())
+    monkeypatch.setattr(cli.cli_common, "service", lambda factory: (None, Fake()))
+    owner = SimpleNamespace(user_id="usr_owner")
+    monkeypatch.setattr(cli, "cli_principal", lambda context, user: owner)
     out = tmp_path / "pair.json"
     res = CliRunner().invoke(
         cli.app,
@@ -74,7 +80,7 @@ def test_the_cli_prints_both_universes_and_the_trial_count(monkeypatch, tmp_path
          "--universe-id", "sp500", "--compare-universe", "stoxx", "--json", str(out)],
     )  # fmt: skip
     assert res.exit_code == 0, res.output
-    assert calls == ["stoxx"]
+    assert calls == [("stoxx", "usr_owner")]
     assert "A is sp500, B is stoxx" in res.output
     assert "rank tests of this factor so far: 3" in res.output
     assert json.loads(out.read_text(encoding="utf-8"))["second"]["universe_id"] == "stoxx"

@@ -6,7 +6,9 @@ through :class:`~stonks.screener.data.ScreenData`, which loads each kind
 of input once per screen and only what was known on the date (P12).
 
 Adding a metric is one new class in a :mod:`stonks.screener.metrics`
-module; the registry (:mod:`stonks.screener.registry`) finds it.
+module; the registry (:mod:`stonks.screener.registry`) finds it. With a
+``direction`` and a ``hypothesis`` it is a factor too, so it can be ranked,
+tested and traded (REQ-LEAD-RANK-2).
 """
 
 from __future__ import annotations
@@ -32,6 +34,11 @@ class ScreenMetric(ABC):
     group: ClassVar[MetricGroup]
     unit: ClassVar[MetricUnit]
     description: ClassVar[str]
+    #: ``+1`` when higher values should earn more, ``-1`` when lower should.
+    direction: ClassVar[int] = 1
+    #: Why it should rank returns and when it fails (P1). A metric that says
+    #: so is also a factor (:mod:`stonks.factors.library.screen`).
+    hypothesis: ClassVar[str] = ""
 
     @abstractmethod
     def compute(self, data: ScreenData) -> dict[str, float]:

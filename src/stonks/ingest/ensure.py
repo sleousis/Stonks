@@ -38,16 +38,25 @@ so their ``adj_close`` is multiplied by the observed factor instead. The
 overlap also overwrites a last bar that was stored before its session
 closed.
 
-Intraday holes inside the covered span are not detected; only the
-leading and trailing gaps of each ticker are. An intraday gap longer
-than the source's window (:meth:`DataSource.intraday_span_days`, 120
-days of 1m bars at EODHD) is fetched one window per request.
+Memory. A long intraday window is millions of bars, so a ticker's rows
+are let go once they are stored: only the number of bars per day is kept
+for the fetch log (:data:`DayCounts`), and no more than ``prefetch_bars``
+bars are fetched ahead of the writer.
+
+Holes. The leading and trailing gaps of each ticker are found from its
+first and last bar. Of the holes between them only the intraday ones of
+more than :data:`HOLE_DAYS` days are: an update that failed part way can
+leave one before newer bars. All of them are asked for as one range, once
+(:meth:`DataEnsurer._hole`). An intraday gap longer than the source's
+window (:meth:`DataSource.intraday_span_days`, 120 days of 1m bars at
+EODHD) is fetched one window per request.
 """
 
 from __future__ import annotations
 
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -85,6 +94,13 @@ from stonks.store.lake import DuckDBLake
 _log = get_logger("stonks.ingest.ensure")
 
 PipelineFactory = Callable[[DataSource, DuckDBLake], IngestPipeline]
+
+#: What the fetch log needs of a ticker's rows: how many fell on each day.
+DayCounts = Mapping[date, int]
+
+#: Days without any intraday bar between two stored ones that make a hole.
+#: A long weekend is shorter. A longer market holiday is asked for once.
+HOLE_DAYS = 7
 
 
 # ---- settings and vendor limits ------------------------------------------------------
@@ -229,6 +245,11 @@ class EnsureReport(BaseModel):
     #: adjustment changed since the last fetch.
     readjusted: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+    @property
+    def all_failed(self) -> bool:
+        """Every ticker asked for failed: none was fetched or up to date."""
+        return bool(self.tickers_failed) and not (self.tickers_fetched or self.tickers_up_to_date)
 
     def plus(self, rest: EnsureReport) -> EnsureReport:
         """This report with the part a restart put off (``rest``) added:
@@ -490,8 +511,20 @@ class DataEnsurer:
         self, tickers: list[str], start: date, end: date, interval: Interval
     ) -> dict[str, list[DateRange]]:
         out: dict[str, list[DateRange]] = {}
+        for t, s, e in self._lake.con.execute(
+            """
+            SELECT ticker, range_start, range_end FROM bar_fetch_ranges
+             WHERE ticker = ANY(?) AND interval = ? AND range_end >= ? AND range_start <= ?
+            """,
+            [tickers, str(interval), start, end],
+        ).fetchall():
+            out.setdefault(t, []).append((pd.Timestamp(s).date(), pd.Timestamp(e).date()))
         cov = self._lake.bar_coverage(tickers, interval, start, end)
-        classes = self._lake.get_asset_classes(tickers) if interval.is_intraday else {}
+        classes: dict[str, str] = {}
+        holes: dict[str, list[DateRange]] = {}
+        if interval.is_intraday:
+            classes = self._lake.get_asset_classes(tickers)
+            holes = self._lake.bar_holes(tickers, interval, start, end, HOLE_DAYS)
         for r in cov.to_dict("records"):
             if int(r["n_window"]) > 0:
                 first = _day_of(r["first_bar"])
@@ -499,17 +532,18 @@ class DataEnsurer:
                 if interval.is_intraday:
                     last = self._last_full_day(r["ticker"], r["last_bar"], interval, classes)
                 if last >= first:
-                    out.setdefault(r["ticker"], []).append((first, last))
-        rows = self._lake.con.execute(
-            """
-            SELECT ticker, range_start, range_end FROM bar_fetch_ranges
-             WHERE ticker = ANY(?) AND interval = ? AND range_end >= ? AND range_start <= ?
-            """,
-            [tickers, str(interval), start, end],
-        ).fetchall()
-        for t, s, e in rows:
-            out.setdefault(t, []).append((pd.Timestamp(s).date(), pd.Timestamp(e).date()))
+                    asked = out.setdefault(r["ticker"], [])
+                    hole = self._hole(holes.get(r["ticker"], []), asked)
+                    asked += missing_ranges((first, last), [hole] if hole else [])
         return out
+
+    @staticmethod
+    def _hole(holes: list[DateRange], asked: list[DateRange]) -> DateRange | None:
+        """One range over every hole of a series that was never asked for
+        in full. A thinly traded name can have hundreds, and one range costs
+        a few long requests where they would cost hundreds."""
+        new = [h for h in holes if missing_ranges(h, asked)]
+        return (new[0][0], new[-1][1]) if new else None
 
     def _last_full_day(
         self, ticker: str, last_bar: Any, interval: Interval, classes: dict[str, str]
@@ -706,9 +740,11 @@ class DataEnsurer:
         if not rows:
             return rows
         if interval.is_intraday:
-            now = self.now()
-            span = interval.to_timedelta()
-            return [r for r in rows if _utc(r.timestamp) + span <= now]
+            # compared as they are: a pandas stamp per bar takes a second
+            # of pure Python on a long series
+            latest = self.now().astimezone(UTC) - interval.to_timedelta()
+            naive = latest.replace(tzinfo=None)
+            return [r for r in rows if r.timestamp <= (latest if r.timestamp.tzinfo else naive)]
         if interval != Interval.DAY_1:
             return rows
         keep = is_final(
@@ -742,7 +778,7 @@ class DataEnsurer:
     ) -> EnsureReport:
         gaps = plan.gaps
         tickers = list(gaps)
-        fetched: dict[str, list[Any]] = {}
+        fetched: dict[str, DayCounts] = {}
         readjusted: dict[str, tuple[date, float]] = {}
         ready = {t: self._final(t, rows, interval, plan) for t, rows in prefetched.items()}
         with ThreadPoolExecutor(
@@ -755,6 +791,10 @@ class DataEnsurer:
                 work=lambda t: self._fetch_ticker(t, plan, interval, readjusted),
                 todo=set(todo),
                 window=self._settings.prefetch_window,
+                bars={
+                    t: _expected_bars(gaps[t], interval, plan.asset_classes.get(t)) for t in todo
+                },
+                max_bars=self._settings.prefetch_bars,
                 fetched=fetched,
             )
             source = _PrefetchedSource(self._source.source_id, prefetcher)
@@ -780,7 +820,7 @@ class DataEnsurer:
         # The pipeline's own per-ticker outcomes (BE-35): a ticker a
         # fallback rescued is not failed, and a failed write is.
         failed = [t for t in tickers if t in set(result.failed)]
-        written = {t: rows for t, rows in fetched.items() if t not in set(failed)}
+        written = {t: days for t, days in fetched.items() if t not in set(failed)}
         self._record_ranges(gaps, written, interval)
         report.readjusted = sorted(t for t in readjusted if t in written)
         self.left = result.left
@@ -803,15 +843,16 @@ class DataEnsurer:
     def _record_ranges(
         self,
         gaps: dict[str, list[DateRange]],
-        fetched: dict[str, list[Any]],
+        fetched: Mapping[str, DayCounts],
         interval: Interval,
     ) -> None:
+        """Log the ranges asked for (``bar_fetch_ranges``), each with the
+        number of bars it brought. ``fetched`` holds the bars per day."""
         cutoff = self.today - timedelta(days=self._settings.settle_days)
         now = datetime.now(UTC).replace(tzinfo=None)
         classes = self._lake.get_asset_classes(list(fetched))
         records = []
-        for ticker, rows in fetched.items():
-            days = [_row_day(r) for r in rows]
+        for ticker, days in fetched.items():
             for since, until in gaps.get(ticker, []):
                 end = until
                 # a session still open is asked for again (BE-23), also
@@ -827,7 +868,7 @@ class DataEnsurer:
                     end = min(end, until)
                 if end < since:
                     continue
-                n = sum(1 for d in days if since <= d <= until)
+                n = sum(count for d, count in days.items() if since <= d <= until)
                 records.append((ticker, str(interval), since, end, self._source.source_id, n, now))
         if records:
             self._lake.con.executemany(
@@ -863,13 +904,29 @@ def _row_day(row: Any) -> date:
     value = getattr(row, "date", None)
     if value is None:
         value = row.timestamp
+    if isinstance(value, datetime):  # pandas stamps too
+        return value.date()
     return value if type(value) is date else pd.Timestamp(value).date()
 
 
+def _expected_bars(gaps: Iterable[DateRange], interval: Interval, asset_class: str | None) -> int:
+    """About how many bars ``gaps`` bring: 8 hours of every weekday, or all
+    day every day for crypto."""
+    days = sum((until - since).days + 1 for since, until in gaps)
+    if asset_class != "crypto":
+        days = days * 5 // 7 + 1
+    if not interval.is_intraday:
+        return days
+    hours = timedelta(hours=24 if asset_class == "crypto" else 8)
+    return days * max(1, hours // interval.to_timedelta())
+
+
 class _Prefetcher:
-    """Fetch ``todo`` tickers on ``pool`` a bounded ``window`` ahead of the
-    writer, which asks for them in ``order``. Successful results are kept
-    in ``fetched`` (ticker -> rows) for the fetch log."""
+    """Fetch ``todo`` tickers on ``pool`` ahead of the writer, which asks for
+    them in ``order``: at most ``window`` tickers, and as many as bring about
+    ``max_bars`` bars together (``bars`` is the estimate per ticker, and one
+    ticker is always fetched ahead). The rows belong to the writer once it
+    has them. ``fetched`` keeps their :data:`DayCounts` for the fetch log."""
 
     def __init__(
         self,
@@ -880,7 +937,9 @@ class _Prefetcher:
         work: Callable[[str], list[Any]],
         todo: set[str],
         window: int,
-        fetched: dict[str, list[Any]],
+        bars: Mapping[str, int],
+        max_bars: int,
+        fetched: dict[str, DayCounts],
     ) -> None:
         self._pool = pool
         self._order = order
@@ -888,6 +947,8 @@ class _Prefetcher:
         self._work = work
         self._todo = todo
         self._window = window
+        self._bars = bars
+        self._max_bars = max_bars
         self._fetched = fetched
         self._futures: dict[str, Future] = {}
         self._position = {t: i for i, t in enumerate(order)}
@@ -900,13 +961,16 @@ class _Prefetcher:
     def _submit_until(self, index: int) -> None:
         while self._next < min(index, len(self._order)):
             t = self._order[self._next]
-            self._next += 1
             if t in self._todo and t not in self._ahead:
+                ahead = sum(self._bars.get(f, 0) for f in self._futures)
+                if self._futures and ahead + self._bars.get(t, 0) > self._max_bars:
+                    return  # goes on when the writer took one
                 self._futures[t] = self._pool.submit(self._work, t)
+            self._next += 1
 
     def get(self, ticker: str) -> list[Any]:
         rows = self._ready.pop(ticker) if ticker in self._ready else self._result(ticker)
-        self._fetched[ticker] = rows
+        self._fetched[ticker] = Counter(map(_row_day, rows))
         return rows
 
     def _result(self, ticker: str) -> list[Any]:
@@ -924,8 +988,7 @@ class _Prefetcher:
             rows = self._pool.submit(self._work, ticker).result()
             self._jumped = at
             return rows
-        if ticker not in self._futures:
-            self._submit_until(at + 1)
+        self._next = max(self._next, at + 1)
         future = self._futures.pop(ticker, None) or self._pool.submit(self._work, ticker)
         try:
             return future.result()

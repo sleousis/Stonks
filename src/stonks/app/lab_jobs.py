@@ -69,6 +69,7 @@ FINISH_NOTICE_KINDS: dict[str, str] = {
     "backtest": "backtest",
     "backup": "backup",
     "calendars_refresh": "calendar update",
+    "factor_rank_test": "rank test",
     "factor_tearsheet": "factor report",
     "factor_values": "factor values",
     "ideas_recheck": "check of the built-in ideas",
@@ -79,6 +80,8 @@ FINISH_NOTICE_KINDS: dict[str, str] = {
     "lab_verify": "check of past results",
     "model_retrain": "model retraining",
     "options_backtest": "options backtest",
+    "ranking_model_train": "ranking model training",
+    "ranking_scores": "ranked list",
     "screen_run": "screen",
     "signal_ic": "signal check",
     "studio_backtest": "Studio backtest",
@@ -112,6 +115,7 @@ _FAILED_PARTS: dict[str, str] = {
     "calendars_refresh": "calendars_failed",
     "ideas_recheck": "failed",
     "model_retrain": "failed",
+    "ranking_model_train": "untrained",
 }
 
 #: What a finished job found. ``incomplete``: not all of the work succeeded. ``ready``: a result with no verdict of its own.

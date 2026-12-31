@@ -49,6 +49,11 @@ SOURCES: tuple[OutsideSource, ...] = (
     ),
     OutsideSource("/api/market", "vendor names", ("name", "sector", "industry")),
     OutsideSource(
+        "/api/market/instruments/{}/filing-text",
+        "a company's own words in a filing",
+        ("text", "heading"),
+    ),
+    OutsideSource(
         "/api/screener", "vendor names and typed labels", ("name", "sector", "screen_name")
     ),
     OutsideSource("/api/insights", "vendor names", ("name", "sector")),
@@ -76,6 +81,8 @@ SOURCES: tuple[OutsideSource, ...] = (
         "names and notes people typed",
         ("name", "description", "hypothesis"),
     ),
+    OutsideSource("/api/factors/rankings", "names people typed", ("name", "strategy_name")),
+    OutsideSource("/api/factors/ranking-models", "names people typed", ("name",)),
     OutsideSource("/api/model-versions", "reasons people typed", ("strategy_name", "reason")),
     OutsideSource("/api/shadow", "names people typed", ("strategy_name",)),
     OutsideSource("/api/ticks", "names people typed", ("strategy_name",)),

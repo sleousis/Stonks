@@ -37,6 +37,11 @@ class MarketCap(ScreenMetric):
     group = "fundamental"
     unit = "money"
     description = "Stored market cap near the date, else price times shares outstanding."
+    direction = -1
+    hypothesis = (
+        "Small companies are researched less and trade less, so they have paid more over long "
+        "spans. Fails for years at a time, and small names cost more to trade."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return data.market_cap
@@ -48,6 +53,11 @@ class PeRatio(ScreenMetric):
     group = "fundamental"
     unit = "ratio"
     description = "Market cap over trailing net income. No value for a loss."
+    direction = -1
+    hypothesis = (
+        "A low price for each unit of profit tends to rise back when the market expected too "
+        "little. Fails when profits are about to fall."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return _ratio(data.market_cap, _reported(data, data.income, "net_income"))
@@ -59,6 +69,11 @@ class PbRatio(ScreenMetric):
     group = "fundamental"
     unit = "ratio"
     description = "Market cap over shareholders' equity. No value for negative equity."
+    direction = -1
+    hypothesis = (
+        "Companies priced low against their book value have earned more on average, for "
+        "bearing distress risk. Fails when value lies outside the balance sheet."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return _ratio(data.market_cap, _reported(data, data.balance, "total_stockholder_equity"))
@@ -70,6 +85,11 @@ class PsRatio(ScreenMetric):
     group = "fundamental"
     unit = "ratio"
     description = "Market cap over trailing revenue."
+    direction = -1
+    hypothesis = (
+        "A low price for each unit of sales leaves room for margins to recover. Fails for "
+        "businesses that never turn sales into profit."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return _ratio(data.market_cap, _reported(data, data.income, "revenue"))
@@ -81,6 +101,10 @@ class DividendYield(ScreenMetric):
     group = "fundamental"
     unit = "percent"
     description = "Dividends with an ex date in the last year over the last close."
+    hypothesis = (
+        "A high payout from a low price is a sign of value and of discipline with cash. Fails "
+        "when the price fell because a cut is coming."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return _ratio(data.dividends_ttm, data.last_close)
@@ -92,6 +116,10 @@ class NetMargin(ScreenMetric):
     group = "fundamental"
     unit = "percent"
     description = "Trailing net income over trailing revenue."
+    hypothesis = (
+        "Companies that keep more of each sale have pricing power, and profits like that last "
+        "longer than prices assume. Fails when margins are at a peak."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return _ratio(data.column(data.income, "net_income"), data.column(data.income, "revenue"))
@@ -103,6 +131,10 @@ class ReturnOnEquity(ScreenMetric):
     group = "fundamental"
     unit = "percent"
     description = "Trailing net income over shareholders' equity."
+    hypothesis = (
+        "High profit on owners' money lasts longer than the market expects. Fails when debt, "
+        "not the business, makes it high."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return _ratio(
@@ -117,6 +149,11 @@ class DebtToEquity(ScreenMetric):
     group = "fundamental"
     unit = "ratio"
     description = "Total debt over shareholders' equity."
+    direction = -1
+    hypothesis = (
+        "Companies with little debt survive bad years better than their price suggests. Fails "
+        "in strong markets that reward borrowing."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return _ratio(
@@ -131,6 +168,10 @@ class RevenueGrowth(ScreenMetric):
     group = "fundamental"
     unit = "percent"
     description = "Trailing revenue against the twelve months before."
+    hypothesis = (
+        "Fast sales growth often comes before profit growth that prices do not hold yet. "
+        "Fails when everybody already pays for the growth."
+    )
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         now = data.column(data.income, "revenue")

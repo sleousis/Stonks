@@ -3,9 +3,11 @@ import {
   Component,
   computed,
   inject,
+  input,
   resource,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { BriefingsService } from '../../api/briefings.service';
 import type { BriefingPrefsView } from '../../api/models';
@@ -38,7 +40,7 @@ export const BRIEFING_KINDS: readonly { value: Kind; label: string; help: string
 @Component({
   selector: 'app-briefing-prefs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, LoadingState, PermissionNote, TranslatePipe],
+  imports: [ErrorState, LoadingState, PermissionNote, RouterLink, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="briefings-title">
       <div class="panel-head">
@@ -76,6 +78,9 @@ export const BRIEFING_KINDS: readonly { value: Kind; label: string; help: string
                 <span class="muted"> {{ k.help | t }}</span>
               </span>
             </label>
+          }
+          @if (!onTasksPage()) {
+            <a routerLink="/assistant/tasks">{{ 'Set up questions of your own' | t }}</a>
           }
           @if (!canSave()) {
             <app-permission-note permission="notifications.manage" />
@@ -119,6 +124,9 @@ export class BriefingPrefs {
   private readonly api = inject(BriefingsService);
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
+
+  /** On the tasks page itself, no link to it. */
+  readonly onTasksPage = input(false);
 
   protected readonly kinds = BRIEFING_KINDS;
   protected readonly prefs = resource({ loader: () => this.api.prefs() });

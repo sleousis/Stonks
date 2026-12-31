@@ -23,6 +23,7 @@ from stonks.production.live.path import real_money_path
 from stonks.production.live.path_dates import PathTimeline, StrategyPaper
 from stonks.production.live.settings import StageGateSettings
 from stonks.scheduling.calendar import get_calendar
+from tests.paper_seed import seed_paper_days
 
 PF = "pf_default"
 TODAY = date(2026, 12, 18)
@@ -39,10 +40,11 @@ def _follow(state, *, days=20, status="shadow", sid="mom"):
     )
     state.execute(
         "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
-        " paper_days_completed, created_at, updated_at) SELECT ?, owner_id, ?, id, 'paper',"
-        " 1.0, ?, 'x', 'x' FROM portfolios WHERE id = ?",
-        [f"sub_{sid}", sid, days, PF],
+        " created_at, updated_at) SELECT ?, owner_id, ?, id, 'paper',"
+        " 1.0, 'x', 'x' FROM portfolios WHERE id = ?",
+        [f"sub_{sid}", sid, PF],
     )
+    seed_paper_days(state, f"sub_{sid}", days, PF)
 
 
 def _path(state, *, timeline=None, steps=()):

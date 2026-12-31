@@ -6,9 +6,11 @@ import {
   inject,
   input,
   linkedSignal,
+  output,
   resource,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { LabService } from '../../../api/lab.service';
 import type { FactorView, LabRunView, UniverseView, WatchlistView } from '../../../api/models';
@@ -19,7 +21,8 @@ import { JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { LabRunResultView } from '../../../shared/lab-results/lab-run-result';
+import { LabRunResultView, heldUp } from '../../../shared/lab-results/lab-run-result';
+import { strategyDisplayName } from '../../../shared/strategy-names';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
@@ -48,8 +51,8 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
 /**
  * Tests a factor as a strategy: the `factor` strategy holds the top slice
  * of the names by the factor, rebalanced on month ends. The factor stays
- * fixed while the lab tunes the slice and runs a survival suite. Nothing
- * starts paper trading from here.
+ * fixed while the lab tunes the slice and runs a survival suite. A run that
+ * holds up can go on trial from its result, and only when a person asks.
  */
 @Component({
   selector: 'app-factor-lab-run',
@@ -62,6 +65,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
     ErrorState,
     LoadingState,
     LockboxNote,
+    RouterLink,
     SharedHistoryNote,
     TranslatePipe,
   ],
@@ -172,6 +176,27 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
           <span class="hint" id="fr-hypothesis-hint">{{ hypothesisHint() }}</span>
         }
       </div>
+      <div class="field">
+        <label for="fr-premortem">{{ 'What could go wrong' | t }}</label>
+        <textarea
+          id="fr-premortem"
+          class="input"
+          rows="2"
+          maxlength="4000"
+          [placeholder]="'How will it fail? e.g. stops working when volatility is low.' | t"
+          aria-describedby="fr-premortem-hint"
+          [value]="f.premortem"
+          [attr.aria-invalid]="!!errors()['premortem']"
+          (input)="patch({ premortem: $any($event.target).value })"
+        ></textarea>
+        @if (errors()['premortem']; as e) {
+          <span class="error" id="fr-premortem-hint">{{ e }}</span>
+        } @else {
+          <span class="hint" id="fr-premortem-hint">{{
+            'Write it before the run. A strategy without it cannot go on trial afterwards.' | t
+          }}</span>
+        }
+      </div>
       <div class="actions">
         @if (canRun()) {
           <button class="btn btn-primary" type="submit" [disabled]="starting() || !factor()">
@@ -196,7 +221,85 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
       } @else if (run.loading()) {
         <app-loading-state [label]="'Loading the lab run result' | t" [rows]="6" />
       } @else if (run.result(); as r) {
-        <app-lab-run-result [result]="r" />
+        <app-lab-run-result [result]="r">
+          @if (next(); as n) {
+            <div
+              next-step
+              class="next-step callout"
+              role="region"
+              [attr.aria-label]="'Next step' | t"
+            >
+              @switch (n.kind) {
+                @case ('paper') {
+                  <p>
+                    <strong>{{ 'It passed and is on trial' | t }}</strong>
+                    {{ 'as {name}.' | t: { name: displayName(n.strategyId) } }}
+                    {{
+                      'Stonks tests it on paper at every trading run. Follow it to trade it in your own paper portfolio or to get its signals.'
+                        | t
+                    }}
+                  </p>
+                  <div class="actions">
+                    <a
+                      class="btn btn-primary"
+                      [routerLink]="['/strategies', n.strategyId]"
+                      fragment="follow-title"
+                      >{{ 'Follow on paper' | t }}</a
+                    >
+                    <a class="btn" [routerLink]="['/strategies', n.strategyId]">{{
+                      'Open strategy' | t
+                    }}</a>
+                  </div>
+                }
+                @case ('register') {
+                  <p>
+                    {{
+                      'Put it on trial as it is, with no new run. Stonks tests it on paper at every trading run and places no real orders.'
+                        | t
+                    }}
+                    @if (name()) {
+                      {{
+                        'Other people on this Stonks can open the strategy and see its factors and weights.'
+                          | t
+                      }}
+                    }
+                  </p>
+                  @if (canRun()) {
+                    <div class="actions">
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        [disabled]="registering()"
+                        [attr.aria-busy]="registering()"
+                        (click)="putOnTrial()"
+                      >
+                        {{ 'Put it on trial' | t }}
+                      </button>
+                    </div>
+                  } @else {
+                    <app-permission-note permission="lab.run" instead />
+                  }
+                }
+                @case ('passed') {
+                  <p>
+                    {{
+                      'It held up. To put it on trial, fill in What could go wrong above and run it once more: the reasons must be written before the result.'
+                        | t
+                    }}
+                  </p>
+                }
+                @case ('failed') {
+                  <p>
+                    {{
+                      'Change the factors, names or window and test again. Loosening a test until it passes is how overfitting sneaks in.'
+                        | t
+                    }}
+                  </p>
+                }
+              }
+            </div>
+          }
+        </app-lab-run-result>
       }
     }
   `,
@@ -232,6 +335,14 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
         }
       }
     }
+    .next-step {
+      display: grid;
+      gap: var(--space-3);
+      p {
+        max-width: 75ch;
+        margin: 0;
+      }
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -248,8 +359,12 @@ export class FactorLabRun {
   private readonly toasts = inject(ToastService);
   protected readonly lockbox = inject(LabLockboxState);
 
-  /** A library id or a checked formula. */
+  /** A library id, a checked formula or a ranking's version (`rks_...@3`). */
   readonly factor = input.required<string>();
+  /** The ranking's name, when the factor is one. */
+  readonly name = input('');
+  /** The strategy went on trial. */
+  readonly registered = output<string>();
   /** The library factor, when it is one: its hypothesis starts the form. */
   readonly info = input<FactorView | null>(null);
   readonly universes = input<readonly UniverseView[]>([]);
@@ -292,7 +407,9 @@ export class FactorLabRun {
   protected readonly hypothesisHint = computed(() =>
     this.info()
       ? t('The factor’s own reason, recorded with the run. Edit it to say what you expect.')
-      : t('A formula has no reason of its own. Write one before you test it.'),
+      : this.name()
+        ? t('Say why the names it puts first should earn more. It is kept with the run.')
+        : t('A formula has no reason of its own. Write one before you test it.'),
   );
 
   /** The `factor` strategy's class, from the catalog when it loads. */
@@ -307,6 +424,36 @@ export class FactorLabRun {
     inject(DestroyRef),
     (id) => this.lab.labRunResult(id),
   );
+
+  protected readonly displayName = strategyDisplayName;
+  protected readonly registering = signal(false);
+  /** What to do with a finished run: follow it, put it on trial, or change it. */
+  protected readonly next = computed(() => {
+    const r = this.run.result();
+    if (!r) return null;
+    if (r.registered_strategy_id)
+      return { kind: 'paper', strategyId: r.registered_strategy_id } as const;
+    if (!heldUp(r)) return { kind: 'failed' } as const;
+    return { kind: r.fitted_sha256 ? 'register' : 'passed' } as const;
+  });
+
+  /** Puts the finished run's strategy on trial as it is (REQ-LAB-XAREA-7). */
+  protected async putOnTrial(): Promise<void> {
+    const jobId = this.run.jobId();
+    if (!jobId || this.registering()) return;
+    this.registering.set(true);
+    try {
+      const result = await this.lab.registerLabRun(jobId);
+      if (this.run.jobId() !== jobId) return;
+      this.run.result.set(result);
+      if (result.registered_strategy_id) this.registered.emit(result.registered_strategy_id);
+      this.toasts.success(t('It passed and is on trial'));
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.registering.set(false);
+    }
+  }
 
   protected patch(p: Partial<FactorRunForm>): void {
     this.form.update((f) => ({ ...f, ...p }));
@@ -351,6 +498,7 @@ export class FactorLabRun {
   }
 
   private shortName(): string {
+    if (this.name()) return this.name();
     const f = this.factor();
     return f.length > 40 ? t('this formula') : f;
   }

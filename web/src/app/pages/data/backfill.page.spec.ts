@@ -304,7 +304,7 @@ describe('BackfillPage', () => {
     expect(el.textContent).toContain('Could not load the backfill');
   });
 
-  it('sits under Data with the Prices, Backfill and Data quality tabs', async () => {
+  it('sits under Data with the tabs of Data', async () => {
     await render();
     const tabs = [...el.querySelectorAll('app-data-tabs a')].map((a) => [
       a.textContent?.trim(),
@@ -314,6 +314,7 @@ describe('BackfillPage', () => {
       ['Prices', '/data'],
       ['Backfill', '/data/backfill'],
       ['Data quality', '/ops/data-quality'],
+      ['Filing review', '/data/filing-review'],
     ]);
   });
   it('shows the live progress of the running phase when the server sends it', async () => {

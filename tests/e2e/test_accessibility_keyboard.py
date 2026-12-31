@@ -18,11 +18,11 @@ from tests.e2e import a11y
 from tests.e2e.stack import Stack
 from tests.e2e.test_accessibility import (
     ADMIN_PAGES,
-    LIVE_PATHS,
     SIGNED_OUT_PAGES,
     _expect_live_settings_refusals,
     _settle,
     _trader_pages,
+    is_live,
     report,
 )
 from tests.e2e.test_journeys_money_keys import _FOCUSED, _tab_to, _tab_to_field
@@ -41,7 +41,7 @@ def _walk(visit, pages, who: str) -> dict[str, list[str]]:
         page = visit.go(path)
         expect(page.get_by_role("heading", level=1)).to_be_visible()
         _settle(page, path)
-        if path.startswith(LIVE_PATHS):
+        if is_live(path):
             # The composer takes focus when the chat opens. Walk after that.
             expect(page.locator("app-assistant-page textarea:focus")).to_be_visible()
         if problems := a11y.keyboard_walk(page):

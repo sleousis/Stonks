@@ -91,6 +91,18 @@ def slot_of(
     return _digest([token, list(universe), window_, interval, extra, ENGINE_VERSION, source_hash()])
 
 
+#: Tables with no ticker: every row may feed every name.
+SHARED_TABLES = frozenset({"fx_rates"})
+
+
+#: Tables a point-in-time read of a statement table also draws on: its
+#: versions, and the SEC figures that take the vendor's place.
+_BEHIND = {
+    name: (f"{name}_versions", "filed_fact_versions")
+    for name in ("income_statement", "balance_sheet", "cash_flow_statement")
+}
+
+
 def data_fingerprint(
     lake: Any,
     tickers: Sequence[str],
@@ -104,7 +116,8 @@ def data_fingerprint(
     """A digest of the rows a panel reads, or ``None`` when ``lake`` cannot
     run the checksum queries (a point-in-time view, a test double): then the
     panel is not cached. ``tables`` are extra lake tables with a ``ticker``
-    column the factor reads (statements, share counts)."""
+    column the factor reads (statements, share counts), or
+    :data:`SHARED_TABLES`."""
     if isinstance(lake, PointInTimeLake) or not callable(getattr(lake, "sql", None)):
         return None
     sql: Callable[..., pd.DataFrame] = lake.sql
@@ -120,11 +133,12 @@ def data_fingerprint(
         parts: list[Any] = [[int(bars["n"].iloc[0]), str(bars["h"].iloc[0])]]
         if callable(getattr(lake, "get_corporate_actions", None)):
             parts.append(_frame_digest(lake.get_corporate_actions(tickers)))
-        for table in tables:
-            row = sql(
-                f"SELECT COUNT(*) AS n, COALESCE(SUM(hash(t)), 0) AS h FROM {table} t "
-                "WHERE ticker = ANY(?)",
-                [tickers],
+        for table in dict.fromkeys(b for t in tables for b in (t, *_BEHIND.get(t, ()))):
+            every = f"SELECT COUNT(*) AS n, COALESCE(SUM(hash(t)), 0) AS h FROM {table} t"
+            row = (
+                sql(every)
+                if table in SHARED_TABLES
+                else sql(f"{every} WHERE ticker = ANY(?)", [tickers])
             )
             parts.append([table, int(row["n"].iloc[0]), str(row["h"].iloc[0])])
     except Exception as exc:  # a missing table or a lake without bars

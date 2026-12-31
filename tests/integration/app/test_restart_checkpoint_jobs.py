@@ -303,3 +303,69 @@ def test_a_sweep_goes_on_with_the_combinations_left(serial, seeded, monkeypatch)
     finally:
         fresh.shutdown()
     assert _crash_records(serial) == 0
+
+
+# ---- a universe ensure that failed (REQ-DATA-ENS-13) --------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("failing", "status"), [(TICKERS, "failed"), (TICKERS[1:], "succeeded")], ids=["all", "some"]
+)
+def test_a_universe_ensure_that_failed_for_every_ticker_is_a_failed_job(
+    settings, seeded, monkeypatch, failing, status
+):
+    from stonks.ingest.sources.base import DataSourceError
+
+    source = BlockingSource(TICKERS, hold="")
+    fetch = source.fetch_prices
+
+    def refuse(ticker, since=None, until=None):
+        if ticker in failing:
+            raise DataSourceError("422 for /api/eod")
+        return fetch(ticker, since, until)
+
+    monkeypatch.setattr(source, "fetch_prices", refuse)
+    svc = _fresh(settings, source)
+    try:
+        svc.universes.create(UniverseCreate(id="three", kind="list", spec={"tickers": TICKERS}))
+        svc.universes.refresh("three")
+        request = EnsureDataRequest(start=date(2026, 4, 1), end=date(2026, 4, 1))
+        job = svc.universes.submit_ensure("three", request)
+        assert wait_until(lambda: svc.runner.store.get(job.id).is_terminal, WAIT)
+        done = svc.runner.store.get(job.id)
+        assert done.status == status
+        # the counts stay readable either way
+        assert done.result["tickers_failed"] == len(failing)
+        if status == "succeeded":
+            assert (done.error, done.result["tickers_fetched"]) == (None, 1)
+        else:
+            assert done.error.startswith("The data provider could not supply 3 of 3 items.")
+            assert "422" in done.error_detail
+    finally:
+        svc.shutdown()
+
+
+def test_an_ensure_whose_rest_failed_after_a_restart_keeps_its_first_part(settings, seeded):
+    """The tickers fetched before the restart count: partly failed, not failed."""
+    from stonks.ingest.sources.base import DataSourceError
+
+    source = BlockingSource(TICKERS, hold="AAA.US")
+    svc = _fresh(settings, source)
+    svc.universes.create(UniverseCreate(id="three", kind="list", spec={"tickers": TICKERS}))
+    svc.universes.refresh("three")
+    job = svc.universes.submit_ensure(
+        "three", EnsureDataRequest(start=date(2026, 4, 1), end=date(2026, 4, 1))
+    )
+    assert source.waiting.wait(WAIT)
+    _park(svc, source.release.set)
+
+    class Down(BlockingSource):
+        def fetch_prices(self, ticker, since=None, until=None):  # type: ignore[override]
+            raise DataSourceError("422 for /api/eod")
+
+    fresh = _exit_and_restart(svc, settings, Down(TICKERS, hold=""))
+    try:
+        report = _ended(fresh, job.id).result
+        assert (report["tickers_fetched"], report["tickers_failed"]) == (1, 2)
+    finally:
+        fresh.shutdown()

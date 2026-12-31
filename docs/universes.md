@@ -151,6 +151,13 @@ Names, descriptions and files come from people, so they are plain text: a name i
 4. It fetches the gaps on a thread pool, with one rate limiter per source.
 5. On a paid plan, an exchange that misses the same few days is fetched with one bulk call a day. If that fails it falls back to one call per ticker. A name that misses more days than a bulk run covers, such as a dead name, is fetched on its own and the rest still use bulk.
 6. One thread writes everything through the ingest pipeline, with quality checks and one `ingest_runs` row. A failing ticker is logged and skipped. When the pipeline has a fallback source, it asks the fallback only for that ticker's own gaps, plus the overlap below.
+7. The bars of a ticker leave memory once they are stored. Only the number of bars per day is kept, for `bar_fetch_ranges`.
+
+A universe ensure job where every ticker failed ends as `failed` with a plain sentence, and keeps its counts. When some tickers were fetched or were up to date, it ends as `succeeded` and the report counts the failed ones. `stonks universe ensure` exits 1 in the first case.
+
+### Holes in intraday bars
+
+An intraday update that fails part way keeps what it stored. When newer bars were already there, a hole stays between the two. The ensurer looks for stretches of more than 7 days without a bar between the first and the last stored one. It asks for one range from the first to the last such stretch, and logs it, so a thinly traded name is asked about once. Shorter holes, and holes inside daily bars, are not looked for.
 
 ### Adjusted prices stay on one basis
 
@@ -180,7 +187,8 @@ Intraday bars follow the same idea. The ensurer stores only bars that are comple
 | `plans` | `eodhd = "free"` | Data plan per source. It sets the history, intraday and bulk limits. |
 | `bulk` | false | One bulk call per exchange and day, on plans that allow it |
 | `bulk_max_days`, `bulk_min_tickers` | 5, 20 | When bulk is worth it |
-| `prefetch_window` | 64 | Fetches kept ahead of the writer |
+| `prefetch_window` | 64 | Tickers fetched ahead of the writer |
+| `prefetch_bars` | 500000 | About how many bars are fetched ahead of the writer. It bounds memory: a bar takes over 1 KB. One ticker is always fetched ahead. |
 | `settle_days` | 14 | Empty answers this recent are asked again |
 
 `[production].universe` is a ticker list or a universe id:
@@ -265,7 +273,7 @@ Funds and ETFs are equities, because the asset classes are a closed set (`equity
 
 `traded_value_median_20d` is the median day of close times volume over the last 20 sessions, so one block trade cannot make a thin name look liquid. With `base_currency` set, every money metric compares in that currency at the rate known on the date. A rule universe with `"base_currency": "EUR"` and filters on `price`, `market_cap` and `traded_value_median_20d` keeps only the names above those floors in euro on each rebalance date, before any ranking reads it.
 
-`GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`. Any factor of the factor library is a metric too, as `factor:<id>` (`factor:ROC20`), valued as the factor is at the close of the screen date.
+`GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`. Any factor of the factor library is a metric too, as `factor:<id>` (`factor:ROC20`), valued as the factor is at the close of the screen date. So is a ranking of yours, as `factor:rks_1a2b3c`: the saved screen keeps the version it was saved with ([factors](factors.md#use-a-ranking-by-its-id)).
 
 The sector filter uses the sector Stonks knew on the screen date (`instrument_sector_versions`), not today's label. With a base currency, `min_price` and `min_adv` compare in it too, at the FX rate known on the date.
 
