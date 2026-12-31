@@ -278,10 +278,12 @@ from stonks.strategies.soft_fail import ScoreFailure, TickerScorer
 if TYPE_CHECKING:
     # The pipeline imports ``stonks.config``, which imports the lab and so
     # this module: it is imported where it runs, never at import time.
+    from stonks.backtest.history import VolTable
     from stonks.config import RiskPolicy
     from stonks.fx.book import BookFx
     from stonks.portfolio.base import TargetBook
     from stonks.portfolio.pipeline import ConstructionSettings
+    from stonks.production.risk import EntryDates
     from stonks.strategies.block import BlockLookup
     from stonks.universes.member_series import ReusedSpan
 
@@ -446,6 +448,11 @@ class Backtester:
         self._open_lots = OpenLots()
         self._membership: MemberSpans | None = None
         self._raw_closes: dict[str, dict[date, float]] = {}
+        #: The volatilities of every day of the run, made on first use.
+        self._vols: VolTable | None = None
+        #: Entry dates of the fills counted so far (:meth:`_entry_dates_now`).
+        self._entry_dates: EntryDates | None = None
+        self._fills_dated = 0
         # P14: each ticker's ``instruments.delisted_date`` and the tickers
         # already settled as delisted in this run
         self._delisted_on: dict[str, date] = {}
@@ -488,6 +495,7 @@ class Backtester:
         self._scorers = [TickerScorer(s) for s in self._strategies]
         self._equity, self._attribution, self._fill_owner, self._fill_seq = [], {}, {}, 0
         self._open_lots = OpenLots()
+        self._entry_dates, self._fills_dated = None, 0
         self._decided_day = self._decided_before = None
         self._pit = PitSession(
             self._lake, listed=self._config.listed_tickers, traded=self._config.universe
@@ -517,6 +525,7 @@ class Backtester:
             bars_by_ts, asset_classes = self._load_bars(spec)
             self._asset_classes = asset_classes
             self._history = self._load_history(bars_by_ts)
+            self._vols = None
             self._broker.set_asset_classes(asset_classes)
             self._membership = self._load_membership()
             self._blocks = self._load_blocks(list(bars_by_ts))
@@ -1209,9 +1218,7 @@ class Backtester:
             BookInput,
             MarketView,
             build_orders,
-            vols_from_history,
         )
-        from stonks.production.risk import entry_dates_from_fills
         from stonks.production.rules import RiskContext
         from stonks.production.rules.style_exposure import wants_exposures
 
@@ -1246,7 +1253,7 @@ class Backtester:
             as_of=as_of,
             prices=prices if fx is None else native,
             asset_classes=self._asset_classes,
-            vols_annual={} if construction.is_single_winner else vols_from_history(history),
+            vols_annual={} if construction.is_single_winner else self._vols_on(as_of),
         )
         if fx is not None:
             # the pipeline converts, as it does for a live book
@@ -1274,10 +1281,7 @@ class Backtester:
                 policy=policy,
                 history=history,
                 equity_curve=[(ts.date(), value) for ts, value in self._equity],
-                entry_dates=entry_dates_from_fills(
-                    (f.ticker, f.side, f.quantity, as_datetime(f.filled_at).date())
-                    for f in getattr(self._broker, "fills", ())
-                ),
+                entry_dates=self._entry_dates_now(),
                 allow_short=self._config.allow_short,
                 margin=getattr(self._broker, "margin", None),
                 borrow=getattr(self._broker, "borrow", None),
@@ -1406,21 +1410,40 @@ class Backtester:
                 ) * self.money.units.scale(row.ticker)
         return out
 
-    def _history_until(self, as_of: datetime) -> dict[str, pd.DataFrame]:
-        """History a decision at ``as_of`` may see: daily bars dated on or
-        before its day for a daily run (the bar closed at the decision),
-        strictly before it for intraday runs (today's daily bar is not
-        complete yet)."""
-        last = as_of.date()
-        if self._config.interval != Interval.DAY_1:
-            last -= timedelta(days=1)
-        cutoff = pd.Timestamp(last)
-        out: dict[str, pd.DataFrame] = {}
-        for ticker, frame in self._history.items():
-            visible = frame.loc[:cutoff].tail(self._config.history_bars)
-            if not visible.empty:
-                out[ticker] = self._rebased(ticker, visible)
-        return out
+    def _entry_dates_now(self) -> dict[str, date]:
+        """When each open position was opened, from the broker's fills. Only
+        the fills since the last decision are new."""
+        from stonks.production.risk import EntryDates
+
+        dates = self._entry_dates = self._entry_dates or EntryDates()
+        fills = getattr(self._broker, "fills", ())
+        for f in fills[self._fills_dated :]:
+            dates.add(f.ticker, f.side, f.quantity, as_datetime(f.filled_at).date())
+        self._fills_dated = len(fills)
+        return dict(dates.open)
+
+    def _last_day(self, as_of: datetime) -> date:
+        """The last daily bar a decision at ``as_of`` may see: its day for a
+        daily run (the bar closed at the decision), the day before for
+        intraday runs (today's daily bar is not complete yet)."""
+        day = as_of.date()
+        return day if self._config.interval == Interval.DAY_1 else day - timedelta(days=1)
+
+    def _vols_on(self, as_of: datetime) -> dict[str, float]:
+        from stonks.backtest.history import VolTable
+
+        if self._vols is None:
+            self._vols = VolTable(self._history, self._config.history_bars)
+        return self._vols.on(self._last_day(as_of))
+
+    def _history_until(self, as_of: datetime) -> Mapping[str, pd.DataFrame]:
+        """History a decision at ``as_of`` may see (:meth:`_last_day`), each
+        name's bars cut when a risk rule reads them."""
+        from stonks.backtest.history import VisibleHistory
+
+        return VisibleHistory(
+            self._history, self._last_day(as_of), self._config.history_bars, self._rebased
+        )
 
     def _rebased(self, ticker: str, frame: pd.DataFrame) -> pd.DataFrame:
         """``frame`` scaled so its last close is that day's raw close: any

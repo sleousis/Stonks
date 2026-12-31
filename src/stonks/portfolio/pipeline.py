@@ -362,11 +362,16 @@ def _risk(
     )
 
 
+#: The volatility every sizing reads: EWMA span in bars, and bars in a year.
+VOL_SPAN = 35
+VOL_PERIODS_PER_YEAR = 252.0
+
+
 def vols_from_history(
     history: Mapping[str, pd.DataFrame],
     *,
-    span: int = 35,
-    periods_per_year: float = 252.0,
+    span: int = VOL_SPAN,
+    periods_per_year: float = VOL_PERIODS_PER_YEAR,
 ) -> dict[str, float]:
     """Annualised EWMA sigma of daily close-to-close returns per ticker,
     from each frame's last row (tickers without enough bars are left out).
