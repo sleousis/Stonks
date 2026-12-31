@@ -27,6 +27,7 @@ AT = datetime(2026, 12, 18, 5, 30, tzinfo=UTC)
 
 class FakeEstimates:
     source_id = "fake"
+    serves_parts = frozenset({"profile"})
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, tuple[str, ...]]] = []

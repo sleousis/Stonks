@@ -82,6 +82,7 @@ WarningCode = Literal[
     "stale_bulk_day",
     "schema_drift",
     "volume_drop",
+    "not_served",
 ]
 WARNING_CODES: tuple[str, ...] = WarningCode.__args__  # type: ignore[attr-defined]
 

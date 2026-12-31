@@ -87,6 +87,7 @@ from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, E
 from stonks.ingest.ensure_settings import EodhdCallCosts
 from stonks.ingest.key_refusals import key_fingerprint
 from stonks.ingest.metadata_bundle import (
+    COMPANY_PARTS,
     METADATA_PARTS,
     CompanyData,
     CompanyPart,
@@ -2239,6 +2240,7 @@ _ALWAYS_NAMED: frozenset[CompanyPart] = frozenset({"dividends", "splits"})
 class EodhdDataSource(DataSource):
     source_id = "eodhd"
     statement_terms = "owner_plan"
+    serves_parts = frozenset(COMPANY_PARTS)
 
     def __init__(
         self,
