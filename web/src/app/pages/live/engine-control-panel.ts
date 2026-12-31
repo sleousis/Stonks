@@ -161,8 +161,10 @@ type Action = 'start' | 'stop';
     </app-sheet>
   `,
   styles: `
+    /* It stands below the page's section stack, so it brings the gap itself. */
     :host {
       display: block;
+      margin-top: var(--section-gap);
     }
     .figures {
       display: grid;
