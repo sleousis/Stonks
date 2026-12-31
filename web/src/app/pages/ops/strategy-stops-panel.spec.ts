@@ -71,7 +71,8 @@ describe('StrategyStopsPanel', () => {
     }
   }
 
-  beforeEach(async () => {
+  /** The panel with both reads still on their way. */
+  async function open(): Promise<void> {
     confirm = vi.fn().mockResolvedValue(true);
     confirmWithReason = vi.fn().mockResolvedValue('Fills look fine');
     ensure = vi.fn().mockResolvedValue(true);
@@ -99,16 +100,95 @@ describe('StrategyStopsPanel', () => {
     fixture = TestBed.createComponent(StrategyStopsPanel);
     el = fixture.nativeElement;
     fixture.detectChanges();
-    (await nextRequest(http, '/api/halts/strategy-stops')).flush(page([STOP]));
+  }
+
+  async function answerStops(stops: StrategyStopView[] = [STOP]): Promise<void> {
+    (await nextRequest(http, '/api/halts/strategy-stops')).flush(page(stops));
+    await settle();
+  }
+
+  async function answerFollows(): Promise<void> {
     (await nextRequest(http, '/api/subscriptions')).flush(
       page([follow({}), follow({ id: 's2', portfolio_id: 'pf_live' })]),
     );
     await settle();
-  });
+  }
+
+  async function fail(path: string): Promise<void> {
+    (await nextRequest(http, path)).flush(
+      { title: 'x', status: 503, detail: 'The database is busy.' },
+      { status: 503, statusText: 'Unavailable' },
+    );
+    await settle();
+  }
+
+  async function render(): Promise<void> {
+    await open();
+    await answerStops();
+    await answerFollows();
+  }
+
+  function retry(): void {
+    el.querySelector<HTMLButtonElement>('app-error-state button')!.click();
+    fixture.detectChanges();
+  }
 
   afterEach(() => http.verify());
 
-  it('lists a stop by names, never ids, with the LIVE stamp', () => {
+  it('says the stopped strategies could not load, with a retry, never that there are none', async () => {
+    await open();
+    await answerFollows();
+    await fail('/api/halts/strategy-stops');
+    expect(el.querySelector('app-error-state')!.textContent).toContain(
+      'Could not load the stopped strategies',
+    );
+    expect(el.textContent).not.toContain('No strategy is stopped.');
+    // A strategy can still be stopped while the list is out.
+    expect(el.querySelector('#stop-strategy')).not.toBeNull();
+    retry();
+    await answerStops();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('[aria-label="Stopped strategies"]')!.textContent).toContain(
+      'Momentum',
+    );
+  });
+
+  it('says no strategy is stopped only once the list has answered', async () => {
+    await open();
+    await answerFollows();
+    expect(el.textContent).toContain('Loading the stopped strategies');
+    expect(el.textContent).not.toContain('No strategy is stopped.');
+    await answerStops([]);
+    expect(el.textContent).not.toContain('Loading the stopped strategies');
+    expect(el.textContent).toContain('No strategy is stopped.');
+  });
+
+  it('never says you follow nothing when that read failed', async () => {
+    await open();
+    await answerStops([]);
+    expect(el.textContent).not.toContain('You follow no strategy that places orders.');
+    await fail('/api/subscriptions');
+    expect(el.textContent).not.toContain('You follow no strategy that places orders.');
+    expect(el.querySelector('app-error-state')!.textContent).toContain(
+      'Could not load the strategies you follow',
+    );
+    retry();
+    (await nextRequest(http, '/api/subscriptions')).flush(page([]));
+    await settle();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.textContent).toContain('You follow no strategy that places orders.');
+  });
+
+  it('keeps Resume on a stopped strategy when the follows could not load', async () => {
+    await open();
+    await answerStops();
+    await fail('/api/subscriptions');
+    const list = el.querySelector('[aria-label="Stopped strategies"]')!;
+    expect(list.querySelector('button')!.textContent).toContain('Resume');
+  });
+
+  it('lists a stop by names, never ids, with the LIVE stamp', async () => {
+    await render();
     const list = el.querySelector('[aria-label="Stopped strategies"]')!;
     expect(list.textContent).toContain('Momentum');
     expect(list.textContent).toContain('Live book');
@@ -117,6 +197,7 @@ describe('StrategyStopsPanel', () => {
   });
 
   it('stops a strategy in one portfolio after a reason and a confirm (PORT5)', async () => {
+    await render();
     const where = el.querySelector<HTMLSelectElement>('#stop-where')!;
     where.value = 'pf_paper';
     where.dispatchEvent(new Event('change'));
@@ -138,6 +219,7 @@ describe('StrategyStopsPanel', () => {
   });
 
   it('sends nothing without a reason', async () => {
+    await render();
     el.querySelector<HTMLFormElement>('.stop-form')!.dispatchEvent(new Event('submit'));
     await settle();
     expect(confirm).not.toHaveBeenCalled();
@@ -148,6 +230,7 @@ describe('StrategyStopsPanel', () => {
   });
 
   it('resumes a real-money stop only after a fresh code', async () => {
+    await render();
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!.click();
     const post = await nextRequest(http, '/api/halts/strategy-stops/4/resume', 'POST');
     expect(ensure).toHaveBeenCalled();
@@ -158,6 +241,7 @@ describe('StrategyStopsPanel', () => {
   });
 
   it('a stop made elsewhere shows within seconds (REQ-QUAL-LIFT-5)', async () => {
+    await render();
     serverSaysMoved('halts');
     await settle();
     (await nextRequest(http, '/api/halts/strategy-stops')).flush(page([]));
@@ -166,6 +250,7 @@ describe('StrategyStopsPanel', () => {
   });
 
   it('keeps the picked strategy when the follows are read again', async () => {
+    await render();
     const reversal = follow({ id: 's3', strategy_id: 'reversal', strategy_name: 'Reversal' });
     const again = async (items: SubscriptionView[]) => {
       serverSaysMoved('follows');
