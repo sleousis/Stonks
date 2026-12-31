@@ -8,21 +8,22 @@ noisy run makes entirely different trades. The level correlation is still
 reported as ``level_correlation_min``. A pair of runs with no return
 variance (neither trades) correlates at 0 and fails.
 
-Like the MCPT, each noise level gets its own in-memory ``DuckDBLake``
-holding a perturbed copy of the ``bars`` table for the universe (every
-interval, full history so strategy look-backs still have data) plus an
+Like the MCPT, each noise level reads the bars of the run's own interval up
+to the window end (full history, so strategy look-backs still have data),
+with coarser intervals rebuilt from them, on a scratch lake that holds an
 unmodified copy of every other table a strategy may read (instruments,
-statements, dividends, macro series, …; see ``lab.lake_copy``). Because
-the noise is baked into the table once, every read path sees it:
+statements, dividends, macro series, ...; see ``lab.scratch_lake``).
+Because the noise is baked into the table once, every read path sees it:
 ``get_bars``, ``get_prices`` and the engine's own SQL all read the same
 perturbed bars, and the same bar always reads back the same perturbed
-price. Only prices are noised; the non-bar tables are exact copies.
+price. Finer bars the lake also holds are not read, so storing them changes
+no result.
 
-Noise model: one standard-normal draw ``z`` per bar row (fixed by
-``seed``), shared across noise levels; at level ``sigma`` the bar's
-``open/high/low/close/adj_close`` are all scaled by ``exp(sigma * z)``,
-so OHLC ordering is preserved and prices stay positive. Volume is left
-untouched.
+Noise model: one standard-normal draw ``z`` per bar, from a stream of its
+own per ticker (``seed`` and the ticker), shared across noise levels; at
+level ``sigma`` the bar's ``open/high/low/close/adj_close`` are all scaled
+by ``exp(sigma * z)``, so OHLC ordering is preserved and prices stay
+positive. Volume is left untouched.
 
 Window (BL-21): the baseline and every noisy run backtest the validation
 window (``window="val"``, the default: the embargoed window the tuner
@@ -32,8 +33,7 @@ look-back history included.
 
 Noise levels run as ``lab.parallel.run_tasks`` tasks on ``max_workers``
 processes (default ``lab.parallel.default_max_workers()``; 1 runs them
-in-process). The noise draws are made once in this process, and each
-worker rebuilds the same perturbed lake from them, so the report is
+in-process). The noise draws are made once in this process, so the report is
 identical for any worker count provided the strategy's ``save``/``load``
 round-trip is exact.
 """
@@ -42,7 +42,8 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from collections.abc import Sequence
+import zlib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, ClassVar
@@ -54,11 +55,10 @@ from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, ScoringWindow, data_tickers, scoring_window
-from stonks.lab.lake_copy import copy_universe_lake
+from stonks.lab.lake_copy import unread_tables
 from stonks.lab.parallel import PortableLake, PortableStrategy, run_tasks
+from stonks.lab.survival.permutation import _coarser_intervals, _history_bars
 from stonks.logging import get_logger
-from stonks.store.bars import bars_relation
-from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.lab.survival.perturbation")
 
@@ -105,28 +105,33 @@ class PerturbationTest:
         )
         baseline = list(run_backtest(strategy, context, window).equity_curve)
 
-        bars = _universe_bars(context, window[1])
-        z = np.random.default_rng(self._seed).standard_normal(len(bars))
+        interval = getattr(context, "interval", Interval.DAY_1)
+        history = _history_bars(context, interval, window, adjusted=False)
+        frames = {t: bars for t, (bars, _) in history.items()}
         noisy = [s for s in self._sigmas if s != 0.0]
-        curves = (
-            run_tasks(
+        source = PortableLake(
+            context.lake, data_tickers(context), leave_out=unread_tables(strategy)
+        )
+        try:
+            curves = run_tasks(
                 _noisy_curve,
                 noisy,
                 payload=_NoiseRun(
                     context=dataclasses.replace(context, lake=None),
-                    source=PortableLake(context.lake, data_tickers(context)),
+                    source=source,
                     strategy=PortableStrategy(strategy),
-                    bars=bars,
-                    z=z,
+                    frames=frames,
+                    noise={t: _draws(self._seed, t, len(bars)) for t, bars in frames.items()},
+                    interval=interval,
+                    coarser=_coarser_intervals(context, interval),
                     window=window,
                 ),
                 max_workers=self._max_workers,
                 label="Noise levels",
                 unit="noise level",
             )
-            if noisy
-            else []
-        )
+        finally:
+            source.close()  # the scratch lake of in-process runs
         by_sigma = dict(zip(noisy, curves, strict=True))
         base_returns = _returns(baseline)
         correlations = [
@@ -162,49 +167,32 @@ class _NoiseRun:
     context: Any
     source: PortableLake
     strategy: PortableStrategy
-    bars: pd.DataFrame
-    z: np.ndarray
+    frames: Mapping[str, pd.DataFrame]
+    noise: Mapping[str, np.ndarray]
+    interval: Interval
+    coarser: Sequence[Interval]
     window: tuple[date, date]
 
 
 def _noisy_curve(run: _NoiseRun, sigma: float) -> list[float]:
-    lake = _perturbed_lake(run.source.lake, data_tickers(run.context), run.bars, run.z, sigma)
-    try:
-        report = run_backtest(run.strategy.strategy, run.context, run.window, lake=lake)
-    finally:
-        lake.close()
+    frames = {t: _with_noise(bars, run.noise[t], sigma) for t, bars in run.frames.items()}
+    with run.source.scratch(raw=True).sample(frames, run.interval, run.coarser) as lake:
+        dataset = dataclasses.replace(run.context, lake=lake)
+        report = run_backtest(run.strategy.strategy, dataset, run.window, lake=lake)
     return list(report.equity_curve)
 
 
-def _universe_bars(context: LabDataset, end: date) -> pd.DataFrame:
-    """Every bar (all intervals, all history up to ``end``) for the
-    universe and the tickers the strategy reads (RS-01), in a
-    deterministic row order so noise draws are stable."""
-    tickers = data_tickers(context)
-    return context.lake.sql(
-        f"""
-        SELECT ticker, timestamp, interval, open, high, low, close, adj_close, volume
-          FROM {bars_relation(context.lake, tickers)}
-         WHERE ticker = ANY(?) AND CAST(timestamp AS DATE) <= ?
-         ORDER BY ticker, interval, timestamp
-        """,
-        [tickers, end],
-    )
+def _draws(seed: int, ticker: str, n: int) -> np.ndarray:
+    """One draw per bar of ``ticker``, whatever else is in the universe."""
+    return np.random.default_rng([seed, zlib.crc32(ticker.encode())]).standard_normal(n)
 
 
-def _perturbed_lake(
-    source: DuckDBLake, universe: Sequence[str], bars: pd.DataFrame, z: np.ndarray, sigma: float
-) -> DuckDBLake:
-    lake = copy_universe_lake(source, universe)
-    if bars.empty:
-        return lake
+def _with_noise(bars: pd.DataFrame, z: np.ndarray, sigma: float) -> pd.DataFrame:
     noisy = bars.copy()
     factor = np.exp(sigma * z)
     for col in _PRICE_COLS:
         noisy[col] = noisy[col].astype(float) * factor
-    for code, frame in noisy.groupby("interval", sort=False):
-        lake.upsert_bars(frame, interval=Interval.parse(code))
-    return lake
+    return noisy
 
 
 def _returns(curve: Sequence[float]) -> list[float]:
