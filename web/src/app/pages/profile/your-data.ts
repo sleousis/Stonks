@@ -21,6 +21,7 @@ import { formatDateTime, formatNumber, formatTime } from '../../core/format/form
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { Sheet } from '../../shared/ui/sheet';
 import { COPY, deletionBlocked, problemCode } from '../signup/signup-copy';
 
@@ -68,7 +69,7 @@ export const DELETE_PHRASE = 'DELETE';
 @Component({
   selector: 'app-your-data',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, TranslatePipe],
+  imports: [BusyButton, Sheet, TranslatePipe],
   templateUrl: './your-data.html',
   styleUrl: './your-data.scss',
 })

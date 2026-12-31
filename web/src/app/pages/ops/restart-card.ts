@@ -16,6 +16,7 @@ import { formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { withLiveImpact } from './deploy-labels';
 
@@ -57,7 +58,7 @@ interface DrainView {
 @Component({
   selector: 'app-restart-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, TranslatePipe],
+  imports: [BusyButton, StatusPill, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="restart-title">
       <div class="section-head">
@@ -103,13 +104,14 @@ interface DrainView {
           }
           @if (active()?.state !== 'exiting') {
             <div class="actions">
-              <button type="button" class="btn" [disabled]="sending()" (click)="cancel()">
+              <button type="button" class="btn" [appBusy]="sending()" (click)="cancel()">
                 {{ 'Cancel the restart' | t }}
               </button>
               <button
                 type="button"
                 class="btn btn-danger"
-                [disabled]="sending() || active()?.force"
+                [disabled]="active()?.force"
+                [appBusy]="sending()"
                 (click)="force()"
               >
                 {{ 'Force the restart' | t }}
@@ -135,7 +137,7 @@ interface DrainView {
             </ul>
           }
           <div class="actions">
-            <button type="button" class="btn" [disabled]="sending()" (click)="restart()">
+            <button type="button" class="btn" [appBusy]="sending()" (click)="restart()">
               {{ 'Restart' | t }}
             </button>
           </div>

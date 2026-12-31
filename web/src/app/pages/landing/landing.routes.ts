@@ -25,7 +25,7 @@ export const landingGuard: CanActivateFn = async (route) => {
 export default [
   {
     path: '',
-    title: msg('Sign in'),
+    title: msg('From idea to live trade'),
     canActivate: [landingGuard],
     loadComponent: () => import('./landing.page').then((m) => m.LandingPage),
   },

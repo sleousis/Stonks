@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import type { PlanView, PlanWholeFundView } from '../../api/models';
 import { PlansService } from '../../api/plans.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -27,7 +28,7 @@ import { fundProblem } from './plan-text';
 @Component({
   selector: 'app-plan-fund',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   template: `
     @let f = fund();
     @if (f.problem) {
@@ -59,11 +60,23 @@ import { fundProblem } from './plan-text';
     @if (plan(); as p) {
       @if (p.status !== 'ended') {
         @if (f.confirmed_at) {
-          <button type="button" class="btn" [disabled]="busy() || disabled()" (click)="say(false)">
+          <button
+            type="button"
+            class="btn"
+            [disabled]="disabled()"
+            [appBusy]="busy()"
+            (click)="say(false)"
+          >
             {{ 'Take it back' | t }}
           </button>
         } @else if (!f.problem) {
-          <button type="button" class="btn" [disabled]="busy() || disabled()" (click)="say(true)">
+          <button
+            type="button"
+            class="btn"
+            [disabled]="disabled()"
+            [appBusy]="busy()"
+            (click)="say(true)"
+          >
             {{ 'Let this fund be the whole plan' | t }}
           </button>
         }
@@ -76,7 +89,7 @@ import { fundProblem } from './plan-text';
       justify-items: start;
       gap: var(--space-2);
       min-width: 0;
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
     }
     p {

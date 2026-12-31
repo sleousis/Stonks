@@ -76,10 +76,12 @@
   margin: var(--space-3) 0 0;
   color: var(--muted);
   font-size: var(--text-xs);
+  // Solid ground: the line behind the hero never runs under the words (WCAG 1.4.3).
+  background: var(--bg);
 
   b {
     min-width: 5ch;
-    color: var(--mark);
+    color: var(--ink);
     font-weight: var(--weight-medium);
   }
 }

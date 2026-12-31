@@ -224,7 +224,8 @@
                     <button
                       type="button"
                       class="btn btn-primary"
-                      [disabled]="saving() || !editText().trim()"
+                      [disabled]="!editText().trim()"
+                      [appBusy]="saving()"
                       (click)="saveEdit(n)"
                     >
                       {{ 'Save note' | t }}
@@ -263,7 +264,12 @@
                 (input)="draft.set($any($event.target).value)"
               ></textarea>
             </div>
-            <button type="submit" class="btn btn-primary" [disabled]="adding() || !draft().trim()">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="!draft().trim()"
+              [appBusy]="adding()"
+            >
               {{ 'Add note' | t }}
             </button>
             <app-write-error [message]="addFailed()" />

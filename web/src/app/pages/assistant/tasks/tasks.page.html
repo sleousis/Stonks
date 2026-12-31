@@ -83,7 +83,8 @@
                     class="switch-control"
                     [attr.aria-checked]="task.enabled"
                     [attr.aria-label]="'Run this task: {title}' | t: { title: task.title }"
-                    [disabled]="!canManage() || busy() === task.id"
+                    [disabled]="!canManage()"
+                    [appBusy]="busy() === task.id"
                     (click)="toggle(task)"
                   >
                     <span class="track" aria-hidden="true"><span class="thumb"></span></span>
@@ -119,7 +120,7 @@
                     <button
                       type="button"
                       class="btn btn-compact btn-danger"
-                      [disabled]="busy() === task.id"
+                      [appBusy]="busy() === task.id"
                       (click)="remove(task)"
                     >
                       {{ 'Delete' | t }}
@@ -137,7 +138,8 @@
                     <button
                       type="button"
                       class="btn btn-compact"
-                      [disabled]="!canManage() || !tasks.value().available || !!busy()"
+                      [disabled]="!canManage() || !tasks.value().available"
+                      [appBusy]="!!busy()"
                       (click)="runNow(task)"
                     >
                       {{ 'Run now' | t }}

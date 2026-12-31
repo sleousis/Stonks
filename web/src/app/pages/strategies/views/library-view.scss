@@ -14,7 +14,7 @@ p {
 }
 
 .intro {
-  max-width: 70ch;
+  max-width: var(--measure);
   color: var(--ink-2);
 }
 
@@ -89,7 +89,7 @@ p {
 
   header p {
     grid-column: 1 / -1;
-    max-width: 70ch;
+    max-width: var(--measure);
     margin-top: var(--space-1);
     color: var(--ink-2);
     font-size: var(--text-sm);
@@ -163,7 +163,7 @@ li {
 }
 
 .summary {
-  max-width: 65ch;
+  max-width: var(--measure);
   color: var(--ink-2);
   font-size: var(--text-sm);
 }

@@ -101,7 +101,7 @@
 }
 
 p {
-  max-width: 70ch;
+  max-width: var(--measure);
 }
 
 .actions {

@@ -314,7 +314,18 @@ export const TICK_FILLS_LIMIT = 200;
       overflow-wrap: anywhere;
     }
     .run-ref summary {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
       cursor: pointer;
+
+      @media (pointer: coarse) {
+        min-height: var(--touch-min);
+      }
+    }
+    /* Its closed height is the summary's, so it stays in the row of facts. */
+    .run-ref .mono {
+      overflow-wrap: anywhere;
     }
   `,
 })

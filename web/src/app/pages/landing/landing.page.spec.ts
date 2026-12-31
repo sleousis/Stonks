@@ -261,6 +261,25 @@ describe('LandingPage', () => {
     expect(el.querySelectorAll('.tape .row')).toHaveLength(SAMPLE_TAPE.length);
   });
 
+  it('pauses the moving picture, and keeps the choice on this device (WCAG 2.2.2)', () => {
+    localStorage.removeItem('stonks.landing.paused');
+    let el = render();
+    const pause = () => el.querySelector<HTMLButtonElement>('button.pause')!;
+    expect(pause().textContent?.trim()).toBe('Pause');
+    pause().click();
+    fixture.detectChanges();
+    expect(pause().textContent?.trim()).toBe('Play');
+    fixture.destroy();
+    el = render();
+    expect(pause().textContent?.trim()).toBe('Play');
+    // The sample day is all there, not stopped before its first row.
+    expect(el.querySelectorAll('.tape .row.lit')).toHaveLength(SAMPLE_TAPE.length);
+    pause().click();
+    fixture.detectChanges();
+    expect(localStorage.getItem('stonks.landing.paused')).toBe('0');
+    localStorage.removeItem('stonks.landing.paused');
+  });
+
   it('keeps the sample tape in time order', () => {
     const times = SAMPLE_TAPE.map((r) => r.time);
     expect([...times].sort()).toEqual(times);

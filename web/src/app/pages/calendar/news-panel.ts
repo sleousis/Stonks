@@ -215,7 +215,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
       font-weight: var(--weight-label);
     }
     .title {
-      max-width: 72ch;
+      max-width: var(--measure);
       color: var(--ink);
       font-size: var(--text-body);
       font-weight: var(--weight-semibold);

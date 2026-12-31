@@ -24,6 +24,7 @@ import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ToastService } from '../../../core/notify/toast.service';
 import { type HasUnsavedChanges, warnBeforeUnload } from '../../../core/router/unsaved-changes';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { PermissionNote } from '../../../shared/ui/permission-note';
@@ -65,6 +66,7 @@ const print = (d: Draft) => JSON.stringify([d.name.trim(), toSpec(d.tree, d.miss
   selector: 'app-ranking-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     BasketPicker,
     ErrorState,
     FactorLabRun,
@@ -95,7 +97,7 @@ const print = (d: Draft) => JSON.stringify([d.name.trim(), toSpec(d.tree, d.miss
       }
       <!-- One root per block: a block with two buttons lands under the title. -->
       @if (canEdit() && current(); as r) {
-        <button actions type="button" class="btn" [disabled]="saving()" (click)="copy(r)">
+        <button actions type="button" class="btn" [appBusy]="saving()" (click)="copy(r)">
           {{ 'Make a copy' | t }}
         </button>
       }
@@ -104,7 +106,7 @@ const print = (d: Draft) => JSON.stringify([d.name.trim(), toSpec(d.tree, d.miss
           actions
           type="button"
           class="btn btn-ghost"
-          [disabled]="saving()"
+          [appBusy]="saving()"
           (click)="remove(r)"
         >
           {{ 'Delete' | t }}

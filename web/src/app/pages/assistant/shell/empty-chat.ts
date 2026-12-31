@@ -96,7 +96,7 @@ import { t } from '../../../core/i18n/translate';
     .empty {
       display: grid;
       gap: var(--space-5);
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0 auto;
       padding: var(--space-6) 0 var(--space-4);
     }

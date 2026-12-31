@@ -296,4 +296,29 @@ describe('LandingMotion', () => {
     expect(w.pending()).toBe(1);
     m.dispose();
   });
+
+  it('holds where it is while paused, and carries on from there', () => {
+    const w = fakeWindow();
+    const { h, last } = hooks();
+    const m = new LandingMotion(h, replay, w.win);
+    for (let i = 0; i < 20; i++) w.tick(50);
+    m.setPaused(true);
+    const held = last().day;
+    expect(last().done).toBe(false);
+    expect(w.pending()).toBe(0);
+    m.setPaused(false);
+    for (let i = 0; i < 400 && w.pending(); i++) w.tick(50);
+    expect(last().day).toBeGreaterThan(held);
+    expect(last().done).toBe(true);
+    m.dispose();
+  });
+
+  it('opens on the settled day when it was paused before', () => {
+    const w = fakeWindow();
+    const { h, last } = hooks();
+    const m = new LandingMotion(h, replay, w.win, true);
+    expect(last()).toMatchObject({ printed: 2, done: true });
+    expect(w.pending()).toBe(0);
+    m.dispose();
+  });
 });

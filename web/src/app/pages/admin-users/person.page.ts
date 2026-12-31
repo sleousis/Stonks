@@ -17,6 +17,7 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { channelLabel } from '../../shared/channel-labels';
 import { jobKindLabel } from '../../shared/progress-words';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -45,6 +46,7 @@ import { ROLES } from './roles';
   selector: 'app-person-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     RouterLink,
     PageHeader,

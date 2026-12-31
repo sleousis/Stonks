@@ -14,6 +14,7 @@ import { RiskService } from '../../api/risk.service';
 import { SystemService } from '../../api/system.service';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { FirstView } from '../../shared/first-view';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
@@ -77,6 +78,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
   selector: 'app-risk-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FirstView,
     GuardedSection,
     BookStamp,
     TranslatePipe,

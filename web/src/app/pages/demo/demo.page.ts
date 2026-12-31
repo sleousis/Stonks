@@ -19,6 +19,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -35,6 +36,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
   selector: 'app-demo-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     RouterLink,
     PageHeader,
@@ -71,7 +73,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
               | t
           "
         >
-          <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="openDemo()">
+          <button type="button" class="btn btn-primary" [appBusy]="busy()" (click)="openDemo()">
             {{ busy() ? ('Opening…' | t) : ('Open the demo' | t) }}
           </button>
         </app-empty-state>
@@ -152,7 +154,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
         <div class="actions">
           <a class="btn btn-primary" routerLink="/welcome">{{ 'Set up your own' | t }}</a>
           <a class="btn" routerLink="/connections/import">{{ 'Import a CSV statement' | t }}</a>
-          <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="remove()">
+          <button type="button" class="btn btn-ghost" [appBusy]="busy()" (click)="remove()">
             {{ 'Remove the demo' | t }}
           </button>
         </div>
@@ -262,7 +264,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
     @include bp.phone {
       .actions {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
       }
       .actions .btn-primary {
         grid-column: 1 / -1;

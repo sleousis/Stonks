@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import type { OutsideChannelView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -50,7 +51,7 @@ export function setupSteps(outside: readonly OutsideChannelView[] | undefined) {
 @Component({
   selector: 'app-notification-setup-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TranslatePipe],
+  imports: [BusyButton, RouterLink, TranslatePipe],
   template: `
     @if (visible()) {
       <section class="panel setup" aria-labelledby="setup-title" data-testid="setup-card">
@@ -74,7 +75,7 @@ export function setupSteps(outside: readonly OutsideChannelView[] | undefined) {
               </li>
             }
           </ul>
-          <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="skip()">
+          <button type="button" class="btn btn-ghost" [appBusy]="busy()" (click)="skip()">
             {{ 'Skip for now' | t }}
           </button>
         </div>
@@ -95,7 +96,7 @@ export function setupSteps(outside: readonly OutsideChannelView[] | undefined) {
       gap: var(--space-3);
     }
     .lead {
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
     }
     .steps {

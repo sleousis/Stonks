@@ -21,6 +21,7 @@ import { ToastService } from '../../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { STATUS_WORDS } from '../../../shared/governance-labels';
 import { testLabel } from '../../../shared/lab-results/survival-tests';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { keepLoaded } from '../../../shared/ui/data-table/keep-latest';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { RefreshNote } from '../../../shared/ui/refresh-note';
@@ -125,6 +126,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
   selector: 'app-library-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     RouterLink,
     PermissionNote,
@@ -307,8 +309,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                       <button
                         type="button"
                         class="btn"
-                        [disabled]="copying() !== null"
-                        [attr.aria-busy]="copying() === e.id"
+                        [appBusy]="copying() !== null"
                         [attr.aria-label]="'Copy to my drafts: {name}' | t: { name: e.name }"
                         (click)="copy(e)"
                       >

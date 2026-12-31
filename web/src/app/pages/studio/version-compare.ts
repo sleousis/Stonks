@@ -114,7 +114,7 @@ import { say } from './flow/flow-model';
     }
     p {
       margin: 0;
-      max-width: 65ch;
+      max-width: var(--measure);
     }
     .changes {
       display: grid;

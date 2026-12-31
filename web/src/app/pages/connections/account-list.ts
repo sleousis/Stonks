@@ -5,6 +5,7 @@ import type { PortfolioRef } from '../../api/portfolios.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { portfolioModeNote } from '../../shared/live-stages';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 
 /** Link this account to that portfolio (null: a new portfolio for it). */
@@ -20,7 +21,7 @@ export interface LinkChoice {
 @Component({
   selector: 'app-account-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, TranslatePipe],
+  imports: [BusyButton, ModeStamp, TranslatePipe],
   template: `
     <ul class="accounts">
       @for (a of accounts(); track a.external_account_id) {
@@ -66,8 +67,8 @@ export interface LinkChoice {
               <button
                 type="button"
                 class="btn"
-                [disabled]="!canLink() || busyId() === a.external_account_id"
-                [attr.aria-busy]="busyId() === a.external_account_id"
+                [disabled]="!canLink()"
+                [appBusy]="busyId() === a.external_account_id"
                 (click)="link.emit({ account: a, portfolioId: chosen(a) })"
               >
                 {{ a.portfolio_id ? ('Link again' | t) : ('Link' | t) }}

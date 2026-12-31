@@ -46,7 +46,7 @@
               <button
                 type="button"
                 class="btn btn-ghost btn-compact"
-                [disabled]="busy() !== null"
+                [appBusy]="busy() !== null"
                 [attr.aria-label]="'Sign out {where}' | t: { where: where(s) }"
                 (click)="signOut(s)"
               >
@@ -60,7 +60,7 @@
         <button
           type="button"
           class="btn btn-danger sign-out-all"
-          [disabled]="busy() !== null"
+          [appBusy]="busy() !== null"
           (click)="signOutOthers()"
         >
           {{ 'Sign out everywhere else' | t }}

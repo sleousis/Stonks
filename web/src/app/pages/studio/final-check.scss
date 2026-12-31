@@ -18,7 +18,7 @@
 
 p {
   margin: 0;
-  max-width: 65ch;
+  max-width: var(--measure);
 }
 
 .answer {
@@ -216,7 +216,7 @@ app-job-progress {
     }
   }
   .what {
-    max-width: 65ch;
+    max-width: var(--measure);
   }
 }
 

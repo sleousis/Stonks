@@ -21,6 +21,7 @@ import { nextTradingRun } from '../../core/schedule/job-labels';
 import { runWord } from '../../core/schedule/run-status';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { FirstView } from '../../shared/first-view';
 import { liveReads } from '../../shared/live-reads';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
@@ -234,6 +235,7 @@ const MARKETS_REFRESH_MS = 5 * 60_000;
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HomeStore],
   imports: [
+    FirstView,
     GuardedSection,
     TranslatePipe,
     RouterLink,
@@ -259,92 +261,105 @@ const MARKETS_REFRESH_MS = 5 * 60_000;
     HeadlinesSection,
   ],
   template: `
-    <app-page-header [title]="'Today' | t" [description]="dateLine()" [phoneLines]="4">
+    <app-page-header
+      [title]="'Today' | t"
+      [description]="first.ready() ? dateLine() : today()"
+      [phoneLines]="4"
+    >
       <app-last-run-note [run]="lastRunProblem()" />
       @if (!store.firstUse()) {
         <app-watchlist-filter actions class="show" ariaLabel="Show fills and signals for" />
       }
     </app-page-header>
 
-    <app-halt-note />
+    <!-- What waits, the setup line and the portfolio come in one go, so nothing
+         that is read already moves down (REQ-UX-PAGE-8). -->
+    <app-first-view
+      #first
+      [label]="'Loading Today' | t"
+      [reads]="opening"
+      [pending]="!day.settled()"
+    >
+      <app-halt-note />
 
-    <app-broker-sync-note [sync]="ctx.current()?.broker_sync" (synced)="syncedBroker()" />
+      <app-broker-sync-note [sync]="ctx.current()?.broker_sync" (synced)="syncedBroker()" />
 
-    @if (session.canRead()) {
-      <app-partial-note
-        class="partial"
-        [missing]="missing()"
-        [total]="store.askedFor()"
-        canRetry
-        (retry)="store.retryMissing()"
-      />
-    }
-
-    <app-waiting-block *appSection class="waiting" />
-
-    <app-retired-holdings-card *appSection class="retired" />
-
-    @if (!store.firstUse()) {
-      <app-setup-card class="setup" />
-    }
-
-    @if (session.status() === 'open') {
-      <p class="banner callout" data-tone="info">
-        {{
-          'You are not signed in. Reads work on this machine, but your portfolio and strategies need you to'
-            | t
-        }}
-        <a routerLink="/login">{{ 'sign in' | t }}</a>.
-      </p>
-    }
-
-    @if (store.firstUse()) {
-      <app-first-use />
-      @defer (on idle) {
-        <div class="start" [class.with-moves]="followsNames()">
-          <!-- No portfolio yet, but a watchlist: its moves are theirs already. -->
-          @if (followsNames()) {
-            <app-moves-section class="moves" *appSection />
-          }
-          <app-exchanges-section class="exchanges" *appSection />
-          <app-index-charts class="indices" *appSection />
-          <app-headlines-section class="news" lead *appSection />
-        </div>
-      } @placeholder {
-        <div class="start-space" aria-hidden="true"></div>
+      @if (session.canRead()) {
+        <app-partial-note
+          class="partial"
+          [missing]="missing()"
+          [total]="store.askedFor()"
+          canRetry
+          (retry)="store.retryMissing()"
+        />
       }
-    } @else {
-      <div class="today">
-        <app-portfolio-card *appSection />
-        <app-setup-card place="line" class="setup-line" />
-        @if (session.isAdmin()) {
-          <app-totals-card *appSection />
-        }
-        <div class="day">
-          @defer (on idle) {
-            <app-moves-section class="moves" *appSection />
-          } @placeholder {
-            <div class="moves moves-space" aria-hidden="true"></div>
-          }
-          <app-signals-card class="tape" *appSection />
-          <!-- The markets around it. Nothing trades on it: late to load. -->
-          <div class="section-stack side">
-            @defer (on idle) {
-              <app-exchanges-section *appSection />
-              <app-index-charts *appSection />
-              <app-headlines-section *appSection />
-              <app-breadth-card *appSection />
-            } @placeholder {
-              <div class="side-space" aria-hidden="true"></div>
+
+      <app-waiting-block *appSection class="waiting" />
+
+      <app-retired-holdings-card *appSection class="retired" />
+
+      @if (!store.firstUse()) {
+        <app-setup-card class="setup" />
+      }
+
+      @if (session.status() === 'open') {
+        <p class="banner callout" data-tone="info">
+          {{
+            'You are not signed in. Reads work on this machine, but your portfolio and strategies need you to'
+              | t
+          }}
+          <a routerLink="/login">{{ 'sign in' | t }}</a>.
+        </p>
+      }
+
+      @if (store.firstUse()) {
+        <app-first-use />
+        @defer (on idle) {
+          <div class="start" [class.with-moves]="followsNames()">
+            <!-- No portfolio yet, but a watchlist: its moves are theirs already. -->
+            @if (followsNames()) {
+              <app-moves-section class="moves" *appSection />
             }
+            <app-exchanges-section class="exchanges" *appSection />
+            <app-index-charts class="indices" *appSection />
+            <app-headlines-section class="news" lead *appSection />
           </div>
-          <div class="section-stack own">
-            <app-holdings-section *appSection />
-            <app-strategies-card *appSection />
+        } @placeholder {
+          <div class="start-space" aria-hidden="true"></div>
+        }
+      } @else {
+        <div class="today">
+          <app-portfolio-card *appSection />
+          <app-setup-card place="line" class="setup-line" />
+          @if (session.isAdmin()) {
+            <app-totals-card *appSection />
+          }
+          <div class="day">
+            @defer (on idle) {
+              <app-moves-section class="moves" *appSection />
+            } @placeholder {
+              <div class="moves moves-space" aria-hidden="true"></div>
+            }
+            <app-signals-card class="tape" *appSection />
+            <!-- The markets around it. Nothing trades on it: late to load. -->
+            <div class="section-stack side">
+              @defer (on idle) {
+                <app-exchanges-section *appSection />
+                <app-index-charts *appSection />
+                <app-headlines-section *appSection />
+                <app-breadth-card *appSection />
+              } @placeholder {
+                <div class="side-space" aria-hidden="true"></div>
+              }
+            </div>
+            <div class="section-stack own">
+              <app-holdings-section *appSection />
+              <app-strategies-card *appSection />
+            </div>
           </div>
         </div>
-      </div>
-    }
+      }
+    </app-first-view>
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -463,7 +478,7 @@ export class HomePage {
   protected readonly session = inject(SessionService);
   protected readonly store = inject(HomeStore);
   protected readonly ctx = inject(PortfolioContextService);
-  private readonly day = inject(TradingDayService);
+  protected readonly day = inject(TradingDayService);
   /** Which run is next is read on the server's clock (REQ-UX-RESIL-10). */
   private readonly clock = inject(ServerClockService);
 
@@ -474,6 +489,17 @@ export class HomePage {
     // Its sections load later, but the answer comes with the first screen.
     this.store.need('markets');
   }
+
+  /** What stands above the day, and what the standfirst says. */
+  protected readonly opening = [
+    this.store.portfolio,
+    this.store.pnl,
+    this.store.subs,
+    this.store.runs,
+    this.store.tickets,
+    this.store.suggested,
+    this.store.guide,
+  ];
 
   /** The strategy switches stay fresh too (UX-12). */
   protected readonly strategiesAuto = autoRefresh(() => [this.store.subs], {
@@ -538,7 +564,6 @@ export class HomePage {
   });
 
   /** "Monday 12 October" in the trader's locale, then the standfirst (the H1 says Today, F110). */
-  protected readonly dateLine = computed(
-    () => `${formatLongDay(new Date())}. ${this.standfirst()}`,
-  );
+  protected readonly dateLine = computed(() => `${this.today()} ${this.standfirst()}`);
+  protected readonly today = computed(() => `${formatLongDay(new Date())}.`);
 }

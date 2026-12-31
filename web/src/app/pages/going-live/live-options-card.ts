@@ -19,6 +19,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { stageText } from '../../shared/live-stages';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -57,7 +58,15 @@ export function levelLabel(level: string): string {
 @Component({
   selector: 'app-live-options-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, Segmented, StatusPill, ErrorState, LoadingState, TranslatePipe],
+  imports: [
+    BusyButton,
+    PermissionNote,
+    Segmented,
+    StatusPill,
+    ErrorState,
+    LoadingState,
+    TranslatePipe,
+  ],
   templateUrl: './live-options-card.html',
   styleUrl: './live-options-card.scss',
 })

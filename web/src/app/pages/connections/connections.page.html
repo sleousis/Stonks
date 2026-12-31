@@ -1,197 +1,204 @@
 <!-- Part of Going live (F3). One way in per task: connect below, import from a file at the end (F95). -->
 <app-page-header
   [title]="'Broker connections' | t"
-  [description]="standfirst()"
+  [description]="
+    first.ready()
+      ? standfirst()
+      : ('Link your brokerage so Stonks can read your positions, cash and activity.' | t)
+  "
   backPath="/going-live"
   [backLabel]="'Going live' | t"
 />
 
-<div class="section-stack">
-  <!-- Your connections ------------------------------------------------------>
-  <section *appSection class="page-section" aria-labelledby="connections-title">
-    <div class="section-head">
-      <h2 id="connections-title">
-        {{ 'Your connections' | t }}
-        @if (connections.hasValue()) {
-          <span class="count num">{{ connections.value().length }}</span>
-        }
-      </h2>
-    </div>
-    @if (connections.error(); as err) {
-      <app-error-state
-        [title]="'Could not load your connections' | t"
-        [error]="err"
-        (retry)="connections.reload()"
-      />
-    } @else if (!connections.hasValue()) {
-      <app-loading-state [label]="'Loading your connections' | t" [rows]="2" />
-    } @else if (connections.value().length === 0) {
-      <app-empty-state
-        [title]="'No broker connected yet' | t"
-        compact
-        [message]="
-          'You do not need one: every portfolio can trade on paper without a broker. Connect one to see your real positions, cash and activity next to your strategies.'
-            | t
-        "
-      >
-        <a class="btn" routerLink="." fragment="providers-title">{{ 'Connect a broker' | t }}</a>
-      </app-empty-state>
-    } @else {
-      <ul class="connection-list">
-        @for (row of connections.value(); track row.connection.id) {
-          <li>
-            @let csv = isCsv(row.connection);
-            <a
-              class="connection"
-              [routerLink]="csv ? ['/connections', 'import'] : ['/connections', row.connection.id]"
-            >
-              <span class="mark" aria-hidden="true">{{
-                providerName(row.connection.provider).charAt(0)
-              }}</span>
-              <span class="connection-text">
-                <span class="connection-name">
-                  {{ providerName(row.connection.provider) }}
-                  @if (row.connection.label && !csv) {
-                    <span class="muted">{{ row.connection.label }}</span>
-                  }
-                </span>
-                <span class="connection-meta">
-                  <span data-testid="sync-state">
-                    @if (csv) {
-                      {{ 'Last import' | t }}
-                    } @else {
-                      {{ stateLabel[row.connection.sync_state] | t }}
-                    }
-                    {{ row.connection.last_sync_at ? (row.connection.last_sync_at | ago) : '' }}
-                  </span>
-                  <span
-                    ><span class="num">{{ row.accounts ?? '–' }}</span>
-                    {{ row.accounts === 1 ? ('account' | t) : ('accounts' | t) }}</span
-                  >
-                </span>
-              </span>
-              <app-status-pill
-                [status]="row.connection.status"
-                [label]="statusLabel[row.connection.status] | t"
-              />
-              <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.6" />
-              </svg>
-            </a>
-            @if (!csv) {
-              <app-broker-sync-note
-                [sync]="syncOf(row.connection)"
-                [link]="false"
-                (synced)="connections.reload()"
-              />
-            }
-          </li>
-        }
-      </ul>
-    }
-  </section>
-
-  <!-- Providers ------------------------------------------------------------->
-  <section *appSection class="page-section" aria-labelledby="providers-title">
-    <div class="section-head">
-      <h2 id="providers-title">
-        {{ 'Connect a broker' | t }}
-        @if (providers.hasValue()) {
-          <span class="count num">{{ enabled().length }}</span>
-        }
-      </h2>
-      <app-permission-note permission="connection.manage" />
-    </div>
-    <p class="when callout">
-      {{
-        'Read-only brokers never get orders. A broker that can trade only gets orders from follows set to'
-          | t
-      }}
-      <strong>{{ 'Approve each trade' | t }}</strong> {{ 'or' | t }}
-      <strong>{{ 'Automatic' | t }}</strong>.
-    </p>
-    @if (providers.error(); as err) {
-      <app-error-state
-        [title]="'Could not load the brokers' | t"
-        [error]="err"
-        (retry)="providers.reload()"
-      />
-    } @else if (!providers.hasValue()) {
-      <app-loading-state [label]="'Loading brokers' | t" [rows]="2" />
-    } @else {
-      @if (noneEnabled()) {
-        <app-empty-state
-          [title]="'No brokers are turned on yet' | t"
-          [message]="
-            'An admin must turn on a broker before anyone can connect one. Ask your admin.' | t
-          "
+<app-first-view #first [label]="'Loading your connections' | t" [reads]="[connections, providers]">
+  <div class="section-stack">
+    <!-- Your connections ------------------------------------------------------>
+    <section *appSection class="page-section" aria-labelledby="connections-title">
+      <div class="section-head">
+        <h2 id="connections-title">
+          {{ 'Your connections' | t }}
+          @if (connections.hasValue()) {
+            <span class="count num">{{ connections.value().length }}</span>
+          }
+        </h2>
+      </div>
+      @if (connections.error(); as err) {
+        <app-error-state
+          [title]="'Could not load your connections' | t"
+          [error]="err"
+          (retry)="connections.reload()"
         />
-      }
-      @if (turnedOff(); as off) {
-        <p class="turned-off muted">
-          {{ off }}
-          <a class="touch-link" routerLink="/ops/settings">{{ 'System settings' | t }}</a>.
-        </p>
-      }
-      <ul class="providers">
-        @for (p of enabled(); track p.name) {
-          <li class="provider">
-            <span class="mark" aria-hidden="true">{{ p.display_name.charAt(0) }}</span>
-            <div class="provider-text">
-              <h3>{{ p.display_name }}</h3>
-              <p>
-                {{ gives(p) }} {{ reach(p) }}
-                @if (p.has_paper) {
-                  {{ 'Paper accounts work too.' | t }}
-                }
-              </p>
-              <p class="muted">{{ flow(p) }}</p>
-              @if (p.exchange; as e) {
-                <p class="muted">{{ company(e) }}</p>
+      } @else if (!connections.hasValue()) {
+        <app-loading-state [label]="'Loading your connections' | t" [rows]="2" />
+      } @else if (connections.value().length === 0) {
+        <app-empty-state
+          [title]="'No broker connected yet' | t"
+          compact
+          [message]="
+            'You do not need one: every portfolio can trade on paper without a broker. Connect one to see your real positions, cash and activity next to your strategies.'
+              | t
+          "
+        >
+          <a class="btn" routerLink="." fragment="providers-title">{{ 'Connect a broker' | t }}</a>
+        </app-empty-state>
+      } @else {
+        <ul class="connection-list">
+          @for (row of connections.value(); track row.connection.id) {
+            <li>
+              @let csv = isCsv(row.connection);
+              <a
+                class="connection"
+                [routerLink]="
+                  csv ? ['/connections', 'import'] : ['/connections', row.connection.id]
+                "
+              >
+                <span class="mark" aria-hidden="true">{{
+                  providerName(row.connection.provider).charAt(0)
+                }}</span>
+                <span class="connection-text">
+                  <span class="connection-name">
+                    {{ providerName(row.connection.provider) }}
+                    @if (row.connection.label && !csv) {
+                      <span class="muted">{{ row.connection.label }}</span>
+                    }
+                  </span>
+                  <span class="connection-meta">
+                    <span data-testid="sync-state">
+                      @if (csv) {
+                        {{ 'Last import' | t }}
+                      } @else {
+                        {{ stateLabel[row.connection.sync_state] | t }}
+                      }
+                      {{ row.connection.last_sync_at ? (row.connection.last_sync_at | ago) : '' }}
+                    </span>
+                    <span
+                      ><span class="num">{{ row.accounts ?? '–' }}</span>
+                      {{ row.accounts === 1 ? ('account' | t) : ('accounts' | t) }}</span
+                    >
+                  </span>
+                </span>
+                <app-status-pill
+                  [status]="row.connection.status"
+                  [label]="statusLabel[row.connection.status] | t"
+                />
+                <svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.6" />
+                </svg>
+              </a>
+              @if (!csv) {
+                <app-broker-sync-note
+                  [sync]="syncOf(row.connection)"
+                  [link]="false"
+                  (synced)="connections.reload()"
+                />
               }
-            </div>
-            @if (canManage()) {
-              <div class="provider-action">
-                @if (p.auth_flow === 'portal') {
-                  <button
-                    type="button"
-                    class="btn btn-primary"
-                    [disabled]="busy() === p.name"
-                    [attr.aria-busy]="busy() === p.name"
-                    (click)="startPortal(p)"
-                  >
-                    {{
-                      busy() === p.name
-                        ? ('Opening…' | t)
-                        : ('Sign in at {broker}' | t: { broker: p.display_name })
-                    }}
-                  </button>
-                } @else {
-                  <button
-                    type="button"
-                    class="btn"
-                    aria-haspopup="dialog"
-                    [attr.aria-expanded]="keysFor() === p.name"
-                    [attr.aria-controls]="'keys-' + p.name"
-                    (click)="toggleKeys(p)"
-                  >
-                    {{ keysFor() === p.name ? ('Close' | t) : connectLabel(p) }}
-                  </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <!-- Providers ------------------------------------------------------------->
+    <section *appSection class="page-section" aria-labelledby="providers-title">
+      <div class="section-head">
+        <h2 id="providers-title">
+          {{ 'Connect a broker' | t }}
+          @if (providers.hasValue()) {
+            <span class="count num">{{ enabled().length }}</span>
+          }
+        </h2>
+        <app-permission-note permission="connection.manage" />
+      </div>
+      <p class="when callout">
+        {{
+          'Read-only brokers never get orders. A broker that can trade only gets orders from follows set to'
+            | t
+        }}
+        <strong>{{ 'Approve each trade' | t }}</strong> {{ 'or' | t }}
+        <strong>{{ 'Automatic' | t }}</strong>.
+      </p>
+      @if (providers.error(); as err) {
+        <app-error-state
+          [title]="'Could not load the brokers' | t"
+          [error]="err"
+          (retry)="providers.reload()"
+        />
+      } @else if (!providers.hasValue()) {
+        <app-loading-state [label]="'Loading brokers' | t" [rows]="2" />
+      } @else {
+        @if (noneEnabled()) {
+          <app-empty-state
+            [title]="'No brokers are turned on yet' | t"
+            [message]="
+              'An admin must turn on a broker before anyone can connect one. Ask your admin.' | t
+            "
+          />
+        }
+        @if (turnedOff(); as off) {
+          <p class="turned-off muted">
+            {{ off }}
+            <a class="touch-link" routerLink="/ops/settings">{{ 'System settings' | t }}</a>.
+          </p>
+        }
+        <ul class="providers">
+          @for (p of enabled(); track p.name) {
+            <li class="provider">
+              <span class="mark" aria-hidden="true">{{ p.display_name.charAt(0) }}</span>
+              <div class="provider-text">
+                <h3>{{ p.display_name }}</h3>
+                <p>
+                  {{ gives(p) }} {{ reach(p) }}
+                  @if (p.has_paper) {
+                    {{ 'Paper accounts work too.' | t }}
+                  }
+                </p>
+                <p class="muted">{{ flow(p) }}</p>
+                @if (p.exchange; as e) {
+                  <p class="muted">{{ company(e) }}</p>
                 }
               </div>
-            }
-          </li>
+              @if (canManage()) {
+                <div class="provider-action">
+                  @if (p.auth_flow === 'portal') {
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      [appBusy]="busy() === p.name"
+                      (click)="startPortal(p)"
+                    >
+                      {{
+                        busy() === p.name
+                          ? ('Opening…' | t)
+                          : ('Sign in at {broker}' | t: { broker: p.display_name })
+                      }}
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn"
+                      aria-haspopup="dialog"
+                      [attr.aria-expanded]="keysFor() === p.name"
+                      [attr.aria-controls]="'keys-' + p.name"
+                      (click)="toggleKeys(p)"
+                    >
+                      {{ keysFor() === p.name ? ('Close' | t) : connectLabel(p) }}
+                    </button>
+                  }
+                </div>
+              }
+            </li>
+          }
+        </ul>
+        @if (canManage() && gatewayBroker()) {
+          <app-own-gateway-panel (changed)="providers.reload()" />
         }
-      </ul>
-      @if (canManage() && gatewayBroker()) {
-        <app-own-gateway-panel (changed)="providers.reload()" />
       }
-    }
-  </section>
+    </section>
 
-  <!-- Brokers read from their exports (DEGIRO) -------------------------------->
-  <app-broker-exports-panel />
-</div>
+    <!-- Brokers read from their exports (DEGIRO) -------------------------------->
+    <app-broker-exports-panel />
+  </div>
+</app-first-view>
 
 <!-- The keys of a broker, typed in a side sheet. -->
 <app-sheet
@@ -301,12 +308,7 @@
       }
       <div class="sheet-actions">
         <button type="button" class="btn" (click)="closeKeys()">{{ 'Cancel' | t }}</button>
-        <button
-          type="submit"
-          class="btn btn-primary"
-          [disabled]="busy() === p.name"
-          [attr.aria-busy]="busy() === p.name"
-        >
+        <button type="submit" class="btn btn-primary" [appBusy]="busy() === p.name">
           {{ busy() === p.name ? ('Connecting…' | t) : ('Connect' | t) }}
         </button>
       </div>

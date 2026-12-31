@@ -1,4 +1,11 @@
-<app-page-header [title]="'Universes' | t" [description]="standfirst()">
+<app-page-header
+  [title]="'Universes' | t"
+  [description]="
+    first.ready()
+      ? standfirst()
+      : ('Ticker lists a strategy may trade or be tested on, with every past member kept.' | t)
+  "
+>
   @if (canEdit()) {
     <button
       actions
@@ -18,236 +25,246 @@
   }
 </app-page-header>
 
-<div class="section-stack">
-  @if (creating() && canEdit()) {
-    <section *appSection id="create-panel" class="sheet-box create" aria-labelledby="create-title">
-      <h2 id="create-title" class="create-title">{{ 'New universe' | t }}</h2>
-      <app-universe-editor
-        mode="create"
-        [universes]="universes.hasValue() ? universes.value() : []"
-        [advanced]="isAdmin()"
-        [startKind]="startKind()"
-        (saved)="created($event)"
-        (cancelled)="creating.set(false)"
-      />
-    </section>
-  }
-
-  @if (universes.hasValue() && universes.value().length) {
-    @let s = summary();
-    <div class="summary-strip">
-      <app-stat-tile [label]="'Stored' | t" [value]="'' + s.count" />
-      <app-stat-tile [label]="'Members in all' | t" [value]="s.members | num" />
-      <app-stat-tile
-        [label]="'Need a refresh' | t"
-        [value]="'' + s.behind"
-        [detail]="s.behind ? ('changed, out of date or never filled' | t) : ('all up to date' | t)"
-      />
-      <app-stat-tile [label]="'Last refresh' | t" [value]="s.last" />
-    </div>
-  }
-
-  <section *appSection class="page-section section-flush" aria-labelledby="list-title">
-    <header class="section-head">
-      <h2 id="list-title">
-        {{ 'Stored universes' | t }}
-        @if (universes.hasValue()) {
-          <span class="count num">{{ universes.value().length }}</span>
-        }
-      </h2>
-      @if (universes.hasValue() && universes.value().length) {
-        <div class="filter-pills" role="group" [attr.aria-label]="'Show universes of kind' | t">
-          @for (k of kinds(); track k.value) {
-            <button
-              type="button"
-              class="filter-pill"
-              [attr.aria-pressed]="kindFilter() === k.value"
-              [disabled]="!k.count && k.value !== 'all'"
-              (click)="kindFilter.set(k.value)"
-            >
-              {{ k.label }} <span class="count num">{{ k.count }}</span>
-            </button>
-          }
-        </div>
-      }
-    </header>
-    <div class="section-body">
-      @if (universes.error(); as err) {
-        <app-error-state
-          [title]="'Could not load universes' | t"
-          [error]="err"
-          (retry)="universes.reload()"
+<app-first-view #first [label]="'Loading universes' | t" [reads]="[universes]">
+  <div class="section-stack">
+    @if (creating() && canEdit()) {
+      <section
+        *appSection
+        id="create-panel"
+        class="sheet-box create"
+        aria-labelledby="create-title"
+      >
+        <h2 id="create-title" class="create-title">{{ 'New universe' | t }}</h2>
+        <app-universe-editor
+          mode="create"
+          [universes]="universes.hasValue() ? universes.value() : []"
+          [advanced]="isAdmin()"
+          [startKind]="startKind()"
+          (saved)="created($event)"
+          (cancelled)="creating.set(false)"
         />
-      } @else if (!universes.hasValue()) {
-        <app-loading-state [label]="'Loading universes' | t" [rows]="4" />
-      } @else if (universes.value().length === 0) {
-        <app-empty-state
-          [title]="'No universes yet' | t"
-          [message]="
-            'A universe is the list of tickers a strategy may trade or be tested on, with every past member kept. Start from a screen or from a market index.'
-              | t
+      </section>
+    }
+
+    @if (universes.hasValue() && universes.value().length) {
+      @let s = summary();
+      <div class="summary-strip">
+        <app-stat-tile [label]="'Stored' | t" [value]="'' + s.count" />
+        <app-stat-tile [label]="'Members in all' | t" [value]="s.members | num" />
+        <app-stat-tile
+          [label]="'Need a refresh' | t"
+          [value]="'' + s.behind"
+          [detail]="
+            s.behind ? ('changed, out of date or never filled' | t) : ('all up to date' | t)
           "
-        >
-          @if (canEdit()) {
-            <div class="first-steps">
-              <button type="button" class="btn btn-primary" (click)="startAs('rule')">
-                {{ 'Create from a screen' | t }}
-              </button>
-              <button type="button" class="btn" (click)="startAs('index')">
-                {{ 'Import an index' | t }}
-              </button>
-            </div>
+        />
+        <app-stat-tile [label]="'Last refresh' | t" [value]="s.last" />
+      </div>
+    }
+
+    <section *appSection class="page-section section-flush" aria-labelledby="list-title">
+      <header class="section-head">
+        <h2 id="list-title">
+          {{ 'Stored universes' | t }}
+          @if (universes.hasValue()) {
+            <span class="count num">{{ universes.value().length }}</span>
           }
-        </app-empty-state>
-      } @else {
-        @let rows = shown();
-        <app-data-table
-          [caption]="'Stored universes' | t"
-          [rows]="rows"
-          [columns]="columns"
-          [rowKey]="universeKey"
-          [initialSort]="{ key: 'name', dir: 'asc' }"
-        >
-          <ng-template appCell="name" [appCellOf]="rows" let-u>
-            <a class="cell-link name-link" [routerLink]="['/universes', u.id]">{{
-              u.name || u.id
-            }}</a>
-            <span class="name-meta num">{{ u.id }}</span>
-          </ng-template>
-          <ng-template appCell="kind" [appCellOf]="rows" let-u>
-            <span class="kind-chip" [attr.data-kind]="u.kind">{{ kindLabel[u.kind] | t }}</span>
-          </ng-template>
-          <ng-template appCell="refreshed_at" [appCellOf]="rows" let-u>
-            @if (!u.refreshed_at) {
-              <span class="muted">{{ 'Never' | t }}</span>
-            } @else {
-              <span class="num">{{ u.refreshed_at | dateTime }}</span>
-              @if (stale(u)) {
-                <span class="stale">{{ 'Changed since' | t }}</span>
-              }
-              @if (u.stale && !u.refresh_failed_at) {
-                <span class="stale out-of-date">{{ 'Out of date' | t }}</span>
-              }
-            }
-            @if (u.refresh_failed_at) {
-              <span class="stale failed" [title]="u.refresh_error ?? ''">{{
-                'Last refresh failed' | t
-              }}</span>
-            }
-          </ng-template>
-        </app-data-table>
-      }
-    </div>
-  </section>
-
-  <!-- Index history (admins). Not under the empty state: the empty page is one
-       clear next step (F118). -->
-  @if (isAdmin() && universes.hasValue() && universes.value().length) {
-    <details class="page-section advanced" aria-labelledby="index-title">
-      <summary class="section-head">
-        <span class="disclosure-chev" aria-hidden="true"></span>
-        <h2 id="index-title">{{ 'Index history' | t }}</h2>
-        <span class="muted">{{ 'Advanced, for index universes' | t }}</span>
-      </summary>
-      <form class="section-body" novalidate (submit)="$event.preventDefault(); importHistory()">
-        <p class="muted intro">
-          {{
-            'A member snapshot plus dated additions and removals. CSV columns: date, ticker, action (member, add or remove).'
-              | t
-          }}
-        </p>
-        <div class="form-grid form-grid-2">
-          <div class="field">
-            <label for="ix-id">{{ 'Index id' | t }}</label>
-            <input
-              id="ix-id"
-              class="input"
-              placeholder="e.g. sp500"
-              spellcheck="false"
-              autocapitalize="off"
-              [attr.aria-invalid]="indexSubmitted() && !!indexErrors().id"
-              [value]="indexId()"
-              (input)="indexId.set($any($event.target).value)"
-            />
-            @if (indexSubmitted() && indexErrors().id; as e) {
-              <p class="error">{{ e }}</p>
+        </h2>
+        @if (universes.hasValue() && universes.value().length) {
+          <div class="filter-pills" role="group" [attr.aria-label]="'Show universes of kind' | t">
+            @for (k of kinds(); track k.value) {
+              <button
+                type="button"
+                class="filter-pill"
+                [attr.aria-pressed]="kindFilter() === k.value"
+                [disabled]="!k.count && k.value !== 'all'"
+                (click)="kindFilter.set(k.value)"
+              >
+                {{ k.label }} <span class="count num">{{ k.count }}</span>
+              </button>
             }
           </div>
-          <div class="field">
-            <label for="ix-format">{{ 'Format' | t }}</label>
-            <select
-              id="ix-format"
-              class="input"
-              [value]="indexFormat()"
-              (change)="indexFormat.set($any($event.target).value)"
-            >
-              <option value="csv">CSV</option>
-              <option value="json">JSON</option>
-            </select>
-          </div>
-          <div class="field span-all">
-            <label for="ix-file">{{ 'File' | t }}</label>
-            <input
-              #indexInput
-              id="ix-file"
-              class="input file"
-              type="file"
-              accept=".csv,.json,text/csv,application/json,text/plain"
-              (change)="pickIndexFile(indexInput)"
-            />
-            @if (indexFile(); as n) {
-              <p class="hint">{{ 'Chosen: {name}.' | t: { name: n } }}</p>
-            }
-          </div>
-          <div class="field span-all">
-            <label for="ix-content">{{ 'Or paste the history' | t }}</label>
-            <textarea
-              id="ix-content"
-              class="input code"
-              rows="5"
-              spellcheck="false"
-              placeholder="date,ticker,action"
-              [attr.aria-invalid]="indexSubmitted() && !!indexErrors().content"
-              [value]="indexContent()"
-              (input)="indexContent.set($any($event.target).value)"
-            ></textarea>
-            @if (indexSubmitted() && indexErrors().content; as e) {
-              <p class="error">{{ e }}</p>
-            }
-          </div>
-        </div>
-        <div class="form-actions">
-          <button
-            type="submit"
-            class="btn"
-            [disabled]="importing() || !canEdit()"
-            [attr.aria-busy]="importing()"
+        }
+      </header>
+      <div class="section-body">
+        @if (universes.error(); as err) {
+          <app-error-state
+            [title]="'Could not load universes' | t"
+            [error]="err"
+            (retry)="universes.reload()"
+          />
+        } @else if (!universes.hasValue()) {
+          <app-loading-state [label]="'Loading universes' | t" [rows]="4" />
+        } @else if (universes.value().length === 0) {
+          <app-empty-state
+            [title]="'No universes yet' | t"
+            [message]="
+              'A universe is the list of tickers a strategy may trade or be tested on, with every past member kept. Start from a screen or from a market index.'
+                | t
+            "
           >
-            {{ importing() ? ('Importing…' | t) : ('Import history' | t) }}
-          </button>
-        </div>
-      </form>
-    </details>
-  }
+            @if (canEdit()) {
+              <div class="first-steps">
+                <button type="button" class="btn btn-primary" (click)="startAs('rule')">
+                  {{ 'Create from a screen' | t }}
+                </button>
+                <button type="button" class="btn" (click)="startAs('index')">
+                  {{ 'Import an index' | t }}
+                </button>
+              </div>
+            }
+          </app-empty-state>
+        } @else {
+          @let rows = shown();
+          <app-data-table
+            [caption]="'Stored universes' | t"
+            [rows]="rows"
+            [columns]="columns"
+            [rowKey]="universeKey"
+            [initialSort]="{ key: 'name', dir: 'asc' }"
+          >
+            <ng-template appCell="name" [appCellOf]="rows" let-u>
+              <a class="cell-link name-link" [routerLink]="['/universes', u.id]">{{
+                u.name || u.id
+              }}</a>
+              <span class="name-meta num">{{ u.id }}</span>
+            </ng-template>
+            <ng-template appCell="kind" [appCellOf]="rows" let-u>
+              <span class="kind-chip" [attr.data-kind]="u.kind">{{ kindLabel[u.kind] | t }}</span>
+            </ng-template>
+            <ng-template appCell="refreshed_at" [appCellOf]="rows" let-u>
+              @if (!u.refreshed_at) {
+                <span class="muted">{{ 'Never' | t }}</span>
+              } @else {
+                <span class="num">{{ u.refreshed_at | dateTime }}</span>
+                @if (stale(u)) {
+                  <span class="stale">{{ 'Changed since' | t }}</span>
+                }
+                @if (u.stale && !u.refresh_failed_at) {
+                  <span class="stale out-of-date">{{ 'Out of date' | t }}</span>
+                }
+              }
+              @if (u.refresh_failed_at) {
+                <span class="stale failed" [title]="u.refresh_error ?? ''">{{
+                  'Last refresh failed' | t
+                }}</span>
+              }
+            </ng-template>
+          </app-data-table>
+        }
+      </div>
+    </section>
 
-  <!-- Symbol changes (admins, REQ-UNIV-IDX-9). -->
-  @if (isAdmin()) {
-    <details
-      class="page-section advanced"
-      aria-labelledby="symbols-title"
-      (toggle)="symbolsOpen.set($any($event.target).open)"
-    >
-      <summary class="section-head">
-        <span class="disclosure-chev" aria-hidden="true"></span>
-        <h2 id="symbols-title">{{ 'Symbol changes' | t }}</h2>
-        <span class="muted">{{ 'Advanced, for renamed index members' | t }}</span>
-      </summary>
-      <!-- Loaded on first open, so the list is not fetched for nothing. -->
-      @if (symbolsOpen()) {
-        <app-symbol-changes />
-      }
-    </details>
-  } @else {
-    <app-permission-note permission="operations.run" [action]="adminTools" />
-  }
-</div>
+    <!-- Index history (admins). Not under the empty state: the empty page is one
+       clear next step (F118). -->
+    @if (isAdmin() && universes.hasValue() && universes.value().length) {
+      <details class="page-section advanced" aria-labelledby="index-title">
+        <summary class="section-head">
+          <span class="disclosure-chev" aria-hidden="true"></span>
+          <h2 id="index-title">{{ 'Index history' | t }}</h2>
+          <span class="muted">{{ 'Advanced, for index universes' | t }}</span>
+        </summary>
+        <form class="section-body" novalidate (submit)="$event.preventDefault(); importHistory()">
+          <p class="muted intro">
+            {{
+              'A member snapshot plus dated additions and removals. CSV columns: date, ticker, action (member, add or remove).'
+                | t
+            }}
+          </p>
+          <div class="form-grid form-grid-2">
+            <div class="field">
+              <label for="ix-id">{{ 'Index id' | t }}</label>
+              <input
+                id="ix-id"
+                class="input"
+                placeholder="e.g. sp500"
+                spellcheck="false"
+                autocapitalize="off"
+                [attr.aria-invalid]="indexSubmitted() && !!indexErrors().id"
+                [attr.aria-describedby]="
+                  indexSubmitted() && !!indexErrors().id ? 'ix-id-error' : null
+                "
+                [value]="indexId()"
+                (input)="indexId.set($any($event.target).value)"
+              />
+              @if (indexSubmitted() && indexErrors().id; as e) {
+                <p class="error" id="ix-id-error">{{ e }}</p>
+              }
+            </div>
+            <div class="field">
+              <label for="ix-format">{{ 'Format' | t }}</label>
+              <select
+                id="ix-format"
+                class="input"
+                [value]="indexFormat()"
+                (change)="indexFormat.set($any($event.target).value)"
+              >
+                <option value="csv">CSV</option>
+                <option value="json">JSON</option>
+              </select>
+            </div>
+            <div class="field span-all">
+              <label for="ix-file">{{ 'File' | t }}</label>
+              <input
+                #indexInput
+                id="ix-file"
+                class="input file"
+                type="file"
+                accept=".csv,.json,text/csv,application/json,text/plain"
+                (change)="pickIndexFile(indexInput)"
+              />
+              @if (indexFile(); as n) {
+                <p class="hint">{{ 'Chosen: {name}.' | t: { name: n } }}</p>
+              }
+            </div>
+            <div class="field span-all">
+              <label for="ix-content">{{ 'Or paste the history' | t }}</label>
+              <textarea
+                id="ix-content"
+                class="input code"
+                rows="5"
+                spellcheck="false"
+                placeholder="date,ticker,action"
+                [attr.aria-invalid]="indexSubmitted() && !!indexErrors().content"
+                [attr.aria-describedby]="
+                  indexSubmitted() && !!indexErrors().content ? 'ix-content-error' : null
+                "
+                [value]="indexContent()"
+                (input)="indexContent.set($any($event.target).value)"
+              ></textarea>
+              @if (indexSubmitted() && indexErrors().content; as e) {
+                <p class="error" id="ix-content-error">{{ e }}</p>
+              }
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn" [disabled]="!canEdit()" [appBusy]="importing()">
+              {{ importing() ? ('Importing…' | t) : ('Import history' | t) }}
+            </button>
+          </div>
+        </form>
+      </details>
+    }
+
+    <!-- Symbol changes (admins, REQ-UNIV-IDX-9). -->
+    @if (isAdmin()) {
+      <details
+        class="page-section advanced"
+        aria-labelledby="symbols-title"
+        (toggle)="symbolsOpen.set($any($event.target).open)"
+      >
+        <summary class="section-head">
+          <span class="disclosure-chev" aria-hidden="true"></span>
+          <h2 id="symbols-title">{{ 'Symbol changes' | t }}</h2>
+          <span class="muted">{{ 'Advanced, for renamed index members' | t }}</span>
+        </summary>
+        <!-- Loaded on first open, so the list is not fetched for nothing. -->
+        @if (symbolsOpen()) {
+          <app-symbol-changes />
+        }
+      </details>
+    } @else {
+      <app-permission-note permission="operations.run" [action]="adminTools" />
+    }
+  </div>
+</app-first-view>

@@ -15,6 +15,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ParamForm } from '../../shared/ui/param-form/param-form';
 import {
   type ParamValues,
@@ -45,6 +46,7 @@ import { MAX_UNDERLYINGS, optionsStrategyName, splitTickers } from './options-vi
   selector: 'app-option-runs',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     ErrorState,
     LoadingState,
     OptionRun,
@@ -173,7 +175,12 @@ import { MAX_UNDERLYINGS, optionsStrategyName, splitTickers } from './options-vi
             }}
           </p>
           <div class="actions">
-            <button class="btn btn-primary" type="submit" [disabled]="starting() || !canStart()">
+            <button
+              class="btn btn-primary"
+              type="submit"
+              [disabled]="!canStart()"
+              [appBusy]="starting()"
+            >
               {{ starting() ? ('Starting' | t) : ('Start on paper' | t) }}
             </button>
             <app-permission-note permission="paper.manage" />
@@ -190,7 +197,7 @@ import { MAX_UNDERLYINGS, optionsStrategyName, splitTickers } from './options-vi
       min-width: 0;
     }
     .lead {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-md);
@@ -226,7 +233,7 @@ import { MAX_UNDERLYINGS, optionsStrategyName, splitTickers } from './options-vi
     }
     .callout,
     .hint {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0;
     }
     .hint {

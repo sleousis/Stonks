@@ -13,6 +13,7 @@ import {
   MEMORY_MAX,
   type Memory,
 } from '../../../api/assistant-prefs.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -27,7 +28,7 @@ import { COPY } from './copy';
 @Component({
   selector: 'app-memory-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   template: `
     <section class="memory" aria-labelledby="memory-h">
       <h3 id="memory-h" class="title">{{ copy['C-MEM-6'] }}</h3>
@@ -50,7 +51,8 @@ import { COPY } from './copy';
                   <button
                     type="submit"
                     class="btn btn-compact"
-                    [disabled]="busy() || !draft().trim()"
+                    [disabled]="!draft().trim()"
+                    [appBusy]="busy()"
                   >
                     {{ 'Save' | t }}
                   </button>
@@ -77,7 +79,7 @@ import { COPY } from './copy';
                     type="button"
                     class="btn btn-compact btn-ghost"
                     [attr.aria-label]="'Delete memory: {text}' | t: { text: m.text }"
-                    [disabled]="busy()"
+                    [appBusy]="busy()"
                     (click)="remove(m)"
                   >
                     {{ 'Delete' | t }}
@@ -100,7 +102,12 @@ import { COPY } from './copy';
           [value]="fresh()"
           (input)="fresh.set($any($event.target).value)"
         />
-        <button type="submit" class="btn btn-compact" [disabled]="busy() || !fresh().trim()">
+        <button
+          type="submit"
+          class="btn btn-compact"
+          [disabled]="!fresh().trim()"
+          [appBusy]="busy()"
+        >
           {{ 'Remember' | t }}
         </button>
       </form>

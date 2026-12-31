@@ -15,6 +15,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { CheckList } from '../../shared/ui/check-list';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { WITHDRAWAL_OFF, exchangeChecks, exchangeStop } from './exchange-view';
@@ -28,7 +29,7 @@ import { WITHDRAWAL_OFF, exchangeChecks, exchangeStop } from './exchange-view';
 @Component({
   selector: 'app-exchange-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CheckList, PermissionNote, TranslatePipe],
+  imports: [BusyButton, CheckList, PermissionNote, TranslatePipe],
   template: `
     @let s = exchange();
     <div class="section-head">
@@ -47,21 +48,14 @@ import { WITHDRAWAL_OFF, exchangeChecks, exchangeStop } from './exchange-view';
       </p>
       <div class="actions">
         @if (canManage()) {
-          <button
-            type="button"
-            class="btn"
-            [disabled]="!!busy()"
-            [attr.aria-busy]="busy() === 'check'"
-            (click)="check()"
-          >
+          <button type="button" class="btn" [appBusy]="!!busy()" (click)="check()">
             {{ busy() === 'check' ? ('Checking…' | t) : ('Check again' | t) }}
           </button>
           @if (s.needs_confirmation) {
             <button
               type="button"
               class="btn btn-primary"
-              [disabled]="!!busy()"
-              [attr.aria-busy]="busy() === 'confirm'"
+              [appBusy]="!!busy()"
               (click)="confirmOff()"
             >
               {{ 'Confirm that withdrawal is off' | t }}
@@ -83,7 +77,7 @@ import { WITHDRAWAL_OFF, exchangeChecks, exchangeStop } from './exchange-view';
       gap: var(--space-3);
     }
     p {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0;
     }
     .hint {

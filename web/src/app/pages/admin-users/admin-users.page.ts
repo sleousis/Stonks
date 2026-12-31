@@ -22,6 +22,7 @@ import { formatAgoFull, formatDate } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
@@ -63,6 +64,7 @@ export function roleLine(help: string): string {
   selector: 'app-admin-users-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     AccessRequests,
     GuardedSection,
     ReactiveFormsModule,

@@ -237,7 +237,7 @@ export function missingWords(line: MissingLineView): string {
     }
     .hint,
     .missing {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-sm);

@@ -39,6 +39,7 @@ import {
   OTHER_WAYS,
   type PushStatus,
 } from '../../core/pwa/notification-permission.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { BrandLockup, BrandMark } from '../../shared/ui/brand-mark';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
@@ -114,6 +115,7 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
   selector: 'app-login-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     ReactiveFormsModule,
     RouterLink,
     QrCode,

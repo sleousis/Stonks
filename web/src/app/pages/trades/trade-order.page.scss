@@ -220,6 +220,8 @@ dd {
   dd {
     margin-top: var(--space-1);
     overflow-wrap: anywhere;
+    // A long id breaks instead of pushing the page sideways (WCAG 1.4.10).
+    white-space: normal;
   }
 }
 

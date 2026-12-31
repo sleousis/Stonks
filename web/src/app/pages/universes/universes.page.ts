@@ -14,7 +14,9 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { formatDateTime, formatNumber } from '../../core/format/format';
+import { FirstView } from '../../shared/first-view';
 import { DateTimePipe, NumPipe } from '../../shared/format.pipes';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -38,6 +40,8 @@ type KindFilter = 'all' | UniverseView['kind'];
   selector: 'app-universes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     GuardedSection,
     TranslatePipe,
     StatTile,

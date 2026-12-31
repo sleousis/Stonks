@@ -10,6 +10,7 @@ import {
   personZone,
   wordsLocale,
 } from '../../../../core/format/format';
+import { BusyButton } from '../../../../shared/ui/busy-button';
 import { ModeStamp } from '../../../../shared/ui/mode-stamp';
 import { SideTag } from '../../../../shared/ui/side-tag';
 import { COPY } from '../copy';
@@ -60,7 +61,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
 @Component({
   selector: 'app-suggested-order-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, ModeStamp, SideTag],
+  imports: [BusyButton, TranslatePipe, RouterLink, ModeStamp, SideTag],
   template: `
     @let o = order();
     <article
@@ -174,14 +175,14 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
             type="button"
             class="btn"
             [class.span]="o.status !== 'needs_recheck'"
-            [disabled]="busy()"
+            [appBusy]="busy()"
             (click)="recheck.emit(o.draftId)"
             data-recheck
           >
             {{ recheckWord }}
           </button>
           @if (o.status === 'needs_recheck') {
-            <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit(o.draftId)">
+            <button type="button" class="btn" [appBusy]="busy()" (click)="discard.emit(o.draftId)">
               {{ discardWord }}
             </button>
           }
@@ -189,7 +190,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
       } @else if (actionable()) {
         <div class="actions">
           <a class="btn" [routerLink]="link().path" [queryParams]="link().query">{{ review }}</a>
-          <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit(o.draftId)">
+          <button type="button" class="btn" [appBusy]="busy()" (click)="discard.emit(o.draftId)">
             {{ discardWord }}
           </button>
         </div>

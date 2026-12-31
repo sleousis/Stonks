@@ -130,7 +130,7 @@ export const HEADLINES_SHOWN = 5;
       border-bottom: 1px solid var(--rule);
     }
     .title {
-      max-width: 72ch;
+      max-width: var(--measure);
       color: var(--ink);
       font-size: var(--text-body);
       font-weight: var(--weight-semibold);

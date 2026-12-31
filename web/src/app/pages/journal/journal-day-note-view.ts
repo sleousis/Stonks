@@ -61,7 +61,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
       font-size: var(--text-xs);
     }
     .text {
-      max-width: 68ch;
+      max-width: var(--measure);
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }

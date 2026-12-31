@@ -22,6 +22,7 @@ import { ApiError, NEEDS_JOB_CODE } from '../../../core/http/api-error';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { JobsService } from '../../../core/jobs/jobs.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { DataTable, RowDetail, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { EmptyState, ErrorState } from '../../../shared/ui/states';
@@ -37,7 +38,16 @@ import { ScoreParts } from './score-parts';
 @Component({
   selector: 'app-ranked-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, EmptyState, ErrorState, JobProgress, RowDetail, ScoreParts, TranslatePipe],
+  imports: [
+    BusyButton,
+    DataTable,
+    EmptyState,
+    ErrorState,
+    JobProgress,
+    RowDetail,
+    ScoreParts,
+    TranslatePipe,
+  ],
   template: `
     <form class="row" novalidate (submit)="$event.preventDefault(); show()">
       <div class="field">
@@ -48,15 +58,16 @@ import { ScoreParts } from './score-parts';
           type="date"
           [value]="asOf()"
           [attr.aria-invalid]="tried() && !asOf()"
+          [attr.aria-describedby]="tried() && !asOf() ? 'rl-problem' : null"
           (input)="asOf.set($any($event.target).value)"
         />
       </div>
-      <button class="btn" type="submit" [disabled]="loading()">
+      <button class="btn" type="submit" [appBusy]="loading()">
         {{ loading() ? ('Ranking the names' | t) : ('Rank the names' | t) }}
       </button>
     </form>
     @if (tried() && problem(); as e) {
-      <p class="error" role="alert">{{ e }}</p>
+      <p class="error" id="rl-problem" role="alert">{{ e }}</p>
     }
 
     @if (run.handle(); as h) {
@@ -67,7 +78,7 @@ import { ScoreParts } from './score-parts';
               jobActions
               type="button"
               class="btn btn-ghost"
-              [disabled]="cancelling()"
+              [appBusy]="cancelling()"
               (click)="cancel(h.jobId)"
             >
               {{ cancelling() ? ('Cancelling…' | t) : ('Cancel' | t) }}

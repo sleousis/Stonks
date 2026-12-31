@@ -300,7 +300,7 @@
                   <button
                     type="button"
                     class="btn"
-                    [disabled]="busy() === u.id"
+                    [appBusy]="busy() === u.id"
                     (click)="reinvite(u)"
                   >
                     {{ 'Send a new invite' | t }}
@@ -309,7 +309,8 @@
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() === u.id || u.id === myId()"
+                  [disabled]="u.id === myId()"
+                  [appBusy]="busy() === u.id"
                   [attr.aria-label]="'Reset password for {name}' | t: { name: u.display_name }"
                   (click)="resetting.set(u)"
                 >
@@ -318,7 +319,8 @@
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() === u.id || u.id === myId() || !!u.deleted_at"
+                  [disabled]="u.id === myId() || !!u.deleted_at"
+                  [appBusy]="busy() === u.id"
                   [attr.aria-label]="'Change email for {name}' | t: { name: u.display_name }"
                   (click)="emailing.set(u)"
                 >
@@ -327,7 +329,8 @@
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() === u.id || !u.mfa_enrolled || u.id === myId()"
+                  [disabled]="!u.mfa_enrolled || u.id === myId()"
+                  [appBusy]="busy() === u.id"
                   [attr.aria-label]="
                     'Reset authenticator app for {name}' | t: { name: u.display_name }
                   "
@@ -339,7 +342,8 @@
                   type="button"
                   class="btn"
                   [class.btn-danger]="u.status === 'active'"
-                  [disabled]="busy() === u.id || u.id === myId()"
+                  [disabled]="u.id === myId()"
+                  [appBusy]="busy() === u.id"
                   (click)="toggleStatus(u)"
                 >
                   {{ u.status === 'active' ? ('Disable' | t) : ('Enable' | t) }}

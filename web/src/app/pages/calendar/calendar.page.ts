@@ -17,6 +17,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate, isoDay } from '../../core/format/format';
 import { enumCodec, readStored, writeStored } from '../../core/storage/stored';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
+import { FirstView } from '../../shared/first-view';
 import { DataCoverageService, DataPlanNote } from '../../shared/ui/data-plan-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -114,6 +115,7 @@ interface DayRange {
   selector: 'app-calendar-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FirstView,
     GuardedSection,
     TranslatePipe,
     RouterLink,
@@ -229,6 +231,11 @@ export class CalendarPage implements OnInit {
     return q && q.scope !== 'all' ? q : null;
   });
 
+  /** A failed read has no value to ask: asking for it would end the whole page. */
+  private readonly filingCount = computed(() =>
+    this.filingsCalendar.hasValue() ? this.filingsCalendar.value().filings?.length : undefined,
+  );
+
   protected readonly tabOptions = computed<SegmentOption<Tab>[]>(() => {
     const v = this.calendar.hasValue() ? this.calendar.value() : null;
     const count = (n: number | undefined) => (n === undefined ? '' : ` (${n})`);
@@ -242,7 +249,7 @@ export class CalendarPage implements OnInit {
       { value: 'economic', label: `${t('Economic')}${count(v?.economic.length)}` },
       {
         value: 'filings',
-        label: `${t('Filings')}${count(this.filingsCalendar.value()?.filings?.length)}`,
+        label: `${t('Filings')}${count(this.filingCount())}`,
       },
       { value: 'news', label: t('News') },
     ];

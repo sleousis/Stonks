@@ -134,7 +134,7 @@ const RECENT = 6;
     .note,
     .so-far {
       margin: 0;
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }

@@ -12,6 +12,7 @@ import type { IntervalInfo, SignalIcRequest, StrategyClassInfo } from '../../api
 import { SessionService } from '../../core/auth/session.service';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type WindowForm, withUnresolved } from './lab-requests';
 import {
@@ -27,7 +28,7 @@ import { WindowFields, barUnit } from './window-fields';
 @Component({
   selector: 'app-signal-ic-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StrategyPicker, WindowFields, PermissionNote, TranslatePipe],
+  imports: [BusyButton, StrategyPicker, WindowFields, PermissionNote, TranslatePipe],
   template: `
     <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
       <fieldset class="group">
@@ -102,12 +103,7 @@ import { WindowFields, barUnit } from './window-fields';
           </p>
         }
         @if (canRun()) {
-          <button
-            type="submit"
-            class="btn btn-primary"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
-          >
+          <button type="submit" class="btn btn-primary" [appBusy]="busy()">
             {{ busy() ? ('Starting…' | t) : ('Measure signal' | t) }}
           </button>
         } @else {

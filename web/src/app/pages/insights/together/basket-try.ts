@@ -15,6 +15,7 @@ import type { BasketLine, BasketView, TogetherRequest } from '../../../api/model
 import { formatDate, formatMoney, formatPercent } from '../../../core/format/format';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { HelpTip } from '../../../shared/ui/help-tip';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
 import { AmountLines } from './amount-lines';
@@ -85,7 +86,7 @@ export function changesOf(b: BasketView, currency: string): Change[] {
 @Component({
   selector: 'app-basket-try',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AmountLines, HelpTip, ErrorState, LoadingState, TranslatePipe],
+  imports: [BusyButton, AmountLines, HelpTip, ErrorState, LoadingState, TranslatePipe],
   template: `
     <form class="form-grid" (submit)="compare($event)" novalidate>
       <app-amount-lines
@@ -101,7 +102,7 @@ export function changesOf(b: BasketView, currency: string): Change[] {
         </div>
       }
       <div class="actions">
-        <button type="submit" class="btn btn-primary" [disabled]="data.isLoading()">
+        <button type="submit" class="btn btn-primary" [appBusy]="data.isLoading()">
           {{ 'Compare' | t }}
         </button>
         <span class="muted note">{{ 'It only compares. Nothing is ordered.' | t }}</span>
@@ -265,7 +266,7 @@ export function changesOf(b: BasketView, currency: string): Change[] {
       font-size: var(--text-md);
     }
     .hint {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--muted);
       font-size: var(--text-sm);

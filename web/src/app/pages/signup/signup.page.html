@@ -1,6 +1,6 @@
 <app-public-sheet [heading]="closed() ? closedTitle : copy.F1" headingId="signup-title">
   @if (!ready()) {
-    <p class="quiet-line" role="status">{{ 'One moment…' | t }}</p>
+    <p class="quiet-line ps-hold" role="status">{{ 'One moment…' | t }}</p>
   } @else if (closed()) {
     <p class="lead">{{ copy.D4 | t }}</p>
     <a class="btn btn-primary wide" routerLink="/login">{{ 'Sign in' | t }}</a>
@@ -133,12 +133,7 @@
         </div>
       }
 
-      <button
-        type="submit"
-        class="btn btn-primary wide"
-        [disabled]="busy()"
-        [attr.aria-busy]="busy()"
-      >
+      <button type="submit" class="btn btn-primary wide" [appBusy]="busy()">
         {{ (busy() ? copy.F8.busy : copy.F8.idle) | t }}
       </button>
       <p class="quiet-line">{{ copy.F9 | t }}</p>

@@ -80,10 +80,11 @@
           type="date"
           [value]="form().start"
           [attr.aria-invalid]="!!errors()['start']"
+          [attr.aria-describedby]="errors()['start'] ? 'sw-start-error' : null"
           (input)="patch({ start: $any($event.target).value })"
         />
         @if (errors()['start']; as e) {
-          <span class="error">{{ e }}</span>
+          <span class="error" id="sw-start-error">{{ e }}</span>
         }
       </div>
       <div class="field">
@@ -94,10 +95,11 @@
           type="date"
           [value]="form().end"
           [attr.aria-invalid]="!!errors()['end']"
+          [attr.aria-describedby]="errors()['end'] ? 'sw-end-error' : null"
           (input)="patch({ end: $any($event.target).value })"
         />
         @if (errors()['end']; as e) {
-          <span class="error">{{ e }}</span>
+          <span class="error" id="sw-end-error">{{ e }}</span>
         }
       </div>
       <div class="field">
@@ -299,7 +301,7 @@
       </p>
     }
     @if (canRun()) {
-      <button type="submit" class="btn btn-primary" [disabled]="busy()" [attr.aria-busy]="busy()">
+      <button type="submit" class="btn btn-primary" [appBusy]="busy()">
         {{ busy() ? ('Starting…' | t) : ('Start sweep' | t) }}
       </button>
     } @else {

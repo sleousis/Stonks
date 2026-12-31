@@ -16,6 +16,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -42,6 +43,7 @@ type SeverityFilter = '' | StatementFlagView['severity'];
   selector: 'app-data-quality-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     PageHeader,
     DataTable,
     TableCell,
@@ -188,7 +190,7 @@ type SeverityFilter = '' | StatementFlagView['severity'];
                 <button
                   type="button"
                   class="btn btn-compact"
-                  [disabled]="busy()"
+                  [appBusy]="busy()"
                   [attr.aria-label]="
                     'Mark reviewed: {check} of {ticker}'
                       | t: { check: checkName(f), ticker: f.ticker }

@@ -22,6 +22,7 @@ import { JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { JobProgress } from '../../shared/ui/job-progress';
 import { ParamForm } from '../../shared/ui/param-form/param-form';
 import {
@@ -60,6 +61,7 @@ import { ResearchOnly } from '../../shared/ui/research-only';
   selector: 'app-options-backtest',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     ResearchOnly,
     TranslatePipe,
     ValueText,
@@ -82,6 +84,7 @@ import { ResearchOnly } from '../../shared/ui/research-only';
             id="obt-strategy"
             class="input"
             [attr.aria-invalid]="!!errors()['strategy']"
+            [attr.aria-describedby]="errors()['strategy'] ? 'obt-strategy-error' : null"
             (change)="pickStrategy($any($event.target).value)"
           >
             <option value="" [selected]="!f.strategy">{{ 'Pick a strategy' | t }}</option>
@@ -92,7 +95,7 @@ import { ResearchOnly } from '../../shared/ui/research-only';
             }
           </select>
           @if (errors()['strategy']; as e) {
-            <span class="error">{{ e }}</span>
+            <span class="error" id="obt-strategy-error">{{ e }}</span>
           }
         </div>
         <app-ticker-input
@@ -112,10 +115,11 @@ import { ResearchOnly } from '../../shared/ui/research-only';
             type="date"
             [value]="f.start"
             [attr.aria-invalid]="!!errors()['start']"
+            [attr.aria-describedby]="errors()['start'] ? 'obt-start-error' : null"
             (input)="patch({ start: $any($event.target).value })"
           />
           @if (errors()['start']; as e) {
-            <span class="error">{{ e }}</span>
+            <span class="error" id="obt-start-error">{{ e }}</span>
           }
         </div>
         <div class="field">
@@ -126,10 +130,11 @@ import { ResearchOnly } from '../../shared/ui/research-only';
             type="date"
             [value]="f.end"
             [attr.aria-invalid]="!!errors()['end']"
+            [attr.aria-describedby]="errors()['end'] ? 'obt-end-error' : null"
             (input)="patch({ end: $any($event.target).value })"
           />
           @if (errors()['end']; as e) {
-            <span class="error">{{ e }}</span>
+            <span class="error" id="obt-end-error">{{ e }}</span>
           }
         </div>
         <div class="field">
@@ -142,10 +147,11 @@ import { ResearchOnly } from '../../shared/ui/research-only';
             min="1"
             [value]="f.cash ?? ''"
             [attr.aria-invalid]="!!errors()['cash']"
+            [attr.aria-describedby]="errors()['cash'] ? 'obt-cash-error' : null"
             (input)="setCash($any($event.target).value)"
           />
           @if (errors()['cash']; as e) {
-            <span class="error">{{ e }}</span>
+            <span class="error" id="obt-cash-error">{{ e }}</span>
           }
         </div>
         <label class="check">
@@ -170,7 +176,7 @@ import { ResearchOnly } from '../../shared/ui/research-only';
       }
 
       <div class="actions">
-        <button class="btn btn-primary" type="submit" [disabled]="starting() || !canRun()">
+        <button class="btn btn-primary" type="submit" [disabled]="!canRun()" [appBusy]="starting()">
           {{ starting() ? ('Starting' | t) : ('Run backtest' | t) }}
         </button>
         @if (!canRun()) {

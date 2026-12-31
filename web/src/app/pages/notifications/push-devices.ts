@@ -145,7 +145,7 @@ export function isThisBrowser(
       min-width: 0;
     }
     .lead {
-      max-width: 70ch;
+      max-width: var(--measure);
       padding: var(--space-4) 0 var(--space-1);
       color: var(--ink-2);
       font-size: var(--text-sm);

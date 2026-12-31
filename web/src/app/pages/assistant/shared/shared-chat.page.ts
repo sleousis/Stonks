@@ -121,7 +121,7 @@ export function toolArgs(m: SharedMessageView): string | null {
     .transcript {
       display: grid;
       gap: var(--space-5);
-      max-width: 72ch;
+      max-width: var(--measure);
     }
     .msg {
       display: grid;

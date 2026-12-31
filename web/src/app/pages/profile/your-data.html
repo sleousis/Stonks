@@ -61,8 +61,8 @@
       <button
         type="button"
         class="btn"
-        [disabled]="starting() || preparing() || !!exportBlocked()"
-        [attr.aria-busy]="starting()"
+        [disabled]="preparing() || !!exportBlocked()"
+        [appBusy]="starting()"
         [attr.aria-describedby]="exportBlocked() ? 'export-blocked' : null"
         (click)="startExport()"
       >

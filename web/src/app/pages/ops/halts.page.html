@@ -1,5 +1,9 @@
 <!-- The page refreshes itself, so no Refresh button (F87). -->
-<app-page-header [title]="title()" [description]="standfirst()" [class.kill-on]="killOn()">
+<app-page-header
+  [title]="title()"
+  [description]="first.ready() ? standfirst() : waiting()"
+  [class.kill-on]="killOn()"
+>
   <app-updated-ago [at]="auto.updatedAt()" />
 </app-page-header>
 
@@ -10,234 +14,240 @@
   }
 </p>
 
-<div class="section-stack">
-  @if (halt(); as id) {
-    @if (halts.hasValue()) {
-      <app-linked-halt [id]="id" [halts]="halts.value()" [names]="names()" />
-    }
-  }
-  @if (noBook()) {
-    <app-no-book
-      [message]="
-        'When trading on one of your portfolios stops, the stop and the way to resume it show here. Open a paper portfolio first.'
-          | t
-      "
-    />
-  }
-  @if (unknown(); as u) {
-    <!-- Never shown as clear when the state cannot be read (REQ-PORT-UX-12). -->
-    <div class="callout halt-unknown" data-tone="warn" role="status">
-      <p>
-        <strong>{{ u }}</strong>
-        {{ 'Do not assume trading is running or stopped. The page reads again by itself.' | t }}
-      </p>
-    </div>
-  }
-  <!-- Stale or disputed prices: the tickers, the reason, PAPER or LIVE. -->
-  <app-data-holds-panel />
-  <!-- Active: each halt in the halt colour, with its way out -------------->
-  <section *appSection class="page-section" aria-labelledby="active-title">
-    <div class="section-head">
-      <h2 id="active-title">
-        {{ 'Active halts' | t }}
-        @if (halts.hasValue()) {
-          <span class="count num">{{ active().length }}</span>
-        }
-        <app-help-tip term="Circuit breaker" />
-      </h2>
+<app-first-view #first [label]="'Loading halts' | t" [reads]="[halts]">
+  <div class="section-stack">
+    @if (halt(); as id) {
       @if (halts.hasValue()) {
-        @if (killOn()) {
-          <app-status-pill status="halted" [label]="'Trading stopped' | t" />
-        } @else if (active().length) {
-          <app-status-pill
-            status="warn"
-            tone="warn"
-            [label]="'{n} active' | t: { n: active().length }"
-          />
-        }
+        <app-linked-halt [id]="id" [halts]="halts.value()" [names]="names()" />
       }
-    </div>
-    @if (halts.error(); as err) {
-      <app-error-state
-        [title]="'Could not load halts' | t"
-        [error]="err"
-        (retry)="halts.reload()"
-      />
-    } @else if (!halts.hasValue()) {
-      <app-loading-state [label]="'Loading halts' | t" [rows]="2" />
-    } @else if (active().length === 0) {
-      <!-- One quiet line: the standfirst already says trading is not halted (F87). -->
-      <p class="quiet-line">
-        {{
-          'Halts appear here when someone uses Stop trading, a circuit breaker trips, or health finds stale data.'
-            | t
-        }}
-      </p>
-    } @else {
-      @if (active().length > 1) {
-        <div class="field halt-sort">
-          <label for="halt-sort">{{ 'Sort by' | t }}</label>
-          <select id="halt-sort" class="input" (change)="activeSort.set($any($event.target).value)">
-            @for (o of sortOptions; track o.value) {
-              <option [value]="o.value" [selected]="activeSort() === o.value">
-                {{ o.label | t }}
-              </option>
-            }
-          </select>
-        </div>
-      }
-      <ul class="halt-list" [attr.aria-label]="'Active halts' | t">
-        @for (h of active(); track h.id) {
-          <li
-            class="halt"
-            [attr.aria-current]="halt() === haltKey(h) ? 'true' : null"
-            [attr.data-kind]="h.kind"
-          >
-            <svg class="halt-glyph" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path
-                d="M10 2.8 18 17H2L10 2.8Z"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linejoin="round"
-              />
-              <path d="M10 8v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-              <circle cx="10" cy="14.4" r="0.9" fill="currentColor" />
-            </svg>
-            <div class="halt-text">
-              <p class="halt-title">
-                <app-status-pill
-                  status="halted"
-                  [tone]="h.kind === 'kill' ? 'negative' : 'warn'"
-                  [label]="kindLabel[h.kind] | t"
-                />
-                <span class="halt-scope">{{ scopeText(h) }}</span>
-                @if (isLive(h)) {
-                  <app-mode-stamp size="sm" [live]="true" />
-                }
-              </p>
-              <dl class="halt-facts">
-                <div>
-                  <dt>{{ 'Stops' | t }}</dt>
-                  <dd>{{ stopsLabel[h.halt] | t }}</dd>
-                </div>
-                <div>
-                  <dt>{{ 'Reason' | t }}</dt>
-                  <dd>{{ h.reason | t }}</dd>
-                </div>
-                <div>
-                  <dt>{{ 'Started' | t }}</dt>
-                  <dd class="started">{{ started(h) }}</dd>
-                </div>
-              </dl>
-              <!-- Each order at the broker and what came of its cancel (REQ-PORT-HALT-9). -->
-              <app-halt-cancels [halt]="h" />
-            </div>
-            <div class="cell-action">
-              <!-- Never a way out someone may not take (REQ-PORT-UX-7): the note says who may. -->
-              @if (!session.can(endPermission(h))) {
-                <app-permission-note [permission]="endPermission(h)" />
-              } @else if (action(h) === 'resume') {
-                <button
-                  type="button"
-                  class="btn btn-primary"
-                  [disabled]="busyId() === h.id"
-                  [attr.aria-busy]="busyId() === h.id"
-                  (click)="resume(h)"
-                >
-                  {{ 'Resume trading' | t }}
-                </button>
-              } @else {
-                <button
-                  type="button"
-                  class="btn"
-                  [disabled]="busyId() === h.id"
-                  [attr.aria-busy]="busyId() === h.id"
-                  (click)="clear(h)"
-                >
-                  {{ 'Clear' | t }}
-                </button>
-              }
-            </div>
-          </li>
-        }
-      </ul>
     }
-  </section>
-
-  <!-- Stop trading: one line and the same sheet as the session strip (M7, F86).
-       The big red Stop lives in the bar at the top of every page. -->
-  @if (canKill()) {
-    <p class="kill-more">
-      <button type="button" class="btn btn-ghost" (click)="stop()">
-        {{ 'Stop trading…' | t }}
-      </button>
-      <span class="muted">
-        @if (killHere()) {
-          {{ 'Stop another portfolio, or every order.' | t }}
-        } @else {
-          {{
-            'It starts on {portfolio}. Stop trading is also in the bar at the top of every page.'
-              | t: { portfolio: onScreen() }
-          }}
-          @if (anyLive()) {
-            {{ 'Resuming real money needs the typed words RESUME TRADING and a fresh code.' | t }}
+    @if (noBook()) {
+      <app-no-book
+        [message]="
+          'When trading on one of your portfolios stops, the stop and the way to resume it show here. Open a paper portfolio first.'
+            | t
+        "
+      />
+    }
+    @if (unknown(); as u) {
+      <!-- Never shown as clear when the state cannot be read (REQ-PORT-UX-12). -->
+      <div class="callout halt-unknown" data-tone="warn" role="status">
+        <p>
+          <strong>{{ u }}</strong>
+          {{ 'Do not assume trading is running or stopped. The page reads again by itself.' | t }}
+        </p>
+      </div>
+    }
+    <!-- Stale or disputed prices: the tickers, the reason, PAPER or LIVE. -->
+    <app-data-holds-panel />
+    <!-- Active: each halt in the halt colour, with its way out -------------->
+    <section *appSection class="page-section" aria-labelledby="active-title">
+      <div class="section-head">
+        <h2 id="active-title">
+          {{ 'Active halts' | t }}
+          @if (halts.hasValue()) {
+            <span class="count num">{{ active().length }}</span>
+          }
+          <app-help-tip term="Circuit breaker" />
+        </h2>
+        @if (halts.hasValue()) {
+          @if (killOn()) {
+            <app-status-pill status="halted" [label]="'Trading stopped' | t" />
+          } @else if (active().length) {
+            <app-status-pill
+              status="warn"
+              tone="warn"
+              [label]="'{n} active' | t: { n: active().length }"
+            />
           }
         }
-      </span>
-    </p>
-  } @else {
-    <app-permission-note permission="killswitch.user" [action]="stopAction" />
-  }
-  <!-- Stonks itself down: the way out that does not need it (REQ-PORT-HALT-24). -->
-  <p class="kill-more muted">
-    <span>
-      {{ 'If Stonks does not answer, you can stop and cancel orders at your broker yourself.' | t }}
-      <a [href]="runbookUrl" target="_blank" rel="noopener">{{
-        'How to stop at your broker' | t
-      }}</a>
-    </span>
-  </p>
-
-  <!-- One strategy in your own portfolios (PORT5): its exits go on. -->
-  @if (canKill()) {
-    <app-strategy-stops-panel />
-  }
-
-  <!-- Past: only once there is some history; the standfirst counts it (F87). -->
-  @if (halts.error() || !halts.hasValue() || past().length) {
-    <section *appSection class="page-section" aria-labelledby="past-title">
-      <div class="section-head">
-        <h2 id="past-title">
-          {{ 'Past halts' | t }}
-          @if (halts.hasValue()) {
-            <span class="count num">{{ past().length }}</span>
-          }
-        </h2>
       </div>
-      @if (halts.error()) {
-        <p class="muted past-note">{{ 'Past halts show once the list loads.' | t }}</p>
-      } @else if (!halts.hasValue()) {
-        <app-loading-state [label]="'Loading past halts' | t" [rows]="3" />
-      } @else {
-        <app-data-table
-          [caption]="'Past halts' | t"
-          [rows]="past()"
-          [columns]="pastColumns"
-          [rowKey]="haltKey"
-          [initialSort]="{ key: 'tripped_at', dir: 'desc' }"
-          [empty]="{
-            title: 'No past halts' | t,
-            message: 'Halts that ended, by hand or on their own, are listed here.' | t,
-          }"
+      @if (halts.error(); as err) {
+        <app-error-state
+          [title]="'Could not load halts' | t"
+          [error]="err"
+          (retry)="halts.reload()"
         />
+      } @else if (!halts.hasValue()) {
+        <app-loading-state [label]="'Loading halts' | t" [rows]="2" />
+      } @else if (active().length === 0) {
+        <!-- One quiet line: the standfirst already says trading is not halted (F87). -->
+        <p class="quiet-line">
+          {{
+            'Halts appear here when someone uses Stop trading, a circuit breaker trips, or health finds stale data.'
+              | t
+          }}
+        </p>
+      } @else {
+        @if (active().length > 1) {
+          <div class="field halt-sort">
+            <label for="halt-sort">{{ 'Sort by' | t }}</label>
+            <select
+              id="halt-sort"
+              class="input"
+              (change)="activeSort.set($any($event.target).value)"
+            >
+              @for (o of sortOptions; track o.value) {
+                <option [value]="o.value" [selected]="activeSort() === o.value">
+                  {{ o.label | t }}
+                </option>
+              }
+            </select>
+          </div>
+        }
+        <ul class="halt-list" [attr.aria-label]="'Active halts' | t">
+          @for (h of active(); track h.id) {
+            <li
+              class="halt"
+              [attr.aria-current]="halt() === haltKey(h) ? 'true' : null"
+              [attr.data-kind]="h.kind"
+            >
+              <svg class="halt-glyph" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M10 2.8 18 17H2L10 2.8Z"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linejoin="round"
+                />
+                <path d="M10 8v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                <circle cx="10" cy="14.4" r="0.9" fill="currentColor" />
+              </svg>
+              <div class="halt-text">
+                <p class="halt-title">
+                  <app-status-pill
+                    status="halted"
+                    [tone]="h.kind === 'kill' ? 'negative' : 'warn'"
+                    [label]="kindLabel[h.kind] | t"
+                  />
+                  <span class="halt-scope">{{ scopeText(h) }}</span>
+                  @if (isLive(h)) {
+                    <app-mode-stamp size="sm" [live]="true" />
+                  }
+                </p>
+                <dl class="halt-facts">
+                  <div>
+                    <dt>{{ 'Stops' | t }}</dt>
+                    <dd>{{ stopsLabel[h.halt] | t }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'Reason' | t }}</dt>
+                    <dd>{{ h.reason | t }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'Started' | t }}</dt>
+                    <dd class="started">{{ started(h) }}</dd>
+                  </div>
+                </dl>
+                <!-- Each order at the broker and what came of its cancel (REQ-PORT-HALT-9). -->
+                <app-halt-cancels [halt]="h" />
+              </div>
+              <div class="cell-action">
+                <!-- Never a way out someone may not take (REQ-PORT-UX-7): the note says who may. -->
+                @if (!session.can(endPermission(h))) {
+                  <app-permission-note [permission]="endPermission(h)" />
+                } @else if (action(h) === 'resume') {
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    [appBusy]="busyId() === h.id"
+                    (click)="resume(h)"
+                  >
+                    {{ 'Resume trading' | t }}
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn"
+                    [appBusy]="busyId() === h.id"
+                    (click)="clear(h)"
+                  >
+                    {{ 'Clear' | t }}
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
       }
     </section>
-  }
 
-  <!-- The quarterly controls review (PORT8): admins only, nothing blocks. -->
-  @if (session.can('settings.read')) {
-    <app-controls-review-card />
-  }
-</div>
+    <!-- Stop trading: one line and the same sheet as the session strip (M7, F86).
+       The big red Stop lives in the bar at the top of every page. -->
+    @if (canKill()) {
+      <p class="kill-more">
+        <button type="button" class="btn btn-ghost" (click)="stop()">
+          {{ 'Stop trading…' | t }}
+        </button>
+        <span class="muted">
+          @if (killHere()) {
+            {{ 'Stop another portfolio, or every order.' | t }}
+          } @else {
+            {{
+              'It starts on {portfolio}. Stop trading is also in the bar at the top of every page.'
+                | t: { portfolio: onScreen() }
+            }}
+            @if (anyLive()) {
+              {{ 'Resuming real money needs the typed words RESUME TRADING and a fresh code.' | t }}
+            }
+          }
+        </span>
+      </p>
+    } @else {
+      <app-permission-note permission="killswitch.user" [action]="stopAction" />
+    }
+    <!-- Stonks itself down: the way out that does not need it (REQ-PORT-HALT-24). -->
+    <p class="kill-more muted">
+      <span>
+        {{
+          'If Stonks does not answer, you can stop and cancel orders at your broker yourself.' | t
+        }}
+        <a [href]="runbookUrl" target="_blank" rel="noopener">{{
+          'How to stop at your broker' | t
+        }}</a>
+      </span>
+    </p>
 
-<app-resume-sheet />
+    <!-- One strategy in your own portfolios (PORT5): its exits go on. -->
+    @if (canKill()) {
+      <app-strategy-stops-panel />
+    }
+
+    <!-- Past: only once there is some history; the standfirst counts it (F87). -->
+    @if (halts.error() || !halts.hasValue() || past().length) {
+      <section *appSection class="page-section" aria-labelledby="past-title">
+        <div class="section-head">
+          <h2 id="past-title">
+            {{ 'Past halts' | t }}
+            @if (halts.hasValue()) {
+              <span class="count num">{{ past().length }}</span>
+            }
+          </h2>
+        </div>
+        @if (halts.error()) {
+          <p class="muted past-note">{{ 'Past halts show once the list loads.' | t }}</p>
+        } @else if (!halts.hasValue()) {
+          <app-loading-state [label]="'Loading past halts' | t" [rows]="3" />
+        } @else {
+          <app-data-table
+            [caption]="'Past halts' | t"
+            [rows]="past()"
+            [columns]="pastColumns"
+            [rowKey]="haltKey"
+            [initialSort]="{ key: 'tripped_at', dir: 'desc' }"
+            [empty]="{
+              title: 'No past halts' | t,
+              message: 'Halts that ended, by hand or on their own, are listed here.' | t,
+            }"
+          />
+        }
+      </section>
+    }
+
+    <!-- The quarterly controls review (PORT8): admins only, nothing blocks. -->
+    @if (session.can('settings.read')) {
+      <app-controls-review-card />
+    }
+  </div>
+
+  <app-resume-sheet />
+</app-first-view>

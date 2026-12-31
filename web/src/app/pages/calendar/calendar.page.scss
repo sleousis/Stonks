@@ -68,11 +68,11 @@ app-data-plan-note {
 
 .filters-summary {
   min-width: 0;
-  overflow: hidden;
   color: var(--muted);
   font-weight: var(--weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  // All of it shows: on a narrow screen it takes a second line (WCAG 1.4.10).
+  text-align: start;
+  white-space: normal;
 }
 
 .filters-body {

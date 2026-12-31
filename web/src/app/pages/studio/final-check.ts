@@ -21,6 +21,7 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { pctOrNa } from '../../shared/lab-results/result-figures';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { JobProgress } from '../../shared/ui/job-progress';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -41,7 +42,7 @@ const MIN_REASON = 3;
 @Component({
   selector: 'app-final-check',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, JobProgress, LoadingState, TranslatePipe],
+  imports: [BusyButton, ErrorState, JobProgress, LoadingState, TranslatePipe],
   templateUrl: './final-check.html',
   styleUrl: './final-check.scss',
 })

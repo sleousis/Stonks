@@ -13151,5 +13151,16 @@
   "A factor with no value takes the rank you chose for that.": "Ένας παράγοντας χωρίς τιμή παίρνει τη θέση που διαλέξατε για αυτή την περίπτωση.",
   "Parts of the score of {ticker}": "Μέρη της βαθμολογίας: {ticker}",
   "A ranking": "Μια κατάταξη",
-  "{name}, version {n}": "{name}, έκδοση {n}"
+  "{name}, version {n}": "{name}, έκδοση {n}",
+  "Could not load your feed URL": "Δεν φορτώθηκε το URL της ροής σας",
+  "Could not load the Google Calendar push": "Δεν φορτώθηκε η αποστολή στο Google Calendar",
+  "Loading the dashboard": "Φόρτωση του πίνακα",
+  "Loading Today": "Φόρτωση της σελίδας Σήμερα",
+  "From idea to live trade": "Από την ιδέα στην πραγματική συναλλαγή",
+  "Loading the text": "Φόρτωση του κειμένου",
+  "Could not load the text": "Δεν φορτώθηκε το κείμενο",
+  "Trading run of": "Κύκλος συναλλαγών της",
+  "Pause the moving picture": "Παύση της κινούμενης εικόνας",
+  "Play the moving picture": "Αναπαραγωγή της κινούμενης εικόνας",
+  "Play": "Αναπαραγωγή"
 }

@@ -5,6 +5,7 @@ import type { PriceCheckItemView, PriceCheckView } from '../../api/models';
 import { formatAgo, formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { AdminDetail } from '../../shared/ui/admin-detail';
 import { ErrorState } from '../../shared/ui/states';
@@ -150,6 +151,11 @@ export class PriceCheckPanel {
   private readonly health = inject(HealthService);
 
   protected readonly check = resource({ loader: () => this.health.priceCheck() });
+
+  constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.check);
+  }
   private readonly auto = autoRefresh(() => [this.check]);
 
   protected readonly items = computed(() => {

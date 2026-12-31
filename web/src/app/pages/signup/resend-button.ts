@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import { AuthService } from '../../api/auth.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -24,13 +25,13 @@ export const RESEND_WAIT_S = 60;
 @Component({
   selector: 'app-resend-button',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   template: `
     <button
       type="button"
       class="btn wide"
-      [disabled]="busy() || left() > 0 || !email()"
-      [attr.aria-busy]="busy()"
+      [disabled]="left() > 0 || !email()"
+      [appBusy]="busy()"
       (click)="send()"
     >
       {{ label() }}

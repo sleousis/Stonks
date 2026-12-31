@@ -20,6 +20,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
@@ -53,6 +54,7 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
   selector: 'app-ingest-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -147,12 +149,7 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
         }
 
         <div class="actions wide">
-          <button
-            type="submit"
-            class="btn btn-primary"
-            [disabled]="busy() || !allowed()"
-            [attr.aria-busy]="busy()"
-          >
+          <button type="submit" class="btn btn-primary" [disabled]="!allowed()" [appBusy]="busy()">
             {{ busy() ? ('Updating…' | t) : ('Update data' | t) }}
           </button>
           <app-permission-note permission="operations.run" />
@@ -166,7 +163,7 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
               jobActions
               type="button"
               class="btn btn-ghost"
-              [disabled]="cancelling()"
+              [appBusy]="cancelling()"
               (click)="cancel(j)"
             >
               {{ cancelling() ? ('Cancelling…' | t) : ('Cancel' | t) }}

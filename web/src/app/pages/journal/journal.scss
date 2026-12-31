@@ -11,7 +11,7 @@
 
 // The intro under a section head: running text in the second ink.
 .lead {
-  max-width: 68ch;
+  max-width: var(--measure);
   padding: var(--space-3) 0 var(--space-4);
   color: var(--ink-2);
   font-size: var(--text-sm);
@@ -362,7 +362,7 @@
 }
 
 .pb-rules {
-  max-width: 68ch;
+  max-width: var(--measure);
   white-space: pre-line;
   font-size: var(--text-sm);
 }
@@ -669,7 +669,7 @@
 }
 
 .jn-body {
-  max-width: 72ch;
+  max-width: var(--measure);
   font-size: var(--text-sm);
 }
 

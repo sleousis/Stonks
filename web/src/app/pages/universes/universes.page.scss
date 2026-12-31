@@ -11,7 +11,7 @@
 .intro {
   margin-bottom: var(--space-4);
   font-size: var(--text-sm);
-  max-width: 70ch;
+  max-width: var(--measure);
 }
 
 textarea.input {

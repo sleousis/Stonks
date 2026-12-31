@@ -78,7 +78,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     }
     .quiet {
       margin: 0;
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }

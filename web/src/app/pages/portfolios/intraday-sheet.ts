@@ -14,6 +14,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { checkLabel } from '../../shared/live-stages';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { CheckList, type CheckListItem } from '../../shared/ui/check-list';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -87,7 +88,7 @@ export function minutes(text: string): number | null {
 @Component({
   selector: 'app-intraday-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Sheet, ErrorState, LoadingState, TickerInput, CheckList],
+  imports: [BusyButton, TranslatePipe, Sheet, ErrorState, LoadingState, TickerInput, CheckList],
   template: `
     <app-sheet
       [wide]="true"
@@ -132,7 +133,7 @@ export function minutes(text: string): number | null {
                   <button
                     type="button"
                     class="btn btn-compact"
-                    [disabled]="busy()"
+                    [appBusy]="busy()"
                     (click)="turnOff()"
                   >
                     {{ 'Turn it off' | t }}
@@ -227,6 +228,7 @@ export function minutes(text: string): number | null {
                       min="0"
                       max="180"
                       [attr.aria-invalid]="shown().minutes ? true : null"
+                      [attr.aria-describedby]="shown().minutes ? 'intraday-minutes-error' : null"
                       [value]="delay()"
                       (input)="delay.set($any($event.target).value)"
                     />
@@ -243,6 +245,7 @@ export function minutes(text: string): number | null {
                       min="0"
                       max="180"
                       [attr.aria-invalid]="shown().minutes ? true : null"
+                      [attr.aria-describedby]="shown().minutes ? 'intraday-minutes-error' : null"
                       [value]="cutoff()"
                       (input)="cutoff.set($any($event.target).value)"
                     />
@@ -303,12 +306,7 @@ export function minutes(text: string): number | null {
               {{ (editable() ? 'Cancel' : 'Close') | t }}
             </button>
             @if (editable()) {
-              <button
-                type="submit"
-                class="btn btn-primary"
-                [disabled]="busy()"
-                [attr.aria-busy]="busy()"
-              >
+              <button type="submit" class="btn btn-primary" [appBusy]="busy()">
                 {{ (setup()?.on ? 'Save' : 'Turn on') | t }}
               </button>
             }

@@ -17,6 +17,7 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { MarkdownView } from '../../shared/markdown/markdown-view';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -49,6 +50,7 @@ export function noteSubjects(notes: readonly SubjectNoteView[]): NoteSubject[] {
   selector: 'app-journal-notes',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TranslatePipe,
     RouterLink,
     MarkdownView,
@@ -131,7 +133,7 @@ export function noteSubjects(notes: readonly SubjectNoteView[]): NoteSubject[] {
                         <button
                           type="button"
                           class="btn btn-compact"
-                          [disabled]="busy()"
+                          [appBusy]="busy()"
                           (click)="remove(n)"
                         >
                           {{ 'Delete for good' | t }}
@@ -148,7 +150,7 @@ export function noteSubjects(notes: readonly SubjectNoteView[]): NoteSubject[] {
                       <button
                         type="button"
                         class="btn btn-compact"
-                        [disabled]="busy()"
+                        [appBusy]="busy()"
                         [attr.aria-label]="
                           'Delete the note on {name}' | t: { name: n.subject_name }
                         "

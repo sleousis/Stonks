@@ -36,6 +36,7 @@ import {
   serverStalledText,
   stepLine,
 } from '../../shared/progress-words';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { LiveProgress } from '../../shared/ui/live-progress';
 import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-origin';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -72,6 +73,7 @@ interface Row {
   selector: 'app-jobs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     AssistantOrigin,
     PermissionNote,
     PageHeader,
@@ -165,8 +167,7 @@ interface Row {
                               jobActions
                               type="button"
                               class="btn btn-danger btn-compact"
-                              [disabled]="cancelling() === row.job.id"
-                              [attr.aria-busy]="cancelling() === row.job.id"
+                              [appBusy]="cancelling() === row.job.id"
                               (click)="cancel(row.job)"
                             >
                               {{

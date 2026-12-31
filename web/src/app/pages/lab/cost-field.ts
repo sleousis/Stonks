@@ -50,10 +50,11 @@ import { type CostForm, type FormErrors, costHint } from './lab-requests';
           [id]="idPrefix() + '-slippage'"
           [value]="value().slippageBps ?? ''"
           [attr.aria-invalid]="!!errors()['slippageBps']"
+          [attr.aria-describedby]="errors()['slippageBps'] ? idPrefix() + '-slippage-error' : null"
           (input)="patch.emit({ slippageBps: num($any($event.target).value) })"
         />
         @if (errors()['slippageBps']; as e) {
-          <span class="error">{{ e }}</span>
+          <span class="error" [id]="idPrefix() + '-slippage-error'">{{ e }}</span>
         }
       </div>
       <div class="field">
@@ -67,10 +68,11 @@ import { type CostForm, type FormErrors, costHint } from './lab-requests';
           [id]="idPrefix() + '-fee'"
           [value]="value().feePerTrade ?? ''"
           [attr.aria-invalid]="!!errors()['feePerTrade']"
+          [attr.aria-describedby]="errors()['feePerTrade'] ? idPrefix() + '-fee-error' : null"
           (input)="patch.emit({ feePerTrade: num($any($event.target).value) })"
         />
         @if (errors()['feePerTrade']; as e) {
-          <span class="error">{{ e }}</span>
+          <span class="error" [id]="idPrefix() + '-fee-error'">{{ e }}</span>
         }
       </div>
     }

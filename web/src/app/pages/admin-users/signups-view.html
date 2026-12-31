@@ -77,8 +77,7 @@
               <button
                 type="button"
                 class="btn btn-primary"
-                [disabled]="busy() === u.id"
-                [attr.aria-busy]="busy() === u.id"
+                [appBusy]="busy() === u.id"
                 [attr.aria-label]="(copy.A1.approve | t) + ' ' + u.display_name"
                 (click)="approve(u)"
               >
@@ -89,7 +88,7 @@
               <button
                 type="button"
                 class="btn"
-                [disabled]="busy() === u.id"
+                [appBusy]="busy() === u.id"
                 [attr.aria-label]="(copy.A1.disable | t) + ' ' + u.display_name"
                 (click)="disable(u)"
               >
@@ -100,7 +99,7 @@
               <button
                 type="button"
                 class="btn btn-danger"
-                [disabled]="busy() === u.id"
+                [appBusy]="busy() === u.id"
                 [attr.aria-label]="(copy.A1.delete | t) + ' ' + u.display_name"
                 (click)="remove(u)"
               >

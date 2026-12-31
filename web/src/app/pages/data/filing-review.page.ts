@@ -15,6 +15,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -37,6 +38,7 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
   selector: 'app-filing-review-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     DataTabs,
     EmptyState,
     ErrorState,
@@ -87,7 +89,8 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
             <button
               type="button"
               class="btn"
-              [disabled]="at() === 0 || busy()"
+              [disabled]="at() === 0"
+              [appBusy]="busy()"
               (click)="go(at() - 1)"
             >
               {{ 'Previous filing' | t }}
@@ -108,7 +111,8 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
             <button
               type="button"
               class="btn"
-              [disabled]="at() === v.filings.length - 1 || busy()"
+              [disabled]="at() === v.filings.length - 1"
+              [appBusy]="busy()"
               (click)="go(at() + 1)"
             >
               {{ 'Next filing' | t }}
@@ -206,13 +210,13 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
               <button
                 type="submit"
                 class="btn btn-primary"
-                [disabled]="busy() || !entered()"
-                [attr.aria-busy]="busy()"
+                [disabled]="!entered()"
+                [appBusy]="busy()"
               >
                 {{ busy() ? ('Saving…' | t) : ('Save and compare' | t) }}
               </button>
               @if (nextOpen() !== null) {
-                <button type="button" class="btn" [disabled]="busy()" (click)="go(nextOpen()!)">
+                <button type="button" class="btn" [appBusy]="busy()" (click)="go(nextOpen()!)">
                   {{ 'Next unread filing' | t }}
                 </button>
               }
@@ -263,7 +267,7 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
               | t: { date: day(v.created_at) }
           }}
         </p>
-        <button type="button" class="btn again" [disabled]="busy()" (click)="redraw(v)">
+        <button type="button" class="btn again" [appBusy]="busy()" (click)="redraw(v)">
           {{ 'Draw new filings' | t }}
         </button>
       </section>
@@ -283,13 +287,7 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
             | t
         "
       >
-        <button
-          type="button"
-          class="btn btn-primary"
-          [disabled]="busy()"
-          [attr.aria-busy]="busy()"
-          (click)="draw(false)"
-        >
+        <button type="button" class="btn btn-primary" [appBusy]="busy()" (click)="draw(false)">
           {{ busy() ? ('Drawing…' | t) : ('Draw 30 filings' | t) }}
         </button>
       </app-empty-state>
@@ -317,7 +315,7 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
       margin: 0 0 var(--space-2);
       font-size: var(--text-lead);
       font-weight: var(--weight-semibold);
-      max-width: 65ch;
+      max-width: var(--measure);
     }
     .vendor-line {
       margin-top: var(--space-3);
@@ -339,7 +337,7 @@ const SCALE_WORDS: Readonly<Record<Scale, string>> = {
     .note {
       margin: var(--space-3) 0 0;
       font-size: var(--text-sm);
-      max-width: 70ch;
+      max-width: var(--measure);
     }
     .picker {
       display: flex;

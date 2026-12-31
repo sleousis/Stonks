@@ -18,6 +18,8 @@ import { formatDate, formatMoney, isoDay } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { FirstView } from '../../shared/first-view';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ExportButton } from '../../shared/ui/export-button';
 import { privateText } from '../../core/privacy/amounts';
@@ -74,6 +76,8 @@ function rateText(rate: number): string {
   selector: 'app-cash-flows-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     GuardedSection,
     BookStamp,
     TranslatePipe,
@@ -92,7 +96,15 @@ function rateText(rate: number): string {
     UnconfirmedCash,
   ],
   template: `
-    <app-page-header [title]="'Cash flows' | t" [description]="standfirst()">
+    <app-page-header
+      [title]="'Cash flows' | t"
+      [description]="
+        first.ready()
+          ? standfirst()
+          : ('Money you put in or took out. Returns leave it out, so a deposit is never profit.'
+            | t)
+      "
+    >
       @if (book() === 'ready') {
         <app-export-button
           actions
@@ -105,187 +117,198 @@ function rateText(rate: number): string {
     </app-page-header>
     <app-insights-nav />
 
-    @if (book() === 'none') {
-      <app-no-book
-        importCsv
-        [message]="'Deposits and withdrawals show here once you have a portfolio.' | t"
-      />
-    } @else {
-      <div class="cols">
-        <section *appSection class="page-section section-flush" aria-labelledby="flows-title">
-          <div class="section-head">
-            <h2 id="flows-title">{{ 'Deposits and withdrawals' | t }}</h2>
-          </div>
-          <div class="section-body">
-            @if (insights.hasValue()) {
-              <app-unconfirmed-cash
-                class="unconfirmed"
-                [moves]="insights.value().unconfirmed_inflows ?? []"
-                [currency]="currency()"
-              />
-            }
-            @if (flows.error(); as err) {
-              <app-error-state
-                [title]="'Could not load the cash flows' | t"
-                [error]="err"
-                (retry)="flows.reload()"
-              />
-            } @else if (!flows.hasValue()) {
-              <app-loading-state [label]="'Loading cash flows' | t" [rows]="4" />
-            } @else if (flows.value().length === 0) {
-              <app-empty-state
-                [title]="'No deposits or withdrawals yet' | t"
-                [message]="
-                  'Record one here when you add or take out money, so your returns stay right.' | t
-                "
-              />
-            } @else {
-              <app-write-error [message]="reverseFailed()" />
-              <app-data-table
-                [caption]="'Deposits and withdrawals, newest first' | t"
-                [rows]="newestFirst()"
-                [columns]="columns"
-                [rowKey]="flowKey"
-              >
-                <ng-template appCell="correct" [appCellOf]="newestFirst()" let-flow>
-                  @if (canReverse(flow)) {
-                    <button
-                      type="button"
-                      class="btn btn-tertiary"
-                      [disabled]="busy()"
-                      [attr.aria-label]="reverseLabel(flow)"
-                      (click)="reverse(flow)"
-                    >
-                      {{ 'Correct' | t }}
-                    </button>
-                  } @else {
-                    <span class="muted">{{ correctionText(flow) }}</span>
-                  }
-                </ng-template>
-              </app-data-table>
-            }
-          </div>
-        </section>
-
-        <section *appSection class="page-section" aria-labelledby="record-title">
-          <div class="section-head">
-            <h2 id="record-title">{{ 'Record a deposit or withdrawal' | t }}</h2>
-          </div>
-          <div class="section-body">
-            @if (isBroker()) {
-              <p class="muted">
-                {{
-                  "This portfolio is at a broker, so its deposits and withdrawals come in with each broker sync or from the broker's statement file. Nobody types them here."
-                    | t
-                }}
-              </p>
-            } @else if (!canManage()) {
-              <app-permission-note permission="portfolio.manage" />
-            } @else {
-              <form class="form-grid" (submit)="$event.preventDefault(); record()" novalidate>
-                @if (insights.error(); as err) {
-                  <app-error-state
-                    [title]="'Could not load the cash of this portfolio' | t"
-                    [error]="err"
-                    (retry)="insights.reload()"
-                  />
-                }
-                <app-segmented [label]="'Kind' | t" [options]="kinds" [(value)]="kind" />
-                <div class="field">
-                  <label for="flow-amount">{{
-                    'Amount ({currency})' | t: { currency: paidIn() }
-                  }}</label>
-                  <input
-                    id="flow-amount"
-                    class="input num"
-                    type="number"
-                    inputmode="decimal"
-                    min="0.01"
-                    step="0.01"
-                    [disabled]="!canManage()"
-                    [attr.aria-invalid]="amountError() ? true : null"
-                    [attr.aria-describedby]="amountError() ? 'flow-amount-error' : null"
-                    [value]="amount()"
-                    (input)="amount.set($any($event.target).value)"
-                  />
-                  @if (amountError(); as e) {
-                    <span id="flow-amount-error" class="error">{{ e }}</span>
-                  } @else if (kind() === 'withdrawal' && !foreign() && cashText()) {
-                    <span class="hint">{{
-                      'At most {amount}, the cash in this portfolio.'
-                        | t: { amount: cashText() ?? '' }
-                    }}</span>
-                  }
-                </div>
-                <div class="field">
-                  <label for="flow-currency">{{ 'Currency' | t }}</label>
-                  <select
-                    id="flow-currency"
-                    class="input"
-                    [disabled]="!canManage()"
-                    [attr.aria-describedby]="foreign() ? 'flow-currency-hint' : null"
-                    (change)="paidIn.set($any($event.target).value)"
-                  >
-                    @for (c of currencies(); track c.code) {
-                      <option [value]="c.code" [selected]="c.code === paidIn()">
-                        {{ c.code }} {{ c.name | t }}
-                      </option>
-                    }
-                  </select>
-                  @if (foreign()) {
-                    <span id="flow-currency-hint" class="hint">{{
-                      'Converted to {currency} at the stored rate of that day. The rate is kept with the entry.'
-                        | t: { currency: currency() }
-                    }}</span>
-                  }
-                </div>
-                <div class="field">
-                  <label for="flow-date">{{ 'Date' | t }}</label>
-                  <input
-                    id="flow-date"
-                    class="input num"
-                    type="date"
-                    [max]="today"
-                    [disabled]="!canManage()"
-                    aria-describedby="flow-date-hint"
-                    [value]="day()"
-                    (input)="day.set($any($event.target).value)"
-                  />
-                  <span id="flow-date-hint" class="hint">{{
-                    'Not before the last trading run, and not in the future. Nothing can be recorded while a trading run is running.'
+    <app-first-view
+      #first
+      [label]="'Loading cash flows' | t"
+      [reads]="[flows, insights]"
+      [pending]="book() === 'pending'"
+    >
+      @if (book() === 'none' || book() === 'failed') {
+        <app-no-book
+          [state]="book()"
+          importCsv
+          [message]="'Deposits and withdrawals show here once you have a portfolio.' | t"
+        />
+      } @else {
+        <div class="cols">
+          <section *appSection class="page-section section-flush" aria-labelledby="flows-title">
+            <div class="section-head">
+              <h2 id="flows-title">{{ 'Deposits and withdrawals' | t }}</h2>
+            </div>
+            <div class="section-body">
+              @if (insights.hasValue()) {
+                <app-unconfirmed-cash
+                  class="unconfirmed"
+                  [moves]="insights.value().unconfirmed_inflows ?? []"
+                  [currency]="currency()"
+                />
+              }
+              @if (flows.error(); as err) {
+                <app-error-state
+                  [title]="'Could not load the cash flows' | t"
+                  [error]="err"
+                  (retry)="flows.reload()"
+                />
+              } @else if (!flows.hasValue()) {
+                <app-loading-state [label]="'Loading cash flows' | t" [rows]="4" />
+              } @else if (flows.value().length === 0) {
+                <app-empty-state
+                  [title]="'No deposits or withdrawals yet' | t"
+                  [message]="
+                    'Record one here when you add or take out money, so your returns stay right.'
                       | t
-                  }}</span>
-                </div>
-                <div class="field">
-                  <label for="flow-note">{{ 'Note (optional)' | t }}</label>
-                  <input
-                    id="flow-note"
-                    class="input"
-                    maxlength="200"
-                    autocomplete="off"
-                    [disabled]="!canManage()"
-                    [value]="note()"
-                    (input)="note.set($any($event.target).value)"
-                  />
-                </div>
-                <div class="actions">
-                  <button
-                    type="submit"
-                    class="btn btn-primary"
-                    [disabled]="!canManage() || busy()"
-                    [attr.aria-busy]="busy()"
-                  >
-                    {{ kind() === 'deposit' ? ('Record deposit' | t) : ('Record withdrawal' | t) }}
-                  </button>
-                  <app-permission-note permission="portfolio.manage" />
-                </div>
-                <app-write-error [message]="failed()" />
-              </form>
-            }
-          </div>
-        </section>
-      </div>
-    }
+                  "
+                />
+              } @else {
+                <app-write-error [message]="reverseFailed()" />
+                <app-data-table
+                  [caption]="'Deposits and withdrawals, newest first' | t"
+                  [rows]="newestFirst()"
+                  [columns]="columns"
+                  [rowKey]="flowKey"
+                >
+                  <ng-template appCell="correct" [appCellOf]="newestFirst()" let-flow>
+                    @if (canReverse(flow)) {
+                      <button
+                        type="button"
+                        class="btn btn-tertiary"
+                        [appBusy]="busy()"
+                        [attr.aria-label]="reverseLabel(flow)"
+                        (click)="reverse(flow)"
+                      >
+                        {{ 'Correct' | t }}
+                      </button>
+                    } @else {
+                      <span class="muted">{{ correctionText(flow) }}</span>
+                    }
+                  </ng-template>
+                </app-data-table>
+              }
+            </div>
+          </section>
+
+          <section *appSection class="page-section" aria-labelledby="record-title">
+            <div class="section-head">
+              <h2 id="record-title">{{ 'Record a deposit or withdrawal' | t }}</h2>
+            </div>
+            <div class="section-body">
+              @if (isBroker()) {
+                <p class="muted">
+                  {{
+                    "This portfolio is at a broker, so its deposits and withdrawals come in with each broker sync or from the broker's statement file. Nobody types them here."
+                      | t
+                  }}
+                </p>
+              } @else if (!canManage()) {
+                <app-permission-note permission="portfolio.manage" />
+              } @else {
+                <form class="form-grid" (submit)="$event.preventDefault(); record()" novalidate>
+                  @if (insights.error(); as err) {
+                    <app-error-state
+                      [title]="'Could not load the cash of this portfolio' | t"
+                      [error]="err"
+                      (retry)="insights.reload()"
+                    />
+                  }
+                  <app-segmented [label]="'Kind' | t" [options]="kinds" [(value)]="kind" />
+                  <div class="field">
+                    <label for="flow-amount">{{
+                      'Amount ({currency})' | t: { currency: paidIn() }
+                    }}</label>
+                    <input
+                      id="flow-amount"
+                      class="input num"
+                      type="number"
+                      inputmode="decimal"
+                      min="0.01"
+                      step="0.01"
+                      [disabled]="!canManage()"
+                      [attr.aria-invalid]="amountError() ? true : null"
+                      [attr.aria-describedby]="amountError() ? 'flow-amount-error' : null"
+                      [value]="amount()"
+                      (input)="amount.set($any($event.target).value)"
+                    />
+                    @if (amountError(); as e) {
+                      <span id="flow-amount-error" class="error">{{ e }}</span>
+                    } @else if (kind() === 'withdrawal' && !foreign() && cashText()) {
+                      <span class="hint">{{
+                        'At most {amount}, the cash in this portfolio.'
+                          | t: { amount: cashText() ?? '' }
+                      }}</span>
+                    }
+                  </div>
+                  <div class="field">
+                    <label for="flow-currency">{{ 'Currency' | t }}</label>
+                    <select
+                      id="flow-currency"
+                      class="input"
+                      [disabled]="!canManage()"
+                      [attr.aria-describedby]="foreign() ? 'flow-currency-hint' : null"
+                      (change)="paidIn.set($any($event.target).value)"
+                    >
+                      @for (c of currencies(); track c.code) {
+                        <option [value]="c.code" [selected]="c.code === paidIn()">
+                          {{ c.code }} {{ c.name | t }}
+                        </option>
+                      }
+                    </select>
+                    @if (foreign()) {
+                      <span id="flow-currency-hint" class="hint">{{
+                        'Converted to {currency} at the stored rate of that day. The rate is kept with the entry.'
+                          | t: { currency: currency() }
+                      }}</span>
+                    }
+                  </div>
+                  <div class="field">
+                    <label for="flow-date">{{ 'Date' | t }}</label>
+                    <input
+                      id="flow-date"
+                      class="input num"
+                      type="date"
+                      [max]="today"
+                      [disabled]="!canManage()"
+                      aria-describedby="flow-date-hint"
+                      [value]="day()"
+                      (input)="day.set($any($event.target).value)"
+                    />
+                    <span id="flow-date-hint" class="hint">{{
+                      'Not before the last trading run, and not in the future. Nothing can be recorded while a trading run is running.'
+                        | t
+                    }}</span>
+                  </div>
+                  <div class="field">
+                    <label for="flow-note">{{ 'Note (optional)' | t }}</label>
+                    <input
+                      id="flow-note"
+                      class="input"
+                      maxlength="200"
+                      autocomplete="off"
+                      [disabled]="!canManage()"
+                      [value]="note()"
+                      (input)="note.set($any($event.target).value)"
+                    />
+                  </div>
+                  <div class="actions">
+                    <button
+                      type="submit"
+                      class="btn btn-primary"
+                      [disabled]="!canManage()"
+                      [appBusy]="busy()"
+                    >
+                      {{
+                        kind() === 'deposit' ? ('Record deposit' | t) : ('Record withdrawal' | t)
+                      }}
+                    </button>
+                    <app-permission-note permission="portfolio.manage" />
+                  </div>
+                  <app-write-error [message]="failed()" />
+                </form>
+              }
+            </div>
+          </section>
+        </div>
+      }
+    </app-first-view>
   `,
   styles: `
     .actions {
@@ -305,7 +328,7 @@ export class CashFlowsPage {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
 
-  protected readonly book = computed(() => bookState(this.ctx));
+  protected readonly book = computed(() => bookState(this.ctx, { needsList: true }));
   private readonly portfolio = computed(() =>
     this.book() === 'ready' ? this.ctx.current() : null,
   );

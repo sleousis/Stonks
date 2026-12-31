@@ -32,7 +32,9 @@ import { HaltStateService } from '../../core/halts/halt-state.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { FirstView } from '../../shared/first-view';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { toTraderWords } from '../../shared/governance-labels';
 import { AlertsPanel } from '../../shared/ui/alerts-panel';
@@ -92,6 +94,8 @@ const RECENT_FAILURES = 10;
   selector: 'app-health-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     GuardedSection,
     RouterLink,
     PageHeader,

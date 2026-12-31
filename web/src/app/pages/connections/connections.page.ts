@@ -15,7 +15,9 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { FirstView } from '../../shared/first-view';
 import { AgoPipe } from '../../shared/format.pipes';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -64,6 +66,8 @@ export const CALLBACK_PATH = '/connections/callback';
   selector: 'app-connections-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
+    FirstView,
     GuardedSection,
     PageHeader,
     PermissionNote,

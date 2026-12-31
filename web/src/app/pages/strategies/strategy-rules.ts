@@ -117,7 +117,7 @@ const VIEWS: readonly SegmentOption<FlowView>[] = [
     }
     .lead {
       flex: 1 1 20rem;
-      max-width: 65ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-sm);
@@ -125,7 +125,7 @@ const VIEWS: readonly SegmentOption<FlowView>[] = [
     .block {
       display: grid;
       gap: var(--space-1);
-      max-width: 70ch;
+      max-width: var(--measure);
       min-height: 5.5rem;
       align-content: start;
       padding-top: var(--space-3);

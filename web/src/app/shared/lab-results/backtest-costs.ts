@@ -171,7 +171,7 @@ export function taxNotes(c: BacktestCostsView): string[] {
       font-size: var(--text-md);
     }
     p {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0 0 var(--space-2);
       font-size: var(--text-sm);
       overflow-wrap: anywhere;

@@ -130,7 +130,7 @@ export function jobReportLine(n: Notice): string {
       }
       .body {
         margin-top: var(--space-1);
-        max-width: 70ch;
+        max-width: var(--measure);
       }
       a.ghost {
         display: inline-flex;

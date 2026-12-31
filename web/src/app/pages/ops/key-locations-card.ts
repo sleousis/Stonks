@@ -15,6 +15,7 @@ import { ApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -53,7 +54,7 @@ function placesOf(view: KeyLocationsView | undefined): Places {
 @Component({
   selector: 'app-key-locations-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, LoadingState, ErrorState, PermissionNote, TranslatePipe],
+  imports: [BusyButton, StatusPill, LoadingState, ErrorState, PermissionNote, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="keys-title">
       <div class="section-head">
@@ -131,8 +132,8 @@ function placesOf(view: KeyLocationsView | undefined): Places {
             <button
               type="submit"
               class="btn btn-primary"
-              [disabled]="busy() || !session.can('operations.run')"
-              [attr.aria-busy]="busy()"
+              [disabled]="!session.can('operations.run')"
+              [appBusy]="busy()"
             >
               {{ 'Save and confirm' | t }}
             </button>
@@ -144,7 +145,7 @@ function placesOf(view: KeyLocationsView | undefined): Places {
   `,
   styles: `
     .intro {
-      max-width: 68ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }

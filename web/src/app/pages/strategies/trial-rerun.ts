@@ -76,7 +76,7 @@ import { DayPipe } from '../../shared/format.pipes';
       font-size: var(--text-md);
     }
     p {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0;
     }
     .moves {

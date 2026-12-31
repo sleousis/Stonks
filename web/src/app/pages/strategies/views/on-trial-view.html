@@ -230,23 +230,12 @@
             [initialSort]="{ key: 'as_of', dir: 'desc' }"
             (pageChange)="decisionOffset.set($event.offset)"
           >
-            <ng-template appCell="tick_id" [appCellOf]="dp.items" let-d>
-              <a
-                class="icon-action"
-                [routerLink]="['/orders/ticks', d.tick_id]"
-                [attr.aria-label]="'Open the trading run of {day}' | t: { day: date(d.as_of) }"
-                [attr.title]="'Open the trading run of {day}' | t: { day: date(d.as_of) }"
-                ><svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m6 3.5 4.5 4.5L6 12.5" /></svg
-              ></a>
+            <!-- The date opens the run: the same link on every screen size. -->
+            <ng-template appCell="as_of" [appCellOf]="dp.items" let-d>
+              <a class="cell-link num" [routerLink]="['/orders/ticks', d.tick_id]"
+                ><span class="visually-hidden">{{ 'Trading run of' | t }} </span
+                >{{ date(d.as_of) }}</a
+              >
             </ng-template>
           </app-data-table>
         }

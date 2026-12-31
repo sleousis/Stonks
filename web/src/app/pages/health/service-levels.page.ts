@@ -158,7 +158,7 @@ const figure = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits:
       }
       @include bp.from-tablet {
         li {
-          grid-template-columns: minmax(0, 18rem) 9rem minmax(0, 1fr);
+          grid-template-columns: minmax(0, 18rem) minmax(9rem, max-content) minmax(0, 1fr);
         }
       }
     }
@@ -194,7 +194,7 @@ const figure = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits:
       margin-top: 2px;
     }
     .hint {
-      max-width: 65ch;
+      max-width: var(--measure);
       margin-top: var(--space-3);
       color: var(--muted);
       font-size: var(--text-sm);

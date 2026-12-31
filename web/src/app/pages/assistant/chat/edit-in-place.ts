@@ -9,6 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { COPY } from './copy';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
@@ -17,7 +18,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
  * that point as a new version; Cancel or Escape leaves it as it was.
  */
 @Component({
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   selector: 'app-edit-in-place',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -34,7 +35,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
       ></textarea>
       <div class="row">
         <button type="button" class="btn" (click)="cancelEdit.emit()">{{ cancelWord }}</button>
-        <button type="submit" class="btn primary" [disabled]="!text().trim() || busy()">
+        <button type="submit" class="btn primary" [disabled]="!text().trim()" [appBusy]="busy()">
           {{ sendWord }}
         </button>
       </div>

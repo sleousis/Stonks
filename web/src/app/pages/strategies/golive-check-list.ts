@@ -145,7 +145,7 @@ export function sourceWords(source: GoLiveReport['source']): string {
     .check-body {
       display: grid;
       gap: var(--space-1);
-      max-width: 68ch;
+      max-width: var(--measure);
     }
     .check-detail {
       color: var(--ink);
@@ -226,7 +226,7 @@ export function sourceWords(source: GoLiveReport['source']): string {
       overflow-wrap: anywhere;
     }
     .checklist-grid .text dd {
-      max-width: 68ch;
+      max-width: var(--measure);
       font-weight: var(--weight-regular);
       text-align: left;
     }

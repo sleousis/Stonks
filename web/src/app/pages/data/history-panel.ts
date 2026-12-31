@@ -157,7 +157,7 @@ export function shareCell(part: number, whole: number): string {
     .note {
       margin: 0.5rem 0 0;
       font-size: var(--text-body);
-      max-width: 70ch;
+      max-width: var(--measure);
     }
   `,
 })

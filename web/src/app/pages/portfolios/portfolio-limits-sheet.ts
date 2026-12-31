@@ -14,6 +14,7 @@ import {
   limitsOf,
   shown,
 } from '../../shared/ui/risk-limits-panel';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 
@@ -29,7 +30,7 @@ const MIN_REASON = 3;
 @Component({
   selector: 'app-portfolio-limits-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Sheet, ErrorState, LoadingState],
+  imports: [BusyButton, TranslatePipe, Sheet, ErrorState, LoadingState],
   template: `
     <app-sheet
       [open]="!!book()"
@@ -116,12 +117,7 @@ const MIN_REASON = 3;
             <button type="button" class="btn" (click)="close()">
               {{ (ignored() ? 'Close' : 'Cancel') | t }}
             </button>
-            <button
-              type="submit"
-              class="btn btn-primary"
-              [disabled]="!view() || busy()"
-              [attr.aria-busy]="busy()"
-            >
+            <button type="submit" class="btn btn-primary" [disabled]="!view()" [appBusy]="busy()">
               {{ 'Save' | t }}
             </button>
           </div>

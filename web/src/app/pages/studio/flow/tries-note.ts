@@ -42,7 +42,7 @@ import { allTries } from './ranges';
     }
     p,
     ul {
-      max-width: 70ch;
+      max-width: var(--measure);
       margin: 0;
     }
     ul {

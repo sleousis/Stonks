@@ -22,6 +22,7 @@ import { ApiError, NEEDS_JOB_CODE } from '../../../core/http/api-error';
 import { JobsService } from '../../../core/jobs/jobs.service';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { DataTable, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { EmptyState, ErrorState } from '../../../shared/ui/states';
@@ -45,6 +46,7 @@ import {
   selector: 'app-factor-values',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     BasketPicker,
     DataTable,
     EmptyState,
@@ -76,10 +78,14 @@ import {
             type="date"
             [value]="asOf()"
             [attr.aria-invalid]="tried() && !asOf()"
+            [attr.aria-describedby]="tried() && !asOf() ? 'fv-date-error' : null"
             (input)="asOf.set($any($event.target).value)"
           />
+          @if (tried() && !asOf()) {
+            <span class="error" id="fv-date-error">{{ 'Pick a date.' | t }}</span>
+          }
         </div>
-        <button class="btn" type="submit" [disabled]="loading() || !factor()">
+        <button class="btn" type="submit" [disabled]="!factor()" [appBusy]="loading()">
           {{ loading() ? ('Loading values' | t) : ('Show values' | t) }}
         </button>
       </div>
@@ -93,7 +99,7 @@ import {
               jobActions
               type="button"
               class="btn btn-ghost"
-              [disabled]="cancelling()"
+              [appBusy]="cancelling()"
               (click)="cancel(h.jobId)"
             >
               {{ cancelling() ? ('Cancelling…' | t) : ('Cancel' | t) }}

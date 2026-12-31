@@ -19,7 +19,9 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { FirstView } from '../../shared/first-view';
 import { liveReads } from '../../shared/live-reads';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
@@ -53,7 +55,7 @@ export function stoppableStrategies(
 @Component({
   selector: 'app-strategy-stops-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, PermissionNote, TranslatePipe],
+  imports: [BusyButton, ModeStamp, PermissionNote, TranslatePipe],
   template: `
     <section class="page-section" aria-labelledby="stops-title">
       <div class="section-head">
@@ -88,7 +90,7 @@ export function stoppableStrategies(
                 type="button"
                 class="btn"
                 [class.btn-live]="!!s.real_money"
-                [disabled]="busy()"
+                [appBusy]="busy()"
                 (click)="resume(s)"
               >
                 {{ 'Resume' | t }}
@@ -133,15 +135,20 @@ export function stoppableStrategies(
               class="input"
               maxlength="500"
               [attr.aria-invalid]="tried() && !reason().trim()"
+              [attr.aria-describedby]="tried() && !reason().trim() ? 'stop-reason-error' : null"
               [value]="reason()"
               (input)="reason.set($any($event.target).value)"
             />
+            @if (tried() && !reason().trim()) {
+              <span class="error" id="stop-reason-error">{{ 'Write the reason' | t }}</span>
+            }
           </div>
           <div class="stop-actions">
             <button
               type="submit"
               class="btn btn-danger"
-              [disabled]="busy() || !session.can('killswitch.user')"
+              [disabled]="!session.can('killswitch.user')"
+              [appBusy]="busy()"
             >
               {{ 'Stop this strategy' | t }}
             </button>
@@ -155,7 +162,7 @@ export function stoppableStrategies(
   `,
   styles: `
     .intro {
-      max-width: 68ch;
+      max-width: var(--measure);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
@@ -251,6 +258,8 @@ export class StrategyStopsPanel {
   protected readonly busy = signal(false);
 
   constructor() {
+    // It stands on the first screen: hold that until this has answered (REQ-UX-PAGE-8).
+    inject(FirstView, { optional: true })?.wait(this.stops, this.subs);
     // A stop made elsewhere, or a follow that changed, shows within seconds (REQ-QUAL-LIFT-5).
     liveReads('halts', () => [this.stops]);
     liveReads('follows', () => [this.subs]);

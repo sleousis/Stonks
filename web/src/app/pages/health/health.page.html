@@ -1,10 +1,17 @@
-<app-page-header [title]="'Dashboard' | t" [description]="checkedAt()">
+<app-page-header
+  [title]="'Dashboard' | t"
+  [description]="
+    first.ready()
+      ? checkedAt()
+      : ('The scheduler, data freshness, stuck runs and recent failures.' | t)
+  "
+>
   <button
     actions
     type="button"
     class="btn btn-primary"
-    [disabled]="runningChecks() || !canRunChecks()"
-    [attr.aria-busy]="runningChecks()"
+    [disabled]="!canRunChecks()"
+    [appBusy]="runningChecks()"
     (click)="runChecksNow()"
   >
     {{ runningChecks() ? ('Running checks…' | t) : ('Run checks now' | t) }}
@@ -26,338 +33,342 @@
 <!-- Status changes are read out, politely (REQ-OPS-XC-12). -->
 <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ liveStatus() }}</p>
 
-<!-- An old report, or one the server could not renew, is marked (REQ-OPS-HLT-18). -->
-@if (staleNote(); as note) {
-  <section
-    *appSection
-    class="stale callout"
-    data-tone="warn"
-    role="status"
-    aria-labelledby="stale-title"
-  >
-    <span class="glyph" aria-hidden="true"></span>
-    <div class="stale-text">
-      <h2 id="stale-title">{{ 'Out of date' | t }}</h2>
-      <p>{{ note }}</p>
-    </div>
-    <button
-      type="button"
-      class="btn"
-      [disabled]="refreshing()"
-      [attr.aria-busy]="refreshing()"
-      (click)="refresh()"
+<app-first-view
+  #first
+  [label]="'Loading the dashboard' | t"
+  [reads]="[report, strategyCounts, lastRun, failedTicks, failedIngest, version]"
+>
+  <!-- An old report, or one the server could not renew, is marked (REQ-OPS-HLT-18). -->
+  @if (staleNote(); as note) {
+    <section
+      *appSection
+      class="stale callout"
+      data-tone="warn"
+      role="status"
+      aria-labelledby="stale-title"
     >
-      {{ refreshing() ? ('Refreshing…' | t) : ('Refresh now' | t) }}
-    </button>
-  </section>
-}
-
-<!-- The verdict: one sentence first, the counts in muted meta (F96). ----->
-@if (report.error(); as err) {
-  @if (!staleNote()) {
-    <app-error-state
-      [title]="'Could not load the health report' | t"
-      [error]="err"
-      (retry)="report.reload()"
-    />
+      <span class="glyph" aria-hidden="true"></span>
+      <div class="stale-text">
+        <h2 id="stale-title">{{ 'Out of date' | t }}</h2>
+        <p>{{ note }}</p>
+      </div>
+      <button type="button" class="btn" [appBusy]="refreshing()" (click)="refresh()">
+        {{ refreshing() ? ('Refreshing…' | t) : ('Refresh now' | t) }}
+      </button>
+    </section>
   }
-} @else if (!report.hasValue()) {
-  <app-loading-state [label]="'Running health checks' | t" [rows]="2" />
-} @else {
-  <section
-    *appSection
-    class="overall callout"
-    [attr.data-level]="level()"
-    [attr.data-tone]="level() === 'critical' ? 'loss' : level() === 'warning' ? 'warn' : 'gain'"
-    aria-labelledby="overall-title"
-  >
-    <span class="glyph" aria-hidden="true"></span>
-    <div class="overall-text">
-      <h2 id="overall-title">
-        <span class="visually-hidden">{{ 'Overall:' | t }} </span>{{ verdict() }}
-      </h2>
-      <p>{{ advice() }}</p>
-      <p class="overall-meta">
-        {{ counts() }}.
-        @if (groupsNote(); as note) {
-          {{ note }}
-        }
-      </p>
-    </div>
-    <dl class="overall-board" aria-hidden="true">
-      @for (b of board(); track b.label) {
-        <div [class]="b.tone">
-          <dt>{{ b.label | t }}</dt>
-          <dd><app-flap-figure [value]="b.value" /></dd>
-        </div>
-      }
-    </dl>
-    @if (schedulerAction()) {
-      <a class="btn overall-action" routerLink="/ops/schedule">{{ 'Open schedule' | t }}</a>
+
+  <!-- The verdict: one sentence first, the counts in muted meta (F96). ----->
+  @if (report.error(); as err) {
+    @if (!staleNote()) {
+      <app-error-state
+        [title]="'Could not load the health report' | t"
+        [error]="err"
+        (retry)="report.reload()"
+      />
     }
-  </section>
-}
-
-@if (degraded().length) {
-  <!-- Slow or offline blocks: the app still serves (P49). ---------------->
-  <section *appSection class="page-section degraded-section" aria-labelledby="degraded-title">
-    <div class="section-head">
-      <h2 id="degraded-title">
-        {{ 'Slow or offline' | t }}
-        <span class="count num">{{ degraded().length }}</span>
-      </h2>
-    </div>
-    <p class="muted section-note">
-      {{ 'These parts still work, slower or with older figures. They do not stop trading.' | t }}
-    </p>
-    <ul class="row-list degraded-list">
-      @for (d of degraded(); track d.key) {
-        <li>
-          <span class="row-main">
-            {{ d.title }}
-            <span class="row-meta">{{ d.message | t }}</span>
-          </span>
-          @if (d.link) {
-            <a class="text-link" [routerLink]="d.link">{{ 'Open' | t }}</a>
+  } @else if (!report.hasValue()) {
+    <app-loading-state [label]="'Running health checks' | t" [rows]="2" />
+  } @else {
+    <section
+      *appSection
+      class="overall callout"
+      [attr.data-level]="level()"
+      [attr.data-tone]="level() === 'critical' ? 'loss' : level() === 'warning' ? 'warn' : 'gain'"
+      aria-labelledby="overall-title"
+    >
+      <span class="glyph" aria-hidden="true"></span>
+      <div class="overall-text">
+        <h2 id="overall-title">
+          <span class="visually-hidden">{{ 'Overall:' | t }} </span>{{ verdict() }}
+        </h2>
+        <p>{{ advice() }}</p>
+        <p class="overall-meta">
+          {{ counts() }}.
+          @if (groupsNote(); as note) {
+            {{ note }}
           }
-        </li>
+        </p>
+      </div>
+      <dl class="overall-board" aria-hidden="true">
+        @for (b of board(); track b.label) {
+          <div [class]="b.tone">
+            <dt>{{ b.label | t }}</dt>
+            <dd><app-flap-figure [value]="b.value" /></dd>
+          </div>
+        }
+      </dl>
+      @if (schedulerAction()) {
+        <a class="btn overall-action" routerLink="/ops/schedule">{{ 'Open schedule' | t }}</a>
       }
-    </ul>
-  </section>
-}
+    </section>
+  }
 
-<div class="section-stack">
-  <div class="cols-facts">
-    <!-- Checks ----------------------------------------------------------------->
-    <section *appSection class="page-section checks-section" aria-labelledby="runs-title">
+  @if (degraded().length) {
+    <!-- Slow or offline blocks: the app still serves (P49). ---------------->
+    <section *appSection class="page-section degraded-section" aria-labelledby="degraded-title">
       <div class="section-head">
-        <h2 id="runs-title">
-          {{ 'System checks' | t }}
-          @if (report.hasValue()) {
-            <span class="count num">{{ checkItems().length }}</span>
-          }
+        <h2 id="degraded-title">
+          {{ 'Slow or offline' | t }}
+          <span class="count num">{{ degraded().length }}</span>
         </h2>
       </div>
-      @if (report.error()) {
-        <p class="muted section-note">
-          {{ 'System checks are unavailable until the report loads.' | t }}
-        </p>
-      } @else if (!report.hasValue()) {
-        <app-loading-state [label]="'Loading system checks' | t" [rows]="3" />
-      } @else if (checkItems().length === 0) {
-        <app-empty-state compact [title]="'No system checks' | t" [message]="noChecksMessage | t" />
-      } @else {
-        <app-check-list [label]="'System checks' | t" [items]="checkItems()" />
-      }
-    </section>
-
-    <!-- At a glance: strategies and runs (F22, F39) ------------------------>
-    <section *appSection class="page-section" aria-labelledby="glance-title">
-      <div class="section-head">
-        <h2 id="glance-title">{{ 'Strategies and runs' | t }}</h2>
-      </div>
-      <ul class="row-list glance">
-        <li>
-          <span class="row-main">
-            {{ 'Strategies' | t }}
-            <span class="row-meta">
-              @if (strategyCounts.error()) {
-                {{ 'Could not load the counts. Reload the page to try again.' | t }}
-              } @else {
-                {{ strategiesLine() ?? ('Loading…' | t) }}
-              }
+      <p class="muted section-note">
+        {{ 'These parts still work, slower or with older figures. They do not stop trading.' | t }}
+      </p>
+      <ul class="row-list degraded-list">
+        @for (d of degraded(); track d.key) {
+          <li>
+            <span class="row-main">
+              {{ d.title }}
+              <span class="row-meta">{{ d.message | t }}</span>
             </span>
-          </span>
-          <a class="text-link" routerLink="/strategies">{{ 'Strategies' | t }}</a>
-        </li>
-        <li [class.late]="lastRunLine()?.late">
-          <span class="row-main">
-            {{ 'Last trading run' | t }}
-            <span class="row-meta">
-              @if (lastRun.error()) {
-                {{ 'Could not load trading runs. Reload the page to try again.' | t }}
-              } @else if (lastRunLine(); as r) {
-                {{ r.text }}{{ r.late ? '. ' + ('More than a trading day ago.' | t) : '' }}
-              } @else {
-                {{ 'Loading…' | t }}
-              }
-            </span>
-          </span>
-          <a class="text-link" routerLink="/orders/ticks">{{ 'Trading runs' | t }}</a>
-        </li>
-        <li>
-          <span class="row-main">
-            {{ 'Failed data updates' | t }}
-            <span class="row-meta">{{ 'All time' | t }}</span>
-          </span>
-          <span class="row-figure" [class.loss]="!!failedIngestCount()">{{
-            failedIngestCount() ?? '–'
-          }}</span>
-        </li>
-        <li class="failed-ticks">
-          <span class="row-main">
-            {{ 'Failed trading runs' | t }}
-            <span class="row-meta">{{ 'All time' | t }}</span>
-          </span>
-          <span class="row-figure" [class.loss]="!!failedTickCount()">{{
-            failedTickCount() ?? '–'
-          }}</span>
-          <!-- The latest failures open inline, never as a section of their own (F82). -->
-          @if (failedTicks.error()) {
-            <p class="fold-note muted">
-              {{ 'Could not load the failed runs. Reload the page to try again.' | t }}
-            </p>
-          } @else if (tickFailures().length) {
-            <details class="fold">
-              <summary>
-                <span class="disclosure-chev" aria-hidden="true"></span>
-                {{ tickFailuresLabel() }}
-              </summary>
-              <ul>
-                @for (f of tickFailures(); track f.key) {
-                  <li>
-                    <a class="text-link when num" [routerLink]="f.link">{{ f.when }}</a>
-                    <span class="visually-hidden">, </span><span class="text">{{ f.text }}</span>
-                  </li>
-                }
-              </ul>
-            </details>
-          }
-        </li>
+            @if (d.link) {
+              <a class="text-link" [routerLink]="d.link">{{ 'Open' | t }}</a>
+            }
+          </li>
+        }
       </ul>
     </section>
-  </div>
+  }
 
-  <!-- Alerts, gateways, broker checks and the price check: two columns on
-       wide screens. A panel with nothing to show leaves an empty host. -->
-  <div class="panels">
-    <app-alerts-panel *appSection />
-    <app-gateway-panel *appSection />
-    <app-reconcile-panel *appSection />
-    <app-price-check-panel *appSection />
-  </div>
-
-  <!-- Freshness ------------------------------------------------------------>
-  <section *appSection class="page-section" aria-labelledby="fresh-title">
-    <div class="section-head">
-      <h2 id="fresh-title">{{ 'Data freshness' | t }}</h2>
-      <span class="muted">
-        {{
-          tickers().length
-            ? ('{n} chosen tickers' | t: { n: tickers().length })
-            : ('Tickers we trade' | t)
-        }}
-      </span>
-    </div>
-    <p class="panel-intro">{{ checkMeaning('freshness') }}</p>
-    <form class="ticker-form" (submit)="$event.preventDefault(); applyTickers()">
-      <app-ticker-input
-        [label]="'Tickers to check' | t"
-        idPrefix="health-tickers"
-        [tickers]="tickerDraft()"
-        [hint]="tickerHint()"
-        (tickersChange)="tickerDraft.set($event)"
-      />
-      <div class="form-actions">
-        <button type="submit" class="btn">{{ 'Check' | t }}</button>
-        @if (tickers().length) {
-          <button type="button" class="btn btn-ghost" (click)="resetTickers()">
-            {{ 'Check the tickers we trade' | t }}
-          </button>
+  <div class="section-stack">
+    <div class="cols-facts">
+      <!-- Checks ----------------------------------------------------------------->
+      <section *appSection class="page-section checks-section" aria-labelledby="runs-title">
+        <div class="section-head">
+          <h2 id="runs-title">
+            {{ 'System checks' | t }}
+            @if (report.hasValue()) {
+              <span class="count num">{{ checkItems().length }}</span>
+            }
+          </h2>
+        </div>
+        @if (report.error()) {
+          <p class="muted section-note">
+            {{ 'System checks are unavailable until the report loads.' | t }}
+          </p>
+        } @else if (!report.hasValue()) {
+          <app-loading-state [label]="'Loading system checks' | t" [rows]="3" />
+        } @else if (checkItems().length === 0) {
+          <app-empty-state
+            compact
+            [title]="'No system checks' | t"
+            [message]="noChecksMessage | t"
+          />
+        } @else {
+          <app-check-list [label]="'System checks' | t" [items]="checkItems()" />
         }
+      </section>
+
+      <!-- At a glance: strategies and runs (F22, F39) ------------------------>
+      <section *appSection class="page-section" aria-labelledby="glance-title">
+        <div class="section-head">
+          <h2 id="glance-title">{{ 'Strategies and runs' | t }}</h2>
+        </div>
+        <ul class="row-list glance">
+          <li>
+            <span class="row-main">
+              {{ 'Strategies' | t }}
+              <span class="row-meta">
+                @if (strategyCounts.error()) {
+                  {{ 'Could not load the counts. Reload the page to try again.' | t }}
+                } @else {
+                  {{ strategiesLine() ?? ('Loading…' | t) }}
+                }
+              </span>
+            </span>
+            <a class="text-link" routerLink="/strategies">{{ 'Strategies' | t }}</a>
+          </li>
+          <li [class.late]="lastRunLine()?.late">
+            <span class="row-main">
+              {{ 'Last trading run' | t }}
+              <span class="row-meta">
+                @if (lastRun.error()) {
+                  {{ 'Could not load trading runs. Reload the page to try again.' | t }}
+                } @else if (lastRunLine(); as r) {
+                  {{ r.text }}{{ r.late ? '. ' + ('More than a trading day ago.' | t) : '' }}
+                } @else {
+                  {{ 'Loading…' | t }}
+                }
+              </span>
+            </span>
+            <a class="text-link" routerLink="/orders/ticks">{{ 'Trading runs' | t }}</a>
+          </li>
+          <li>
+            <span class="row-main">
+              {{ 'Failed data updates' | t }}
+              <span class="row-meta">{{ 'All time' | t }}</span>
+            </span>
+            <span class="row-figure" [class.loss]="!!failedIngestCount()">{{
+              failedIngestCount() ?? '–'
+            }}</span>
+          </li>
+          <li class="failed-ticks">
+            <span class="row-main">
+              {{ 'Failed trading runs' | t }}
+              <span class="row-meta">{{ 'All time' | t }}</span>
+            </span>
+            <span class="row-figure" [class.loss]="!!failedTickCount()">{{
+              failedTickCount() ?? '–'
+            }}</span>
+            <!-- The latest failures open inline, never as a section of their own (F82). -->
+            @if (failedTicks.error()) {
+              <p class="fold-note muted">
+                {{ 'Could not load the failed runs. Reload the page to try again.' | t }}
+              </p>
+            } @else if (tickFailures().length) {
+              <details class="fold">
+                <summary>
+                  <span class="disclosure-chev" aria-hidden="true"></span>
+                  {{ tickFailuresLabel() }}
+                </summary>
+                <ul>
+                  @for (f of tickFailures(); track f.key) {
+                    <li>
+                      <a class="text-link when num" [routerLink]="f.link">{{ f.when }}</a>
+                      <span class="visually-hidden">, </span><span class="text">{{ f.text }}</span>
+                    </li>
+                  }
+                </ul>
+              </details>
+            }
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- Alerts, gateways, broker checks and the price check: two columns on
+       wide screens. A panel with nothing to show leaves an empty host. -->
+    <div class="panels">
+      <app-alerts-panel *appSection />
+      <app-gateway-panel *appSection />
+      <app-reconcile-panel *appSection />
+      <app-price-check-panel *appSection />
+    </div>
+
+    <!-- Freshness ------------------------------------------------------------>
+    <section *appSection class="page-section" aria-labelledby="fresh-title">
+      <div class="section-head">
+        <h2 id="fresh-title">{{ 'Data freshness' | t }}</h2>
+        <span class="muted">
+          {{
+            tickers().length
+              ? ('{n} chosen tickers' | t: { n: tickers().length })
+              : ('Tickers we trade' | t)
+          }}
+        </span>
       </div>
-    </form>
-    @if (report.error()) {
-      <p class="muted section-note">
-        {{ 'Freshness is unavailable until the report loads.' | t }}
-      </p>
-    } @else if (!report.hasValue()) {
-      <app-loading-state [label]="'Loading freshness' | t" [rows]="5" />
-    } @else if (freshness().length === 0) {
-      @if (canRunChecks()) {
+      <p class="panel-intro">{{ checkMeaning('freshness') }}</p>
+      <form class="ticker-form" (submit)="$event.preventDefault(); applyTickers()">
+        <app-ticker-input
+          [label]="'Tickers to check' | t"
+          idPrefix="health-tickers"
+          [tickers]="tickerDraft()"
+          [hint]="tickerHint()"
+          (tickersChange)="tickerDraft.set($event)"
+        />
+        <div class="form-actions">
+          <button type="submit" class="btn">{{ 'Check' | t }}</button>
+          @if (tickers().length) {
+            <button type="button" class="btn btn-ghost" (click)="resetTickers()">
+              {{ 'Check the tickers we trade' | t }}
+            </button>
+          }
+        </div>
+      </form>
+      @if (report.error()) {
+        <p class="muted section-note">
+          {{ 'Freshness is unavailable until the report loads.' | t }}
+        </p>
+      } @else if (!report.hasValue()) {
+        <app-loading-state [label]="'Loading freshness' | t" [rows]="5" />
+      } @else if (freshness().length === 0) {
+        @if (canRunChecks()) {
+          <app-empty-state
+            [title]="'No tickers checked' | t"
+            [message]="
+              'No universe is set for trading yet, so there is nothing to check. Make a universe of the tickers to trade, then choose it as the trading universe in System settings. Or enter tickers above to check them now.'
+                | t
+            "
+          >
+            <a class="btn btn-primary" routerLink="/universes">{{ 'Open universes' | t }}</a>
+            <a class="btn" routerLink="/ops/settings">{{ 'Open system settings' | t }}</a>
+          </app-empty-state>
+        } @else {
+          <app-empty-state
+            [title]="'No tickers checked' | t"
+            [message]="
+              'No universe is set for trading yet. An admin chooses which tickers are traded. Enter tickers above to check them now.'
+                | t
+            "
+          />
+        }
+      } @else if (noDataYet()) {
+        <!-- A fresh install: no wall of red, the next step instead (REQ-OPS-HLT-17). -->
         <app-empty-state
-          [title]="'No tickers checked' | t"
+          [title]="'No data yet' | t"
           [message]="
-            'No universe is set for trading yet, so there is nothing to check. Make a universe of the tickers to trade, then choose it as the trading universe in System settings. Or enter tickers above to check them now.'
-              | t
+            canRunChecks()
+              ? ('Stonks has no prices yet, so there is nothing to check. Next step: run the first data update. This list fills in after it.'
+                | t)
+              : ('Stonks has no prices yet. An admin runs the first data update, then this list fills in.'
+                | t)
           "
         >
-          <a class="btn btn-primary" routerLink="/universes">{{ 'Open universes' | t }}</a>
-          <a class="btn" routerLink="/ops/settings">{{ 'Open system settings' | t }}</a>
+          @if (canRunChecks()) {
+            <a class="btn btn-primary" routerLink="/data">{{ 'Open data updates' | t }}</a>
+          }
         </app-empty-state>
-      } @else {
-        <app-empty-state
-          [title]="'No tickers checked' | t"
-          [message]="
-            'No universe is set for trading yet. An admin chooses which tickers are traded. Enter tickers above to check them now.'
-              | t
-          "
-        />
-      }
-    } @else if (noDataYet()) {
-      <!-- A fresh install: no wall of red, the next step instead (REQ-OPS-HLT-17). -->
-      <app-empty-state
-        [title]="'No data yet' | t"
-        [message]="
-          canRunChecks()
-            ? ('Stonks has no prices yet, so there is nothing to check. Next step: run the first data update. This list fills in after it.'
-              | t)
-            : ('Stonks has no prices yet. An admin runs the first data update, then this list fills in.'
-              | t)
-        "
-      >
-        @if (canRunChecks()) {
-          <a class="btn btn-primary" routerLink="/data">{{ 'Open data updates' | t }}</a>
-        }
-      </app-empty-state>
-    } @else if (staleRows().length === 0) {
-      <p class="all-fresh callout" data-tone="gain" role="status">
-        {{
-          freshness().length === 1
-            ? ('All {n} ticker fresh.' | t: { n: freshness().length })
-            : ('All {n} tickers fresh.' | t: { n: freshness().length })
-        }}
-      </p>
-    } @else {
-      @if (freshness().length > staleRows().length) {
-        <p class="panel-intro">
+      } @else if (staleRows().length === 0) {
+        <p class="all-fresh callout" data-tone="gain" role="status">
           {{
-            freshness().length - staleRows().length === 1
-              ? ('{n} other ticker fresh.' | t: { n: 1 })
-              : ('{n} other tickers fresh.' | t: { n: freshness().length - staleRows().length })
+            freshness().length === 1
+              ? ('All {n} ticker fresh.' | t: { n: freshness().length })
+              : ('All {n} tickers fresh.' | t: { n: freshness().length })
           }}
         </p>
-      }
-      <app-data-table
-        [caption]="'Stale tickers and their latest daily bar' | t"
-        [rows]="staleRows()"
-        [columns]="freshnessColumns"
-        [rowKey]="freshnessKey"
-        [initialSort]="{ key: 'level', dir: 'desc' }"
-        [pageSize]="15"
-      >
-        <ng-template appCell="level" [appCellOf]="staleRows()" let-row>
-          <app-status-pill
-            [status]="row.level"
-            [tone]="levelTone[row.level]"
-            [label]="levelLabel[row.level] | t"
-          />
-        </ng-template>
-      </app-data-table>
-    }
-  </section>
-
-  <!-- What this server runs, with its commit, and its automatic updates (REQ-OPS-CD-26). -->
-  @if (server(); as v) {
-    <p class="server muted">
-      {{ 'Server version' | t }} <span class="num">{{ v }}</span>
-      @if (dataFolder(); as folder) {
-        <span class="data-folder"
-          >{{ 'Data folder' | t }} <code>{{ folder }}</code></span
+      } @else {
+        @if (freshness().length > staleRows().length) {
+          <p class="panel-intro">
+            {{
+              freshness().length - staleRows().length === 1
+                ? ('{n} other ticker fresh.' | t: { n: 1 })
+                : ('{n} other tickers fresh.' | t: { n: freshness().length - staleRows().length })
+            }}
+          </p>
+        }
+        <app-data-table
+          [caption]="'Stale tickers and their latest daily bar' | t"
+          [rows]="staleRows()"
+          [columns]="freshnessColumns"
+          [rowKey]="freshnessKey"
+          [initialSort]="{ key: 'level', dir: 'desc' }"
+          [pageSize]="15"
         >
+          <ng-template appCell="level" [appCellOf]="staleRows()" let-row>
+            <app-status-pill
+              [status]="row.level"
+              [tone]="levelTone[row.level]"
+              [label]="levelLabel[row.level] | t"
+            />
+          </ng-template>
+        </app-data-table>
       }
-      <a routerLink="/ops/deploys">{{ 'Deploys' | t }}</a>
-      <a routerLink="/ops/logs">{{ 'Logs' | t }}</a>
-    </p>
-  }
-</div>
+    </section>
+
+    <!-- What this server runs, with its commit, and its automatic updates (REQ-OPS-CD-26). -->
+    @if (server(); as v) {
+      <p class="server muted">
+        {{ 'Server version' | t }} <span class="num">{{ v }}</span>
+        @if (dataFolder(); as folder) {
+          <span class="data-folder"
+            >{{ 'Data folder' | t }} <code>{{ folder }}</code></span
+          >
+        }
+        <a routerLink="/ops/deploys">{{ 'Deploys' | t }}</a>
+        <a routerLink="/ops/logs">{{ 'Logs' | t }}</a>
+      </p>
+    }
+  </div>
+</app-first-view>

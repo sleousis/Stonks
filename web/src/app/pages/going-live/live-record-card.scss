@@ -16,12 +16,12 @@ p {
 .gap {
   font-size: var(--text-lead);
   color: var(--ink);
-  max-width: 70ch;
+  max-width: var(--measure);
 }
 
 .why {
   color: var(--ink-2);
-  max-width: 70ch;
+  max-width: var(--measure);
 }
 
 .phrase {

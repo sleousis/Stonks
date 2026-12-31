@@ -11,8 +11,8 @@ import type { LegalKind } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { PublicSheet } from '../signup/public-sheet';
-import { formMessage } from '../signup/signup-copy';
 import { LEGAL_TITLES } from './legal-links';
 import { LegalNav } from './legal-nav';
 import { LegalTextView } from './legal-text';
@@ -23,7 +23,7 @@ const KINDS: readonly LegalKind[] = ['terms', 'privacy', 'risk'];
 @Component({
   selector: 'app-legal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, LegalTextView, LegalNav, TranslatePipe],
+  imports: [PublicSheet, LegalTextView, LegalNav, LoadingState, ErrorState, TranslatePipe],
   template: `
     <app-public-sheet
       [heading]="title()"
@@ -38,13 +38,21 @@ const KINDS: readonly LegalKind[] = ['terms', 'privacy', 'risk'];
           }}
         </p>
       } @else if (doc.isLoading()) {
-        <p class="quiet-line" role="status">{{ 'Loading…' | t }}</p>
+        <!-- As tall as the screen, and the links wait for the text: nothing
+             moves when it comes (REQ-UX-PAGE-8). -->
+        <app-loading-state class="ps-hold" [label]="'Loading the text' | t" [rows]="8" />
       } @else if (doc.error(); as err) {
-        <p class="callout" data-tone="error" role="alert">{{ message(err) }}</p>
+        <app-error-state
+          [title]="'Could not load the text' | t"
+          [error]="err"
+          (retry)="doc.reload()"
+        />
       } @else if (doc.hasValue()) {
         <app-legal-text [markdown]="doc.value().text" />
       }
-      <app-legal-nav [current]="kind()" />
+      @if (!doc.isLoading()) {
+        <app-legal-nav [current]="kind()" />
+      }
     </app-public-sheet>
   `,
 })
@@ -69,8 +77,4 @@ export class LegalPage {
     const d = this.doc.hasValue() ? this.doc.value() : null;
     return d ? t('Version {version}', { version: d.version }) : '';
   });
-
-  protected message(err: unknown): string {
-    return formMessage(err);
-  }
 }

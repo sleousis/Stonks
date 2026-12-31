@@ -28,7 +28,7 @@
     <div class="groups">
       @for (g of fixedGroups(); track g.label) {
         <section class="group" [attr.aria-label]="g.label | t">
-          <h4>{{ g.label | t }}</h4>
+          <h3>{{ g.label | t }}</h3>
           <dl>
             @for (item of g.items; track item.name) {
               <div>
@@ -197,11 +197,11 @@
           @if (open() === row.key) {
             <tr class="detail" [id]="detailId(row)" (keydown.escape)="close(row, $event)">
               <td [attr.colspan]="tuned().length + 5">
-                <h4 class="detail-title">{{ '{name} settings' | t: { name: row.name } }}</h4>
+                <h3 class="detail-title">{{ '{name} settings' | t: { name: row.name } }}</h3>
                 <div class="groups">
                   @for (g of detailGroups(row); track g.label) {
                     <section class="group" [attr.aria-label]="g.label | t">
-                      <h5>{{ g.label | t }}</h5>
+                      <h4>{{ g.label | t }}</h4>
                       <dl>
                         @for (item of g.items; track item.name) {
                           <div [class.tuned]="item.tuned">

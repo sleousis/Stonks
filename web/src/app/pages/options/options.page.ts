@@ -14,6 +14,7 @@ import type { OptionChainRow, OptionPayoffView, OptionStructureView } from '../.
 import { OptionsService } from '../../api/options.service';
 import { formatDate, formatNumber, formatPrice } from '../../core/format/format';
 import { queryState } from '../../core/router/url-state';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { currencyLabel } from '../../shared/ui/data-table/cell-format';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -77,6 +78,7 @@ const DEFAULTS: Record<string, number> = {
   selector: 'app-options-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     ResearchOnly,
     TranslatePipe,

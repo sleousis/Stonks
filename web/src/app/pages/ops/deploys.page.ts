@@ -16,6 +16,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { formatDateTime, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -56,6 +57,7 @@ const MIN_REASON = 3;
   selector: 'app-deploys-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     PageHeader,
     UpdatedAgo,
@@ -193,7 +195,8 @@ const MIN_REASON = 3;
               <button
                 type="button"
                 class="btn btn-primary"
-                [disabled]="!canSend() || busy(v)"
+                [disabled]="!canSend()"
+                [appBusy]="busy(v)"
                 (click)="send('deploy_now')"
               >
                 {{ 'Deploy now' | t }}

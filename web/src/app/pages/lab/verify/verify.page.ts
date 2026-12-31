@@ -18,6 +18,7 @@ import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { PageHeader } from '../../../shared/ui/page-header';
@@ -84,6 +85,7 @@ export function verifyChanges(r: VerifyReportView): string[] {
   selector: 'app-lab-verify-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     TranslatePipe,
     RouterLink,
@@ -128,12 +130,7 @@ export function verifyChanges(r: VerifyReportView): string[] {
                 {{ 'Leave it empty to check every approved strategy.' | t }}
               </p>
             </div>
-            <button
-              type="submit"
-              class="btn btn-primary"
-              [disabled]="starting() || running()"
-              [attr.aria-busy]="starting() || running()"
-            >
+            <button type="submit" class="btn btn-primary" [appBusy]="starting() || running()">
               {{ 'Check again' | t }}
             </button>
           </form>

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
+import { BusyButton } from '../../../../shared/ui/busy-button';
 import type { ConfirmPayload, Interrupt } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
@@ -13,7 +14,7 @@ import { t } from '../../../../core/i18n/translate';
  * answerable.
  */
 @Component({
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   selector: 'app-confirm-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -43,10 +44,10 @@ import { t } from '../../../../core/i18n/translate';
         <p class="note">{{ waiting }}</p>
       }
       <div class="actions">
-        <button type="button" class="btn" [disabled]="busy()" (click)="decide.emit('confirm')">
+        <button type="button" class="btn" [appBusy]="busy()" (click)="decide.emit('confirm')">
           {{ payload().verb || ('Confirm' | t) }}
         </button>
-        <button type="button" class="btn" [disabled]="busy()" (click)="decide.emit('cancel')">
+        <button type="button" class="btn" [appBusy]="busy()" (click)="decide.emit('cancel')">
           {{ 'Cancel' | t }}
         </button>
       </div>

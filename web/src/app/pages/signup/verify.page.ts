@@ -10,6 +10,7 @@ import { Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { BusyButton } from '../../shared/ui/busy-button';
 import { AuthService } from '../../api/auth.service';
 import { SessionService } from '../../core/auth/session.service';
 import { msg } from '../../core/i18n/translate';
@@ -32,7 +33,7 @@ export type VerifyStep = 'ready' | 'used' | 'used_signed_in' | 'invalid';
 @Component({
   selector: 'app-signup-verify-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, ResendButton, RouterLink, FormsModule, TranslatePipe],
+  imports: [BusyButton, PublicSheet, ResendButton, RouterLink, FormsModule, TranslatePipe],
   template: `
     <app-public-sheet [heading]="heading()" headingId="verify-title">
       @if (problem(); as p) {
@@ -41,13 +42,7 @@ export type VerifyStep = 'ready' | 'used' | 'used_signed_in' | 'invalid';
       @switch (step()) {
         @case ('ready') {
           <p class="lead">{{ 'Tap the button to finish creating your account.' | t }}</p>
-          <button
-            type="button"
-            class="btn btn-primary wide"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
-            (click)="confirm()"
-          >
+          <button type="button" class="btn btn-primary wide" [appBusy]="busy()" (click)="confirm()">
             {{ (busy() ? copy.D12.busy : copy.D12.action) | t }}
           </button>
         }

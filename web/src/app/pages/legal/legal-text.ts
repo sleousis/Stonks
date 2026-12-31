@@ -62,7 +62,7 @@ function tidy(text: string): string {
     .replace(/`([^`]+)`/g, '$1');
 }
 
-/** A legal text, set for reading: a 68ch measure, quiet headings. */
+/** A legal text, set for reading: a line of about 75 letters, quiet headings. */
 @Component({
   selector: 'app-legal-text',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -92,7 +92,7 @@ function tidy(text: string): string {
   styles: `
     :host {
       display: block;
-      max-width: 68ch;
+      max-width: var(--measure);
       /* The size and ink of the form that asks for it, never fine print (REQ-ACCT-REG-6). */
       color: var(--ink);
       font-size: var(--text-md);

@@ -18,6 +18,7 @@ import { ApiError, errorMessage } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -55,6 +56,7 @@ import {
   selector: 'app-plan-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     PageHeader,
     PermissionNote,
@@ -228,7 +230,8 @@ import {
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() || !canManage()"
+                  [disabled]="!canManage()"
+                  [appBusy]="busy()"
                   (click)="act(p, 'pause')"
                 >
                   {{ 'Pause' | t }}
@@ -236,7 +239,8 @@ import {
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() || !canManage() || !p.next || p.next.skipped"
+                  [disabled]="!canManage() || !p.next || p.next.skipped"
+                  [appBusy]="busy()"
                   (click)="act(p, 'skip')"
                 >
                   {{ 'Skip the next date' | t }}
@@ -245,7 +249,8 @@ import {
                 <button
                   type="button"
                   class="btn btn-primary"
-                  [disabled]="busy() || !canManage()"
+                  [disabled]="!canManage()"
+                  [appBusy]="busy()"
                   (click)="act(p, 'resume')"
                 >
                   {{ 'Resume' | t }}
@@ -254,7 +259,8 @@ import {
               <button
                 type="button"
                 class="btn"
-                [disabled]="busy() || !canManage()"
+                [disabled]="!canManage()"
+                [appBusy]="busy()"
                 [attr.aria-expanded]="changing()"
                 (click)="changing.set(!changing())"
               >
@@ -263,7 +269,8 @@ import {
               <button
                 type="button"
                 class="btn btn-danger"
-                [disabled]="busy() || !canManage()"
+                [disabled]="!canManage()"
+                [appBusy]="busy()"
                 (click)="act(p, 'end')"
               >
                 {{ 'End' | t }}
@@ -364,7 +371,7 @@ import {
     }
     .lead {
       margin: 0 0 var(--space-2);
-      max-width: 70ch;
+      max-width: var(--measure);
       color: var(--ink-2);
     }
     .lead strong {
@@ -403,12 +410,12 @@ import {
     }
     .stops .why {
       flex: 1 1 16rem;
-      max-width: 60ch;
+      max-width: var(--measure);
     }
     .way {
       display: grid;
       gap: var(--space-2);
-      max-width: 70ch;
+      max-width: var(--measure);
       margin-top: var(--space-6);
       color: var(--ink-2);
     }

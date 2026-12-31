@@ -9,7 +9,7 @@
 // Before the first trade: the empty state, then the shortfall line.
 app-empty-state + .lead {
   margin-top: var(--space-4);
-  max-width: 68ch;
+  max-width: var(--measure);
   color: var(--ink-2);
   font-size: var(--text-sm);
 }

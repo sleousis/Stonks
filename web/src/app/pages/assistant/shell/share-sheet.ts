@@ -19,6 +19,7 @@ import { errorMessage } from '../../../core/http/api-error';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ToastService } from '../../../core/notify/toast.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { OneTimeSecret } from '../../../shared/ui/one-time-secret';
 import { PanelSheet } from './panel-sheet';
 
@@ -40,7 +41,7 @@ export function shareLine(s: ChatShare): string {
 @Component({
   selector: 'app-share-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PanelSheet, OneTimeSecret],
+  imports: [BusyButton, TranslatePipe, PanelSheet, OneTimeSecret],
   template: `
     <app-panel-sheet [open]="open()" [title]="'Share a read-only link' | t" (dismiss)="close()">
       <p class="intro">
@@ -78,24 +79,18 @@ export function shareLine(s: ChatShare): string {
             role="switch"
             aria-labelledby="share-tools"
             [attr.aria-checked]="withTools()"
-            [disabled]="busy()"
+            [appBusy]="busy()"
             (click)="withTools.set(!withTools())"
           >
             <span class="track"><span class="thumb"></span></span>
           </button>
         </div>
         <div class="actions">
-          <button
-            type="button"
-            class="btn btn-primary"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
-            (click)="make()"
-          >
+          <button type="button" class="btn btn-primary" [appBusy]="busy()" (click)="make()">
             {{ share() ? ('Make a new link' | t) : ('Make link' | t) }}
           </button>
           @if (share()) {
-            <button type="button" class="btn btn-danger" [disabled]="busy()" (click)="stop()">
+            <button type="button" class="btn btn-danger" [appBusy]="busy()" (click)="stop()">
               {{ 'Stop sharing' | t }}
             </button>
           }
@@ -112,7 +107,7 @@ export function shareLine(s: ChatShare): string {
     }
     .intro {
       margin: 0 0 var(--space-4);
-      max-width: 60ch;
+      max-width: var(--measure);
     }
     .about,
     .state {

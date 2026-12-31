@@ -23,6 +23,7 @@ import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { LabRunResultView, heldUp } from '../../../shared/lab-results/lab-run-result';
 import { strategyDisplayName } from '../../../shared/strategy-names';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
@@ -58,6 +59,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
   selector: 'app-factor-lab-run',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     BasketPicker,
     JobProgress,
     LabRunResultView,
@@ -93,10 +95,11 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
             type="date"
             [value]="f.start"
             [attr.aria-invalid]="!!errors()['start']"
+            [attr.aria-describedby]="errors()['start'] ? 'fr-start-error' : null"
             (input)="patch({ start: $any($event.target).value })"
           />
           @if (errors()['start']; as e) {
-            <span class="error">{{ e }}</span>
+            <span class="error" id="fr-start-error">{{ e }}</span>
           }
         </div>
         <div class="field">
@@ -107,10 +110,11 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
             type="date"
             [value]="f.end"
             [attr.aria-invalid]="!!errors()['end']"
+            [attr.aria-describedby]="errors()['end'] ? 'fr-end-error' : null"
             (input)="patch({ end: $any($event.target).value })"
           />
           @if (errors()['end']; as e) {
-            <span class="error">{{ e }}</span>
+            <span class="error" id="fr-end-error">{{ e }}</span>
           }
         </div>
         <div class="field">
@@ -199,7 +203,12 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
       </div>
       <div class="actions">
         @if (canRun()) {
-          <button class="btn btn-primary" type="submit" [disabled]="starting() || !factor()">
+          <button
+            class="btn btn-primary"
+            type="submit"
+            [disabled]="!factor()"
+            [appBusy]="starting()"
+          >
             {{ starting() ? ('Starting' | t) : ('Start lab run' | t) }}
           </button>
         } @else {
@@ -269,8 +278,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
                       <button
                         type="button"
                         class="btn btn-primary"
-                        [disabled]="registering()"
-                        [attr.aria-busy]="registering()"
+                        [appBusy]="registering()"
                         (click)="putOnTrial()"
                       >
                         {{ 'Put it on trial' | t }}
@@ -319,13 +327,17 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
       display: grid;
       gap: var(--space-3) var(--space-4);
       align-items: start;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      /* A date needs its room: on the narrowest phones each takes its own row. */
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
       @include bp.from-desktop {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
       }
       > .field {
         min-width: 0;
         align-content: start;
+        .input {
+          min-width: 0;
+        }
       }
       /* Phones: the two dates share a row, the longer settings take their own. */
       > .field:nth-child(n + 3) {
@@ -339,7 +351,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
       display: grid;
       gap: var(--space-3);
       p {
-        max-width: 75ch;
+        max-width: var(--measure);
         margin: 0;
       }
     }

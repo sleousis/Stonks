@@ -21,6 +21,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ApiError } from '../../../core/http/api-error';
 import { type JobHandle, JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
+import { BusyButton } from '../../../shared/ui/busy-button';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../../shared/ui/data-table/keep-latest';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
@@ -93,6 +94,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
   selector: 'app-research-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     GuardedSection,
     TranslatePipe,
     RouterLink,
@@ -269,12 +271,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
 
             <div class="actions">
               @if (canRun()) {
-                <button
-                  type="submit"
-                  class="btn btn-primary"
-                  [disabled]="starting()"
-                  [attr.aria-busy]="starting()"
-                >
+                <button type="submit" class="btn btn-primary" [appBusy]="starting()">
                   {{ starting() ? ('Starting…' | t) : ('Start research' | t) }}
                 </button>
               } @else {

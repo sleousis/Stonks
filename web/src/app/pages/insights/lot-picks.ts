@@ -21,6 +21,7 @@ import {
 } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from '../../shared/ui/busy-button';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -76,7 +77,15 @@ export function picksError(
 @Component({
   selector: 'app-lot-picks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PermissionNote, LoadingState, EmptyState, ErrorState, WriteError],
+  imports: [
+    BusyButton,
+    TranslatePipe,
+    PermissionNote,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+    WriteError,
+  ],
   template: `
     @if (fills.error(); as err) {
       <app-error-state
@@ -161,14 +170,14 @@ export function picksError(
             </p>
             <div class="actions">
               @if (canManage()) {
-                <button type="button" class="btn" [disabled]="busy()" (click)="clear()">
+                <button type="button" class="btn" [appBusy]="busy()" (click)="clear()">
                   {{ 'Use oldest first' | t }}
                 </button>
                 <button
                   type="submit"
                   class="btn btn-primary"
-                  [disabled]="busy() || !!error()"
-                  [attr.aria-busy]="busy()"
+                  [disabled]="!!error()"
+                  [appBusy]="busy()"
                 >
                   {{ 'Save picks' | t }}
                 </button>

@@ -233,7 +233,7 @@ export function lookThroughRows(
       font-weight: var(--weight-semibold);
     }
     .hint {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--muted);
       font-size: var(--text-sm);

@@ -71,10 +71,11 @@ export function barUnit(code: string): string {
             [id]="p + '-start'"
             [value]="value().start"
             [attr.aria-invalid]="!!errors()['start']"
+            [attr.aria-describedby]="errors()['start'] ? p + '-start-error' : null"
             (input)="patch.emit({ start: $any($event.target).value })"
           />
           @if (errors()['start']; as e) {
-            <span class="error">{{ e }}</span>
+            <span class="error" [id]="p + '-start-error'">{{ e }}</span>
           }
         </div>
         <div class="field">

@@ -182,7 +182,7 @@ export const FIRST_NOTES = 40;
       margin-left: var(--space-1);
     }
     .body {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-body);
