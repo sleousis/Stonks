@@ -71,6 +71,18 @@ def get_profile(state: SqliteState, portfolio_id: str) -> AccountProfile | None:
     )
 
 
+def person_jurisdiction(state: SqliteState, user_id: str) -> str | None:
+    """The jurisdiction a person set on their oldest open portfolio that has
+    one, ``None`` when they set none."""
+    rows = state.sql(
+        "SELECT t.jurisdiction FROM portfolios p"
+        " JOIN portfolio_tax_settings t ON t.portfolio_id = p.id"
+        " WHERE p.owner_id = ? AND p.status != 'archived' ORDER BY p.created_at, p.id LIMIT 1",
+        [user_id],
+    )
+    return rows[0]["jurisdiction"] if rows else None
+
+
 def validate_profile(profile: AccountProfile, *, today: date | None = None) -> None:
     if profile.jurisdiction not in _JURISDICTIONS:
         raise ProfileError(f"jurisdiction must be one of {_JURISDICTIONS}")

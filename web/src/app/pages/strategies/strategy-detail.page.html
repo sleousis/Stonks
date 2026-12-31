@@ -366,13 +366,29 @@
                         class="btn"
                         [disabled]="busy() !== null"
                         [attr.aria-busy]="busy() === 'review'"
-                        (click)="markReviewed()"
+                        (click)="review('passed')"
                       >
                         @if (busy() === 'review') {
                           {{ 'Working…' | t }}
                         } @else {
                           {{ 'Mark reviewed' | t }}
                         }
+                      </button>
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="busy() !== null"
+                        (click)="review('watch')"
+                      >
+                        {{ 'Keep watching…' | t }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="busy() !== null"
+                        (click)="review('retire')"
+                      >
+                        {{ 'Retire after review…' | t }}
                       </button>
                     </div>
                   } @else {

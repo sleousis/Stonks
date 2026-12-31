@@ -31,7 +31,7 @@ Lake migration 038 gives `earnings_calendar` and `dividend_calendar` a `_version
 
 An event its source stops listing (a cancelled report) leaves the calendar pages, the feeds and the alerts. After a refresh of the whole market, Stonks notes each future event in those days that the answer no longer holds in `calendar_withdrawals` (lake migration 047), and closes the note when the event is listed again. The row and its versions stay, so a backtest still reads what was known. An empty answer withdraws nothing. Nor does one that lost more than 20 events and more than a fifth of them, since that looks like a vendor outage. It is logged as `calendars.answer_looks_cut`. A refresh for a few tickers withdraws nothing either.
 
-`date_status` says whether the company confirmed the report date. The console shows "Estimated" on an estimated date. The EODHD calendar does not say, so its rows leave it empty.
+`date_status` says whether the company confirmed the report date. The console shows "Estimated" on an estimated date. The EODHD calendar does not say, so the daily refresh asks a second source about the companies people hold or watch, the next reports first. Yahoo says whether its date is an estimate. `[calendars]` sets the source (`date_status_source`, empty turns it off), how many companies it asks about a run (`date_status_tickers`, 60) and after how many failures it stops (`date_status_failures`, 3). A date counts as confirmed only when both sources name the same day. An answer stays until the stored date moves. This never changes a date and never fails the refresh.
 
 Strategies read `earnings_calendar` point in time (`stonks.calendars.known`). A report counts from the latest moment its timing allows: 14:30 UTC for `before`, 21:00 UTC for `during`, and the end of the day for `after` or empty. The `earnings_drift` strategy trades on it.
 
@@ -58,7 +58,7 @@ Economic releases are market wide. Every scope shows them, filtered by `countrie
 
 In the `holdings` scope, `held_in` names the portfolios that hold each ticker, each with `trading` `paper` or `live`. The console shows the name with its PAPER or LIVE stamp. With nothing held, the page says why the scope is empty and offers a watchlist or the tickers scope.
 
-Every read also says when a refresh last stored events (`refreshed_at`, from the `calendars` data update runs) and whether that is `stale`: more than 26 hours ago, so the 06:00 UTC run was missed. The console shows the time, or an orange warning when stale.
+Every read also says when a refresh last stored events (`refreshed_at`, from the `calendars` data update runs) and whether that is `stale`: more than 26 hours ago, so the 06:00 UTC run was missed. The console shows the time, or an orange warning when stale. `not_refreshed` names the calendars the last refresh could not read, and the console says that what it shows of them is older.
 
 ## Order ticket warning
 

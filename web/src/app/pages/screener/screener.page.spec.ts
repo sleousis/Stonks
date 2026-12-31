@@ -662,6 +662,51 @@ describe('ScreenerPage', () => {
     expect(none.textContent).toContain('Nothing fits the starting rules on this date.');
   });
 
+  it('shows loading, then an error with a retry (REQ-UNIV-XC-11)', async () => {
+    const fixture = TestBed.createComponent(ScreenerPage);
+    fixture.detectChanges();
+    const root = el(fixture);
+    const metrics = await nextRequest(http, '/api/screener/metrics');
+    fixture.detectChanges();
+    expect(root.querySelector('app-loading-state')).not.toBeNull();
+    metrics.flush({ detail: 'down' }, { status: 500, statusText: 'x' });
+    (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
+    (await nextRequest(http, '/api/screener/presets')).flush(PRESETS);
+    (await nextRequest(http, '/api/universes')).flush(page([]));
+    (await nextRequest(http, '/api/watchlists')).flush(page([WATCHLIST]));
+    await settle(fixture);
+    expect(root.querySelector('app-error-state')).not.toBeNull();
+    http.match(() => true).forEach((r) => r.flush(page([])));
+    [...root.querySelectorAll<HTMLButtonElement>('app-error-state button')]
+      .find((b) => b.textContent?.includes('Try again'))!
+      .click();
+    (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
+    await settle(fixture);
+    http.match(() => true).forEach((r) => r.flush(page([])));
+    await settle(fixture);
+    expect(root.querySelector('app-error-state')).toBeNull();
+    expect(button(root, 'Run screen')).toBeTruthy();
+  });
+
+  it('names the matches whose money values are missing (REQ-UNIV-XC-11)', async () => {
+    const fixture = await render();
+    const root = await runWith(fixture, { ...RESULT, fx_missing: ['VOD.LSE'] });
+    expect(root.textContent).toContain(
+      'No FX rate for 1 ticker, so its money values are left out: VOD.LSE',
+    );
+  });
+
+  it('says what its dates mean (REQ-UNIV-XC-12)', async () => {
+    const fixture = await render();
+    expect(el(fixture).querySelector('#sc-asof-hint')?.textContent).toContain(
+      'Empty means today in UTC.',
+    );
+    const root = await runWith(fixture, RESULT);
+    expect(root.querySelector('.freshness')?.textContent).toContain(
+      "Days are the exchange's own dates.",
+    );
+  });
+
   it('says how fresh the data is and warns when it is old (REQ-UNIV-SCR-14)', async () => {
     const fixture = await render();
     const root = await runWith(fixture, {

@@ -390,6 +390,8 @@ export class ScreenerPage {
     if (!r) return '';
     const parts: string[] = [];
     if (r.last_bar_date) parts.push(t('Prices to {date}.', { date: formatDate(r.last_bar_date) }));
+    // what the date means (REQ-UNIV-XC-12)
+    parts.push(t("Days are the exchange's own dates."));
     if (r.last_statement_date) {
       parts.push(t('Company figures to {date}.', { date: formatDate(r.last_statement_date) }));
     }

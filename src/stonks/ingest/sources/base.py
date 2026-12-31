@@ -23,7 +23,12 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 import requests
 
 from stonks.core.interval import Interval
-from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
+from stonks.ingest.calendar_schemas import (
+    DividendEventRow,
+    EarningsDateRow,
+    EarningsEventRow,
+    EconomicEventRow,
+)
 from stonks.ingest.filing_schemas import (
     CorporateFilingRow,
     FiledFactRow,
@@ -626,6 +631,13 @@ class DataSource(ABC):
         the whole market (``None``)."""
         del start, end, tickers
         raise UnsupportedCapabilityError(f"{self.source_id} does not serve an earnings calendar")
+
+    def fetch_earnings_date(self, ticker: str) -> EarningsDateRow | None:
+        """The day of ``ticker``'s next report and whether the company
+        confirmed it, ``None`` when the source lists none."""
+        raise UnsupportedCapabilityError(
+            f"{self.source_id} does not say whether a report date is confirmed ({ticker!r})"
+        )
 
     def fetch_dividend_calendar(
         self, start: date, end: date, tickers: Sequence[str] | None = None

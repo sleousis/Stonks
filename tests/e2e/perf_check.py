@@ -110,6 +110,9 @@ class VitalsPage:
     link: Link = FAST_4G
     #: JavaScript that is true once the first view shows its data.
     filled: str | None = None
+    #: Changes the stack first. Such a page is measured last, after every
+    #: other page and the interactions.
+    prepare: Callable[[Any], None] | None = None
 
 
 _GOOD = {"lcp": 2500.0, "cls": 0.1}
@@ -122,6 +125,38 @@ _DATA_FILLED = (
     " && document.querySelector('.summary-strip')"
 )
 
+#: How many strategies REQ-STRAT-LIM-7 names.
+MANY_STRATEGIES = 500
+
+#: The Strategies page shows rows a person can open.
+_STRATEGIES_FILLED = "document.querySelector('main .strategy-table a.row-link')"
+
+
+def register_strategies(stack: Any, total: int = MANY_STRATEGIES) -> None:
+    """Fill the stack's registry up to ``total`` strategies."""
+    from stonks.store.state import SqliteState
+
+    now = "2026-01-02T00:00:00+00:00"
+    with SqliteState(stack.data_dir / "state.sqlite") as state, state.transaction():
+        have = state.sql("SELECT COUNT(*) AS n FROM strategies")[0]["n"]
+        state.con.executemany(
+            "INSERT INTO strategies (id, class_path, params_json, artifact_path, status,"
+            " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    f"many_{i:04d}",
+                    "stonks.strategies.examples.buy_and_hold:BuyAndHold",
+                    json.dumps({"ticker": "CCC.US", "allocation": 0.5}),
+                    f"many_{i:04d}",
+                    ("shadow", "active", "retired")[i % 3],
+                    now,
+                    now,
+                )
+                for i in range(total - have)
+            ],
+        )
+
+
 #: Page name -> how its loads are measured.
 VITALS: dict[str, VitalsPage] = {
     **{name: VitalsPage(MAIN_PAGES[name], _GOOD) for name in (*PAGES, "Orders", "Insights")},
@@ -131,6 +166,13 @@ VITALS: dict[str, VitalsPage] = {
     "Schedule": VitalsPage("/ops/schedule", {"content": 2000.0}, "admin", TAILSCALE_4G),
     "Halts": VitalsPage("/ops/halts/all", {"content": 2000.0}, "admin", TAILSCALE_4G),
     "Data": VitalsPage("/data", {"filled": 2000.0}, "admin", FAST_4G, _DATA_FILLED),
+    # REQ-STRAT-LIM-7: usable means its first rows are there to open
+    f"{MANY_STRATEGIES} strategies": VitalsPage(
+        "/strategies",
+        {"filled": 2000.0},
+        filled=_STRATEGIES_FILLED,
+        prepare=register_strategies,
+    ),
 }
 
 #: Lighthouse audit id -> (label, budget, unit). Over budget is a warning.
@@ -439,6 +481,7 @@ def _measure_phone(
     """Every :data:`VITALS` page's cold loads, then the interactions."""
     loads: dict[str, list[dict[str, float]]] = {}
     times: dict[str, list[float]] = {}
+    contexts: dict[str, Any] = {}
     for role in ("trader", "admin"):
         context = browser.new_context(
             base_url=stack.base_url,
@@ -452,18 +495,31 @@ def _measure_phone(
         page = context.new_page()
         _sign_in(page, getattr(stack, role))
         for name, spec in VITALS.items():
-            if spec.person != role:
-                continue
-            loads[name] = []
-            for i in range(LOADS):
-                try:
-                    loads[name].append(_cold_load(context, spec))
-                except Exception as exc:
-                    findings.append(Finding(name, f"load {i + 1} failed: {_first_line(exc)}"))
+            if spec.person == role and spec.prepare is None:
+                loads[name] = _cold_loads(context, name, spec, findings)
         if role == "trader":
             times = _interactions(context, findings)
+        contexts[role] = context
+    for name, spec in VITALS.items():
+        if spec.prepare is not None:
+            spec.prepare(stack)
+            loads[name] = _cold_loads(contexts[spec.person], name, spec, findings)
+    for context in contexts.values():
         context.close()
     return loads, times
+
+
+def _cold_loads(
+    context: Any, name: str, spec: VitalsPage, findings: list[Finding]
+) -> list[dict[str, float]]:
+    """:data:`LOADS` cold loads of one page. A load that fails is a finding."""
+    loads: list[dict[str, float]] = []
+    for i in range(LOADS):
+        try:
+            loads.append(_cold_load(context, spec))
+        except Exception as exc:
+            findings.append(Finding(name, f"load {i + 1} failed: {_first_line(exc)}"))
+    return loads
 
 
 def _interactions(context: Any, findings: list[Finding]) -> dict[str, list[float]]:

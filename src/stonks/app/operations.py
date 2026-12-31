@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -97,6 +97,11 @@ class PnlCorrectionView(BaseModel):
     source: str
     tick_id: str | None = None
     recorded_at: UtcDatetime
+    #: Why, when it is known: a ``split`` or a ``dividend`` that arrived
+    #: after its ex-date, with the ticker and that date.
+    cause: Literal["split", "dividend"] | None = None
+    ticker: str | None = None
+    event_date: date | None = None
 
 
 #: ``overview`` is the small answer for a first screen: every figure over the
@@ -574,6 +579,9 @@ class OperationsService:
                     source=c.source,
                     tick_id=c.tick_id,
                     recorded_at=datetime.fromisoformat(c.recorded_at),
+                    cause=cast("Any", c.cause),
+                    ticker=c.ticker,
+                    event_date=c.event_date,
                 )
                 for c in corrections
             ],
@@ -760,10 +768,12 @@ def _snapshot_points(state: Any, portfolio_id: str) -> tuple[list[Any], str]:
     from stonks.fx.valuation import SnapshotPoint
     from stonks.production.ledger import ledger_filter
     from stonks.production.pnl import _snapshot_day
+    from stonks.production.pnl_restate import snapshot_changes
 
     where, params = ledger_filter(state, "portfolio_snapshots", portfolio_id)
+    late = snapshot_changes(state, portfolio_id)
     rows = state.sql(
-        "SELECT as_of, taken_at, cash, positions_json, total_value FROM portfolio_snapshots"
+        "SELECT id, as_of, taken_at, cash, positions_json, total_value FROM portfolio_snapshots"
         f" WHERE {where} ORDER BY id",
         params,
     )
@@ -772,9 +782,10 @@ def _snapshot_points(state: Any, portfolio_id: str) -> tuple[list[Any], str]:
         day = _snapshot_day(r["as_of"], r["taken_at"])
         by_day[day] = SnapshotPoint(
             day=day,
-            cash=float(r["cash"]),
+            # a late split or dividend counts as cash the day was short of
+            cash=float(r["cash"]) + late.get(int(r["id"]), 0.0),
             positions=json.loads(r["positions_json"] or "{}"),
-            total_value=float(r["total_value"]),
+            total_value=float(r["total_value"]) + late.get(int(r["id"]), 0.0),
         )
     found = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
     base = str(found[0]["base_currency"]).upper() if found else "USD"

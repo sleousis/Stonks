@@ -20,6 +20,7 @@ import {
 import type {
   GetLeaderboardData,
   ListStrategiesData,
+  ReviewOutcome,
   StatusChangeRequest,
   StrategyStatus,
 } from './models';
@@ -100,9 +101,15 @@ export class StrategiesService {
     return unwrap(retireStrategy({ path: { strategy_id: strategyId }, body }));
   }
 
-  /** Record the author's or an admin's periodic review of an approved strategy (REQ-STRAT-MON-4). */
-  markReviewed(strategyId: string, notes = '') {
-    return unwrap(markStrategyReviewed({ path: { strategy_id: strategyId }, body: { notes } }));
+  /**
+   * Record the author's or an admin's periodic review of an approved strategy
+   * and what it found (REQ-STRAT-MON-4, MON-5). `watch` and `retire` need a
+   * reason in `notes`, and `retire` retires the strategy too.
+   */
+  markReviewed(strategyId: string, outcome: ReviewOutcome = 'passed', notes = '') {
+    return unwrap(
+      markStrategyReviewed({ path: { strategy_id: strategyId }, body: { outcome, notes } }),
+    );
   }
 
   /** Tell the admins a shared strategy is abusive or misleading (REQ-STRAT-SEC-10). */

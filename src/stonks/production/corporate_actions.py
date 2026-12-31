@@ -456,6 +456,18 @@ def _split_shares(held: float, split: Split, base: float, carry: float) -> float
     return max(after, 0.0) if base > 0 else min(after, 0.0)
 
 
+def added_shares(
+    split: Split, base: float, held: float, handled: HandledEvents, day: date
+) -> float:
+    """The shares a late ``split`` of ``base`` shares adds to the ``held``
+    ones of the snapshot of ``day``, in the basis that snapshot shows."""
+    booked = [
+        (Split(split.ticker, on, other.value), other.booked_on)
+        for on, other in handled.get((split.ticker, "split"), {}).items()
+    ]
+    return _split_shares(held, split, base, _carry(booked, split, day)) - held
+
+
 class PlanRun:
     """Applies a plan's due events to ``portfolio`` in place, oldest first
     and each once: :meth:`through` up to a day, :meth:`finish` the rest.

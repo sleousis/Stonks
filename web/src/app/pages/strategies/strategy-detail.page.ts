@@ -21,6 +21,7 @@ import type {
   PnlRowView,
   QuitRuleView,
   ReturnLineView,
+  ReviewOutcome,
   StrategyReviewView,
   ShadowDecisionView,
   StatusChangeView,
@@ -84,7 +85,11 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { bookState } from '../../shared/ui/no-book';
 import { ErrorState, EmptyState, LoadingState } from '../../shared/ui/states';
-import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
+import {
+  StatusChangeDialog,
+  type StatusChangeOptions,
+  type TicketBook,
+} from '../../shared/ui/status-change-dialog';
 import { ExportButton } from '../../shared/ui/export-button';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
@@ -792,21 +797,37 @@ export class StrategyDetailPage {
       : r?.approved_at
         ? t('Approved on {date}, not reviewed since.', { date: r.approved_at })
         : t('Not reviewed yet.');
-    if (!r?.next_review_on) return `${last} ${t('Mark it reviewed to set the next date.')}`;
+    const watched = r?.last_outcome === 'watch' ? ` ${t('It is being watched closely.')}` : '';
+    if (!r?.next_review_on)
+      return `${last}${watched} ${t('Mark it reviewed to set the next date.')}`;
     return r.due
-      ? `${last} ${t('The review was due on {date}. Trading goes on while it waits.', { date: r.next_review_on })}`
-      : `${last} ${t('Next review by {date}.', { date: r.next_review_on })}`;
+      ? `${last}${watched} ${t('The review was due on {date}. Trading goes on while it waits.', { date: r.next_review_on })}`
+      : `${last}${watched} ${t('Next review by {date}.', { date: r.next_review_on })}`;
   });
 
-  /** Record the periodic review: the next one counts from today. */
-  protected async markReviewed(): Promise<void> {
+  /**
+   * Record what the periodic review found (REQ-STRAT-MON-5): the next one
+   * counts from today. Watching and retiring ask for a reason first.
+   */
+  protected async review(outcome: ReviewOutcome): Promise<void> {
     const s = this.detail();
     if (!s || this.busy() !== null) return;
+    const name = this.displayName();
+    let reason = '';
+    if (outcome !== 'passed') {
+      const body = await this.dialog().open(reviewOptions(outcome, name));
+      if (!body) return;
+      reason = body.reason;
+    }
     this.busy.set('review');
     try {
-      await this.strategiesApi.markReviewed(s.id);
-      this.toasts.success(t('Marked reviewed.'));
+      await this.strategiesApi.markReviewed(s.id, outcome, reason);
+      this.toasts.success(reviewDone(outcome, name));
       this.strategy.reload();
+      if (outcome === 'retire') {
+        this.history.reload();
+        this.sheet.reload();
+      }
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -958,6 +979,27 @@ export class StrategyDetailPage {
       this.busy.set(null);
     }
   }
+}
+
+/** The sheet that asks why a review ends in watching or retiring (REQ-STRAT-MON-5). */
+function reviewOptions(outcome: 'watch' | 'retire', name: string): StatusChangeOptions {
+  if (outcome === 'watch')
+    return {
+      title: t('Keep watching {name}?', { name }),
+      message: t(
+        'It keeps trading. The review is recorded with your reason, and the page says it is being watched.',
+      ),
+      confirmLabel: t('Keep watching'),
+      minReason: 1,
+      reasonHint: t('What should the next reviewer look at?'),
+    };
+  return { ...demoteOptions('stop', name), confirmLabel: t('Retire after review') };
+}
+
+function reviewDone(outcome: ReviewOutcome, name: string): string {
+  if (outcome === 'watch') return t('Review recorded. {name} is being watched.', { name });
+  if (outcome === 'retire') return t('Review recorded. {name} is retired.', { name });
+  return t('Marked reviewed.');
 }
 
 /** The success toast and who the change told (REQ-STRAT-STATE-9). */

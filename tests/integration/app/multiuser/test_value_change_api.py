@@ -11,6 +11,7 @@ import pytest
 
 from stonks.app.context import AppContext
 from stonks.app.value_change import ValueChangeService
+from stonks.production.pnl import load_pnl
 from stonks.production.tick import TickSettings, run_tick
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
@@ -97,6 +98,40 @@ def test_a_paper_book_that_ticked_is_explained_to_the_cent(client, settings, see
     adds_up(week)
     assert week["parts"]["price"] > 0
     assert week["parts"]["unexplained"] == pytest.approx(0.0, abs=0.005)
+
+
+def test_a_late_split_and_dividend_change_no_day_they_did_not_happen(client, settings, seeded):
+    """Both rows reach the lake days after their ex-date (REQ-PORT-PNL-19).
+    The last day explains the change its returns row shows, with neither the
+    new shares nor the cash in it."""
+    split, paid = date(2026, 3, 25), date(2026, 3, 27)
+    with DuckDBLake(settings.lake.path) as lake, SqliteState(settings.state.path) as state:
+        after = lake.sql("SELECT * FROM prices WHERE ticker = 'UP.US' AND date >= ?", [split])
+        for column in ("open", "high", "low", "close", "adj_close"):
+            after[column] = after[column] / 2
+        lake.upsert_prices(after[["ticker", "date", "open", "high", "low", "close", "adj_close", "volume"]])  # fmt: skip
+        registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
+        for day in pd.bdate_range("2026-03-23", "2026-03-31"):
+            if day.date() == date(2026, 3, 31):
+                _split(lake, "UP.US", split, 2.0)
+                _dividend(lake, "UP.US", paid, 0.5)
+            run_tick(
+                state,
+                lake,
+                registry,
+                TickSettings(universe=["UP.US"], initial_cash=10_000.0),
+                as_of=day.date(),
+            )
+        assert state.sql("SELECT COUNT(*) AS n FROM pnl_restatements")[0]["n"] > 0
+        pnl = {r.day: r.total_value for r in load_pnl(state)}
+    body = client.get(URL, params={"period": "1d"}, headers=AUTH).json()
+    adds_up(body)
+    assert body["start_day"] == "2026-03-30" and body["end_day"] == "2026-03-31"
+    assert body["start_value"] == pytest.approx(pnl[date(2026, 3, 30)])
+    assert body["change"] == pytest.approx(pnl[date(2026, 3, 31)] - pnl[date(2026, 3, 30)])
+    assert body["parts"]["dividends"] == 0
+    assert body["parts"]["unexplained"] == pytest.approx(0.0, abs=0.005)
+    assert body["parts"]["price"] == pytest.approx(body["change"], abs=0.005)
 
 
 @pytest.fixture

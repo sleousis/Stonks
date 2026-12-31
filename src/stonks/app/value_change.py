@@ -13,6 +13,9 @@ the difference.
   (REQ-PORT-PNL-18), so it has no currency part, and a note says so.
 - A currency with no rate is never guessed. Its holdings stay out of the
   split, and their effect shows in what is left over.
+- A split or a dividend that reached a simulated book after its ex-date
+  counts in a snapshot from its ex-date on, as the P&L rows count it
+  (REQ-PORT-PNL-19), and never again on the night it was booked.
 - A period covers one return series: paper results are never read as real
   money (REQ-BOOKS-INT-1).
 
@@ -23,7 +26,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from typing import Any
@@ -58,6 +61,7 @@ from stonks.insights.value_change import (
 )
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl
+from stonks.production.pnl_restate import LateEvent, late_events
 from stonks.store.corporate_actions import LakeCorporateActions, new_events
 from stonks.store.fills import AS_TRADED
 
@@ -178,6 +182,27 @@ class _Shot:
     positions: Mapping[str, float]
     #: Broker rows by symbol: quantity, value (or none), currency.
     broker: Mapping[str, tuple[float, float | None, str | None]] = field(default_factory=dict)
+    #: Splits and dividends that reached the lake after this snapshot, though
+    #: their ex-date was before it.
+    late: tuple[LateEvent, ...] = ()
+
+    def restated(self, closes: Mapping[str, float]) -> _Shot:
+        """The snapshot with its late events in it, a split as the shares it
+        added, at the day's own close."""
+        cash, positions = self.cash, dict(self.positions)
+        for e in self.late:
+            close = closes.get(e.ticker) if e.cause == "split" else None
+            if close:
+                positions[e.ticker] = positions.get(e.ticker, 0.0) + e.change / close
+            else:
+                cash += e.change
+        return replace(
+            self,
+            cash=cash,
+            total=self.total + sum(e.change for e in self.late),
+            positions=positions,
+            late=(),
+        )
 
     def shows(self, day: date, at: datetime | None, *, at_broker: bool) -> bool:
         """Whether the snapshot already has what happened then. ``at`` is
@@ -257,8 +282,8 @@ class ValueChangeService:
             series=series.kind,
             start_day=start.day,
             end_day=end.day,
-            start_value=start.total,
-            end_value=end.total,
+            start_value=result.start.total,
+            end_value=result.end.total,
             change=result.change,
             gain=None if flow_missing or unconfirmed else result.gain,
             unconfirmed=round(unconfirmed, 2) or None,
@@ -320,13 +345,19 @@ class ValueChangeService:
                 d: {t: m.price for t, m in latest_marks(lake, symbols, d, units=units).items()}
                 for d in {start.day, end.day}
             }
-            splits = _splits(lake, symbols, ledger, start.day)
+            counted = {(e.ticker, e.ex_date) for e in start.late if e.cause == "split"}
+            splits = [
+                s
+                for s in _splits(lake, symbols, ledger, start.day)
+                if (s.symbol, s.ex_date) not in counted
+            ]
             needed = {*units.currencies.values(), *money} if book.at_broker else set()
             fx = (
                 load_fx_rates(lake, {*needed, book.base}, end=end.day)
                 if needed - {book.base}
                 else FxRates([])
             )
+        start, end = (shot.restated(closes[shot.day]) for shot in (start, end))
         rates = _Rates(book, units, fx)
         multiplier = InstrumentBook().multiplier
 
@@ -447,6 +478,7 @@ def _shot(state: Any, portfolio_id: str, day: date) -> _Shot:
         total=float(row["total_value"]),
         positions={str(t): float(q) for t, q in json.loads(row["positions_json"] or "{}").items()},
         broker=broker,
+        late=late_events(state, int(row["id"])),
     )
 
 
@@ -464,7 +496,8 @@ def _between(state: Any, book: _Book, start: _Shot, end: _Shot) -> _Between:
     activities = _activities(state, book.id)
     moves = [m for m in activities if new(m.day)]
     if not book.at_broker:
-        moves += [m for m in _ledger_dividends(state, book.id) if new(m.day)]
+        counted = {(e.ticker, e.ex_date) for e in start.late if e.cause == "dividend"}
+        moves += [m for m in _ledger_dividends(state, book.id, counted) if new(m.day)]
     # A broker's own entries hold the real charge. Without any, the stored
     # estimate is the only record of it.
     if not (book.at_broker and activities):
@@ -536,16 +569,20 @@ def _activities(state: Any, portfolio_id: str) -> list[_Move]:
     return out
 
 
-def _ledger_dividends(state: Any, portfolio_id: str) -> list[_Move]:
-    """Dividends the ledger paid, on the day a run booked them."""
+def _ledger_dividends(
+    state: Any, portfolio_id: str, counted: Collection[tuple[str, date]] = ()
+) -> list[_Move]:
+    """Dividends the ledger paid, on the day a run booked them. Those of
+    ``counted`` (ticker, ex-date) are in the first snapshot already."""
     return [
         _Move("dividend", _day(r["day"]), float(r["cash_delta"]), None, str(r["ticker"]))
         for r in state.sql(
-            "SELECT ticker, COALESCE(booked_on, ex_date) AS day, cash_delta"
+            "SELECT ticker, ex_date, COALESCE(booked_on, ex_date) AS day, cash_delta"
             " FROM corporate_action_ledger WHERE portfolio_id = ? AND kind = 'dividend'"
             " AND cash_delta <> 0 ORDER BY day, ticker",
             [portfolio_id],
         )
+        if (str(r["ticker"]), _day(r["ex_date"])) not in counted
     ]
 
 

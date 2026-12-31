@@ -795,6 +795,15 @@ host = "folder"
 folder = ""
 base_url = ""
 
+[calendars]
+# Report dates (docs/calendars.md). After each calendar refresh this source is
+# asked whether the next report dates of the tickers people follow are
+# confirmed by the company or estimated. "" asks nobody. One request per
+# ticker, soonest report first.
+date_status_source = "yahoo"
+date_status_tickers = 60
+date_status_failures = 3
+
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
 # rule keeps more than max_candidates fails with a message on how to narrow it.

@@ -43,6 +43,8 @@ __all__ = [
     "NoTradeReason",
     "explain_no_trades",
     "refusal",
+    "required_history",
+    "strategy_interval",
     "traded_tickers",
 ]
 
@@ -174,12 +176,14 @@ def refusal(strategy: Any, universe: Sequence[str]) -> NoTradeReason | None:
     return None
 
 
-def _strategy_interval(strategy: Any, interval: Interval) -> Interval:
+def strategy_interval(strategy: Any, interval: Interval) -> Interval:
+    """The bars ``strategy`` reads: its own interval, else the run's."""
     own = getattr(strategy, "interval", None)
     return own if isinstance(own, Interval) else interval
 
 
-def _required_history(strategy: Any) -> int:
+def required_history(strategy: Any) -> int:
+    """The bars ``strategy`` needs before it can act, 0 when it names none."""
     value = getattr(strategy, "required_history_bars", 0)
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
@@ -205,7 +209,7 @@ def _data_reason(
     end: date,
 ) -> NoTradeReason | None:
     name = strategy_name(strategy)
-    reads = _strategy_interval(strategy, interval)
+    reads = strategy_interval(strategy, interval)
     cov = lake.bar_coverage(traded, reads, start, end)
     if cov.empty:
         return NoTradeReason(
@@ -217,7 +221,7 @@ def _data_reason(
                 "end": end.isoformat(),
             },
         )
-    required = _required_history(strategy)
+    required = required_history(strategy)
     available = int((cov["n_window"] + cov["n_before"]).max())
     if required > 0 and available < required:
         return NoTradeReason(

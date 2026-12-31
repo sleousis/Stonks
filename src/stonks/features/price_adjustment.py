@@ -50,7 +50,7 @@ An event takes effect on the first bar dated on or after its ex-date
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -165,6 +165,46 @@ class SeriesAdjustment:
         return out
 
 
+def many_series_factors(
+    codes: np.ndarray,
+    timestamps: np.ndarray,
+    closes: np.ndarray,
+    adj_closes: np.ndarray,
+    events_of: Callable[[int], Sequence[CorporateAction]],
+) -> tuple[np.ndarray, np.ndarray]:
+    """The price and volume factors of :meth:`SeriesAdjustment.build` for
+    many series at once, 1 where nothing adjusts. The rows of one series
+    share a code, stand together and are oldest first. ``events_of`` gives a
+    code's corporate actions. The vendor ratios are worked out as whole
+    columns, so only the series with actions cost a step each."""
+    price, volume = np.ones(len(codes)), np.ones(len(codes))
+    if not len(codes):
+        return price, volume
+    starts = np.flatnonzero(np.r_[True, codes[1:] != codes[:-1]])
+    ends = np.r_[starts[1:], len(codes)]
+    vendor = np.zeros(len(codes), dtype=bool)
+    for lo, hi in zip(starts, ends, strict=True):
+        events = events_of(int(codes[lo]))
+        if not events:
+            vendor[lo:hi] = True
+            continue
+        built = _from_events(timestamps[lo:hi], closes[lo:hi], events)
+        if built.price is not None:
+            price[lo:hi] = built.price
+        if built.volume is not None:
+            volume[lo:hi] = built.volume
+    if vendor.any():
+        ratio = pd.Series(_vendor_ratio(closes, adj_closes))
+        by_series = ratio.groupby(codes, sort=False)
+        ratio = by_series.bfill().groupby(codes, sort=False).ffill()
+        spread = ratio.groupby(codes, sort=False)
+        # a ratio that never changes, or is never known, is the identity
+        varies = (spread.transform("max") > spread.transform("min")).to_numpy() & vendor
+        price[varies] = ratio.to_numpy(dtype=float)[varies]
+        volume[varies] = 1.0 / price[varies]
+    return price, volume
+
+
 def _from_events(
     timestamps: np.ndarray, closes: np.ndarray, events: Sequence[CorporateAction]
 ) -> SeriesAdjustment:
@@ -203,10 +243,13 @@ def _suffix_product(steps: np.ndarray) -> np.ndarray:
     return np.cumprod(steps[::-1])[::-1][1:]
 
 
-def _from_adj_close(closes: np.ndarray, adj: np.ndarray) -> np.ndarray | None:
+def _vendor_ratio(closes: np.ndarray, adj: np.ndarray) -> np.ndarray:
     with np.errstate(divide="ignore", invalid="ignore"):
-        ratio = np.where((closes > 0) & (adj > 0), adj / closes, np.nan)
-    series = pd.Series(ratio).bfill().ffill()
+        return np.where((closes > 0) & (adj > 0), adj / closes, np.nan)
+
+
+def _from_adj_close(closes: np.ndarray, adj: np.ndarray) -> np.ndarray | None:
+    series = pd.Series(_vendor_ratio(closes, adj)).bfill().ffill()
     if series.isna().all():
         return None
     values = series.to_numpy(dtype=float)

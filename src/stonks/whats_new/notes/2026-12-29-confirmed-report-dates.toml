@@ -1,0 +1,10 @@
+kind = "better"
+link = "/calendar"
+
+[title]
+en = "See which report dates are only estimates"
+el = "Δείτε ποιες ημερομηνίες αποτελεσμάτων είναι εκτιμήσεις"
+
+[body]
+en = "For companies you hold or watch, the calendar now marks report dates the company has not confirmed. It also says what its dates and times mean, and names any part it could not update."
+el = "Για εταιρείες που έχετε ή παρακολουθείτε, το ημερολόγιο σημειώνει πλέον τις ημερομηνίες αποτελεσμάτων που η εταιρεία δεν έχει επιβεβαιώσει. Λέει επίσης τι σημαίνουν οι ημερομηνίες και οι ώρες του, και ονομάζει ό,τι δεν μπόρεσε να ενημερώσει."

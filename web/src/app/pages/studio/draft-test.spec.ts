@@ -251,6 +251,42 @@ describe('DraftTest', () => {
     expect(text).toContain('it never counts as a lab run or a trial');
   });
 
+  it('names the tickers with too little history before the test ends (REQ-STRAT-CAT-16)', async () => {
+    const pending = new Promise<never>(() => undefined);
+    track.mockImplementation((id: string) => ({
+      ...finishedHandle(id),
+      done: signal(false),
+      status: signal('running'),
+      finished: pending,
+    }));
+    buttonNamed('Run a quick test').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/quick-test', 'POST');
+    req.flush({
+      ...job('job_q', null),
+      status: 'running',
+      params: {
+        quick: { names: 20, own: [], years: 5 },
+        short_history: {
+          required: 200,
+          interval: '1d',
+          start: '2024-01-02',
+          end: '2025-12-31',
+          never: ['NEW.US'],
+          n_never: 1,
+          late: ['A.US', 'B.US'],
+          n_late: 4,
+        },
+      },
+    });
+    await tick();
+    fixture.detectChanges();
+    const note = el.querySelector('app-short-history-note')!;
+    expect(note.textContent).toContain(
+      'Too little history to trade at all: NEW.US. Candles the rules need by 2025-12-31: 200.',
+    );
+    expect(note.textContent).toContain('A.US, B.US and 2 more');
+  });
+
   it('never shows the quick test of the draft opened before', async () => {
     buttonNamed('Run a quick test').click();
     const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/quick-test', 'POST');

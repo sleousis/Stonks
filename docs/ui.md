@@ -2711,6 +2711,7 @@ the table above.
 | Today, Portfolio, Strategies, Orders, Insights | 5 cold loads, p75 (Today also the median) | LCP 2.5 s, CLS 0.1 |
 | Options and the intraday engine | 5 cold loads, p75 | first content 2.5 s |
 | Data | 5 cold loads over Fast 4G, p75 | freshness sentence, coverage and last update shown in 2 s |
+| Strategies with 500 registered | 5 cold loads over Fast 4G, p75 | first rows shown in 2 s |
 | Health, Schedule, Halts | 5 cold loads over a 4G link with a 120 ms round trip, p75 | first content 2 s |
 | Opening a sheet, switching portfolio, typing in a filter | 4x CPU, 5 times, p75 | next paint 200 ms |
 

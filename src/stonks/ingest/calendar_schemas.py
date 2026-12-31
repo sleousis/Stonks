@@ -45,6 +45,15 @@ class EarningsEventRow(FrozenRow):
     surprise_percent: float | None = None
 
 
+class EarningsDateRow(FrozenRow):
+    """What a source knows about the day of a company's next report."""
+
+    ticker: str = Field(min_length=1)
+    #: The day it expects, the first one when it gives a range.
+    report_date: date
+    date_status: DateStatus | None = None
+
+
 class DividendEventRow(FrozenRow):
     """One ex-dividend date. Some vendors' calendars list only the date, so
     the amount and the other dates are optional."""

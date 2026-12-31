@@ -310,7 +310,7 @@ A result says how fresh its data is: `last_bar_date`, `last_statement_date`, and
 
 Metrics come from a few set-based DuckDB queries over all candidates at once, never a loop per ticker. The point-in-time rules above do not change, and a test checks the batched values against the old per-ticker ones and against data that arrives after the date.
 
-On a synthetic lake of 5,000 tickers with 300 days of bars, the price and fundamental metrics took 5.3 seconds before and 0.6 seconds after. The seven chart setup metrics (`setup_*`) are not batched: each one reads the bars into pandas and adjusts them ticker by ticker through the factor engine, so every metric together takes about 36 seconds on a CI runner. The `screener` case of `tools/benchmark_gate.py` times every metric and fails CI past 1.5 times that, and warns past 2 seconds. Rerun it with `uv run python -m tools.screener_bench`.
+On a synthetic lake of 5,000 tickers with 300 days of bars, the price and fundamental metrics took 5.3 seconds before and 0.6 seconds after. The seven chart setup metrics (`setup_*`) share one read of the bars, adjusted as whole columns (`factors/latest.py`), and DuckDB returns each ticker's newest value. On a home PC on 2026-12-29 every metric together went from 27 seconds to 4. A formula with a sector group still reads through the factor engine. The `screener` case of `tools/benchmark_gate.py` times every metric and fails CI past 1.5 times that, and warns past 2 seconds. Rerun it with `uv run python -m tools.screener_bench`.
 
 ```toml
 [screener]
