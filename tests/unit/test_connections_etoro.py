@@ -143,6 +143,52 @@ def _closed(instrument_id: int, units: float, opened: float, closed: float, usd:
             "netProfit": units * (closed - opened) * usd, "fees": 0.0} | more  # fmt: skip
 
 
+def _closed_in_two_parts() -> FakeEtoro:
+    """100 shares of MSFT bought in January, 60 sold in February and the
+    last 40 in March."""
+    fake = FakeEtoro()
+    for units, closed in ((60.0, "2026-02-01T15:00:00Z"), (40.0, "2026-03-01T15:00:00Z")):
+        fake.history.append(_closed(1002, units, 300.0, 330.0, 1.0, closeTimestamp=closed))
+    return fake
+
+
+def test_a_position_closed_in_parts_keeps_its_whole_buy():
+    """The sync after the last close asks from a week before it, so the
+    earlier closes are not in its answer."""
+    conn = connect(_closed_in_two_parts())
+    (acc,) = conn.accounts()
+    acts = {a.provider_activity_id: a for a in conn.activities(acc.id, date(2026, 2, 22))}
+    buy = acts["open:555"]
+    assert (buy.quantity, buy.amount) == (100.0, -30_000.0)
+    assert [a.quantity for a in acts.values() if a.quantity and a.quantity < 0] == [-40.0]
+
+
+def test_a_history_that_cannot_be_read_fails_the_sync_not_the_buy():
+    fake = _closed_in_two_parts()
+    conn = connect(fake)
+    (acc,) = conn.accounts()
+    history, reads = conn._account.history, []
+
+    def second_read_fails(since):
+        reads.append(since)
+        if len(reads) == 2:
+            raise ProviderError("trade history failed")
+        return history(since)
+
+    conn._account.history = second_read_fails  # type: ignore[method-assign]
+    with pytest.raises(ProviderError):
+        conn.activities(acc.id, date(2026, 2, 22))
+    assert reads[1] == date(2026, 1, 10)
+
+
+def test_a_cut_off_history_leaves_the_stored_buy_alone(monkeypatch):
+    monkeypatch.setattr("stonks.connections.providers.etoro.HISTORY_LIMIT", 2)
+    conn = connect(_closed_in_two_parts())
+    (acc,) = conn.accounts()
+    (only,) = conn.activities(acc.id, date(2026, 2, 22))
+    assert only.quantity == -40.0
+
+
 def test_holdings_are_in_the_currency_of_the_instrument():
     fake = FakeEtoro()
     fake.add_position(1001, 2, 150.0)

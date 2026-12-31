@@ -3,7 +3,9 @@ and the shared statement cache. No network."""
 
 from __future__ import annotations
 
+import threading
 from datetime import date
+from typing import Any
 
 import pytest
 
@@ -115,3 +117,50 @@ def test_a_corrected_execution_keeps_the_id_the_ledger_booked():
     (flex,) = parse_flex_statements(text)
     buy, _ = st.to_broker_statement(flex).executions
     assert buy.exec_id == "0000e0d5.6576f7c6.01.01"
+
+
+def test_a_failed_fetch_is_remembered_and_raised_again_at_once(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(st.time, "monotonic", lambda: now[0])
+    calls = []
+
+    def down(url, params):
+        calls.append(url)
+        raise OSError("down")
+
+    client = FlexClient(TOKEN, IbkrFlexSettings(query_id="9"), transport=down)
+    for _ in range(3):
+        with pytest.raises(FlexError, match="down"):
+            st.cached_statements(client)
+    assert len(calls) == 1
+    now[0] += st.FAILURE_SECONDS + 1
+    with pytest.raises(FlexError):
+        st.cached_statements(client)
+    assert len(calls) == 2
+
+
+def test_a_second_caller_waits_for_the_first_fetch():
+    started, release = threading.Event(), threading.Event()
+    fetches = []
+
+    class Slow:
+        settings = IbkrFlexSettings(query_id="10")
+
+        def fetch(self):
+            fetches.append(1)
+            started.set()
+            assert release.wait(5)
+            return ["statement"]
+
+    slow: Any = Slow()
+    out: list = []
+    first = threading.Thread(target=lambda: out.append(st.cached_statements(slow)))
+    second = threading.Thread(target=lambda: out.append(st.cached_statements(slow)))
+    first.start()
+    assert started.wait(5)
+    second.start()
+    second.join(0.2)
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert len(fetches) == 1 and out == [["statement"], ["statement"]]

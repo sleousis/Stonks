@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import statistics
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 import anyio
@@ -33,6 +33,7 @@ from stonks.assistant.switch_store import SwitchRecord, SwitchStore
 from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
 from stonks.config_overrides.store import OverrideStore
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.zones import clock_text
 from stonks.logging import get_logger
 
@@ -300,7 +301,7 @@ class ModelSlotService:
         if self._admin(principal):
             size, vram = snap["size"], snap["size_vram"]
             try:
-                last = self._store.summary(datetime.now(UTC) - timedelta(hours=24))
+                last = self._store.summary(SYSTEM_CLOCK.now() - timedelta(hours=24))
             except Exception as exc:  # a slow state file never breaks the page
                 last = {"error": str(exc)}
             admin = ModelSlotAdminView(

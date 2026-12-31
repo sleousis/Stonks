@@ -181,7 +181,7 @@ export const JURISDICTION_OPTIONS: SegmentOption<Jurisdiction>[] = [
   { value: 'us', label: 'US' },
   { value: 'eu', label: 'EU' },
   { value: 'uk', label: 'UK' },
-  { value: 'cy', label: 'Cyprus' },
+  { value: 'cy', label: msg('Cyprus') },
 ];
 
 /** What a broker may apply to day trades on a margin account. */

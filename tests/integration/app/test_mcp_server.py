@@ -279,6 +279,7 @@ JOB_TOOLS = {
     "run_ingest",
     "run_signal_ic",
     "verify_lab_results",
+    "run_factor_bench",
     "run_factor_tearsheet",
     "run_rank_test",
     "train_ranking_model",

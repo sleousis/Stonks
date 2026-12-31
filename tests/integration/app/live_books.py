@@ -31,3 +31,14 @@ def live_book(
             change_stage(state, pid, stage, actor="t", reason="setup",
                          gate_report={"target": stage, "passed": True})  # fmt: skip
     return pid
+
+
+def live_system_broker(settings) -> None:
+    """The system broker is a live IBKR account that serves the default book."""
+    from stonks.execution.brokers.ibkr.settings import IbkrGatewayConfig
+
+    settings.brokers.kind = "ibkr"
+    settings.brokers.ibkr.allow_live = True
+    settings.brokers.ibkr.gateways = {
+        "main": IbkrGatewayConfig(host="ib-gateway", port=1, mode="live", portfolios=["pf_default"])
+    }

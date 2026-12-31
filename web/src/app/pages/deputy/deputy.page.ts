@@ -14,6 +14,7 @@ import { OutagesService } from '../../core/status/outages.service';
 import { KILL_ANSWER_MS } from '../../shared/ui/kill-sheet';
 import { outageText } from '../../shell/shell-notices';
 import { PublicSheet } from '../signup/public-sheet';
+import { DeputyPractice } from './deputy-practice';
 
 /** Filled in, so a deputy in a hurry stops with one press and one yes. */
 export const DEPUTY_REASON = msg('Stopped by the deputy.');
@@ -27,7 +28,7 @@ export const DEPUTY_REASON = msg('Stopped by the deputy.');
 @Component({
   selector: 'app-deputy-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, TranslatePipe],
+  imports: [DeputyPractice, PublicSheet, TranslatePipe],
   template: `
     <app-public-sheet [heading]="heading" headingId="deputy-title" [stamp]="stamp">
       <p class="lead state" role="status" [attr.data-state]="state()">{{ stateText() | t }}</p>
@@ -92,6 +93,8 @@ export const DEPUTY_REASON = msg('Stopped by the deputy.');
       @for (o of outages.outages(); track o.key) {
         <p class="callout" data-tone="warn">{{ outageText(o) }}</p>
       }
+
+      <app-deputy-practice />
 
       <div class="links">
         <button type="button" class="text-link quiet" (click)="signOut()">

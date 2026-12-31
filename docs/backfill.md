@@ -103,7 +103,8 @@ How it shares the lake:
 - It runs the same phases, budget and crash guard as `run`, on a thread of its own, and sleeps through each budget reset.
 - Each write batch queues on the `lake_write` lane, the queue every other lake writer of the app uses. It holds the lane for one batch, then queues again, so a job waiting on the lane runs between two batches. Fetching never holds the lane.
 - A bulk day lets other lake writers in between its chunks. When a short write (a universe create or edit, an index history import) or a job waits for the lane, the backfill stores the chunk in hand, keeps the last ticker as the unit's cursor, clears its in-flight mark and lets the waiting work go first. Then it queues again and stores the rest of the same fetched day from the cursor. It stores at least one chunk per turn, so it always moves on. A short write waits at most one chunk (about 15 s at 100 tickers) instead of the hours a whole day took, and gets HTTP 409 only after waiting 60 s.
-- It never sits silent. While it waits (for the lane, a fetch or a budget reset) it moves `progress.alive_at` every few seconds and `detail` says what it waits for, for example `waiting for the lake writer: another job holds the lake_write lane (40 s so far)` or `storing daily_topup EUFUND:2026-11-16: 3,000 of 72,262 tickers`. A lane wait longer than `lane_wait_minutes` stops the run with that reason; resume to try again.
+- It never sits silent. While it waits (for the lane, a fetch or a budget reset) it moves `progress.alive_at` every few seconds and `detail` says what it waits for, for example `waiting for the lake writer: another job holds the lake_write lane (40 s so far)` or `storing daily_topup EUFUND:2026-11-16: 3,000 of 72,262 tickers`. A lane wait longer than `lane_wait_minutes` stops the run with that reason, and it starts again by itself.
+- A run that ends by itself, after an error or a long lane wait, starts again after a pause: one minute, then twice as long each time, up to 30 minutes. `detail` and the health report say why it stopped and when it starts again. Pause, resume, a backup and an app stop work as usual meanwhile. Only a setup problem (no key, a plan too small) waits for a person.
 - Reads never wait for it: DuckDB lets them read while a write goes on.
 - It does not set `duckdb_memory_limit` or `duckdb_threads`: those would apply to the whole app.
 
@@ -138,7 +139,7 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 | `treasury` | each Treasury curve and year from `treasury_start_year` | `treasury_rates` with versions: bill rates, nominal and real par yield curves, long-term rates | 1 |
 | `calendar_extra` | IPOs, splits | `ipo_calendar` and `split_calendar` with versions, from `calendar_start`, a month a step | 1 a month |
 | `id_mapping` | each exchange with instruments | ISIN, CUSIP, CIK, FIGI and LEI on `instruments`, a page of 1,000 a step (a NULL never clears a value) | 1 a page |
-| `calendars` | earnings, dividends, economic | the three calendars from `calendar_start`, a month a step | about 1 to 6 a month |
+| `calendars` | earnings, dividends, economic | the three calendars from `calendar_start`, a month a step | about 1 to 6 a month, and dividends one a day (EODHD takes one exact day for the whole market) |
 | `macro` | each country and indicator | `macro_indicators` | 10 |
 | `fx` | each six-letter pair on FOREX | `fx_rates` | 1 |
 | `news` | each active stock and ETF | `news`, `news_sentiment` | 10 |
@@ -154,7 +155,7 @@ Within a phase, stocks run first, then ETFs, then funds, and active names before
 
 ## Free sources
 
-`edgar`, `borrow` and `tvl` read free sources with their own rate limits. EDGAR waits at least 0.125 seconds between requests and DefiLlama 0.5 seconds (`[sources.defillama] min_request_interval_seconds`), across both fetch threads. When EDGAR answers 403 or 429 for going too fast, the run pauses a minute (longer after each refusal in a row) with no attempt counted. A chain DefiLlama does not track is done with nothing stored. They spend no EODHD calls. They run in order after the intraday phases, and also whenever the day's budget is used up: then they keep going until the reset and give way to the EODHD phases again.
+`edgar`, `borrow` and `tvl` read free sources with their own rate limits. EDGAR waits at least 0.125 seconds between requests and DefiLlama 0.5 seconds (`[sources.defillama] min_request_interval_seconds`), across both fetch threads. When EDGAR answers 429, or 403 to every request, the run pauses a minute (longer after each refusal in a row) with no attempt counted, and the reason names `user_agent`, since the SEC also answers 403 to a client it does not accept. When it answers 403 for one page only, that unit counts an attempt and ends failed with the reason after the last one. A chain DefiLlama does not track is done with nothing stored. They spend no EODHD calls. They run in order after the intraday phases, and also whenever the day's budget is used up: then they keep going until the reset and give way to the EODHD phases again.
 
 `edgar` skips with a message until `[sources.edgar] user_agent` (or `STONKS_EDGAR_USER_AGENT`) holds a name and a contact address, as the SEC asks. See [edgar.md](edgar.md). A ticker EDGAR does not list is done with nothing stored. `borrow` and `tvl` have one unit per market or chain and fetch it again every day.
 

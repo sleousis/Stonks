@@ -107,6 +107,7 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "factors ranking-model save": ("POST /api/factors/ranking-models",),
     "factors ranking-model train": ("POST /api/factors/ranking-models/{model_id}/train",),
     "factors ranking-model delete": ("DELETE /api/factors/ranking-models/{model_id}",),
+    "factors bench": ("POST /api/factors/bench",),
     "factors ranktest": ("POST /api/factors/rank-tests",),
     "journal review": ("PUT /api/journal/trades/{trade_id}/review",),
     "journal playbook-add": ("POST /api/journal/playbooks",),
@@ -183,6 +184,8 @@ ROUTES: dict[str, tuple[str, ...]] = {
         "POST /api/assistant/turns/{turn_id}/stop",
         "POST /api/assistant/turns/{turn_id}/resume",
     ),
+    "data source move": ("POST /api/source-moves",),
+    "data source decide": ("POST /api/source-moves/{move_id}/decide",),
 }
 
 #: Commands that change something and have no route on purpose.
@@ -191,11 +194,12 @@ SHELL_ONLY: dict[str, str] = {
     "users bootstrap": "It runs before anyone can sign in.",
     "security rewrap": "It needs the old and the new master key, which only the server has.",
     "backup restore-snapshot": "It fills a new data folder on the server before an app runs there.",
+    "backup undo-restore": "Stonks does not start on the folder before it ran.",
+    "backup offsite setup": "It marks a disk or a share of the server, by hand and once.",
     "backup offsite fetch": "It writes a backup to a folder on the server.",
     "halts drill": "It works on a scratch copy and a simulated broker, so nothing real stops.",
     "live reconcile": "The app does it by itself before it sends orders.",
     "reconcile settle-stop": "A rare repair from the drift runbook. A person types what they read at the broker.",
-    "factors bench": "It only counts its trials in the ledger. The app has no bench job yet.",
     "factors rank-gap": "It only counts its two runs in the ledger. The app has no job for it yet.",
     "record declare": "The app has no page for declared records yet. The operator declares one.",
     "record correct": "The operator writes the reason for a changed session.",
@@ -244,6 +248,7 @@ READS: frozenset[str] = frozenset({
     "record publishing show", "settings list", "starter list",
     "studio tradingview",
     "ops away", "ops status", "retention show", "data quarantine list",
+    "data source list",
 })  # fmt: skip
 
 

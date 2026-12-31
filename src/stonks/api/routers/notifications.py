@@ -142,6 +142,20 @@ def delete_push_device(
     return Response(status_code=204)
 
 
+@push_router.post(
+    "/subscriptions/{device_id}/restore",
+    response_model=PushDeviceView,
+    operation_id="restorePushDevice",
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+)
+def restore_push_device(
+    device_id: Annotated[str, Path(max_length=64)], services: ServicesDep, scope: ScopeDep
+) -> PushDeviceView:
+    """Undo a removed device within 15 minutes. 404 when there is nothing to
+    undo, or when push itself turned the device off."""
+    return services.notifications.restore_device(scope, device_id)
+
+
 # ---- preferences ---------------------------------------------------------------------
 
 

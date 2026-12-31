@@ -213,6 +213,31 @@ def test_a_rule_says_when_it_last_fired(client, people):
     assert fired.tzinfo is not None
 
 
+def test_a_rule_turned_back_on_starts_from_the_next_price(client, app, people):
+    """Nobody asked about the prices of the time it was off."""
+    alice = people["alice"]
+    rid = client.post(
+        "/api/price-alerts",
+        json={"condition": "crosses_above", "ticker": "UP.US", "level": 150},
+        headers=alice["headers"],
+    ).json()["id"]
+    context = app.state.services.context
+
+    def seen() -> int:
+        with context.state() as state:
+            return len(state.sql("SELECT 1 FROM price_alert_state WHERE rule_id = ?", [rid]))
+
+    with context.state() as state:
+        state.execute(
+            "INSERT INTO price_alert_state (rule_id, ticker, last_price, last_observed_at, armed)"
+            " VALUES (?, 'UP.US', 100, '2026-03-02', 1)",
+            [rid],
+        )
+    for body, left in (({"name": "x"}, 1), ({"enabled": False}, 1), ({"enabled": True}, 0)):
+        r = client.patch(f"/api/price-alerts/{rid}", json=body, headers=alice["headers"])
+        assert r.status_code == 200 and seen() == left
+
+
 def test_an_event_rule_with_its_own_lead_time(client, people, settings):
     """REQ-NOTIF-EVENT-3: earnings within N days, on a ticker you need not hold."""
     alice = people["alice"]["headers"]

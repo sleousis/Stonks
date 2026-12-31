@@ -173,7 +173,10 @@ def run(
                 state=state,
                 settings=cfg,
                 make_pipeline=make_pipeline_factory(
-                    lake, settings.ingest.quality, settings.ensure.adjustment_tolerance
+                    lake,
+                    settings.ingest.quality,
+                    settings.ensure.adjustment_tolerance,
+                    state_path=settings.state.path,
                 ),
                 phases=split_csv(phases) or None,
                 exchanges=split_csv(exchanges) or None,

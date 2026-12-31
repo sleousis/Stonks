@@ -5,8 +5,9 @@ watchlists, for one condition:
 
 - ``crosses_above`` / ``crosses_below``: the price moved through ``level``
   since the last check. The last price each rule saw per ticker is kept
-  (``price_alert_state``), so a crossing between two checks is found
-  whatever their spacing. The first check compares with the bar before.
+  (``price_alert_state``). A daily run looks at every close since then,
+  oldest first, so a level that was passed and passed back while the app
+  was off is found too. The first check compares with the bar before.
 - ``moves_pct``: the price moved by at least ``pct`` percent, up or down,
   over the last ``window_days`` calendar days. It fires when that becomes
   true, not on every check while it stays true.
@@ -92,8 +93,12 @@ __all__ = [
 
 _log = get_logger("stonks.price_alerts")
 
-#: Extra calendar days of history loaded beyond the longest window.
-HISTORY_PAD_DAYS = 10
+#: Extra calendar days of history loaded beyond the longest window: how long
+#: the app may be off with no close left unchecked.
+HISTORY_PAD_DAYS = 31
+#: A ticker whose newest close is older than this many calendar days, and
+#: known to the rule already, counts as one without a price.
+NO_PRICE_AFTER_DAYS = 10
 #: Percent a price must move back past a crossing's level before the rule
 #: fires again for that ticker (REQ-NOTIF-PRICE-9).
 DEFAULT_REARM_PCT = 0.5
@@ -444,10 +449,11 @@ def run_price_alerts_from(
     intraday: bool = False,
     live_source: str = "eodhd",
 ) -> RunSummary:
-    """Check every enabled rule against the latest close on or before
-    ``as_of`` of each of its tickers (``intraday``: against the latest 1m
-    bar of the day, for tickers that have one, and only for people who may
-    see ``live_source``'s prices). Idempotent: an observation
+    """Check every enabled rule against the closes up to ``as_of`` of each
+    of its tickers that it has not seen yet, or the newest one on its first
+    check (``intraday``: against the latest 1m bar of the day, for tickers
+    that have one, and only for people who may see ``live_source``'s
+    prices). Idempotent: an observation
     a rule already saw is skipped, and a firing is recorded and published
     once. ``open_lake`` is opened once, before anything is written, and
     closed again: a run never holds the lake while it writes."""
@@ -464,6 +470,9 @@ def run_price_alerts_from(
         inputs = read_inputs(lake, rules, as_of=as_of, now=now, intraday=intraday)
         events = None if intraday else read_events(state, lake, event_rules, as_of=as_of)
     seen = last_seen(state)
+    watched_before: dict[str, set[str]] = {}
+    for rule_id, ticker in seen:
+        watched_before.setdefault(rule_id, set()).add(ticker)
     missing_before = {r["id"] for r in state.sql(_FLAGGED_SQL)} if not intraday else set()
     checked = published = no_price = cooled = flagged = 0
     firings: list[Firing] = []
@@ -474,7 +483,8 @@ def run_price_alerts_from(
         remember: list[tuple[str, Observation, bool]] = []
         outcomes: list[Firing] = []
         for ticker in rule.tickers:
-            observed = _observation(inputs, ticker, as_of, intraday)
+            last = seen.get((rule.id, ticker))
+            observed = _observations(inputs, ticker, last, as_of, intraday)
             if not intraday:
                 closes = inputs.history.get(ticker)
                 if not closes or (as_of - closes[-1][0]).days > STALE_AFTER_DAYS:
@@ -483,29 +493,34 @@ def run_price_alerts_from(
                 if not intraday:
                     missing.append(ticker)
                 continue
-            observation, bars = observed
-            last = seen.get((rule.id, ticker))
-            if last is not None and already_seen(last.at, observation.observed_at):
+            if not observed:
                 continue  # nothing new since the last check
             checked += 1
-            # Earlier closes in today's share terms, so a split is no move.
-            factor = split_factors(inputs.splits.for_ticker(ticker), _day(observation))
-            firing, armed = look(
-                rule,
-                observation,
-                [(d, c / factor(d)) for d, c in bars],
-                last.rescaled(factor) if last is not None else None,
-                currency=inputs.currencies.get(ticker),
-            )
-            remember.append((ticker, observation, armed))
-            if firing is not None:
-                outcomes.append(firing)
+            splits = inputs.splits.for_ticker(ticker)
+            for observation, bars in observed:
+                # Earlier closes in that day's share terms, so a split is no move.
+                factor = split_factors(splits, _day(observation))
+                firing, armed = look(
+                    rule,
+                    observation,
+                    [(d, c / factor(d)) for d, c in bars],
+                    last.rescaled(factor) if last is not None else None,
+                    currency=inputs.currencies.get(ticker),
+                )
+                last = Seen(observation.price, observation.observed_at, armed)
+                remember.append((ticker, observation, armed))  # the newest one stays
+                if firing is not None:
+                    outcomes.append(firing)
+                    if rule.trigger == "once":
+                        break
         no_price += len(missing)
         unpriced.update(missing)
         with state.transaction():
             settled = settle(state, rule, outcomes, remember, publish, now)
             if not intraday and (missing or rule.id in missing_before):
                 flagged += _note_missing(state, rule.id, missing)
+            if not intraday:
+                _forget(state, rule.id, watched_before.get(rule.id, set()) - set(rule.tickers))
         firings += settled.fired
         published += settled.published
         cooled += settled.cooled
@@ -651,27 +666,45 @@ def minute_stamp(at: datetime) -> str:
 _FLAGGED_SQL = "SELECT id FROM price_alert_rules WHERE no_price_runs > 0"
 
 
-def _observation(
-    inputs: PriceInputs, ticker: str, as_of: date, intraday: bool
-) -> tuple[Observation, list[tuple[date, float]]] | None:
-    """The new price of ``ticker`` with the daily closes up to it, or
-    ``None`` when the run has no price for it."""
+def _observations(
+    inputs: PriceInputs, ticker: str, last: Seen | None, as_of: date, intraday: bool
+) -> list[tuple[Observation, list[tuple[date, float]]]] | None:
+    """The prices of ``ticker`` a rule has not seen since ``last``, oldest
+    first, each with the daily closes up to it. ``None`` when the run has no
+    price for it at all."""
     bars = inputs.history.get(ticker) or []
     if not intraday:
         if not bars:
             return None
-        day, price = bars[-1]
-        return Observation(ticker=ticker, observed_at=day.isoformat(), price=price), bars
+        newest = bars[-1][0]
+        if (as_of - newest).days > NO_PRICE_AFTER_DAYS and (
+            last is None or already_seen(last.at, newest.isoformat())
+        ):
+            return None  # the ticker stopped trading, or its prices stopped coming
+        first = len(bars) - 1
+        while last is not None and first > 0:
+            if already_seen(last.at, bars[first - 1][0].isoformat()):
+                break
+            first -= 1
+        return [
+            (Observation(ticker, day.isoformat(), price), bars[: i + 1])
+            for i, (day, price) in enumerate(bars)
+            if i >= first and not (last is not None and already_seen(last.at, day.isoformat()))
+        ]
     minute = inputs.minutes.get(ticker)
     if minute is None:
         return None
     stamp, price = minute
     earlier = [(d, c) for d, c in bars if d < stamp.date()]
     observed_at = minute_stamp(stamp)
-    return (
-        Observation(ticker=ticker, observed_at=observed_at, price=price),
-        [*earlier, (stamp.date(), price)],
-    )
+    if last is not None and already_seen(last.at, observed_at):
+        return []
+    return [
+        (
+            Observation(ticker=ticker, observed_at=observed_at, price=price),
+            [*earlier, (stamp.date(), price)],
+        )
+    ]
 
 
 def _order(observed_at: str) -> str:
@@ -748,6 +781,15 @@ def _remember(
         " armed = excluded.armed",
         [[rule_id, ticker, obs.price, obs.observed_at, int(armed)] for ticker, obs, armed in seen],
     )
+
+
+def _forget(state: SqliteState, rule_id: str, tickers: Collection[str]) -> None:
+    """``tickers`` left the rule's watchlist. One that comes back starts
+    from the next close and not from those of the time in between."""
+    for ticker in sorted(tickers):
+        state.execute(
+            "DELETE FROM price_alert_state WHERE rule_id = ? AND ticker = ?", [rule_id, ticker]
+        )
 
 
 def _cooling(state: SqliteState, rule: AlertRule, ticker: str, now: datetime) -> bool:

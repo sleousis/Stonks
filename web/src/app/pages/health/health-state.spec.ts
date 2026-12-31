@@ -140,6 +140,17 @@ describe('splitChecks', () => {
     expect(split.other.map((c) => c.name)).toEqual(['freshness', 'stuck_ticks']);
   });
 
+  it('says in plain words that a price file is damaged', () => {
+    const damaged = check(
+      'freshness:A.US',
+      false,
+      'a stored price file is damaged, the next price update fetches it again',
+    );
+    expect(splitChecks([damaged]).freshness[0].detail).toBe(
+      'A stored price file is damaged. The next daily update fetches the prices again.',
+    );
+  });
+
   it('leaves out lab workers while none are in use', () => {
     const idle = check('lab_queue', true, '0 queued, 0 running, 0 workers alive');
     expect(splitChecks([idle]).other).toEqual([]);
@@ -487,6 +498,7 @@ describe('how the install runs', () => {
       signup_waiting: 'Accounts waiting',
       offsite_immutable: 'Locked off-site copy',
       power: 'Power',
+      disk_encryption: 'Disk encryption',
     };
     for (const [id, title] of Object.entries(titles)) {
       expect(checkTitle(id)).toBe(title);
@@ -551,6 +563,17 @@ describe('the clock check (REQ-OPS-DEP-22)', () => {
   it('has a title and a meaning', () => {
     expect(checkTitle('clock')).toBe('Server clock');
     expect(checkMeaning('clock')).toContain('time server');
+  });
+});
+
+describe('the disk encryption check (REQ-QUAL-THR-3)', () => {
+  it('says what to do when a disk is open, and that all is well when none is', () => {
+    const check = { name: 'disk_encryption', ok: false, detail: 'x', warning: true };
+    expect(checkMeaning('disk_encryption')).toContain('encrypted');
+    expect(plainDetail(check)).toContain('Turn on BitLocker');
+    expect(plainDetail({ ...check, ok: true })).toBe(
+      'The disks that hold your data are encrypted.',
+    );
   });
 });
 

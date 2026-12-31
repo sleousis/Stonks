@@ -198,6 +198,21 @@ class Indexer:
         finally:
             cur.close()
 
+    def held(self, interval: str, ticker: str, year: int) -> tuple[datetime, datetime, int] | None:
+        """First bar, last bar and row count on record for one partition."""
+        if not self._active():
+            return None
+        cur = self._con.cursor()
+        try:
+            row = cur.execute(
+                "SELECT first_bar, last_bar, rows FROM bar_partitions "
+                "WHERE interval = ? AND ticker = ? AND year = ?",
+                [interval, ticker, int(year)],
+            ).fetchone()
+        finally:
+            cur.close()
+        return None if row is None or row[0] is None else (row[0], row[1], int(row[2]))
+
     def write_done(self) -> None:
         if not self._pending:
             return

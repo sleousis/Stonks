@@ -177,7 +177,7 @@ mcp = "list_sources"
 id = "market.instruments"
 domain = "data"
 title = "Search instruments"
-routes = ["GET /api/market/instruments"]
+routes = ["GET /api/market/instruments", "GET /api/market/instrument-names"]
 console = "listInstruments"
 cli = { limited = "research reads live in the console and MCP" }
 mcp = "search_instruments"
@@ -521,6 +521,15 @@ console = "addSymbolChange"
 cli = { limited = "admin data repair, done in the console or the API" }
 mcp = { limited = "admin data repair, never from the assistant" }
 
+[[capability]]
+id = "data.source_moves"
+domain = "data"
+title = "Move a ticker's daily prices to another source after its closes are compared (admins)"
+routes = ["GET /api/source-moves", "POST /api/source-moves", "POST /api/source-moves/{move_id}/decide"]
+console = { limited = "rare admin data repair, done in the CLI or the API" }
+cli = ["stonks data source move", "stonks data source list", "stonks data source decide"]
+mcp = { limited = "admin data repair, never from the assistant" }
+
 # ---- lab and research --------------------------------------------------------------
 
 [[capability]]
@@ -712,8 +721,12 @@ mcp = "get_ranking_scores"
 id = "factors.ranking_explain"
 domain = "lab"
 title = "Why a name has its score: each factor's value, rank, weight, evidence grade and filing date, with parts that add up to the score (REQ-LEAD-RANK-5)"
-routes = ["POST /api/factors/rankings/{ranking_id}/explain"]
-console = "explainRankingScore"
+routes = [
+  "POST /api/factors/rankings/{ranking_id}/explain",
+  "POST /api/factors/rankings/{ranking_id}/explain/jobs",
+  "GET /api/factors/rankings/{ranking_id}/explain/jobs/{job_id}/result",
+]
+console = ["explainRankingScore", "startRankingExplain", "getRankingExplainResult"]
 cli = "stonks factors ranking explain"
 mcp = "explain_ranking_score"
 
@@ -754,10 +767,10 @@ mcp = { limited = "a file export for model training, run from the shell" }
 id = "factors.bench"
 domain = "lab"
 title = "Factor bench: score every factor on a universe, label it with FDR, count it in the trial ledger"
-routes = []
-console = { limited = "a long research run over the whole library, run from the shell" }
+routes = ["POST /api/factors/bench", "GET /api/factors/bench/{job_id}/result"]
+console = ["startFactorBench", "getFactorBenchResult"]
 cli = "stonks factors bench"
-mcp = { limited = "a long research run over the whole library, run from the shell" }
+mcp = "run_factor_bench"
 
 [[capability]]
 id = "factors.rank_test"
@@ -2198,6 +2211,23 @@ cli = "stonks backup verify"
 mcp = { limited = "admin operation kept to people" }
 
 [[capability]]
+id = "deputy.practice"
+domain = "operations"
+title = "The yearly practice: the deputy stops one paper portfolio, timed and with what was unclear"
+routes = [
+  "GET /api/deputy-practice",
+  "GET /api/deputy-practice/history",
+  "POST /api/deputy-practice/arrange",
+  "POST /api/deputy-practice/call-off",
+  "POST /api/deputy-practice/start",
+  "POST /api/deputy-practice/stop",
+  "POST /api/deputy-practice/finish",
+]
+console = ["getDeputyPractice", "arrangeDeputyPractice", "callOffDeputyPractice", "startDeputyPractice", "stopDeputyPractice", "finishDeputyPractice"]
+cli = { limited = "the practice proves the deputy's own page and account" }
+mcp = { limited = "a person practises, the assistant never stops trading" }
+
+[[capability]]
 id = "backups.restore"
 domain = "backups"
 title = "Staged restore"
@@ -2209,19 +2239,19 @@ mcp = { limited = "step-up: a token cannot pass a second factor" }
 [[capability]]
 id = "backups.operator"
 domain = "backups"
-title = "Prune, restic snapshot restore, check-restore"
+title = "Prune, restic snapshot restore, check-restore, undo a cut-off restore"
 routes = []
 console = { limited = "operator and off-server scripts" }
-cli = ["stonks backup prune", "stonks backup restore-snapshot", "stonks backup check-restore"]
+cli = ["stonks backup prune", "stonks backup restore-snapshot", "stonks backup check-restore", "stonks backup undo-restore"]
 mcp = { limited = "operator and off-server scripts" }
 
 [[capability]]
 id = "backups.offsite"
 domain = "backups"
-title = "Encrypted off-site copy: key, push, list, status, fetch and the restore drill"
+title = "Encrypted off-site copy: key, setup, push, list, status, fetch and the restore drill"
 routes = []
 console = { limited = "operator commands; health and the status page show the last off-site age" }
-cli = ["stonks backup offsite keygen", "stonks backup offsite push", "stonks backup offsite list", "stonks backup offsite status", "stonks backup offsite fetch", "stonks backup offsite drill"]
+cli = ["stonks backup offsite keygen", "stonks backup offsite setup", "stonks backup offsite push", "stonks backup offsite list", "stonks backup offsite status", "stonks backup offsite fetch", "stonks backup offsite drill"]
 mcp = { limited = "operator commands; the encryption key stays with people" }
 
 # ---- notifications and push ----------------------------------------------------------
@@ -3170,6 +3200,21 @@ routes = ["DELETE /api/watchlists/{watchlist_id}"]
 console = "deleteWatchlist"
 cli = { limited = "personal lists live in the console and MCP" }
 mcp = { limited = "deleting a list stays with a person" }
+
+[[capability]]
+id = "undo.deletes"
+domain = "data"
+title = "Undo a delete: a watchlist, price alert, saved screen, screen alert or push device comes back"
+routes = [
+  "POST /api/watchlists/{watchlist_id}/restore",
+  "POST /api/price-alerts/{alert_id}/restore",
+  "POST /api/screener/screens/{screen_id}/restore",
+  "POST /api/screener/screens/{screen_id}/alert/restore",
+  "POST /api/push/subscriptions/{device_id}/restore",
+]
+console = ["restoreWatchlist", "restorePriceAlert", "restoreScreen", "restoreScreenAlert", "restorePushDevice"]
+cli = { limited = "Undo is the button on the console's own message after a delete" }
+mcp = { limited = "Undo is the button on the console's own message after a delete" }
 
 [[capability]]
 id = "charts"

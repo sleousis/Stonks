@@ -1,0 +1,13 @@
+# The pages about Stonks that live outside this repository, and the day each
+# last matched the app (REQ-QUAL-MAINT-5). After refreshing one, record it:
+#   uv run python -m tools.pages_outside --refreshed handbook
+# Never set a day for a page nobody refreshed.
+
+[roadmap]
+matched = 2026-10-12
+
+[handbook]
+matched = 2026-10-12
+
+[deck]
+matched = 2026-10-12

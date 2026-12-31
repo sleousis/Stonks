@@ -132,6 +132,23 @@ def test_a_device_is_removed_by_its_id(client, settings):
     assert client.delete(path, headers=AUTH).status_code == 404
 
 
+def test_a_removed_device_can_be_put_back(client, settings):
+    """Undo after Remove (REQ-UX-SAFE-9). A device push itself turned off
+    stays off."""
+    device = _subscribe(client).json()
+    path = f"/api/push/subscriptions/{device['id']}"
+    assert client.post(f"{path}/restore", headers=AUTH).status_code == 404  # still on
+    client.delete(path, headers=AUTH)
+    back = client.post(f"{path}/restore", headers=AUTH)
+    assert back.status_code == 200 and back.json() == device
+    listed = client.get("/api/push/subscriptions", headers=AUTH).json()["items"]
+    assert [d["id"] for d in listed] == [device["id"]]
+    client.delete(path, headers=AUTH)
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE push_subscriptions SET revoked_reason = 'gone'")
+    assert client.post(f"{path}/restore", headers=AUTH).status_code == 404
+
+
 def test_another_users_device_reads_as_missing(client, settings):
     device = _subscribe(client).json()
     with SqliteState(settings.state.path) as state:

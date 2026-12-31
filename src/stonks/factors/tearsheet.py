@@ -50,7 +50,7 @@ IC when it works. Only the alpha book uses the direction.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import timedelta
 from typing import Any, Literal, cast, get_args
@@ -99,10 +99,12 @@ __all__ = [
     "QuantileCurves",
     "SpreadAfterCosts",
     "TearSheetOptions",
+    "calendar_of",
     "data_evidence",
     "factor_tearsheet",
     "forward_panels",
     "period_ics",
+    "spread_after_costs",
 ]
 
 _log = get_logger("stonks.factors.tearsheet")
@@ -539,25 +541,21 @@ def _dated(series: pd.Series) -> list[tuple[str, float]]:
     ]
 
 
-def _common_asset_class(lake: Any, request: PanelRequest) -> AssetClass:
-    """The universe's most common asset class (``equity`` when unknown)."""
-    classes = list(_classification(lake, request.universe, "asset_class").values())
-    common = max(sorted(set(classes)), key=classes.count) if classes else "equity"
-    return cast(AssetClass, common if common in get_args(AssetClass) else "equity")
-
-
-def _clock_bars_per_year(
-    forward: ForwardPanels, classes: Mapping[str, str], common: AssetClass, request: PanelRequest
-) -> float:
-    """Steps of the shared clock in a year: a mixed universe keeps the
+def calendar_of(lake: Any, request: PanelRequest, *, mixed: bool) -> tuple[AssetClass, float]:
+    """The universe's most common asset class (``equity`` when unknown), and
+    the steps of its shared clock in a year. A ``mixed`` universe keeps the
     calendar of the names that rest."""
-    names: set[AssetClass] = {common}
-    if forward.mixed:
-        names |= {cast(AssetClass, c) for c in classes.values() if c in get_args(AssetClass)}
-    return min(periods_per_year(c, request.interval) for c in names)
+    known = [
+        cast(AssetClass, c)
+        for c in _classification(lake, request.universe, "asset_class").values()
+        if c in get_args(AssetClass)
+    ]
+    common: AssetClass = max(sorted(set(known)), key=known.count) if known else "equity"
+    names: set[AssetClass] = {common, *known} if mixed else {common}
+    return common, min(periods_per_year(c, request.interval) for c in names)
 
 
-def _spread_after_costs(
+def spread_after_costs(
     scores: pd.DataFrame,
     period: pd.DataFrame,
     opts: TearSheetOptions,
@@ -708,11 +706,10 @@ def factor_tearsheet(
             max(2, min(opts.min_names, len(request.universe) // opts.size_buckets)),
         )
 
-    asset_class = _common_asset_class(lake, request)
-    bars_year = _clock_bars_per_year(forward, classes, asset_class, request)
+    asset_class, bars_year = calendar_of(lake, request, mixed=forward.mixed)
     curves, alpha = _curves_and_alpha(scores, period, opts, factor.direction, bars_year)
     net = (
-        _spread_after_costs(scores, period, opts, factor.direction, costs, asset_class, bars_year)
+        spread_after_costs(scores, period, opts, factor.direction, costs, asset_class, bars_year)
         if costs is not None
         else None
     )

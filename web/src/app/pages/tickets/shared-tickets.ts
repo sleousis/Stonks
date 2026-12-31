@@ -28,6 +28,7 @@ import { sharedTicketDetail, sharedTicketLook } from './ticket-words';
         <span class="head-note">{{ 'You can read these. Only their owner decides.' | t }}</span>
       </header>
       <app-data-table
+        urlKey="shared"
         [caption]="'Orders of portfolios shared with you, newest first' | t"
         [rows]="rows()"
         [columns]="columns"

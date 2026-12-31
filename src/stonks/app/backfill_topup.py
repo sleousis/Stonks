@@ -148,7 +148,11 @@ def run_topup(
         state=bstate,
         settings=cfg,
         make_pipeline=make_pipeline_factory(
-            lake, settings.ingest.quality, settings.ensure.adjustment_tolerance, clock=clock
+            lake,
+            settings.ingest.quality,
+            settings.ensure.adjustment_tolerance,
+            clock=clock,
+            state_path=settings.state.path,
         ),
         phases=phases,
         exchanges=request.exchanges or None,

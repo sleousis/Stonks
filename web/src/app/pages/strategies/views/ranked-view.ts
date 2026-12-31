@@ -155,6 +155,7 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
           </div>
         }
         <app-data-table
+          urlKey="ranked"
           class="ranked-table"
           [caption]="'Strategies ranked' | t"
           [rows]="rows()"

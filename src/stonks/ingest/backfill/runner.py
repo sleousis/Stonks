@@ -205,8 +205,9 @@ class BackfillRunner:
         #: Refusals in a row per unit.
         self._refusals: dict[tuple[str, str], int] = {}
         #: Phases left early in the current pass because their source kept
-        #: refusing requests.
-        self._refused: list[str] = []
+        #: refusing requests, with what it said last.
+        self._refused: dict[str, str] = {}
+        self._refusal = ""
         #: Phases whose listing failed in the current pass.
         self._unlisted: list[str] = []
         #: Phases that cannot run now (a source that is not set up).
@@ -276,7 +277,7 @@ class BackfillRunner:
 
     def _loop(self) -> RunReport:
         while True:
-            self._unlisted, self._skipped, self._refused = [], set(), []
+            self._unlisted, self._skipped, self._refused = [], set(), {}
             try:
                 for phase in self._phases:
                     self._check_stop()
@@ -306,6 +307,7 @@ class BackfillRunner:
                 again = self._clock() + timedelta(seconds=_REFUSED_PHASE_SECONDS)
                 retry_at = again if retry_at is None else min(retry_at, again)
                 slowed = f", the source of {', '.join(self._refused)} asked to slow down"
+                slowed += f" ({next(iter(self._refused.values()))})"
             if retry_at is None:
                 detail = "no work left"
                 if self._unlisted:
@@ -314,7 +316,7 @@ class BackfillRunner:
             if self._until_budget:
                 return self._stop("waiting", f"retries wait until {retry_at.isoformat()}{slowed}")
             _log.info("backfill.waiting_for_retries", until=retry_at.isoformat())
-            self._sleep_until(retry_at)
+            self._sleep_until(retry_at, slowed)
 
     def _run_unmetered(self, until: datetime) -> None:
         """Run the phases that read free sources until ``until`` (the
@@ -353,14 +355,14 @@ class BackfillRunner:
         )
         return self._report
 
-    def _sleep_until(self, moment: datetime) -> None:
+    def _sleep_until(self, moment: datetime, why: str = "") -> None:
         while True:
             self._check_stop()
             left = (moment - self._clock()).total_seconds()
             if left <= 0:
                 return
             self._pulse.waiting(moment)
-            self._beat(f"waiting until {moment.isoformat(timespec='minutes')}")
+            self._beat(f"waiting until {moment.isoformat(timespec='minutes')}{why}")
             self._sleep(min(left, _NAP_SECONDS))
 
     # ---- one phase ----------------------------------------------------------------
@@ -425,9 +427,9 @@ class BackfillRunner:
                 # the pauses did not help: let the other phases run
                 if following:
                     self._finish(phase, self._gather(following))
-                self._refused.append(phase.phase_id)
+                self._refused[phase.phase_id] = self._refusal
                 self._rate_pauses = 0
-                _log.warning("backfill.phase_refused", phase=phase.phase_id)
+                _log.warning("backfill.phase_refused", phase=phase.phase_id, error=self._refusal)
                 return
             # units that ran a step are runnable again once stored
             current = following or self._submit(pool, phase, exclude=())
@@ -681,6 +683,7 @@ class BackfillRunner:
         and is asked for later without ever being given up on."""
         state, unit = self._ctx.state, item.unit
         key = (unit.phase, unit.key)
+        self._refusal = format_exception(exc)
         self._refusals[key] = self._refusals.get(key, 0) + 1
         if self._refusals[key] < _UNIT_REFUSALS:
             state.add_unit_calls(unit, item.calls)
@@ -689,7 +692,7 @@ class BackfillRunner:
         settings = self._ctx.settings
         state.put_off(
             unit,
-            error=format_exception(exc),
+            error=self._refusal,
             calls=item.calls,
             wait=timedelta(minutes=settings.retry_backoff_minutes),
         )
