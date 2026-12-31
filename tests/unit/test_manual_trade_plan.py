@@ -230,7 +230,7 @@ def test_discipline_counts_entries_and_losing_exits(state, lake, tick, portfolio
         state, lake, _order(portfolio_id, owner, client_key="a"), book, tick, now=NOW
     )
     place_manual_order(
-        state, lake, _order(portfolio_id, owner, client_key="b", ticker="UP.US"), book, tick,
+        state, lake, _order(portfolio_id, owner, client_key="b", ticker="FLAT.US"), book, tick,
         now=NOW,
     )  # fmt: skip
     with pytest.raises(ManualOrderRefused, match="2 manual entries"):
