@@ -40,10 +40,12 @@ from stonks.app.strategies import StrategyRef
 from stonks.app.studio_flow import Text
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
+from stonks.insights.lockbox import LockboxAnswer as KeptAnswer
 from stonks.lab.backtesting import LAB_INITIAL_CASH
 from stonks.lab.final_check import MIN_DAYS, MIN_TRADES, FinalAnswer, FinalCheck, day_ends, judge
 from stonks.lab.governance import says_too_little
 from stonks.lab.lineage import LineageStore
+from stonks.lab.lockbox_answers import keep_answer, rules_key
 from stonks.lab.survival.registry import SUITE_PRESETS
 from stonks.strategies.flow.notes import notes_of
 from stonks.strategies.flow.words import Words
@@ -241,6 +243,10 @@ _UNCLEAN_LIST = Words(
     "Δεν είναι καθαρός έλεγχος: η λίστα τίτλων έγινε στις {day}, ενώ ήταν γνωστό μέρος αυτών "
     "των μηνών.",
 )
+_UNCLEAN_UNDATED = Words(
+    "Not a clean check: nobody knows when its list of stocks was made.",
+    "Δεν είναι καθαρός έλεγχος: κανείς δεν ξέρει πότε έγινε η λίστα τίτλων του.",
+)
 _UNCLEAN_EARLIER = Words(
     "Earlier checks unknown: it came from a file that does not say how often it was checked.",
     "Άγνωστοι παλαιότεροι έλεγχοι: ήρθε από αρχείο που δεν λέει πόσες φορές ελέγχθηκε.",
@@ -343,6 +349,7 @@ class StudioLockbox:
                 start,
                 times,
                 opened=opened is not None,
+                undated="list_undated" in checks.lockbox_doubts,
                 earlier_unknown=checks.earlier_unknown,
             ),
             opened=opened,
@@ -363,6 +370,7 @@ class StudioLockbox:
         times: int,
         *,
         opened: bool,
+        undated: bool,
         earlier_unknown: bool,
     ) -> dict[str, Any]:
         """Whether the check is a clean one, counting the opening to come."""
@@ -372,6 +380,8 @@ class StudioLockbox:
             why.append(Text.of(_UNCLEAN_TIMES.fill(n=n)))
         if made_on is not None and start is not None and made_on >= start:
             why.append(Text.of(_UNCLEAN_LIST.fill(day=str(made_on))))
+        if undated:
+            why.append(Text.of(_UNCLEAN_UNDATED))
         if earlier_unknown:
             why.append(Text.of(_UNCLEAN_EARLIER))
         return {"clean": not why, "unclean": why}
@@ -572,11 +582,21 @@ class StudioLockbox:
                 per_year=per_year,
             )
             answer = _answer(found, run, first_kept)
-            state.execute(
-                "UPDATE flow_lockbox SET status = 'answered', answer = ?, answer_json = ?,"
-                " answered_at = ? WHERE id = ?",
-                [found.answer, answer.model_dump_json(), _now(), params["opening"]],
-            )
+            with state.transaction():
+                state.execute(
+                    "UPDATE flow_lockbox SET status = 'answered', answer = ?, answer_json = ?,"
+                    " answered_at = ? WHERE id = ?",
+                    [found.answer, answer.model_dump_json(), _now(), params["opening"]],
+                )
+                # the evidence level reads it like the answer of a lab run (REQ-LEAD-LIB-2)
+                keep_answer(
+                    state,
+                    rules_key(strategy),
+                    KeptAnswer(found.answer, found.kept_back.days, answer.reason.en),
+                    run_id=ctx.job_id,
+                    lockbox_start=first_kept,
+                    window_end=run.end,
+                )
         return answer
 
 

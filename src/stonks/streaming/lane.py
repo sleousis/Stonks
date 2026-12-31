@@ -103,3 +103,8 @@ class LaneBackfiller:
                 return int(self._build(lake).backfill(tickers, start, end))
 
         return cast(int, self._run(fill))
+
+    def covered(self, tickers: Sequence[str], last: datetime) -> set[str]:
+        """The tickers the vendor's bars really reach (a read, off the lane)."""
+        with self._open() as lake:
+            return set(self._build(lake).covered(tickers, last))

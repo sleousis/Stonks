@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from stonks.insights.labels import return_label
 from stonks.insights.models import Period, PeriodPnl
-from stonks.insights.returns import Flow, twr
+from stonks.insights.returns import Flow, net_flows, twr, unconfirmed, value_change
 
 #: Calendar days back from the last value for each fixed period.
 _DAYS: dict[Period, int] = {"1w": 7, "1m": 30, "3m": 91, "1y": 365}
@@ -35,7 +35,7 @@ def _row(
         )
     change = end[1] - start[1]
     window = [p for p in points if start[0] <= p[0] <= end[0]] or [start, end]
-    inside = sum(f.amount for f in flows if start[0] < f.day <= end[0])
+    open_moves = unconfirmed([start, end], flows)
     value = twr(window, flows)
     return PeriodPnl(
         period=period,
@@ -45,8 +45,10 @@ def _row(
         end_value=end[1],
         change=change,
         change_pct=change / start[1] if start[1] else None,
-        gain=change - inside,
-        net_flows=inside,
+        gain=value_change([start, end], flows),
+        net_flows=net_flows([start, end], flows),
+        unconfirmed_flows=sum(f.amount for f in open_moves),
+        not_final=bool(open_moves),
         twr=value,
         twr_label=None if value is None else return_label("TWR", start[0], end[0]),
     )

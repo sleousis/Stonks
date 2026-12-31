@@ -227,11 +227,14 @@ def day_change(rows: Sequence[PnlRow], flows: Sequence[Flow] | None = ()) -> Day
         if flows is None:
             change = None
         else:
-            moved = sum(f.amount for f in flows if previous < f.day <= last.day)
+            inside = [f for f in flows if previous < f.day <= last.day]
+            moved = sum(f.amount for f in inside if f.confirmed)
             pct = last.daily_return
-            if moved:
-                base = last.total_value - change + moved
-                change -= moved
+            if inside:
+                # cash nobody confirmed as a deposit yet is no gain either
+                came = sum(f.amount for f in inside)
+                base = last.total_value - change + came
+                change -= came
                 pct = change / base if base > 0 else None
     return DayChange(
         day=last.day,

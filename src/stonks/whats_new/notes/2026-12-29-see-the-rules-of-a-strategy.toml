@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "See the rules a strategy follows"
+el = "Δείτε τους κανόνες που ακολουθεί μια στρατηγική"
+
+[body]
+en = "A strategy made of rules now has a Rules tab on its page. It shows what the strategy buys, when it sells and how much it holds, as a map, as steps or in plain sentences. You can only read it there, so nothing changes by accident."
+el = "Μια στρατηγική από κανόνες έχει πλέον στη σελίδα της την καρτέλα «Κανόνες». Δείχνει τι αγοράζει, πότε πουλά και πόσα κρατά, σαν χάρτη, σε βήματα ή με απλές προτάσεις. Εκεί μόνο διαβάζετε, άρα τίποτα δεν αλλάζει κατά λάθος."

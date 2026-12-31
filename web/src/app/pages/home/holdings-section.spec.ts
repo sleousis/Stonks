@@ -4,6 +4,8 @@ import { provideRouter } from '@angular/router';
 
 import type { PortfolioView, PositionView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { activeLanguage } from '../../core/i18n/language';
+import { loadGreek } from '../../core/i18n/translate';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { HoldingsSection } from './holdings-section';
@@ -60,6 +62,36 @@ describe('HoldingsSection', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('keeps a name that no longer trades at its last price, with the day', async () => {
+    const top = Array.from({ length: 8 }, (_, i) =>
+      position({ ticker: `T${i}.US`, market_value: 1000 - i, price_date: '2026-09-28' }),
+    );
+    const el = await render(
+      portfolio([
+        ...top,
+        position({ ticker: 'SMALL.US', market_value: 2, price_date: '2026-09-28' }),
+        // smaller than the eight shown, and still listed
+        position({
+          ticker: 'GONE.US',
+          market_value: 1,
+          price: 12.5,
+          currency: 'USD',
+          price_date: '2026-09-11',
+          not_trading: 'taken_over',
+        }),
+      ]),
+    );
+    const rows = [...el.querySelectorAll('.holdings li')];
+    expect(rows.length).toBe(9);
+    const gone = rows[8].querySelector('.gone')!;
+    expect(gone.textContent).toContain('No longer trading');
+    expect(gone.textContent).toMatch(/Last price\s+\$12\.50, .*2026/);
+    expect(el.querySelectorAll('.gone').length).toBe(1);
+    // its old day is its own: the date under the list covers the others
+    expect(el.querySelector('app-as-of')?.textContent).not.toMatch(/11/);
+    expect(el.querySelector('.more')?.textContent).toContain('1 more');
+  });
+
   it('lists the biggest holding first, with a weight bar and the count', async () => {
     const el = await render(
       portfolio([
@@ -81,9 +113,39 @@ describe('HoldingsSection', () => {
     expect(bars[1]).toBeCloseTo(1.5);
   });
 
+  it('marks the part below one share that only the broker sells (REQ-LEAD-BUY-10)', async () => {
+    const el = await render(
+      portfolio([
+        position({ ticker: 'SXR8.XETRA', quantity: 3.3512, sell_at_broker: 0.3512 }),
+        position({ ticker: 'MSFT.US', quantity: 2 }),
+      ]),
+    );
+    const [part, whole] = [...el.querySelectorAll('.holdings li')].map((r) => r.textContent!);
+    expect(part).toContain('3.3512 shares');
+    expect(part).toContain('Sell this part at your broker: 0.3512');
+    expect(whole).not.toContain('Sell this part');
+  });
+
   it('rounds paper shares to two decimals (NB-14)', async () => {
     const el = await render(portfolio([position({ quantity: 139.9214, market_value: 139.92 })]));
     expect(el.querySelector('.qty')?.textContent).toBe('139.92 shares');
+  });
+
+  it('says one share, not one shares', async () => {
+    const el = await render(portfolio([position({ quantity: 1 })]));
+    expect(el.querySelector('.qty')?.textContent).toBe('1 share');
+  });
+
+  it('counts the shares in Greek in a Greek console', async () => {
+    const before = activeLanguage();
+    await loadGreek();
+    activeLanguage.set('el');
+    try {
+      const el = await render(portfolio([position({ quantity: 12, market_value: 120 })]));
+      expect(el.querySelector('.qty')?.textContent).toBe('12 μετοχές');
+    } finally {
+      activeLanguage.set(before);
+    }
   });
 
   it('shows each holding in its own currency', async () => {

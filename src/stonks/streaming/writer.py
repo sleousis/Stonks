@@ -37,7 +37,7 @@ other processes can read while it writes.
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -48,6 +48,7 @@ from stonks.core.stream import StreamBar
 from stonks.logging import get_logger
 from stonks.store.bar_writes import stream_tag
 from stonks.store.bars import BAR_COLUMNS
+from stonks.store.stream_bars import COVERAGE_COLUMN
 from stonks.streaming.backoff import Backoff
 from stonks.streaming.settings import StreamBackoffSettings, StreamingSettings
 
@@ -149,7 +150,7 @@ class BarWriter:
         if not batch:
             return 0
         try:
-            frame = bars_frame(batch.values(), self.interval)
+            frame = bars_frame(list(batch.values()), self.interval)
             split = self.quality.split(frame, self.interval) if self.quality is not None else None
             clean = split.clean if split is not None else frame
             if not clean.empty:
@@ -204,8 +205,9 @@ class BarWriter:
         gate.commit(split)
 
 
-def bars_frame(bars: Iterable[StreamBar], interval: Interval) -> pd.DataFrame:
-    """``bars`` as a frame with :data:`~stonks.store.bars.BAR_COLUMNS`."""
+def bars_frame(bars: Sequence[StreamBar], interval: Interval) -> pd.DataFrame:
+    """``bars`` as a frame with :data:`~stonks.store.bars.BAR_COLUMNS` and
+    what each volume covers (``stream_bars.coverage``)."""
     rows = [
         (
             b.ticker,
@@ -223,4 +225,5 @@ def bars_frame(bars: Iterable[StreamBar], interval: Interval) -> pd.DataFrame:
     frame = pd.DataFrame(rows, columns=list(BAR_COLUMNS))
     frame["timestamp"] = pd.to_datetime(frame["timestamp"])
     frame["volume"] = frame["volume"].astype("int64")
+    frame[COVERAGE_COLUMN] = [b.coverage for b in bars]
     return frame

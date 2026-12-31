@@ -36,11 +36,14 @@ from stonks.connections.sync_state import SyncState, sync_freshness
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
+from stonks.execution.drift import fractions_below_one
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_label
-from stonks.insights.returns import Flow, twr
+from stonks.insights.returns import Flow, twr, unconfirmed
+from stonks.logging import get_logger
 from stonks.options.live.events import settled_fills
 from stonks.production.ledger import ledger_filter
+from stonks.production.live.practice import own_fills
 from stonks.production.live.stages import (
     DEFAULT_STAGE,
     STAGES,
@@ -50,9 +53,16 @@ from stonks.production.live.stages import (
 )
 from stonks.production.live.stamp import BookStamps
 from stonks.production.live.stop_support import stop_note
+from stonks.production.not_trading import (
+    NotTradingReason,
+    fetched_every_evening,
+    find_not_trading,
+)
 from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
 from stonks.store.bars import prices_relation
 from stonks.store.fills import AS_TRADED
+
+_log = get_logger("stonks.app.portfolio")
 
 #: Reporting currency when the held instruments don't agree on one (or the
 #: book is empty, or the lake has no currency for them).
@@ -95,6 +105,16 @@ class PositionView(BaseModel):
         default=None,
         description="market_value in the portfolio's base currency, at the FX rate of the "
         "price date; null when unpriced or no FX rate is stored.",
+    )
+    not_trading: NotTradingReason | None = Field(
+        default=None,
+        description="Set when the name no longer trades (delisted, taken over or suspended): "
+        "it is valued at its last price, from price_date.",
+    )
+    sell_at_broker: float | None = Field(
+        default=None,
+        description="The part below one share that Stonks cannot sell, because the broker's API "
+        "takes whole shares only. Sell it at the broker (REQ-LEAD-BUY-10). Null: none.",
     )
 
 
@@ -434,7 +454,7 @@ class PortfolioSummaryView(BookStamped):
     )
     trading: Trading
     #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
-    #: ``broker_paper``, ``live_small``, ``live_scale``).
+    #: ``broker_paper`` or ``exchange_practice``, ``live_small``, ``live_scale``).
     live_stage: LiveStage = "sim_paper"
     created_at: UtcDatetime
     #: The portfolio reads use when no ``portfolio_id`` is sent.
@@ -468,6 +488,11 @@ class PortfolioSummaryView(BookStamped):
         default=None,
         description="Time-weighted return since the first snapshot (0.05 = +5%), deposits and "
         "withdrawals taken out; null with one day of history or a flow with no FX rate.",
+    )
+    total_return_not_final: bool = Field(
+        default=False,
+        description="total_return can still change: cash went up at the broker and is not "
+        "confirmed as a deposit (REQ-LEAD-CASH-5).",
     )
     total_return_label: str | None = Field(
         default=None,
@@ -627,6 +652,7 @@ class PortfolioService:
             "stale": headline.stale if headline else False,
             "prices_from": headline.prices_from if headline else None,
             "total_return": total,
+            "total_return_not_final": total is not None and bool(unconfirmed(points, flows or [])),
             "total_return_label": None
             if total is None
             else return_label("TWR", points[0][0], points[-1][0]),
@@ -889,6 +915,7 @@ class PortfolioService:
                 params,
             )
             stamp = BookStamps(state, self._ctx.settings).get(portfolio_id).fields()
+            whole_only = _whole_shares_only(state, portfolio_id)
         if not rows:
             cash = self._starting_cash(portfolio_id)
             empty = PortfolioView(
@@ -914,6 +941,7 @@ class PortfolioService:
             latest.update(marks)
             currencies.update(option_ccy)
         costs = self._average_costs(portfolio_id)
+        gone = self._not_trading({t: day for t, (_, day) in latest.items() if t in set(stocks)})
         cash = float(row["cash"])
 
         positions: list[PositionView] = []
@@ -929,10 +957,16 @@ class PortfolioService:
                     costs.get(ticker),
                     currencies.get(ticker),
                     multipliers.get(ticker, 1.0),
+                    gone.get(ticker),
                 )
             )
         positions_value = sum(p.market_value or 0.0 for p in positions)
         total = cash + positions_value
+        if whole_only:
+            long = {t: q for t in stocks if (q := float(holdings[t])) > 0}
+            parts = fractions_below_one(long, set(long))
+            for p in positions:
+                p.sell_at_broker = parts.get(p.ticker)
         held_currencies = {currencies.get(t) for t in holdings}
         view = PortfolioView(
             currency=_single(held_currencies) or DEFAULT_CURRENCY,
@@ -1046,7 +1080,7 @@ class PortfolioService:
                 f"""
                 SELECT f.id, f.ticker, {AS_TRADED}, f.fee, f.filled_at, o.side
                   FROM fills f JOIN orders o ON o.client_id = f.order_client_id
-                 WHERE {where}
+                 WHERE {where}{own_fills(state, portfolio_id)}
                  ORDER BY f.filled_at, f.id
                 """,
                 params,
@@ -1121,6 +1155,23 @@ class PortfolioService:
                 currencies[str(r["contract_id"])] = str(r["currency"]).upper()
         return marks, multipliers, currencies
 
+    def _not_trading(self, last_dates: dict[str, date]) -> dict[str, NotTradingReason]:
+        """The holdings that no longer trade (REQ-LEAD-BRK-14). A read that
+        fails leaves the label out, never the portfolio."""
+        if not last_dates:
+            return {}
+        today = SYSTEM_CLOCK.now().date()
+        try:
+            with self._ctx.lake() as lake:
+                daily = fetched_every_evening(lake, self._ctx.settings.production.universe, today)
+                found = find_not_trading(
+                    lake, last_dates, today, daily=daily, last_dates=last_dates
+                )
+        except Exception as exc:
+            _log.warning("portfolio.not_trading_unreadable", error=str(exc))
+            return {}
+        return {t: n.reason for t, n in found.items()}
+
     def latest_closes(self, tickers: list[str]) -> dict[str, tuple[float, date]]:
         """The latest close per ticker in the major currency unit: the
         ledger's average cost is in pounds, so a pence close would be 100
@@ -1156,6 +1207,7 @@ def _position(
     avg_cost: float | None,
     currency: str | None,
     multiplier: float = 1.0,
+    not_trading: NotTradingReason | None = None,
 ) -> PositionView:
     units = qty * multiplier
     cost_basis = None if avg_cost is None else avg_cost * units
@@ -1176,7 +1228,23 @@ def _position(
         cost_basis=cost_basis,
         unrealized_pnl=pnl,
         unrealized_pnl_pct=pnl_pct,
+        not_trading=not_trading,
     )
+
+
+def _whole_shares_only(state: Any, portfolio_id: str) -> bool:
+    """The portfolio is linked to a broker whose API sells whole shares only."""
+    rows = state.sql(
+        "SELECT c.provider FROM portfolios p JOIN broker_connections c"
+        " ON c.id = p.broker_connection_id WHERE p.id = ?",
+        [portfolio_id],
+    )
+    if not rows:
+        return False
+    from stonks.connections.registry import provider_classes
+
+    cls = provider_classes().get(rows[0]["provider"])
+    return cls is not None and cls.whole_shares_only
 
 
 def _broker_syncs(state: Any, books: list[AccountPortfolio]) -> dict[str, BrokerSyncView]:

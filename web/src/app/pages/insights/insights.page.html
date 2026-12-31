@@ -421,6 +421,9 @@
                       @if (p.twr !== null && p.twr !== undefined) {
                         <span class="twr">{{ twrText(p) }}</span>
                       }
+                      @if (p.not_final && iv.enough_history !== false && p.change !== null) {
+                        <span class="twr not-final">{{ 'Not final' | t }}</span>
+                      }
                       @if (benchmarkText(iv, p); as bench) {
                         <span class="twr bench">{{ bench }}</span>
                       }
@@ -455,6 +458,10 @@
                   <dd class="num">{{ signedMoney(iv.net_flows ?? 0) }}</dd>
                 </div>
               </dl>
+              <app-unconfirmed-cash
+                [moves]="iv.unconfirmed_inflows ?? []"
+                [currency]="iv.currency"
+              />
               <p class="hint">
                 {{
                   'Each amount is what the portfolio made or lost. Deposits and withdrawals are left out of it and of the percent.'
@@ -463,14 +470,16 @@
                 @if (iv.benchmark && benchmarkNote(iv); as note) {
                   {{ note }}
                 }
-                <a class="text-link touch-link" routerLink="/insights/report">{{
-                  'See one month, quarter or year' | t
-                }}</a>
-                <a class="text-link touch-link" routerLink="/insights/cash-flows">{{
-                  session.can('portfolio.manage')
-                    ? ('Record a deposit or withdrawal' | t)
-                    : ('See deposits and withdrawals' | t)
-                }}</a>
+                <span class="hint-links"
+                  ><a class="text-link touch-link" routerLink="/insights/report">{{
+                    'See one month, quarter or year' | t
+                  }}</a>
+                  <a class="text-link touch-link" routerLink="/insights/cash-flows">{{
+                    session.can('portfolio.manage')
+                      ? ('Record a deposit or withdrawal' | t)
+                      : ('See deposits and withdrawals' | t)
+                  }}</a></span
+                >
               </p>
             }
           </div>

@@ -134,6 +134,29 @@ def shell_principal() -> Principal:
     )
 
 
+def person_principal(context: AppContext, user: str) -> Principal:
+    """The person ``--user`` names (email or id), acting from the shell with
+    their role's scopes. Never a fresh second factor."""
+    from stonks.accounts import NotFound, UserRepository
+    from stonks.auth import Principal
+    from stonks.auth.principal import ROLE_SCOPES
+
+    with context.state() as state:
+        users = UserRepository(state)
+        try:
+            found = users.get_by_email(user) if "@" in user else users.get(user)
+        except NotFound:
+            raise typer.BadParameter(f"no user {user!r}", param_hint="--user") from None
+    return Principal.create(
+        user_id=found.id,
+        kind=found.kind,
+        role=found.role,
+        scopes=ROLE_SCOPES[found.role],
+        mfa_fresh=False,
+        via="cli",
+    )
+
+
 class ExitCode(IntEnum):
     """Every exit code a ``stonks`` command uses (REQ-API-CLI-18).
 
@@ -211,6 +234,37 @@ def service[T](
         migrate_state=migrate_state, migrate_lake=migrate_lake, settings=settings
     )
     return context, factory(context)
+
+
+#: A shell run over this many names waits for this much free memory first.
+BIG_RUN_NAMES = 1000
+BIG_RUN_FREE_GB = 4.0
+
+
+def wait_for_memory(
+    n_names: int,
+    *,
+    free: Callable[[], int | None] | None = None,
+    sleep: Callable[[float], None] | None = None,
+) -> None:
+    """Hold a big run in the shell until the PC has
+    :data:`BIG_RUN_FREE_GB` free (owner LEAD8), as the app's job queue does.
+    An unknown amount of memory never holds it."""
+    import time
+
+    from stonks.memory import GB, free_ram_bytes
+
+    if n_names <= BIG_RUN_NAMES:
+        return
+    probe, wait, said = free or free_ram_bytes, sleep or time.sleep, False
+    while (now := probe()) is not None and now < BIG_RUN_FREE_GB * GB:
+        if not said:
+            console.print(
+                f"{n_names:,} names need {BIG_RUN_FREE_GB:g} GB of free memory, "
+                f"{now / GB:.1f} GB is free now. Waiting, Ctrl+C stops it"
+            )
+            said = True
+        wait(15.0)
 
 
 def call[T](fn: Callable[[], T]) -> T:

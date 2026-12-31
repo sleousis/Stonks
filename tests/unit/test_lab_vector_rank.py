@@ -320,7 +320,7 @@ def test_a_rank_test_ranks_a_foresight_factor_and_reports_each_half(lake):
     bench_whole = result.benchmark_return["whole"]
     assert whole[5].excess_benchmark == pytest.approx(whole[5].yearly_return - bench_whole)
     assert 2.0 <= whole[5].names <= 3.0  # 12 names (some unscored) in 5 buckets
-    assert whole[5].turnover > 0 and whole[5].cost > 0
+    assert whole[5].turnover > 0 and whole[5].costs > 0
     payload = result.to_dict()
     assert payload["buckets"][0]["periods"][0]["period"] == "whole"
 

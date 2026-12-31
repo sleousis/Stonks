@@ -68,12 +68,21 @@ class PeriodPnl(BaseModel):
     change_pct: float | None = Field(description="change / start_value (0.05 = +5%).")
     gain: float | None = Field(
         default=None,
-        description="What the portfolio made: change less net_flows, so a deposit is never a "
-        "gain. The figure to show first. Null without a start value, or when a deposit or "
-        "withdrawal has no exchange rate.",
+        description="What the portfolio made: change less net_flows and unconfirmed_flows, so "
+        "a deposit is never a gain. The figure to show first. Null without a start value, or "
+        "when a deposit or withdrawal has no exchange rate.",
     )
     net_flows: float = Field(
         default=0.0, description="Deposits less withdrawals inside the period (roadmap 20.5)."
+    )
+    unconfirmed_flows: float = Field(
+        default=0.0,
+        description="Cash that went up at the broker inside the period and is not confirmed as a "
+        "deposit (REQ-LEAD-CASH-5). In change, never in net_flows or twr.",
+    )
+    not_final: bool = Field(
+        default=False,
+        description="The return can still change: the period holds unconfirmed_flows.",
     )
     twr: float | None = Field(
         default=None,
@@ -98,11 +107,24 @@ class PeriodPnl(BaseModel):
     )
 
 
+class UnconfirmedInflow(BaseModel):
+    """Cash that went up at the broker with no listed reason. Only the
+    broker's own sync or a statement file from the broker makes it a deposit
+    (REQ-LEAD-CASH-5)."""
+
+    day: date = Field(description="The day of the sync that saw it.")
+    amount: float
+    currency: str = Field(description="The portfolio's base currency.")
+
+
 class MonthlyReturn(BaseModel):
     month: str = Field(description="YYYY-MM")
     #: The month's return; null when it cannot be measured.
     value: float | None
     method: Literal["TWR"] = Field(default="TWR", description="Every month is time weighted.")
+    not_final: bool = Field(
+        default=False, description="The month holds cash not confirmed as a deposit."
+    )
     start_day: date | None = Field(
         default=None, description="The first date the return covers; null without a return."
     )

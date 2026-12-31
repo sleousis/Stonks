@@ -63,6 +63,7 @@ RESULT_ROUTES: dict[str, str] = {
     "tick": "/api/ticks/jobs/{id}/result",
     "signal_ic": "/api/lab/signal-ic/{id}/result",
     "factor_tearsheet": "/api/factors/tearsheets/{id}/result",
+    "factor_rank_test": "/api/factors/rank-tests/{id}/result",
     "factor_values": "/api/factors/values/jobs/{id}/result",
     "screen_run": "/api/screener/jobs/{id}/result",
     "lab_ensure": "/api/lab/ensure/{id}/result",
@@ -547,7 +548,9 @@ def register(t: ToolContext) -> None:
                 "facts",
                 "aggregate",
                 "all_intervals",
+                "europe",
                 "statement_audit",
+                "stream_final",
                 "estimates",
             ],
             Field(
@@ -620,7 +623,7 @@ def register(t: ToolContext) -> None:
         ] = None,
     ) -> dict[str, Any]:
         """Queue a market-data update into the lake from the configured vendor,
-        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. ``estimates`` refreshes the analyst estimates of ``tickers``, or of the index stocks due this week. Returns
+        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. ``stream_final`` puts the vendor's final minute bars in place of the streamed ones. ``estimates`` refreshes the analyst estimates of ``tickers``, or of the index stocks due this week. Returns
         the job; use wait_for_job for the outcome."""
         body = drop_none(
             {

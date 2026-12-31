@@ -3,11 +3,13 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
+import { CATALOGUE } from '../../../testing/block-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { RSI_TEMPLATE_SPEC } from '../../../testing/studio-fixtures';
 import type { DraftBacktestRow, Job } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { DraftCompare } from './draft-compare';
+import { plainKind } from './block-names';
 import { specLines } from './spec-words';
 
 const URL = '/api/studio/drafts/draft_1/backtests';
@@ -59,7 +61,7 @@ function job(n: number, threshold: number): Job {
 
 describe('specLines', () => {
   it('says the rules in words', () => {
-    const lines = specLines(RSI_TEMPLATE_SPEC);
+    const lines = specLines(RSI_TEMPLATE_SPEC, plainKind);
     expect(lines.map((l) => l.label)).toEqual([
       'Buy when',
       'Sell when',
@@ -99,6 +101,7 @@ describe('DraftCompare', () => {
     fixture.componentRef.setInput('draftId', 'draft_1');
     fixture.detectChanges();
     el = fixture.nativeElement;
+    (await nextRequest(http, '/api/studio/blocks')).flush(CATALOGUE);
     (await nextRequest(http, URL)).flush({
       items: rows,
       total: rows.length,

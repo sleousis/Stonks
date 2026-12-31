@@ -35,6 +35,8 @@ _FINGERPRINT_SQL = (
     " (SELECT COUNT(*) || ':' || IFNULL(MAX(id), 0) || ':' || COUNT(ticker)"
     "  FROM broker_activities) AS outside,"
     " (SELECT COUNT(*) FROM corporate_action_ledger) AS actions,"
+    # practice fills come and go with the stage
+    " (SELECT COUNT(*) FROM live_stage_changes) AS stages,"
     # a holdings export, its undo and a symbol mapped on its lines
     " (SELECT COUNT(*) || ':' || COUNT(undone_at) FROM statement_imports"
     "  WHERE kind = 'holdings') || ':' ||"

@@ -330,6 +330,10 @@ def test_what_a_week_made_leaves_the_deposit_out():
     assert rows["1w"].gain == pytest.approx(19.0)
     assert rows["1w"].twr == pytest.approx(0.029)
     assert rows["1d"].gain == pytest.approx(-31.0)
+    # cash nobody confirmed as a deposit is no gain either
+    asked = [Flow(date(2026, 12, 30), 500.0, confirmed=False)]
+    week = next(r for r in period_pnl(points, asked) if r.period == "1w")
+    assert week.gain == pytest.approx(19.0) and week.not_final
 
 
 @pytest.mark.parametrize(("days_before", "known"), [(0, True), (4, True), (5, False)])

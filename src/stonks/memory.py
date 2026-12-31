@@ -63,6 +63,16 @@ def process_private_bytes(pid: int | None = None) -> int | None:
         return None
 
 
+def free_ram_bytes() -> int | None:
+    """Physical memory the machine can still give out, or ``None``."""
+    try:
+        import psutil
+
+        return int(psutil.virtual_memory().available)
+    except Exception:
+        return None
+
+
 def worker_private_bytes() -> int:
     """The private bytes of every worker process this one started and that
     still runs (the lab's pools, ``lab/parallel.py``). One that ends while

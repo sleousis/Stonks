@@ -4,6 +4,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
+import { CATALOGUE } from '../../../testing/block-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import type { LedgerRunDetail } from '../../api/models';
@@ -80,6 +81,7 @@ describe('LabComparePage', () => {
     if (a) fixture.componentRef.setInput('a', a);
     fixture.detectChanges();
     el = fixture.nativeElement;
+    (await nextRequest(http, '/api/studio/blocks')).flush(CATALOGUE);
     (await nextRequest(http, '/api/catalog/strategies')).flush(CATALOG);
     (await nextRequest(http, '/api/lab/ledger')).flush({
       items: runs,

@@ -7,7 +7,8 @@ runs them as the same job as the rest (``POST /api/ingest/runs``), so
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from datetime import date
+from typing import TYPE_CHECKING, Any
 
 from stonks.app.errors import ValidationError
 from stonks.core.clock import SYSTEM_CLOCK
@@ -124,6 +125,34 @@ def _facts(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestR
     return _edgar_pipeline(ctx, lake).run_filed_facts(request.tickers)
 
 
+def _europe(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    return run_europe(ctx.settings, lake, request.tickers or None, since=request.since)
+
+
+def run_europe(
+    settings: Any, lake: DuckDBLake, tickers: list[str] | None, *, since: date | None = None
+) -> IngestRunResult:
+    """The yearly figures of the named EU and UK companies, or of every one
+    whose LEI the lake knows (REQ-LEAD-HIST-14). The European format starts
+    with years that ended in 2020."""
+    from stonks.ingest.sources.european_filings import EuropeanFilingsSource
+    from stonks.store.european_facts import leis_of
+
+    leis = leis_of(lake, tickers)
+    if tickers is None:  # a US company files with the SEC
+        leis = {k: v for k, v in leis.items() if not all(t.endswith(".US") for t in v)}
+    if not leis:
+        raise ValueError(
+            "none of these companies has an LEI in the lake: run stonks ingest metadata first"
+        )
+    source: Any = EuropeanFilingsSource.from_config(settings.sources.european_filings)
+    first = max(2020, since.year if since else 2020)
+    years = range(first, SYSTEM_CLOCK.now().year + 1)
+    return build_ingest_pipeline(settings, source, lake).run_european_facts(
+        sorted(leis), list(years)
+    )
+
+
 def _aggregate(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
     source = Interval.parse(request.interval or "")
     target = Interval.parse(request.target_interval or "")
@@ -154,6 +183,16 @@ def _statement_audit(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) 
     return _lake_run(lake, "statement_audit", len(request.tickers), 0)
 
 
+def _stream_final(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    """The vendor's final minutes for the days the stream wrote
+    (REQ-LEAD-LIVE-11), one closing row that adds up the runs it made."""
+    from stonks.streaming.final_bars import finalize
+
+    results = finalize(_source_pipeline(ctx, request, lake), lake, SYSTEM_CLOCK.now())
+    ok = sum(r.tickers_ok for r in results)
+    return _lake_run(lake, "stream_final", ok, sum(r.tickers_failed for r in results))
+
+
 def _estimates(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
     """Analyst estimates of ``tickers``, or of the index stocks due this
     week within the day's calls (REQ-LEAD-HIST-6)."""
@@ -179,9 +218,11 @@ RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResul
     "insiders": _insiders,
     "holdings": _holdings,
     "facts": _facts,
+    "europe": _europe,
     "aggregate": _aggregate,
     "all_intervals": _all_intervals,
     "statement_audit": _statement_audit,
+    "stream_final": _stream_final,
     "estimates": _estimates,
 }
 
@@ -198,7 +239,7 @@ NEEDS: dict[str, str] = {
 }
 
 #: Kinds that fetch from ``request.source``. The rest read EDGAR or the lake.
-USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals", "estimates"})
+USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals", "stream_final", "estimates"})
 
 
 def check(request: IngestRequest) -> None:

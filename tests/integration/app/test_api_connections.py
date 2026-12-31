@@ -20,6 +20,7 @@ from stonks.connections.providers import fake
 from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.words import ACCOUNT_GONE, UNREADABLE
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.fixtures.paper import accept_documents
@@ -86,7 +87,9 @@ def test_providers_lists_real_providers_and_marks_the_enabled_ones(client):
     assert resp.status_code == 200
     by_name = {p["name"]: p for p in resp.json()}
     # An admin sees the turned-off real providers, never a turned-off test one.
-    assert set(by_name) == {"alpaca", "etoro", "fake", "fake_portal", "ibkr", "snaptrade"}
+    assert set(by_name) == {
+        "alpaca", "etoro", "fake", "fake_portal", "ibkr", "kraken", "snaptrade",
+    }  # fmt: skip
     assert {n for n, p in by_name.items() if p["enabled"]} == {"fake", "fake_portal"}
     assert by_name["fake"]["auth_flow"] == "api_key"
     assert by_name["fake"]["credential_fields"] == ["token"]
@@ -214,7 +217,8 @@ def test_one_failed_account_answers_200_with_what_worked_and_what_failed(client)
     result = synced.json()
     assert result["status"] == "partial"
     [pf] = result["portfolios"]
-    assert "fake-acc-1" in (pf["error"] or "")
+    assert pf["external_account_id"] == "fake-acc-1"
+    assert pf["error"] == ACCOUNT_GONE
 
 
 def test_sync_all_answers_what_worked_and_what_failed(client):
@@ -232,7 +236,9 @@ def test_sync_all_answers_what_worked_and_what_failed(client):
     assert body["ok"][0]["status"] == "ok"
     [failed] = body["failed"]
     assert failed["id"] == bad
-    assert "the broker is down" in failed["reason"]
+    # REQ-LEAD-BRK-9: a plain sentence, the broker's own text only in the log
+    assert failed["reason"] == UNREADABLE
+    assert "the broker is down" not in resp.text
 
 
 def test_sync_all_answers_for_the_others_when_one_breaks_in_an_unknown_way(client, monkeypatch):

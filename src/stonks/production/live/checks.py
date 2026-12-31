@@ -54,7 +54,6 @@ from urllib.parse import quote
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.corporate_actions import CorporateActions, Split
-from stonks.core.options import is_option_id, parse_contract_id
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import (
@@ -72,7 +71,6 @@ from stonks.execution.brokers.base import (
 from stonks.execution.brokers.symbols import is_crypto_ticker
 from stonks.execution.cancel import working_order_ids
 from stonks.execution.drift import (
-    WORKING,
     BookedFill,
     BrokerStatement,
     CashFlows,
@@ -93,7 +91,6 @@ from stonks.execution.order_state import (
     TERMINAL,
     IllegalTransitionError,
     current_state,
-    state_from_status,
 )
 from stonks.execution.reconcile import (
     ReconcileSummary,
@@ -109,12 +106,19 @@ from stonks.production.auto_pause import (
     pause_portfolio_auto,
 )
 from stonks.production.halts import active_halts, halts_enabled, notify_trip, trip_halt
-from stonks.production.ledger import ledger_columns
+from stonks.production.live.holdings_watch import explain_gone_holdings
+from stonks.production.live.practice import own_fills, practice_stay
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
+from stonks.production.live.unfinished import (
+    DefaultTif,
+    order_session_over,
+    row_state,
+    stuck_orders,
+    working_rows,
+)
 from stonks.production.ownership import owned_positions, traded_tickers
 from stonks.production.rules._account_settings import AccountRulesSettings
-from stonks.production.trading_moments import session_over
-from stonks.scheduling.calendar import UnknownCalendarError, calendar_for_ticker
+from stonks.scheduling.calendar import UnknownCalendarError
 from stonks.store.fills import AS_TRADED
 from stonks.store.state import SqliteState
 
@@ -283,7 +287,7 @@ class _TakenBack:
         return DriftItem(
             kind="stale_order",
             key=self.client_id,
-            ours=_row_state(self.row),
+            ours=row_state(self.row),
             broker=self.ended,
             material=False,
             explained=self.outcome == "ended",
@@ -463,10 +467,13 @@ def _inspect(
         again = reconcile_orders(broker, state, now=clock.now(), portfolio_id=portfolio_id)
         summary["recheck"] = _summary_dict(again)
         items, external = _diff(state, broker, portfolio_id, allow_manual, actions, day, siblings)
+    # REQ-LEAD-BRK-14: shares of a name that no longer trades, taken away by
+    # the broker itself, are explained and halt nothing
+    items, gone = explain_gone_holdings(state, portfolio_id, items)
     items += _reconcile_findings(state, start.summary)
     if kind == "eod":
         items += eod_items(
-            stuck=_stuck_orders(state, broker, portfolio_id, clock.now()),
+            stuck=stuck_orders(state, portfolio_id, clock.now(), _default_tif(broker)),
             missing_commission=_missing_commissions(state, portfolio_id, day),
         )
         found, notes = _eod_comparisons(
@@ -479,7 +486,7 @@ def _inspect(
     items = _dedupe(items)
     if items:
         items = with_causes(items, _evidence(state, broker, portfolio_id, items, actions, day))
-    return _Inspection(items, [], external, summary)
+    return _Inspection(items, list(gone), external, summary)
 
 
 # ---- the account rules' numbers (REQ-EXEC-REC-9) --------------------------------------------
@@ -777,6 +784,7 @@ def _cash_items(
         "taken_at": now.isoformat(timespec="seconds"),
         "as_of": day.isoformat(),
         "compared": False,
+        "practice_book": practice_stay(state, portfolio_id),
     }
     before = _cash_baseline(state, portfolio_id, day)
     if before is None:
@@ -784,6 +792,9 @@ def _cash_items(
         return [], note
     if before.get("currency") != live.currency:
         note["reason"] = "the account's base currency changed: this one is the new baseline"
+        return [], note
+    if before.get("practice_book") != note["practice_book"]:
+        note["reason"] = "the practice account came or went: this one is the new baseline"
         return [], note
     since = _utc(datetime.fromisoformat(str(before["taken_at"])))
     start_day = date.fromisoformat(str(before["as_of"]))
@@ -868,14 +879,18 @@ def _fill_cash(
 ) -> tuple[float, float]:
     """``(trade cash, fees)`` of the portfolios' fills after ``since`` up to
     ``until``. A buy pays, a sale receives, a fee costs."""
-    marks = ",".join("?" for _ in portfolio_ids)
     trades = fees = 0.0
-    for r in state.sql(
-        "SELECT f.quantity, f.price, f.fee, f.filled_at, o.side FROM fills f"
-        " JOIN orders o ON o.client_id = f.order_client_id"
-        f" WHERE f.portfolio_id IN ({marks}) AND substr(f.filled_at, 1, 10) >= ?",
-        [*portfolio_ids, since.date().isoformat()],
-    ):
+    rows = [
+        r
+        for pid in portfolio_ids
+        for r in state.sql(
+            "SELECT f.quantity, f.price, f.fee, f.filled_at, o.side FROM fills f"
+            " JOIN orders o ON o.client_id = f.order_client_id"
+            f" WHERE f.portfolio_id = ? AND substr(f.filled_at, 1, 10) >= ?{own_fills(state, pid)}",
+            [pid, since.date().isoformat()],
+        )
+    ]
+    for r in rows:
         at = _utc(datetime.fromisoformat(str(r["filled_at"])))
         if not since < at <= until:
             continue
@@ -1144,11 +1159,6 @@ def _summary_dict(summary: ReconcileSummary) -> dict[str, Any]:
 # ---- ledger reads -----------------------------------------------------------------------
 
 
-def _row_state(row: Any) -> Any:
-    raw = row["state"] if row["state"] else None
-    return raw or state_from_status(str(row["status"]))
-
-
 def _ledger_orders(
     state: SqliteState, portfolio_id: str, client_ids: Sequence[str]
 ) -> list[LedgerOrder]:
@@ -1159,7 +1169,7 @@ def _ledger_orders(
         " AND status IN ('pending', 'partially_filled') ORDER BY created_at, client_id",
         [portfolio_id],
     )
-    out = {r["client_id"]: LedgerOrder(r["client_id"], r["ticker"], _row_state(r)) for r in rows}
+    out = {r["client_id"]: LedgerOrder(r["client_id"], r["ticker"], row_state(r)) for r in rows}
     missing = [c for c in client_ids if c not in out]
     if missing:
         marks = ",".join("?" for _ in missing)
@@ -1168,40 +1178,8 @@ def _ledger_orders(
             f" AND client_id IN ({marks})",
             [portfolio_id, *missing],
         ):
-            out[r["client_id"]] = LedgerOrder(r["client_id"], r["ticker"], _row_state(r))
+            out[r["client_id"]] = LedgerOrder(r["client_id"], r["ticker"], row_state(r))
     return list(out.values())
-
-
-def _working_rows(state: SqliteState, portfolio_id: str) -> list[Any]:
-    """The portfolio's orders the broker works, oldest first. ``sent_at``
-    is the last time each was sent: a rerun may send one again under the
-    same client id, and ``created_at`` keeps the first time."""
-    sent = "created_at"
-    if "sent_at" in ledger_columns(state, "orders"):  # not on an older state DB
-        sent = "COALESCE(sent_at, created_at)"
-    rows = state.sql(
-        "SELECT client_id, ticker, side, order_type, time_in_force, exec_algo, status, state,"
-        f" {sent} AS sent_at FROM orders WHERE portfolio_id = ?"
-        " AND status IN ('pending', 'partially_filled') ORDER BY created_at, client_id",
-        [portfolio_id],
-    )
-    return [r for r in rows if _row_state(r) in WORKING]
-
-
-def _stuck_orders(
-    state: SqliteState, broker: Broker, portfolio_id: str, now: datetime
-) -> list[LedgerOrder]:
-    """Orders still working although the session they were for is over. One
-    whose market no calendar knows counts too: nobody can say it is fine."""
-    out: list[LedgerOrder] = []
-    for r in _working_rows(state, portfolio_id):
-        try:
-            over = _session_over(broker, r, now)
-        except (UnknownCalendarError, ValueError):
-            over = True
-        if over:
-            out.append(LedgerOrder(r["client_id"], r["ticker"], _row_state(r)))
-    return out
 
 
 def _missing_commissions(state: SqliteState, portfolio_id: str, day: date) -> list[str]:
@@ -1216,30 +1194,13 @@ def _missing_commissions(state: SqliteState, portfolio_id: str, day: date) -> li
 # ---- orders taken back from the broker ---------------------------------------------------
 
 
-def _session_over(broker: Broker, row: Any, now: datetime) -> bool:
-    """Whether the session the order ``row`` was sent for has ended, by its
-    own market's calendar. An order that names no time in force went out
-    with the broker's default (IBKR: the opening auction, a day order for a
-    stop, an option or an algo). A good-till-cancelled order is for no
-    session. Raises ``UnknownCalendarError`` or ``ValueError`` when nobody
-    can tell."""
-    ticker, order_type = str(row["ticker"]), str(row["order_type"])
-    tif = row["time_in_force"]
-    if tif is None:
-        tif = (
-            broker.default_time_in_force(ticker, order_type, row["exec_algo"])
-            if isinstance(broker, DefaultTimeInForce)
-            else "day"
-        )
-    if tif == "gtc":
-        return False
-    market = parse_contract_id(ticker).underlying if is_option_id(ticker) else ticker
-    return session_over(
-        calendar_for_ticker(market),
-        _utc(datetime.fromisoformat(str(row["sent_at"]))),
-        now,
-        opening_auction=tif == "opg",
-    )
+def _default_tif(broker: Broker) -> DefaultTif:
+    """What ``broker`` sends for an order that names no time in force: its
+    own default (IBKR: the opening auction, a day order for a stop, an
+    option or an algo), else a day order."""
+    if isinstance(broker, DefaultTimeInForce):
+        return broker.default_time_in_force
+    return lambda ticker, order_type, algo: "day"
 
 
 def _cancel_old_orders(
@@ -1253,10 +1214,10 @@ def _cancel_old_orders(
     an exit meant for this open. From an earlier day it is still reported."""
     if not isinstance(broker, OrderCanceller):
         return
-    now = clock.now()
-    for r in _working_rows(state, portfolio_id):
+    now, default_tif = clock.now(), _default_tif(broker)
+    for r in working_rows(state, portfolio_id):
         try:
-            over = _session_over(broker, r, now)
+            over = order_session_over(r, now, default_tif)
         except (UnknownCalendarError, ValueError):
             if str(r["sent_at"])[:10] < now.date().isoformat():
                 unknown = "left at the broker, because Stonks does not know the trading hours"
@@ -1289,7 +1250,7 @@ def _cancel_halted_orders(
         return
     seen = {t.client_id for t in taken}
     opening = set(working_order_ids(state, portfolio_id, openings_only=True)) - seen
-    rows = [r for r in _working_rows(state, portfolio_id) if r["client_id"] in opening]
+    rows = [r for r in working_rows(state, portfolio_id) if r["client_id"] in opening]
     for i, r in enumerate(rows):
         try:
             _take_back(state, broker, r, "halted", clock.now(), taken)

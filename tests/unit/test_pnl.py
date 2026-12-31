@@ -207,6 +207,10 @@ def test_a_deposit_is_not_the_days_gain():
     assert found.net_flows == pytest.approx(500.0)
     out = day_change(rows, [Flow(date(2026, 12, 30), -200.0)])
     assert out is not None and out.change == pytest.approx(805.0)
+    # 500 nobody confirmed as a deposit is no gain either: 605 - 500 = 105
+    asked = day_change(rows, [Flow(date(2026, 12, 30), 500.0, confirmed=False)])
+    assert asked is not None and asked.net_flows == 0.0
+    assert asked.change == pytest.approx(105.0) and asked.change_pct == pytest.approx(0.01)
     # one with no exchange rate: unknown, never a guess
     unknown = day_change(rows, None)
     assert unknown is not None and unknown.change is None and unknown.change_pct is None

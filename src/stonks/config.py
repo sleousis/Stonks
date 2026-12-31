@@ -202,12 +202,32 @@ class EdgarSourceConfig(BaseModel):
     licence: SourceLicence = "commercial"
 
 
+class EuropeanFilingsConfig(BaseModel):
+    """The free index of European yearly reports (``stonks ingest europe``,
+    REQ-LEAD-HIST-14). No key. The index asks a client that reads it
+    routinely to name a contact in its user agent, for example ``"stonks
+    jane@example.com"``. It is optional and not a secret."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_agent: str = ""
+    base_url: str = "https://filings.xbrl.org"
+    timeout_seconds: float = Field(default=120.0, gt=0.0)
+    max_retries: int = Field(default=3, ge=0, le=10)
+    min_request_interval_seconds: float = Field(default=1.0, ge=0.5)
+    #: The largest answer taken. One year's index lists every report of it.
+    max_answer_mb: int = Field(default=256, ge=1, le=2048)
+    #: Its terms put no limit on how the data is used.
+    licence: SourceLicence = "commercial"
+
+
 class SourcesConfig(BaseModel):
     eodhd: EodhdSourceConfig = EodhdSourceConfig()
     yahoo: YahooSourceConfig = YahooSourceConfig()
     defillama: DefiLlamaSourceConfig = DefiLlamaSourceConfig()
     ibkr_borrow: IbkrBorrowSourceConfig = IbkrBorrowSourceConfig()
     edgar: EdgarSourceConfig = EdgarSourceConfig()
+    european_filings: EuropeanFilingsConfig = EuropeanFilingsConfig()
     #: ``[sources.guard]``: size limits every source applies to vendor
     #: answers (REQ-DATA-SRC-14).
     guard: AnswerGuardConfig = AnswerGuardConfig()
@@ -612,7 +632,7 @@ class ProductionConfig(BaseModel):
     # history against a second source (REQ-LEAD-HIST-13). Off by default.
     sample_check: SampleCheckSettings = SampleCheckSettings()
     # ``[production.options]``: live options at a real broker (roadmap
-    # 17.8). Off by default.
+    # 17.8). Off in each portfolio until its trader sets a level.
     options: OptionsLiveSettings = OptionsLiveSettings()
     # ``[production.intraday_pnl]``: live marks and intraday P&L snapshots
     # of the engine's books (roadmap 21.3.3). Off by default.
@@ -1045,6 +1065,18 @@ class IngestConfig(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
+    @model_validator(mode="after")
+    def _public_files_stay_apart(self) -> Settings:
+        """REQ-LEAD-PUB-3: public files never sit in a folder this app
+        serves, or Stonks itself would answer for them without sign-in."""
+        folder = self.records.publish.folder.strip()
+        if folder:
+            served = self.api.ui_dist.resolve()
+            public = Path(folder).expanduser().resolve()
+            if public == served or served in public.parents or public in served.parents:
+                raise ValueError("[records.publish] folder must be apart from the console's files")
+        return self
+
     @model_validator(mode="before")
     @classmethod
     def _drop_bad_memory_limit(cls, data: Any) -> Any:
@@ -1114,7 +1146,8 @@ class Settings(BaseSettings):
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
-    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4).
+    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4)
+    # and where the public files of one go (REQ-LEAD-PUB-3).
     records: RecordsSettings = Field(default_factory=RecordsSettings)
     # ``[calendar_push]``: write calendar events to Google Calendar
     # (REQ-UNIV-CAL-24). The client secret is env only.

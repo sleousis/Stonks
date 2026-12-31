@@ -46,6 +46,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar, Literal
 
+from stonks.accounts.rules.day_trading import DayTradingRule
 from stonks.core.discovery import import_once, register_into
 from stonks.core.instruments import market_of
 from stonks.core.jurisdictions import Jurisdiction
@@ -102,6 +103,11 @@ class AccountProfile:
     #: (``portfolio_tax_settings.wash_sales``). ``wash_sale_mode`` is what
     #: the pre-trade guard does when they do.
     wash_sales: bool = True
+    #: The day trading rule the broker applies to this margin account, and
+    #: the ISO date it confirmed it (``day_trading.py``). ``None``: not
+    #: confirmed, so the old count holds.
+    day_trading_rule: DayTradingRule | None = None
+    day_trading_confirmed_on: str | None = None
 
 
 @dataclass(frozen=True)

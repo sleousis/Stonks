@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { BlockValue } from '../../../api/models';
 import { chartPath } from './chart-path';
-import { countText, valueText } from './value-words';
+import { chartWords, countText, valueText } from './value-words';
 
 const W = 64;
 const H = 16;
@@ -20,12 +20,16 @@ const H = 16;
   host: {
     '[class.stale]': 'stale()',
     '[class.empty]': '!text()',
+    '[class.short]': '!showCount()',
     '[attr.data-kind]': 'value()?.kind ?? null',
     '[attr.data-reason]': 'value()?.reason ?? (value()?.not_used ? "not_used" : null)',
   },
   template: `
     @if (text(); as words) {
       <span class="said">{{ words }}</span>
+      @if (inWords(); as sentence) {
+        <span class="visually-hidden">{{ sentence }}</span>
+      }
       @if (trace() && line(); as path) {
         <svg class="trace" [attr.viewBox]="'0 0 ' + w + ' ' + h" aria-hidden="true">
           <path [attr.d]="path" />
@@ -86,6 +90,12 @@ const H = 16;
       white-space: normal;
       color: var(--muted);
     }
+    /* On the map a reason has one line, so it never covers the sentence. */
+    :host(.short[data-reason]) .said {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .trace,
     .ticks {
       flex: none;
@@ -145,6 +155,13 @@ export class BlockValueMark {
       (i) => i * step,
       (v) => H - 1 - ((v - lo) / span) * (H - 2),
     );
+  });
+
+  /** The small chart in one sentence, for a screen reader (REQ-FLOW-A11Y-3). */
+  protected readonly inWords = computed(() => {
+    const v = this.value();
+    if (!this.trace() || !v || (!this.line() && !this.ticks().length)) return '';
+    return chartWords((v.chart ?? []).slice(-W), v.kind);
   });
 
   /** One mark per day the yes or no was yes, over the last days shown. */

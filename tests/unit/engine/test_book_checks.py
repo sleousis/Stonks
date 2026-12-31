@@ -164,12 +164,17 @@ def test_a_margin_book_at_the_threshold_is_allowed(state):
     check_day_trading(state, [cash_book(25_000.0)], RULES, None, on=DAYS[0])
 
 
-def test_cash_accounts_other_countries_and_no_profile_are_not_subject(state):
+def test_cash_accounts_and_no_profile_are_not_subject(state):
     check_day_trading(state, [cash_book()], RULES, None, on=DAYS[0])
     account(state, kind="cash")
     check_day_trading(state, [cash_book()], RULES, None, on=DAYS[0])
+
+
+def test_another_country_keeps_the_old_rule_until_the_broker_confirms(state):
+    """REQ-LEAD-INTRA-6: the stricter rule stays until the broker's word."""
     account(state, jurisdiction="eu")
-    check_day_trading(state, [cash_book()], RULES, None, on=DAYS[0])
+    with pytest.raises(EngineBookError, match="pattern day trader"):
+        check_day_trading(state, [cash_book()], RULES, None, on=DAYS[0])
 
 
 def test_the_brokers_equity_decides_for_a_broker_book(state):
@@ -247,6 +252,25 @@ def _build(settings, tmp_path):
             )
     finally:
         lake.close()
+
+
+def test_an_intraday_paper_book_pays_the_share_tax(settings, tmp_path):
+    """REQ-LAB-DATA-21: the same tax as a daily paper fill and a backtest."""
+    from stonks.backtest.costs import Trade
+    from stonks.store.lake import DuckDBLake
+
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "INSERT OR REPLACE INTO instruments (id, asset_class, isin, security_type)"
+            " VALUES (?, 'equity', 'FR0000121014', 'common_stock')",
+            [TICKERS[0]],
+        )
+    process = _build(settings, tmp_path)
+    costs = process._expected_costs
+    assert costs is not None
+    buy = costs.cost(Trade(ticker=TICKERS[0], side="buy", quantity=100, price=100.0))
+    sell = costs.cost(Trade(ticker=TICKERS[0], side="sell", quantity=100, price=100.0))
+    assert buy.tax > 0 and sell.tax == 0
 
 
 def test_the_engine_refuses_delayed_quotes_for_a_real_money_book(settings, tmp_path):
@@ -339,6 +363,8 @@ def test_an_engine_book_takes_the_portfolio_owner_and_follow_limits(settings, tm
 def test_an_engine_book_of_an_unknown_portfolio_keeps_the_global_limits(state):
     from stonks.config import RiskPolicy
     from stonks.engine.book_checks import book_risk
+    from stonks.engine.book_defaults import with_intraday_defaults
 
     base = RiskPolicy(max_weight_per_ticker=0.3)
-    assert book_risk(state, "pf_nowhere", ["mm"], base) == (base, {})
+    # with the intraday rules on (REQ-LEAD-INTRA-3)
+    assert book_risk(state, "pf_nowhere", ["mm"], base) == (with_intraday_defaults(base), {})

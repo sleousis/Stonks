@@ -11,6 +11,7 @@ from stonks.production.live.gates import GateCheck, GateFacts, gate_report
 from stonks.production.live.path import PATH_KEYS, real_money_path
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import change_stage
+from tests.paper_seed import seed_paper_days
 
 PF = "pf_default"
 TODAY = date(2026, 9, 28)
@@ -27,10 +28,11 @@ def _follow(state, *, days=20, status="active", sid="s1"):
     )
     state.execute(
         "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
-        " paper_days_completed, created_at, updated_at) SELECT ?, owner_id, ?, id, 'paper',"
-        " 1.0, ?, 'x', 'x' FROM portfolios WHERE id = ?",
-        [f"sub_{sid}", sid, days, PF],
+        " created_at, updated_at) SELECT ?, owner_id, ?, id, 'paper',"
+        " 1.0, 'x', 'x' FROM portfolios WHERE id = ?",
+        [f"sub_{sid}", sid, PF],
     )
+    seed_paper_days(state, f"sub_{sid}", days, PF)
 
 
 def _path(state, facts=None, blockers=()):
@@ -147,3 +149,27 @@ def test_a_real_money_book_is_ready(state):
     assert items["kill_switch_drill"].state == "done"
     assert items["rehearsals"].state == "done"
     assert path.ready and path.next_key is None
+
+
+def test_an_exchange_with_no_test_account_shows_the_practice_stage(state):
+    """REQ-LEAD-COIN-18: the same step, in its own words."""
+    from stonks.production.live.practice import BrokerRoute
+
+    facts = GateFacts(
+        broker_linked=True,
+        extra_checks=(REPLAY_OK,),
+        route=BrokerRoute("Kraken", False, ("market", "limit"), "EUR"),
+    )
+    items = _by_key(_path(state, facts))
+    assert tuple(items) == PATH_KEYS
+    assert items["stage_broker_paper"].title == "Practice stage"
+    assert items["stage_live_small"].detail == "Comes after: Practice stage."
+    for t in ("gateway_readonly", "exchange_practice"):
+        change_stage(state, PF, t, actor="u", reason="r", test_account=False, clock=WHEN,
+                     gate_report={"target": t, "passed": True})  # fmt: skip
+    path = _path(state, facts)
+    items = _by_key(path)
+    assert items["stage_broker_paper"].state == "done"
+    assert items["broker_paper_sessions"].detail == "Practice sessions: 0 of 20."
+    assert items["rehearsals"].detail.startswith("Still to rehearse at the practice stage:")
+    assert path.next_key != "stage_broker_paper"

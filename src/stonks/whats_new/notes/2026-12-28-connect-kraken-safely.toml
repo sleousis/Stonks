@@ -1,0 +1,10 @@
+kind = "new"
+link = "/going-live"
+
+[title]
+en = "Connect your Kraken account"
+el = "Συνδέστε τον λογαριασμό σας στο Kraken"
+
+[body]
+en = "Stonks can now read your coins and cash at Kraken. It only takes a key that cannot move money out, and it keeps checking that. Your admin must turn Kraken on first, and Stonks does not buy coins there with real money yet."
+el = "Το Stonks μπορεί πλέον να διαβάζει τα κρυπτονομίσματα και τα μετρητά σας στο Kraken. Δέχεται μόνο κλειδί που δεν μπορεί να βγάλει χρήματα και συνεχίζει να το ελέγχει. Ο διαχειριστής σας πρέπει πρώτα να ενεργοποιήσει το Kraken, και το Stonks δεν αγοράζει ακόμη κρυπτονομίσματα εκεί με πραγματικά χρήματα."

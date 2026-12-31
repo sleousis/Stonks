@@ -67,6 +67,8 @@ FX_SUFFIX = "/fx"
 FX_EXCHANGE = "IDEALPRO"
 #: Seconds between looks at a conversion that has not filled yet.
 POLL_SECONDS = 0.5
+#: How often the broker's commission report of a conversion is looked for.
+PAID_LOOKS = 4
 _FAILED = frozenset({"Cancelled", "ApiCancelled", "Inactive"})
 
 
@@ -84,7 +86,8 @@ def fund_buy(broker: IbkrBroker, order: Order, currency: str, account: str) -> N
     price = order.limit_price or order.decision_price
     if price is None:
         raise OrderRejectedError(
-            f"the buy of {order.ticker} has no price to size the {base} to {foreign} conversion"
+            f"the buy of {order.ticker} has no price to size the {base} to {foreign} conversion",
+            reason="no_price",
         )
     need = order.quantity * price
     held = broker.fx_cash.get(foreign)
@@ -96,7 +99,8 @@ def fund_buy(broker: IbkrBroker, order: Order, currency: str, account: str) -> N
         if earlier is not None:
             if earlier.status != "Filled":
                 raise OrderRejectedError(
-                    f"the {base} to {foreign} conversion for {order.ticker} did not fill earlier"
+                    f"the {base} to {foreign} conversion for {order.ticker} did not fill earlier",
+                    reason="currency",
                 )
             _log.info("ibkr.fx.already_converted", client_id=order.client_id)
             held = need
@@ -132,7 +136,8 @@ def fund_batch(broker: IbkrBroker, orders: Sequence[Order], group_id: str, accou
         price = order.limit_price or order.decision_price
         if price is None:
             raise OrderRejectedError(
-                f"the buy of {order.ticker} has no price to size the date's conversion"
+                f"the buy of {order.ticker} has no price to size the date's conversion",
+                reason="no_price",
             )
         currency = broker.resolver.resolve(order.ticker).contract.currency
         needs.append((currency, order.quantity * price))
@@ -147,7 +152,8 @@ def fund_batch(broker: IbkrBroker, orders: Sequence[Order], group_id: str, accou
             if earlier is not None:
                 if earlier.status != "Filled":
                     raise OrderRejectedError(
-                        f"the {base} to {foreign} conversion for {group_id} did not fill earlier"
+                        f"the {base} to {foreign} conversion for {group_id} did not fill earlier",
+                        reason="currency",
                     )
                 _log.info("ibkr.fx.batch_already_converted", group_id=group_id)
                 held = need
@@ -184,7 +190,9 @@ def _convert(
     contract = _pair_contract(broker, first, second)
     quote = _pair_price(broker, funding, contract, first, second)
     if quote is None:
-        raise OrderRejectedError(f"no {first}.{second} rate to size the conversion for {label}")
+        raise OrderRejectedError(
+            f"no {first}.{second} rate to size the conversion for {label}", reason="currency"
+        )
     rate = quote if first == foreign else 1.0 / quote  # base per unit of foreign
     plan = plan_conversion(
         shortfall, base=base, foreign=foreign, rate=rate, settings=funding.settings
@@ -219,16 +227,18 @@ def _convert(
     except (IbApiError, ConnectionError, TimeoutError) as exc:
         _record(funding, facts, "refused", str(exc))
         raise OrderRejectedError(
-            f"the {base} to {foreign} conversion for {label} was not placed: {exc}"
+            f"the {base} to {foreign} conversion for {label} was not placed: {exc}",
+            reason="currency",
         ) from exc
     trade = _await_fill(broker, ref, funding.settings.fill_wait_seconds)
     if trade is None or trade.status != "Filled":
         _cancel(broker, ref, trade)
         _record(funding, facts, "unfilled", trade.status if trade is not None else "not found")
         raise OrderRejectedError(
-            f"the {base} to {foreign} conversion for {label} did not fill; the buy is not sent"
+            f"the {base} to {foreign} conversion for {label} did not fill; the buy is not sent",
+            reason="currency",
         )
-    _record(funding, facts, "filled", None)
+    _record(funding, facts | _paid(broker, ref), "filled", None)
     _log.info(
         "ibkr.fx.converted",
         client_id=facts["client_id"],
@@ -239,15 +249,36 @@ def _convert(
     return plan.foreign_amount
 
 
+def _paid(broker: IbkrBroker, ref: str) -> dict[str, Any]:
+    """What the conversion really cost, from the broker's own commission
+    reports (REQ-LEAD-COST-4). A report that did not come yet is left out:
+    never the estimate in its place."""
+    for look in range(PAID_LOOKS):
+        if look:
+            broker.sleep(POLL_SECONDS)
+        try:
+            fills = [e for e in broker.client.executions() if e.order_ref == ref]
+        except Exception as exc:  # the conversion is done either way
+            _log.warning("ibkr.fx.cost_unread", broker_ref=ref, error=str(exc))
+            return {}
+        paid = [e.commission for e in fills if e.commission is not None]
+        units = {e.commission_currency for e in fills}
+        if fills and len(paid) == len(fills) and len(units) == 1:
+            return {"commission": sum(paid), "commission_currency": next(iter(units))}
+    return {}
+
+
 def _pair_contract(broker: IbkrBroker, first: str, second: str) -> IbContract:
     query = IbContractQuery(symbol=first, currency=second, sec_type=CASH, exchange=FX_EXCHANGE)
     try:
         found = broker.guarded("FX pair", lambda: broker.client.contract_details(query))
     except Exception as exc:
-        raise OrderRejectedError(f"IBKR has no {first}.{second} pair: {exc}") from exc
+        raise OrderRejectedError(
+            f"IBKR has no {first}.{second} pair: {exc}", reason="currency"
+        ) from exc
     pairs = [d.contract for d in found if d.contract.is_currency]
     if not pairs:
-        raise OrderRejectedError(f"IBKR has no {first}.{second} pair")
+        raise OrderRejectedError(f"IBKR has no {first}.{second} pair", reason="currency")
     return pairs[0]
 
 

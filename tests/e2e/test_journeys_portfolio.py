@@ -45,8 +45,8 @@ def _paper_trader(stack: Stack, viewport: str, tag: str) -> tuple[Person, str]:
         )
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
-            " paper_days_completed, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, 'paper', 3, '2026-08-01', '2026-08-01')",
+            " created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, 'paper', '2026-08-01', '2026-08-01')",
             [f"sub_{tag}_{viewport}", person.user_id, ACTIVE_IDS["AAA.US"], pid],
         )
     return person, pid
@@ -66,8 +66,8 @@ def _live_trader(stack: Stack, viewport: str, tag: str) -> tuple[Person, str]:
         )
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode,"
-            " paper_days_completed, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, 'approve', 20, '2026-08-01', '2026-08-01')",
+            " created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, 'approve', '2026-08-01', '2026-08-01')",
             [f"sub_{tag}_{viewport}", person.user_id, ACTIVE_IDS["AAA.US"], pid],
         )
         for frm, to in (("sim_paper", "broker_paper"), ("broker_paper", "live_small")):

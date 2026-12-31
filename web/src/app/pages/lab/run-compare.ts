@@ -13,6 +13,7 @@ import { robustnessWords } from '../../shared/lab-results/robustness';
 import { testLabel } from '../../shared/lab-results/survival-tests';
 import { settingLabel, settingText } from '../../shared/lab-results/trial-settings';
 import { zipLines } from '../studio/backtest-compare';
+import type { MeasureName } from '../studio/block-names';
 import { intervalWord } from '../studio/rule-spec';
 import { type SpecLine, specLines } from '../studio/spec-words';
 
@@ -64,10 +65,10 @@ export function runSide({ name, run }: NamedRun): CompareSide {
 }
 
 /** The settings the run picked; a rule strategy's one setting is its rules, in words. */
-function settingLines(run: LedgerRunDetail): SpecLine[] {
+function settingLines(run: LedgerRunDetail, nameOf: MeasureName): SpecLine[] {
   const params = run.best_params ?? {};
   return Object.entries(params).flatMap(([key, value]) => {
-    if (key === 'spec' && value && typeof value === 'object') return specLines(value);
+    if (key === 'spec' && value && typeof value === 'object') return specLines(value, nameOf);
     const param = run.parameters?.find((p) => p.name === key);
     return [{ label: settingLabel(key), text: settingText(value, param) }];
   });
@@ -115,6 +116,7 @@ export function runGroups(
   a: NamedRun,
   b: NamedRun,
   scoredBy: (name: string) => string,
+  nameOf: MeasureName,
 ): CompareGroup[] {
   const row = (
     label: string,
@@ -161,7 +163,7 @@ export function runGroups(
     { title: msg('Robustness tests'), rows: testRows(a.run, b.run), marks: true },
     {
       title: msg('Settings picked'),
-      rows: zipLines(settingLines(a.run), settingLines(b.run)),
+      rows: zipLines(settingLines(a.run, nameOf), settingLines(b.run, nameOf)),
       marks: true,
     },
     {

@@ -287,6 +287,7 @@ def _data(lake: DuckDBLake, spec: ScreenSpec, tickers: list[str], as_of: date) -
         as_of,
         base_currency=spec.base_currency,
         beta_benchmark=spec.beta_benchmark,
+        rankings=spec.rankings,
     )
 
 

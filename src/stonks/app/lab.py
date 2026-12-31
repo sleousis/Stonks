@@ -88,12 +88,19 @@ from stonks.core.types import Portfolio
 from stonks.fx.account import gaps_message, load_account_money, rate_gaps
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
+from stonks.insights.lockbox import lockbox_answer
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, listed_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.evidence import strategy_evidence
-from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
+from stonks.lab.governance import (
+    check_request_limits,
+    check_sweep_limits,
+    hypothesis_problem,
+    ranks_universe,
+)
 from stonks.lab.heatmap import HeatmapOptions
+from stonks.lab.lockbox_answers import keep_answer, rules_key
 from stonks.lab.manifest import backtest_fingerprint
 from stonks.lab.objectives import (
     describe_objective,
@@ -1271,6 +1278,7 @@ def _execute_lab_run(
     judged = flow is None or report_judged(validation)
     if state is not None:
         _keep_outcome(state, result, validation, dataset, judged=judged)
+        _keep_lockbox_answer(settings, state, result, validation, request, judged=judged)
     check = watch.show(
         report=validation,
         # the backtest's fingerprint: the two are one look at one set
@@ -1563,6 +1571,44 @@ def _keep_outcome(
         save_outcome(state, result.run_id, outcome)
     except Exception as exc:
         _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
+
+
+def _keep_lockbox_answer(
+    settings: Any,
+    state: Any,
+    result: LabRunResult,
+    validation: BacktestReport,
+    request: LabRunRequest,
+    *,
+    judged: bool,
+) -> None:
+    """What the kept back months said, when an admin let the run read them
+    (REQ-LEAD-LIB-2). A failed write costs the answer, never the run."""
+    try:
+        fair = FairTests(settings, state)
+        start = fair.lockbox_start()
+        if start is None or not fair.opens_lockbox(request):
+            return
+        policy = settings.golive
+        answer = lockbox_answer(
+            validation.equity_dates,
+            validation.equity_curve,
+            start,
+            min_sessions=policy.min_days,
+            drop_multiple=policy.quit_drawdown_multiple,
+        )
+        if not judged:
+            answer = replace(answer, answer="too_little", reason="too few trades to judge")
+        keep_answer(
+            state,
+            rules_key(result.strategy),
+            answer,
+            run_id=result.run_id,
+            lockbox_start=start,
+            window_end=_as_day(request.end),
+        )
+    except Exception as exc:
+        _log.warning("lab.lockbox_answer.not_saved", run_id=result.run_id, error=str(exc))
 
 
 def _registration_meta(result: LabRunResult, validation: BacktestReport | None) -> dict[str, Any]:
@@ -1963,9 +2009,13 @@ class LabService:
         quotas.check(owner_id, "lab_jobs_running")
         self._fairness.check_submit(owner_id)
 
-    def check_request_limits(self, request: Any, *, owner_id: str | None = None) -> None:
+    def check_request_limits(
+        self, request: Any, *, owner_id: str | None = None, ranking: bool = False
+    ) -> None:
         """REQ-LAB-PERF-1: refuse, in words and before any job starts, a
         request over ``[lab.limits]`` (tickers, and window per interval).
+        ``ranking``: the strategy ranks its universe, so daily bars take more
+        tickers (owner LEAD8).
         A stored universe counts its members over the window, and must be one
         ``owner_id`` may read (REQ-UNIV-SET-23)."""
         interval = _parse_interval(request.interval)
@@ -1987,6 +2037,7 @@ class LabService:
                 start=request.start,
                 end=request.end,
                 n_tickers=n,
+                ranking=ranking,
             )
         except ValueError as exc:
             raise ValidationError(str(exc)) from None
@@ -2074,11 +2125,12 @@ class LabService:
         it a quick test)."""
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
         request, asked = self.cut_to_practice(
             strategy, None, request, owner_id=owner_id, draft_id=draft_id
         )
-        self.check_request_limits(request, owner_id=owner_id)
+        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(strategy))
         with self._ctx.lake() as lake:
             refuse_untradeable(strategy, request, lake)
         params = request.model_dump(mode="json") | asked
@@ -2155,12 +2207,13 @@ class LabService:
     def submit_lab_run(self, request: LabRunRequest, *, owner_id: str | None = None) -> Job:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         cls = self._strategies.strategy_class(request.strategy)
         pinned = self._lab_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
         check_search_size(cls, request, pinned)
         request, asked = self.cut_to_practice(cls, pinned, request, owner_id=owner_id)
-        self.check_request_limits(request, owner_id=owner_id)
+        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(cls))
         self.check_window(request)
         opening = self.check_lockbox(request, owner_id=owner_id)
         if request.ensure_data:

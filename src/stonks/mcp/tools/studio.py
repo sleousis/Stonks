@@ -125,6 +125,8 @@ FlowEdits = Annotated[
         max_length=500,
         description="in order, each with op: add_block {block: {id, kind, set, in}}, "
         "remove_block {id}, set_fields {id, set} (null is the default), "
+        "set_try {id, field, low, high} (a range the lab may try, for a setting with can_try "
+        "or one condition such as all[0]. Leave out low and high to stop), "
         "connect {to, input, from}, disconnect {to, input}, "
         "set_off {id, off} (a block that is off does nothing), "
         "upgrade_block {id} (to the newest version of its maths, see get_draft_upgrades), "

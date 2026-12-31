@@ -54,6 +54,10 @@ TOOLSET_COPY: dict[str, tuple[str, str]] = {
         "Execution",
         "Pick how orders are worked and plan a rebalance. Tickets still wait for you.",
     ),
+    "plans": (
+        "Regular investing",
+        "Read, try and change your plans. A plan with real money only gets a draft.",
+    ),
     "price_alerts": ("Price alerts", "Make, change and delete your price alerts."),
     "universes": (
         "Universes",

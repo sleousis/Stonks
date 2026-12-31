@@ -21,6 +21,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { LabNav } from './lab-nav';
 import { strategyTitle } from './lab-requests';
 import { className } from './ledger.page';
+import { BlockNames } from '../studio/block-names';
 import { type NamedRun, runGroups, runNames, runNote, runSide } from './run-compare';
 
 /** How many recent runs the two lists offer. */
@@ -156,6 +157,7 @@ export class LabComparePage {
   private readonly lab = inject(LabService);
   private readonly system = inject(SystemService);
   private readonly choices = inject(LabChoices);
+  private readonly names = inject(BlockNames);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -199,7 +201,7 @@ export class LabComparePage {
     return {
       a: runSide(x),
       b: runSide(y),
-      groups: runGroups(x, y, scoredBy),
+      groups: runGroups(x, y, scoredBy, this.names.measure()),
       note: runNote(a, b),
     };
   });
@@ -208,10 +210,10 @@ export class LabComparePage {
     return this.options().some((r) => r.id === id);
   }
 
-  private readonly names = computed(() => runNames(this.options(), (r) => this.plainName(r)));
+  private readonly runLabels = computed(() => runNames(this.options(), (r) => this.plainName(r)));
 
   protected nameOf(r: LedgerRunView): string {
-    return this.names().get(r.id) ?? this.plainName(r);
+    return this.runLabels().get(r.id) ?? this.plainName(r);
   }
 
   private plainName(r: LedgerRunView): string {
