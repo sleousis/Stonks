@@ -33,27 +33,6 @@ from stonks.options.selector import LegSelector
 from stonks.options.strategy import OptionDecisionContext, OptionIntent
 from stonks.options.structures import BuildRequest, build, structures
 
-#: Structures written against shares held: their payoff includes one
-#: contract's worth of shares (a covered call is shares plus a short call).
-HOLDS_SHARES = frozenset({"covered_call", "protective_put"})
-
-#: Structures that exit a position group rather than open one.
-EXIT_STRUCTURES = frozenset({"close_group"})
-
-#: Parameters each structure reads from its intent (``dte`` for all).
-_PARAMS: dict[str, tuple[str, ...]] = {
-    "long_call": ("dte", "delta"),
-    "long_put": ("dte", "delta"),
-    "covered_call": ("dte", "delta"),
-    "cash_secured_put": ("dte", "delta"),
-    "protective_put": ("dte", "delta"),
-    "bull_call_spread": ("dte", "long_delta", "short_delta"),
-    "bear_put_spread": ("dte", "long_delta", "short_delta"),
-    "bull_put_spread": ("dte", "long_delta", "short_delta"),
-    "bear_call_spread": ("dte", "long_delta", "short_delta"),
-    "iron_condor": ("dte", "short_delta", "wing_delta"),
-}
-
 #: The widest expiry window a payoff may pick from (days).
 MAX_DTE = 400
 
@@ -199,9 +178,9 @@ class StructureInfo:
 def payoff_structures() -> list[StructureInfo]:
     """Every registered structure that opens a position."""
     return [
-        StructureInfo(name, _PARAMS.get(name, ("dte",)), name in HOLDS_SHARES)
-        for name in structures()
-        if name not in EXIT_STRUCTURES
+        StructureInfo(s.name, s.params, s.holds_shares)
+        for s in structures().values()
+        if not s.exits
     ]
 
 
@@ -221,7 +200,8 @@ def structure_payoff(
 ) -> StructurePayoff | None:
     """One unit of ``structure`` built from ``chain`` and its payoff;
     ``None`` when the chain cannot supply the legs."""
-    if structure in EXIT_STRUCTURES or structure not in structures():
+    registered = structures().get(structure)
+    if registered is None or registered.exits:
         raise ValueError(f"unknown structure {structure!r}")
     spot = chain.spot
     if spot is None or not len(chain):
@@ -253,7 +233,7 @@ def structure_payoff(
         if mark is None or not math.isfinite(mark):
             return None
         legs.append(PayoffLeg(leg.contract, qty, mark))
-    if structure in HOLDS_SHARES:
+    if registered.holds_shares:
         multiplier = next((leg.contract.multiplier for leg in legs if leg.contract), 100.0)
         legs.insert(0, PayoffLeg(None, multiplier, spot, shares=chain.underlying))
     return StructurePayoff(structure, tuple(legs), expiry_payoff(legs, spot=spot))

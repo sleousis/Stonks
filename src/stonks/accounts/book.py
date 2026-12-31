@@ -18,6 +18,7 @@ method there.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -29,6 +30,7 @@ from stonks.production.rules.settings import tighter_rule_settings
 
 if TYPE_CHECKING:
     from stonks.config import Settings
+    from stonks.store.state import SqliteState
 
 BookBroker = Literal["simulated", "connection"]
 PolicyOverride = RiskPolicy | Mapping[str, Any] | None
@@ -100,6 +102,37 @@ def tighter_of(base: RiskPolicy, *overrides: PolicyOverride) -> RiskPolicy:
             values[name] = rule(values[name], getattr(policy, name))
     merged = RiskPolicy.model_validate(values)
     return base if merged == base else merged
+
+
+def book_risk(system: RiskPolicy, owner: PolicyOverride, portfolio: PolicyOverride) -> RiskPolicy:
+    """The layers of a portfolio's risk policy, in one place: the system's,
+    tightened by its owner's limits and by its own. A new layer goes here,
+    so every path that trades or shows the book follows it."""
+    return tighter_of(system, owner, portfolio)
+
+
+def effective_risk(
+    state: SqliteState,
+    portfolio_id: str,
+    system: RiskPolicy | None,
+    *,
+    own_limits: bool = True,
+) -> RiskPolicy:
+    """:func:`book_risk` read from the stored limits of ``portfolio_id``.
+    ``system=None`` starts from the default policy, and a portfolio the
+    state does not hold keeps ``system``. ``own_limits=False`` leaves the
+    portfolio's own out: what holds whatever the portfolio chooses."""
+    base = system if system is not None else RiskPolicy()
+    rows = state.sql(
+        "SELECT p.risk_policy_json, u.risk_policy_json AS owner_risk_json FROM portfolios p"
+        " LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
+        [portfolio_id],
+    )
+    if not rows:
+        return base
+    owner = json.loads(rows[0]["owner_risk_json"] or "{}")
+    own = json.loads(rows[0]["risk_policy_json"] or "{}") if own_limits else None
+    return book_risk(base, owner, own)
 
 
 #: Construction knobs shared by every constructor that bound risk (see
@@ -236,7 +269,7 @@ class BookSpec:
             and s.mode.places_orders
             and (not s.auto_paused or s.id in stopped)
         ]
-        risk = tighter_of(global_risk, owner_risk, portfolio.risk_policy)
+        risk = book_risk(global_risk, owner_risk, portfolio.risk_policy)
         return cls(
             portfolio_id=portfolio.id,
             risk=risk,

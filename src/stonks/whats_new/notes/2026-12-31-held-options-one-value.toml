@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/journal"
+
+[title]
+en = "An option you hold has one value everywhere"
+el = "Ένα δικαίωμα που κρατάτε έχει παντού την ίδια αξία"
+
+[body]
+en = "When nobody was bidding for an option you hold, your portfolio and your journal could show a different value from the option chain. They now all use the last trade in that case, or the latest day that had a price."
+el = "Όταν κανείς δεν ζητούσε να αγοράσει ένα δικαίωμα που κρατάτε, το χαρτοφυλάκιο και το ημερολόγιό σας μπορούσαν να δείχνουν άλλη αξία από την αλυσίδα δικαιωμάτων. Τώρα όλα δείχνουν την τελευταία συναλλαγή ή, αν δεν υπάρχει, την τιμή της πιο πρόσφατης ημέρας που είχε τιμή."

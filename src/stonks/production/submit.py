@@ -55,7 +55,6 @@ cancelled, failed). Tickets past their deadline expire first.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -373,11 +372,7 @@ def _submit_with(
         closed: PortfolioSubmitStatus = "error" if gate.status in ("outage", "fault") else "skipped"
         return PortfolioSubmit(portfolio_id, closed, reason=_gate_reason(gate), report_id=report_id)
 
-    rows = state.sql(
-        "SELECT p.owner_id, p.risk_policy_json, u.risk_policy_json AS owner_risk_json"
-        " FROM portfolios p LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
-        [portfolio_id],
-    )
+    rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [portfolio_id])
     from stonks.options.live.submit_checks import option_refusals
 
     owner = rows[0] if rows else None
@@ -395,7 +390,7 @@ def _submit_with(
     sendable, combos, combo_held = split_combos([t for t in sendable if t.id not in refused])
     held += combo_held
     stock_like = [t for t in sendable if not is_option_id(t.ticker)]
-    limit = gap_limit(_price_band(run.risk, owner))
+    limit = gap_limit(_price_band(state, portfolio_id, run.risk))
     quotes = _preopen_quotes(broker, stock_like, limit, log)
     quotes = _with_lake_quotes(state, portfolio_id, stock_like, quotes, limit, run, clock, log)
     reasons = {
@@ -526,21 +521,12 @@ def _gate_reason(gate: CheckResult) -> str:
     return f"submit check {report.id} is {report.status}{what}{detail}"
 
 
-def _price_band(risk: RiskPolicy | None, owner: Any) -> Any:
-    """The portfolio's ``price_band`` settings: the global policy tightened
-    by its owner's limits and its own, as the tick merges them."""
-    from stonks.accounts.book import tighter_of
-    from stonks.config import RiskPolicy
+def _price_band(state: SqliteState, portfolio_id: str, risk: RiskPolicy | None) -> Any:
+    """The portfolio's ``price_band`` settings, as the tick merges them."""
+    from stonks.accounts.book import effective_risk
     from stonks.production.rules._common import settings_of
 
-    base = risk if risk is not None else RiskPolicy()
-    overrides: list[Mapping[str, Any]] = []
-    if owner is not None:
-        for key in ("owner_risk_json", "risk_policy_json"):
-            raw = owner[key]
-            if raw:
-                overrides.append(json.loads(raw))
-    return settings_of(tighter_of(base, *overrides), "price_band")
+    return settings_of(effective_risk(state, portfolio_id, risk), "price_band")
 
 
 def _preopen_quotes(
