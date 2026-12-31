@@ -148,12 +148,16 @@ def test_factors_that_say_the_same_thing_are_named(lake):
     """A copy, also one stored the other way round, is the same bet."""
     twin = _oracle("twin", sign=-1, direction=-1)
     against = _oracle("against", sign=-1)
-    result = factor_bench([Oracle(5), twin, against, _noise()], lake, _request(), horizon=5)
+    # the market's volumes never change, so _noise() gives every name the same value
+    past = ExpressionFactor("past", "$close/Ref($close, 3)", family="test")
+    flat = _noise()
+    result = factor_bench([Oracle(5), twin, against, past, flat], lake, _request(), horizon=5)
     by = {r.factor_id: r for r in result.rows}
     near = {n.factor_id: n.likeness for n in by["oracle5"].nearest}
     assert near["twin"] == pytest.approx(1.0)
     assert near["against"] == pytest.approx(-1.0)
-    assert abs(near["noise"]) < 0.5
+    assert abs(near["past"]) < 0.5
+    assert by["noise"].nearest == []
     assert [(g.lead, [m.factor_id for m in g.members]) for g in result.groups] == [
         ("oracle5", ["twin"])
     ]
