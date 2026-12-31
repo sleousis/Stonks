@@ -352,7 +352,9 @@ export class StatusChangeDialog {
 
   protected readonly failing = computed<CheckRow[]>(() => {
     const g = this.current()?.golive;
-    return g ? g.checks.filter((c) => !c.passed).map((c) => checkRow(c, g.strategy_id)) : [];
+    return g
+      ? g.checks.filter((c) => !c.passed).map((c) => checkRow(c, g.strategy_id, g.source))
+      : [];
   });
   protected readonly failingFirst = computed(() => this.failing().slice(0, FAILING_SHOWN));
   protected readonly failingRest = computed(() => this.failing().slice(FAILING_SHOWN));

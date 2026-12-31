@@ -179,6 +179,8 @@ def test_the_final_check_opens_once_and_answers_in_words(browse, stack: Stack, v
     draft = _draft(v, f"Final {viewport}", 8 if viewport == "phone" else 9)
     v.go(f"/studio/{draft}?tab=test")
     final = page.locator("app-final-check")
+    # Before the first lab run it is folded with the other tests (U-18), then it opens by itself.
+    page.locator("app-draft-test details.others > summary").click()
     expect(final.locator(".waits li")).to_have_count(1)
     expect(final.locator(".waits")).to_contain_text("Standard lab run")
     final.get_by_role("button", name="Set up the lab run").click()

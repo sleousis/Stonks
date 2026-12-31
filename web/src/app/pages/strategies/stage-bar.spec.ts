@@ -120,10 +120,10 @@ describe('approvedLine (F10)', () => {
   it('says how it was approved, never "passed" for an override', async () => {
     const { approvedLine } = await import('./stage-bar');
     expect(approvedLine(true, { passed: 2, total: 10 })).toBe(
-      'Approved by a member with an override. 2 of 10 checks pass.',
+      'A member approved it without a passing approval check. 2 of 10 checks pass.',
     );
     expect(approvedLine(false, { passed: 10, total: 10 })).toBe(
-      'Passed the approval check. People can follow it.',
+      'Passed the approval check. It trades for the people who follow it.',
     );
     expect(approvedLine(false, { passed: 8, total: 10 })).toBe(
       'Passed the approval check when approved. 8 of 10 checks pass now.',

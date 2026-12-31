@@ -47,15 +47,14 @@ import {
   progressText,
   setupComplete,
 } from './welcome-steps';
-import { STATUS_WORDS } from '../../shared/governance-labels';
+import { DEFAULT_PAPER_CASH, FollowStart, followedText } from '../../shared/follow/follow-start';
+import { ON_TRIAL_RULE, strategyStatusWord } from '../../shared/governance-labels';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { TelegramLink } from '../notifications/telegram-link';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { COPY } from '../signup/signup-copy';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
-/** The starting cash of a paper portfolio the guide opens. */
-const DEFAULT_PAPER_CASH = 100000;
 /** Strategies the follow step lists before Show all. */
 const SHORT_LIST = 6;
 
@@ -93,9 +92,7 @@ export class WelcomePage {
   protected strategyName(st: StrategySummary): string {
     return strategyDisplayName(st.id, { starter: st.starter });
   }
-  protected statusWord(status: StrategySummary['status']): string {
-    return t(STATUS_WORDS[status] ?? status);
-  }
+  protected readonly statusWord = strategyStatusWord;
   private readonly api = inject(OnboardingService);
   private readonly portfoliosApi = inject(PortfoliosService);
   private readonly watchlistsApi = inject(WatchlistsService);
@@ -187,14 +184,13 @@ export class WelcomePage {
   protected readonly listUnknown = signal<string[]>([]);
   /** D19: paper is for everyone, live stays with traders. */
   protected readonly liveNeedsTrader = COPY.D19;
-  private readonly pickedMode = signal<'notify' | 'paper' | null>(null);
-  /**
-   * How a follow starts until the person picks: on Paper for someone with no
-   * portfolio yet, since the guide opens one and no money moves. Anyone with
-   * a portfolio starts on alerts, so a follow never trades it unasked.
-   */
-  protected readonly followMode = computed<'notify' | 'paper'>(
-    () => this.pickedMode() ?? (this.portfolios.noBook() ? 'paper' : 'notify'),
+  /** How a follow starts, the same here and on a strategy's page (U-13). */
+  protected readonly start = inject(FollowStart);
+  protected readonly followMode = this.start.mode;
+  protected readonly onTrialRule = ON_TRIAL_RULE;
+  /** Some listed strategy is still on trial: say what following it does (U-14). */
+  protected readonly anyOnTrial = computed(() =>
+    this.strategyRows().some((s) => s.status === 'shadow'),
   );
   /** One tap follows a strategy, so a long catalog folds behind Show all. */
   protected readonly allStrategies = signal(false);
@@ -204,9 +200,7 @@ export class WelcomePage {
   });
   protected readonly followPortfolio = signal('');
   /** The portfolio a Paper follow goes to: the one picked here, else the current one. */
-  protected readonly followBook = computed(
-    () => this.followPortfolio() || this.portfolios.current()?.id || '',
-  );
+  protected readonly followBook = computed(() => this.followPortfolio() || this.start.book());
   protected readonly formError = signal<string | null>(null);
 
   constructor() {
@@ -286,10 +280,6 @@ export class WelcomePage {
     });
   }
 
-  protected pickMode(mode: 'notify' | 'paper'): void {
-    this.pickedMode.set(mode);
-  }
-
   protected async follow(st: StrategySummary): Promise<void> {
     if (this.busy()) return;
     const mode = this.followMode();
@@ -297,27 +287,16 @@ export class WelcomePage {
     await this.run('follow', async () => {
       let portfolio = this.followBook();
       // Paper with no portfolio yet: open one with the default cash (FR-01).
-      if (mode === 'paper' && !portfolio) {
-        const made = await this.portfoliosApi.create({
-          name: t('Paper portfolio'),
-          initial_cash: DEFAULT_PAPER_CASH,
-        });
-        await this.portfolios.load(true);
-        this.portfolios.select(made.id);
-        portfolio = made.id;
-      }
+      if (mode === 'paper' && !portfolio) portfolio = await this.start.openPaperPortfolio();
       await this.subscriptionsApi.subscribe({
         strategy_id: st.id,
         mode,
         portfolio_id: mode === 'paper' ? portfolio : null,
       });
       // The portfolio just opened must not flip the choice for the next one.
-      this.pickedMode.set(mode);
-      this.toasts.success(
-        mode === 'paper'
-          ? t('Paper trading {name}.', { name })
-          : t('Following {name} for signals.', { name }),
-      );
+      this.start.remember(mode);
+      const where = mode === 'paper' ? this.portfolios.nameOf(portfolio) : null;
+      this.toasts.success(followedText(name, mode, where, st.status));
       this.guide.reload();
     });
   }

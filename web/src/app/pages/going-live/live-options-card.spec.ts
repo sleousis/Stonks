@@ -4,17 +4,40 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { OptionsLiveView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { activeLanguage } from '../../core/i18n/language';
+import { loadGreek } from '../../core/i18n/translate';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { OPTIONS_OFF } from '../../../testing/fake-options-live';
-import { LiveOptionsCard, levelLabel, optionsHeadline } from './live-options-card';
+import {
+  LiveOptionsCard,
+  OPTIONS_SENTENCES,
+  levelLabel,
+  optionsHeadline,
+  optionsReason,
+} from './live-options-card';
 
 describe('live options words', () => {
   it('says whether options are live', () => {
     expect(optionsHeadline({ allowed: false })).toBe('Real-money options: off');
     expect(optionsHeadline({ allowed: true })).toBe('Real-money options: on');
     expect(levelLabel('spreads')).toBe('Spreads');
+  });
+});
+
+describe('the server sentences in Greek', () => {
+  beforeAll(() => loadGreek());
+  beforeEach(() => activeLanguage.set('el'));
+  afterEach(() => activeLanguage.set('en'));
+
+  it('leaves none of them in English', () => {
+    for (const sentence of OPTIONS_SENTENCES) {
+      expect(optionsReason(sentence), sentence).toMatch(/[\u0370-\u03ff]/);
+    }
+    const stage = optionsReason('the portfolio is at stage broker_paper, not live_small or higher');
+    expect(stage).toMatch(/^το χαρτοφυλάκιο/);
+    expect(stage).not.toContain('broker_paper');
   });
 });
 
@@ -90,7 +113,7 @@ describe('LiveOptionsCard', () => {
     );
     expect(el.querySelector('details.more')?.hasAttribute('open')).toBe(false);
     expect(el.querySelector('.reasons')?.textContent).toContain(
-      'at stage Broker paper, not Real money, small or higher',
+      'the portfolio is at Broker paper, below Real money, small',
     );
     expect(el.querySelector('[data-testid="options-level"]')?.textContent).toContain('None');
     expect(el.textContent).toContain('Wait for approval');

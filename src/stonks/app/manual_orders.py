@@ -945,6 +945,15 @@ def closing_broker(broker: object | None) -> Iterator[None]:
         close_broker(broker)
 
 
+class BrokerClosedError(ConflictError):
+    """Stonks cannot open the broker of a portfolio. ``reason`` is the why
+    alone, for a page that says the rest in its own words."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"Stonks cannot trade at this portfolio's broker: {reason}")
+        self.reason = reason
+
+
 def api_broker(context: AppContext, account: AccountPortfolio) -> Broker | None:
     """The broker ``account`` trades at, on the API's session
     (:func:`~stonks.production.portfolio_broker.open_api_broker`), or
@@ -955,7 +964,7 @@ def api_broker(context: AppContext, account: AccountPortfolio) -> Broker | None:
     except (BrokerUnavailableError, ConnectionError, TimeoutError):
         raise BrokerSilentError from None  # opened before anything is sent
     except Exception as exc:
-        raise ConflictError(f"the broker of portfolio {account.id} cannot trade: {exc}") from None
+        raise BrokerClosedError(str(exc)) from None
     if broker is None and account.kind == "broker":
         raise ConflictError(
             "this portfolio comes from imported statements, so it is read only"

@@ -4,15 +4,20 @@ with its state and the one action that clears it."""
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from stonks.core.clock import FixedClock
 from stonks.production.live.gates import GateCheck, GateFacts, gate_report
 from stonks.production.live.path import PATH_KEYS, real_money_path
+from stonks.production.live.replay import NO_PRICES, NO_STRATEGY
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import change_stage
 from tests.paper_seed import seed_paper_days
 
+ROOT = Path(__file__).resolve().parents[2]
 PF = "pf_default"
 TODAY = date(2026, 9, 28)
 WHEN = FixedClock(datetime(2026, 9, 1, 12, 0, tzinfo=UTC))
@@ -50,6 +55,17 @@ def _path(state, facts=None, blockers=()):
     )
 
 
+def _untranslated(path) -> list[str]:
+    """Fixed sentences of the path with no Greek (the console shows them as
+    they are; one with a name, a number or a command is put together there)."""
+    greek = json.loads((ROOT / "web/src/app/core/i18n/el.json").read_text(encoding="utf-8"))
+    # The clean replay in these tests is a stand-in: the real one has counts.
+    said = [i.detail for i in path.items if i.key != "recent_replay"] + [
+        i.action for i in path.items if i.action and i.place != "admin"
+    ]
+    return [s for s in said if not re.search(r"[\d:]", s) and s not in greek]
+
+
 def _by_key(path):
     return {i.key: i for i in path.items}
 
@@ -57,6 +73,7 @@ def _by_key(path):
 def test_the_items_come_in_the_order_a_person_clears_them(state):
     path = _path(state)
     assert [i.key for i in path.items] == list(PATH_KEYS)
+    assert _untranslated(path) == []
     assert PATH_KEYS[:5] == ("paper_days", "recent_replay", "go_live", "broker", "account_checks")
     assert PATH_KEYS[-1] == "stage_live_small"
 
@@ -112,6 +129,24 @@ def test_a_failed_replay_blocks_its_item(state):
     assert item.state == "todo" and "no decision" in item.detail
 
 
+def test_nothing_to_replay_is_not_done(state):
+    """U-15: a replay of nothing read as Done next to "nothing to replay"."""
+    for detail, state_, place in (
+        (NO_STRATEGY, "todo", "strategies"),
+        (NO_PRICES, "waiting", "admin"),
+    ):
+        none = GateCheck("recent_replay", None, detail)
+        path = _path(state, GateFacts(extra_checks=(none,)))
+        item = _by_key(path)["recent_replay"]
+        assert (item.state, item.place) == (state_, place)
+        assert item.action and "unavailable" not in item.detail
+        assert not path.ready
+    # a replay that is switched off asks for nothing
+    off = GateCheck("recent_replay", None, "the replay is off")
+    item = _by_key(_path(state, GateFacts(extra_checks=(off,))))["recent_replay"]
+    assert item.state == "done"
+
+
 def test_broker_paper_shows_its_sessions_drill_and_allocation(state):
     for s in ("gateway_readonly", "broker_paper"):
         change_stage(
@@ -124,6 +159,8 @@ def test_broker_paper_shows_its_sessions_drill_and_allocation(state):
     assert items["broker_paper_sessions"].state == "todo"
     assert items["broker_paper_sessions"].required == SETTINGS.min_broker_paper_sessions
     assert items["kill_switch_drill"].state == "waiting"
+    # Plain words: the command is the admin's, in the action (U-15).
+    assert items["kill_switch_drill"].detail == "No passing Stop trading drill yet."
     # REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8: the rehearsals wait for the person at the PC
     assert items["rehearsals"].state == "waiting" and items["rehearsals"].place == "admin"
     assert "weekly re-authentication" in items["rehearsals"].detail
@@ -147,8 +184,10 @@ def test_a_real_money_book_is_ready(state):
     assert items["stage_live_small"].state == "done"
     assert items["broker_paper_sessions"].state == "done"
     assert items["kill_switch_drill"].state == "done"
+    assert items["kill_switch_drill"].detail == "Passed at the gate into real money."
     assert items["rehearsals"].state == "done"
     assert path.ready and path.next_key is None
+    assert _untranslated(path) == []
 
 
 def test_an_exchange_with_no_test_account_shows_the_practice_stage(state):
