@@ -8,7 +8,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { AppUpdateService } from '../../core/pwa/app-update.service';
+import { UnsavedWorkService } from '../../core/pwa/unsaved-work.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { JournalCalendar } from './journal-calendar';
@@ -101,7 +101,7 @@ describe('JournalDayNote in the calendar', () => {
 
   const text = (selector: string) => el.querySelector<HTMLTextAreaElement>(selector)!.value;
   /** A new version of the console waits instead of reloading over the text. */
-  const held = () => TestBed.inject(AppUpdateService).holdsWork();
+  const held = () => TestBed.inject(UnsavedWorkService).inUse();
 
   function submit(): void {
     el.querySelector<HTMLFormElement>('form.day-note')!.dispatchEvent(new Event('submit'));

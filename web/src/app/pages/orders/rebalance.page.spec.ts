@@ -1,3 +1,4 @@
+import { UnsavedWorkService } from '../../core/pwa/unsaved-work.service';
 import { computed, signal } from '@angular/core';
 import { FormFocusService } from '../../core/forms/form-focus.service';
 import { TestBed } from '@angular/core/testing';
@@ -125,6 +126,7 @@ describe('RebalancePage', () => {
       write(): Promise<void>;
       plan: () => unknown;
       saveAlgo(): Promise<void>;
+      reason: string;
     };
     return { page, api, current, fixture };
   }
@@ -185,6 +187,18 @@ describe('RebalancePage', () => {
     await page.write();
     expect(api.confirm).not.toHaveBeenCalled();
     expect(page.plan()).toBeNull();
+  });
+
+  it('holds a reload while targets are typed and not written', async () => {
+    const { page } = setup();
+    const work = TestBed.inject(UnsavedWorkService);
+    expect(work.inUse()).toBe(false);
+    page.rows.set([{ id: 0, ticker: 'AAPL.US', weight: '50' }]);
+    expect(work.inUse()).toBe(true);
+    page.reason = 'back to plan';
+    await page.preview();
+    await page.write();
+    expect(work.inUse()).toBe(false);
   });
 
   it('never writes tickets for another portfolio than the previewed one', async () => {

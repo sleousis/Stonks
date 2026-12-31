@@ -23,7 +23,7 @@ import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ToastService } from '../../../core/notify/toast.service';
-import { type HasUnsavedChanges, warnBeforeUnload } from '../../../core/router/unsaved-changes';
+import type { HasUnsavedChanges } from '../../../core/router/unsaved-changes';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { PermissionNote } from '../../../shared/ui/permission-note';
@@ -45,6 +45,7 @@ import {
   treeErrors,
 } from './ranking-tree';
 import { RankingVersions } from './ranking-versions';
+import { holdUnsavedWork } from '../../../core/pwa/unsaved-work.service';
 
 /** What the person edits: the name, the tree and the rule for missing values. */
 interface Draft {
@@ -79,7 +80,6 @@ const print = (d: Draft) => JSON.stringify([d.name.trim(), toSpec(d.tree, d.miss
     RankingVersions,
     TranslatePipe,
   ],
-  host: { '(window:beforeunload)': 'onUnload($event)' },
   template: `
     <app-page-header
       [title]="heading()"
@@ -434,6 +434,7 @@ export class RankingPage implements HasUnsavedChanges {
   );
 
   constructor() {
+    holdUnsavedWork(() => this.hasUnsavedChanges());
     const title = inject(Title);
     effect(() => title.setTitle(`${this.heading()} – Stonks`));
     // No stored universes: start on typed tickers, not on an empty list.
@@ -446,10 +447,6 @@ export class RankingPage implements HasUnsavedChanges {
 
   hasUnsavedChanges(): boolean {
     return this.canEdit() && this.dirty();
-  }
-
-  protected onUnload(event: BeforeUnloadEvent): void {
-    warnBeforeUnload(event, this.hasUnsavedChanges());
   }
 
   protected patch(p: Partial<Draft>): void {

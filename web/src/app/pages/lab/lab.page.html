@@ -36,7 +36,13 @@
 
   <div class="lab-layout">
     <!-- Forms ---------------------------------------------------------------->
-    <section *appSection #formPanel class="panel form-panel" aria-labelledby="lab-form-title">
+    <section
+      *appSection
+      #formPanel
+      class="panel form-panel"
+      aria-labelledby="lab-form-title"
+      (input)="formTyped.set(true)"
+    >
       <div class="panel-head">
         <h2 id="lab-form-title">{{ 'Test a strategy' | t }}</h2>
       </div>

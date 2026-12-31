@@ -11,6 +11,7 @@ import {
   RELOAD_RETRY_MS,
   UPDATE_CHECK_MS,
 } from './app-update.service';
+import { UnsavedWorkService } from './unsaved-work.service';
 
 describe('AppUpdateService', () => {
   let versionUpdates: Subject<{ type: string }>;
@@ -113,11 +114,27 @@ describe('AppUpdateService', () => {
 
   it('waits while a feature keeps unsaved work, whatever page is on screen', async () => {
     const unsaved = signal(true);
-    start().holdWhile(unsaved);
+    start();
+    TestBed.inject(UnsavedWorkService).hold(unsaved);
     versionUpdates.next({ type: 'VERSION_READY' });
     await vi.advanceTimersByTimeAsync(RELOAD_NOTICE_MS + RELOAD_RETRY_MS);
     expect(reload).not.toHaveBeenCalled();
     unsaved.set(false);
+    await vi.advanceTimersByTimeAsync(RELOAD_RETRY_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits while a dialog is open, a tab put away included', async () => {
+    start();
+    document.body.innerHTML = '<dialog open></dialog>';
+    versionUpdates.next({ type: 'VERSION_READY' });
+    await vi.advanceTimersByTimeAsync(RELOAD_NOTICE_MS);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    hidden.mockRestore();
+    expect(reload).not.toHaveBeenCalled();
+    document.body.innerHTML = '';
     await vi.advanceTimersByTimeAsync(RELOAD_RETRY_MS);
     expect(reload).toHaveBeenCalledTimes(1);
   });

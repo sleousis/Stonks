@@ -25,7 +25,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { SettingsDraft } from './settings-draft';
 import { REASON_MIN, reasonLongEnough } from '../../core/confirm/reason';
-import { warnBeforeUnload } from '../../core/router/unsaved-changes';
+import { holdUnsavedWork } from '../../core/pwa/unsaved-work.service';
 
 /** A field's value as the input holds it: text for numbers and lists, a flag for switches. */
 type Raw = string | boolean;
@@ -386,7 +386,6 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   selector: 'app-system-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ErrorState, LoadingState, NgTemplateOutlet, StatusPill, TranslatePipe],
-  host: { '(window:beforeunload)': 'warnOnLeave($event)' },
   template: `
     <section class="page-section" aria-labelledby="ops-settings-title">
       <div class="section-head">
@@ -1173,13 +1172,10 @@ export class SystemSettings {
 
   constructor() {
     // Unsaved edits hold the leave guard (F91); leaving the page clears it.
+    // The browser asks before a reload or close drops unsaved edits (F91).
+    holdUnsavedWork(() => this.changedCount() > 0);
     effect(() => this.draft.dirty.set(this.changedCount() > 0));
     inject(DestroyRef).onDestroy(() => this.draft.dirty.set(false));
-  }
-
-  /** The browser asks before a reload or close drops unsaved edits (F91). */
-  protected warnOnLeave(event: BeforeUnloadEvent): void {
-    warnBeforeUnload(event, this.changedCount() > 0);
   }
 
   /**

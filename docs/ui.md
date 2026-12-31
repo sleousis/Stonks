@@ -223,8 +223,11 @@ Approvals keeps its tab and History range this way (`?view=history&range=90`).
 A page that holds typed input not saved or sent yet implements
 `HasUnsavedChanges` (`core/router/unsaved-changes.ts`), adds
 `canDeactivate: [confirmUnsavedChanges]` to its route and calls
-`warnBeforeUnload` from a `window:beforeunload` host listener. Leaving then
-asks "Discard what you typed?" with Keep editing (REQ-UX-PAGE-12). A link's
+`holdUnsavedWork(() => this.hasUnsavedChanges())` in its constructor
+(`core/pwa/unsaved-work.service.ts`). Leaving then asks "Discard what you
+typed?" with Keep editing (REQ-UX-PAGE-12), the browser asks before a reload
+or close, and neither a new version nor a page refresh after a lost
+connection drops the input. A store that keeps drafts calls it too. A link's
 prefill (a ticker, a side) is not typed input. The New order ticket does
 this, Studio drafts save first and ask only when that fails, and System
 settings asks before dropping edits. When the session ends instead,
@@ -2265,8 +2268,10 @@ which admins also see without a single recipient.
 - New versions: `AppUpdateService` asks the service worker for one on start,
   on window focus and every 5 minutes. When it is ready a toast says so and
   the console reloads 10 seconds later (or at once from the toast), but
-  never while a form is dirty (`.ng-dirty`, `[data-unsaved]`) or a field has
-  focus: then it retries every 30 seconds and when the tab is hidden. A
+  never while something is in use (`UnsavedWorkService.inUse()`): a page that
+  holds unsaved input (`holdUnsavedWork()`), a dirty form, an open dialog or a
+  field with the focus. Then it retries every 30 seconds and when the tab is
+  hidden. A
   broken app cache (`SwUpdate.unrecoverable`) reloads the same way. The
   server sends `index.html`, `ngsw.json` and `ngsw-worker.js` with
   `Cache-Control: no-cache`, so no load reuses an old `index.html`.

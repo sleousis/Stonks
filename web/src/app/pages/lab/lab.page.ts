@@ -76,6 +76,7 @@ import { LiveProgress } from '../../shared/ui/live-progress';
 import { PROGRESS_WORDS, cancelLabel } from '../../shared/progress-words';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { holdUnsavedWork } from '../../core/pwa/unsaved-work.service';
 
 /** The run types the forms on this screen start. */
 export type FormKind = 'backtest' | 'lab_run';
@@ -412,6 +413,8 @@ export class LabPage {
 
   // Current job and result -------------------------------------------------
   protected readonly starting = signal(false);
+  /** Something was typed or picked in a form since the last run it started. */
+  protected readonly formTyped = signal(false);
   protected readonly followed = signal<Followed | null>(null);
   protected readonly shown = signal<Shown | null>(null);
   /** What a stopped lab run left behind; null for any other job. */
@@ -558,6 +561,10 @@ export class LabPage {
       msg('Fetching the missing prices, then testing {label}.'),
       request,
     );
+  }
+
+  constructor() {
+    holdUnsavedWork(() => this.formTyped());
   }
 
   protected selectMode(mode: FormKind, focus = false): void {
@@ -781,6 +788,7 @@ export class LabPage {
       this.starting.set(false);
     }
     this.refused.set(null);
+    this.formTyped.set(false);
     this.toasts.success(t(verb, { label }));
     if (kind === 'lab_run') rememberRun(request as LabRunRequest);
     this.history.reload();

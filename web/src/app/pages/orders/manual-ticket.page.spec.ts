@@ -9,6 +9,7 @@ import { CalendarsService } from '../../api/calendars.service';
 import { provideApi } from '../../api/provide-api';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { SessionService } from '../../core/auth/session.service';
+import { UnsavedWorkService } from '../../core/pwa/unsaved-work.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
@@ -538,6 +539,9 @@ describe('ManualTicketPage', () => {
     expect(page.hasUnsavedChanges()).toBe(false);
     type(el, '#mo-reason', 'earnings dip');
     expect(page.hasUnsavedChanges()).toBe(true);
+    // A new version of the console waits for it, wherever the focus is.
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(TestBed.inject(UnsavedWorkService).inUse()).toBe(true);
     type(el, '#mo-qty', '10');
     button(el, 'Review order').click();
     (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(result());

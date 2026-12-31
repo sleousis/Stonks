@@ -6,8 +6,8 @@ import { t } from '../i18n/translate';
 
 /**
  * A page that holds typed input not saved or sent yet (REQ-UX-PAGE-12).
- * Its route adds `canDeactivate: [confirmUnsavedChanges]`, and its host
- * listens for `window:beforeunload` with `warnBeforeUnload`.
+ * Its route adds `canDeactivate: [confirmUnsavedChanges]`, and it
+ * calls `holdUnsavedWork()` so no reload drops the input either.
  */
 export interface HasUnsavedChanges {
   hasUnsavedChanges(): boolean;
