@@ -214,7 +214,7 @@ class DeliveryWorker:
     def run_once(self) -> WorkerStats:
         now = self._clock()
         stats = WorkerStats()
-        stats.sent += self._account_emails(now)
+        stats.sent += self._account_emails()
         if self.stopping:
             return stats
         expired = self._expire_stale(now)
@@ -418,7 +418,7 @@ class DeliveryWorker:
                 ],
             )
 
-    def _account_emails(self, now: datetime) -> int:
+    def _account_emails(self) -> int:
         """Account emails (sign-up, reset) ride on the same pass, through
         the email channel's SMTP transport (``stonks.signup.mailer``)."""
         from stonks.notify.smtp import EmailChannel
@@ -429,7 +429,13 @@ class DeliveryWorker:
             return 0
 
         try:
-            return deliver_account_emails(self._state, email, env_box(), now=now)
+            return deliver_account_emails(
+                self._state,
+                email,
+                env_box(),
+                clock=self._clock,
+                lease_seconds=self._settings.lease_seconds,
+            )
         except Exception as exc:  # never block notifications on account mail
             _log.error("notify.worker.account_emails_failed", error_type=type(exc).__name__)
             return 0

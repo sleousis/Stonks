@@ -50,9 +50,11 @@ class Heartbeat:
 class DeliveryStatus:
     #: When a worker last ran, or ``None`` when none ever did.
     last_pass_at: datetime | None
-    #: Deliveries due for longer than the limit and still not sent.
+    #: Deliveries and account emails due for longer than the limit and
+    #: still not sent.
     waiting: int
-    #: Deliveries given up in the last day, per channel.
+    #: Deliveries given up in the last day, per channel (account emails
+    #: count as ``email``).
     dead: dict[str, int] = field(default_factory=dict)
     #: When a delivery last went out, or ``None`` when none ever did.
     last_sent_at: datetime | None = None
@@ -83,6 +85,18 @@ def read_delivery_status(
         " WHERE status = 'dead' AND updated_at >= ? GROUP BY channel ORDER BY channel",
         [_iso(now - timedelta(hours=dead_hours))],
     )
+    # The worker sends the account emails too. A dead one keeps the lease of
+    # its last try in ``next_attempt_at``, so that says when it was given up.
+    [mail] = state.sql(
+        "SELECT COALESCE(SUM(status IN ('pending', 'failed', 'sending')"
+        " AND next_attempt_at < ?), 0) AS waiting,"
+        " COALESCE(SUM(status = 'dead' AND next_attempt_at >= ?), 0) AS dead"
+        " FROM account_emails WHERE status <> 'sent'",
+        [_iso(now - timedelta(minutes=waiting_minutes)), _iso(now - timedelta(hours=dead_hours))],
+    )
+    given_up = {str(r["channel"]): int(r["n"]) for r in dead}
+    if mail["dead"]:
+        given_up["email"] = given_up.get("email", 0) + int(mail["dead"])
     [sent] = state.sql(
         "SELECT MAX(sent_at) AS at FROM notification_deliveries WHERE status = 'sent'"
     )
@@ -102,8 +116,8 @@ def read_delivery_status(
         stalled = int(row["n"])
     return DeliveryStatus(
         last_pass_at=datetime.fromisoformat(beat[0]["last_pass_at"]) if beat else None,
-        waiting=int(waiting[0]["n"]),
-        dead={str(r["channel"]): int(r["n"]) for r in dead},
+        waiting=int(waiting[0]["n"]) + int(mail["waiting"]),
+        dead=dict(sorted(given_up.items())),
         last_sent_at=last_sent,
         stalled=stalled,
     )
