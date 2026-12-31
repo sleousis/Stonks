@@ -105,6 +105,9 @@ class RunContext:
     #: On a retry: the only tickers the last try could not read
     #: (:attr:`JobOutcome.retry_tickers`). Empty: all of them.
     retry_tickers: tuple[str, ...] = ()
+    #: What this run had done when a restart paused it
+    #: (:attr:`RunPausedForRestart.resume`). Empty on a normal start.
+    resume: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def params(self) -> Mapping[str, Any]:
@@ -133,6 +136,18 @@ class JobParkedForRestart(RuntimeError):
     def __init__(self, job_id: str) -> None:
         super().__init__(f"job {job_id} paused for a restart and continues after it")
         self.job_id = job_id
+
+
+class RunPausedForRestart(RuntimeError):
+    """The run cannot go on while the app prepares to restart: the job it
+    needs next is held until then. Nothing of the run is at work, so it gives
+    way and the scheduler starts it again afterwards (REQ-OPS-CD-68).
+    ``resume`` is what the action needs to go on from here (JSON), handed
+    back as :attr:`RunContext.resume`."""
+
+    def __init__(self, resume: Mapping[str, Any] | None = None) -> None:
+        super().__init__("paused for a restart, starts again after it")
+        self.resume = dict(resume or {})
 
 
 class UnknownActionError(KeyError):
