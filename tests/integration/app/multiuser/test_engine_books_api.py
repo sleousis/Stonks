@@ -66,9 +66,9 @@ def _real_money(settings, pid: str) -> None:
         state.execute("UPDATE portfolios SET base_currency = 'EUR' WHERE id = ?", [pid])
         now = datetime.now(UTC)
         state.execute(
-            "INSERT INTO intraday_snapshots (portfolio_id, day, at, start_value, value, pnl)"
-            " VALUES (?, ?, ?, 1000, 1010, 10)",
-            [pid, now.date().isoformat(), now.isoformat()],
+            "INSERT INTO intraday_snapshots (portfolio_id, day, at, start_value, value, pnl,"
+            " created_at) VALUES (?, ?, ?, 1000, 1010, 10, ?)",
+            [pid, now.date().isoformat(), now.isoformat(), now.isoformat()],
         )
 
 
