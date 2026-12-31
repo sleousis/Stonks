@@ -69,6 +69,17 @@
   min-width: 0;
 }
 
+// The settings form is several screens tall and comes late. Until it is here it
+// holds a whole screen, so the cards under it wait out of sight and never jump.
+app-system-settings {
+  display: block;
+  min-width: 0;
+
+  &:has(app-loading-state) {
+    min-height: 100svh;
+  }
+}
+
 // Display and risk limits are short forms: a readable column, not a strip
 // across the whole screen. System keeps the width for its tables.
 .settings-body.narrow {

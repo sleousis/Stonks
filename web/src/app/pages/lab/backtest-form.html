@@ -61,11 +61,12 @@
           min="0"
           step="any"
           [value]="form().initialCash ?? ''"
+          [attr.aria-describedby]="errors()['initialCash'] ? 'bt-cash-error' : null"
           [attr.aria-invalid]="!!errors()['initialCash']"
           (input)="setNumber('initialCash', $any($event.target).value)"
         />
         @if (errors()['initialCash']; as e) {
-          <span class="error">{{ e }}</span>
+          <span class="error" id="bt-cash-error">{{ e }}</span>
         }
       </div>
       <app-account-currency-field
