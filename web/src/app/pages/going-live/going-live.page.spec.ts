@@ -357,9 +357,12 @@ describe('GoingLivePage', () => {
 
   it('reads the follows again when one changes elsewhere (REQ-QUAL-LIFT-5)', async () => {
     await render({ portfolio: 'pf_p' });
+    await answerPath('pf_p');
     serverSaysMoved('follows');
     fixture.detectChanges();
     (await nextRequest(http, '/api/subscriptions')).flush(page([]));
+    // The steps count the follows too.
+    await answerPath('pf_p');
     await settle();
   });
 });
