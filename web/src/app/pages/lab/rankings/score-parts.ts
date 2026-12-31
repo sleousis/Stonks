@@ -1,25 +1,46 @@
-import { ChangeDetectionStrategy, Component, inject, input, resource } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  input,
+  resource,
+} from '@angular/core';
 
 import { RankingsService } from '../../../api/rankings.service';
-import type { FactorView, RankPartView, RankingExplainRequest } from '../../../api/models';
+import type {
+  FactorView,
+  RankPartView,
+  RankingExplainRequest,
+  RankingExplainView,
+} from '../../../api/models';
 import { formatDate, formatMoney, formatNumber, formatPercent } from '../../../core/format/format';
+import { ApiError, NEEDS_JOB_CODE } from '../../../core/http/api-error';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { JobsService } from '../../../core/jobs/jobs.service';
 import { DataTable, type TableColumn } from '../../../shared/ui/data-table/data-table';
+import { JobProgress } from '../../../shared/ui/job-progress';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
+import { JobFollower } from '../job-follower';
 import { GRADE } from '../factors/factor-sources';
 import { leafName } from './ranking-tree';
 
 /**
  * Why one name has its score (REQ-LEAD-RANK-5): each factor's value, its
  * place among the names, its weight and the points it adds. The points add
- * up to the score.
+ * up to the score. A big universe works it out in a background job.
  */
 @Component({
   selector: 'app-score-parts',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, ErrorState, LoadingState, TranslatePipe],
+  imports: [DataTable, ErrorState, JobProgress, LoadingState, TranslatePipe],
   template: `
+    @if (run.handle(); as h) {
+      @if (!h.done() || h.status() !== 'succeeded') {
+        <app-job-progress [label]="'Parts of a score' | t" [handle]="h" />
+      }
+    }
     @if (why.error(); as err) {
       <app-error-state
         [title]="'Could not load the parts of this score' | t"
@@ -27,7 +48,9 @@ import { leafName } from './ranking-tree';
         (retry)="why.reload()"
       />
     } @else if (!why.hasValue()) {
-      <app-loading-state [label]="'Loading the parts of this score' | t" [rows]="3" />
+      @if (!run.handle()) {
+        <app-loading-state [label]="'Loading the parts of this score' | t" [rows]="3" />
+      }
     } @else {
       @let w = why.value();
       <p class="lead">
@@ -69,9 +92,25 @@ export class ScoreParts {
   readonly request = input.required<RankingExplainRequest>();
   readonly catalog = input<ReadonlyMap<string, FactorView>>(new Map());
 
+  protected readonly run = new JobFollower<RankingExplainView>(
+    inject(JobsService),
+    inject(DestroyRef),
+    (id) => this.rankings.explainResult(this.ref(), id),
+  );
   protected readonly why = resource({
     params: () => ({ ref: this.ref(), body: this.request() }),
-    loader: ({ params }) => this.rankings.explain(params.ref, params.body),
+    loader: async ({ params }) => {
+      this.run.clear();
+      try {
+        return await this.rankings.explain(params.ref, params.body);
+      } catch (err) {
+        if (!(err instanceof ApiError && err.code === NEEDS_JOB_CODE)) throw err;
+      }
+      await this.run.follow((await this.rankings.startExplain(params.ref, params.body)).id);
+      const view = this.run.result();
+      if (view) return view;
+      throw this.run.error() ?? new Error(t('The work stopped before it had a result.'));
+    },
   });
 
   protected readonly number = (v: number | null | undefined, digits: number) =>

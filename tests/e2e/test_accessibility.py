@@ -93,6 +93,7 @@ ADMIN_PAGES = (
     "/calendar",
     "/screener",
     "/lab/factors",
+    "/lab/factors/bench",
     "/lab/rankings",
     "/lab/rankings/new",
     "/lab/research",

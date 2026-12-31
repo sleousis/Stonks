@@ -1,6 +1,6 @@
 """Factor tools (roadmap 22.2, 22.3, 22.8): read the factor library, check
 a formula, read factor values at a date (all read only), queue a factor
-tear sheet or a rank test (research jobs), and keep your own ranking systems
+tear sheet, a rank test or a factor bench (research jobs), and keep your own ranking systems
 (REQ-LEAD-RANK-1) and trained ranking models (REQ-LEAD-RANK-18). Deleting
 one needs ``confirm=true``; without it the tool returns a preview."""
 
@@ -233,6 +233,50 @@ def register(t: ToolContext) -> None:
         )
         return await t.post("/api/factors/rank-tests", body)
 
+    @server.tool(annotations=JOB)
+    async def run_factor_bench(
+        start: IsoDate,
+        end: IsoDate,
+        factors: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=8000,
+                description="comma-separated factor sets, ids, formulas and ranking systems, or "
+                "all for the whole library",
+            ),
+        ] = "classic,fundamentals,published,setups",
+        universe: Universe = None,
+        universe_id: UniverseId = None,
+        interval: BarInterval = "1d",
+        horizon: Annotated[
+            int, Field(ge=1, le=504, description="the bars ahead each factor is tested on")
+        ] = 21,
+        q: Annotated[
+            float, Field(gt=0, lt=1, description="the share of false finds to accept")
+        ] = 0.1,
+    ) -> dict[str, Any]:
+        """Queue a factor bench: many factors scored on one universe at once,
+        each labelled alive, reversed, dead or n/a after a false discovery
+        control, with its score by horizon and year, its yearly return before
+        and after costs, and the factors that make the same bet. The window
+        ends the day before the lockbox, and every factor counts as a trial.
+        Returns the job; use wait_for_job for the result. Research only:
+        places no order."""
+        body = drop_none(
+            {
+                "factors": factors,
+                "universe": universe,
+                "universe_id": universe_id,
+                "start": iso(start),
+                "end": iso(end),
+                "interval": interval,
+                "horizon": horizon,
+                "q": q,
+            }
+        )
+        return await t.post("/api/factors/bench", body)
+
     @server.tool(annotations=READ)
     async def list_ranking_systems() -> dict[str, Any]:
         """Your ranking systems, oldest first: weighted trees of factors."""
@@ -330,9 +374,11 @@ def register(t: ToolContext) -> None:
         """Each universe name's score from 0 (worst) to 100 (best) with one
         of your ranking systems, known at the close of as_of, best first,
         with how many of its factors each name lacked. Research only, not a
-        signal."""
+        signal. A big universe runs as a job instead: the answer then holds
+        ``job``, and wait_for_job returns the scores."""
         body = drop_none({"as_of": iso(as_of), "universe": universe, "universe_id": universe_id})
-        return await t.post(f"{_RANKINGS}/{seg(ranking_id)}/scores", body)
+        path = f"{_RANKINGS}/{seg(ranking_id)}/scores"
+        return await t.post_or_job(path, body, f"{path}/jobs")
 
     @server.tool(annotations=READ)
     async def explain_ranking_score(
@@ -346,7 +392,8 @@ def register(t: ToolContext) -> None:
     ) -> dict[str, Any]:
         """Why one name has its score with one of your ranking systems: each
         factor's value, rank, weight, evidence grade and filing date, and the
-        part of the score it adds (score_part, they add up to the score)."""
+        part of the score it adds (score_part, they add up to the score). A
+        big universe runs as a job instead, as in get_ranking_scores."""
         body = drop_none(
             {
                 "ticker": ticker,
@@ -355,7 +402,8 @@ def register(t: ToolContext) -> None:
                 "universe_id": universe_id,
             }
         )
-        return await t.post(f"{_RANKINGS}/{seg(ranking_id)}/explain", body)
+        path = f"{_RANKINGS}/{seg(ranking_id)}/explain"
+        return await t.post_or_job(path, body, f"{path}/jobs")
 
     @server.tool(annotations=READ)
     async def list_ranking_models() -> dict[str, Any]:

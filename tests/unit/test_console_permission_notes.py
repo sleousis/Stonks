@@ -26,6 +26,7 @@ NO_NOTE_NEEDED = {
     "pages/home/setup-card.ts": "the setup guide, only for people who can follow it",
     "pages/insights/insights.page.ts": "the admins' totals section, not an action",
     "pages/journal/journal-calendar.ts": "the read-only day note inside it carries the note",
+    "pages/lab/factors/bench/factor-bench.page.ts": "the form inside it carries the note",
     "pages/notifications/notification-feed.ts": "every role may mark its own feed read",
     "pages/notifications/setup-card.ts": "every role may set up its own channels",
     "pages/options/options.page.ts": "two wordings of the empty state, one says an admin loads it",

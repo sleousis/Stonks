@@ -71,6 +71,7 @@ NOT_MONEY: dict[tuple[str, str], str] = {
     ("AssetClassCosts", "fee_min_share"): "a share of the trade",
     ("AssetClassCosts", "us_sell_fees"): "a switch",
     ("BacktestRequest", "cost_model"): "a preset name or cost settings",
+    ("BenchRowView", "p_value"): "a probability",
     ("BorrowCheckSettings", "max_borrow_fee"): "a yearly rate",
     ("BorrowSettings", "fee_rate_annual"): "a yearly rate per asset class",
     ("BorrowSettings", "hard_fee_rate_annual"): "a yearly rate",
